@@ -1,6 +1,6 @@
 # Desktop E2E verification
 
-**Status:** six actual Electron foundation scenarios merged in [PR #14](https://github.com/Yeman-sker/Wivyn/pull/14). Issue #15 preserves them and adds three actual-window workspace scenarios in this review branch; see the [preview evidence](evidence/issue-15/README.md). Issue #17 adds a fourth workspace test for client-area ratios, native content sizing, real clipboard paste/4k cap, single keyboard outline, Info disclosure and a focused/unfocused screenshot matrix; [refinement evidence](evidence/issue-17/README.md). Local macOS results and hosted Linux results are recorded in [evidence](evidence/issue-13/README.md). Issue #18 retains all ten scenarios and adds an assertion for exactly one real active conversation context; [current temporary-shell screenshots](evidence/issue-18/README.md). PR #20 security review adds one granted-workspace/private-IPC scenario, preserving the original ten (eleven total). Release packaging, Windows and native Pinyin verification remain separate gates.
+**Status:** Electron foundation merged via PR #14; temporary shell via PR #16; read-only tools/private-IPC regression via PR #20. Issue #21 retains the eleven existing scenarios and adds five multi-conversation scenarios (sixteen total). See [current evidence](evidence/issue-21/README.md); historical [Issue #13](evidence/issue-13/README.md), [Issue #18](evidence/issue-18/README.md) and [Issue #19](evidence/issue-19/README.md) evidence is retained. Windows, release packaging, native IME and screen-reader certification remain separate gates.
 
 ## Reproduce
 
@@ -58,3 +58,9 @@ macOS ARM64 local GUI smoke is exercised by this same actual Electron suite; it 
 1k/10k transcript scrolling, long-list responsiveness, installer/ASAR/signing/notarization and automatic worker restart are follow-ups. No framework speed or model-quality claim is made. Startup and process-tree memory attachments are readiness observations under Playwright, not cold-start/idle budgets; [EVALS](EVALS.md) defines the methodology.
 
 Official references: [Playwright Electron API](https://playwright.dev/docs/api/class-electron), [Electron security](https://www.electronjs.org/docs/latest/tutorial/security/), [utilityProcess](https://www.electronjs.org/docs/latest/api/utility-process).
+
+## Issue #21 multi-conversation scenarios
+
+`tests/desktop/conversations.spec.ts` adds five actual-Electron scenarios: held A while B works with independent drafts, rename/archive/restore and full restart; lost A ACK while B submits; two absent admissions plus graceful Engine disconnect, navigation and same-ID retries after restart; a real pre-change SQLite/single-journal upgrade including keyless history; and tools in a newly created authorized conversation with no root transcript leakage. All original eleven scenarios remain. Bridge allowlist expectations explicitly include the new narrow management/selection methods; unknown IDs and malformed updates reject. Main selection is stored separately, so a read of another conversation never changes the selected UUID.
+
+Synthetic screenshots/traces and exact local/hosted results are recorded in [Issue #21 evidence](evidence/issue-21/README.md). The same offline suite runs on hosted Linux via Xvfb. No browser-only substitute or external provider key is used.

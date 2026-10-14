@@ -1,0 +1,62 @@
+# Issue #21: durable multi-conversation evidence
+
+Base: merged `main` **59cff6d** (PR #20). This is an owner-review candidate, not a release. Synthetic inputs only; no private SQLite, prompts, provider credentials or workspace files are committed.
+
+## Runtime API verification
+
+Frozen install retains Pi Durable, Pi AI and Chord **1.2.0**. Installed `dist/harness/types.d.ts`, `dist/harness/harness.js`, and `dist/types.d.ts` confirm:
+
+- `createConversation({ ownership: { kind: "ownerless" }, agent?, init? }, context)` runs agent configuration and `init(tx, nativeId)` inside the native creation commit.
+- `conversation(nativeId, context)` reopens stateless handles; native IDs are branded **numbers**, not public UUIDs.
+- Session-scoped `defineDoc` uses `tx.doc(token)` and `harness.snapshot(token, context)`; conversation docs keep their explicit native ID.
+- `submissionByRequest(nativeConversationId, requestId)` scopes deduplication. Submit enables session scheduling, so every handle is configured before recovery submits begin.
+
+The app adds only `wivyn.conversations` version 1 as a session document. Root keeps its exact app UUID and admissions v1. Additional ownerless conversations, ledgers and registry mappings commit atomically. No upstream schema/table writes or new dependencies.
+
+## Reproduction and results
+
+Local environment: macOS arm64, Node **22.22.3**, pnpm **10.6.0**; real Electron **44.7.2**, embedded Node **24.21.0**, Playwright **1.64.1**. Deterministic local HTTP/SSE provider; no external model key/network model call. These are correctness tests, not speed/model-quality measurements.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Frozen dependency install | `pnpm install --frozen-lockfile` | Pass; no lockfile/runtime version change |
+| Strict types | `pnpm typecheck` | Pass |
+| Contracts/Engine/offline integration | `pnpm test` | 27/27 plus 3/3 lifecycle tests pass |
+| HTTP diagnostic compatibility | `pnpm smoke` | Pass |
+| Production build | `pnpm build` with fake key sentinels | Pass; nonfatal upstream Zod annotation warnings |
+| Renderer secret/runtime boundary | `pnpm bundle-check` | Pass |
+| Documentation links | `node scripts/check-docs.mjs` | Pass |
+| Actual Electron | `pnpm e2e:desktop` | 16/16 pass locally (real Electron); full original eleven retained |
+| Hosted Linux | Existing CI uses `xvfb-run -a pnpm e2e:desktop` | Branch run linked below |
+
+## Acceptance matrix
+
+| Requirement | Observable evidence |
+| --- | --- |
+| Genuine durable conversations | Fresh root + concurrently created B/C, native provider execution and reopen, stable metadata/order, rename trim/bounds, archive/restore |
+| Legacy SQLite upgrade | `fixtures/legacy-agent.ts` is the pre-change adapter from `59cff6d`; it generates a committed root turn, interrupted second turn and legacy single-pending journal. New adapter preserves exact public UUID, request IDs/order, committed answer and pending outcome across two keyless migrations, then resumes/retries once |
+| Context and request isolation | A/B/C use one identical request UUID with distinct prompts/answers; provider messages contain only the owning chat's prior turns; duplicate B converges; changed B conflicts; unknown IDs reject |
+| Independent recovery | A provider held open while B/C settle; two independently pending native tasks also recover together; archived A remains pending and recovers after configured restart; B/C committed answers do not replay; second B request includes only B context |
+| Corruption / immutable journal | Invalid registry fails startup without replacing its contents or root UUID. Legacy journal loads unchanged; v2 entries roundtrip separately with mode 0600; duplicates/corrupt JSON fail closed without changing the stored file |
+| Navigation / lost ACK | Real Electron retains original A while B submits; restart reconciles each independently. Before-admission case retains two original entries through graceful Engine disconnect and full restart; UI retries preserve IDs and payloads |
+| Selection and drafts | Main-only selection file; reads do not change selection. Real UI preserves in-window drafts while switching, restores archived selection after restart, disables new archived inputs, then restores |
+| Workspace / private boundaries | New authorized native conversation executes actual read tool; root stays empty. Revoked grant omits tools in a new conversation and native ToolTask rejects fabricated reads. Prior grant still prevents HTTP startup; existing sender/sandbox/CSP/cleanup tests remain |
+| Existing desktop behavior | Eleven original scenarios retained, including keyboard/IME guards, native clipboard cap, theme, forced colors, reduced motion, 760×560/900×700 geometry and process/lock cleanup |
+
+## Artifacts and hosted CI
+
+The final local report is `playwright-report/desktop/index.html`; JSON is `test-results/desktop-report.json`. Each actual launch captures synthetic screenshots, trace ZIP, runtime versions and whole process-tree observations. CI uploads these as `electron-desktop-e2e` with seven-day retention. SQLite and runtime prompt records are not uploaded. CI run links and selected screenshots are recorded below after verification.
+
+## Limits requiring owner review
+
+- Review migration/root UUID preservation, session creation commit, journal migration and selection separation before merging.
+- Archive is reversible metadata, not cancellation/deletion/erasure; pending archived work can resume against the configured provider. Review this deliberate behavior and compact sidebar usability.
+- 64 unresolved conversations maximum in main's journal; lists/transcripts remain full snapshots without pagination or a large-history benchmark. Ordinary unsent drafts/scroll positions survive navigation only while the window stays open.
+- Creation has no caller retry ID; an ambiguous create reply requires checking the refreshed list before creating again. No automatic model naming.
+- No long-term memory, writable tools, new grants, installer, Windows verification, native IME/screen-reader certification, hostile-filesystem isolation, exactly-once provider calls, power-loss claim or automatic stale-lock cleanup.
+
+## Selected actual-window captures
+
+![Archived B with retained history at 900×700](multi-archived-900.png)
+
+![Existing compact reading/composer layout with real sidebar at 760×560](compact-760.png)

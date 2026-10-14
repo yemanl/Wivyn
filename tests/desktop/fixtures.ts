@@ -4,12 +4,17 @@ import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm, access, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
-import type { DesktopBridge } from '@wivyn/contracts';
+import { openAgent as openLegacyAgent } from '../../apps/engine/src/fixtures/legacy-agent.js';
+import { providerFromEnvironment } from '../../apps/engine/src/provider.js';
+import { SubmissionSchema } from '@wivyn/contracts';
+import { randomUUID } from 'node:crypto';
+import type { DesktopBridge, Submission } from '@wivyn/contracts';
 declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
 export type Desktop = {
   directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools'): void; answer(value: string): void;
+  seedLegacy(): Promise<{ conversationId: string; pending: Submission }>;
   capture(name: string): Promise<void>;
   launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission'; workspace?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
@@ -52,6 +57,17 @@ export const test = base.extend<{ desktop: Desktop }>({
     let index = 0;
     const desktop: Desktop = {
       directory: data, calls: () => calls, mode: value => { mode = value; }, answer: value => { answer = value; },
+      async seedLegacy() {
+        const agent = await openLegacyAgent({ dataDirectory: data, provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-fixture-key' }) });
+        try {
+          const conversationId = (await agent.snapshot()).conversationId;
+          await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Legacy committed desktop message.' }));
+          await expect.poll(async () => (await agent.snapshot()).requests[0]?.outcome.status).toBe('answered');
+          const pending = SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Legacy unadmitted desktop message.' });
+          await writeFile(join(data, 'desktop-pending.json'), JSON.stringify(pending), { mode: 0o600 });
+          return { conversationId, pending };
+        } finally { await agent.close(); }
+      },
       async capture(name) {
         if (!active) throw new Error('A real Electron window is required');
         const path = info.outputPath(`${name}.png`);

@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, ANSWER } from './fixtures.js';
-import { SubmissionSchema } from '@wivyn/contracts';
+import { PendingJournalSchema } from '@wivyn/contracts';
 
 test('real Electron: keyless history, narrow bridge, sandbox and denied boundaries', async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true });
   await expect(page.getByRole('status')).toContainText('Model not configured');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
-  expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, bridge: Object.keys(window.wivyn).sort(), origin: location.href }))).toEqual({ node: 'undefined', process: 'undefined', bridge: ['getConversation', 'getHealth', 'submitMessage'], origin: 'wivyn://app/index.html' });
+  expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, bridge: Object.keys(window.wivyn).sort(), origin: location.href }))).toEqual({ node: 'undefined', process: 'undefined', bridge: ['createConversation', 'getConversation', 'getHealth', 'listConversations', 'selectConversation', 'submitMessage', 'updateConversation'], origin: 'wivyn://app/index.html' });
   expect(await app.evaluate(({ BrowserWindow }) => {
     const prefs = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
     return { nodeIntegration: prefs.nodeIntegration, contextIsolation: prefs.contextIsolation, sandbox: prefs.sandbox };
@@ -15,6 +15,16 @@ test('real Electron: keyless history, narrow bridge, sandbox and denied boundari
   expect(await page.evaluate(async () => { try { await fetch('http://127.0.0.1:4318/health'); return true; } catch { return false; } })).toBe(false);
   expect(await page.evaluate(() => window.open('https://example.com'))).toBeNull();
   expect(await page.evaluate(async () => { try { await window.wivyn.submitMessage({ unexpected: true } as any); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
+  expect(await page.evaluate(async () => {
+    try { await window.wivyn.getConversation(crypto.randomUUID()); return 'accepted'; }
+    catch (error) { return String(error).includes('unknown_conversation') ? 'unknown_conversation' : 'wrong_error'; }
+  })).toBe('unknown_conversation');
+  expect(await page.evaluate(async () => {
+    try { await window.wivyn.selectConversation(crypto.randomUUID()); return 'accepted'; } catch { return 'rejected'; }
+  })).toBe('rejected');
+  expect(await page.evaluate(async () => {
+    try { await window.wivyn.updateConversation({ action: 'rename', conversationId: crypto.randomUUID(), title: ' ', extra: true } as any); return 'accepted'; } catch { return 'rejected'; }
+  })).toBe('rejected');
   await app.evaluate(({ BrowserWindow }) => {
     const wc = BrowserWindow.getAllWindows()[0]!.webContents;
     const result = { rejected: false };
@@ -61,7 +71,7 @@ test('lost ACK after durable admission: retained ID, restart reconciliation and 
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('Synthetic lost acknowledgement.');
   await expect(page.getByRole('heading', { name: 'Checking your message', exact: true })).toBeVisible();
   await desktop.capture('ambiguous-admitted');
-  const original = SubmissionSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')));
+  const original = PendingJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8'))).submissions[0]!;
   expect(desktop.calls()).toBe(1);
   await desktop.stop();
   ({ page } = await desktop.launch());
@@ -82,7 +92,7 @@ test('unknown admission absent from snapshot: restore payload and retry original
   await expect(page.getByRole('alert')).toContainText('Admission unknown');
   await expect(page.getByRole('heading', { name: 'Checking your message', exact: true })).toBeVisible();
   await desktop.capture('ambiguous-unadmitted');
-  const original = SubmissionSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')));
+  const original = PendingJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8'))).submissions[0]!;
   expect(desktop.calls()).toBe(0);
   await desktop.stop();
   ({ page } = await desktop.launch());

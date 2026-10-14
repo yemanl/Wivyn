@@ -1,17 +1,25 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Snapshot } from '@wivyn/contracts';
 
-export function Transcript({ snapshot, awaitingAdmission }: { snapshot: Snapshot | undefined; awaitingAdmission: boolean }) {
+export function Transcript({ snapshot, awaitingAdmission, conversationId }: { conversationId: string; snapshot: Snapshot | undefined; awaitingAdmission: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const [away, setAway] = useState(false);
+  const positions = useRef(new Map<string, { top: number; follow: boolean }>());
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    const saved = positions.current.get(conversationId);
+    follow.current = saved?.follow ?? true; setAway(!follow.current);
+    if (element) element.scrollTop = saved?.top ?? 0;
+  }, [conversationId]);
   const requests = snapshot?.requests;
   // Polling creates fresh snapshots; only durable content changes should move the viewport.
   const content = requests?.map(request => `${request.requestId}:${request.outcome.status}`).join('|');
   useLayoutEffect(() => {
     const element = scroller.current;
     if (element && follow.current) element.scrollTop = element.scrollHeight;
-  }, [content]);
+    else if (element && conversationId) element.scrollTop = positions.current.get(conversationId)?.top ?? element.scrollTop;
+  }, [content, conversationId]);
   function latest() {
     const element = scroller.current;
     if (element) element.scrollTop = element.scrollHeight;
@@ -21,6 +29,7 @@ export function Transcript({ snapshot, awaitingAdmission }: { snapshot: Snapshot
     <div className="history-scroll" ref={scroller} tabIndex={0} role="region" aria-label="Scrollable conversation" onScroll={event => {
       const element = event.currentTarget;
       follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+      positions.current.set(conversationId, { top: element.scrollTop, follow: follow.current });
       setAway(!follow.current);
     }}>
       <div className="reading-column">

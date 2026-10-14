@@ -357,3 +357,36 @@ test('HTTP and dev supervisor reject workspace startup before resuming work, rel
     finally { await paused.close(); }
   } finally { await agent.close(); await g.close(); await f.close(); }
 });
+
+test('new ownerless conversation tools are isolated; revoked grant removes tools and retains HTTP prohibition', async () => {
+  const f = await fixture();
+  let revoked = false;
+  const g = await gateway([{ name: 'read_text_file', args: { path: 'notes/report.txt' } }], results => {
+    if (revoked) { assert.match(JSON.stringify(results), /not available/); return 'No grant.'; }
+    assert.match(JSON.stringify(results), /Budget: 42/); return 'Second conversation Budget: 42.';
+  });
+  let agent = await openAgent({ dataDirectory: f.data, workspace: f.root, provider: g.provider });
+  try {
+    const root = (await agent.snapshot()).conversationId;
+    const second = await agent.createConversation();
+    const input = SubmissionSchema.parse({ schemaVersion: 1, conversationId: second.conversationId, requestId: randomUUID(), message: 'Read synthetic report.' });
+    await agent.submit(input);
+    await until(async () => (await agent.snapshot(second.conversationId)).requests[0]?.outcome.status === 'answered');
+    g.check(); assert.deepEqual((await agent.snapshot()).requests, []);
+    assert.deepEqual(g.offered().sort(), ['list_directory', 'read_text_file', 'search_text']);
+    await agent.close();
+    await assert.rejects(openAgent({ dataDirectory: f.data, transport: 'http', provider: g.provider }), PrivateTransportRequiredError);
+    agent = await openAgent({ dataDirectory: f.data, provider: g.provider });
+    assert.equal(agent.requiresPrivateTransport, true);
+    revoked = true;
+    const third = await agent.createConversation();
+    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: third.conversationId, requestId: randomUUID(), message: 'No grant available now.' }));
+    await until(async () => (await agent.snapshot(third.conversationId)).requests[0]?.outcome.status === 'answered');
+    assert.deepEqual(g.offered(), []);
+    // The fixture's intentionally fabricated read call is rejected by native ToolTask.
+    assert.match(JSON.stringify(g.observed()), /not available/);
+    assert.doesNotMatch(JSON.stringify(g.observed()), /Budget: 42/);
+    assert.equal((await agent.snapshot(second.conversationId)).requests[0]?.outcome.status, 'answered');
+    assert.deepEqual((await agent.snapshot(root)).requests, []);
+  } finally { await agent.close(); await g.close(); await f.close(); }
+});

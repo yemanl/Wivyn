@@ -1,6 +1,6 @@
 # GUI and engine transport contract
 
-Status: implemented in the Issue #3 branch, pending owner review. [Schemas](../packages/contracts/src/index.ts) are authoritative. Every typed payload is strict and has `schemaVersion: 1`; unknown fields and unsupported versions are rejected.
+Status: v1 root diagnostic merged; Issue #21 extends private desktop operations with explicit v2 envelopes. [Schemas](../packages/contracts/src/index.ts) are authoritative. Every typed payload is strict and has `schemaVersion: 1`; unknown fields and unsupported versions are rejected.
 
 ## HTTP API
 
@@ -30,6 +30,23 @@ The browser diagnostic validates health before displaying connected, polls three
 
 ## Private Electron transport (Issue #13 branch)
 
-Main mediates sandboxed preload `getHealth`, `getConversation`, and `submitMessage`; renderer never connects to HTTP. The same v1 health/admission/submission/snapshot schemas cross an isolated utility-process message port. Requests/replies carry correlation UUIDs, strict allowlisted operations and fixed public errors; `close` is main-only. Main verifies owning webContents, top frame and exact app-local URL; no arbitrary channels or runtime objects cross the bridge.
+The foundation main mediates sandboxed preload health, snapshot and submission; Issue #21 adds the narrow operations below; renderer never connects to HTTP. The same v1 health/admission/submission/snapshot schemas cross an isolated utility-process message port. Requests/replies carry correlation UUIDs, strict allowlisted operations and fixed public errors; `close` is main-only. Main verifies owning webContents, top frame and exact app-local URL; no arbitrary channels or runtime objects cross the bridge.
 
-`getConversation` returns `{ snapshot, pending }` where pending is null or the original v1 submission persisted by main before transmission. Clear it only when the same conversation/request ID/message appears in the durable snapshot. On relaunch/reconnection, reconcile before retry: if absent, restore the immutable draft and retry its existing UUID/payload. Different payloads cannot replace unresolved admission. ACK remains admission only; assistant text comes from committed snapshot outcomes. Production has no lost-ACK endpoint.
+`getConversation` returns `{ snapshot, pending }` where pending is null or that conversation's original v1 submission persisted by main before transmission. Clear it only when the same conversation/request ID/message appears in the durable snapshot. On relaunch/reconnection, reconcile before retry: if absent, restore the immutable draft and retry its existing UUID/payload. Different payloads cannot replace unresolved admission. ACK remains admission only; assistant text comes from committed snapshot outcomes. Production has no lost-ACK endpoint.
+
+## Issue #21 private contract evolution
+
+The strict HTTP v1 endpoints above remain **root-only**. Desktop retains v1 health/submit/close and legacy root snapshot operations; v1 submission/admission/snapshot data shapes remain unchanged. Private v2 envelopes add:
+
+| Operation | Input | Reply |
+| --- | --- | --- |
+| `list` | No payload | `{ schemaVersion: 2, conversations: [...] }` in stable creation order, including archived |
+| `create` | No payload | Public conversation metadata after the atomic native creation commit |
+| `update` | `{ action: "rename", conversationId, title }` or `{ action: "archive", conversationId, archived }` | Updated public metadata |
+| `snapshot` | Explicit UUID `conversationId` | Existing v1 snapshot shape scoped to that UUID |
+
+Public metadata is `{ conversationId, title, createdAt, updatedAt, archived }`; titles trim to 1–100 characters, default `Conversation`; UTC timestamps are app metadata/admission times. No native ID/tool records/provider settings appear. Fixed errors continue using the shared v1 error envelope, adding `conversation_archived`; unknown IDs remain `unknown_conversation`, and same-conversation changed payload remains `request_id_conflict`. New admissions to archived conversations fail; previously admitted identical retries remain valid. Request UUIDs may be reused independently in different conversations. ACK means durable admission only.
+
+Preload exposes only `getHealth`, `listConversations`, `createConversation`, `selectConversation`, `updateConversation`, `getConversation(conversationId?)`, and `submitMessage`. No-argument `getConversation()` retains the root compatibility path. Main augments the list for renderer use with nullable `selectedConversationId` from its separate selection file; that field is not Engine metadata. The separate main-only `selectConversation(UUID)` operation validates registry membership and persists selection; fetching a snapshot never changes selection. Each returned `{ snapshot, pending }` includes only that conversation's unresolved submission. Invalid sender/argument counts/UUIDs/actions/extra fields fail at main/Engine schemas.
+
+`desktop-pending.json` v2 stores up to 64 distinct conversation submissions, preserving the original UUIDs and normalized text. Main safely consumes a legacy v1 single-submission journal; the next mutation writes v2 atomically with mode 0600. Matching one snapshot never clears another entry. Invalid/oversized/duplicate journals fail closed and are not overwritten. A different conversation can submit while another remains ambiguous. Same-conversation replacement stays forbidden until reconciliation. Correlation IDs route replies; renderer compares selected UUID before publishing a poll result or submit error. Ordinary unsent drafts remain separate and survive navigation only while the window is open.
