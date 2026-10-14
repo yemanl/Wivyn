@@ -129,3 +129,8 @@ textarea[readonly] { color: var(--muted); }
 .conversation-actions input { min-width: 0; width: 100%; color: var(--ink); background: var(--surface); border: 1px solid var(--divider); padding: 5px; }
 .transcript, .writing-dock { grid-column: 2; }
 @media (max-width: 780px) { .workspace { grid-template-columns: 140px minmax(0, 1fr); } .status-detail { margin-left: 0; } }
+
+.memory-content { grid-column: 2; grid-row: 2 / 4; min-height: 0; min-width: 0; overflow: hidden; padding: 12px; }
+
+.conversation-content { display: contents; }
+.conversation-content[data-hidden="true"] { visibility: hidden; }

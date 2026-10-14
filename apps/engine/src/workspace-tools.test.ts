@@ -107,7 +107,7 @@ test('real Agent lists, reads and searches; persisted tool results survive resta
   try {
     const input = await submit(agent);
     const result = await settled(agent); g.check();
-    assert.deepEqual(g.offered().sort(), ['list_directory', 'read_text_file', 'search_text']);
+    assert.deepEqual(g.offered().sort(), ['list_directory', 'memory_read', 'memory_search', 'read_text_file', 'search_text']);
     assert.deepEqual(result.requests[0]?.outcome, { status: 'answered', answer: 'Found notes/report.txt; Project ORCHID; Budget: 42.' });
     await agent.close();
     const db = new DatabaseSync(join(f.data, 'session.sqlite'), { readOnly: true });
@@ -146,11 +146,11 @@ test('real Agent refuses adversarial paths, sensitive files, links, binary/overs
   } finally { await agent.close(); await g.close(); await f.close(); }
 });
 
-test('no grant offers no tools and fabricated read calls fail inside actual ToolTask', async () => {
+test('no grant offers only memory tools and fabricated read calls fail inside actual ToolTask', async () => {
   const f = await fixture();
   const g = await gateway([{ name: 'read_text_file', args: { path: join(f.root, 'notes/report.txt') } }], results => { assert.match(JSON.stringify(results), /not available/); return 'No grant.'; });
   const agent = await openAgent({ dataDirectory: f.data, provider: g.provider });
-  try { await submit(agent); await settled(agent); g.check(); assert.deepEqual(g.offered(), []); }
+  try { await submit(agent); await settled(agent); g.check(); assert.deepEqual(g.offered().sort(), ['memory_read', 'memory_search']); }
   finally { await agent.close(); await g.close(); await f.close(); }
 });
 
@@ -310,7 +310,7 @@ test('HTTP refuses a supplied granted Agent and revoked-grant history; private E
   try {
     await submit(agent); const history = await settled(agent); g.check();
     assert.deepEqual(history.requests[0]?.outcome, { status: 'answered', answer: 'Private workspace Budget: 42.' });
-    assert.equal(agent.requiresPrivateTransport, true);
+    assert.equal(await agent.requiresPrivateTransport(), true);
     await assert.rejects(startEngine({ port, agent }).then(server => server.shutdown()), PrivateTransportRequiredError);
     await denyNativeHttp(port, history.conversationId);
     await assert.rejects(access(join(f.data, 'engine.lock')), { code: 'ENOENT' });
@@ -373,16 +373,16 @@ test('new ownerless conversation tools are isolated; revoked grant removes tools
     await agent.submit(input);
     await until(async () => (await agent.snapshot(second.conversationId)).requests[0]?.outcome.status === 'answered');
     g.check(); assert.deepEqual((await agent.snapshot()).requests, []);
-    assert.deepEqual(g.offered().sort(), ['list_directory', 'read_text_file', 'search_text']);
+    assert.deepEqual(g.offered().sort(), ['list_directory', 'memory_read', 'memory_search', 'read_text_file', 'search_text']);
     await agent.close();
     await assert.rejects(openAgent({ dataDirectory: f.data, transport: 'http', provider: g.provider }), PrivateTransportRequiredError);
     agent = await openAgent({ dataDirectory: f.data, provider: g.provider });
-    assert.equal(agent.requiresPrivateTransport, true);
+    assert.equal(await agent.requiresPrivateTransport(), true);
     revoked = true;
     const third = await agent.createConversation();
     await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: third.conversationId, requestId: randomUUID(), message: 'No grant available now.' }));
     await until(async () => (await agent.snapshot(third.conversationId)).requests[0]?.outcome.status === 'answered');
-    assert.deepEqual(g.offered(), []);
+    assert.deepEqual(g.offered().sort(), ['memory_read', 'memory_search']);
     // The fixture's intentionally fabricated read call is rejected by native ToolTask.
     assert.match(JSON.stringify(g.observed()), /not available/);
     assert.doesNotMatch(JSON.stringify(g.observed()), /Budget: 42/);

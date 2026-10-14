@@ -1,0 +1,70 @@
+import { z } from 'zod';
+
+export const MemoryIdSchema = z.uuid();
+export const MemoryCategorySchema = z.enum(['preference', 'project_fact', 'decision', 'experience']);
+// Bounds count Unicode code points, including supplementary-plane characters.
+const boundedText = (max: number) => z.string().trim().refine(value => {
+  const length = Array.from(value).length;
+  return length >= 1 && length <= max;
+}, `Expected 1–${max} Unicode characters`);
+export const MemoryScopeSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('global') }),
+  z.strictObject({ kind: z.literal('project'), projectKey: boundedText(80) }),
+]);
+export type MemorySource = { kind: 'manual'; conversationId?: string };
+export const MemorySourceSchema = z.strictObject({ kind: z.literal('manual'), conversationId: MemoryIdSchema.optional() })
+  .transform(({ kind, conversationId }): MemorySource => conversationId === undefined ? { kind } : { kind, conversationId });
+export const MemoryCreateSchema = z.strictObject({
+  id: MemoryIdSchema, category: MemoryCategorySchema, scope: MemoryScopeSchema,
+  text: boundedText(1_200), source: MemorySourceSchema,
+});
+export const MemoryRevisionSchema = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+export const MemoryRecordSchema = MemoryCreateSchema.extend({
+  createdAt: z.iso.datetime({ precision: 3 }), updatedAt: z.iso.datetime({ precision: 3 }), revision: MemoryRevisionSchema,
+}).refine(value => value.updatedAt >= value.createdAt, 'Invalid timestamp order');
+export const MemoryListSchema = z.strictObject({ scope: MemoryScopeSchema.optional(), category: MemoryCategorySchema.optional() });
+export const MemorySearchSchema = MemoryListSchema.extend({ query: boundedText(200), limit: z.number().int().min(1).max(10).optional() });
+export const MemoryUpdateSchema = z.strictObject({
+  id: MemoryIdSchema, expectedRevision: MemoryRevisionSchema,
+  patch: z.strictObject({ text: boundedText(1_200).optional(), category: MemoryCategorySchema.optional(), scope: MemoryScopeSchema.optional() }),
+});
+export const MemoryRemoveSchema = z.strictObject({ id: MemoryIdSchema, expectedRevision: MemoryRevisionSchema });
+
+export type MemoryCategory = z.infer<typeof MemoryCategorySchema>;
+export type MemoryScope = z.infer<typeof MemoryScopeSchema>;
+export type MemoryRecord = z.infer<typeof MemoryRecordSchema>;
+export type MemorySearchInput = z.infer<typeof MemorySearchSchema>;
+export type MemoryListInput = z.infer<typeof MemoryListSchema>;
+export interface MemoryReadPort {
+  list(input?: MemoryListInput): Promise<MemoryRecord[]>;
+  get(id: string): Promise<MemoryRecord | null>;
+  search(input: MemorySearchInput): Promise<MemoryRecord[]>;
+}
+export interface MemoryWritePort extends MemoryReadPort {
+  create(input: z.infer<typeof MemoryCreateSchema>): Promise<MemoryRecord>;
+  update(input: z.infer<typeof MemoryUpdateSchema>): Promise<MemoryRecord>;
+  remove(input: z.infer<typeof MemoryRemoveSchema>): Promise<{ deleted: boolean }>;
+}
+
+export const MAX_MEMORY_REQUEST_BYTES = 16_384;
+export const MAX_MEMORY_REPLY_BYTES = 3_000_000;
+const envelope = { schemaVersion: z.literal(3), id: z.uuid() };
+export const MemoryRequestSchema = z.discriminatedUnion('operation', [
+  z.strictObject({ ...envelope, operation: z.literal('memory_list'), input: MemoryListSchema }),
+  z.strictObject({ ...envelope, operation: z.literal('memory_get'), input: z.strictObject({ id: MemoryIdSchema }) }),
+  z.strictObject({ ...envelope, operation: z.literal('memory_search'), input: MemorySearchSchema }),
+  z.strictObject({ ...envelope, operation: z.literal('memory_create'), input: MemoryCreateSchema }),
+  z.strictObject({ ...envelope, operation: z.literal('memory_update'), input: MemoryUpdateSchema }),
+  z.strictObject({ ...envelope, operation: z.literal('memory_delete'), input: MemoryRemoveSchema }),
+]);
+export const MemoryErrorSchema = z.enum(['invalid_request', 'unknown_conversation', 'conflict', 'not_found', 'capacity', 'memory_unavailable', 'runtime_unavailable']);
+export const MemoryReplySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ ...envelope, kind: z.literal('memory_list'), value: z.array(MemoryRecordSchema).max(256) }),
+  z.strictObject({ ...envelope, kind: z.literal('memory_get'), value: MemoryRecordSchema.nullable() }),
+  z.strictObject({ ...envelope, kind: z.literal('memory_search'), value: z.array(MemoryRecordSchema).max(10) }),
+  z.strictObject({ ...envelope, kind: z.literal('memory_create'), value: MemoryRecordSchema }),
+  z.strictObject({ ...envelope, kind: z.literal('memory_update'), value: MemoryRecordSchema }),
+  z.strictObject({ ...envelope, kind: z.literal('memory_delete'), value: z.strictObject({ deleted: z.boolean() }) }),
+  z.strictObject({ ...envelope, kind: z.literal('error'), code: MemoryErrorSchema }),
+]);
+export type MemoryRequest = z.infer<typeof MemoryRequestSchema>;

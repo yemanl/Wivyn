@@ -2,39 +2,19 @@ import { Type } from '@earendil-works/pi-ai';
 import { defineExtension, defineTool, section } from '@earendil-works/pi-durable';
 import { z } from 'zod';
 
-export const MEMORY_TOOL_LIMITS = { hits: 10, text: 1_200, outputBytes: 48_000, milliseconds: 2_000 } as const;
-const uuid = z.string().uuid();
-const uuidPattern = z.regexes.uuid().source;
-const characters = (max: number) => z.string().min(1).max(max * 2).refine(value => [...value].length <= max && value.trim().length > 0);
-const category = z.enum(['preference', 'project_fact', 'decision', 'experience']);
-const scope = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('global') }).strict(),
-  z.object({ kind: z.literal('project'), projectKey: characters(80) }).strict(),
-]);
-const searchInput = z.object({ query: characters(200), scope: scope.optional(), category: category.optional(), limit: z.number().int().min(1).max(10).optional() }).strict();
-const readInput = z.object({ id: uuid }).strict();
-const record = z.object({
-  id: uuid, category, scope, text: characters(MEMORY_TOOL_LIMITS.text),
-  source: z.object({ kind: z.literal('manual'), conversationId: uuid.optional() }),
-  createdAt: z.string().max(32).datetime(), updatedAt: z.string().max(32).datetime(),
-  revision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-});
+import { MemoryIdSchema as uuid, MemorySearchSchema as searchInput, MemoryRecordSchema } from './domain.js';
+import type { MemoryReadPort } from './domain.js';
+export type { MemoryCategory, MemoryScope, MemorySource, MemoryRecord, MemorySearchInput, MemoryListInput, MemoryReadPort } from './domain.js';
 
-// Temporary structural mirror of #23; #27 consolidates against the store's canonical domain.
-export type MemoryCategory = z.infer<typeof category>;
-export type MemoryScope = z.infer<typeof scope>;
-export type MemorySource = { kind: 'manual'; conversationId?: string };
-export type MemoryRecord = {
-  id: string; category: MemoryCategory; scope: MemoryScope; text: string; source: MemorySource;
-  createdAt: string; updatedAt: string; revision: number;
-};
-export type MemorySearchInput = { query: string; scope?: MemoryScope; category?: MemoryCategory; limit?: number };
-export type MemoryListInput = { scope?: MemoryScope; category?: MemoryCategory };
-export interface MemoryReadPort {
-  list(input?: MemoryListInput): Promise<MemoryRecord[]>;
-  get(id: string): Promise<MemoryRecord | null>;
-  search(input: MemorySearchInput): Promise<MemoryRecord[]>;
-}
+export const MEMORY_TOOL_LIMITS = { hits: 10, text: 1_200, outputBytes: 48_000, milliseconds: 2_000 } as const;
+const uuidPattern = z.regexes.uuid().source;
+const record = z.preprocess(value => {
+  if (!value || typeof value !== 'object') return value;
+  const { id, category, scope, text, source, createdAt, updatedAt, revision } = value as Record<string, unknown>;
+  const provenance = source && typeof source === 'object' ? source as Record<string, unknown> : undefined;
+  return { id, category, scope, text, source: provenance ? { kind: provenance.kind, ...(provenance.conversationId === undefined ? {} : { conversationId: provenance.conversationId }) } : source, createdAt, updatedAt, revision };
+}, MemoryRecordSchema);
+const readInput = z.strictObject({ id: uuid });
 
 class MemoryToolError extends Error {}
 const fail = (code: string): never => { throw new MemoryToolError(code); };
@@ -43,7 +23,7 @@ function input<T>(schema: z.ZodType<T>, args: unknown): T {
   if (!parsed.success) return fail('invalid_request');
   return parsed.data;
 }
-function searchRequest(args: unknown): MemorySearchInput {
+function searchRequest(args: unknown) {
   const parsed = input(searchInput, args);
   return { query: parsed.query,
     ...(parsed.scope === undefined ? {} : { scope: parsed.scope }),

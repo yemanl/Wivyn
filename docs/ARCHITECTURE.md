@@ -29,7 +29,7 @@ Electron 44.7.2's `utilityProcess.fork` runs the built Engine ESM with embedded 
 
 ## Historical browser-centric planning sketch (superseded for product UI)
 
-The following browser target is retained for historical context only; it is **not** the Desktop product architecture. Write tools, approvals, memory, and delta delivery are not implemented.
+The following browser target is retained for historical context only; it is **not** the Desktop product architecture. Write tools, approvals and delta delivery remain deferred; current memory integration is described below.
 
 ```text
 Local browser GUI (React / Vite)
@@ -79,7 +79,7 @@ Main serves only bundled allowlisted assets from `wivyn://app`, validates sender
 
 ## P0-004 tool execution and recovery
 
-`workspace-tools.ts` constructs three typed `defineTool` registrations from the current trusted startup grant. `agent.ts` installs the named `wivyn.workspace` extension in `createRegistry`, opens the real Harness, binds the grant identity in a versioned conversation document, and configures the root's exact tools/extensions before resuming admissions. No substitute tool-call loop or upstream storage migration exists. GUI DTOs remain v1; snapshots still expose only committed final text and safe status. The renderer cannot grant access, inspect SQLite or call tools directly.
+`workspace-tools.ts` constructs three typed `defineTool` registrations from the current trusted startup grant. `agent.ts` installs the named `wivyn.workspace` extension in `createRegistry`, opens the real Harness, binds the grant identity in a versioned conversation document, and configures the root's exact tools/extensions before resuming admissions. No substitute tool-call loop or upstream storage migration exists. Conversation snapshot DTOs remain v1; snapshots still expose only committed final text and safe status. The renderer cannot grant access, inspect SQLite or call tools directly.
 
 Installed Pi Durable 1.2.0 `ToolTask` version 2 records a validated `execute` checkpoint and replay policy before calling `execute(args, api, context)`. Results settle into `ToolResultEntry` transcript records with task receipts. Our read tools return bounded JSON text or safe `isError` results; cancellation follows Chord's `context.abortSignal`. They do not use the runtime environment or nested `executeTool`. Tool availability is enforced by the registry, including fabricated model calls.
 
@@ -89,7 +89,7 @@ See [actual API and test evidence](evidence/issue-19/README.md) and [supported f
 
 ## HTTP capability restriction after PR #20 review
 
-HTTP startup calls `openAgent` with an internal `transport: "http"` restriction. A present Workspace setting rejects before opening storage; a persisted grant identity rejects before configuring/resuming any pending task. The existing startup catch closes Harness/SQLite and releases ownership. The Agent reports an Engine-only `requiresPrivateTransport` flag derived from current or prior grant; `startEngine` requires it to be explicitly false, and closes/rejects supplied private Agents before creating the server. Electron's default private Engine entry remains unchanged. This flag is not a renderer DTO or caller-supplied permission. No authentication framework or additional process is introduced. Historical file-derived data remains IPC-only after grant revocation; never-granted HTTP diagnostics retain the old behavior.
+HTTP startup calls `openAgent` with an internal `transport: "http"` restriction. A present Workspace setting rejects before opening storage; a persisted grant identity rejects before configuring/resuming any pending task. The existing startup catch closes Harness/SQLite and releases ownership. The Agent reports an Engine-only `requiresPrivateTransport()` asynchronous check derived from current/prior grant and current sticky memory history; `startEngine` requires it to be explicitly false, and closes/rejects supplied private Agents before creating the server. Electron's default private Engine entry remains unchanged. This check is not a renderer DTO or caller-supplied permission. No authentication framework or additional process is introduced. Historical file-derived data remains IPC-only after grant revocation; never-granted HTTP diagnostics retain the old behavior.
 
 ## Issue #21: one Harness, independent user conversations
 
@@ -104,3 +104,14 @@ The historical workspace binding remains on root as the database-wide security m
 Desktop main persists `desktop-pending.json` as `{ schemaVersion: 2, submissions: [...] }`, at most one immutable unresolved input per conversation (64 total). It accepts legacy single-v1 submissions unchanged. Snapshot reconciliation removes only an exact conversation/request/message match. Atomic private writes occur before transmission; journal mutations use a short shared queue, submissions use independent per-conversation queues, and selection writes use a separate queue. No shared file queue waits for Engine IPC. `desktop-selection.json` contains only a version and selected UUID, separate from submitted requests. It restores a known selection (including archived); absent/unknown selection falls back to first unarchived, then first registered conversation. Renderer maps retain ordinary drafts and snapshots in-window and reject responses for other selected IDs. Full snapshots remain unpaginated; there is no new scheduler or runtime.
 
 PR #22 review recovery semantics: capacity is a validated definite pre-admission rejection, leaving an editable unsaved draft; uncertain filesystem errors fail journal access closed until relaunch. Corrupt selection preferences warn and use deterministic/in-memory fallback without rewriting the file or denying durable history. See [contracts](CONTRACTS.md#pr-22-review-fixes-concurrency-and-storage-failures).
+
+
+## P1-002D: native Session memory integration
+
+The existing store factory binds once to the Engine's existing Harness. `wivyn.memory.store` v1 is the only memory authority: a Session document with up to 256 active records and a sticky `everWritten` marker. Native `snapshot`/`commit`/`tx.doc` provide reads and atomic writes; no SQL schema changes, index, secondary database or transcript ingestion is introduced. Canonical domain DTOs now live in `packages/contracts/src/memory.ts`, with the Engine domain re-exporting them and retaining its internal store error.
+
+Before opening the Harness, private mode installs `createMemoryExtension(reader)` as `wivyn.memory`, using a deferred read port bound to the real store immediately after open and before any scheduling. All registered root/additional/restored conversations receive both memory tools and the current `wivyn.workspace` extension, if granted, before admissions can resume. Newly created ownerless conversations use the same configuration. HTTP mode installs no memory extension, validates sticky history immediately after open, and rejects ever-memory storage before configuration/recovery.
+
+Manual memory operations use private v3 IPC independently of chat/journal queues. Engine validates optional source UUID against the user-conversation registry; native task-owned handles are never registered as sources. The existing React MemoryManager uses the preload client and remounts by verified selected UUID. Busy/uncertain writes disable sidebar navigation until reconciled. No model-write tool, automatic extraction, provider call for management, or unconditional prompt-memory injection exists.
+
+The dynamic Engine-owned transport check combines workspace history and `hasEverStored()`. HTTP startup checks supplied Agents anew; each request checks again, and snapshots recheck after reading before publication. The original v1 diagnostic behavior remains for never-memory/never-workspace data. See [private contracts](CONTRACTS.md) and [privacy limits](SECURITY.md).

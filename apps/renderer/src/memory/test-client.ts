@@ -45,7 +45,7 @@ export class TestClient implements MemoryWritePort {
     const index = this.records.findIndex(item => item.id === input.id);
     const current = this.records[index];
     if (!current || current.revision !== input.expectedRevision) throw new Error('conflict');
-    const next = { ...current, ...input.patch, revision: current.revision + 1 };
+    const next = { ...current, text: input.patch.text ?? current.text, category: input.patch.category ?? current.category, scope: input.patch.scope ?? current.scope, revision: current.revision + 1 };
     this.records[index] = next;
     this.after();
     return structuredClone(next);

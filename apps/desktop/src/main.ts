@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/contracts';
+import { MemoryRequestSchema, MemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/contracts';
 import { readPending, writePending } from './pending.js';
 import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/contracts';
 
@@ -29,6 +29,7 @@ let pendingBroken = false;
 let selectionWarning: 'selection_unavailable' | null = null;
 let blockedConversation: string | undefined;
 let dropAck = __WIVYN_TEST__ && process.argv.includes('--test-lost-ack');
+let memoryFault = __WIVYN_TEST__ && (process.argv.includes('--test-memory-lost-ack') ? 'lost' : process.argv.includes('--test-memory-uncertain') ? 'before' : '');
 const beforeAdmission = __WIVYN_TEST__ && process.argv.includes('--test-before-admission');
 const requests = new Map<string, { resolve(reply: DesktopReply): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
 function rejectRequests() {
@@ -92,7 +93,11 @@ async function start() {
   worker = utilityProcess.fork(workerPath, [], { env: { ...workerEnv, WIVYN_DATA_DIRECTORY: directory }, stdio: 'ignore', serviceName: 'Wivyn Engine' });
   exited = new Promise(resolveExit => worker!.once('exit', () => { worker = undefined; rejectRequests(); resolveExit(); }));
   worker.on('message', data => {
-    const parsed = DesktopReplySchema.safeParse(data);
+    let parsed;
+    try {
+      if (data?.schemaVersion === 3 && Buffer.byteLength(JSON.stringify(data)) > MAX_MEMORY_REPLY_BYTES) { rejectRequests(); return; }
+      parsed = DesktopReplySchema.safeParse(data);
+    } catch { rejectRequests(); return; }
     if (!parsed.success) { rejectRequests(); return; }
     const reply = parsed.data;
     const request = requests.get(reply.id);
@@ -124,6 +129,21 @@ async function start() {
   window.webContents.on('will-frame-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
   window.webContents.session.on('will-download', event => event.preventDefault());
+  for (const operation of ['memory_list', 'memory_get', 'memory_search', 'memory_create', 'memory_update', 'memory_delete'] as const) {
+    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
+      trusted(event, args, true);
+      const id = randomUUID();
+      try {
+        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_MEMORY_REQUEST_BYTES) throw new Error();
+        const request = MemoryRequestSchema.safeParse({ schemaVersion: 3, id, operation, input: args[0] });
+        if (!request.success) return { schemaVersion: 3, id, kind: 'error', code: 'invalid_request' };
+        if (__WIVYN_TEST__ && operation === 'memory_create' && memoryFault === 'before') { memoryFault = ''; throw new Error(); }
+        const reply = MemoryReplySchema.parse(await call(request.data));
+        if (__WIVYN_TEST__ && operation === 'memory_create' && memoryFault === 'lost') { memoryFault = ''; throw new Error(); }
+        return reply;
+      } catch { return { schemaVersion: 3, id, kind: 'error', code: 'runtime_unavailable' }; }
+    });
+  }
   ipcMain.handle('wivyn:health', async (event, ...args: unknown[]) => { trusted(event, args); return privateValue({ schemaVersion: 1, id: randomUUID(), operation: 'health' }); });
   ipcMain.handle('wivyn:list', async (event, ...args: unknown[]) => {
     trusted(event, args);

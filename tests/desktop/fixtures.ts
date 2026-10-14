@@ -13,10 +13,11 @@ declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
 export type Desktop = {
-  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools'): void; answer(value: string): void;
+  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools' | 'memory'): void; answer(value: string): void;
+  requests(): { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] }[];
   seedLegacy(): Promise<{ conversationId: string; pending: Submission }>;
   capture(name: string): Promise<void>;
-  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission'; workspace?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
+  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' | 'memory-lost-ack' | 'memory-uncertain'; workspace?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
 };
 export const test = base.extend<{ desktop: Desktop }>({
@@ -24,18 +25,34 @@ export const test = base.extend<{ desktop: Desktop }>({
     const directory = await mkdtemp(join(tmpdir(), 'wivyn-electron-'));
     const data = join(directory, 'engine');
     let calls = 0;
-    let mode: 'answer' | 'fail' | 'hold' | 'tools' = 'answer';
+    let mode: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' = 'answer';
     let answer = ANSWER;
+    const requests: ReturnType<Desktop['requests']> = [];
     const server = createServer(async (request, response) => {
       if (request.url !== '/v1/chat/completions' || request.headers.authorization !== 'Bearer offline-fixture-key') { response.writeHead(400); response.end(); return; }
       calls++;
       let body = ''; for await (const chunk of request) body += chunk;
+      requests.push(JSON.parse(body));
       if (mode === 'hold') return;
       if (mode === 'fail') { response.writeHead(401); response.end(JSON.stringify({ error: { message: 'PRIVATE_PROVIDER_ERROR', type: 'authentication_error' } })); return; }
       const chunk = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       let delta: unknown = { role: 'assistant', content: answer };
       let finish = 'stop';
+      if (mode === 'memory') {
+        const input = JSON.parse(body);
+        const lastUser = input.messages.findLastIndex((message: { role: string }) => message.role === 'user');
+        const result = input.messages.slice(lastUser + 1).findLast((message: { role: string }) => message.role === 'tool');
+        if (result) {
+          const data = JSON.parse(result.content);
+          delta = { role: 'assistant', content: (data.record?.text ?? data.records?.map((record: { text: string }) => record.text).join('\n')) || 'No active memory found.' };
+        } else {
+          const prompt = input.messages[lastUser].content as string;
+          const read = prompt.match(/Read memory ([a-f0-9-]{36})/);
+          delta = { role: 'assistant', tool_calls: [{ index: 0, id: `memory_${calls}`, type: 'function', function: { name: read ? 'memory_read' : 'memory_search', arguments: JSON.stringify(read ? { id: read[1] } : { query: 'Wivyn', scope: { kind: 'project', projectKey: ' Wivyn ' } }) } }] };
+          finish = 'tool_calls';
+        }
+      }
       if (mode === 'tools') {
         const input = JSON.parse(body);
         const result = input.messages.findLast((message: { role: string }) => message.role === 'tool');
@@ -56,7 +73,7 @@ export const test = base.extend<{ desktop: Desktop }>({
     let active: { app: ElectronApplication; page: Page; index: number } | undefined;
     let index = 0;
     const desktop: Desktop = {
-      directory: data, calls: () => calls, mode: value => { mode = value; }, answer: value => { answer = value; },
+      requests: () => requests, directory: data, calls: () => calls, mode: value => { mode = value; }, answer: value => { answer = value; },
       async seedLegacy() {
         const agent = await openLegacyAgent({ dataDirectory: data, provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-fixture-key' }) });
         try {

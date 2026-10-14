@@ -268,3 +268,43 @@ test('slow reader and cancellation return bounded errors; late rejection stays h
   assert.deepEqual(resultJson(timeout), { untrusted: true, error: 'limit_exceeded' });
   rejectLate(new Error('PRIVATE_LATE_ERROR'));
 });
+
+test('project scope uses canonical trimming before reader delegation and returned-scope comparison', async () => {
+  const record = { ...item, scope: { kind: 'project' as const, projectKey: 'Wivyn' }, text: 'Wivyn uses Pi Durable.' };
+  const r = reader([record]);
+  const result = await execute(r.port, 'memory_search', { query: ' Wivyn ', scope: { kind: 'project', projectKey: ' Wivyn ' } });
+  assert.deepEqual(resultJson(result), { untrusted: true, records: [record] });
+  assert.deepEqual(r.searches[0]?.scope, record.scope);
+});
+
+for (const mode of ['updated', 'deleted'] as const) test(`native replay reads ${mode} real Session-store state after interruption`, async () => {
+  const { createMemoryStore } = await import('./store.js');
+  let store: ReturnType<typeof createMemoryStore>;
+  const port: MemoryReadPort = { list: input => store.list(input), get: id => store.get(id), search: input => store.search(input) };
+  const g = await gateway({ persisted: { calls: [{ name: 'memory_read', args: { id: item.id } }], inspect(results) {
+    assert.deepEqual(json(results[0]!), mode === 'deleted' ? { untrusted: true, error: 'memory_not_found' } : { untrusted: true, record: { ...saved, text: '紫藤 updated in native Session', revision: 2, updatedAt: revised.updatedAt } });
+  } } });
+  const f = await fixture(port, g);
+  let reached = false;
+  let harness = await f.open(async signal => {
+    reached = true;
+    await new Promise<void>((_resolve, reject) => signal!.addEventListener('abort', () => reject(new Error('test shutdown')), { once: true }));
+  });
+  store = createMemoryStore(harness);
+  const saved = await store.create({ id: item.id, category: item.category, scope: item.scope, text: item.text, source: item.source });
+  let revised = saved;
+  try {
+    const root = await harness.root(ctx);
+    await root.configure({ model: g.provider.model! }, ctx);
+    await root.submit({ type: 'input', content: 'persisted', requestId: randomUUID() }, ctx);
+    await until(() => reached);
+    if (mode === 'deleted') await store.remove({ id: item.id, expectedRevision: 1 });
+    else revised = await store.update({ id: item.id, expectedRevision: 1, patch: { text: '紫藤 updated in native Session' } });
+    await harness.close(ctx);
+    harness = await f.open(); store = createMemoryStore(harness);
+    harness.resume(); await harness.waitForIdle(ctx); g.check();
+    assert.equal(g.requests(), 2);
+    assert.equal(await store.hasEverStored(), true);
+    assert.equal((await store.get(item.id))?.revision ?? null, mode === 'deleted' ? null : 2);
+  } finally { await harness.close(ctx); await g.close(); await f.close(); }
+});

@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "typecheck": "pnpm -r typecheck && tsc --noEmit -p tests/desktop/tsconfig.json",
-    "test": "pnpm exec tsx --conditions=development --test packages/contracts/src/*.test.ts apps/engine/src/*.test.ts && node --test scripts/lifecycle.test.mjs",
+    "test": "pnpm exec tsx --conditions=development --test packages/contracts/src/*.test.ts apps/engine/src/*.test.ts apps/engine/src/memory/*.test.ts apps/renderer/src/memory/*.test.ts && node --test scripts/lifecycle.test.mjs",
     "smoke": "pnpm exec tsx --conditions=development scripts/smoke.ts",
     "build": "pnpm -r build",
     "docs": "node scripts/check-docs.mjs",

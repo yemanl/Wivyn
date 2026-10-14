@@ -29,7 +29,7 @@ Electron's built-in `utilityProcess.fork` is the **preferred worker candidate** 
 - Desktop main supervises exactly one Engine process per data directory, handles graceful close and startup failure. SIGKILL may leave a stale owner lock; never delete a lock without verified ownership.
 - A model reply is **committed** only when observed in a durable snapshot. A successful submit/admission ACK is *not* the same as an assistant answer.
 - On ambiguous send/IPC failure, preserve the original request ID and normalized text, reconcile against a real snapshot before retrying with **the same** ID. Never silently create a duplicate turn.
-- Issue #21 adds genuine independent durable conversations and a compact sidebar on the temporary shell. No fabricated chats, tool cards, streaming, memory or approvals. See [current status](STATUS.md).
+- Issue #21 adds genuine independent durable conversations and a compact sidebar on the temporary shell. No fabricated chats, tool cards, streaming or approvals; Issue #27 connects manual memory below. See [current status](STATUS.md).
 
 ## Agent-driven development contract
 
@@ -60,3 +60,12 @@ Use **New conversation** in the left sidebar; select any saved title, **Rename**
 Opening an old data directory preserves the root UUID/ledger and bootstraps its session registry. The legacy pending journal is accepted without changing payloads; subsequent writes use the versioned per-conversation format. Back up private data before owner-controlled deployment; do not erase SQLite or journals to fix failed migration. Invalid metadata/journals and stale locks require investigation. See [contracts](CONTRACTS.md) and [migration evidence](evidence/issue-21/README.md).
 
 If selection preferences are corrupt/unreadable, a visible warning accompanies the deterministic fallback. Navigation remains usable in-memory and the original preference file is preserved for owner repair. A full pending journal rejects new conversation submissions explicitly and keeps an editable unsaved draft; reconcile retained requests to free capacity. See [storage failure behavior](CONTRACTS.md#pr-22-review-fixes-concurrency-and-storage-failures).
+
+
+## Manual memory management (P1-002D)
+
+Open **Memories** in the context bar, then **New memory**. Choose one of four categories and global or project scope; project labels trim but stay case-sensitive. Save is a deliberate private operation and works with no configured model. The panel supports list/search/filter, provenance/times/revision, edit, confirmed active deletion and explicit conflict/latest-version recovery. Text renders as plain React text, never HTML or executable Markdown. **Back** restores focus to the entry button.
+
+Switching conversations while the panel is idle remounts it with the verified selected UUID; the client remains stable for the mounted lifetime. Busy or unresolved writes disable sidebar navigation. Uncertain replies retain original in-window request identity for status checks/same-request retry; leaving/quitting can lose local drafts, as disclosed by the panel. Existing keyboard/IME guards, media styles and compact shell sizes remain. No design overhaul or new provider configuration exists.
+
+The model can search/read relevant saved memory across genuine independent native conversations, with or without an authorized workspace. Retrieval may transmit selected records to the configured provider; no whole-store injection or automatic capture occurs. Active deletion persists across restart but cannot erase historical transcripts/SQLite/WAL/backups/provider data. Any ever-memory database remains private-IPC-only forever under this phase's policy. See [contracts](CONTRACTS.md), [security](SECURITY.md), and [verification](evidence/issue-27/README.md).
