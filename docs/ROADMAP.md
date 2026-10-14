@@ -6,12 +6,13 @@
 
 - **P0-001**: pinned TypeScript monorepo, Engine HTTP and React development diagnostic (merged [PR #2](https://github.com/Yeman-sker/Wivyn/pull/2)).
 - **P0-002**: true Pi Durable Engine, durable admission, SQLite, request ID deduplication and restart recovery (merged [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4)).
+- **Desktop foundation:** Electron + React, isolated Engine, six real-window Playwright scenarios and hosted Linux CI (merged [PR #14](https://github.com/Yeman-sker/Wivyn/pull/14), Issue #13).
 - **Experiment (not adopted):** GPUI/Rust [Draft PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) established native window + typed IPC but delivered No-Go for Chinese IME, accessibility and 10k scrolling; results are retained as research, **not merged product code**.
 
 ## Active delivery sequence
 
-1. **Electron Desktop + Playwright E2E foundation (Issue #13 implemented in review branch).** One real Electron window, local renderer, safe preload/Engine process boundary, actual Pi Durable+SQLite backed deterministic model response, quit/restart persistence and stable requestId retry. One command runs Playwright against Electron in hosted CI. **Do not substitute browser-only tests.** See [DESKTOP](DESKTOP.md), [E2E](E2E.md), and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md).
-2. **Reliable real desktop chat.** Accessible keyboard-first input, committed answer rendering, clear pending/failure/reconnect states, scroll/10k stress and app-first navigation. Visual design review occurs **after** testable behavior, not a generated browser/SaaS shell.
+1. **Electron Desktop + Playwright E2E foundation (Issue #13 merged in PR #14).** One real Electron window, local renderer, safe preload/Engine process boundary, actual Pi Durable+SQLite backed deterministic model response, quit/restart persistence and stable requestId retry. One command runs Playwright against Electron in hosted CI. **Do not substitute browser-only tests.** See [DESKTOP](DESKTOP.md), [E2E](E2E.md), and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md).
+2. **Desktop workspace design preview (Issue #15, owner review pending).** One real conversation, keyboard-first editor, truthful statuses, system light/dark and actual Electron screenshots. [Primary direction and alternative concept](DESIGN-PREVIEW.md) remain unapproved. After owner acceptance, create bounded follow-ups for accessibility/native IME, adaptive polling and measured 1k/10k scrolling/virtualization; do not infer those are solved by this preview.
 3. **Desktop lifecycle and distribution.** Bundle and install Electron plus Engine without requiring system Node or a dev server; OS-specific signing/notarization, updater, menus/tray/shortcuts by separate Issues.
 4. **Streaming and status delivery.** Define an app-owned cursor/reconcile protocol before adding token stream or tool cards; preserve Pi Durable restart semantics.
 5. **Restricted tools and explicit approvals.** Allowlisted workspace, policy and denial tests, no uncontrolled side effects.

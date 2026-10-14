@@ -9,7 +9,8 @@ declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
 export type Desktop = {
-  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold'): void;
+  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold'): void; answer(value: string): void;
+  capture(name: string): Promise<void>;
   launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
 };
@@ -19,6 +20,7 @@ export const test = base.extend<{ desktop: Desktop }>({
     const data = join(directory, 'engine');
     let calls = 0;
     let mode: 'answer' | 'fail' | 'hold' = 'answer';
+    let answer = ANSWER;
     const server = createServer(async (request, response) => {
       if (request.url !== '/v1/chat/completions' || request.headers.authorization !== 'Bearer offline-fixture-key') { response.writeHead(400); response.end(); return; }
       calls++;
@@ -27,7 +29,7 @@ export const test = base.extend<{ desktop: Desktop }>({
       if (mode === 'fail') { response.writeHead(401); response.end(JSON.stringify({ error: { message: 'PRIVATE_PROVIDER_ERROR', type: 'authentication_error' } })); return; }
       const chunk = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      response.end(chunk({ role: 'assistant', content: ANSWER }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n');
+      response.end(chunk({ role: 'assistant', content: answer }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n');
     });
     await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
     const address = server.address();
@@ -35,7 +37,13 @@ export const test = base.extend<{ desktop: Desktop }>({
     let active: { app: ElectronApplication; page: Page; index: number } | undefined;
     let index = 0;
     const desktop: Desktop = {
-      directory: data, calls: () => calls, mode: value => { mode = value; },
+      directory: data, calls: () => calls, mode: value => { mode = value; }, answer: value => { answer = value; },
+      async capture(name) {
+        if (!active) throw new Error('A real Electron window is required');
+        const path = info.outputPath(`${name}.png`);
+        await active.page.screenshot({ path });
+        await info.attach(name, { path, contentType: 'image/png' });
+      },
       async launch({ keyless = false, fault } = {}) {
         if (active) throw new Error('Stop the previous desktop before launching');
         const env: Record<string, string> = {};
@@ -46,9 +54,11 @@ export const test = base.extend<{ desktop: Desktop }>({
         let page: Page;
         try { page = await app.firstWindow(); } catch (error) { await app.close(); throw error; }
         active = { app, page, index: ++index };
+        await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light'; });
+        await page.emulateMedia({ colorScheme: null });
         await app.context().tracing.start({ screenshots: true, snapshots: true });
-        await expect(page.getByRole('heading', { name: 'Wivyn', exact: true })).toBeVisible();
-        await expect(page.getByLabel('Conversation ID')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Wivyn', exact: true, level: 1 })).toBeVisible();
+        await expect(page.getByLabel('Conversation ID')).toBeAttached();
         const metrics = await app.evaluate(({ app }) => ({ versions: process.versions, metrics: app.getAppMetrics().map(item => ({ type: item.type, name: item.name, pid: item.pid, memory: item.memory })) }));
         await info.attach(`boot-${index}.json`, { body: JSON.stringify({ launchToConversationMs: performance.now() - started, ...metrics }, null, 2), contentType: 'application/json' });
         return { app, page };

@@ -22,7 +22,7 @@ This is a **design language**, not a mandate to use flower icons for every contr
 
 ## Visual direction (proposed, NOT APPROVED for product UI)
 
-The prior browser-style mockup in [rejected PR #6](https://github.com/Yeman-sker/Wivyn/pull/6) was not accepted. No design from that PR is authoritative. Desktop UI behavior and Playwright E2E come first; a new visual direction must be reviewed by the owner before implementation.
+The prior browser-style mockup in [rejected PR #6](https://github.com/Yeman-sker/Wivyn/pull/6) was not accepted. No design from that PR is authoritative. Desktop UI behavior and Playwright E2E come first; a new visual direction must be reviewed by the owner before acceptance. Issue #15 authorizes a runnable preview for that review; see [primary direction and alternative](DESIGN-PREVIEW.md).
 
 - Dark botanical foundation: `#15111D`.
 - Deep wisteria: `#4D3868`.

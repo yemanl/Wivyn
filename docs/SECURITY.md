@@ -1,6 +1,6 @@
 # Security and privacy baseline
 
-Status: **policy adopted**, durable Engine controls merged in PR #4; this Issue #13 branch implements and tests the Electron Desktop boundary. No production-security claims.
+Status: **policy adopted**, durable Engine controls merged in PR #4; the Electron Desktop boundary is implemented and tested in merged PR #14 (Issue #13). No production-security claims.
 
 ## Threat model
 
