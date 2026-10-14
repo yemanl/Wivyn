@@ -59,6 +59,7 @@ test('lost ACK after durable admission: retained ID, restart reconciliation and 
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Admission unknown');
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('Synthetic lost acknowledgement.');
+  await expect(page.getByRole('heading', { name: 'Checking your message', exact: true })).toBeVisible();
   await desktop.capture('ambiguous-admitted');
   const original = SubmissionSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')));
   expect(desktop.calls()).toBe(1);
@@ -79,6 +80,7 @@ test('unknown admission absent from snapshot: restore payload and retry original
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Synthetic unadmitted request.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Admission unknown');
+  await expect(page.getByRole('heading', { name: 'Checking your message', exact: true })).toBeVisible();
   await desktop.capture('ambiguous-unadmitted');
   const original = SubmissionSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')));
   expect(desktop.calls()).toBe(0);

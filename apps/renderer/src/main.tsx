@@ -18,7 +18,7 @@ function App() {
         <div className="info-panel"><strong>One saved conversation</strong><p>Conversation ID</p><span aria-label="Conversation ID">{snapshot.conversationId}</span><p>Messages and completed replies are restored when you reopen Wivyn.</p></div>
       </details>}
     </header>
-    <Transcript snapshot={snapshot} />
+    <Transcript snapshot={snapshot} awaitingAdmission={unknown} />
     <footer className="writing-dock">
       <div className="composer-column">
         <div className="connection" role="status" aria-live="polite"><span className={`status-dot ${ready ? 'ready' : ''}`} aria-hidden="true" /><strong>{status}</strong><span className="status-detail">{detail}</span></div>

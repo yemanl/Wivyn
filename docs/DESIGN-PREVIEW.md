@@ -57,7 +57,7 @@ This direction emphasizes scanning many exchanges and behaves more like a techni
 | Keyless / `agent=not_configured` | Saved history readable; Model not configured | Select/copy history, edit draft; configure model externally and reopen |
 | Ready, empty / `agent=ready` | No messages yet; ordinary editor | Enter or Send; Shift+Enter newline |
 | Submit in flight / local `sending` | Confirming admission; normalized original text retained read-only | Wait; Send disabled only while admission call is in flight |
-| Admission ambiguous / retained submission | Admission unknown; original draft read-only; safe error when call fails | Reconcile with real snapshot; connected/ready Retry admission preserves UUID and text |
+| Admission ambiguous / retained submission | Admission unknown; original draft read-only; empty cached history says Checking your message rather than asserting absence; safe error when call fails | Reconcile with real snapshot; connected/ready Retry admission preserves UUID and text |
 | Admitted / snapshot request `pending` | User message in history; Admitted — awaiting committed answer | Continue reading or write another message; no invented partial output |
 | Answered / snapshot outcome `answered` | Only the committed answer is rendered | Read/select/copy; continue conversation |
 | Failed / outcome `failed` | Provider failed; no answer was saved | Send a new message; no fake retry of the failed durable request |

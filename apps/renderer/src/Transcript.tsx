@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Snapshot } from '@wivyn/contracts';
 
-export function Transcript({ snapshot }: { snapshot: Snapshot | undefined }) {
+export function Transcript({ snapshot, awaitingAdmission }: { snapshot: Snapshot | undefined; awaitingAdmission: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const [away, setAway] = useState(false);
@@ -26,8 +26,8 @@ export function Transcript({ snapshot }: { snapshot: Snapshot | undefined }) {
       <div className="reading-column">
         {!requests?.length && <div className="empty-state">
           <div className="empty-rule" aria-hidden="true" />
-          <h2>{snapshot ? 'No messages yet' : 'Opening conversation'}</h2>
-          <p>{snapshot ? 'Write a message below. This conversation stays here when you return.' : 'Loading your saved history.'}</p>
+          <h2>{awaitingAdmission ? 'Checking your message' : snapshot ? 'No messages yet' : 'Opening conversation'}</h2>
+          <p>{awaitingAdmission ? 'Your original message is retained below until its saved state is confirmed.' : snapshot ? 'Write a message below. This conversation stays here when you return.' : 'Loading your saved history.'}</p>
         </div>}
         <ol aria-label="Conversation history">{requests?.map(request => <li className="turn" key={request.requestId}>
           <article className="message user-message" aria-label="Your message">
