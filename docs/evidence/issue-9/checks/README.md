@@ -12,3 +12,5 @@ The logs are from the final source and release executable documented in the pare
 | Demo env-file symlink refusal | Synthetic marked temp directory with existing symlink at demo env path | Refused with EEXIST, target unchanged, no engine lock; [log](final-node-demo-symlink.log) |
 
 Upstream build warnings remain visible. These local results do not establish hosted CI success or GUI portability beyond the reference Mac.
+
+The first hosted macOS job stopped at format because the minimal rustup toolchain lacked `cargo-fmt`. CI now explicitly installs the `rustfmt` component alongside Rust 1.98.1. This fixes runner provisioning without changing the measured native executable. Hosted test/build results are inspected separately.
