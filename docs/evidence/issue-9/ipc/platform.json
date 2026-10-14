@@ -1,0 +1,32 @@
+{
+  "startedAt": "2026-10-14T10:07:01.670Z",
+  "endedAt": "2026-10-14T10:07:03.011Z",
+  "node": "v22.22.3",
+  "os": "darwin",
+  "arch": "arm64",
+  "kernelRelease": "27.0.0",
+  "osBuild": "26A434",
+  "cpu": "Apple M4",
+  "logicalCpus": 10,
+  "totalMemoryBytes": 17179869184,
+  "freeMemoryBytesAtEnd": 363560960,
+  "loadAverageStart": [
+    6.64697265625,
+    6.51953125,
+    5.4990234375
+  ],
+  "loadAverageEnd": [
+    6.64697265625,
+    6.51953125,
+    5.4990234375
+  ],
+  "engine": "Built TypeScript Node adapter, real Pi Durable 1.2.0, isolated keyless SQLite",
+  "measuredPath": "Node load generator write to stdin, engine validated health response, client parse/schema/UUID/type/readiness validation",
+  "warmupPerChild": 10,
+  "concurrentRequests": 1,
+  "repetitionsPerCount": 3,
+  "recordedSamples": 3300,
+  "errors": 0,
+  "powerState": "Not measured",
+  "backgroundLoad": "Concurrent native PoC build/test work may affect timing. No performance comparison is claimed."
+}

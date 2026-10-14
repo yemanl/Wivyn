@@ -1,0 +1,72 @@
+{
+  "runs": [
+    {
+      "count": 100,
+      "repeat": 1,
+      "runStartedAt": "2026-10-14T10:07:01.978Z",
+      "runEndedAt": "2026-10-14T10:07:01.983Z",
+      "p50Ms": 0.025625,
+      "p95Ms": 0.101458,
+      "minMs": 0.023291,
+      "maxMs": 0.802041,
+      "errors": 0
+    },
+    {
+      "count": 1000,
+      "repeat": 1,
+      "runStartedAt": "2026-10-14T10:07:02.149Z",
+      "runEndedAt": "2026-10-14T10:07:02.185Z",
+      "p50Ms": 0.024209,
+      "p95Ms": 0.061167,
+      "minMs": 0.021834,
+      "maxMs": 1.1685,
+      "errors": 0
+    },
+    {
+      "count": 100,
+      "repeat": 2,
+      "runStartedAt": "2026-10-14T10:07:02.379Z",
+      "runEndedAt": "2026-10-14T10:07:02.382Z",
+      "p50Ms": 0.023708,
+      "p95Ms": 0.070584,
+      "minMs": 0.022125,
+      "maxMs": 0.186584,
+      "errors": 0
+    },
+    {
+      "count": 1000,
+      "repeat": 2,
+      "runStartedAt": "2026-10-14T10:07:02.550Z",
+      "runEndedAt": "2026-10-14T10:07:02.585Z",
+      "p50Ms": 0.022959,
+      "p95Ms": 0.061875,
+      "minMs": 0.019,
+      "maxMs": 0.800916,
+      "errors": 0
+    },
+    {
+      "count": 100,
+      "repeat": 3,
+      "runStartedAt": "2026-10-14T10:07:02.752Z",
+      "runEndedAt": "2026-10-14T10:07:02.757Z",
+      "p50Ms": 0.050875,
+      "p95Ms": 0.077333,
+      "minMs": 0.021542,
+      "maxMs": 0.101834,
+      "errors": 0
+    },
+    {
+      "count": 1000,
+      "repeat": 3,
+      "runStartedAt": "2026-10-14T10:07:02.951Z",
+      "runEndedAt": "2026-10-14T10:07:02.995Z",
+      "p50Ms": 0.0305,
+      "p95Ms": 0.10025,
+      "minMs": 0.016167,
+      "maxMs": 1.369792,
+      "errors": 0
+    }
+  ],
+  "errors": 0,
+  "recordedSamples": 3300
+}
