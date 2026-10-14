@@ -58,3 +58,18 @@ Block wider/hostile workspace use on OS isolation/descriptor-relative traversal 
 - [Latest PR checks](https://github.com/Yeman-sker/Wivyn/pull/20/checks) include subsequent documentation-only evidence updates.
 
 Hosted artifacts are attached to the CI run as `electron-desktop-e2e` (synthetic screenshots/traces/report, seven-day retention). Existing workflow action-runtime deprecation and upcoming Ubuntu image notices are infrastructure follow-ups; they did not fail these gates. No workflow/framework upgrade is included in Issue #19.
+
+## Blocking review remediation — unauthenticated HTTP exposure
+
+The owner review of `0d420d1` correctly blocked merge: loopback Host/Origin checks did not authenticate local clients, so an HTTP caller could read tool-derived history or drive a granted Agent. The preferred minimal fix now disables that adapter for Workspace-capable/private-history Engines; no token system or UI change was added.
+
+- HTTP startup checks a present Workspace setting before opening storage. It also checks the existing durable Workspace binding before admission reconciliation/Harness resume, even after grant revocation. No HTTP listener is created for either case.
+- `startEngine` rejects supplied private Agents too, closing them first. Rejection after inspecting existing storage closes Harness/SQLite and releases the lock; the standalone entry emits a fixed Electron/private-IPC instruction and exits with failure.
+- Never-granted no-workspace diagnostics retain their original behavior. Host and Origin are explicitly filtering rather than client authentication; the unauthenticated mode is for non-private diagnostic data only.
+- The existing Electron utilityProcess entry remains private. A new actual Electron test obtains `SYNTHETIC_WORKSPACE_FACT_42` through a genuine model-issued read, confirms native HTTP is unavailable, then verifies unchanged history after keyless/no-grant private restart.
+
+Two new Engine scenarios exercise real Harness/SQLite/local-provider behavior, not a mock Agent: granted supplied-Agent refusal; no-Origin GET `/conversation` and POST `/messages` connection refusal; persisted-history protection after revocation; no fresh data directory on preflight rejection; pending provider calls not resumed; actual HTTP entry and dev-supervisor failure exits; absent locks/listeners; private reopening preserves history and operation. Closed child PIDs are checked, and supervisor shutdown leaves both development ports unavailable. The original nine tool/restart scenarios remain intact.
+
+Local remediation gates: frozen install, typecheck, **20/20** contract/Engine tests, **3/3** lifecycle tests, HTTP smoke, sentinel build, bundle-check, docs check, and **11/11 actual Electron Playwright** (the original ten plus one granted-private-IPC regression) all pass. Environment remains macOS arm64 / Node 22.22.3, Electron 44.7.2 / embedded Node 24.21.0 / Playwright 1.64.1. Hosted remediation CI links/results are attached to [the same Draft PR #20 checks](https://github.com/Yeman-sker/Wivyn/pull/20/checks) and PR evidence table. The earlier implementation runs above are historical evidence, not the final remediation head.
+
+The stable-tree/TOCTOU and cooperative-I/O limits above remain unchanged. HTTP cannot be used for a database previously granted Workspace access merely by removing the setting; use Electron, or a separate never-granted diagnostic database. No new tools, Pi Durable changes, UI changes, automatic merge or release.

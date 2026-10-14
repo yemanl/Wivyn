@@ -25,9 +25,14 @@ export class AdmissionError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
 
-export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment(), workspace = process.env.WIVYN_ALLOWED_WORKSPACE }: {
-  dataDirectory?: string; provider?: ProviderConfiguration; workspace?: string;
+export class PrivateTransportRequiredError extends Error {
+  constructor() { super('Workspace files and history require private Engine IPC. Use Electron; the HTTP development adapter is disabled.'); }
+}
+
+export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment(), workspace = process.env.WIVYN_ALLOWED_WORKSPACE, transport = 'private' }: {
+  dataDirectory?: string; provider?: ProviderConfiguration; workspace?: string; transport?: 'private' | 'http';
 } = {}) {
+  if (transport === 'http' && workspace !== undefined) throw new PrivateTransportRequiredError();
   await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
   const lock = resolve(dataDirectory, 'engine.lock');
   await mkdir(lock, { mode: 0o700 }).catch(() => { throw new Error('Engine data directory is already locked. See README ownership recovery instructions.'); });
@@ -47,6 +52,9 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     let readiness = provider.readiness;
     harness.subscribeClose(() => { readiness = 'unavailable'; });
     const root = await harness.root(context);
+    const previousGrant = await harness.snapshot(WorkspaceGrant, root.id, context);
+    const requiresPrivateTransport = grant !== undefined || previousGrant?.identity != null;
+    if (transport === 'http' && requiresPrivateTransport) throw new PrivateTransportRequiredError();
     await root.commit(async tx => { await tx.doc(Admissions, root.id); }, context);
     if (grant) await root.commit(async tx => {
       const stored = await tx.doc(WorkspaceGrant, root.id);
@@ -68,6 +76,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     if (readiness === 'ready') await admitReserved();
     let closing: Promise<void> | undefined;
     return {
+      requiresPrivateTransport,
       readiness: () => readiness,
       async snapshot() {
         const stored = await ledger();

@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { HealthSchema, MAX_BODY_BYTES, SubmissionSchema, WEB_ORIGIN } from '@wivyn/contracts';
-import { AdmissionError, openAgent } from './agent.js';
+import { AdmissionError, openAgent, PrivateTransportRequiredError } from './agent.js';
 import type { Agent } from './agent.js';
 
 function json(response: ServerResponse, status: number, body: unknown) {
@@ -79,7 +79,11 @@ async function handle(request: IncomingMessage, response: ServerResponse, port: 
 }
 
 export async function startEngine({ port = 4318, agent: suppliedAgent, dataDirectory }: { port?: number; agent?: Agent; dataDirectory?: string } = {}) {
-  const agent = suppliedAgent ?? await openAgent(dataDirectory === undefined ? {} : { dataDirectory });
+  const agent = suppliedAgent ?? await openAgent({ transport: 'http', ...(dataDirectory === undefined ? {} : { dataDirectory }) });
+  if (agent.requiresPrivateTransport !== false) {
+    await agent.close();
+    throw new PrivateTransportRequiredError();
+  }
   const server = createServer((request, response) => {
     const address = server.address();
     if (address === null || typeof address === 'string') return;

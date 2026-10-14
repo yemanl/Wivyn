@@ -4,7 +4,7 @@ Status: implemented in the Issue #3 branch, pending owner review. [Schemas](../p
 
 ## HTTP API
 
-The engine binds to `127.0.0.1:4318`. Browser Origin must be exactly `http://127.0.0.1:5173`; Host must be the exact loopback host and port. No-Origin local clients are allowed. Responses are JSON with `Cache-Control: no-store`. These controls are not local-client authentication. See [security](SECURITY.md).
+The engine binds to `127.0.0.1:4318`. Browser Origin must be exactly `http://127.0.0.1:5173`; Host must be the exact loopback host and port. No-Origin local clients are allowed. Responses are JSON with `Cache-Control: no-store`. These controls are not local-client authentication. The adapter refuses startup when a Workspace setting is present or the database has a durable Workspace binding, even after grant revocation. No endpoint is exposed in that case; use private Electron IPC. The endpoint contract below applies only to never-granted no-workspace diagnostic databases. See [security](SECURITY.md).
 
 | Endpoint | Result |
 | --- | --- |

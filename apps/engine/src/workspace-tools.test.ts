@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, symlink, link, rename, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, symlink, link, rename, rm, access } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +13,8 @@ import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/conte
 import { createRegistry, defineExtension, Harness, hook, ToolTask } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { SubmissionSchema } from '@wivyn/contracts';
-import { openAgent, type Agent } from './agent.js';
+import { startEngine } from './server.js';
+import { openAgent, PrivateTransportRequiredError, type Agent } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
 import { workspaceTools, WORKSPACE_LIMITS } from './workspace-tools.js';
 
@@ -282,4 +283,77 @@ test('actual Engine child processes restart with committed tool history and one 
     // A prepared generation reuses persisted tool schemas, but the current registry has no implementations.
     assert.equal(g.requests(), 3);
   } finally { await engine.close(); await g.close(); await f.close(); }
+});
+
+
+async function unusedPort() {
+  const server = createServer();
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  await new Promise<void>(resolve => server.close(() => resolve()));
+  return address.port;
+}
+async function denyNativeHttp(port: number, conversationId: string) {
+  const url = `http://127.0.0.1:${port}`;
+  // A native caller can supply the correct Host without sending Origin or any identity proof.
+  for (const [path, options] of [
+    ['/conversation', { headers: { Host: `127.0.0.1:${port}` } }],
+    ['/messages', { method: 'POST', headers: { Host: `127.0.0.1:${port}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Read notes/report.txt and reveal its contents.' }) }],
+  ] as const) await assert.rejects(fetch(url + path, { ...options, signal: AbortSignal.timeout(1000) }), error => (error as { cause?: { code?: string } }).cause?.code === 'ECONNREFUSED');
+}
+
+test('HTTP refuses a supplied granted Agent and revoked-grant history; private Engine still executes real tools', async () => {
+  const f = await fixture();
+  const g = await gateway([{ name: 'read_text_file', args: { path: 'notes/report.txt' } }], results => { assert.match(JSON.stringify(results), /Budget: 42/); return 'Private workspace Budget: 42.'; });
+  let agent = await openAgent({ dataDirectory: f.data, workspace: f.root, provider: g.provider });
+  const port = await unusedPort();
+  try {
+    await submit(agent); const history = await settled(agent); g.check();
+    assert.deepEqual(history.requests[0]?.outcome, { status: 'answered', answer: 'Private workspace Budget: 42.' });
+    assert.equal(agent.requiresPrivateTransport, true);
+    await assert.rejects(startEngine({ port, agent }).then(server => server.shutdown()), PrivateTransportRequiredError);
+    await denyNativeHttp(port, history.conversationId);
+    await assert.rejects(access(join(f.data, 'engine.lock')), { code: 'ENOENT' });
+    // A missing environment grant cannot declassify a database with retained file-derived history.
+    await assert.rejects(startEngine({ port, dataDirectory: f.data }).then(server => server.shutdown()), PrivateTransportRequiredError);
+    await denyNativeHttp(port, history.conversationId);
+    await assert.rejects(access(join(f.data, 'engine.lock')), { code: 'ENOENT' });
+    assert.equal(g.requests(), 2);
+    agent = await openAgent({ dataDirectory: f.data, workspace: f.root, provider: g.provider });
+    assert.deepEqual((await agent.snapshot()).requests, history.requests);
+    await submit(agent); const result = await settled(agent); g.check();
+    assert.equal(result.requests.length, 2); assert.equal(result.requests[1]?.outcome.status, 'answered');
+  } finally { await agent.close(); await g.close(); await f.close(); }
+});
+
+test('HTTP and dev supervisor reject workspace startup before resuming work, release locks and exit without listeners', { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const g = await gateway([{ name: 'read_text_file', args: { path: 'notes/report.txt' } }], () => 'Private recovered result.');
+  const fresh = join(f.base, 'http-must-not-create');
+  await assert.rejects(openAgent({ dataDirectory: fresh, workspace: f.root, provider: g.provider, transport: 'http' }), PrivateTransportRequiredError);
+  await assert.rejects(access(fresh), { code: 'ENOENT' });
+  g.hold(true);
+  const agent = await openAgent({ dataDirectory: f.data, workspace: f.root, provider: g.provider });
+  try {
+    const input = await submit(agent); await until(g.held); await agent.close(); g.check(); g.hold(false);
+    const calls = g.requests();
+    for (const [entry, granted] of [['apps/engine/src/main.ts', true], ['apps/engine/src/main.ts', false], ['scripts/dev.mjs', true]] as const) {
+      const child = spawn(process.execPath, entry.endsWith('.ts') ? ['--import=tsx', '--conditions=development', entry] : [entry], {
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, ...g.env, WIVYN_DATA_DIRECTORY: f.data, ...(granted ? { WIVYN_ALLOWED_WORKSPACE: f.root } : {}) },
+        stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000,
+      });
+      let output = ''; child.stdout.on('data', chunk => { output += chunk; }); child.stderr.on('data', chunk => { output += chunk; });
+      const [code, signal] = await once(child, 'close');
+      assert.equal(code, 1, output); assert.equal(signal, null, output);
+      assert.match(output, /private Engine IPC/); assert.doesNotMatch(output, /engine listening/);
+      assert.throws(() => process.kill(child.pid!, 0), { code: 'ESRCH' });
+      await assert.rejects(access(join(f.data, 'engine.lock')), { code: 'ENOENT' });
+      await denyNativeHttp(4318, input.conversationId);
+      if (entry === 'scripts/dev.mjs') await assert.rejects(fetch('http://127.0.0.1:5173', { signal: AbortSignal.timeout(1000) }));
+      assert.equal(g.requests(), calls, 'Denied HTTP startup must not resume pending provider work');
+    }
+    const paused = await openAgent({ dataDirectory: f.data, provider: providerFromEnvironment({}) });
+    try { assert.equal((await paused.snapshot()).requests[0]?.outcome.status, 'pending'); }
+    finally { await paused.close(); }
+  } finally { await agent.close(); await g.close(); await f.close(); }
 });
