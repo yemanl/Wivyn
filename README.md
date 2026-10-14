@@ -17,7 +17,7 @@ Open [Wivyn locally](http://127.0.0.1:5173). Use this exact address, not `localh
 
 Press Ctrl+C to stop both processes. Frontend source edits reload through Vite. Restart `pnpm dev` after engine or contract edits. The supervisor stops both services on startup failure or engine exit. Process-group cleanup is tested on macOS and runs in Linux CI; Windows lifecycle support is not validated.
 
-To reproduce the disconnected state, leave the web app open and stop the engine process. Within the polling interval and timeout, the GUI shows **Engine disconnected**. Restart both services and reload the page to reconnect. This build has no chat input because the runtime is unavailable.
+To reproduce disconnected and recovered states independently, build first, then run `pnpm --filter @wivyn/web exec vite preview` in one terminal. With the engine stopped, open the GUI and verify **Engine disconnected**. Run `pnpm --filter @wivyn/engine start` in another terminal; the existing page reconnects automatically. Stop that engine to observe disconnection again. Stop preview before running `pnpm dev`. This build has no chat input because the runtime is unavailable. See the [browser evidence](docs/evidence/issue-1/README.md) for screenshots and verification details.
 
 ## Verify
 
