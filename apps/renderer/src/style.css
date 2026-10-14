@@ -1,17 +1,17 @@
 :root {
   color-scheme: light dark;
-  --background: #f3f4f6;
-  --surface: #fcfcfd;
-  --chrome: #eceef1;
-  --ink: #262830;
-  --muted: #626670;
-  --divider: #d9dce2;
-  --accent: #655080;
-  --focus: #755497;
+  --background: #f7f7f7;
+  --surface: #ffffff;
+  --chrome: #eeeeee;
+  --ink: #292929;
+  --muted: #636363;
+  --divider: #d9d9d9;
+  --accent: #353535;
+  --focus: #505050;
   --failure: #934336;
   --space: 8px;
-  --radius: 8px;
-  --body-size: 15px;
+  --radius: 6px;
+  --body-size: 14px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--background);
@@ -19,14 +19,14 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #22242a;
-    --surface: #282b32;
-    --chrome: #1e2025;
-    --ink: #e6e7eb;
-    --muted: #a7abb6;
-    --divider: #424650;
-    --accent: #c3afd9;
-    --focus: #c3afd9;
+    --background: #171717;
+    --surface: #222222;
+    --chrome: #1c1c1c;
+    --ink: #ebebeb;
+    --muted: #a3a3a3;
+    --divider: #363636;
+    --accent: #dedede;
+    --focus: #dedede;
     --failure: #efab9b;
   }
 }
@@ -41,10 +41,10 @@ button, textarea, summary { -webkit-app-region: no-drag; }
 #root, .workspace { height: 100dvh; }
 .workspace { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
 .context-bar {
-  display: flex; align-items: center; gap: 16px;
-  min-height: 48px; padding: 0 28px; background: var(--chrome); border-bottom: 1px solid var(--divider);
+  display: flex; align-items: center; gap: 20px;
+  min-height: 42px; padding: 0 20px; background: var(--chrome); border-bottom: 1px solid var(--divider);
 }
-h1 { margin: 0; font-size: 16px; letter-spacing: -.4px; font-weight: 650; }
+h1 { margin: 0; font-size: 14px; letter-spacing: -.2px; font-weight: 650; }
 .conversation-info { margin-left: auto; position: relative; font-size: 13px; }
 .conversation-info summary { padding: 6px 10px; border-radius: 5px; color: var(--muted); list-style: none; }
 .conversation-info summary::-webkit-details-marker { display: none; }
@@ -55,16 +55,16 @@ h1 { margin: 0; font-size: 16px; letter-spacing: -.4px; font-weight: 650; }
 .transcript { position: relative; min-height: 0; }
 .history-scroll { height: 100%; overflow-y: auto; scrollbar-gutter: stable both-edges; overscroll-behavior: contain; }
 .history-scroll:focus-visible { outline-offset: -4px; }
-.reading-column { max-width: 704px; padding: 32px 32px 48px; margin: 0 auto; }
+.reading-column { max-width: 800px; padding: 24px 28px 32px; margin: 0 auto; }
 ol { list-style: none; margin: 0; padding: 0; }
-.empty-state { padding-top: clamp(24px, 8vh, 72px); max-width: 360px; }
-.empty-rule { width: 28px; height: 3px; background: var(--accent); margin-bottom: 24px; }
-.empty-state h2 { font-size: 23px; line-height: 1.3; letter-spacing: -.5px; font-weight: 550; margin: 0 0 12px; }
+.empty-state { padding-top: 24px; max-width: 360px; }
+.active-context { align-self: stretch; display: flex; align-items: center; padding: 0 16px; border-inline: 1px solid var(--divider); background: var(--background); font-size: 12px; font-weight: 500; }
+.empty-state h2 { font-size: 18px; line-height: 1.3; letter-spacing: -.2px; font-weight: 550; margin: 0 0 12px; }
 .empty-state p { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0; }
-.turn + .turn { border-top: 1px solid var(--divider); padding-top: 28px; margin-top: 32px; }
-.message h2 { font-size: 12px; font-weight: 600; margin: 0 0 10px; color: var(--muted); }
-.message p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; margin: 0; }
-.user-message { margin-bottom: 26px; }
+.turn + .turn { border-top: 1px solid var(--divider); padding-top: 20px; margin-top: 24px; }
+.message h2 { font-size: 12px; font-weight: 600; margin: 0 0 8px; color: var(--muted); }
+.message p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; margin: 0; }
+.user-message { margin-bottom: 18px; }
 .user-message p { font-weight: 500; }
 .assistant-message h2 { color: var(--accent); }
 .outcome { padding-left: 14px; border-left: 2px solid var(--divider); }
@@ -74,8 +74,8 @@ ol { list-style: none; margin: 0; padding: 0; }
 .failed .outcome strong { color: var(--failure); }
 .latest-button { position: absolute; right: 28px; bottom: 16px; padding: 8px 12px; font-size: 12px; background: var(--surface); border: 1px solid var(--divider); border-radius: 6px; box-shadow: 0 2px 8px #0000000c; }
 .latest-button span { margin-left: 8px; }
-.writing-dock { border-top: 1px solid var(--divider); background: var(--chrome); padding: 10px 32px 12px; }
-.composer-column { max-width: 640px; margin: auto; }
+.writing-dock { border-top: 1px solid var(--divider); background: var(--background); padding: 8px 28px 10px; }
+.composer-column { max-width: 744px; margin: auto; }
 .connection { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .connection strong { font-weight: 500; }
 .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
@@ -95,8 +95,8 @@ textarea[readonly] { color: var(--muted); }
 .composer-actions button:not(:disabled):hover { filter: brightness(1.12); }
 .error { color: var(--failure); font-size: 12px; margin: 10px 0 0; line-height: 1.5; }
 @media (max-width: 780px) {
-  .context-bar { min-height: 44px; padding: 0 20px; }
-  .reading-column { padding: 24px 28px 32px; }
+  .context-bar { min-height: 40px; padding: 0 16px; }
+  .reading-column { padding: 20px 24px 28px; }
   .writing-dock { padding: 8px 28px 10px; }
 }
 @media (max-width: 480px) {
@@ -106,7 +106,7 @@ textarea[readonly] { color: var(--muted); }
   .composer-actions > span { max-width: 150px; }
 }
 @media (forced-colors: active) {
-  .status-dot, .empty-rule { background: CanvasText; }
+  .status-dot { background: CanvasText; }
   .composer:has(textarea:focus-visible) { outline-color: Highlight; }
   .outcome { border-color: CanvasText; }
   .composer-actions button { border-color: ButtonText; }

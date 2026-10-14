@@ -13,6 +13,7 @@ function App() {
   return <main className="workspace">
     <header className="context-bar">
       <h1>Wivyn</h1>
+      {snapshot && <span className="active-context" aria-label="Current conversation">Conversation</span>}
       {snapshot && <details className="conversation-info"><summary aria-label="Conversation information">Info</summary>
         <div className="info-panel"><strong>One saved conversation</strong><p>Conversation ID</p><span aria-label="Conversation ID">{snapshot.conversationId}</span><p>History is stored locally and restored when you reopen Wivyn.</p><p>When you send a message using an online model, your message and conversation context may be sent to your configured model provider.</p></div>
       </details>}

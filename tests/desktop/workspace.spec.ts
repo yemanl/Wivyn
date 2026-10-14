@@ -13,6 +13,8 @@ test('workspace: native theme and real window sizes, keyboard editing and synthe
   const { app, page } = await desktop.launch();
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light'; });
   await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(false);
+  await expect(page.getByLabel('Current conversation', { exact: true })).toHaveText('Conversation');
+  await expect(page.getByLabel('Current conversation', { exact: true })).toHaveCount(1);
   await desktop.capture('ready-light-900');
   const editor = page.getByRole('textbox', { name: 'Message', exact: true });
   await editor.focus();

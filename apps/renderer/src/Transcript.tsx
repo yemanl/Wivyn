@@ -25,7 +25,6 @@ export function Transcript({ snapshot, awaitingAdmission }: { snapshot: Snapshot
     }}>
       <div className="reading-column">
         {!requests?.length && <div className="empty-state">
-          <div className="empty-rule" aria-hidden="true" />
           <h2>{awaitingAdmission ? 'Checking your message' : snapshot ? 'No messages yet' : 'Opening conversation'}</h2>
           <p>{awaitingAdmission ? 'Your original message is retained below until its saved state is confirmed.' : snapshot ? 'Write a message below. This conversation stays here when you return.' : 'Loading your saved history.'}</p>
         </div>}

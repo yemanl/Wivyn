@@ -2,7 +2,7 @@
 
 Last reviewed: **2026-10-14**.
 
-**Status: Pi Durable/SQLite Agent Engine merged in [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4).** Electron + React/TypeScript with real Playwright window E2E is merged in [PR #14](https://github.com/Yeman-sker/Wivyn/pull/14). Issue #15 adds a runnable workspace design preview in this branch; appearance remains unapproved pending owner review. See [design rationale](DESIGN-PREVIEW.md). Issue #17 refines that same branch with compact content-sized input, single keyboard focus, simpler chrome and corrected provider disclosure; [second-iteration evidence](evidence/issue-17/README.md) remains pending owner visual review. The current Vite/React GUI is only a browser development diagnostic. Unmerged GPUI experiment [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) is No-Go, not product code. No installer, tools, streaming or memory UI are claimed.
+**Status: Pi Durable/SQLite Agent Engine merged in [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4).** Electron + React/TypeScript with real Playwright window E2E is merged in [PR #14](https://github.com/Yeman-sker/Wivyn/pull/14). Issue #18 replaces the unapproved Issues #15/#17 Reading Workbench appearance on Draft PR #16 with a **temporary MonoCode-inspired shell**. It retains the single real conversation, bounded composer, polling/admission logic and all ten actual Electron scenarios. Local macOS E2E passes; current hosted evidence is linked from PR #16 and the [new gallery](evidence/issue-18/README.md). Appearance awaits one quick owner review; this is not final UI/UX approval. Agent capabilities and reliability are next, with a complete redesign deferred. The current Vite/React GUI is only a browser development diagnostic. Unmerged GPUI experiment [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) is No-Go, not product code. No installer, tools, streaming or memory UI are claimed.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Last reviewed: **2026-10-14**.
 | Shared transport contract | Strict v1 app schemas | `packages/contracts/src/index.ts`, contract tests |
 | Browser-only development diagnostic | React/Vite health polling and readiness | `apps/web`; **not an installable desktop app** |
 | Electron Desktop + Playwright E2E | Merged in PR #14; local macOS and hosted Linux six-test runs passed | [Desktop](DESKTOP.md), [E2E](E2E.md), [Issue #13 evidence](evidence/issue-13/README.md) |
-| Desktop workspace preview | Implemented in Issue #15 review branch; appearance unapproved | [Primary and alternative](DESIGN-PREVIEW.md), [Preserved first iteration](evidence/issue-15/README.md); [21 second-iteration captures and ten-test local result](evidence/issue-17/README.md) |
+| Temporary desktop shell | Issue #18 implemented on Draft PR #16; unmerged, quick owner review pending | [Current scope](DESIGN-PREVIEW.md), [six actual Electron captures](evidence/issue-18/README.md); Issues #15/#17 evidence is historical |
 | GPUI experimental PoC | No-Go; unmerged | [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) research only |
 | Pi Durable runtime | Actual Harness and Node SQLite adapter | Pi Durable/Pi AI/Chord 1.2.0, `apps/engine/src/agent.ts` |
 | Model access | Opt-in OpenAI-compatible chat-completions provider | Explicit engine-only URL/model/key; offline HTTP transport tests |
