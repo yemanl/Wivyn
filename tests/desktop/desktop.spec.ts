@@ -43,7 +43,7 @@ test('real Harness answer survives full Electron + Engine quit and keyless reope
   await expect(page.getByRole('list', { name: 'Conversation history' })).toContainText(ANSWER);
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('');
   expect(desktop.calls()).toBe(1);
-  await desktop.stop();
+  await desktop.stop('window');
   ({ page } = await desktop.launch({ keyless: true }));
   await expect(page.getByLabel('Conversation ID')).toHaveText(id!);
   await expect(page.getByRole('listitem')).toHaveCount(1);
@@ -118,7 +118,7 @@ test('pending is not an answer; interrupted real Harness work resumes after desk
   await expect(page.getByRole('listitem')).not.toContainText(ANSWER);
   await expect.poll(desktop.calls).toBe(1);
   const before = await page.evaluate(() => window.wivyn.getConversation());
-  await desktop.stop();
+  await desktop.stop('signal');
   desktop.mode('answer');
   ({ page } = await desktop.launch());
   await expect(page.getByRole('listitem')).toHaveCount(1);

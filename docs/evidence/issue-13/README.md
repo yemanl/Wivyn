@@ -21,7 +21,14 @@ The utilityProcess compatibility gate passed with the existing built Engine ESM:
 
 ## Hosted verification
 
-Linux hosted CI run and exact job link will be recorded after the Draft PR runs. Until then, the workflow is configured, not claimed passing. Artifacts upload screenshots, per-launch metrics, traces and HTML/JSON reports with seven-day retention. No SQLite or developer credentials are uploaded.
+Hosted Linux PR run on implementation commit `ea1d8cc` **passed all six actual Electron tests** in 18.0 seconds, no retries or skips. Downloaded and inspected its machine-readable report; expected=6, unexpected=0, flaky=0. The command was `xvfb-run -a pnpm e2e:desktop` and sandbox remains enabled (no `--no-sandbox` flag).
+
+- [CI run](https://github.com/Yeman-sker/Wivyn/actions/runs/38570947009)
+- [Actual Electron E2E job](https://github.com/Yeman-sker/Wivyn/actions/runs/38570947009/job/115875664987)
+- [Verify job](https://github.com/Yeman-sker/Wivyn/actions/runs/38570947009/job/115875665485): frozen install, docs, typecheck, tests, smoke, build and bundle checks passed.
+- [Screenshots, traces, HTML/JSON reports and process metrics artifact](https://github.com/Yeman-sker/Wivyn/actions/runs/38570947009/artifacts/11897197636): `electron-desktop-e2e`, seven-day retention. No SQLite or developer credentials uploaded.
+
+The final follow-up removes inactive fault code from the production host and verifies native window close and main SIGTERM cleanup in addition to Playwright app close; its head checks are shown on [Draft PR #14](https://github.com/Yeman-sker/Wivyn/pull/14).
 
 ## Screenshots
 

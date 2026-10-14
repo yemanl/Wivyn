@@ -13,6 +13,7 @@ for (const app of ['web', 'renderer']) {
   }
 }
 const host = await readFile(new URL('../apps/desktop/dist/main.js', import.meta.url), 'utf8');
-assert.equal(host.includes('--test-lost-ack'), false, 'Production host includes test fault flag');
-assert.equal(host.includes('--test-before-admission'), false, 'Production host includes test fault flag');
+for (const hook of ['--test-lost-ack', '--test-before-admission', 'dropAck', 'blockSnapshots', 'beforeAdmission']) {
+  assert.equal(host.includes(hook), false, `Production host includes test hook: ${hook}`);
+}
 process.stdout.write('Both frontend bundles exclude provider secrets/runtime; production host excludes test flags.\n');

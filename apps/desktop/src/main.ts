@@ -74,7 +74,7 @@ async function start() {
     const reply = parsed.data;
     const request = requests.get(reply.id);
     if (!request) return;
-    if (dropAck && reply.kind === 'submit') {
+    if (__WIVYN_TEST__ && dropAck && reply.kind === 'submit') {
       dropAck = false;
       blockSnapshots = true; // Test artifact only: keep admission ambiguous until full relaunch.
       return;
@@ -105,7 +105,7 @@ async function start() {
   ipcMain.handle('wivyn:snapshot', async (event, ...args: unknown[]) => {
     trusted(event, args);
     const task = submitQueue.then(async () => {
-      if (pendingBroken || blockSnapshots) throw new Error('runtime_unavailable');
+      if (pendingBroken || (__WIVYN_TEST__ && blockSnapshots)) throw new Error('runtime_unavailable');
       const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'snapshot' });
       if (reply.kind !== 'snapshot') throw new Error('runtime_unavailable');
       if (pending && reply.value.conversationId === pending.conversationId && reply.value.requests.some(request => request.requestId === pending!.requestId && request.message === pending!.message)) {
@@ -135,13 +135,15 @@ async function start() {
       const existing = current.value.requests.find(request => request.requestId === input.requestId);
       if (existing && existing.message !== input.message) throw new Error('request_id_conflict');
       await savePending(input);
-      if (beforeAdmission) throw new Error('runtime_unavailable');
+      if (__WIVYN_TEST__ && beforeAdmission) throw new Error('runtime_unavailable');
       return value('submit', input);
     });
     submitQueue = task.catch(() => {});
     return task;
   });
   app.on('window-all-closed', () => app.quit());
+  process.once('SIGINT', () => app.quit());
+  process.once('SIGTERM', () => app.quit());
   app.on('before-quit', event => {
     if (closing) { event.preventDefault(); return; }
     event.preventDefault(); closing = true;

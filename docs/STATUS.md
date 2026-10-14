@@ -9,7 +9,7 @@ Last reviewed: **2026-10-14**.
 | Pinned monorepo tooling | Implemented | Node 22.22.3, pnpm 10.6.0, frozen lockfile |
 | Shared transport contract | Strict v1 app schemas | `packages/contracts/src/index.ts`, contract tests |
 | Browser-only development diagnostic | React/Vite health polling and readiness | `apps/web`; **not an installable desktop app** |
-| Electron Desktop + Playwright E2E | Implemented in this branch; hosted result recorded in evidence | [Desktop](DESKTOP.md), [E2E](E2E.md), [Issue #13 evidence](evidence/issue-13/README.md) |
+| Electron Desktop + Playwright E2E | Implemented in this branch; local macOS and hosted Linux six-test runs passed | [Desktop](DESKTOP.md), [E2E](E2E.md), [Issue #13 evidence](evidence/issue-13/README.md) |
 | GPUI experimental PoC | No-Go; unmerged | [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) research only |
 | Pi Durable runtime | Actual Harness and Node SQLite adapter | Pi Durable/Pi AI/Chord 1.2.0, `apps/engine/src/agent.ts` |
 | Model access | Opt-in OpenAI-compatible chat-completions provider | Explicit engine-only URL/model/key; offline HTTP transport tests |

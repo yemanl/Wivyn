@@ -28,7 +28,7 @@ Every launch calls `_electron.launch` and `firstWindow`, using built local asset
 | Absent admission | Test host fails before worker submit; relaunch restores original payload; UI Retry admission uses original UUID; one committed turn/model call |
 | Failure/disconnect | Actual provider 401 becomes safe visible failure; gracefully terminated Engine produces disconnected state and disables sending; unsent draft remains |
 | Interrupted model work | Held provider yields real admitted/pending state, never a fake answer; Shift+Enter/Enter paths; full quit/reopen resumes same turn and commits answer; two provider calls are expected for interrupted work |
-| Cleanup (each close) | Main, renderer, GPU/network and Engine PIDs exit; Engine ownership lock disappears before relaunch; fixture server closes and isolated data is removed |
+| Cleanup (app close, native window close, main SIGTERM) | Main, renderer, GPU/network and Engine PIDs exit; Engine ownership lock disappears before relaunch; fixture server closes and isolated data is removed |
 
 The fault flags are compiled into `main-e2e.js` only. The production `main.js` excludes them and preload never exposes a fault operation. Screenshot/trace fixtures contain only public synthetic prompts, a fake offline key and isolated temporary paths. The fixture launches from temporary cwd with an allowlisted environment, so it cannot load the developer's root `.env`.
 

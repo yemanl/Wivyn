@@ -11,7 +11,7 @@ export const ANSWER = 'Deterministic Pi Durable answer.';
 export type Desktop = {
   directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold'): void;
   launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' }): Promise<{ app: ElectronApplication; page: Page }>;
-  stop(): Promise<void>;
+  stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
 };
 export const test = base.extend<{ desktop: Desktop }>({
   desktop: async ({}, use, info) => {
@@ -53,7 +53,7 @@ export const test = base.extend<{ desktop: Desktop }>({
         await info.attach(`boot-${index}.json`, { body: JSON.stringify({ launchToConversationMs: performance.now() - started, ...metrics }, null, 2), contentType: 'application/json' });
         return { app, page };
       },
-      async stop() {
+      async stop(via = 'app') {
         if (!active) return;
         const current = active;
         active = undefined;
@@ -66,7 +66,15 @@ export const test = base.extend<{ desktop: Desktop }>({
         await info.attach(`window-${current.index}`, { path: info.outputPath(`window-${current.index}.png`), contentType: 'image/png' });
         await current.app.context().tracing.stop({ path: info.outputPath(`trace-${current.index}.zip`) });
         await info.attach(`trace-${current.index}`, { path: info.outputPath(`trace-${current.index}.zip`), contentType: 'application/zip' });
-        } finally { await current.app.close(); }
+        } finally {
+          if (via !== 'app') {
+            const closed = current.app.waitForEvent('close');
+            if (via === 'window') await current.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+            else process.kill(current.app.process().pid!, 'SIGTERM');
+            await closed;
+          }
+          await current.app.close();
+        }
         await expect.poll(async () => { try { await access(join(data, 'engine.lock')); return true; } catch { return false; } }).toBe(false);
         for (const pid of new Set(pids)) await expect.poll(() => { try { process.kill(pid, 0); return true; } catch { return false; } }).toBe(false);
       },
