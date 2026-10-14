@@ -4,7 +4,7 @@ Status: **Pi Durable + SQLite Engine merged in [PR #4](https://github.com/Yeman-
 
 ## Current implementation
 
-`apps/web` validates health through `packages/contracts`; it remains a connection diagnostic. Node HTTP in `apps/engine/src/server.ts` validates Host, Origin, JSON size, and submissions. `agent.ts` alone owns the actual Harness and SQLite. Its versioned app document stores the stable UUID and ordered immutable request reservations. It reconciles admission before resuming configured work. Snapshot translation reads native committed answers and exposes app schemas, never raw runtime records. `provider.ts` owns explicit model configuration and credentials. No tools or extensions are enabled.
+`apps/web` validates health through `packages/contracts`; it remains a connection diagnostic. Node HTTP in `apps/engine/src/server.ts` validates Host, Origin, JSON size, and submissions. `agent.ts` alone owns the actual Harness and SQLite. Its versioned app document stores the stable UUID and ordered immutable request reservations. It reconciles admission before resuming configured work. Snapshot translation reads native committed answers and exposes app schemas, never raw runtime records. `provider.ts` owns explicit model configuration and credentials. Issue #19 adds an opt-in read-only workspace extension; without a grant the registry contains no file tools.
 
 An exclusive engine directory lock protects the single-writer invariant; stale locks require manual recovery. Shutdown aborts unfinished generation, awaits Harness close, then releases ownership. Missing configuration leaves pending work paused. See [run and recovery instructions](../README.md).
 
@@ -29,7 +29,7 @@ Electron 44.7.2's `utilityProcess.fork` runs the built Engine ESM with embedded 
 
 ## Historical browser-centric planning sketch (superseded for product UI)
 
-The following browser target is retained for historical context only; it is **not** the Desktop product architecture. Approvals, tools, memory, and delta delivery are not implemented.
+The following browser target is retained for historical context only; it is **not** the Desktop product architecture. Write tools, approvals, memory, and delta delivery are not implemented.
 
 ```text
 Local browser GUI (React / Vite)
@@ -76,3 +76,17 @@ Phase 1: core chat and read-only tools. Phase 2: explicit memory and restricted 
 - Pagination and a cursor design before adding incremental transport.
 
 Main serves only bundled allowlisted assets from `wivyn://app`, validates sender/frame/URL and strict DTOs, and forwards requests over the supervised worker port. Snapshot and submission journal mutations serialize in main; `desktop-pending.json` retains one normalized payload/UUID across ambiguous delivery and restart. Main clears it only after matching durable admission. This sidecar is not SQLite and does not alter the Engine schema. Renderer polls sequentially, shows only committed answers, and restores/retries the retained payload when absent from history. See [private contracts](CONTRACTS.md) and [E2E evidence](evidence/issue-13/README.md).
+
+## P0-004 tool execution and recovery
+
+`workspace-tools.ts` constructs three typed `defineTool` registrations from the current trusted startup grant. `agent.ts` installs the named `wivyn.workspace` extension in `createRegistry`, opens the real Harness, binds the grant identity in a versioned conversation document, and configures the root's exact tools/extensions before resuming admissions. No substitute tool-call loop or upstream storage migration exists. GUI DTOs remain v1; snapshots still expose only committed final text and safe status. The renderer cannot grant access, inspect SQLite or call tools directly.
+
+Installed Pi Durable 1.2.0 `ToolTask` version 2 records a validated `execute` checkpoint and replay policy before calling `execute(args, api, context)`. Results settle into `ToolResultEntry` transcript records with task receipts. Our read tools return bounded JSON text or safe `isError` results; cancellation follows Chord's `context.abortSignal`. They do not use the runtime environment or nested `executeTool`. Tool availability is enforced by the registry, including fabricated model calls.
+
+Recovery of an uncommitted read requires both stored and current `replay: "safe"`; it rechecks current filesystem policy and may see changed source content. With no current implementation the native task settles an `interrupted` result. Committed results are reused while an interrupted subsequent generation is retried. An already prepared generation preserves its historical context/tool schemas; removing a grant does not erase prior content or rewrite this checkpoint. The current registry still refuses new execution. A workspace identity change is rejected to avoid retargeting pending calls. Native requestId admission plus the unchanged app payload ledger continue to prevent duplicate user turns; file reads and provider requests are not exactly-once or a filesystem snapshot.
+
+See [actual API and test evidence](evidence/issue-19/README.md) and [supported filesystem trust boundary](SECURITY.md). Future side-effecting tools require approval and durable external-effect semantics before registry expansion.
+
+## HTTP capability restriction after PR #20 review
+
+HTTP startup calls `openAgent` with an internal `transport: "http"` restriction. A present Workspace setting rejects before opening storage; a persisted grant identity rejects before configuring/resuming any pending task. The existing startup catch closes Harness/SQLite and releases ownership. The Agent reports an Engine-only `requiresPrivateTransport` flag derived from current or prior grant; `startEngine` requires it to be explicitly false, and closes/rejects supplied private Agents before creating the server. Electron's default private Engine entry remains unchanged. This flag is not a renderer DTO or caller-supplied permission. No authentication framework or additional process is introduced. Historical file-derived data remains IPC-only after grant revocation; never-granted HTTP diagnostics retain the old behavior.

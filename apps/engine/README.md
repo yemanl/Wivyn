@@ -1,8 +1,8 @@
 # Wivyn engine
 
-The Node HTTP engine owns the Pi Durable Harness, explicit OpenAI-compatible provider, app admission document, and SQLite. `server.ts` preserves loopback HTTP boundaries; `agent.ts` translates durable state into app contracts; `provider.ts` validates engine-only environment settings. No tools or extensions are registered.
+The Node HTTP engine owns the Pi Durable Harness, explicit OpenAI-compatible provider, app admission document, and SQLite. `server.ts` permits unauthenticated loopback diagnostics only for never-granted databases; `agent.ts` translates durable state into app contracts; `provider.ts` validates engine-only environment settings. `workspace-tools.ts` registers only the three approved read tools when `WIVYN_ALLOWED_WORKSPACE` is explicitly set. No built-in CodingTools bundle is installed.
 
-Use root `pnpm dev`, or after a build run `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root. See the [root README](../../README.md) for provider setup, storage ownership, stale-lock recovery, and restart reproduction. The data path defaults to the current working directory's `data/`; set `WIVYN_DATA_DIRECTORY` explicitly when invoking from another directory.
+Without a workspace grant, use root `pnpm dev`, or after a build run `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root. See the [root README](../../README.md) for provider setup, storage ownership, stale-lock recovery, and restart reproduction. The data path defaults to the current working directory's `data/`; set `WIVYN_DATA_DIRECTORY` explicitly when invoking from another directory.
 
 [Contracts](../../docs/CONTRACTS.md) defines health, durable submission, and full snapshot polling. Service availability and model readiness are separate. Missing configuration leaves history readable and pending work paused. Provider failures map to a fixed code; runtime reports are suppressed to avoid logging prompts or provider errors.
 
@@ -13,3 +13,15 @@ The gateway adapter uses conservative text-only settings (32,768 context tokens,
 ## Electron private entry
 
 `src/desktop.ts` is the built ESM utility-process entrypoint. It calls the same `openAgent` as HTTP, accepts strict versioned message-port DTOs, returns fixed safe errors, and closes the actual Harness before exiting. It starts no HTTP listener. Main selects an app-local private data directory; Engine alone loads `.env`, owns credentials and writes SQLite. Actual Electron tests exercise this path on the pinned embedded Node version, including graceful termination during unfinished model work. See [desktop host](../desktop/README.md).
+
+## Read-only Agent tools
+
+See [setup and provider consent](../../README.md#authorize-a-read-only-workspace-issue-19), [policy and limitations](../../docs/SECURITY.md), and [installed API / recovery evidence](../../docs/evidence/issue-19/README.md). Registration uses installed 1.2.0 `defineTool`, TypeBox schemas via Pi AI `Type`, `defineExtension`, `section`, `createRegistry().install`, and `root.configure`. Every tool is `replay: "safe"`, `callers: ["model"]`; the implementation performs current process-local policy checks on each attempt. No environment adapter granting ambient filesystem or shell access is provided. The separate `wivyn.workspace-grant` versioned app document binds a database to one canonical workspace identity; upstream SQLite schema is unchanged.
+
+Run `pnpm exec tsx --conditions=development --test apps/engine/src/workspace-tools.test.ts` from root. The local HTTP provider emits actual streamed function calls; the real Harness validates and executes tools. Test-only `afterTool` interception holds the genuine result before settlement to exercise native ToolTask recovery; it never replaces tool execution. The subprocess fixture is excluded from production builds. Existing keyless chat and public snapshot contracts are unchanged; no raw tool records or absolute workspace paths are exposed to renderer snapshots.
+
+## HTTP mode restriction (PR #20 security review)
+
+The HTTP adapter has no client authentication; Host/Origin validation is browser/host filtering, not caller identity. A configured workspace fails HTTP startup before any SQLite open, admission reconciliation, provider work or listener creation. The Engine also checks the durable workspace binding before scheduling recovery, so removing the environment grant cannot expose retained file-derived history over HTTP. Any Harness opened to inspect that marker is closed and its lock released on rejection. Supplying an already opened private Agent to `startEngine` also closes it and rejects before creating a listener. Only a positively non-private Agent is accepted by this adapter.
+
+Use Electron's `utilityProcess` + validated private IPC for granted workspaces or their history. No new HTTP auth token/configuration or public tool endpoint is introduced. Never-granted no-workspace HTTP smoke and diagnostic behavior is unchanged; do not use that unauthenticated mode for private conversations.

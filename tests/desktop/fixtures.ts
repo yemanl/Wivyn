@@ -1,7 +1,7 @@
 import { test as base, expect, _electron } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, access, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import type { DesktopBridge } from '@wivyn/contracts';
@@ -9,9 +9,9 @@ declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
 export type Desktop = {
-  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold'): void; answer(value: string): void;
+  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools'): void; answer(value: string): void;
   capture(name: string): Promise<void>;
-  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' }): Promise<{ app: ElectronApplication; page: Page }>;
+  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission'; workspace?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
 };
 export const test = base.extend<{ desktop: Desktop }>({
@@ -19,17 +19,31 @@ export const test = base.extend<{ desktop: Desktop }>({
     const directory = await mkdtemp(join(tmpdir(), 'wivyn-electron-'));
     const data = join(directory, 'engine');
     let calls = 0;
-    let mode: 'answer' | 'fail' | 'hold' = 'answer';
+    let mode: 'answer' | 'fail' | 'hold' | 'tools' = 'answer';
     let answer = ANSWER;
     const server = createServer(async (request, response) => {
       if (request.url !== '/v1/chat/completions' || request.headers.authorization !== 'Bearer offline-fixture-key') { response.writeHead(400); response.end(); return; }
       calls++;
-      for await (const _chunk of request) {}
+      let body = ''; for await (const chunk of request) body += chunk;
       if (mode === 'hold') return;
       if (mode === 'fail') { response.writeHead(401); response.end(JSON.stringify({ error: { message: 'PRIVATE_PROVIDER_ERROR', type: 'authentication_error' } })); return; }
       const chunk = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      response.end(chunk({ role: 'assistant', content: answer }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n');
+      let delta: unknown = { role: 'assistant', content: answer };
+      let finish = 'stop';
+      if (mode === 'tools') {
+        const input = JSON.parse(body);
+        const result = input.messages.findLast((message: { role: string }) => message.role === 'tool');
+        if (result) {
+          let content = 'Tool result invalid';
+          try { content = JSON.parse(result.content).text ?? content; } catch {}
+          delta = { role: 'assistant', content };
+        } else {
+          delta = { role: 'assistant', tool_calls: [{ index: 0, id: 'read_fixture', type: 'function', function: { name: 'read_text_file', arguments: JSON.stringify({ path: 'report.txt' }) } }] };
+          finish = 'tool_calls';
+        }
+      }
+      response.end(chunk(delta, null) + chunk({}, finish) + 'data: [DONE]\n\n');
     });
     await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
     const address = server.address();
@@ -44,11 +58,17 @@ export const test = base.extend<{ desktop: Desktop }>({
         await active.page.screenshot({ path });
         await info.attach(name, { path, contentType: 'image/png' });
       },
-      async launch({ keyless = false, fault } = {}) {
+      async launch({ keyless = false, fault, workspace = false } = {}) {
         if (active) throw new Error('Stop the previous desktop before launching');
         const env: Record<string, string> = {};
         for (const name of ['PATH', 'HOME', 'TMPDIR', 'DISPLAY', 'XAUTHORITY', 'LANG', 'SystemRoot']) if (process.env[name]) env[name] = process.env[name]!;
         Object.assign(env, { WIVYN_DATA_DIRECTORY: data, WIVYN_MODEL_ENABLED: keyless ? '0' : '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-fixture-key' });
+        if (workspace) {
+          const allowed = join(directory, 'workspace');
+          await mkdir(allowed, { recursive: true });
+          await writeFile(join(allowed, 'report.txt'), 'SYNTHETIC_WORKSPACE_FACT_42');
+          env.WIVYN_ALLOWED_WORKSPACE = allowed;
+        }
         const started = performance.now();
         const app = await _electron.launch({ args: [join(root, `apps/desktop/dist/main${fault ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : [])], cwd: directory, env, timeout: 20_000 });
         let page: Page;

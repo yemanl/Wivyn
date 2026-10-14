@@ -13,8 +13,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const rendererRoot = resolve(here, '../../renderer/dist');
 const workerPath = resolve(here, '../../engine/dist/desktop.js');
 const workerEnv = { ...process.env };
-// Provider settings are forwarded only to the worker, never to renderer children.
-for (const name of Object.keys(process.env)) if (name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
+// Provider settings and workspace grant are forwarded only to the worker.
+for (const name of Object.keys(process.env)) if (name === 'WIVYN_ALLOWED_WORKSPACE' || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
 protocol.registerSchemesAsPrivileged([{ scheme: 'wivyn', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window: BrowserWindow;
 let worker: Electron.UtilityProcess | undefined;

@@ -23,3 +23,7 @@ Do not rely on an earlier conversation's package version if the lockfile and ins
 ## Installed API review for Issue #3
 
 Pi Durable, Pi AI, and Chord are pinned to 1.2.0. Installed declarations/source and the upstream README were checked for Harness lifecycle, app documents, native submission deduplication, viewState disposal, provider creation, OpenAI chat-completions transport, and Node SQLite. Native watch does not replay; native duplicate admission does not compare message content. App snapshots and a persistent immutable-payload ledger address these limits. Local deterministic HTTP tests exercise the actual installed runtime rather than emulating persistence.
+
+## Installed API review for Issue #19
+
+Verified the installed pinned 1.2.0 package rather than assuming upstream main compatibility: `@earendil-works/pi-durable/README.md` tool/extension/environment sections, `dist/harness/types.d.ts`, `registry.js`, `tool.js` (ToolTask v2 checkpoint, replay and unavailable-tool branches), `generation.js` (prepared request cutoff/context reuse), and `dist/storage/sqlite/migrations.js` / `storage.js` (task and transcript JSON records). Pi AI exports `Type` for schemas. Chord's context exposes `abortSignal`. Real HTTP, SQLite and subprocess fixtures verify these observations; see [Issue #19 evidence](evidence/issue-19/README.md).

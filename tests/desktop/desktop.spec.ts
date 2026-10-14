@@ -138,3 +138,26 @@ test('pending is not an answer; interrupted real Harness work resumes after desk
   expect(after.snapshot.requests[0]?.requestId).toBe(before.snapshot.requests[0]?.requestId);
   expect(desktop.calls()).toBe(2);
 });
+
+
+test('granted tools run through real Electron private IPC while native HTTP remains unavailable', async ({ desktop }) => {
+  desktop.mode('tools');
+  let { page } = await desktop.launch({ workspace: true });
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Read report.txt from the authorized synthetic workspace.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
+  expect(desktop.calls()).toBe(2);
+  const before = await page.evaluate(() => window.wivyn.getConversation());
+  // This is a native no-Origin caller, outside the renderer's CSP.
+  for (const path of ['/conversation', '/messages']) {
+    let connected = false;
+    try { await fetch(`http://127.0.0.1:4318${path}`, { method: path === '/messages' ? 'POST' : 'GET', signal: AbortSignal.timeout(1000) }); connected = true; } catch {}
+    expect(connected).toBe(false);
+  }
+  await desktop.stop();
+  ({ page } = await desktop.launch({ keyless: true }));
+  await expect(page.getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
+  const after = await page.evaluate(() => window.wivyn.getConversation());
+  expect(after.snapshot.requests).toEqual(before.snapshot.requests);
+  expect(desktop.calls()).toBe(2);
+});

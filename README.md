@@ -33,13 +33,32 @@ cp -n .env.example .env
 pnpm dev
 ```
 
+**This HTTP mode is unauthenticated and for non-private diagnostics only.** It refuses startup if `WIVYN_ALLOWED_WORKSPACE` is present or the selected database has ever been bound to a Workspace, including after grant revocation. Use a separate never-granted data directory for HTTP diagnostics; use Electron for Workspace tools/history. Host and Origin checks are not client authentication.
+
 Open the **legacy development diagnostic** at [127.0.0.1:5173](http://127.0.0.1:5173). Use this exact address. The GUI and engine bind to `127.0.0.1` on ports **5173** and **4318**; both ports must be free. The GUI polls health, offers **Check connection**, and reports agent readiness separately from engine availability. Ctrl+C stops both services. Restart after engine, contract, or environment edits. macOS lifecycle is tested; Linux is configured in CI; Windows is unverified.
 
 Model access is opt-in. Edit ignored `.env`: set `WIVYN_MODEL_ENABLED=1`, an explicit OpenAI-compatible chat-completions base URL, model ID, and `WIVYN_MODEL_API_KEY`. The example targets a user-managed local gateway; Wivyn does not install or configure that gateway. Only the engine child loads `.env`. Missing keys leave the agent `not_configured`; malformed settings produce `misconfigured`. Neither state executes pending work. Ambient `OPENAI_API_KEY` is ignored. The configured gateway receives conversation context when model access is enabled. HTTPS is required except for explicit `127.0.0.1` gateways.
 
+## Authorize a read-only workspace (Issue #19)
+
+Filesystem tools are **off by default**. On macOS or Linux, deliberately set the Engine-only variable in ignored `.env`, then start or restart **Electron with `pnpm dev:desktop`**:
+
+```sh
+# Use a small synthetic directory first, separate from Wivyn's private data.
+WIVYN_ALLOWED_WORKSPACE=/absolute/path/to/your/workspace
+```
+
+This grants `list_directory`, `read_text_file`, and literal recursive `search_text` to the actual Pi Durable Agent. Tool paths are workspace-relative (`notes/report.txt`); `.` means root. The grant authorizes sending extracted file contents to the **configured model provider**, retaining tool calls/results in private SQLite and reusing them in later conversation context. Removing the variable on restart prevents further file access; it does not erase already persisted content. A database is bound to its first granted canonical root and filesystem identity; use a separate private data directory to change workspaces. Invalid grants fail Engine startup closed.
+
+The unauthenticated HTTP entry (`pnpm dev` / `apps/engine/dist/main.js`) refuses this configuration before opening SQLite or listening. A previously granted database also remains private-IPC-only after the grant is removed, because history can retain file-derived content; HTTP rejection closes any opened Harness and releases its ownership lock before resuming work. Electron utilityProcess and its validated private IPC remain available.
+
+Hidden paths, credential-like names, database/key files, symbolic links, hard-linked files, binary/invalid UTF-8 and oversized files are denied. No write, edit, shell, generic script or network tools are installed. See [Security](docs/SECURITY.md) for the exact policy and resource limits.
+
+**Scope limitation:** use a user-controlled, stable local directory. Portable Node checks do not protect against a hostile local process swapping parent directories between checks, nor against secrets stored under ordinary allowed names. Do not authorize adversarial concurrently modified trees. Windows grants fail closed pending separate validation. Cooperative deadlines cannot forcibly interrupt a blocked filesystem syscall. This is a bounded read policy, not an OS sandbox.
+
 ## Exercise a conversation
 
-Read the app-owned UUID from `GET /conversation`, then submit a public synthetic prompt with a fresh UUID request ID:
+For a **never-granted HTTP diagnostic database**, read the app-owned UUID from `GET /conversation`, then submit a public synthetic prompt with a fresh UUID request ID:
 
 ```sh
 curl --fail http://127.0.0.1:4318/conversation
@@ -74,12 +93,12 @@ node scripts/check-docs.mjs
 
 Default tests require no credentials. They use a local deterministic HTTP provider with the actual Pi Durable Harness and SQLite, including answer settlement, idempotency, shutdown/reopen, interrupted generation, safe failures, HTTP boundaries, and process lifecycle. No real-provider quality or speed claim follows from these checks. Lifecycle tests need the fixed dev ports free. Node 22 may print its SQLite experimental warning.
 
-To exercise a configured real provider explicitly, stop the dev server and run `node --env-file=.env scripts/real-provider-check.mjs`. It sends one synthetic prompt, checks the committed answer across two engine processes, retries the same request, and removes its temporary database. Port 4318 must be free. It outputs synthetic IDs and an answer hash without printing the key or provider diagnostics. See the [recorded restart evidence](docs/evidence/issue-3/README.md).
+With a separate diagnostic environment that omits `WIVYN_ALLOWED_WORKSPACE`, to exercise a configured real provider explicitly, stop the dev server and run `node --env-file=.env scripts/real-provider-check.mjs`. It sends one synthetic prompt, checks the committed answer across two engine processes, retries the same request, and removes its temporary database. Port 4318 must be free. It outputs synthetic IDs and an answer hash without printing the key or provider diagnostics. See the [recorded restart evidence](docs/evidence/issue-3/README.md).
 
 After building, run `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root, and `pnpm --filter @wivyn/web exec vite preview` separately. The legacy browser diagnostic has no chat composer; the Electron window does. Vite emits nonfatal Zod annotation warnings; assets must still pass the bundle sentinel check.
 
 ## Repository layout and boundaries
 
-`apps/desktop` contains Electron main/preload; `apps/renderer` contains the local React chat UI; `apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Tools, approvals, multiple conversations and desktop release packaging remain follow-up work. The private Electron worker port is separate from the HTTP diagnostic adapter.
+`apps/desktop` contains Electron main/preload; `apps/renderer` contains the local React chat UI; `apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Opt-in read-only workspace tools are implemented for Issue #19; write approvals, multiple conversations and desktop release packaging remain follow-up work. The private Electron worker port is separate from the HTTP diagnostic adapter.
 
 Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. GitHub Issues define scope. Changes require tests and an owner-reviewed PR; no automatic merge or deployment.
