@@ -13,7 +13,7 @@ Measure the **whole Wivyn Desktop**, including Rust GPUI UI process, Node.js Pi 
 3. **Input latency / IME**: capture input event to visual update with instrumentation if feasible (otherwise state proxy and limitations). Test English + Chinese composition, Backspace, selection, paste, emoji, combining glyphs and 200% scaling.
 4. **Long conversation rendering**: 1,000 and 10,000 **synthetic, non-private** items, mixture of multiline Chinese/English/Markdown-like code samples. Record p50/p95 frame time or scroll dropped frames, CPU and memory delta. Verify virtualization if necessary.
 5. **IPC overhead**: 100/1,000 sequential and bounded-concurrent health/snapshot calls with small and moderate payloads. Report p50/p95 round-trip time, bytes, errors and backpressure behavior; no API key or real provider required.
-6. **Recovery**: kill the Engine child; confirm UI survives and reports disconnect, restarted child restores committed Pi Durable/SQLite conversation and request ID behavior. Distinguish graceful close from SIGKILL manual lock recovery.
+6. **Recovery**: confirm UI survives an Engine child crash and reports disconnected. For a graceful Engine restart, verify committed Pi Durable/SQLite state. For SIGKILL, the current engine may leave a stale lock; **do not auto-delete it**. After separately verified manual lock-owner recovery, prove the data reopens intact. Record both behaviors distinctly.
 7. **Soak**: keep both processes open for 30 minutes with idle and periodic mocked turns; monitor memory growth, child restarts and sustained CPU.
 
 ## Provisional engineering budgets (initial goals, not established facts)

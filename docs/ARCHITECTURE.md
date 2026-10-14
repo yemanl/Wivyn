@@ -24,9 +24,9 @@ SQLite (single process ownership; durable tasks and transcripts)
 
 The desktop process supervises a child Engine process. GPUI does not import or reimplement Pi Durable. The first spike validates a **child stdio IPC** as a private one-to-one local transport; no background daemon or unauthenticated localhost listener is required for the packaged target. Production IPC and packaging remain conditional on PoC evidence. The existing HTTP endpoints remain dev/test adapters until migration is proven. [Performance gates](PERFORMANCE.md) and [desktop policy](DESKTOP.md) govern verification.
 
-## Historical / functional agent target architecture
+## Superseded browser-centric sketch (historical, not the desktop target)
 
-This diagram includes planned boundaries. Approvals, tools, memory, and delta delivery are not implemented in the current slice described above.
+This historical diagram includes planned boundaries; its browser-GUI line is **superseded by the GPUI-native target above**. Do not implement a browser product from it. Approvals, tools, memory, and delta delivery are not implemented in the current slice described above.
 
 ```text
 Local browser GUI (React / Vite)

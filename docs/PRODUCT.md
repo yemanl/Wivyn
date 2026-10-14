@@ -30,7 +30,7 @@ Wivyn is a **desktop-first, native-rendered**, local-first personal AI agent tha
 - Unrestricted computer control or permissionless shell access.
 - Full IDE, multi-user server, mobile clients, collaborative accounts.
 - A fully automated memory extraction service or large vector database.
-- Native Rust/GPUI rewrite, plugin marketplace, multi-engine distributed execution.
+- Full, unvalidated native migration before GPUI technical spike, plugin marketplace, multi-engine distributed execution.
 
 See [desktop product and architecture direction](DESKTOP.md). The existing React/Vite page is an engineering diagnostic, not the product UI.
 

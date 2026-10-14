@@ -33,7 +33,7 @@ We chose GPUI for direct desktop rendering and potential efficiency. That is a h
 - Readiness distinguishes “Engine process connected” from “model configured and ready”.
 - Display **one existing persisted root conversation** and its committed status. No fabricated sessions.
 - Typed command invocation to Engine, request ID correlation, bounded messages and explicit timeout/cancellation semantics.
-- Child process ownership, shutdown and crash reporting. A crashed Engine must not crash the UI.
+- Child process ownership, shutdown and crash reporting. A crashed Engine must not crash the UI. Existing SQLite ownership locks can remain after SIGKILL: fail closed, provide safe operator recovery guidance, and never clear locks blindly.
 - Persisted conversation survives Engine restart. Background work after fully quitting UI is deferred and must not be claimed.
 - Future OS integration (shortcuts, tray, notifications, drag/drop and updater) gets its own scoped Issues.
 
