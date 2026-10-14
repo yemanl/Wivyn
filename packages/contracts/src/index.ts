@@ -16,26 +16,41 @@ export const HealthSchema = z.strictObject({
   schemaVersion: z.literal(1),
   service: z.literal('wivyn-engine'),
   status: z.literal('ok'),
-  runtime: z.literal('not-implemented'),
+  runtime: z.literal('pi-durable'),
+  agent: z.enum(['ready', 'not_configured', 'misconfigured', 'unavailable']),
 });
 export type Health = z.infer<typeof HealthSchema>;
 
-export const EventSchema = z.strictObject({
+export const AgentReadinessSchema = HealthSchema.shape.agent;
+export type AgentReadiness = z.infer<typeof AgentReadinessSchema>;
+export const AdmissionSchema = z.strictObject({
   schemaVersion: z.literal(1),
-  eventId: z.uuid().brand<'EventId'>(),
-  requestId: SubmissionSchema.shape.requestId,
   conversationId: SubmissionSchema.shape.conversationId,
-  seq: z.number().int().nonnegative(),
-  timestamp: z.iso.datetime(),
-  durable: z.literal(false),
-  type: z.literal('error'),
-  payload: z.strictObject({
-    code: z.literal('runtime_unavailable'),
-    message: z.literal('The agent runtime is not implemented.'),
-    retryable: z.literal(false),
+  requestId: SubmissionSchema.shape.requestId,
+  durable: z.literal(true),
+});
+export const RequestStateSchema = z.strictObject({
+  requestId: SubmissionSchema.shape.requestId,
+  message: z.string(),
+  durable: z.literal(true),
+  outcome: z.discriminatedUnion('status', [
+    z.strictObject({ status: z.literal('pending') }),
+    z.strictObject({ status: z.literal('answered'), answer: z.string() }),
+    z.strictObject({ status: z.literal('failed'), code: z.literal('provider_failed') }),
+  ]),
+});
+export const SnapshotSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  conversationId: SubmissionSchema.shape.conversationId,
+  requests: z.array(RequestStateSchema),
+  progress: z.strictObject({
+    durable: z.literal(false),
+    observedAt: z.iso.datetime(),
+    agent: AgentReadinessSchema,
+    state: z.enum(['idle', 'working', 'awaiting_configuration', 'unavailable']),
   }),
 });
-export type GuiEvent = z.infer<typeof EventSchema>;
+export type Snapshot = z.infer<typeof SnapshotSchema>;
 
 export type ConnectionState =
   | { kind: 'checking' }

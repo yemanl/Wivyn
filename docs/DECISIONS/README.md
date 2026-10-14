@@ -7,3 +7,5 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0003: Local-first safety](0003-local-first-safety.md)
 
 - [ADR-0004: Bounded HTTP skeleton, proposed](0004-skeleton-http.md)
+
+- [ADR-0005: Durable admission and snapshot polling, proposed](0005-durable-snapshot-api.md)

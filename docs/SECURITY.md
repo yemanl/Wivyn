@@ -1,6 +1,6 @@
 # Security and privacy baseline
 
-Status: **policy adopted for the project**, skeleton controls implemented, broader agent controls pending. No production-security claims.
+Status: **policy adopted for the project**, durable slice controls implemented in Issue #3 branch, broader agent controls pending. No production-security claims.
 
 ## Threat model
 
@@ -27,10 +27,14 @@ Before enabling writable `read/write/edit/bash` combinations: demonstrate traver
 
 SQLite files, user memories, provider keys, transcripts, and local traces live outside Git. Document export and deletion behavior before calling the memory feature complete. `.gitignore` is defense in depth, not permission enforcement.
 
-## Issue #1 skeleton controls
+## Current local engine controls
 
-The engine listens only on `127.0.0.1`. It rejects Host values other than its exact loopback host and port, including rebinding domains. Browser Origin must exactly match `http://127.0.0.1:5173`; `null`, foreign origins, and other ports are rejected. No-origin CLI requests are allowed, so these checks are not authentication against local processes. CORS grants no credentials. Vite also binds to loopback with cross-origin dev access disabled.
+The engine listens only on 127.0.0.1, enforces exact Host and GUI Origin, rejects null/foreign origins, and allows no-Origin local CLI clients. This is a trusted local-process boundary without authentication. Any trusted local process or allowed GUI can read private conversation history and submit configured model work. Remote access requires separate design.
 
-Message bodies are JSON only, limited to 16 KiB, and validated with strict schemas. The server sets five-second request/header timeout settings and a 32-header limit. It returns HTTP 501 without invoking tools, reading files, transmitting prompts, or persisting data. No provider environment variables are read by the GUI or engine in this build. CI injects a fake key sentinel during build and scans generated assets for it.
+JSON inputs have strict schemas, a 16 KiB body limit, five-second request/header timeout settings, and a 32-header limit. All endpoints, including snapshots, enforce the same origin boundary. Runtime failures expose fixed messages. No tools or extensions are enabled; model output cannot execute filesystem or shell actions.
 
-All durable, remote-access, credential storage, approval, and coding-tool safety gates remain pending. Do not treat the local health endpoint or rejection stub as a production-secure agent.
+Provider access is opt-in with an explicit endpoint, model, and engine-only key. The configured provider receives conversation context. HTTPS is required except explicit 127.0.0.1 gateways. URL credentials, query strings, and fragments are rejected. Local gateway upstream routing is the user's responsibility. No ambient key fallback is used. The supervisor loads .env only into the engine child; CI scans web assets for injected fake key sentinels and accidental Pi Durable references.
+
+Only the engine writes SQLite. An exclusive ownership lock fails closed after crashes until manually recovered. Local data includes prompts, answers, and internal runtime failure records that can contain provider details; keep it private. Public snapshots exclude raw errors, thinking, partial output, and tool internals. Routine logs suppress runtime/provider reports. This is not encrypted storage, a retention policy, or a complete privacy export/delete feature. See [README recovery instructions](../README.md).
+
+Coding-tool approvals, remote authentication, secret-store integration, and memory lifecycle gates remain pending. Do not infer production security from passing local boundary tests.

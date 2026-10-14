@@ -6,7 +6,7 @@ The documentation system is deliberately small, linked, and accountable. The Git
 | --- | --- | --- |
 | [PRODUCT](PRODUCT.md) | Why, whom for, scope and principles | Product decision |
 | [ARCHITECTURE](ARCHITECTURE.md) | Boundaries and technical design | Structural change |
-| [CONTRACTS](CONTRACTS.md) | GUI-engine protocol proposal | Transport change |
+| [CONTRACTS](CONTRACTS.md) | GUI-engine protocol and deferred extensions | Transport change |
 | [SECURITY](SECURITY.md) | Trust, approvals and data handling | Any new capability/tool |
 | [EVALS](EVALS.md) | Baselines and hill-climbing | Any quality/perf optimization |
 | [BRAND](BRAND.md) | Wivyn identity, visual behavior | Visual and copy change |

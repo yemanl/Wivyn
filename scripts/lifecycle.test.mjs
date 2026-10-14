@@ -7,7 +7,7 @@ import { test } from 'node:test';
 
 const root = new URL('../', import.meta.url);
 function dev() {
-  const child = spawn(process.execPath, ['scripts/dev.mjs'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['scripts/dev.mjs'], { cwd: root, env: { ...process.env, WIVYN_MODEL_ENABLED: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; });
   child.stderr.on('data', chunk => { output += chunk; });

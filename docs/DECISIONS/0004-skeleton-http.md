@@ -17,3 +17,5 @@ A Vite proxy gives a same-origin development URL but adds development-specific r
 ## Consequences
 
 Local ports and the allowed GUI origin are fixed. The GUI shows real engine availability independently of the Vite server. This skeleton promises no durable ordering or deduplication. Engine and contract edits require restarting the root dev command. Origin checks protect against foreign web pages; they do not authenticate other local processes. Future remote access requires its own design.
+
+Issue #3 proposes replacing the message rejection stub with [ADR-0005](0005-durable-snapshot-api.md). Health and local HTTP boundary choices remain applicable.

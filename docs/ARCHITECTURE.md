@@ -1,14 +1,18 @@
 # Architecture
 
-Status: **connection skeleton implemented; agent architecture proposed**. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md) and the proposed [ADR-0004](DECISIONS/0004-skeleton-http.md).
+Status: durable engine implemented in the Issue #3 branch, pending owner review. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md) and proposed [ADR-0005](DECISIONS/0005-durable-snapshot-api.md).
 
-## Implemented skeleton
+## Current implementation
 
-`apps/web` validates HTTP health from `apps/engine` through `packages/contracts`. The engine uses Node HTTP with loopback Host/Origin checks and a bounded JSON submission rejection. It has no Pi adapter, storage, tools, or model access. `scripts/dev.mjs` starts Vite through its Node API and supervises the engine child. It stops both on signals or engine exit. See [contracts](CONTRACTS.md) and [run instructions](../README.md).
+`apps/web` validates health through `packages/contracts`; it remains a connection diagnostic. Node HTTP in `apps/engine/src/server.ts` validates Host, Origin, JSON size, and submissions. `agent.ts` alone owns the actual Harness and SQLite. Its versioned app document stores the stable UUID and ordered immutable request reservations. It reconciles admission before resuming configured work. Snapshot translation reads native committed answers and exposes app schemas, never raw runtime records. `provider.ts` owns explicit model configuration and credentials. No tools or extensions are enabled.
 
-The GUI imports no engine code. Development resolves shared schema source with the `development` package condition. Builds emit contracts first, then engine JavaScript and web assets. The rest of this document describes the future agent design.
+An exclusive engine directory lock protects the single-writer invariant; stale locks require manual recovery. Shutdown aborts unfinished generation, awaits Harness close, then releases ownership. Missing configuration leaves pending work paused. See [run and recovery instructions](../README.md).
 
-## Bounded architecture
+The GUI imports no engine code. Development resolves shared schemas using the development condition. Builds emit contracts before engine and web assets. The root supervisor loads .env only into the engine child and stops both services on signal or startup failure.
+
+## Target architecture
+
+This diagram includes planned boundaries. Approvals, tools, memory, and delta delivery are not implemented in the current slice described above.
 
 ```text
 Local browser GUI (React / Vite)
@@ -27,26 +31,15 @@ Engine API (Node.js, bound to loopback)
 
 Separate layers prevent GUI rerenders or transport reconnections from changing agent execution semantics. The GUI must never read/write SQLite directly.
 
-## Pi Durable facts to validate against pinned version
+## Pinned runtime validation
 
 The upstream README for `@earendil-works/pi-durable` 1.2.0 calls the library **experimental**. It documents `Harness.open()`, `harness.root()`, `submit()`, `wait()`, `harness.resume()`, `requestId` for duplicate admission, named extensions, and `openNodeSqliteStorage()` from `@earendil-works/pi-durable/storage/sqlite/node`. The harness records commits; tool replays depend on the tool's declared replay safety. Reusing an externally side-effecting tool is NOT guaranteed exactly-once.
 
-The implementation agent MUST verify exact signatures and event shape against the pinned installed version; this document is not an API transcription.
+Issue #3 validates installed 1.2.0 declarations and source for Harness.open, root/configure, versioned documents, submit request IDs, read-only viewState, close, resume, and Node SQLite storage. Offline tests exercise actual settlement and reopening. This document is not an API transcription.
 
-## Transport
+## Current transport and recovery
 
-- App-level commands: create/list/open conversation, submit message, approval response, task status, cancel where supported.
-- Stream app-level events from the engine; preserve `requestId`, conversation identity, event IDs, and monotonic ordering.
-- Reconnection starts from a current snapshot and resumes deltas; never assume the client received all live events.
-- Do not send raw internal runtime objects to the browser; translate into [shared contracts](CONTRACTS.md).
-
-## Durable execution
-
-- Use SQLite under one engine writer process.
-- On reopen, reconcile pending tasks with Pi Durable's supported resume mechanism.
-- `MemoryStorage` is for tests only; it does not persist across restarts.
-- Distinguish model generation, read-only replay-safe tools, and side-effecting tools.
-- Agent memory is an application feature, not a synonym for durable transcript persistence.
+[Contracts](CONTRACTS.md) defines strict HTTP admission and full snapshot polling. Reconnection reads current committed state; ephemeral progress is explicitly marked. There is no stream or replay cursor. An incomplete provider call may be repeated, but native request IDs and the app ledger prevent duplicate committed turns. Durable transcript storage is not long-term preference memory.
 
 ## GUI performance
 
@@ -61,7 +54,6 @@ Phase 1: core chat and read-only tools. Phase 2: explicit memory and restricted 
 
 ## Open questions (decision required before implementation)
 
-- Exact Pi Durable and Chord patch versions, model provider configuration, and provider authentication path.
 - HTTP streaming (SSE) versus WebSocket; choose one after the vertical slice prototype.
 - Approval UX and interruption semantics.
-- How app-level snapshots map to the pinned Pi Durable event stream.
+- Pagination and a cursor design before adding incremental transport.

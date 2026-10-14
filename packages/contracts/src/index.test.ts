@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EventSchema, SubmissionSchema } from './index.js';
+import { SnapshotSchema, SubmissionSchema } from './index.js';
 
 const submission = {
   schemaVersion: 1,
@@ -16,15 +16,12 @@ test('submission survives JSON roundtrip and rejects malformed inputs', () => {
   }
 });
 
-test('ephemeral runtime error envelope roundtrips without promising durability', () => {
-  const event = {
-    schemaVersion: 1, eventId: 'db697c0f-d1cc-4c1e-9b08-b44b508a4b12',
-    requestId: submission.requestId, conversationId: submission.conversationId,
-    seq: 0, timestamp: '2026-10-14T00:00:00.000Z', durable: false, type: 'error',
-    payload: { code: 'runtime_unavailable', message: 'The agent runtime is not implemented.', retryable: false },
-  };
-  assert.deepEqual(EventSchema.parse(JSON.parse(JSON.stringify(event))), event);
-  for (const invalid of [{ ...event, durable: true }, { ...event, seq: -1 }, { ...event, timestamp: 'today' }, { ...event, payload: { code: 'unknown' } }]) {
-    assert.equal(EventSchema.safeParse(invalid).success, false);
-  }
+test('snapshot distinguishes committed outcomes and ephemeral observations', () => {
+  const snapshot = { schemaVersion: 1, conversationId: submission.conversationId,
+    requests: [{ requestId: submission.requestId, message: submission.message, durable: true, outcome: { status: 'answered', answer: 'Hello' } }],
+    progress: { durable: false, observedAt: '2026-10-14T00:00:00.000Z', agent: 'ready', state: 'idle' } };
+  assert.deepEqual(SnapshotSchema.parse(JSON.parse(JSON.stringify(snapshot))), snapshot);
+  assert.equal(SnapshotSchema.safeParse({ ...snapshot, progress: { ...snapshot.progress, durable: true } }).success, false);
+  assert.equal(SnapshotSchema.safeParse({ ...snapshot, schemaVersion: 2 }).success, false);
+  assert.equal(SnapshotSchema.safeParse({ ...snapshot, token: 'unexpected' }).success, false);
 });

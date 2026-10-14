@@ -12,3 +12,7 @@ These are research and design references, not vendored libraries unless separate
 | [Claude eval/hill-climbing article](https://claude.dev/blog/automating-eval-design-and-hillclimbing/) | Evaluation-driven iteration | 2026-10-14 |
 
 Do not rely on an earlier conversation's package version if the lockfile and installed API disagree. The lockfile is authoritative for the build; tests are authoritative for behavior.
+
+## Installed API review for Issue #3
+
+Pi Durable, Pi AI, and Chord are pinned to 1.2.0. Installed declarations/source and the upstream README were checked for Harness lifecycle, app documents, native submission deduplication, viewState disposal, provider creation, OpenAI chat-completions transport, and Node SQLite. Native watch does not replay; native duplicate admission does not compare message content. App snapshots and a persistent immutable-payload ledger address these limits. Local deterministic HTTP tests exercise the actual installed runtime rather than emulating persistence.

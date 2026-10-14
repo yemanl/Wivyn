@@ -1,5 +1,18 @@
 {
-  "name": "@wivyn/engine", "version": "0.0.0", "private": true, "type": "module",
-  "scripts": { "typecheck": "tsc --noEmit", "build": "tsc -p tsconfig.build.json", "start": "node dist/main.js" },
-  "dependencies": { "@wivyn/contracts": "workspace:*" }
+  "name": "@wivyn/engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.2.0",
+    "@earendil-works/pi-ai": "1.2.0",
+    "@earendil-works/pi-durable": "1.2.0",
+    "@wivyn/contracts": "workspace:*",
+    "zod": "4.6.7"
+  }
 }
