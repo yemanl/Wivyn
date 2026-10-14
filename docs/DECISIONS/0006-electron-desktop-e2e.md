@@ -1,6 +1,6 @@
 # ADR-0006: Electron + React Desktop and Playwright-first verification
 
-**Status: accepted technical direction by the owner (2026-10-14); implementation in Issue #13 review branch.**
+**Status: accepted technical direction by the owner (2026-10-14); foundation implementation merged in PR #14 (Issue #13).**
 
 ## Context
 

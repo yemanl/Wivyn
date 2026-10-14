@@ -2,7 +2,7 @@
 
 **Decision:** desktop-first, **Electron + React + strict TypeScript**, native desktop window with a Chromium-rendered UI. This is a real installable desktop product, **not a website or a browser tab**. **Pi Durable + Pi AI** remain the mandatory Agent runtime; SQLite remains engine-owned. The strategy is development speed and *repeatable Agent-operated real Electron E2E* first. Consider native UI migration later only if measured product costs justify it.
 
-**Status:** this Issue #13 branch implements the first runnable slice; it is not merged or released. Current `apps/web` is a React/Vite *development-only* health diagnostic. The experimental GPUI work in [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) reported No-Go and is not the product renderer.
+**Status:** the first runnable slice is merged in [PR #14](https://github.com/Yeman-sker/Wivyn/pull/14); it is not released. The [Issue #15 workspace preview](DESIGN-PREVIEW.md) is implemented in this review branch and remains visually unapproved. Current `apps/web` is a React/Vite *development-only* health diagnostic. The experimental GPUI work in [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) reported No-Go and is not the product renderer.
 
 ## Fixed stack
 
@@ -39,7 +39,7 @@ First E2E gate should work from a single documented command such as `pnpm e2e:de
 
 ## Test-first, then UI design
 
-The first implementation slice is deliberately unstyled: one native window, a **real** composer and list, readiness, deterministic Pi Durable answer, restart/reopen and a working Playwright test. No rejected web/SaaS/gradient mockup. After E2E works, design the product. Use a mature DOM component library if justified, but keep the visual system owned by Wivyn.
+The merged first implementation slice was deliberately unstyled: one native window, a **real** composer and list, readiness, deterministic Pi Durable answer, restart/reopen and a working Playwright test. No rejected web/SaaS/gradient mockup. The Issue #15 preview now explores a reading workspace on that tested foundation; owner review precedes acceptance. Use a mature DOM component library if justified, but keep the visual system owned by Wivyn.
 
 ## Future renderer migration
 

@@ -20,17 +20,13 @@ Status: **brand direction decided; assets not implemented**.
 
 This is a **design language**, not a mandate to use flower icons for every control. Personal meaning behind the metaphor stays private unless the owner chooses otherwise.
 
-## Visual direction (proposed, NOT APPROVED for product UI)
+## Temporary desktop baseline (Issue #18)
 
-The prior browser-style mockup in [rejected PR #6](https://github.com/Yeman-sker/Wivyn/pull/6) was not accepted. No design from that PR is authoritative. Desktop UI behavior and Playwright E2E come first; a new visual direction must be reviewed by the owner before implementation.
+The owner selected a **temporary MonoCode-inspired functional shell** in [Issue #18](https://github.com/Yeman-sker/Wivyn/issues/18). It supersedes the unapproved Reading Workbench directions from Issues #15/#17. This is not the final Wivyn visual identity. After this one practical iteration, prioritize Agent functionality and reliability; do the complete UI/UX redesign later.
 
-- Dark botanical foundation: `#15111D`.
-- Deep wisteria: `#4D3868`.
-- Accent violet: `#AC8BD5`.
-- Pale lilac text/accent: `#E7DAF3`.
-- Quiet greenery as rare secondary contrast: `#78917D`.
+Use neutral charcoal surfaces (`#171717`, `#1c1c1c`, `#222222`), subtle dividers, compact system typography, a single real conversation context and a bounded bottom composer. System light mode uses neutral light surfaces. Keep Wivyn's name, native Electron titlebar, visible keyboard focus and accurate local-history/provider disclosure. No borrowed MonoCode branding, glass backgrounds or fictitious panels.
 
-Use violet as a deliberate signal, not as a background wash over all UI. Prioritize contrast and accessible states. Provide a system font fallback and avoid decorative font loading by default.
+The botanical colors and motion below remain future brand ideas, not requirements for this temporary shell. See [current design scope](DESIGN-PREVIEW.md) and [actual Electron captures](evidence/issue-18/README.md).
 
 ## Motion states (proposed)
 
@@ -43,7 +39,7 @@ Respect `prefers-reduced-motion`; do not make animations prerequisites for under
 
 ## GUI references
 
-- MonoCode: ideas for sessions and coding workflow interaction.
+- [MonoCode at `904289f`](https://github.com/hardbeat920/monocode/tree/904289f497f7f87fa5cdb604ceeef1b16fe1deaf): temporary neutral workspace, context bar and composer reference; independently implemented CSS, no copied code/assets.
 - Zeron: ideas for rendering performance and engine/UI separation.
 
 Both are references, not dependencies and not permission to copy proprietary branding.

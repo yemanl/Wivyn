@@ -32,6 +32,7 @@ test('real Electron: keyless history, narrow bridge, sandbox and denied boundari
   const untrusted = await extraWindow;
   expect(await untrusted.evaluate(async () => { try { await window.wivyn.getHealth(); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   await untrusted.close();
+  await desktop.capture('keyless');
   expect(desktop.calls()).toBe(0);
 });
 
@@ -48,6 +49,7 @@ test('real Harness answer survives full Electron + Engine quit and keyless reope
   await expect(page.getByLabel('Conversation ID')).toHaveText(id!);
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await desktop.capture('answered-recovered');
   expect(desktop.calls()).toBe(1);
 });
 
@@ -57,6 +59,8 @@ test('lost ACK after durable admission: retained ID, restart reconciliation and 
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Admission unknown');
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('Synthetic lost acknowledgement.');
+  await expect(page.getByRole('heading', { name: 'Checking your message', exact: true })).toBeVisible();
+  await desktop.capture('ambiguous-admitted');
   const original = SubmissionSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')));
   expect(desktop.calls()).toBe(1);
   await desktop.stop();
@@ -76,11 +80,14 @@ test('unknown admission absent from snapshot: restore payload and retry original
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Synthetic unadmitted request.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Admission unknown');
+  await expect(page.getByRole('heading', { name: 'Checking your message', exact: true })).toBeVisible();
+  await desktop.capture('ambiguous-unadmitted');
   const original = SubmissionSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')));
   expect(desktop.calls()).toBe(0);
   await desktop.stop();
   ({ page } = await desktop.launch());
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue(original.message);
+  await desktop.capture('restored-retry');
   await page.getByRole('button', { name: 'Retry admission', exact: true }).click();
   await expect(page.getByRole('listitem')).toContainText(ANSWER);
   const recovered = await page.evaluate(() => window.wivyn.getConversation());
@@ -96,6 +103,7 @@ test('provider failure is visible and disconnected Engine preserves unsent draft
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('listitem')).toContainText('Provider failed');
   expect(await page.locator('body').textContent()).not.toContain('PRIVATE_PROVIDER_ERROR');
+  await desktop.capture('failed');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Unsent draft after disconnect.');
   // SIGTERM is graceful on POSIX; never delete a crash ownership lock.
   const owner = Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8'));
@@ -103,6 +111,7 @@ test('provider failure is visible and disconnected Engine preserves unsent draft
   await expect(page.getByRole('status')).toContainText('Engine disconnected');
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('Unsent draft after disconnect.');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+  await desktop.capture('disconnected');
   expect(await app.evaluate(({ app }) => app.getAppMetrics().some(item => item.name === 'Wivyn Engine'))).toBe(false);
 });
 
@@ -117,6 +126,7 @@ test('pending is not an answer; interrupted real Harness work resumes after desk
   await expect(page.getByRole('listitem')).toContainText('Admitted — awaiting committed answer');
   await expect(page.getByRole('listitem')).not.toContainText(ANSWER);
   await expect.poll(desktop.calls).toBe(1);
+  await desktop.capture('pending');
   const before = await page.evaluate(() => window.wivyn.getConversation());
   await desktop.stop('signal');
   desktop.mode('answer');
