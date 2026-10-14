@@ -58,7 +58,7 @@ h1 { margin: 0; font-size: 14px; letter-spacing: -.2px; font-weight: 650; }
 .reading-column { max-width: 800px; padding: 24px 28px 32px; margin: 0 auto; }
 ol { list-style: none; margin: 0; padding: 0; }
 .empty-state { padding-top: 24px; max-width: 360px; }
-.active-context { align-self: stretch; display: flex; align-items: center; padding: 0 16px; border-inline: 1px solid var(--divider); background: var(--background); font-size: 12px; font-weight: 500; }
+.active-context { align-self: stretch; display: flex; align-items: center; padding: 0 16px; border-inline: 1px solid var(--divider); background: var(--background); font-size: 12px; font-weight: 500; min-width: 0; max-width: 55vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; align-content: center; }
 .empty-state h2 { font-size: 18px; line-height: 1.3; letter-spacing: -.2px; font-weight: 550; margin: 0 0 12px; }
 .empty-state p { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0; }
 .turn + .turn { border-top: 1px solid var(--divider); padding-top: 20px; margin-top: 24px; }
@@ -114,3 +114,18 @@ textarea[readonly] { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+
+/* The existing reading/composer layout occupies the remaining column. */
+.workspace { grid-template-columns: 168px minmax(0, 1fr); }
+.context-bar { grid-column: 1 / -1; }
+.conversation-sidebar { grid-column: 1; grid-row: 2 / 4; min-height: 0; overflow-y: auto; padding: 12px 8px; border-right: 1px solid var(--divider); background: var(--chrome); font-size: 12px; }
+.conversation-sidebar button { font-size: 12px; background: var(--surface); border: 1px solid var(--divider); border-radius: 4px; padding: 7px; }
+.conversation-sidebar > button { width: 100%; }
+.conversation-sidebar nav { margin: 12px 0; }
+.conversation-row button { width: 100%; text-align: left; overflow-wrap: anywhere; margin-bottom: 4px; }
+.conversation-row button[aria-current] { border-color: var(--ink); font-weight: 600; }
+.conversation-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.conversation-actions form { display: grid; gap: 6px; width: 100%; }
+.conversation-actions input { min-width: 0; width: 100%; color: var(--ink); background: var(--surface); border: 1px solid var(--divider); padding: 5px; }
+.transcript, .writing-dock { grid-column: 2; }
+@media (max-width: 780px) { .workspace { grid-template-columns: 140px minmax(0, 1fr); } .status-detail { margin-left: 0; } }

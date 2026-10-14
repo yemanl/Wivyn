@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DesktopRequestSchema, DesktopReplySchema, SnapshotSchema, SubmissionSchema } from './index.js';
+import { DesktopSubmitResultSchema, PendingJournalSchema, DesktopRequestSchema, DesktopReplySchema, SnapshotSchema, SubmissionSchema } from './index.js';
 
 const submission = {
   schemaVersion: 1,
@@ -36,4 +36,22 @@ test('private desktop IPC rejects arbitrary operations, unknown fields and raw r
   assert.deepEqual(DesktopReplySchema.parse(reply), reply);
   assert.equal(DesktopReplySchema.safeParse({ ...reply, code: 'private SDK detail' }).success, false);
   assert.equal(DesktopReplySchema.safeParse({ ...reply, stack: 'private stack' }).success, false);
+});
+
+test('v2 conversation IPC is scoped and strict while legacy root snapshot stays v1', () => {
+  const base = { schemaVersion: 2, id: submission.requestId };
+  for (const request of [{ ...base, operation: 'list' }, { ...base, operation: 'create', conversationId: submission.conversationId }, { ...base, operation: 'snapshot', conversationId: submission.conversationId }, { ...base, operation: 'update', input: { action: 'rename', conversationId: submission.conversationId, title: '  Title  ' } }, { ...base, operation: 'update', input: { action: 'archive', conversationId: submission.conversationId, archived: false } }]) assert.equal(DesktopRequestSchema.safeParse(request).success, true);
+  for (const request of [{ ...base, operation: 'snapshot' }, { ...base, operation: 'snapshot', conversationId: 'unknown' }, { ...base, operation: 'list', nativeId: 1 }, { ...base, operation: 'update', input: { action: 'rename', conversationId: submission.conversationId, title: ' ' } }, { ...base, operation: 'update', input: { action: 'archive', conversationId: submission.conversationId, archived: true, delete: true } }]) assert.equal(DesktopRequestSchema.safeParse(request).success, false);
+  assert.equal(DesktopRequestSchema.safeParse({ schemaVersion: 1, id: submission.requestId, operation: 'snapshot' }).success, true);
+  assert.equal(DesktopRequestSchema.safeParse({ schemaVersion: 1, id: submission.requestId, operation: 'snapshot', conversationId: submission.conversationId }).success, false);
+});
+
+
+test('journal capacity and pre-admission rejection are strict and truthful', () => {
+  const submissions = Array.from({ length: 64 }, (_, i) => ({ ...submission, conversationId: `487bda53-a98d-46ad-8207-${i.toString().padStart(12, '0')}` }));
+  assert.equal(PendingJournalSchema.safeParse({ schemaVersion: 2, submissions }).success, true);
+  assert.equal(PendingJournalSchema.safeParse({ schemaVersion: 2, submissions: [...submissions, submission] }).success, false);
+  const rejection = { schemaVersion: 1, code: 'pending_journal_full', admission: 'not_attempted', persisted: false };
+  assert.deepEqual(DesktopSubmitResultSchema.parse(rejection), rejection);
+  for (const invalid of [{ ...rejection, persisted: true }, { ...rejection, admission: 'unknown' }, { ...rejection, code: 'filesystem_error' }, { ...rejection, detail: 'private' }]) assert.equal(DesktopSubmitResultSchema.safeParse(invalid).success, false);
 });

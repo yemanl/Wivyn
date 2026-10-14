@@ -71,6 +71,7 @@ async function handle(request: IncomingMessage, response: ServerResponse, port: 
     return;
   }
   try {
+    if (agent.readiness() === 'ready' && submission.data.conversationId !== (await agent.snapshot()).conversationId) throw new AdmissionError(404, 'unknown_conversation');
     json(response, 202, await agent.submit(submission.data));
   } catch (error) {
     if (error instanceof AdmissionError) json(response, error.status, { error: error.code });

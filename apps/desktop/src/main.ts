@@ -1,10 +1,11 @@
 import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES } from '@wivyn/contracts';
+import { DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/contracts';
+import { readPending, writePending } from './pending.js';
 import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/contracts';
 
 declare const __WIVYN_TEST__: boolean;
@@ -20,10 +21,13 @@ let window: BrowserWindow;
 let worker: Electron.UtilityProcess | undefined;
 let exited: Promise<void> = Promise.resolve();
 let closing = false;
-let pending: Submission | null = null;
+let pending: Submission[] = [];
 let pendingPath: string;
+let selectionPath: string;
+let selectedConversationId: string | null = null;
 let pendingBroken = false;
-let blockSnapshots = false;
+let selectionWarning: 'selection_unavailable' | null = null;
+let blockedConversation: string | undefined;
 let dropAck = __WIVYN_TEST__ && process.argv.includes('--test-lost-ack');
 const beforeAdmission = __WIVYN_TEST__ && process.argv.includes('--test-before-admission');
 const requests = new Map<string, { resolve(reply: DesktopReply): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
@@ -39,33 +43,52 @@ function call(request: DesktopRequest): Promise<DesktopReply> {
     worker!.postMessage(request);
   });
 }
-async function value(operation: 'health' | 'snapshot' | 'submit', input?: Submission) {
-  const base = { schemaVersion: 1 as const, id: randomUUID() };
-  const request = operation === 'submit' ? { ...base, operation, input: input! } : { ...base, operation };
-  const reply = await call(request);
-  if (reply.kind === 'error') throw new Error(reply.code);
-  if (reply.kind !== operation) throw new Error('runtime_unavailable');
-  return reply.value;
-}
 function trusted(event: IpcMainInvokeEvent, args: unknown[], submission = false) {
   if (closing || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== APP_URL || args.length !== (submission ? 1 : 0)) throw new Error('invalid_submission');
 }
-async function savePending(input: Submission) {
-  await writeFile(pendingPath + '.tmp', JSON.stringify(input), { mode: 0o600 });
-  await rename(pendingPath + '.tmp', pendingPath);
-  pending = input;
+async function persistPending(next: Submission[]) {
+  try { await writePending(pendingPath, next); pending = next; }
+  // A failed rename may have committed; reread disk on relaunch before mutating again.
+  catch { pendingBroken = true; throw new Error('runtime_unavailable'); }
 }
-let submitQueue: Promise<unknown> = Promise.resolve();
+let journalQueue: Promise<unknown> = Promise.resolve();
+function mutateJournal<T>(operation: () => Promise<T>): Promise<T> {
+  const task = journalQueue.then(() => {
+    if (pendingBroken) throw new Error('runtime_unavailable');
+    return operation();
+  });
+  journalQueue = task.catch(() => {});
+  return task;
+}
+const submissionQueues = new Map<string, Promise<unknown>>();
+function orderSubmission<T>(id: string, operation: () => Promise<T>): Promise<T> {
+  const task = (submissionQueues.get(id) ?? Promise.resolve()).then(operation);
+  const settled = task.catch(() => {});
+  submissionQueues.set(id, settled);
+  void settled.then(() => { if (submissionQueues.get(id) === settled) submissionQueues.delete(id); });
+  return task;
+}
+async function privateValue(request: DesktopRequest) {
+  const reply = await call(request);
+  if (reply.kind === 'error') throw new Error(reply.code);
+  if (reply.kind === 'close') throw new Error('runtime_unavailable');
+  if (reply.kind !== request.operation) throw new Error('runtime_unavailable');
+  return reply.value;
+}
+let selectionQueue: Promise<unknown> = Promise.resolve();
 
 async function start() {
   const directory = resolve(process.env.WIVYN_DATA_DIRECTORY ?? resolve(app.getPath('userData'), 'engine'));
   await mkdir(directory, { recursive: true, mode: 0o700 });
   pendingPath = resolve(directory, 'desktop-pending.json');
+  selectionPath = resolve(directory, 'desktop-selection.json');
   try {
-    const data = await readFile(pendingPath);
-    if (data.byteLength > MAX_BODY_BYTES) throw new Error('invalid journal');
-    pending = SubmissionSchema.parse(JSON.parse(data.toString()));
-  } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') pendingBroken = true; }
+    const data = await readFile(selectionPath);
+    if (data.byteLength > 256) throw new Error('Invalid selection');
+    selectedConversationId = DesktopSelectionSchema.parse(JSON.parse(data.toString())).conversationId;
+  } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') selectionWarning = 'selection_unavailable'; }
+  try { pending = await readPending(pendingPath); }
+  catch { pendingBroken = true; }
   worker = utilityProcess.fork(workerPath, [], { env: { ...workerEnv, WIVYN_DATA_DIRECTORY: directory }, stdio: 'ignore', serviceName: 'Wivyn Engine' });
   exited = new Promise(resolveExit => worker!.once('exit', () => { worker = undefined; rejectRequests(); resolveExit(); }));
   worker.on('message', data => {
@@ -76,7 +99,7 @@ async function start() {
     if (!request) return;
     if (__WIVYN_TEST__ && dropAck && reply.kind === 'submit') {
       dropAck = false;
-      blockSnapshots = true; // Test artifact only: keep admission ambiguous until full relaunch.
+      blockedConversation = reply.value.conversationId; // Test artifact only: keep admission ambiguous until full relaunch.
       return;
     }
     clearTimeout(request.timer); requests.delete(reply.id); request.resolve(reply);
@@ -101,20 +124,58 @@ async function start() {
   window.webContents.on('will-frame-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
   window.webContents.session.on('will-download', event => event.preventDefault());
-  ipcMain.handle('wivyn:health', async (event, ...args: unknown[]) => { trusted(event, args); return value('health'); });
-  ipcMain.handle('wivyn:snapshot', async (event, ...args: unknown[]) => {
+  ipcMain.handle('wivyn:health', async (event, ...args: unknown[]) => { trusted(event, args); return privateValue({ schemaVersion: 1, id: randomUUID(), operation: 'health' }); });
+  ipcMain.handle('wivyn:list', async (event, ...args: unknown[]) => {
     trusted(event, args);
-    const task = submitQueue.then(async () => {
-      if (pendingBroken || (__WIVYN_TEST__ && blockSnapshots)) throw new Error('runtime_unavailable');
-      const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'snapshot' });
-      if (reply.kind !== 'snapshot') throw new Error('runtime_unavailable');
-      if (pending && reply.value.conversationId === pending.conversationId && reply.value.requests.some(request => request.requestId === pending!.requestId && request.message === pending!.message)) {
-        await unlink(pendingPath); pending = null;
-      }
-      return { snapshot: reply.value, pending };
+    if (pendingBroken) throw new Error('runtime_unavailable');
+    const list = ConversationListSchema.parse(await privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'list' }));
+    return { ...list, selectedConversationId, selectionWarning };
+  });
+  ipcMain.handle('wivyn:select', async (event, ...args: unknown[]) => {
+    trusted(event, args, true);
+    const conversationId = ConversationIdSchema.parse(args[0]);
+    const task = selectionQueue.then(async () => {
+      if (pendingBroken) throw new Error('runtime_unavailable');
+      const list = ConversationListSchema.parse(await privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'list' }));
+      if (!list.conversations.some(item => item.conversationId === conversationId)) throw new Error('unknown_conversation');
+      if (selectionWarning) { selectedConversationId = conversationId; return; }
+      if (selectedConversationId === conversationId) return;
+      await writeFile(selectionPath + '.tmp', JSON.stringify({ schemaVersion: 1, conversationId }), { mode: 0o600 });
+      await chmod(selectionPath + '.tmp', 0o600);
+      await rename(selectionPath + '.tmp', selectionPath);
+      selectedConversationId = conversationId;
     });
-    submitQueue = task.catch(() => {});
+    selectionQueue = task.catch(() => {});
     return task;
+  });
+  ipcMain.handle('wivyn:create', async (event, ...args: unknown[]) => {
+    trusted(event, args, true);
+    const conversationId = ConversationIdSchema.parse(args[0]);
+    if (pendingBroken) throw new Error('runtime_unavailable');
+    return privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'create', conversationId });
+  });
+  ipcMain.handle('wivyn:update', async (event, ...args: unknown[]) => {
+    trusted(event, args, true);
+    if (pendingBroken) throw new Error('runtime_unavailable');
+    const input = ConversationUpdateSchema.parse(args[0]);
+    return privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'update', input });
+  });
+  ipcMain.handle('wivyn:snapshot', async (event, ...args: unknown[]) => {
+    trusted(event, args, args.length === 1);
+    const conversationId = args.length ? ConversationIdSchema.parse(args[0]) : undefined;
+    if (pendingBroken || (__WIVYN_TEST__ && blockedConversation !== undefined && (conversationId === undefined || conversationId === blockedConversation))) throw new Error('runtime_unavailable');
+    const reply = await call(conversationId ? { schemaVersion: 2, id: randomUUID(), operation: 'snapshot', conversationId } : { schemaVersion: 1, id: randomUUID(), operation: 'snapshot' });
+    if (reply.kind === 'error') throw new Error(reply.code);
+    if (reply.kind !== 'snapshot') throw new Error('runtime_unavailable');
+    if (conversationId && reply.value.conversationId !== conversationId) throw new Error('unknown_conversation');
+    return mutateJournal(async () => {
+      const original = pending.find(item => item.conversationId === reply.value.conversationId);
+      if (original && reply.value.requests.some(request => request.requestId === original.requestId && request.message === original.message)) {
+        const next = pending.filter(item => item !== original);
+        await persistPending(next);
+      }
+      return { snapshot: reply.value, pending: pending.find(item => item.conversationId === reply.value.conversationId) ?? null };
+    });
   });
   ipcMain.handle('wivyn:submit', async (event, ...args: unknown[]) => {
     trusted(event, args, true);
@@ -124,22 +185,31 @@ async function start() {
       if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_BODY_BYTES) throw new Error();
       input = SubmissionSchema.parse(args[0]);
     } catch { throw new Error('invalid_submission'); }
-    const task = submitQueue.then(async () => {
-      if (pending && JSON.stringify(pending) !== JSON.stringify(input)) throw new Error('request_id_conflict');
+    return orderSubmission(input.conversationId, async () => {
+      const original = pending.find(item => item.conversationId === input.conversationId);
+      if (original && JSON.stringify(original) !== JSON.stringify(input)) throw new Error('request_id_conflict');
       const status = await call({ schemaVersion: 1, id: randomUUID(), operation: 'health' });
       if (status.kind !== 'health') throw new Error('runtime_unavailable');
       if (status.value.agent !== 'ready') throw new Error('agent_not_configured');
-      const current = await call({ schemaVersion: 1, id: randomUUID(), operation: 'snapshot' });
+      const current = await call({ schemaVersion: 2, id: randomUUID(), operation: 'snapshot', conversationId: input.conversationId });
+      if (current.kind === 'error') throw new Error(current.code);
       if (current.kind !== 'snapshot') throw new Error('runtime_unavailable');
       if (current.value.conversationId !== input.conversationId) throw new Error('unknown_conversation');
       const existing = current.value.requests.find(request => request.requestId === input.requestId);
       if (existing && existing.message !== input.message) throw new Error('request_id_conflict');
-      await savePending(input);
+      const saved = await mutateJournal(async () => {
+        const original = pending.find(item => item.conversationId === input.conversationId);
+        if (original && JSON.stringify(original) !== JSON.stringify(input)) throw new Error('request_id_conflict');
+        if (original) return true;
+        if (pending.length >= 64) return false;
+        await persistPending(pending.concat(input));
+        return true;
+      });
+      if (!saved) return { schemaVersion: 1, code: 'pending_journal_full', admission: 'not_attempted', persisted: false };
+
       if (__WIVYN_TEST__ && beforeAdmission) throw new Error('runtime_unavailable');
-      return value('submit', input);
+      return privateValue({ schemaVersion: 1, id: randomUUID(), operation: 'submit', input });
     });
-    submitQueue = task.catch(() => {});
-    return task;
   });
   app.on('window-all-closed', () => app.quit());
   process.once('SIGINT', () => app.quit());
@@ -149,7 +219,8 @@ async function start() {
     event.preventDefault(); closing = true;
     void (async () => {
       try {
-        await submitQueue;
+        await Promise.all([...submissionQueues.values(), selectionQueue]);
+        await journalQueue;
         if (worker) {
           const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'close' });
           if (reply.kind !== 'close') throw new Error('runtime_unavailable');

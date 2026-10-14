@@ -27,11 +27,14 @@ port.on('message', event => {
       }
       if (!agent) throw new Error('unavailable');
       if (request.operation === 'health') port.postMessage({ ...base, kind: 'health', value: { schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent: agent.readiness() } });
-      if (request.operation === 'snapshot') port.postMessage({ ...base, kind: 'snapshot', value: await agent.snapshot() });
+      if (request.operation === 'snapshot') port.postMessage({ ...base, schemaVersion: request.schemaVersion, kind: 'snapshot', value: await agent.snapshot(request.schemaVersion === 2 ? request.conversationId : undefined) });
+      if (request.operation === 'list') port.postMessage({ ...base, schemaVersion: 2, kind: 'list', value: await agent.listConversations() });
+      if (request.operation === 'create') port.postMessage({ ...base, schemaVersion: 2, kind: 'create', value: await agent.createConversation(request.conversationId) });
+      if (request.operation === 'update') port.postMessage({ ...base, schemaVersion: 2, kind: 'update', value: await agent.updateConversation(request.input) });
       if (request.operation === 'submit') port.postMessage({ ...base, kind: 'submit', value: await agent.submit(request.input) });
     } catch (error) {
       const code = error instanceof AdmissionError ? error.code : 'runtime_unavailable';
-      const safe = ['unknown_conversation', 'request_id_conflict', 'agent_not_configured'].includes(code) ? code as 'unknown_conversation' | 'request_id_conflict' | 'agent_not_configured' : 'runtime_unavailable';
+      const safe = ['unknown_conversation', 'request_id_conflict', 'agent_not_configured', 'conversation_archived'].includes(code) ? code as 'conversation_archived' | 'unknown_conversation' | 'request_id_conflict' | 'agent_not_configured' : 'runtime_unavailable';
       port.postMessage({ ...base, kind: 'error', code: safe });
     }
   });

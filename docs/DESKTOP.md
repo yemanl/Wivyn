@@ -2,7 +2,7 @@
 
 **Decision:** desktop-first, **Electron + React + strict TypeScript**, native desktop window with a Chromium-rendered UI. This is a real installable desktop product, **not a website or a browser tab**. **Pi Durable + Pi AI** remain the mandatory Agent runtime; SQLite remains engine-owned. The strategy is development speed and *repeatable Agent-operated real Electron E2E* first. Consider native UI migration later only if measured product costs justify it.
 
-**Status:** the first runnable slice is merged in [PR #14](https://github.com/Yeman-sker/Wivyn/pull/14); it is not released. The [Issue #15 workspace preview](DESIGN-PREVIEW.md) is implemented in this review branch and remains visually unapproved. Current `apps/web` is a React/Vite *development-only* health diagnostic. The experimental GPUI work in [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) reported No-Go and is not the product renderer.
+**Status:** the first runnable slice is merged in [PR #14](https://github.com/Yeman-sker/Wivyn/pull/14); it is not released. The temporary [MonoCode-inspired shell](DESIGN-PREVIEW.md) is merged via PR #16; Issue #21 adds the compact real conversation sidebar. Final visual redesign remains deferred. Current `apps/web` is a React/Vite *development-only* health diagnostic. The experimental GPUI work in [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) reported No-Go and is not the product renderer.
 
 ## Fixed stack
 
@@ -29,7 +29,7 @@ Electron's built-in `utilityProcess.fork` is the **preferred worker candidate** 
 - Desktop main supervises exactly one Engine process per data directory, handles graceful close and startup failure. SIGKILL may leave a stale owner lock; never delete a lock without verified ownership.
 - A model reply is **committed** only when observed in a durable snapshot. A successful submit/admission ACK is *not* the same as an assistant answer.
 - On ambiguous send/IPC failure, preserve the original request ID and normalized text, reconcile against a real snapshot before retrying with **the same** ID. Never silently create a duplicate turn.
-- For now, backend supports **one** durable root conversation. Do not fabricate chat lists, tool cards, streaming tokens, memory UI, approvals or other unimplemented features.
+- Issue #21 adds genuine independent durable conversations and a compact sidebar on the temporary shell. No fabricated chats, tool cards, streaming, memory or approvals. See [current status](STATUS.md).
 
 ## Agent-driven development contract
 
@@ -52,3 +52,11 @@ See [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md), [E2E](E2E.md), [SECURITY
 ## Verified worker choice in Issue #13
 
 Electron 44.7.2 embeds Node 24.21.0. `utilityProcess.fork` successfully loads the existing Pi Durable 1.2.0 Engine as built ESM and opens engine-owned node:sqlite. Dev and E2E use the same local builds; no externally installed Node is required by the running desktop Engine. Full-app E2E demonstrates answer/reopen/idempotency and graceful Harness shutdown. This validates build output, not installer/ASAR/signing compatibility. Main/preload/renderer details and pending-journal recovery are documented in [host README](../apps/desktop/README.md).
+
+## Conversation usage and upgrade
+
+Use **New conversation** in the left sidebar; select any saved title, **Rename**, **Archive** or **Restore**. Archived history remains readable and work remains recoverable; restore to send new messages. No automatic title model calls. Keyless startup permits management/history but cannot submit or resume model work. Main restores the last selected UUID, including archived selections; otherwise it chooses the first unarchived/first real conversation. In-window drafts and reading positions stay with their conversation; ordinary drafts are not persisted on quit.
+
+Opening an old data directory preserves the root UUID/ledger and bootstraps its session registry. The legacy pending journal is accepted without changing payloads; subsequent writes use the versioned per-conversation format. Back up private data before owner-controlled deployment; do not erase SQLite or journals to fix failed migration. Invalid metadata/journals and stale locks require investigation. See [contracts](CONTRACTS.md) and [migration evidence](evidence/issue-21/README.md).
+
+If selection preferences are corrupt/unreadable, a visible warning accompanies the deterministic fallback. Navigation remains usable in-memory and the original preference file is preserved for owner repair. A full pending journal rejects new conversation submissions explicitly and keeps an editable unsaved draft; reconcile retained requests to free capacity. See [storage failure behavior](CONTRACTS.md#pr-22-review-fixes-concurrency-and-storage-failures).

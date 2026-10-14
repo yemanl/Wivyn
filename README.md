@@ -2,7 +2,7 @@
 
 > Grows with you.
 
-Wivyn is a **desktop-first**, local-first personal AI agent. The chosen product direction is **Electron + React/TypeScript**, validated through **real Electron Playwright E2E**, with an independent **Node.js/TypeScript + Pi Durable/Pi AI + SQLite** Engine. This branch implements the first runnable desktop chat slice; installer/release packaging remains deferred. The durable Engine is already merged via [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4); the existing Vite browser page remains a temporary **development-only connection diagnostic**. See [Desktop](docs/DESKTOP.md), [E2E](docs/E2E.md), and [Status](docs/STATUS.md).
+Wivyn is a **desktop-first**, local-first personal AI agent. The chosen product direction is **Electron + React/TypeScript**, validated through **real Electron Playwright E2E**, with an independent **Node.js/TypeScript + Pi Durable/Pi AI + SQLite** Engine. Issue #21 adds durable multi-conversation management to the merged desktop and read-only-tool foundations; installer/release packaging remains deferred. The durable Engine is already merged via [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4); the existing Vite browser page remains a temporary **development-only connection diagnostic**. See [Desktop](docs/DESKTOP.md), [E2E](docs/E2E.md), and [Status](docs/STATUS.md).
 
 ## Run the Electron desktop
 
@@ -22,6 +22,8 @@ xvfb-run -a pnpm e2e:desktop
 ```
 
 Only the Engine loads `.env`; use the existing opt-in provider settings below. Keyless startup opens the window and reads history with sending disabled. Desktop defaults to Electron userData/engine; set an absolute `WIVYN_DATA_DIRECTORY` to override it. Development builds local assets with the same security settings as E2E and requires restart after edits. See [host instructions](apps/desktop/README.md), [test protocol](docs/E2E.md), and [evidence](docs/evidence/issue-13/README.md). Playwright Electron automation is experimental. Native renderer migration requires measurement and equivalent E2E coverage.
+
+Use the compact sidebar to create/select conversations, rename them, or archive/restore their history. A switch preserves each in-window draft and leaves Engine work running. Reopen restores the last opened conversation; ordinary unsent drafts are not saved on quit. Old root history and ambiguous submissions migrate automatically without changing UUIDs. See [migration/recovery evidence](docs/evidence/issue-21/README.md).
 
 ## Run existing browser diagnostic locally
 
@@ -99,6 +101,6 @@ After building, run `node --env-file-if-exists=.env apps/engine/dist/main.js` fr
 
 ## Repository layout and boundaries
 
-`apps/desktop` contains Electron main/preload; `apps/renderer` contains the local React chat UI; `apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Opt-in read-only workspace tools are implemented for Issue #19; write approvals, multiple conversations and desktop release packaging remain follow-up work. The private Electron worker port is separate from the HTTP diagnostic adapter.
+`apps/desktop` contains Electron main/preload; `apps/renderer` contains the local React chat UI; `apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Opt-in read-only workspace tools are implemented for Issue #19; durable multi-conversation management is implemented for Issue #21; write approvals and desktop release packaging remain follow-up work. The private Electron worker port is separate from the HTTP diagnostic adapter.
 
 Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. GitHub Issues define scope. Changes require tests and an owner-reviewed PR; no automatic merge or deployment.

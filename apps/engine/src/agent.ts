@@ -5,8 +5,8 @@ import { resolve } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, Harness } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { AdmissionSchema, SnapshotSchema, SubmissionSchema } from '@wivyn/contracts';
-import type { Submission } from '@wivyn/contracts';
+import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema } from '@wivyn/contracts';
+import type { Submission, ConversationUpdate } from '@wivyn/contracts';
 import { workspaceTools } from './workspace-tools.js';
 import { providerFromEnvironment } from './provider.js';
 import type { ProviderConfiguration } from './provider.js';
@@ -21,6 +21,16 @@ const WorkspaceGrant = defineDoc<{ identity: string | null }>({
   kind: 'wivyn.workspace-grant', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
   initial: () => ({ identity: null }),
 });
+const RegistrySchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema.extend({ nativeId: z.number().int().nonnegative() })).min(1) }).superRefine((value, ctx) => {
+  for (const key of ['conversationId', 'nativeId'] as const) if (new Set(value.conversations.map(item => item[key])).size !== value.conversations.length) ctx.addIssue({ code: 'custom', message: 'Duplicate conversation identity' });
+});
+const Conversations = defineDoc<{ conversations: { conversationId: string; nativeId: number; title: string; createdAt: string; updatedAt: string; archived: boolean }[] }>({
+  kind: 'wivyn.conversations', version: 1, scope: 'session', initial: () => ({ conversations: [] }),
+});
+function metadata(conversationId: string) {
+  const now = new Date().toISOString();
+  return { conversationId, title: 'Conversation', createdAt: now, updatedAt: now, archived: false };
+}
 export class AdmissionError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
@@ -55,33 +65,94 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     const previousGrant = await harness.snapshot(WorkspaceGrant, root.id, context);
     const requiresPrivateTransport = grant !== undefined || previousGrant?.identity != null;
     if (transport === 'http' && requiresPrivateTransport) throw new PrivateTransportRequiredError();
-    await root.commit(async tx => { await tx.doc(Admissions, root.id); }, context);
+    const previousRegistry = await harness.snapshot(Conversations, context);
+    await root.commit(async tx => {
+      const ledger = LedgerSchema.parse(await tx.doc(Admissions, root.id));
+      const index = await tx.doc(Conversations);
+      // Bootstrap only the absent registry; an existing invalid index must never be replaced.
+      if (previousRegistry === undefined) index.conversations.push({ ...metadata(ledger.conversationId), nativeId: root.id });
+      const parsed = RegistrySchema.parse(index);
+      if (parsed.conversations[0]?.nativeId !== root.id || parsed.conversations[0].conversationId !== ledger.conversationId) throw new Error('Invalid root mapping.');
+    }, context);
     if (grant) await root.commit(async tx => {
       const stored = await tx.doc(WorkspaceGrant, root.id);
       if (stored.identity !== null && stored.identity !== grant.identity) throw new Error('Workspace grant changed; use a separate Engine data directory.');
       stored.identity = grant.identity;
     }, context);
-    if (provider.model !== undefined) await root.configure({ model: provider.model, tools: extension?.tools ?? [], extensions: extension ? [extension] : [] }, context);
-    const ledger = async () => {
-      const stored = await harness.snapshot(Admissions, root.id, context);
+    const index = async () => RegistrySchema.parse(await harness.snapshot(Conversations, context));
+    const lookup = async (id: string) => {
+      const entry = (await index()).conversations.find(item => item.conversationId === id);
+      if (!entry) throw new AdmissionError(404, 'unknown_conversation');
+      const conversation = await harness.conversation(entry.nativeId as typeof root.id, context);
+      if (!conversation) throw new Error('Missing native conversation.');
+      return { entry, conversation };
+    };
+    const ledger = async (conversation: typeof root) => {
+      const stored = await harness.snapshot(Admissions, conversation.id, context);
       if (stored === undefined) throw new Error('Missing admission ledger.');
       return LedgerSchema.parse(stored);
     };
-    const admitReserved = async () => {
-      for (const request of (await ledger()).requests) {
-        await root.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
+    const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: extension?.tools ?? [], extensions: extension ? [extension] : [] };
+    // Configure every handle before the first submit enables scheduling across the session.
+    const handles = [];
+    for (const entry of (await index()).conversations) {
+      const { conversation } = await lookup(entry.conversationId);
+      if ((await ledger(conversation)).conversationId !== entry.conversationId) throw new Error('Invalid ledger mapping.');
+      if (agentConfiguration) await conversation.configure(agentConfiguration, context);
+      handles.push(conversation);
+    }
+    if (readiness === 'ready') {
+      for (const conversation of handles) for (const request of (await ledger(conversation)).requests) {
+        await conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
       }
       harness.resume();
-    };
-    if (readiness === 'ready') await admitReserved();
+    }
     let closing: Promise<void> | undefined;
+    let creationQueue = Promise.resolve();
     return {
       requiresPrivateTransport,
       readiness: () => readiness,
-      async snapshot() {
-        const stored = await ledger();
-        const records = await root.commit(async tx => Promise.all(stored.requests.map(request => tx.submissionByRequest(root.id, request.requestId))), context);
-        const state = await root.viewState(context);
+      async listConversations() {
+        return ConversationListSchema.parse({ schemaVersion: 2, conversations: (await index()).conversations.map(({ nativeId: _nativeId, ...entry }) => entry) });
+      },
+      async createConversation(conversationId: string = randomUUID()) {
+        const id = ConversationIdSchema.parse(conversationId);
+        const task = creationQueue.then(async () => {
+          if (closing) throw new AdmissionError(503, 'runtime_unavailable');
+          const existing = (await index()).conversations.find(item => item.conversationId === id);
+          if (existing) { const { nativeId: _nativeId, ...entry } = existing; return entry; }
+          const entry = metadata(id);
+          await harness.createConversation({ ownership: { kind: 'ownerless' }, ...(agentConfiguration ? { agent: agentConfiguration } : {}), init: async (tx, nativeId) => {
+            const ledger = await tx.doc(Admissions, nativeId);
+            ledger.conversationId = entry.conversationId;
+            const registry = await tx.doc(Conversations);
+            RegistrySchema.parse(registry);
+            registry.conversations.push({ ...entry, nativeId });
+          } }, context);
+          return ConversationMetadataSchema.parse(entry);
+        });
+        creationQueue = task.then(() => {}, () => {});
+        return task;
+      },
+      async updateConversation(input: ConversationUpdate) {
+        const update = ConversationUpdateSchema.parse(input);
+        await lookup(update.conversationId);
+        return harness.commit(async tx => {
+          const registry = await tx.doc(Conversations);
+          RegistrySchema.parse(registry);
+          const entry = registry.conversations.find(item => item.conversationId === update.conversationId)!;
+          if (update.action === 'rename') entry.title = ConversationTitleSchema.parse(update.title);
+          else entry.archived = update.archived;
+          entry.updatedAt = new Date().toISOString();
+          const { nativeId: _nativeId, ...publicEntry } = entry;
+          return ConversationMetadataSchema.parse(publicEntry);
+        }, context);
+      },
+      async snapshot(conversationId?: string) {
+        const { conversation } = await lookup(conversationId ?? (await ledger(root)).conversationId);
+        const stored = await ledger(conversation);
+        const records = await conversation.commit(async tx => Promise.all(stored.requests.map(request => tx.submissionByRequest(conversation.id, request.requestId))), context);
+        const state = await conversation.viewState(context);
         try {
           const requests = stored.requests.map((request, index) => {
             const record = records[index];
@@ -103,15 +174,23 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       },
       async submit(input: Submission) {
         if (closing || readiness !== 'ready') throw new AdmissionError(503, readiness === 'unavailable' ? 'runtime_unavailable' : 'agent_not_configured');
-        const stored = await ledger();
-        if (stored.conversationId !== input.conversationId) throw new AdmissionError(404, 'unknown_conversation');
-        await root.commit(async tx => {
-          const doc = await tx.doc(Admissions, root.id);
+        input = SubmissionSchema.parse(input);
+        const { conversation } = await lookup(input.conversationId);
+        await conversation.commit(async tx => {
+          const doc = await tx.doc(Admissions, conversation.id);
+          LedgerSchema.parse(doc);
+          const registry = await tx.doc(Conversations);
+          RegistrySchema.parse(registry);
+          const entry = registry.conversations.find(item => item.conversationId === input.conversationId)!;
           const existing = doc.requests.find(request => request.requestId === input.requestId);
           if (existing && existing.message !== input.message) throw new AdmissionError(409, 'request_id_conflict');
-          if (!existing) doc.requests.push({ requestId: input.requestId, message: input.message });
+          if (!existing) {
+            if (entry.archived) throw new AdmissionError(409, 'conversation_archived');
+            doc.requests.push({ requestId: input.requestId, message: input.message });
+            entry.updatedAt = new Date().toISOString();
+          }
         }, context);
-        await root.submit({ type: 'input', content: input.message, requestId: input.requestId }, context);
+        await conversation.submit({ type: 'input', content: input.message, requestId: input.requestId }, context);
         return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
       },
       async close() {
