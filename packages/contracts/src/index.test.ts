@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SnapshotSchema, SubmissionSchema } from './index.js';
+import { DesktopRequestSchema, DesktopReplySchema, SnapshotSchema, SubmissionSchema } from './index.js';
 
 const submission = {
   schemaVersion: 1,
@@ -24,4 +24,16 @@ test('snapshot distinguishes committed outcomes and ephemeral observations', () 
   assert.equal(SnapshotSchema.safeParse({ ...snapshot, progress: { ...snapshot.progress, durable: true } }).success, false);
   assert.equal(SnapshotSchema.safeParse({ ...snapshot, schemaVersion: 2 }).success, false);
   assert.equal(SnapshotSchema.safeParse({ ...snapshot, token: 'unexpected' }).success, false);
+});
+
+test('private desktop IPC rejects arbitrary operations, unknown fields and raw runtime errors', () => {
+  const request = { schemaVersion: 1, id: submission.requestId, operation: 'submit', input: submission };
+  assert.deepEqual(DesktopRequestSchema.parse(request), request);
+  for (const invalid of [{ ...request, operation: 'shell' }, { ...request, schemaVersion: 2 }, { ...request, secret: 'unexpected' }, { ...request, input: { ...submission, message: '' } }]) {
+    assert.equal(DesktopRequestSchema.safeParse(invalid).success, false);
+  }
+  const reply = { schemaVersion: 1, id: submission.requestId, kind: 'error', code: 'runtime_unavailable' };
+  assert.deepEqual(DesktopReplySchema.parse(reply), reply);
+  assert.equal(DesktopReplySchema.safeParse({ ...reply, code: 'private SDK detail' }).success, false);
+  assert.equal(DesktopReplySchema.safeParse({ ...reply, stack: 'private stack' }).success, false);
 });

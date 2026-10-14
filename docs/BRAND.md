@@ -20,7 +20,9 @@ Status: **brand direction decided; assets not implemented**.
 
 This is a **design language**, not a mandate to use flower icons for every control. Personal meaning behind the metaphor stays private unless the owner chooses otherwise.
 
-## Visual direction (proposed)
+## Visual direction (proposed, NOT APPROVED for product UI)
+
+The prior browser-style mockup in [rejected PR #6](https://github.com/Yeman-sker/Wivyn/pull/6) was not accepted. No design from that PR is authoritative. Desktop UI behavior and Playwright E2E come first; a new visual direction must be reviewed by the owner before implementation.
 
 - Dark botanical foundation: `#15111D`.
 - Deep wisteria: `#4D3868`.

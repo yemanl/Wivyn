@@ -1,6 +1,6 @@
 # ADR-0001: Runtime and UI
 
-Status: accepted as initial direction; implementation pending.
+Status: **historical initial decision**. Its browser/Vite product direction and Tauri follow-up are **superseded by [ADR-0006](0006-electron-desktop-e2e.md)**. The Node.js/TypeScript + Pi Durable + SQLite Engine decision remains.
 
 ## Context
 Wivyn needs a fast GUI and a general-purpose durable personal agent.

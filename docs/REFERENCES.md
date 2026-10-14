@@ -11,6 +11,13 @@ These are research and design references, not vendored libraries unless separate
 | [Zeron](https://github.com/zeronsh/zeron) | GUI performance and separation inspiration | 2026-10-14 |
 | [Claude eval/hill-climbing article](https://claude.dev/blog/automating-eval-design-and-hillclimbing/) | Evaluation-driven iteration | 2026-10-14 |
 
+## Desktop + automated E2E selection (2026-10-14)
+
+- [Electron security recommendations](https://www.electronjs.org/docs/latest/tutorial/security/): renderer sandbox, context isolation, CSP, sender validation and safe navigation.
+- [Electron utilityProcess](https://www.electronjs.org/docs/latest/api/utility-process): Node-capable supervised process candidate; verify Pi Durable/SQLite compatibility.
+- [Playwright Electron API](https://playwright.dev/docs/api/class-electron): experimentally supported real Electron launch and window automation; pin tested versions.
+- [Desktop E2E policy](E2E.md): actual application CI gate and artifact expectations.
+
 Do not rely on an earlier conversation's package version if the lockfile and installed API disagree. The lockfile is authoritative for the build; tests are authoritative for behavior.
 
 ## Installed API review for Issue #3
