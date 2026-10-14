@@ -1,0 +1,27 @@
+{
+  "name": "wivyn",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@10.6.0",
+  "engines": {
+    "node": "22.22.3",
+    "pnpm": "10.6.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm exec tsx --conditions=development --test packages/contracts/src/*.test.ts apps/engine/src/*.test.ts && node --test scripts/lifecycle.test.mjs",
+    "smoke": "pnpm exec tsx --conditions=development scripts/smoke.ts",
+    "build": "pnpm -r build",
+    "docs": "node scripts/check-docs.mjs",
+    "bundle-check": "node scripts/check-web-bundle.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.15",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "7.3.1",
+    "@wivyn/contracts": "workspace:*"
+  }
+}

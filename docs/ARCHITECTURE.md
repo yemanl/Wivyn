@@ -1,6 +1,12 @@
 # Architecture
 
-Status: **proposed, not implemented**. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md).
+Status: **connection skeleton implemented; agent architecture proposed**. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md) and the proposed [ADR-0004](DECISIONS/0004-skeleton-http.md).
+
+## Implemented skeleton
+
+`apps/web` validates HTTP health from `apps/engine` through `packages/contracts`. The engine uses Node HTTP with loopback Host/Origin checks and a bounded JSON submission rejection. It has no Pi adapter, storage, tools, or model access. `scripts/dev.mjs` starts Vite through its Node API and supervises the engine child. It stops both on signals or engine exit. See [contracts](CONTRACTS.md) and [run instructions](../README.md).
+
+The GUI imports no engine code. Development resolves shared schema source with the `development` package condition. Builds emit contracts first, then engine JavaScript and web assets. The rest of this document describes the future agent design.
 
 ## Bounded architecture
 

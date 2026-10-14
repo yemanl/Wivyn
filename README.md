@@ -2,57 +2,50 @@
 
 > Grows with you.
 
-**Wivyn** is a local-first, GUI-first personal AI agent designed to grow through explicit tools, editable memories, durable tasks, and measured improvements. Its visual identity is inspired by purple wisteria.
+Wivyn is a local-first personal AI agent project. This build is a runnable connection skeleton for [Issue #1](https://github.com/Yeman-sker/Wivyn/issues/1). It verifies a real local engine connection. It does not run a model, persist conversations, or execute tools. See [Status](docs/STATUS.md) for delivered and planned capabilities.
 
-**Current status: documentation scaffold only.** No working UI, engine, model integration, or benchmarks are claimed in this repository yet. See [Status](docs/STATUS.md).
+## Run locally
 
-## Direction
+Use Node.js **22.22.3** and pnpm **10.6.0**. `.node-version` and `packageManager` pin these versions. With Corepack available, run `corepack enable` and `corepack prepare pnpm@10.6.0 --activate`.
 
-- A personal agent, not just a coding agent. Coding is an expandable capability.
-- A responsive graphical interface is the primary experience.
-- The agent must be observable, interruptible, and safe by default.
-- Performance is measured before optimization.
-- Human-reviewed evaluation and pull requests precede any self-improvement rollout.
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
 
-## Proposed stack (not yet implemented)
+Open [Wivyn locally](http://127.0.0.1:5173). Use this exact address, not `localhost`. The web app and engine bind to `127.0.0.1` on ports **5173** and **4318**. Both ports must be free. The GUI shows **Engine connected** after validating `/health`. It polls every three seconds, with a two-second request timeout. **Check connection** retries immediately.
 
-React + TypeScript + Vite for a local GUI, Node.js + Pi Durable + Pi AI for the engine, SQLite persistence, and a shared typed transport contract. A Tauri desktop shell may follow after the browser-based vertical slice works.
+Press Ctrl+C to stop both processes. Frontend source edits reload through Vite. Restart `pnpm dev` after engine or contract edits. The supervisor stops both services on startup failure or engine exit. Process-group cleanup is tested on macOS and runs in Linux CI; Windows lifecycle support is not validated.
 
-Pi Durable is experimental: isolate its API behind an internal adapter and pin tested versions.
+To reproduce disconnected and recovered states independently, build first, then run `pnpm --filter @wivyn/web exec vite preview` in one terminal. With the engine stopped, open the GUI and verify **Engine disconnected**. Run `pnpm --filter @wivyn/engine start` in another terminal; the existing page reconnects automatically. Stop that engine to observe disconnection again. Stop preview before running `pnpm dev`. This build has no chat input because the runtime is unavailable. See the [browser evidence](docs/evidence/issue-1/README.md) for screenshots and verification details.
 
-## Project documents
+## Verify
 
-Start with the [documentation index](docs/README.md). For contributors and coding agents, read [AGENTS.md](AGENTS.md) first. Current and planned capabilities must never be conflated.
+```sh
+node scripts/check-docs.mjs
+pnpm typecheck
+pnpm test
+pnpm smoke
+OPENAI_API_KEY=wivyn-bundle-secret-sentinel VITE_API_KEY=wivyn-bundle-secret-sentinel pnpm build
+pnpm bundle-check
+```
 
-## Development workflow
+Tests include schema roundtrips, a real loopback API, invalid JSON and schemas, rejected origins and DNS-rebinding hosts, body limits, and dev lifecycle failures. Lifecycle tests need ports 5173 and 4318 free. The bundle check verifies that injected test keys are absent from generated assets. No credentials are needed; do not set provider keys for this skeleton.
 
-1. An approved GitHub Issue defines scope, acceptance criteria, constraints, and tests.
-2. Codex works on a dedicated branch or worktree and opens a pull request.
-3. CI and reproducible evidence validate correctness, safety, and performance.
-4. The owner approves and merges. Issues close only after acceptance.
-
-See [Workflow](docs/WORKFLOW.md), [Roadmap](docs/ROADMAP.md), and [Evaluation](docs/EVALS.md).
+After building, `pnpm --filter @wivyn/engine start` runs the compiled engine. `pnpm --filter @wivyn/web exec vite preview` serves the built frontend at the same allowed origin. These two production-preview commands run separately. Vite currently emits nonfatal annotation warnings from Zod 4.6.7 during build; generated assets still pass build and bundle checks.
 
 ## Repository layout
 
 ```text
-apps/web/                 React GUI (placeholder)
-apps/engine/              Node.js agent engine (placeholder)
-packages/contracts/       Transport types (placeholder)
-packages/evals/           Quality and performance evaluations (placeholder)
-docs/                     Product, architecture, decisions, status, governance
-.github/                  Issue, PR, and CI templates
-scripts/                  Documentation checks
+apps/web/                 React and Vite connection UI
+apps/engine/              Node HTTP health endpoint and typed rejection stub
+packages/contracts/       Zod schemas and schema-derived transport types
+packages/evals/           Evaluation placeholder, not implemented
+scripts/                  Docs, API smoke, dev lifecycle, and bundle checks
 ```
 
-## Bootstrap
+## Boundaries and next steps
 
-See [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md) to create the remote repository, upload the scaffold, and establish the first Issue. The only currently runnable check is `node scripts/check-docs.mjs`.
+The GUI imports only the shared contract package. Only the engine may own future SQLite state. Pi Durable, streaming, authentication, approvals, tools, and desktop packaging remain deferred. The stub returns HTTP 501 for validated messages and never admits work. It does not promise retry deduplication or durable ordering. No performance claims are made.
 
-## References
-
-- [Pi Durable source](https://github.com/earendil-works/pi/tree/main/packages/durable)
-- [MonoCode GUI reference](https://github.com/hardbeat920/monocode)
-- [Zeron GUI reference](https://github.com/zeronsh/zeron)
-
-This is a private, experimental personal project. Nothing here is a claim of production readiness.
+Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. GitHub Issues define scope. Changes require tests, truthful documentation, and an owner-reviewed PR. Do not automatically merge or deploy.

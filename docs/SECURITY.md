@@ -1,6 +1,6 @@
 # Security and privacy baseline
 
-Status: **policy adopted for the project**, controls not yet implemented. No production-security claims.
+Status: **policy adopted for the project**, skeleton controls implemented, broader agent controls pending. No production-security claims.
 
 ## Threat model
 
@@ -26,3 +26,11 @@ Before enabling writable `read/write/edit/bash` combinations: demonstrate traver
 ## Data lifecycle
 
 SQLite files, user memories, provider keys, transcripts, and local traces live outside Git. Document export and deletion behavior before calling the memory feature complete. `.gitignore` is defense in depth, not permission enforcement.
+
+## Issue #1 skeleton controls
+
+The engine listens only on `127.0.0.1`. It rejects Host values other than its exact loopback host and port, including rebinding domains. Browser Origin must exactly match `http://127.0.0.1:5173`; `null`, foreign origins, and other ports are rejected. No-origin CLI requests are allowed, so these checks are not authentication against local processes. CORS grants no credentials. Vite also binds to loopback with cross-origin dev access disabled.
+
+Message bodies are JSON only, limited to 16 KiB, and validated with strict schemas. The server sets five-second request/header timeout settings and a 32-header limit. It returns HTTP 501 without invoking tools, reading files, transmitting prompts, or persisting data. No provider environment variables are read by the GUI or engine in this build. CI injects a fake key sentinel during build and scans generated assets for it.
+
+All durable, remote-access, credential storage, approval, and coding-tool safety gates remain pending. Do not treat the local health endpoint or rejection stub as a production-secure agent.

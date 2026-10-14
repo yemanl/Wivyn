@@ -1,43 +1,30 @@
-# GUI <-> Engine transport contract
+# GUI and engine transport contract
 
-Status: **proposed sketch**. Types do NOT exist in the repository yet. The initial implementation Issue must finalize and test them.
+Status: **skeleton implemented on the Issue #1 branch**. [Schemas](../packages/contracts/src/index.ts) are authoritative. Future conversation and streaming contracts remain proposed.
 
-## Principles
+## HTTP skeleton
 
-- All commands have a client-generated `requestId` for retry safety.
-- All events have a stable `eventId`, `conversationId`, timestamp, type, and serial `seq` within a conversation.
-- A reconnect requests a canonical snapshot; deltas are best-effort display updates and must not be the only source of truth.
-- Events visible to the GUI only after the durable action is committed, except explicitly marked ephemeral streaming updates.
-- No provider tokens, raw secrets, or arbitrary file contents in telemetry by default.
+The engine binds to `127.0.0.1:4318`. The GUI origin is exactly `http://127.0.0.1:5173`. See [security](SECURITY.md) for origin and Host checks.
 
-## Candidate envelope
+| Endpoint | Result |
+| --- | --- |
+| `GET /health` | HTTP 200 JSON with `schemaVersion: 1`, `service: "wivyn-engine"`, `status: "ok"`, `runtime: "not-implemented"` |
+| `POST /messages` | Validate submission, then HTTP 501 with an ephemeral error event |
+| `OPTIONS /messages` | HTTP 204, allow POST and Content-Type for the exact GUI origin |
+| Other paths or methods | HTTP 404 |
 
-```ts
-export type GuiEvent = {
-  schemaVersion: 1;
-  eventId: string;
-  conversationId: string;
-  seq: number;
-  timestamp: string;
-  durable: boolean;
-  type: 'snapshot' | 'message.delta' | 'message.committed' |
-        'tool.started' | 'tool.progress' | 'tool.finished' |
-        'task.status' | 'approval.required' | 'error';
-  payload: unknown; // validate and specialize in implementation
-};
-```
+A submission contains `schemaVersion: 1`, UUID `requestId`, UUID `conversationId`, and a message of 1 to 4,000 characters after trimming. Unknown fields are rejected. The JSON request body limit is 16,384 bytes. The stub performs no side effect and admits no task.
 
-The `seq` field is a proposed app-level sequence; do not assume Pi Durable provides this number directly. If using ephemeral updates, specify how gaps and duplicate frames are handled.
+The error event contains `schemaVersion: 1`, a generated UUID `eventId`, the submission's `requestId` and `conversationId`, `seq: 0`, an ISO UTC `timestamp`, `durable: false`, and `type: "error"`. Its payload is exactly `code: "runtime_unavailable"`, `message: "The agent runtime is not implemented."`, and `retryable: false`.
 
-## HTTP endpoints (examples, not promises)
+`seq: 0` denotes an isolated stub rejection. It is not a durable conversation counter. Repeating a request produces another rejection with a fresh event ID; request IDs carry correlation only, with no deduplication guarantee. There are no streamed frames, snapshot endpoints, or durable events.
 
-```text
-GET  /health
-GET  /conversations
-POST /conversations
-GET  /conversations/:id/snapshot
-POST /conversations/:id/messages    (requestId required)
-GET  /conversations/:id/events      (SSE or upgrade to WS, pending ADR)
-```
+Boundary errors use `{ "error": "..." }` with HTTP 400 for invalid JSON/submission, 403 for untrusted Host/Origin, 413 for excess body size, and 415 for a non-JSON Content-Type. Unexpected or aborted request parsing fails closed with 400 when a response is possible. These HTTP errors are separate from the typed runtime rejection.
 
-Every implementation PR changing public contracts must update this document, schema tests, and at least one frontend/back-end integration test.
+## Connection behavior
+
+The GUI validates health before displaying connected. A failed request, invalid health schema, HTTP error, or two-second timeout displays disconnected. Polls run three seconds after the preceding request settles and never overlap. Check connection aborts the current check and starts a new one. Reconnection checks current health; it does not recover conversations.
+
+## Deferred transport requirements
+
+Before durable integration, finalize app-level snapshot/delta schemas, stable event IDs, monotonic per-conversation ordering, request admission idempotency, and replay behavior. Durable events must follow committed actions. Mark ephemeral updates explicitly and specify handling for gaps and duplicate frames. Choose SSE or WebSocket only with the real runtime vertical slice. Do not expose raw runtime objects or provider secrets.
