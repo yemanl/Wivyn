@@ -94,7 +94,7 @@ Persisted rows were increased from 76 to 112 pixels after the manual pass found 
 
 ## Performance results and limits
 
-The final release datasets are [launch](native-launch/platform.json), [scroll](native-scroll/platform.json), [idle](native-idle/platform.json) and [soak](native-soak/platform.json). Each directory contains raw measurements and safe stderr/native metric logs. [The generated summary](native-summary.json) uses nearest-rank p50/p95 and reports maximum values, invalid runs and excluded CPU intervals. Negative `ps TIME` deltas are retained in raw data and excluded rather than presented as negative CPU usage.
+The final release datasets are [launch](native-launch/platform.json), [scroll](native-scroll/platform.json), [idle](native-idle/platform.json) and [soak](native-soak/platform.json). Each directory contains raw measurements and safe stderr/native metric logs. CSV line endings were normalized to LF for review, with every parsed cell verified unchanged. [The generated summary](native-summary.json) uses nearest-rank p50/p95 and reports maximum values, invalid runs and excluded CPU intervals. Negative `ps TIME` deltas are retained in raw data and excluded rather than presented as negative CPU usage.
 
 The completed launch and 1k callback samples are:
 

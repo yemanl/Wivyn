@@ -35,4 +35,3 @@ test bridge::tests::stalled_child_times_out_and_drop_reaps ... ok
 test bridge::tests::idle_partial_stdout_frame_times_out_without_pending_request ... ok
 
 test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.32s
-
