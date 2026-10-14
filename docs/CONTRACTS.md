@@ -27,3 +27,9 @@ Poll the full snapshot to reconnect. There is no stream, event ID, sequence coun
 Boundary errors use `{ "error": "code" }`: 400 `invalid_json`/`invalid_submission`/`request_failed`, 403 `untrusted_host`/`untrusted_origin`, 413 `body_too_large`, 415 `json_required`, 404 `unknown_conversation`/`not_found`, 409 `request_id_conflict`, and 503 `agent_not_configured`/`runtime_unavailable`. Unexpected snapshot/runtime errors return a fixed 503 rather than provider details. These errors are ephemeral and carry no persistence promise.
 
 The browser diagnostic validates health before displaying connected, polls three seconds after the preceding check settles, and times out after two seconds. Check connection aborts and retries. Conversation polling is currently an API capability; the GUI chat flow is deferred.
+
+## Private Electron transport (Issue #13 branch)
+
+Main mediates sandboxed preload `getHealth`, `getConversation`, and `submitMessage`; renderer never connects to HTTP. The same v1 health/admission/submission/snapshot schemas cross an isolated utility-process message port. Requests/replies carry correlation UUIDs, strict allowlisted operations and fixed public errors; `close` is main-only. Main verifies owning webContents, top frame and exact app-local URL; no arbitrary channels or runtime objects cross the bridge.
+
+`getConversation` returns `{ snapshot, pending }` where pending is null or the original v1 submission persisted by main before transmission. Clear it only when the same conversation/request ID/message appears in the durable snapshot. On relaunch/reconnection, reconcile before retry: if absent, restore the immutable draft and retry its existing UUID/payload. Different payloads cannot replace unresolved admission. ACK remains admission only; assistant text comes from committed snapshot outcomes. Production has no lost-ACK endpoint.

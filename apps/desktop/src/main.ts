@@ -1,0 +1,163 @@
+import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES } from '@wivyn/contracts';
+import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/contracts';
+
+declare const __WIVYN_TEST__: boolean;
+const APP_URL = 'wivyn://app/index.html';
+const here = dirname(fileURLToPath(import.meta.url));
+const rendererRoot = resolve(here, '../../renderer/dist');
+const workerPath = resolve(here, '../../engine/dist/desktop.js');
+const workerEnv = { ...process.env };
+// Provider settings are forwarded only to the worker, never to renderer children.
+for (const name of Object.keys(process.env)) if (name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
+protocol.registerSchemesAsPrivileged([{ scheme: 'wivyn', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+let window: BrowserWindow;
+let worker: Electron.UtilityProcess | undefined;
+let exited: Promise<void> = Promise.resolve();
+let closing = false;
+let pending: Submission | null = null;
+let pendingPath: string;
+let pendingBroken = false;
+let blockSnapshots = false;
+let dropAck = __WIVYN_TEST__ && process.argv.includes('--test-lost-ack');
+const beforeAdmission = __WIVYN_TEST__ && process.argv.includes('--test-before-admission');
+const requests = new Map<string, { resolve(reply: DesktopReply): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
+function rejectRequests() {
+  for (const request of requests.values()) { clearTimeout(request.timer); request.reject(new Error('runtime_unavailable')); }
+  requests.clear();
+}
+function call(request: DesktopRequest): Promise<DesktopReply> {
+  if (!worker || closing && request.operation !== 'close' || requests.size >= 64) return Promise.reject(new Error('runtime_unavailable'));
+  return new Promise((resolveReply, reject) => {
+    const timer = setTimeout(() => { requests.delete(request.id); reject(new Error('runtime_unavailable')); }, request.operation === 'close' ? 15_000 : 5_000);
+    requests.set(request.id, { resolve: resolveReply, reject, timer });
+    worker!.postMessage(request);
+  });
+}
+async function value(operation: 'health' | 'snapshot' | 'submit', input?: Submission) {
+  const base = { schemaVersion: 1 as const, id: randomUUID() };
+  const request = operation === 'submit' ? { ...base, operation, input: input! } : { ...base, operation };
+  const reply = await call(request);
+  if (reply.kind === 'error') throw new Error(reply.code);
+  if (reply.kind !== operation) throw new Error('runtime_unavailable');
+  return reply.value;
+}
+function trusted(event: IpcMainInvokeEvent, args: unknown[], submission = false) {
+  if (closing || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== APP_URL || args.length !== (submission ? 1 : 0)) throw new Error('invalid_submission');
+}
+async function savePending(input: Submission) {
+  await writeFile(pendingPath + '.tmp', JSON.stringify(input), { mode: 0o600 });
+  await rename(pendingPath + '.tmp', pendingPath);
+  pending = input;
+}
+let submitQueue: Promise<unknown> = Promise.resolve();
+
+async function start() {
+  const directory = resolve(process.env.WIVYN_DATA_DIRECTORY ?? resolve(app.getPath('userData'), 'engine'));
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  pendingPath = resolve(directory, 'desktop-pending.json');
+  try {
+    const data = await readFile(pendingPath);
+    if (data.byteLength > MAX_BODY_BYTES) throw new Error('invalid journal');
+    pending = SubmissionSchema.parse(JSON.parse(data.toString()));
+  } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') pendingBroken = true; }
+  worker = utilityProcess.fork(workerPath, [], { env: { ...workerEnv, WIVYN_DATA_DIRECTORY: directory }, stdio: 'ignore', serviceName: 'Wivyn Engine' });
+  exited = new Promise(resolveExit => worker!.once('exit', () => { worker = undefined; rejectRequests(); resolveExit(); }));
+  worker.on('message', data => {
+    const parsed = DesktopReplySchema.safeParse(data);
+    if (!parsed.success) { rejectRequests(); return; }
+    const reply = parsed.data;
+    const request = requests.get(reply.id);
+    if (!request) return;
+    if (dropAck && reply.kind === 'submit') {
+      dropAck = false;
+      blockSnapshots = true; // Test artifact only: keep admission ambiguous until full relaunch.
+      return;
+    }
+    clearTimeout(request.timer); requests.delete(reply.id); request.resolve(reply);
+  });
+
+  const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  session.fromPartition('wivyn-desktop').protocol.handle('wivyn', async request => {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (url.host !== 'app' || url.search || url.hash || request.method !== 'GET' || !(path === '/index.html' || /^\/assets\/[a-zA-Z0-9_-]+\.(js|css)$/.test(path))) return new Response('', { status: 403 });
+    try {
+      const body = await readFile(resolve(rendererRoot, '.' + path));
+      return new Response(body, { headers: { 'Content-Type': path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html', 'Content-Security-Policy': csp, 'X-Content-Type-Options': 'nosniff' } });
+    } catch { return new Response('', { status: 404 }); }
+  });
+  window = new BrowserWindow({ title: 'Wivyn', width: 900, height: 700, webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: 'wivyn-desktop' } });
+  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  window.webContents.session.setPermissionCheckHandler(() => false);
+  window.webContents.session.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith('wivyn://app/') }));
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.webContents.on('will-frame-navigate', event => event.preventDefault());
+  window.webContents.on('will-attach-webview', event => event.preventDefault());
+  window.webContents.session.on('will-download', event => event.preventDefault());
+  ipcMain.handle('wivyn:health', async (event, ...args: unknown[]) => { trusted(event, args); return value('health'); });
+  ipcMain.handle('wivyn:snapshot', async (event, ...args: unknown[]) => {
+    trusted(event, args);
+    const task = submitQueue.then(async () => {
+      if (pendingBroken || blockSnapshots) throw new Error('runtime_unavailable');
+      const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'snapshot' });
+      if (reply.kind !== 'snapshot') throw new Error('runtime_unavailable');
+      if (pending && reply.value.conversationId === pending.conversationId && reply.value.requests.some(request => request.requestId === pending!.requestId && request.message === pending!.message)) {
+        await unlink(pendingPath); pending = null;
+      }
+      return { snapshot: reply.value, pending };
+    });
+    submitQueue = task.catch(() => {});
+    return task;
+  });
+  ipcMain.handle('wivyn:submit', async (event, ...args: unknown[]) => {
+    trusted(event, args, true);
+    if (pendingBroken) throw new Error('runtime_unavailable');
+    let input: Submission;
+    try {
+      if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_BODY_BYTES) throw new Error();
+      input = SubmissionSchema.parse(args[0]);
+    } catch { throw new Error('invalid_submission'); }
+    const task = submitQueue.then(async () => {
+      if (pending && JSON.stringify(pending) !== JSON.stringify(input)) throw new Error('request_id_conflict');
+      const status = await call({ schemaVersion: 1, id: randomUUID(), operation: 'health' });
+      if (status.kind !== 'health') throw new Error('runtime_unavailable');
+      if (status.value.agent !== 'ready') throw new Error('agent_not_configured');
+      const current = await call({ schemaVersion: 1, id: randomUUID(), operation: 'snapshot' });
+      if (current.kind !== 'snapshot') throw new Error('runtime_unavailable');
+      if (current.value.conversationId !== input.conversationId) throw new Error('unknown_conversation');
+      const existing = current.value.requests.find(request => request.requestId === input.requestId);
+      if (existing && existing.message !== input.message) throw new Error('request_id_conflict');
+      await savePending(input);
+      if (beforeAdmission) throw new Error('runtime_unavailable');
+      return value('submit', input);
+    });
+    submitQueue = task.catch(() => {});
+    return task;
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', event => {
+    if (closing) { event.preventDefault(); return; }
+    event.preventDefault(); closing = true;
+    void (async () => {
+      try {
+        await submitQueue;
+        if (worker) {
+          const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'close' });
+          if (reply.kind !== 'close') throw new Error('runtime_unavailable');
+        }
+        await exited;
+        app.exit(0);
+      } catch { worker?.kill(); await exited; app.exit(1); }
+    })();
+  });
+
+  await window.loadURL(APP_URL);
+}
+void app.whenReady().then(start).catch(async () => { worker?.kill(); await exited; app.exit(1); });

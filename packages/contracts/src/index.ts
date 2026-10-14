@@ -56,3 +56,26 @@ export type ConnectionState =
   | { kind: 'checking' }
   | { kind: 'connected'; health: Health }
   | { kind: 'disconnected'; reason: string };
+
+// Private desktop transport: no runtime objects or arbitrary channel names.
+export const DesktopRequestSchema = z.discriminatedUnion('operation', [
+  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), operation: z.literal('health') }),
+  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), operation: z.literal('snapshot') }),
+  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), operation: z.literal('submit'), input: SubmissionSchema }),
+  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), operation: z.literal('close') }),
+]);
+export type DesktopRequest = z.infer<typeof DesktopRequestSchema>;
+export const DesktopReplySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('health'), value: HealthSchema }),
+  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('snapshot'), value: SnapshotSchema }),
+  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('submit'), value: AdmissionSchema }),
+  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('close') }),
+  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('error'), code: z.enum(['invalid_submission', 'unknown_conversation', 'request_id_conflict', 'agent_not_configured', 'runtime_unavailable']) }),
+]);
+export type DesktopReply = z.infer<typeof DesktopReplySchema>;
+export const DesktopConversationSchema = z.strictObject({ snapshot: SnapshotSchema, pending: SubmissionSchema.nullable() });
+export interface DesktopBridge {
+  getHealth(): Promise<Health>;
+  getConversation(): Promise<z.infer<typeof DesktopConversationSchema>>;
+  submitMessage(input: Submission): Promise<z.infer<typeof AdmissionSchema>>;
+}

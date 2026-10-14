@@ -1,0 +1,9 @@
+# Wivyn Electron host
+
+Run `pnpm dev:desktop` from the repository root. It builds strict TypeScript and local React assets before opening the actual Electron window. Restart the command after source edits; no Vite HTTP service or external browser is involved. Electron 44.7.2 embeds Node 24.21.0; the development toolchain remains Node 22.22.3. The tested `utilityProcess.fork` loads the built Engine ESM and its actual Pi Durable 1.2.0/node:sqlite storage, without a system Node child.
+
+`src/main.ts` supervises the private Engine port, serves allowlisted assets at `wivyn://app/index.html`, checks IPC sender and schemas, denies external navigation/network/permissions, and keeps the renderer sandboxed. `src/preload.ts` bundles to sandbox-compatible CommonJS and exposes only `getHealth`, `getConversation`, and `submitMessage`. The renderer has no provider or database access.
+
+The default Engine data directory is `app.getPath('userData')/engine`; `WIVYN_DATA_DIRECTORY` overrides it. Only the Engine loads the root `.env`. It remains the sole SQLite writer. Main separately stores one private `desktop-pending.json` before transmission; only a matching durable snapshot clears it. On relaunch, a pending payload absent from the snapshot restores the draft and **Retry admission** uses the same UUID and message. Corrupt journals fail closed; investigate them before manual recovery. Normal unsent drafts are kept while the window remains open, not persisted on quit. There is no power-loss guarantee or automatic stale-lock recovery.
+
+`pnpm e2e:desktop` builds the app and a separate `main-e2e.js` host with bounded lost-ACK/before-admission hooks. The normal `main.js` does not accept those flags or expose fault IPC. Never distribute the test host. Playwright's Electron API is experimental; the pinned pair is exercised in [E2E](../../docs/E2E.md). No installer, signing or release packaging is supplied.

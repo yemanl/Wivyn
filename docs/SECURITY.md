@@ -1,10 +1,21 @@
 # Security and privacy baseline
 
-Status: **policy adopted for the project**, durable slice controls implemented in Issue #3 branch, broader agent controls pending. No production-security claims.
+Status: **policy adopted**, durable Engine controls merged in PR #4; this Issue #13 branch implements and tests the Electron Desktop boundary. No production-security claims.
 
 ## Threat model
 
 Untrusted model output, websites, project files, downloaded documents, and tool results may contain malicious instructions. Agent tools can change the host filesystem, access local credentials, or transmit data over the network. Self-modification adds the risk of security-policy bypass.
+
+## Electron Desktop security boundary
+
+- Sandbox the renderer; `nodeIntegration: false`, `contextIsolation: true`, restrictive CSP and local packaged content only. Do not enable `webSecurity: false` or dangerous navigation/popups.
+- Only a narrow, validated `contextBridge` preload API reaches main. Never expose raw `ipcRenderer`, generic channels, filesystem operations, provider keys or `require` to the renderer.
+- Electron main validates each IPC request schema and sender; deny unsolicited permission requests and external navigation. Treat LLM output/Markdown as untrusted text.
+- Pi Durable Harness and SQLite stay in a separate Engine worker; the tested Electron utilityProcess loads built ESM and node:sqlite. Worker-owned secrets must not cross UI/logs/artifacts. Fail closed on missing/invalid runtime or startup lock.
+- Production renderer must not call the existing unauthenticated loopback HTTP adapter directly. Prove a private Engine channel (or documented authenticated local IPC) with tests before exposing private conversation data.
+- Playwright E2E on **real Electron** must verify renderer isolation, deterministic Pi Durable persistence, retry safety and process cleanup. Browser-only mock E2E is insufficient.
+
+See [DESKTOP](DESKTOP.md), [E2E](E2E.md), and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md). The actual Electron suite verifies sandbox preferences, absence of Node globals/raw IPC, blocked HTTP, denied geolocation/popups/navigation, rejected extra-window IPC, safe provider errors, idempotency and cleanup. Local renderer assets also pass the secret/runtime bundle scan.
 
 ## Minimum safeguards before broad tool access
 
@@ -38,3 +49,7 @@ Provider access is opt-in with an explicit endpoint, model, and engine-only key.
 Only the engine writes SQLite. An exclusive ownership lock fails closed after crashes until manually recovered. Local data includes prompts, answers, and internal runtime failure records that can contain provider details; keep it private. Public snapshots exclude raw errors, thinking, partial output, and tool internals. Routine logs suppress runtime/provider reports. This is not encrypted storage, a retention policy, or a complete privacy export/delete feature. See [README recovery instructions](../README.md).
 
 Coding-tool approvals, remote authentication, secret-store integration, and memory lifecycle gates remain pending. Do not infer production security from passing local boundary tests.
+
+The desktop worker starts no HTTP listener. Main limits submission JSON to 16 KiB, normalizes strict schemas, bounds worker requests/timeouts and validates replies. The app-local protocol serves only index and hashed JS/CSS; CSP denies network/frame/object content. Provider settings inherited at startup are forwarded to Engine and removed from main's environment before renderer creation; only Engine loads `.env`. Worker stdout/stderr are suppressed. The one pending-submission journal contains private prompt text outside Git, with mode 0600, atomic rename and fail-closed parsing. Keep it private like SQLite; neither file is encrypted. Invalid/corrupt journals and stale locks require investigation, not automatic deletion.
+
+Lost-ACK hooks exist only in the separately built test host, with explicit flags; production preload has no fault controls. E2E launches from a temporary working directory with an allowlisted environment and synthetic offline settings, so developer `.env` files and real keys never enter screenshots/traces. Installer hardening, OS secret storage and Windows lifecycle remain separate gates.

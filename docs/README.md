@@ -5,6 +5,8 @@ The documentation system is deliberately small, linked, and accountable. The Git
 | Document | Answers | Update trigger |
 | --- | --- | --- |
 | [PRODUCT](PRODUCT.md) | Why, whom for, scope and principles | Product decision |
+| [DESKTOP](DESKTOP.md) | Electron product architecture and Pi Durable process isolation | Desktop direction or packaging decision |
+| [E2E](E2E.md) | Real Electron + Playwright verification, test artifacts and CI requirements | Every Desktop UI and test infrastructure change |
 | [ARCHITECTURE](ARCHITECTURE.md) | Boundaries and technical design | Structural change |
 | [CONTRACTS](CONTRACTS.md) | GUI-engine protocol and deferred extensions | Transport change |
 | [SECURITY](SECURITY.md) | Trust, approvals and data handling | Any new capability/tool |
