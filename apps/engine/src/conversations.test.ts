@@ -48,7 +48,9 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
   let agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
   try {
     const [a] = (await agent.listConversations()).conversations; assert.ok(a);
-    const [b, c] = await Promise.all([agent.createConversation(), agent.createConversation()]);
+    const creationId = randomUUID();
+    const [b, duplicate, c] = await Promise.all([agent.createConversation(creationId), agent.createConversation(creationId), agent.createConversation()]);
+    assert.deepEqual(duplicate, b);
     assert.equal((await agent.listConversations()).conversations.length, 3);
     const requestId = randomUUID();
     const ai = input(a.conversationId, 'A HOLD', requestId);
@@ -75,6 +77,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     await agent.close();
     agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
     assert.deepEqual(await agent.listConversations(), list);
+    assert.deepEqual(await agent.createConversation(creationId), list.conversations.find(item => item.conversationId === creationId));
     assert.deepEqual((await agent.snapshot(b.conversationId)).requests, bs.requests);
     assert.deepEqual((await agent.snapshot(c.conversationId)).requests, cs.requests);
     assert.equal((await agent.snapshot(a.conversationId)).progress.state, 'awaiting_configuration');

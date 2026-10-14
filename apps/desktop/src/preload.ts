@@ -5,7 +5,7 @@ const bridge: DesktopBridge = {
   getConversation: id => id === undefined ? ipcRenderer.invoke('wivyn:snapshot') : ipcRenderer.invoke('wivyn:snapshot', id),
   listConversations: () => ipcRenderer.invoke('wivyn:list'),
   selectConversation: id => ipcRenderer.invoke('wivyn:select', id),
-  createConversation: () => ipcRenderer.invoke('wivyn:create'),
+  createConversation: id => ipcRenderer.invoke('wivyn:create', id),
   updateConversation: input => ipcRenderer.invoke('wivyn:update', input),
   submitMessage: input => ipcRenderer.invoke('wivyn:submit', input),
 };

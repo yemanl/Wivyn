@@ -130,9 +130,10 @@ async function start() {
     return task;
   });
   ipcMain.handle('wivyn:create', async (event, ...args: unknown[]) => {
-    trusted(event, args);
+    trusted(event, args, true);
+    const conversationId = ConversationIdSchema.parse(args[0]);
     if (pendingBroken) throw new Error('runtime_unavailable');
-    return privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'create' });
+    return privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'create', conversationId });
   });
   ipcMain.handle('wivyn:update', async (event, ...args: unknown[]) => {
     trusted(event, args, true);

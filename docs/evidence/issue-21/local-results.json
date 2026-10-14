@@ -19,8 +19,8 @@
     "failed": 0
   },
   "actualElectron": {
-    "startTime": "2026-10-14T20:32:40.444Z",
-    "duration": 45531.591,
+    "startTime": "2026-10-14T20:38:05.214Z",
+    "duration": 44749.717000000004,
     "expected": 16,
     "skipped": 0,
     "unexpected": 0,

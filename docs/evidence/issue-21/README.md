@@ -33,7 +33,7 @@ Local environment: macOS arm64, Node **22.22.3**, pnpm **10.6.0**; real Electron
 
 | Requirement | Observable evidence |
 | --- | --- |
-| Genuine durable conversations | Fresh root + concurrently created B/C, native provider execution and reopen, stable metadata/order, rename trim/bounds, archive/restore |
+| Genuine durable conversations | Fresh root + concurrently created B/C, concurrent same-UUID creation retries and post-reopen retry converge, native provider execution and reopen, stable metadata/order, rename trim/bounds, archive/restore |
 | Legacy SQLite upgrade | `fixtures/legacy-agent.ts` is the pre-change adapter from `59cff6d`; it generates a committed root turn, interrupted second turn and legacy single-pending journal. New adapter preserves exact public UUID, request IDs/order, committed answer and pending outcome across two keyless migrations, then resumes/retries once |
 | Context and request isolation | A/B/C use one identical request UUID with distinct prompts/answers; provider messages contain only the owning chat's prior turns; duplicate B converges; changed B conflicts; unknown IDs reject |
 | Independent recovery | A provider held open while B/C settle; two independently pending native tasks also recover together; archived A remains pending and recovers after configured restart; B/C committed answers do not replay; second B request includes only B context |
@@ -45,14 +45,14 @@ Local environment: macOS arm64, Node **22.22.3**, pnpm **10.6.0**; real Electron
 
 ## Artifacts and hosted CI
 
-The final local report is `playwright-report/desktop/index.html`; JSON is `test-results/desktop-report.json`. Each actual launch captures synthetic screenshots, trace ZIP, runtime versions and whole process-tree observations. CI uploads these as `electron-desktop-e2e` with seven-day retention. SQLite and runtime prompt records are not uploaded. CI run links and selected screenshots are recorded below after verification.
+The final local report is `playwright-report/desktop/index.html`; JSON is `test-results/desktop-report.json`. Each actual launch captures synthetic screenshots, trace ZIP, runtime versions and whole process-tree observations. CI uploads these as `electron-desktop-e2e` with seven-day retention. SQLite and runtime prompt records are not uploaded. Hosted job links for the exact candidate are recorded in the Draft PR. [Branch CI history](https://github.com/Yeman-sker/Wivyn/actions?query=branch%3Acodex%2Fissue-21-conversations) retains each run and its downloadable `electron-desktop-e2e` artifacts. The initial implementation `9ef0b1a` passed [verify](https://github.com/Yeman-sker/Wivyn/actions/runs/38633103171/job/116089417236) and [all sixteen hosted Electron scenarios](https://github.com/Yeman-sker/Wivyn/actions/runs/38633103171/job/116089417816); the creation-idempotency follow-up uses the same gates.
 
 ## Limits requiring owner review
 
 - Review migration/root UUID preservation, session creation commit, journal migration and selection separation before merging.
 - Archive is reversible metadata, not cancellation/deletion/erasure; pending archived work can resume against the configured provider. Review this deliberate behavior and compact sidebar usability.
 - 64 unresolved conversations maximum in main's journal; lists/transcripts remain full snapshots without pagination or a large-history benchmark. Ordinary unsent drafts/scroll positions survive navigation only while the window stays open.
-- Creation has no caller retry ID; an ambiguous create reply requires checking the refreshed list before creating again. No automatic model naming.
+- Creation retries reuse a caller-supplied public UUID and return existing metadata. The renderer retains that creation UUID in-window; after restart, use the persisted list to find a previously created conversation. No automatic model naming.
 - No long-term memory, writable tools, new grants, installer, Windows verification, native IME/screen-reader certification, hostile-filesystem isolation, exactly-once provider calls, power-loss claim or automatic stale-lock cleanup.
 
 ## Selected actual-window captures

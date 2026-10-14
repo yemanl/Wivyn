@@ -41,7 +41,7 @@ The strict HTTP v1 endpoints above remain **root-only**. Desktop retains v1 heal
 | Operation | Input | Reply |
 | --- | --- | --- |
 | `list` | No payload | `{ schemaVersion: 2, conversations: [...] }` in stable creation order, including archived |
-| `create` | No payload | Public conversation metadata after the atomic native creation commit |
+| `create` | Public UUID `conversationId` for idempotent creation | Public conversation metadata after the atomic native creation commit |
 | `update` | `{ action: "rename", conversationId, title }` or `{ action: "archive", conversationId, archived }` | Updated public metadata |
 | `snapshot` | Explicit UUID `conversationId` | Existing v1 snapshot shape scoped to that UUID |
 
@@ -50,3 +50,5 @@ Public metadata is `{ conversationId, title, createdAt, updatedAt, archived }`; 
 Preload exposes only `getHealth`, `listConversations`, `createConversation`, `selectConversation`, `updateConversation`, `getConversation(conversationId?)`, and `submitMessage`. No-argument `getConversation()` retains the root compatibility path. Main augments the list for renderer use with nullable `selectedConversationId` from its separate selection file; that field is not Engine metadata. The separate main-only `selectConversation(UUID)` operation validates registry membership and persists selection; fetching a snapshot never changes selection. Each returned `{ snapshot, pending }` includes only that conversation's unresolved submission. Invalid sender/argument counts/UUIDs/actions/extra fields fail at main/Engine schemas.
 
 `desktop-pending.json` v2 stores up to 64 distinct conversation submissions, preserving the original UUIDs and normalized text. Main safely consumes a legacy v1 single-submission journal; the next mutation writes v2 atomically with mode 0600. Matching one snapshot never clears another entry. Invalid/oversized/duplicate journals fail closed and are not overwritten. A different conversation can submit while another remains ambiguous. Same-conversation replacement stays forbidden until reconciliation. Correlation IDs route replies; renderer compares selected UUID before publishing a poll result or submit error. Ordinary unsent drafts remain separate and survive navigation only while the window is open.
+
+Creation commands carry a caller-supplied public UUID. The Engine serializes creation checks and returns existing metadata for that UUID, including after reopen, without allocating another native conversation. The renderer retains a creation UUID through an ambiguous reply and reuses it on retry; successful confirmation clears that in-window retry state. An explicit new action uses a fresh UUID. Native ledger/index creation remains one commit.

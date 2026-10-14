@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, Harness } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema } from '@wivyn/contracts';
+import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema } from '@wivyn/contracts';
 import type { Submission, ConversationUpdate } from '@wivyn/contracts';
 import { workspaceTools } from './workspace-tools.js';
 import { providerFromEnvironment } from './provider.js';
@@ -108,23 +108,31 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       harness.resume();
     }
     let closing: Promise<void> | undefined;
+    let creationQueue = Promise.resolve();
     return {
       requiresPrivateTransport,
       readiness: () => readiness,
       async listConversations() {
         return ConversationListSchema.parse({ schemaVersion: 2, conversations: (await index()).conversations.map(({ nativeId: _nativeId, ...entry }) => entry) });
       },
-      async createConversation() {
-        if (closing) throw new AdmissionError(503, 'runtime_unavailable');
-        const entry = metadata(randomUUID());
-        await harness.createConversation({ ownership: { kind: 'ownerless' }, ...(agentConfiguration ? { agent: agentConfiguration } : {}), init: async (tx, id) => {
-          const ledger = await tx.doc(Admissions, id);
-          ledger.conversationId = entry.conversationId;
-          const registry = await tx.doc(Conversations);
-          RegistrySchema.parse(registry);
-          registry.conversations.push({ ...entry, nativeId: id });
-        } }, context);
-        return ConversationMetadataSchema.parse(entry);
+      async createConversation(conversationId: string = randomUUID()) {
+        const id = ConversationIdSchema.parse(conversationId);
+        const task = creationQueue.then(async () => {
+          if (closing) throw new AdmissionError(503, 'runtime_unavailable');
+          const existing = (await index()).conversations.find(item => item.conversationId === id);
+          if (existing) { const { nativeId: _nativeId, ...entry } = existing; return entry; }
+          const entry = metadata(id);
+          await harness.createConversation({ ownership: { kind: 'ownerless' }, ...(agentConfiguration ? { agent: agentConfiguration } : {}), init: async (tx, nativeId) => {
+            const ledger = await tx.doc(Admissions, nativeId);
+            ledger.conversationId = entry.conversationId;
+            const registry = await tx.doc(Conversations);
+            RegistrySchema.parse(registry);
+            registry.conversations.push({ ...entry, nativeId });
+          } }, context);
+          return ConversationMetadataSchema.parse(entry);
+        });
+        creationQueue = task.then(() => {}, () => {});
+        return task;
       },
       async updateConversation(input: ConversationUpdate) {
         const update = ConversationUpdateSchema.parse(input);

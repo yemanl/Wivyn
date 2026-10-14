@@ -81,7 +81,7 @@ export const ConversationUpdateSchema = z.discriminatedUnion('action', [
 export type ConversationUpdate = z.infer<typeof ConversationUpdateSchema>;
 export const DesktopRequestSchema = z.union([LegacyDesktopRequestSchema, z.discriminatedUnion('operation', [
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('list') }),
-  z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('create') }),
+  z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('create'), conversationId: ConversationIdSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('update'), input: ConversationUpdateSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('snapshot'), conversationId: ConversationIdSchema }),
 ])]);
@@ -105,7 +105,7 @@ export interface DesktopBridge {
   getHealth(): Promise<Health>;
   listConversations(): Promise<z.infer<typeof DesktopConversationListSchema>>;
   selectConversation(conversationId: string): Promise<void>;
-  createConversation(): Promise<ConversationMetadata>;
+  createConversation(conversationId: string): Promise<ConversationMetadata>;
   updateConversation(input: ConversationUpdate): Promise<ConversationMetadata>;
   getConversation(conversationId?: string): Promise<z.infer<typeof DesktopConversationSchema>>;
   submitMessage(input: Submission): Promise<z.infer<typeof AdmissionSchema>>;

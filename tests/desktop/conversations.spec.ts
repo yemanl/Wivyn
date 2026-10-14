@@ -57,6 +57,14 @@ test('conversations: independent held work, drafts, metadata, selection and full
   await expect(page.getByLabel('Conversation ID')).toHaveText(a!);
   await expect(page.getByRole('listitem')).toContainText(ANSWER);
   expect(desktop.calls()).toBe(3);
+  const created = await page.evaluate(async () => {
+    const id = crypto.randomUUID();
+    const [first, retry] = await Promise.all([window.wivyn.createConversation(id), window.wivyn.createConversation(id)]);
+    const list = await window.wivyn.listConversations();
+    return { first, retry, count: list.conversations.filter(item => item.conversationId === id).length };
+  });
+  expect(created.retry).toEqual(created.first);
+  expect(created.count).toBe(1);
   await desktop.capture('multi-recovered');
 });
 

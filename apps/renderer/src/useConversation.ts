@@ -17,6 +17,7 @@ export function useConversation() {
   const drafts = useRef(new Map<string, string>());
   const retained = useRef(new Map<string, Submission>());
   const admitted = useRef(new Set<string>());
+  const creationId = useRef<string | null>(null);
   const inFlight = useRef(new Set<string>());
   function setDraft(value: string) { drafts.current.set(selectedRef.current, value); setDraftState(value); }
   function select(id: string) {
@@ -72,9 +73,11 @@ export function useConversation() {
   }
   async function create() {
     try {
-      const entry = ConversationMetadataSchema.parse(await window.wivyn.createConversation());
-      setConversations(items => [...items, entry]); select(entry.conversationId);
-    } catch { setError('Could not create conversation. Reconnect and check the list before trying again.'); }
+      creationId.current ??= crypto.randomUUID();
+      const entry = ConversationMetadataSchema.parse(await window.wivyn.createConversation(creationId.current));
+      creationId.current = null;
+      setConversations(items => items.some(item => item.conversationId === entry.conversationId) ? items : [...items, entry]); select(entry.conversationId);
+    } catch { setError('Could not confirm conversation creation. Reconnect and retry with the same identity.'); }
   }
   async function update(input: ConversationUpdate) {
     try {
