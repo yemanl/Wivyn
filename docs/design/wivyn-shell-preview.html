@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Wivyn — Wisteria GUI Design Concept</title>
+<style>
+:root{--canvas:#14111A;--sidebar:#1A1622;--surface:#211B2B;--raised:#2B2437;--border:#3B3248;--ink:#F1EAF7;--sub:#BDB0CC;--muted:#9F91AE;--violet:#C5A4E2;--vine:#6F548F;--leaf:#A2D4B1;--amber:#E5C997;--rose:#EEACB1;--ease:cubic-bezier(.2,.75,.2,1)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--canvas);color:var(--ink);font-size:14px}
+body{overflow-x:hidden}button,textarea,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed}a{color:inherit;text-decoration:none}
+button:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--violet);outline-offset:3px}
+svg{flex-shrink:0} .ic{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.demo-toolbar{min-height:48px;position:relative;display:flex;align-items:center;gap:18px;padding:8px 24px;background:#100D15;border-bottom:1px solid #35283E;z-index:30}
+.demo-tag{display:inline-flex;gap:8px;align-items:center;color:var(--violet);text-transform:uppercase;letter-spacing:.16em;font-weight:700;font-size:10px;white-space:nowrap}
+.demo-dot{width:6px;height:6px;background:var(--violet);border-radius:50%;box-shadow:0 0 0 4px rgba(197,164,226,.12)}
+.demo-caption{font-size:11px;color:var(--muted);flex:1}
+.demo-label{font-size:11px;color:var(--sub);white-space:nowrap}
+.demo-select{min-height:32px;border:1px solid var(--border);color:var(--ink);background:var(--raised);border-radius:9px;padding:5px 12px;min-width:142px}
+.shell{height:calc(100dvh - 48px);min-height:580px;display:grid;grid-template-columns:232px minmax(0,1fr) 254px;overflow:hidden}
+.sidebar{background:var(--sidebar);border-right:1px solid var(--border);padding:25px 15px 20px;display:flex;flex-direction:column;min-height:0}
+.brand{display:flex;align-items:center;gap:12px;padding:0 12px 31px}
+.brand-mark{width:40px;height:48px;filter:drop-shadow(0 3px 15px rgba(157,107,204,.13))}
+.brand-name{font-family:Georgia,Times,serif;font-size:26px;letter-spacing:-.052em;line-height:1}
+.brand-line{font-size:10px;color:var(--muted);letter-spacing:.035em;margin-top:7px}
+.section-label{padding:0 13px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#9C8EA9;font-weight:650;margin:3px 0 12px}
+.sidebar-nav{display:flex;flex-direction:column;gap:5px}
+.nav-item{min-height:44px;display:flex;align-items:center;gap:12px;padding:11px 13px;border-radius:11px;color:var(--sub);font-weight:500}
+.nav-item .ic{width:17px;height:17px}
+.nav-item.current{background:linear-gradient(105deg,#352840,#2A2133);color:var(--ink);border:1px solid #544166;box-shadow:inset 3px 0 0 var(--violet)}
+.nav-item.current .ic{color:var(--violet)}
+.nav-item.planned{opacity:.48}
+.nav-item small{margin-left:auto;font-size:10px;font-weight:400;color:var(--muted)}
+.separator{height:1px;background:var(--border);margin:23px 11px}
+.sidebar-bottom{margin-top:auto;padding:15px 12px 2px;border-top:1px solid var(--border)}
+.small-tag{font-size:10px;letter-spacing:.09em;color:var(--muted);text-transform:uppercase}
+.privacy-note{font-size:11px;color:var(--muted);line-height:1.8;margin-top:8px}
+.privacy-note strong{color:var(--sub);font-weight:600}
+.main{min-width:0;display:flex;flex-direction:column;background:radial-gradient(circle at 72% -15%,rgba(99,60,130,.12),transparent 43%),var(--canvas)}
+.topbar{height:69px;min-height:69px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;border-bottom:1px solid rgba(72,59,84,.67)}
+.top-left{display:flex;align-items:center;gap:13px}
+.top-title{font-weight:650;font-size:14px;letter-spacing:.005em}
+.top-breadcrumb{font-size:11px;color:var(--muted);margin-top:4px}
+.top-status{display:flex;align-items:center;gap:8px;color:var(--sub);font-size:12px}
+.status-dot{width:7px;height:7px;border-radius:50%;background:var(--leaf);box-shadow:0 0 0 4px rgba(162,212,177,.10)}
+.top-status[data-tone="warning"] .status-dot{background:var(--amber);box-shadow:0 0 0 4px rgba(229,201,151,.11)}
+.top-status[data-tone="error"] .status-dot{background:var(--rose);box-shadow:0 0 0 4px rgba(238,172,177,.11)}
+.menu-btn{display:none;background:transparent;color:var(--sub);border:1px solid var(--border);border-radius:10px;width:43px;height:43px;align-items:center;justify-content:center}
+.scroll{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
+.thread{max-width:790px;margin:0 auto;padding:40px 36px 36px}
+.mock-badge{display:inline-flex;align-items:center;gap:8px;color:var(--muted);border:1px solid var(--border);padding:7px 10px;border-radius:999px;font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.hero{position:relative;min-height:223px;padding:27px 0 17px;display:flex;align-items:flex-start}
+.hero-copy{max-width:440px;position:relative;z-index:1}
+.hero-eyebrow{color:var(--violet);text-transform:uppercase;font-weight:650;letter-spacing:.2em;font-size:11px;margin:0 0 15px}
+.hero h1{font-family:Georgia,"Songti SC","STSong",serif;letter-spacing:.005em;line-height:1.31;font-weight:400;font-size:clamp(28px,3vw,38px);margin:0;color:#F2EAF8}
+.hero .hero-sub{line-height:1.9;color:var(--sub);margin:16px 0 0;font-size:13px}
+.hero-vine{position:absolute;right:4%;top:-15px;width:162px;height:226px;opacity:.78;transform:rotate(5deg);pointer-events:none}
+.rule-heading{display:flex;align-items:center;gap:13px;color:var(--muted);font-size:11px;margin:15px 0 22px}
+.rule-heading:after{content:"";height:1px;background:var(--border);flex:1}
+.message{margin:22px 0}
+.message.user{display:flex;flex-direction:column;align-items:flex-end}
+.message-meta{font-size:11px;color:var(--muted);margin-bottom:9px}
+.user-bubble{background:#32273F;border:1px solid #514062;border-radius:17px 17px 5px 17px;padding:15px 18px;color:var(--ink);line-height:1.8;max-width:79%;font-size:14px}
+.assistant-message{display:grid;grid-template-columns:33px minmax(0,1fr);gap:14px}
+.avatar{display:flex;align-items:center;justify-content:center;width:33px;height:33px;border-radius:11px;background:#31263F;border:1px solid #57436D}
+.avatar svg{width:21px;height:24px}
+.assistant-body{max-width:670px;line-height:1.85;color:var(--ink)}
+.assistant-body p{margin:0 0 15px}
+.assistant-body .intro{font-size:14px;color:#EBE1F3}
+.answer-points{border:1px solid var(--border);border-radius:14px;background:rgba(35,28,45,.75);padding:2px 17px;margin:14px 0}
+.answer-point{display:flex;gap:11px;padding:12px 0;align-items:flex-start}
+.answer-point+.answer-point{border-top:1px solid #383043}
+.number{font-family:Georgia,Times,serif;font-size:14px;color:var(--violet);min-width:20px}
+.answer-point strong{display:block;font-weight:600;font-size:13px}
+.answer-point p{font-size:12px;line-height:1.7;color:var(--sub);margin:3px 0 0}
+.message-foot{margin-top:13px;color:var(--muted);display:flex;gap:8px;align-items:center;font-size:11px}
+.mini-dot{width:6px;height:6px;border-radius:50%;background:var(--leaf)}
+.state-banner{display:none;padding:14px 16px;border-radius:13px;border:1px solid #685341;background:#2F2925;color:#E5C997;margin:19px 0;font-size:12px;line-height:1.7}
+.state-banner.error{border-color:#684750;background:#33262D;color:var(--rose)}
+.state-banner strong{display:block;font-size:13px;margin-bottom:3px}
+.working-indicator{display:none;margin:24px 0 0 47px;padding:13px 15px;max-width:380px;background:var(--surface);border:1px solid var(--border);border-radius:13px;gap:11px;align-items:center;color:var(--sub);font-size:12px}
+.working-dots{display:inline-flex;gap:4px}.working-dots i{width:5px;height:5px;background:var(--violet);border-radius:50%;animation:bloom 1.7s infinite ease-in-out}.working-dots i:nth-child(2){animation-delay:.17s}.working-dots i:nth-child(3){animation-delay:.34s}
+@keyframes bloom{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+body[data-mode="working"] .working-indicator{display:flex}
+body[data-mode="unconfigured"] .state-banner.config{display:block}
+body[data-mode="disconnected"] .state-banner.offline{display:block}
+.demo-sent{display:none;margin-top:20px;color:var(--amber);font-size:11px;line-height:1.7}
+.demo-sent.visible{display:block}
+.composer-frame{border-top:1px solid rgba(72,59,84,.7);padding:18px 35px 20px;background:linear-gradient(0deg,#14111A 83%,rgba(20,17,26,.85))}
+.composer-inner{max-width:760px;margin:0 auto}
+.composer{border-radius:17px;background:var(--surface);border:1px solid #524260;padding:14px 14px 11px;box-shadow:0 8px 32px rgba(0,0,0,.18);transition:border-color .15s ease}
+.composer:focus-within{border-color:var(--violet)}
+.composer textarea{display:block;width:100%;resize:vertical;min-height:50px;max-height:140px;padding:3px 5px 6px;background:transparent;border:0;outline:0;color:var(--ink);line-height:1.65;font-size:14px}
+.composer textarea::placeholder{color:#9487A3}
+.composer:focus-within textarea{outline:none}
+.composer-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.composer-caption{font-size:10px;color:var(--muted);padding-left:5px}
+.send{width:37px;height:37px;display:flex;align-items:center;justify-content:center;border:0;background:var(--violet);color:#1B1326;border-radius:11px;transition:background .16s ease,transform .16s ease}
+.send:not(:disabled):hover{background:#D8B8F2;transform:translateY(-1px)}
+.send:disabled{opacity:.34;cursor:not-allowed}
+.composer-privacy{font-size:10px;color:var(--muted);text-align:center;margin:10px 0 0;line-height:1.5}
+.inspector{background:linear-gradient(180deg,#1B1723 10%,#17131D 100%);border-left:1px solid var(--border);padding:33px 22px 24px;display:flex;flex-direction:column;min-width:0}
+.inspector-head{display:flex;align-items:center;justify-content:space-between}
+.inspector h2{font-size:12px;font-weight:650;letter-spacing:.075em;margin:0;color:#EADFF3}
+.inspector .side-kicker{font-size:10px;color:var(--muted);margin:9px 0 24px}
+.info-card{border:1px solid var(--border);border-radius:15px;background:#231D2C;padding:17px 16px;margin-bottom:14px}
+.info-label{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:13px}
+.info-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub);margin-top:10px}
+.info-row:first-of-type{margin-top:0}
+.info-row .status-dot{width:6px;height:6px;box-shadow:none}
+.info-row span:last-child{margin-left:auto;color:var(--ink)}
+.overline{font-size:10px;color:var(--muted);line-height:1.8;margin-top:14px}
+.motif-card{border:1px solid #4B385B;background:linear-gradient(160deg,#32243F,#211A2A);border-radius:15px;padding:22px 19px;position:relative;overflow:hidden;margin-top:9px;min-height:168px}
+.motif-card:before{content:"";position:absolute;width:155px;height:155px;border-radius:50%;background:radial-gradient(circle,rgba(168,119,207,.14),transparent 68%);right:-35px;top:-43px}
+.motif-card p{margin:0;font-family:Georgia,Times,serif;font-size:18px;line-height:1.4;color:var(--ink);position:relative}
+.motif-card small{position:relative;display:block;font-size:11px;line-height:1.9;color:#C9B7D9;margin-top:14px}
+.inspector-footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--border);font-size:10px;color:var(--muted);line-height:1.85}
+.drawer-scrim{display:none}
+@media(max-width:1200px){.shell{grid-template-columns:215px minmax(0,1fr)}.inspector{display:none}}
+@media(max-width:760px){
+.demo-toolbar{padding:8px 12px;min-height:58px;flex-wrap:wrap;gap:8px 11px}.demo-tag{font-size:9px}.demo-caption{display:none}.demo-label{margin-left:auto}.demo-select{min-width:114px;font-size:11px}
+.shell{height:calc(100dvh - 58px);min-height:450px;grid-template-columns:minmax(0,1fr)}
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:min(80vw,290px);transform:translateX(-102%);transition:transform .24s var(--ease);z-index:90;box-shadow:20px 0 45px rgba(0,0,0,.38)}
+body.menu-open .sidebar{transform:none}
+.drawer-scrim{position:fixed;inset:0;background:rgba(0,0,0,.54);z-index:80}
+body.menu-open .drawer-scrim{display:block}
+.topbar{height:62px;min-height:62px;padding:0 17px}
+.menu-btn{display:flex}.top-title{font-size:13px}.top-breadcrumb{font-size:10px}.top-status{font-size:10px;gap:6px}.status-dot{width:6px;height:6px}
+.thread{padding:22px 20px 25px}.hero{min-height:185px;padding-top:25px}.hero h1{font-size:27px}.hero .hero-sub{font-size:12px;max-width:235px}.hero-vine{width:100px;height:145px;right:-6px;top:5px;opacity:.57}
+.mock-badge{font-size:9px;padding:6px 9px}.message{margin:18px 0}.user-bubble{max-width:94%;padding:12px 14px}.assistant-message{grid-template-columns:27px minmax(0,1fr);gap:10px}.avatar{width:27px;height:27px;border-radius:9px}.avatar svg{width:18px;height:19px}
+.answer-points{padding:2px 11px}.answer-point{gap:7px}.assistant-body{font-size:13px}.rule-heading{margin:9px 0 20px}
+.composer-frame{padding:12px 14px calc(13px + env(safe-area-inset-bottom))}.composer textarea{font-size:16px;min-height:45px}.composer{padding:12px 11px 9px}.composer-caption{font-size:9px}
+.working-indicator{margin-left:36px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body data-mode="ready">
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+<defs>
+<linearGradient id="wisteriaPetal" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#DCC1F1"/><stop offset=".52" stop-color="#AB83D1"/><stop offset="1" stop-color="#7552A0"/></linearGradient>
+<symbol id="wisteria" viewBox="0 0 110 148">
+  <path d="M55 3 C42 20 62 38 54 56 S44 94 57 136" fill="none" stroke="#86A18C" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M55 39 C32 34 22 45 17 62 M54 65 C73 53 87 55 90 66 M53 91 C37 90 32 98 30 110" stroke="#86A18C" stroke-width="1.6" fill="none" opacity=".9"/>
+  <g fill="url(#wisteriaPetal)">
+   <ellipse cx="40" cy="28" rx="12" ry="18" transform="rotate(28 40 28)"/>
+   <ellipse cx="68" cy="34" rx="12" ry="19" transform="rotate(-30 68 34)"/>
+   <ellipse cx="34" cy="49" rx="10" ry="17" transform="rotate(35 34 49)"/>
+   <ellipse cx="76" cy="55" rx="11" ry="16" transform="rotate(-25 76 55)"/>
+   <ellipse cx="41" cy="71" rx="10" ry="16" transform="rotate(20 41 71)"/>
+   <ellipse cx="65" cy="82" rx="10" ry="17" transform="rotate(-24 65 82)"/>
+   <ellipse cx="46" cy="101" rx="9" ry="15" transform="rotate(22 46 101)"/>
+   <ellipse cx="63" cy="111" rx="8" ry="15" transform="rotate(-19 63 111)"/>
+   <ellipse cx="55" cy="129" rx="7" ry="11" />
+  </g>
+  <path d="M42 26 L38 35 M68 31 L72 42 M33 49 L31 58 M75 56 L78 64 M42 75 L41 83 M65 84 L68 93" fill="none" stroke="#E9D5F6" stroke-width="1.3" opacity=".72" stroke-linecap="round"/>
+  <path d="M54 15 C27 9 22 15 15 29 C35 31 50 25 54 15Z" fill="#72927A" opacity=".85"/>
+</symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="i-message" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-8.4 8L5 21l1.7-5.2A8 8 0 1 1 20 11.5Z"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5c3-1.5 5.5-1 8 0v15c-2.5-1-5-1.5-8 0V5.5Zm8 0c2.5-1 5-1.5 8 0v15c-3-1.5-5.5-1-8 0"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-5 6 5 6m8-12 5 6-5 6M14 4l-4 16"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="m5 12 14-7-3 14-4-6-7-1Zm7 1 7-8"/></symbol>
+</defs>
+</svg>
+<div class="demo-toolbar">
+  <span class="demo-tag"><span class="demo-dot"></span>Design concept / v0.1</span>
+  <span class="demo-caption">离线视觉原型 · 不调用 Engine，不保存或发送真实消息</span>
+  <label class="demo-label" for="previewMode">预览状态</label>
+  <select id="previewMode" class="demo-select" aria-label="切换界面演示状态">
+    <option value="ready">模型就绪</option>
+    <option value="working">正在处理</option>
+    <option value="unconfigured">尚未配置</option>
+    <option value="disconnected">Engine 断开</option>
+  </select>
+</div>
+<div class="drawer-scrim" id="scrim"></div>
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Wivyn 导航">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 110 148" aria-hidden="true"><use href="#wisteria"/></svg>
+    <div><div class="brand-name">wivyn</div><div class="brand-line">Grows with you.</div></div>
+  </div>
+  <p class="section-label">Workspace</p>
+  <nav class="sidebar-nav" aria-label="主导航">
+    <a class="nav-item current" href="#conversation" aria-current="page"><svg class="ic"><use href="#i-message"/></svg>当前对话</a>
+  </nav>
+  <div class="separator"></div>
+  <p class="section-label">Coming later</p>
+  <div class="sidebar-nav" aria-label="规划中的功能">
+    <div class="nav-item planned" aria-disabled="true"><svg class="ic"><use href="#i-book"/></svg>记忆<small>规划中</small></div>
+    <div class="nav-item planned" aria-disabled="true"><svg class="ic"><use href="#i-code"/></svg>技能<small>规划中</small></div>
+    <div class="nav-item planned" aria-disabled="true"><svg class="ic"><use href="#i-clock"/></svg>任务<small>规划中</small></div>
+  </div>
+  <div class="sidebar-bottom">
+    <div class="small-tag">Local-first intelligence</div>
+    <p class="privacy-note"><strong>对话保存在设备上。</strong><br>启用模型后，推理内容会发送至你配置的服务提供商。</p>
+  </div>
+</aside>
+<main class="main" id="conversation">
+  <header class="topbar">
+    <div class="top-left">
+      <button class="menu-btn" id="menuOpen" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar"><svg class="ic"><use href="#i-menu"/></svg></button>
+      <div><div class="top-title">当前对话</div><div class="top-breadcrumb">唯一的本地会话 · 历史自动保留</div></div>
+    </div>
+    <div class="top-status" id="headerStatus" data-tone="success" role="status" aria-live="polite"><span class="status-dot"></span><span id="headerStatusText">模型就绪</span></div>
+  </header>
+  <div class="scroll" id="chatScroll">
+    <div class="thread" id="turns">
+      <div class="mock-badge">Wisteria study · UI sample only</div>
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="hero-eyebrow">Your quiet companion</p>
+          <h1>静静思考，<br>认真做好每件事。</h1>
+          <p class="hero-sub">一个逐渐理解你、与你一同成长的个人智能伙伴。</p>
+        </div>
+        <svg class="hero-vine" viewBox="0 0 110 148" aria-hidden="true"><use href="#wisteria"/></svg>
+      </div>
+      <div class="rule-heading">示例对话 · 非真实记录</div>
+      <div class="message user"><div class="message-meta">你 · 演示消息</div><div class="user-bubble">帮我梳理一下 Wivyn 下一步应该优先完成什么。</div></div>
+      <div class="message assistant-message">
+        <div class="avatar" aria-label="Wivyn"><svg viewBox="0 0 110 148" aria-hidden="true"><use href="#wisteria"/></svg></div>
+        <div class="assistant-body">
+          <div class="message-meta">Wivyn · 示例回答</div>
+          <p class="intro">我建议先把已经可靠的 Agent 核心，变成一个真正容易使用的日常工作空间。</p>
+          <div class="answer-points">
+            <div class="answer-point"><span class="number">01</span><div><strong>真实对话</strong><p>输入、提交、等待和回答应当清晰可靠。</p></div></div>
+            <div class="answer-point"><span class="number">02</span><div><strong>历史恢复</strong><p>重启之后，可以接着上一次的事情继续。</p></div></div>
+            <div class="answer-point"><span class="number">03</span><div><strong>克制的体验</strong><p>确保状态可信，再逐步增加工具和能力。</p></div></div>
+          </div>
+          <div class="message-foot"><span class="mini-dot"></span>示例：已完成并保存的回答样式</div>
+        </div>
+      </div>
+      <div class="state-banner config" role="status"><strong>模型尚未配置</strong>历史记录仍然可以查看。需要先在 Engine 的本地 .env 中启用模型，才能发送新消息。</div>
+      <div class="state-banner offline error" role="alert"><strong>无法连接本地 Engine</strong>现有内容仅是本页的设计样例。正式应用会保留已加载的历史记录，并提供重连操作。</div>
+      <div class="working-indicator" role="status"><span class="working-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>正在处理 · 这不是流式生成或真实调用</span></div>
+      <div class="demo-sent" id="demoSent">交互演示：这条消息没有发送给 Engine，也不会保存。真实发送将在 P0-003A 实现。</div>
+    </div>
+  </div>
+  <div class="composer-frame">
+    <div class="composer-inner">
+      <div class="composer">
+        <label for="draft" class="small-tag" style="display:block;margin:0 4px 6px;color:var(--sub)">向 Wivyn 发送消息</label>
+        <textarea id="draft" rows="2" maxlength="4000" placeholder="说说你正在思考的事…" aria-describedby="composerHelp"></textarea>
+        <div class="composer-bottom">
+          <div class="composer-caption" id="composerHelp">Enter 发送 · Shift + Enter 换行 · 仅展示界面</div>
+          <button class="send" id="send" type="button" aria-label="模拟发送消息"><svg class="ic"><use href="#i-send"/></svg></button>
+        </div>
+      </div>
+      <p class="composer-privacy">Wivyn 设计演示 · 仅模拟本页交互 · 不会调用模型或存储输入</p>
+    </div>
+  </div>
+</main>
+<aside class="inspector" aria-label="本地运行状态">
+  <div class="inspector-head"><h2>运行状态</h2><span class="small-tag">V0.1</span></div>
+  <p class="side-kicker">Local engine · one conversation</p>
+  <div class="info-card">
+    <div class="info-label">Connection</div>
+    <div class="info-row"><span class="status-dot" id="engineDot"></span>Engine <span id="engineText">已连接</span></div>
+    <div class="info-row"><span class="status-dot" id="agentDot"></span>Agent <span id="agentText">已就绪</span></div>
+    <div class="overline" id="agentNote">真实实现应分开显示服务连接与模型可用状态。</div>
+  </div>
+  <div class="motif-card">
+    <p>Grows with you.</p>
+    <small>一株安静生长的紫藤。<br>从可靠的对话开始，逐渐发展自己的能力。</small>
+  </div>
+  <div class="inspector-footer">DESIGN STUDY / 2026<br>仅用于视觉评审，不代表目前已上线的 GUI 功能。</div>
+</aside>
+</div>
+<script>
+(function(){
+  'use strict';
+  const modeSelect=document.getElementById('previewMode');
+  const header=document.getElementById('headerStatus');
+  const headerText=document.getElementById('headerStatusText');
+  const engineDot=document.getElementById('engineDot');
+  const agentDot=document.getElementById('agentDot');
+  const engineText=document.getElementById('engineText');
+  const agentText=document.getElementById('agentText');
+  const agentNote=document.getElementById('agentNote');
+  const draft=document.getElementById('draft');
+  const send=document.getElementById('send');
+  const sent=document.getElementById('demoSent');
+  const turns=document.getElementById('turns');
+  const scroll=document.getElementById('chatScroll');
+  const menu=document.getElementById('menuOpen');
+  const scrim=document.getElementById('scrim');
+  const modes={
+    ready:{label:'模型就绪',tone:'success',engine:'已连接',agent:'已就绪',note:'等待输入。示例对话不是实际聊天记录。'},
+    working:{label:'正在处理',tone:'warning',engine:'已连接',agent:'运行中',note:'P0-003A 展示待处理状态；暂时没有实时 token 流。'},
+    unconfigured:{label:'模型未配置',tone:'warning',engine:'已连接',agent:'未配置',note:'可读取已保存历史，但不能发送新消息。'},
+    disconnected:{label:'Engine 已断开',tone:'error',engine:'已断开',agent:'不可用',note:'连接故障需要保留已加载内容并明确反馈。'}
+  };
+  function update(){
+    const state=modes[modeSelect.value]||modes.ready;
+    document.body.dataset.mode=modeSelect.value;
+    header.dataset.tone=state.tone;
+    headerText.textContent=state.label;
+    engineText.textContent=state.engine;
+    agentText.textContent=state.agent;
+    agentNote.textContent=state.note;
+    engineDot.style.background=modeSelect.value==='disconnected'?'var(--rose)':'var(--leaf)';
+    agentDot.style.background=state.tone==='success'?'var(--leaf)':state.tone==='error'?'var(--rose)':'var(--amber)';
+    const enabled=modeSelect.value==='ready';
+    draft.disabled=!enabled;
+    send.disabled=!enabled||!draft.value.trim();
+    draft.placeholder=enabled?'说说你正在思考的事…':'当前无法发送新消息';
+  }
+  function sendDemo(){
+    if(modeSelect.value!=='ready')return;
+    const msg=draft.value.trim();if(!msg)return;
+    const node=document.createElement('div');
+    node.className='message user';
+    const meta=document.createElement('div');meta.className='message-meta';meta.textContent='你 · 本地原型演示';
+    const bubble=document.createElement('div');bubble.className='user-bubble';bubble.textContent=msg;
+    node.append(meta,bubble);turns.insertBefore(node,sent);
+    sent.classList.add('visible');
+    draft.value='';modeSelect.value='working';update();
+    scroll.scrollTop=scroll.scrollHeight;
+  }
+  modeSelect.addEventListener('change',update);
+  draft.addEventListener('input',update);
+  draft.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();sendDemo();}});
+  send.addEventListener('click',sendDemo);
+  function closeMenu(){document.body.classList.remove('menu-open');menu.setAttribute('aria-expanded','false');}
+  menu.addEventListener('click',function(){const open=!document.body.classList.contains('menu-open');document.body.classList.toggle('menu-open',open);menu.setAttribute('aria-expanded',String(open));});
+  scrim.addEventListener('click',closeMenu);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeMenu();});
+  update();
+})();
+</script>
+</body>
+</html>
