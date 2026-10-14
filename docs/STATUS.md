@@ -2,7 +2,7 @@
 
 Last reviewed: **2026-10-14**.
 
-**Status: documentation-only bootstrap.** No application has been built or validated by this scaffold.
+**Status: documentation scaffold committed to the private GitHub repository.** No runnable agent or GUI has been built or validated yet.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
@@ -24,5 +24,4 @@ Every implementation PR must replace affected rows with observed results and a l
 
 ## Current blockers
 
-- Remote GitHub repository must be created manually because the currently available connector supports editing repositories but not creating them.
 - Node GUI and engine source code are intentionally not included until the first Codex Issue is assigned.
