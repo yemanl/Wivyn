@@ -20,13 +20,9 @@ Status: **brand direction decided; assets not implemented**.
 
 This is a **design language**, not a mandate to use flower icons for every control. Personal meaning behind the metaphor stays private unless the owner chooses otherwise.
 
-## Visual direction (proposed)
+## Visual direction (proposal for owner review)
 
-- Dark botanical foundation: `#15111D`.
-- Deep wisteria: `#4D3868`.
-- Accent violet: `#AC8BD5`.
-- Pale lilac text/accent: `#E7DAF3`.
-- Quiet greenery as rare secondary contrast: `#78917D`.
+The canonical proposed UI color tokens, components, layouts and state rules now live in [DESIGN-SYSTEM](DESIGN-SYSTEM.md), with an [offline preview](design/wivyn-shell-preview.html). The initial dark botanical palette above has been refined into contrast-tested, semantic tokens. Do not assume the new palette is shipped until its design PR is approved and a subsequent implementation PR merges.
 
 Use violet as a deliberate signal, not as a background wash over all UI. Prioritize contrast and accessible states. Provide a system font fallback and avoid decorative font loading by default.
 

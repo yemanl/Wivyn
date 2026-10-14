@@ -1,6 +1,6 @@
 # ADR-0004: Bounded HTTP for the connection skeleton
 
-Status: proposed for owner approval with Issue #1 PR. Reviewed 2026-10-14.
+Status: accepted for P0-001 on 2026-10-14; message rejection stub superseded by accepted ADR-0005.
 
 ## Context
 

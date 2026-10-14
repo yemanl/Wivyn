@@ -2,7 +2,7 @@
 
 > Grows with you.
 
-Wivyn is a local-first personal AI agent project. This branch implements [Issue #3](https://github.com/Yeman-sker/Wivyn/issues/3): a Pi Durable engine with SQLite, durable message admission, model answers, and restart recovery. The browser remains a connection diagnostic; use the HTTP API for conversations. See [Status](docs/STATUS.md) for evidence and limitations.
+Wivyn is a local-first personal AI agent project. The merged P0-002 [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4) provides a Pi Durable engine with SQLite, durable message admission, model answers, and restart recovery. A [proposed UI design system](docs/DESIGN-SYSTEM.md) is under review but not yet implemented. The browser remains a connection diagnostic; use the HTTP API for conversations. See [Status](docs/STATUS.md) for evidence and limitations.
 
 ## Run locally
 

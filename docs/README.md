@@ -10,6 +10,7 @@ The documentation system is deliberately small, linked, and accountable. The Git
 | [SECURITY](SECURITY.md) | Trust, approvals and data handling | Any new capability/tool |
 | [EVALS](EVALS.md) | Baselines and hill-climbing | Any quality/perf optimization |
 | [BRAND](BRAND.md) | Wivyn identity, visual behavior | Visual and copy change |
+| [DESIGN SYSTEM](DESIGN-SYSTEM.md) | Wisteria palette, UI states, components, accessibility and responsive shell | Design approval and UI change |
 | [ROADMAP](ROADMAP.md) | Priorities and staged gates | Scope/priority changes |
 | [STATUS](STATUS.md) | What demonstrably exists right now | Every implementation PR |
 | [WORKFLOW](WORKFLOW.md) | Issue -> Codex -> PR -> acceptance | Process changes |

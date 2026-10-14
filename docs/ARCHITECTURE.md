@@ -1,6 +1,6 @@
 # Architecture
 
-Status: durable engine implemented in the Issue #3 branch, pending owner review. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md) and proposed [ADR-0005](DECISIONS/0005-durable-snapshot-api.md).
+Status: durable engine merged in PR #4 (P0-002). The planned GUI is described in the [proposed design system](DESIGN-SYSTEM.md), which is not shipped. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md) and accepted [ADR-0005](DECISIONS/0005-durable-snapshot-api.md).
 
 ## Current implementation
 
