@@ -1,0 +1,50 @@
+# Desktop product architecture — Electron first
+
+**Decision:** desktop-first, **Electron + React + strict TypeScript**, native desktop window with a Chromium-rendered UI. This is a real installable desktop product, **not a website or a browser tab**. **Pi Durable + Pi AI** remain the mandatory Agent runtime; SQLite remains engine-owned. The strategy is development speed and *repeatable Agent-operated real Electron E2E* first. Consider native UI migration later only if measured product costs justify it.
+
+**Status:** approved architectural direction, **not implemented in main**. Current `apps/web` is a React/Vite *development-only* health diagnostic. The experimental GPUI work in [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) reported No-Go and is not the product renderer.
+
+## Fixed stack
+
+| Responsibility | Technology | Boundary |
+| --- | --- | --- |
+| Desktop container / system integration | **Electron main process**, TypeScript | Window, menu, file dialog, process lifecycle, permission controls |
+| User interface | **React + TypeScript**, Vite | Only local bundled assets; DOM accessibility, text editing, long lists |
+| Isolated bridge | Electron sandboxed **preload + contextBridge** | Exposes an explicitly allowlisted, validated `window.wivyn` API |
+| Agent worker | **Node.js + TypeScript + Pi Durable / Pi AI** | Owns model/provider config, Harness, recoverable tasks |
+| Data | **SQLite**, engine-owned | Durable turns, task/checkpoint state, unique engine ownership |
+| Automated GUI E2E | **Playwright Electron automation** | Launch **real Electron**, drive windows, screenshot/trace, assert actual Pi Durable outcomes |
+| Test model | Local deterministic fake OpenAI-compatible provider | **Real Pi Durable and SQLite**, no cloud token required in CI |
+
+Electron's built-in `utilityProcess.fork` is the **preferred worker candidate** because it launches a Node-capable child with message ports and avoids an external system Node requirement. **Do not assume compatibility** with the pinned Pi Durable/Node SQLite implementation: SPIKE must prove it works in an actual Electron runtime, dev and packaged. If it does not, document and evaluate an explicitly packaged Node child while maintaining strict IPC; do not quietly move Pi Durable into the renderer.
+
+## Product boundaries
+
+- No external web site is required to open or use the application. The renderer is local, not a hosted multi-user website. HTTP loopback in the existing Engine can remain for dev/tests until desktop IPC parity and authentication decisions are proven.
+- The renderer **must not** have Node integration or direct system, SQLite, provider credential, Pi Durable, shell or arbitrary filesystem access.
+- Model output and transcript text are **untrusted**; render as text or sanitized Markdown only; never inject untrusted HTML or execute code.
+- Main process validates both IPC origin/sender and the exact input schema. Only narrow operations such as `getHealth`, `getConversation`, `submitMessage`, `shutdown` may cross the bridge. No raw `ipcRenderer`, `send(channel,...)` or generic RPC is exposed.
+- No renderer network route directly into local unauthenticated Engine/private SQLite. Prefer main-mediated authenticated message port/child boundary. The existing loopback HTTP service is a **development adapter**, not proof of an authenticated desktop IPC architecture.
+- Use Electron `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, restrictive CSP, local-only content, disabled unauthorized navigation/popups, and deny permissions by default. Restrict browser-window creation and `shell.openExternal` to validated origins.
+- Desktop main supervises exactly one Engine process per data directory, handles graceful close and startup failure. SIGKILL may leave a stale owner lock; never delete a lock without verified ownership.
+- A model reply is **committed** only when observed in a durable snapshot. A successful submit/admission ACK is *not* the same as an assistant answer.
+- On ambiguous send/IPC failure, preserve the original request ID and normalized text, reconcile against a real snapshot before retrying with **the same** ID. Never silently create a duplicate turn.
+- For now, backend supports **one** durable root conversation. Do not fabricate chat lists, tool cards, streaming tokens, memory UI, approvals or other unimplemented features.
+
+## Agent-driven development contract
+
+A frontend milestone is **not done** until a real Electron executable opens in an automated E2E environment and its behavior is exercised through Playwright. UI logic tested only in a browser or via mocked IPC does **not** satisfy this. Read [E2E protocol](E2E.md).
+
+First E2E gate should work from a single documented command such as `pnpm e2e:desktop`, including build, controlled fake model/SQLite setup, native window launch, interaction, screenshot/trace and full child-process cleanup. Hosted Linux CI uses a display server via `xvfb-run` or an equivalent configured runner; provide a macOS smoke job when available. The exact command is a **future requirement**, not a currently existing script.
+
+## Test-first, then UI design
+
+The first implementation slice is deliberately unstyled: one native window, a **real** composer and list, readiness, deterministic Pi Durable answer, restart/reopen and a working Playwright test. No rejected web/SaaS/gradient mockup. After E2E works, design the product. Use a mature DOM component library if justified, but keep the visual system owned by Wivyn.
+
+## Future renderer migration
+
+Do not plan or promise a Rust/GPUI port on a date. Only reconsider if reproducible profiling on representative workloads demonstrates unacceptable combined memory, battery usage, startup time or text/list responsiveness, and the replacement can match **desktop E2E coverage**. Keep the Agent Engine protocol app-owned and tested so changing renderer does not require rewriting Pi Durable.
+
+Product OS support beyond first macOS ARM64 + Linux CI smoke remains a user decision. Windows packaging and native OS dialogs/IME must be separately verified.
+
+See [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md), [E2E](E2E.md), [SECURITY](SECURITY.md), and actual [STATUS](STATUS.md).
