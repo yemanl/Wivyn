@@ -10,7 +10,9 @@ An exclusive engine directory lock protects the single-writer invariant; stale l
 
 The GUI imports no engine code. Development resolves shared schemas using the development condition. Builds emit contracts before engine and web assets. The root supervisor loads .env only into the engine child and stops both services on signal or startup failure.
 
-## Bounded architecture
+## Target architecture
+
+This diagram includes planned boundaries. Approvals, tools, memory, and delta delivery are not implemented in the current slice described above.
 
 ```text
 Local browser GUI (React / Vite)

@@ -54,6 +54,8 @@ node scripts/check-docs.mjs
 
 Default tests require no credentials. They use a local deterministic HTTP provider with the actual Pi Durable Harness and SQLite, including answer settlement, idempotency, shutdown/reopen, interrupted generation, safe failures, HTTP boundaries, and process lifecycle. No real-provider quality or speed claim follows from these checks. Lifecycle tests need the fixed dev ports free. Node 22 may print its SQLite experimental warning.
 
+To exercise a configured real provider explicitly, stop the dev server and run `node --env-file=.env scripts/real-provider-check.mjs`. It sends one synthetic prompt, checks the committed answer across two engine processes, retries the same request, and removes its temporary database. Port 4318 must be free. It outputs synthetic IDs and an answer hash without printing the key or provider diagnostics. See the [recorded restart evidence](docs/evidence/issue-3/README.md).
+
 After building, run `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root, and `pnpm --filter @wivyn/web exec vite preview` separately. The GUI still has no chat composer. Vite emits nonfatal Zod annotation warnings; assets must still pass the bundle sentinel check.
 
 ## Repository layout and boundaries
