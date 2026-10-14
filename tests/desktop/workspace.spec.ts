@@ -173,7 +173,7 @@ test('refinement: client geometry, single focus, privacy, bounded growth and rea
   await editor.press('End');
   await editor.press('x');
   expect((await editor.inputValue()).length).toBe(4000);
-  const bounds = await editor.evaluate(element => ({ height: element.clientHeight, scroll: element.scrollHeight, cap: parseFloat(getComputedStyle(element).maxHeight) }));
+  const bounds = await editor.evaluate(element => ({ height: element.getBoundingClientRect().height, scroll: element.scrollHeight, cap: parseFloat(getComputedStyle(element).maxHeight) }));
   expect(bounds.height).toBeLessThanOrEqual(bounds.cap);
   expect(bounds.scroll).toBeGreaterThan(bounds.height);
   await expect(send).toBeInViewport({ ratio: 1 });
