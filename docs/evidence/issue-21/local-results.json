@@ -11,7 +11,7 @@
     "playwright": "1.64.1"
   },
   "offlineIntegration": {
-    "passed": 27,
+    "passed": 28,
     "failed": 0
   },
   "lifecycle": {
@@ -19,12 +19,34 @@
     "failed": 0
   },
   "actualElectron": {
-    "startTime": "2026-10-14T20:38:05.214Z",
-    "duration": 44749.717000000004,
-    "expected": 16,
+    "startTime": "2026-10-14T21:16:02.681Z",
+    "duration": 54398.462999999996,
+    "expected": 21,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0
   },
-  "source": "pnpm test; pnpm e2e:desktop; synthetic offline fixtures"
+  "source": "pnpm test; pnpm e2e:desktop; synthetic offline fixtures",
+  "reviewRegressions": [
+    "B commits while A ACK promise is unresolved; exact journal retained; restart without duplicates",
+    "64/65 journal capacity; explicit rejection; editable unsaved draft; all 64 entries preserved on reopen; same-ID retry",
+    "Corrupt selection warning; preserved bytes; history and navigation; deterministic restart fallback",
+    "Concurrent journal mutations and original-ID retries; same-conversation immutable payload",
+    "Actual temporary-file write failure; fixed uncertain error; fail-closed mutations; reopen retained input"
+  ],
+  "targetedFinalVerification": {
+    "command": "pnpm exec playwright test -c tests/desktop/playwright.config.ts --grep '64 pending|filesystem write' --reporter=list --output=/tmp/wivyn-review-targeted",
+    "passed": 2,
+    "failed": 0
+  },
+  "gates": {
+    "pnpm install --frozen-lockfile": "passed",
+    "pnpm typecheck": "passed",
+    "pnpm test": "passed",
+    "pnpm smoke": "passed",
+    "pnpm build": "passed",
+    "pnpm bundle-check": "passed",
+    "node scripts/check-docs.mjs": "passed",
+    "pnpm e2e:desktop": "passed"
+  }
 }

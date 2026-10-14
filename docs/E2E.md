@@ -1,6 +1,6 @@
 # Desktop E2E verification
 
-**Status:** Electron foundation merged via PR #14; temporary shell via PR #16; read-only tools/private-IPC regression via PR #20. Issue #21 retains the eleven existing scenarios and adds five multi-conversation scenarios (sixteen total). See [current evidence](evidence/issue-21/README.md); historical [Issue #13](evidence/issue-13/README.md), [Issue #18](evidence/issue-18/README.md) and [Issue #19](evidence/issue-19/README.md) evidence is retained. Windows, release packaging, native IME and screen-reader certification remain separate gates.
+**Status:** Electron foundation merged via PR #14; temporary shell via PR #16; read-only tools/private-IPC regression via PR #20. Issue #21 retains the eleven existing scenarios and adds ten multi-conversation scenarios (twenty-one total, including five PR #22 review regressions). See [current evidence](evidence/issue-21/README.md); historical [Issue #13](evidence/issue-13/README.md), [Issue #18](evidence/issue-18/README.md) and [Issue #19](evidence/issue-19/README.md) evidence is retained. Windows, release packaging, native IME and screen-reader certification remain separate gates.
 
 ## Reproduce
 
@@ -61,6 +61,19 @@ Official references: [Playwright Electron API](https://playwright.dev/docs/api/c
 
 ## Issue #21 multi-conversation scenarios
 
-`tests/desktop/conversations.spec.ts` adds five actual-Electron scenarios: held A while B works with independent drafts, rename/archive/restore and full restart; lost A ACK while B submits; two absent admissions plus graceful Engine disconnect, navigation and same-ID retries after restart; a real pre-change SQLite/single-journal upgrade including keyless history; and tools in a newly created authorized conversation with no root transcript leakage. All original eleven scenarios remain. Bridge allowlist expectations explicitly include the new narrow management/selection methods; unknown IDs and malformed updates reject. Main selection is stored separately, so a read of another conversation never changes the selected UUID.
+`tests/desktop/conversations.spec.ts` initially added five actual-Electron scenarios: held A while B works with independent drafts, rename/archive/restore and full restart; lost A ACK while B submits; two absent admissions plus graceful Engine disconnect, navigation and same-ID retries after restart; a real pre-change SQLite/single-journal upgrade including keyless history; and tools in a newly created authorized conversation with no root transcript leakage. All original eleven scenarios remain. Bridge allowlist expectations explicitly include the new narrow management/selection methods; unknown IDs and malformed updates reject. Main selection is stored separately, so a read of another conversation never changes the selected UUID.
 
 Synthetic screenshots/traces and exact local/hosted results are recorded in [Issue #21 evidence](evidence/issue-21/README.md). The same offline suite runs on hosted Linux via Xvfb. No browser-only substitute or external provider key is used.
+
+
+## PR #22 review regressions
+
+Five additional real Electron scenarios use the unchanged native Harness/SQLite and offline provider:
+
+- Precreate A/B, drop A's ACK, select/load/send B and observe its committed answer while A's actual `submitMessage` promise remains unresolved. Assert persisted selection and exact A journal input, then restart and verify one committed turn per conversation and two total model calls.
+- Seed 64 valid pending inputs for 64 real native conversations, select a 65th, reject through both UI and bridge without worker admission, verify an editable unsent draft and truthful warning, compare journal bytes unchanged, restart and inspect all 64 original inputs, then retry one original at capacity and verify its identity/answer and 63 untouched entries.
+- Corrupt only selection preferences, read actual legacy committed history, visibly warn, navigate/create in-memory, preserve the corrupt bytes and deterministically fall back again on restart.
+- Submit A/B concurrently with pre-admission faults; verify both normalized inputs, reject same-conversation replacement, restart and concurrently retry both original identities without duplicate turns or cross-history leakage.
+- Force an actual temporary-file write failure after retaining A; B remains an uncertain failure rather than a definite-capacity rejection, committed journal bytes remain unchanged, main fails journal access closed, and keyless restart recovers A from disk.
+
+No existing assertions are weakened; retries remain zero. Filesystem fault coverage does not simulate kernel/power loss or prove fsync durability.

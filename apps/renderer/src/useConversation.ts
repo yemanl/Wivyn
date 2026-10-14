@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DesktopConversationListSchema, ConversationMetadataSchema, DesktopConversationSchema, HealthSchema, SubmissionSchema } from '@wivyn/contracts';
+import { DesktopSubmitResultSchema, DesktopConversationListSchema, ConversationMetadataSchema, DesktopConversationSchema, HealthSchema, SubmissionSchema } from '@wivyn/contracts';
 import type { ConversationMetadata, ConversationUpdate, Health, Snapshot, Submission } from '@wivyn/contracts';
 
 export function useConversation() {
@@ -12,6 +12,7 @@ export function useConversation() {
   const [unknown, setUnknown] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [selectionWarning, setSelectionWarning] = useState('');
   const selectedRef = useRef(selected);
   const snapshots = useRef(new Map<string, Snapshot>());
   const drafts = useRef(new Map<string, string>());
@@ -37,6 +38,7 @@ export function useConversation() {
         const list = DesktopConversationListSchema.parse(await window.wivyn.listConversations());
         if (stopped || selectionAtStart !== selectedRef.current) return;
         setConversations(list.conversations);
+        setSelectionWarning(list.selectionWarning ? 'Selection preference unavailable. Using a fallback; the original file is preserved.' : '');
         let id = selectedRef.current || list.selectedConversationId || '';
         if (!list.conversations.some(item => item.conversationId === id)) {
           id = (list.conversations.find(item => !item.archived) ?? list.conversations[0])!.conversationId;
@@ -66,9 +68,18 @@ export function useConversation() {
     catch { setError('Enter 1–4,000 characters.'); return; }
     const id = input.conversationId;
     retained.current.set(id, input); setDraft(input.message); setUnknown(true); inFlight.current.add(id); setSending(true); setError('');
-    try { await window.wivyn.submitMessage(input); }
+    try {
+      const result = DesktopSubmitResultSchema.parse(await window.wivyn.submitMessage(input));
+      if ('code' in result) {
+        retained.current.delete(id);
+        if (id === selectedRef.current) {
+          setUnknown(false);
+          setError('Pending journal full (64 conversations). Message was not sent or saved; edit your draft and retry after reconciling pending requests. This draft will not survive quit.');
+        }
+      }
+    }
     catch {
-      if (id === selectedRef.current && !admitted.current.has(`${id}:${input.requestId}`)) setError('Admission unknown. Your original request is retained; reconnect to reconcile or retry.');
+      if (id === selectedRef.current && !admitted.current.has(`${id}:${input.requestId}`)) setError('Admission unknown. Keep this window open; reconnect to reconcile or retry the original request.');
     } finally { inFlight.current.delete(id); if (id === selectedRef.current) setSending(false); }
   }
   async function create() {
@@ -85,5 +96,5 @@ export function useConversation() {
       setConversations(items => items.map(item => item.conversationId === entry.conversationId ? entry : item));
     } catch { setError('Could not update conversation.'); }
   }
-  return { health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update };
+  return { health, snapshot, connected, draft, setDraft, unknown, sending, error: error || selectionWarning, submit, conversations, selected, select, create, update };
 }

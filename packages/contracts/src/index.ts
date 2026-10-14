@@ -72,7 +72,7 @@ export const ConversationMetadataSchema = z.strictObject({
 });
 export const ConversationListSchema = z.strictObject({ schemaVersion: z.literal(2), conversations: z.array(ConversationMetadataSchema) });
 export const DesktopSelectionSchema = z.strictObject({ schemaVersion: z.literal(1), conversationId: ConversationIdSchema });
-export const DesktopConversationListSchema = ConversationListSchema.extend({ selectedConversationId: ConversationIdSchema.nullable() });
+export const DesktopConversationListSchema = ConversationListSchema.extend({ selectedConversationId: ConversationIdSchema.nullable(), selectionWarning: z.literal('selection_unavailable').nullable() });
 export type ConversationMetadata = z.infer<typeof ConversationMetadataSchema>;
 export const ConversationUpdateSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('rename'), conversationId: ConversationIdSchema, title: ConversationTitleSchema }),
@@ -101,6 +101,9 @@ export const DesktopReplySchema = z.union([LegacyDesktopReplySchema, z.discrimin
 ])]);
 export type DesktopReply = z.infer<typeof DesktopReplySchema>;
 export const DesktopConversationSchema = z.strictObject({ snapshot: SnapshotSchema, pending: SubmissionSchema.nullable() });
+export const DesktopSubmitResultSchema = z.union([AdmissionSchema, z.strictObject({
+  schemaVersion: z.literal(1), code: z.literal('pending_journal_full'), admission: z.literal('not_attempted'), persisted: z.literal(false),
+})]);
 export interface DesktopBridge {
   getHealth(): Promise<Health>;
   listConversations(): Promise<z.infer<typeof DesktopConversationListSchema>>;
@@ -108,7 +111,7 @@ export interface DesktopBridge {
   createConversation(conversationId: string): Promise<ConversationMetadata>;
   updateConversation(input: ConversationUpdate): Promise<ConversationMetadata>;
   getConversation(conversationId?: string): Promise<z.infer<typeof DesktopConversationSchema>>;
-  submitMessage(input: Submission): Promise<z.infer<typeof AdmissionSchema>>;
+  submitMessage(input: Submission): Promise<z.infer<typeof DesktopSubmitResultSchema>>;
 }
 
 export const PendingJournalSchema = z.strictObject({ schemaVersion: z.literal(2), submissions: z.array(SubmissionSchema).max(64) }).superRefine((value, ctx) => {

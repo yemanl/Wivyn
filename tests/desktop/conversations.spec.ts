@@ -1,7 +1,11 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PendingJournalSchema } from '@wivyn/contracts';
+import { PendingJournalSchema, SubmissionSchema } from '@wivyn/contracts';
 import { test, expect, ANSWER } from './fixtures.js';
+
+import { randomUUID } from 'node:crypto';
+import { openAgent } from '../../apps/engine/src/agent.js';
+import { providerFromEnvironment } from '../../apps/engine/src/provider.js';
 
 const editorName = { name: 'Message', exact: true };
 test('conversations: independent held work, drafts, metadata, selection and full app recovery', async ({ desktop }) => {
@@ -154,4 +158,174 @@ test('conversations: new native conversation has authorized tools without leakin
   await expect(page.getByLabel('Conversation ID')).toHaveText(second!);
   await expect(page.getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
   expect(desktop.calls()).toBe(2);
+});
+
+
+test('conversations: B commits while A lost ACK is still pending, then both recover once', async ({ desktop }) => {
+  let { page } = await desktop.launch({ fault: 'lost-ack' });
+  const a = (await page.getByLabel('Conversation ID').textContent())!;
+  const b = await page.evaluate(async () => {
+    const entry = await window.wivyn.createConversation(crypto.randomUUID());
+    await window.wivyn.updateConversation({ action: 'rename', conversationId: entry.conversationId, title: 'B during ACK' });
+    return entry.conversationId;
+  });
+  const input = SubmissionSchema.parse({ schemaVersion: 1, conversationId: a, requestId: randomUUID(), message: 'A waiting for ACK' });
+  await page.evaluate(input => {
+    (globalThis as any).ackSettled = false;
+    void window.wivyn.submitMessage(input).catch(() => {}).finally(() => { (globalThis as any).ackSettled = true; });
+  }, input);
+  await expect.poll(desktop.calls).toBe(1);
+  await expect.poll(async () => JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).submissions).toEqual([input]);
+  await page.getByRole('navigation', { name: 'Saved conversations' }).getByRole('button', { name: 'B during ACK', exact: true }).click();
+  await expect(page.getByLabel('Conversation ID')).toHaveText(b);
+  await page.getByRole('textbox', editorName).fill('B commits before A timeout');
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+  await page.getByRole('textbox', editorName).press('Enter');
+  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  expect(await page.evaluate(() => (globalThis as any).ackSettled)).toBe(false);
+  const selected = await page.evaluate(() => window.wivyn.listConversations());
+  expect(selected.selectedConversationId).toBe(b);
+  expect(PendingJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8'))).submissions).toEqual([input]);
+  await desktop.stop();
+  ({ page } = await desktop.launch());
+  for (const [id, message] of [[a, input.message], [b, 'B commits before A timeout']]) {
+    const state = await page.evaluate(id => window.wivyn.getConversation(id), id!);
+    expect(state.snapshot.requests).toHaveLength(1);
+    expect(state.snapshot.requests[0]?.message).toBe(message);
+    expect(state.snapshot.requests[0]?.outcome).toEqual({ status: 'answered', answer: ANSWER });
+    expect(state.pending).toBeNull();
+  }
+  expect(desktop.calls()).toBe(2);
+});
+
+test('conversations: 64 pending entries survive rejected 65th draft and restart', async ({ desktop }) => {
+  const agent = await openAgent({ dataDirectory: desktop.directory, provider: providerFromEnvironment({}) });
+  const entries = [];
+  let last: string;
+  try {
+    const root = (await agent.snapshot()).conversationId;
+    entries.push(SubmissionSchema.parse({ schemaVersion: 1, conversationId: root, requestId: randomUUID(), message: 'Pending 0' }));
+    for (let i = 1; i < 64; i++) {
+      const conversation = await agent.createConversation(randomUUID());
+      entries.push(SubmissionSchema.parse({ schemaVersion: 1, conversationId: conversation.conversationId, requestId: randomUUID(), message: `Pending ${i}` }));
+    }
+    last = (await agent.createConversation(randomUUID())).conversationId;
+  } finally { await agent.close(); }
+  const journal = JSON.stringify(PendingJournalSchema.parse({ schemaVersion: 2, submissions: entries }));
+  await writeFile(join(desktop.directory, 'desktop-pending.json'), journal, { mode: 0o600 });
+  await writeFile(join(desktop.directory, 'desktop-selection.json'), JSON.stringify({ schemaVersion: 1, conversationId: last! }), { mode: 0o600 });
+  let { page } = await desktop.launch();
+  await expect(page.getByLabel('Conversation ID')).toHaveText(last!);
+  await page.getByRole('textbox', editorName).fill('65th editable unsent draft');
+  await page.getByRole('textbox', editorName).press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Pending journal full (64 conversations). Message was not sent or saved');
+  await expect(page.getByRole('status')).not.toContainText('Admission unknown');
+  await expect(page.getByRole('textbox', editorName)).not.toHaveAttribute('readonly');
+  await expect(page.getByRole('textbox', editorName)).toHaveValue('65th editable unsent draft');
+  await page.getByRole('textbox', editorName).fill('Still editable');
+  const rejected = await page.evaluate(id => window.wivyn.submitMessage({ schemaVersion: 1, conversationId: id as any, requestId: crypto.randomUUID() as any, message: 'Direct capacity check' }), last!);
+  expect(rejected).toEqual({ schemaVersion: 1, code: 'pending_journal_full', admission: 'not_attempted', persisted: false });
+  expect(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).toBe(journal);
+  expect(desktop.calls()).toBe(0);
+  await desktop.stop();
+  ({ page } = await desktop.launch());
+  for (const input of entries) {
+    const state = await page.evaluate(id => window.wivyn.getConversation(id), input.conversationId);
+    expect(state.pending).toEqual(input);
+    expect(state.snapshot.requests).toEqual([]);
+  }
+  expect(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).toBe(journal);
+  const unsent = await page.evaluate(id => window.wivyn.getConversation(id), last!);
+  expect(unsent.pending).toBeNull();
+  expect(unsent.snapshot.requests).toEqual([]);
+  await page.evaluate(id => window.wivyn.selectConversation(id), entries[0]!.conversationId);
+  await desktop.stop();
+  ({ page } = await desktop.launch());
+  await expect(page.getByRole('textbox', editorName)).toHaveValue(entries[0]!.message);
+  await page.getByRole('button', { name: 'Retry admission', exact: true }).click();
+  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  const recovered = await page.evaluate(id => window.wivyn.getConversation(id), entries[0]!.conversationId);
+  expect(recovered.snapshot.requests).toHaveLength(1);
+  expect(recovered.snapshot.requests[0]?.requestId).toBe(entries[0]!.requestId);
+  const remaining = PendingJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')));
+  expect(remaining.submissions).toEqual(entries.slice(1));
+  expect(desktop.calls()).toBe(1);
+});
+
+test('conversations: corrupt selection warns, preserves the file and allows durable history', async ({ desktop }) => {
+  const legacy = await desktop.seedLegacy();
+  const path = join(desktop.directory, 'desktop-selection.json');
+  await writeFile(path, '{corrupt preference', { mode: 0o600 });
+  let { page } = await desktop.launch({ keyless: true });
+  await expect(page.getByLabel('Conversation ID')).toHaveText(legacy.conversationId);
+  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('alert')).toContainText('Selection preference unavailable');
+  await page.getByRole('button', { name: 'New conversation', exact: true }).click();
+  await expect(page.getByLabel('Conversation ID')).not.toHaveText(legacy.conversationId);
+  const second = (await page.getByLabel('Conversation ID').textContent())!;
+  await expect.poll(async () => (await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(second);
+  expect(await readFile(path, 'utf8')).toBe('{corrupt preference');
+  await desktop.stop();
+  ({ page } = await desktop.launch({ keyless: true }));
+  await expect(page.getByLabel('Conversation ID')).toHaveText(legacy.conversationId);
+  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('alert')).toContainText('Selection preference unavailable');
+  expect(await readFile(path, 'utf8')).toBe('{corrupt preference');
+});
+
+
+test('conversations: concurrent journal writes retain both inputs and same-conversation conflicts', async ({ desktop }) => {
+  let { page } = await desktop.launch({ fault: 'before-admission' });
+  const a = (await page.getByLabel('Conversation ID').textContent())!;
+  const b = (await page.evaluate(() => window.wivyn.createConversation(crypto.randomUUID()))).conversationId;
+  const inputs = [a, b].map((conversationId, i) => SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: `  Concurrent ${i}  ` }));
+  const outcomes = await page.evaluate(async inputs => Promise.all(inputs.map(async input => {
+    try { await window.wivyn.submitMessage(input); return 'accepted'; } catch { return 'ambiguous'; }
+  })), inputs);
+  expect(outcomes).toEqual(['ambiguous', 'ambiguous']);
+  const path = join(desktop.directory, 'desktop-pending.json');
+  const journal = PendingJournalSchema.parse(JSON.parse(await readFile(path, 'utf8')));
+  expect(journal.submissions).toHaveLength(2);
+  for (const input of inputs) expect(journal.submissions.find(item => item.conversationId === input.conversationId)).toEqual(input);
+  const rejected = await page.evaluate(async input => {
+    try { await window.wivyn.submitMessage({ ...input, requestId: crypto.randomUUID() as any, message: 'Cannot replace original' }); return false; }
+    catch { return true; }
+  }, inputs[0]!);
+  expect(rejected).toBe(true);
+  expect(PendingJournalSchema.parse(JSON.parse(await readFile(path, 'utf8')))).toEqual(journal);
+  await desktop.stop();
+  ({ page } = await desktop.launch());
+  await page.evaluate(async inputs => { await Promise.all(inputs.map(input => window.wivyn.submitMessage(input))); }, inputs);
+  for (const input of inputs) await expect.poll(async () => {
+    const state = await page.evaluate(id => window.wivyn.getConversation(id), input.conversationId);
+    expect(state.snapshot.requests).toHaveLength(1);
+    expect(state.snapshot.requests[0]?.requestId).toBe(input.requestId);
+    expect(state.snapshot.requests[0]?.message).toBe(input.message);
+    return state.snapshot.requests[0]?.outcome.status;
+  }).toBe('answered');
+  expect(PendingJournalSchema.parse(JSON.parse(await readFile(path, 'utf8'))).submissions).toEqual([]);
+  expect(desktop.calls()).toBe(2);
+});
+
+test('conversations: filesystem write failure is uncertain and cannot overwrite retained journal', async ({ desktop }) => {
+  let { page } = await desktop.launch({ fault: 'before-admission' });
+  const a = (await page.getByLabel('Conversation ID').textContent())!;
+  const first = SubmissionSchema.parse({ schemaVersion: 1, conversationId: a, requestId: randomUUID(), message: 'Retained before disk failure' });
+  await page.evaluate(async input => { await window.wivyn.submitMessage(input).catch(() => {}); }, first);
+  const path = join(desktop.directory, 'desktop-pending.json');
+  const original = await readFile(path, 'utf8');
+  const b = (await page.evaluate(() => window.wivyn.createConversation(crypto.randomUUID()))).conversationId;
+  await mkdir(path + '.tmp'); // Force an actual write error, without changing the committed journal.
+  const result = await page.evaluate(async id => {
+    try { return await window.wivyn.submitMessage({ schemaVersion: 1, conversationId: id, requestId: crypto.randomUUID() as any, message: 'Uncertain filesystem request' }); }
+    catch { return 'uncertain'; }
+  }, b);
+  expect(result).toBe('uncertain');
+  expect(await readFile(path, 'utf8')).toBe(original);
+  expect(await page.evaluate(async id => { try { await window.wivyn.getConversation(id); return 'readable'; } catch { return 'closed'; } }, a)).toBe('closed');
+  expect(desktop.calls()).toBe(0);
+  await desktop.stop();
+  ({ page } = await desktop.launch({ keyless: true }));
+  expect((await page.evaluate(id => window.wivyn.getConversation(id), a)).pending).toEqual(first);
+  expect(await readFile(path, 'utf8')).toBe(original);
 });
