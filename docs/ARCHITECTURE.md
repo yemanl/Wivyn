@@ -1,6 +1,6 @@
 # Architecture
 
-Status: Pi Durable / SQLite Engine merged via [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4). The existing React/Vite GUI remains a development diagnostic. **Desktop GPUI adoption is accepted as the target direction but not implemented**, subject to a native PoC. See [ADR-0006](DECISIONS/0006-native-desktop-gpui.md) and [DESKTOP](DESKTOP.md).
+Status: Pi Durable / SQLite Engine merged via [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4). The existing React/Vite GUI remains a development diagnostic. **Desktop GPUI remains a preferred candidate under feasibility validation; first PoC PR #10 reported No-Go for native text/accessibility/scrolling gates.** The follow-up is [SPIKE-002 #11](https://github.com/Yeman-sker/Wivyn/issues/11), not a full product rewrite. See [ADR-0006](DECISIONS/0006-native-desktop-gpui.md) and [DESKTOP](DESKTOP.md).
 
 ## Current implementation
 
@@ -10,7 +10,7 @@ An exclusive engine directory lock protects the single-writer invariant; stale l
 
 The GUI imports no engine code. Development resolves shared schemas using the development condition. Builds emit contracts before engine and web assets. The root supervisor loads .env only into the engine child and stops both services on signal or startup failure.
 
-## Accepted desktop target (not implemented)
+## Candidate native Desktop process topology (product adoption not approved)
 
 ```text
 Wivyn Desktop (Rust + GPUI, native window)

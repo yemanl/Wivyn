@@ -1,6 +1,6 @@
 # ADR-0006: GPUI native Desktop with Node.js/TypeScript Pi Durable Engine
 
-**Status: accepted as technical direction on 2026-10-14; release adoption gated by PoC evidence.**
+**Status: owner-selected candidate for feasibility testing, NOT accepted for product adoption.** [SPIKE-001 PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) reports **No-Go** at the pinned version. [SPIKE-002 #11](https://github.com/Yeman-sker/Wivyn/issues/11) is the next, focused validation gate. Pi Durable is retained regardless.
 
 ## Context
 
@@ -8,7 +8,7 @@ The owner rejected the prior browser-based Wivyn interface ([PR #6](https://gith
 
 ## Decision
 
-1. **Rust + GPUI** for GPU-accelerated native UI. No WebView/Electron/Tauri as the target product renderer. Pin official GPUI revision and Rust toolchain, keep Cargo.lock; treat upstream pre-1.0 changes as an explicit integration risk.
+1. **Rust + GPUI (candidate renderer under test)** for GPU-accelerated native UI. No WebView/Electron/Tauri as the target product renderer. Pin official GPUI revision and Rust toolchain, keep Cargo.lock; treat upstream pre-1.0 changes as an explicit integration risk.
 2. **Node.js + TypeScript + Pi Durable/Pi AI** for Agent Engine. SQLite persistence remains **Engine-owned**. Do not replace the Pi Durable Harness with Rig, LangChain or an ad hoc agent framework.
 3. **Separate OS processes**. A Rust desktop host supervises a trusted Engine child, with a private, app-owned, versioned IPC boundary. First PoC uses child **stdio JSON lines** with strict caps and correlation; no unauthenticated new HTTP service. The transport is an experiment, not an immutable production protocol.
 4. Native UI never handles provider secrets, opens SQLite, executes tools or starts a shell from model output. Use an IPC allowlist of specific operations. For development retain existing TypeScript HTTP adapter until native parity is proven.
@@ -32,6 +32,8 @@ The owner rejected the prior browser-based Wivyn interface ([PR #6](https://gith
 **Not yet decided:** final desktop OS support; system background daemon lifetime and authorization; production IPC/auth mechanism; installer/signing/update design; aesthetics.
 
 ## Validation and reversal
+
+**First PoC outcome:** PR #10 successfully demonstrated native GPUI windowing, typed private IPC and real Pi Durable/SQLite restart behavior, but did **not** establish Chinese candidate/commit input, native accessibility controls or complete real 10,000-item scrolling. These are blocking product gates; passing Rust/Node CI does not override the No-Go. See [SPIKE-002](https://github.com/Yeman-sker/Wivyn/issues/11) for the explicit retest plan.
 
 No full app rewrite, release claim or GPUI perf claim until [DESKTOP](../DESKTOP.md) PoC passes and [PERFORMANCE](../PERFORMANCE.md) evidence is reviewed. A failed PoC triggers a targeted architecture reconsideration, **not** replacement of Pi Durable. Any target-stack reversal requires a new ADR.
 

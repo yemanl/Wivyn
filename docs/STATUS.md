@@ -2,14 +2,14 @@
 
 Last reviewed: **2026-10-14**.
 
-**Status: Pi Durable / SQLite Engine merged into `main` in [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4), with successful CI. The React/Vite GUI is a development-only connection diagnostic. Native GPUI desktop UI is an accepted technical direction, but **not implemented or benchmarked**.** No tools, native chat GUI, streaming, or preference memory are claimed.
+**Status: Pi Durable / SQLite Engine merged into `main` in [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4), with successful CI. The React/Vite GUI is a development-only connection diagnostic. GPUI exists only as a **measured technical PoC in unmerged Draft [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10)**; its product-adoption recommendation is **No-Go** pending [SPIKE-002 #11](https://github.com/Yeman-sker/Wivyn/issues/11).** No tools, native chat GUI, streaming, or preference memory are claimed.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
 | Pinned monorepo tooling | Implemented | Node 22.22.3, pnpm 10.6.0, frozen lockfile |
 | Shared transport contract | Strict v1 app schemas | `packages/contracts/src/index.ts`, contract tests |
 | React diagnostic GUI | Health polling, retry, agent readiness | Existing development scaffold; **not** the selected Desktop UI |
-| GPUI desktop | Not implemented | Architecture decision in [ADR-0006](DECISIONS/0006-native-desktop-gpui.md); requires PoC |
+| GPUI desktop | PoC in Draft PR #10, NOT merged/shipped; adoption No-Go | [Evidence and review](https://github.com/Yeman-sker/Wivyn/pull/10); [next technical validation](https://github.com/Yeman-sker/Wivyn/issues/11) |
 | Pi Durable runtime | Actual Harness and Node SQLite adapter | Pi Durable/Pi AI/Chord 1.2.0, `apps/engine/src/agent.ts` |
 | Model access | Opt-in OpenAI-compatible chat-completions provider | Explicit engine-only URL/model/key; offline HTTP transport tests |
 | Durable input and answer | Persisted stable app UUID, ordered input, committed assistant text | Real Harness settlement and reopen tests |

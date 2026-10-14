@@ -32,8 +32,8 @@ The very first actionable Issue is defined in [Issue seed](ISSUE-SEED.md). This 
 
 ## Active desktop-first next steps
 
-1. **SPIKE: GPUI + Pi Durable proof-of-concept.** Native macOS ARM64 first, measured text input/long-list rendering and bounded private child IPC. No migration of existing Engine yet.
-2. **Desktop packaging validation.** Bundled Node runtime/Engine and Rust host, launch without pnpm or a browser, process lifecycle and restart recovery.
+1. **SPIKE-001:** First macOS ARM64 GPUI + Pi Durable PoC delivered [Draft PR #10](https://github.com/Yeman-sker/Wivyn/pull/10), with native window, IPC and real measurements; **No-Go** for product adoption due to native IME, accessibility and 10k scrolling gaps. **Next: [SPIKE-002 #11](https://github.com/Yeman-sker/Wivyn/issues/11)** to close or explicitly fail those gates and ambiguous-message retry correctness.
+2. **Desktop packaging validation only if renderer is approved.** Bundled Node runtime/Engine and Rust host, launch without pnpm or a browser, process lifecycle and restart recovery.
 3. **Desktop real chat.** Build a trustworthy one-conversation workflow on accepted GUI/Engine IPC, then add incremental streaming under a separate protocol ADR.
 4. **Only then:** permissions/tools, memories, tasks and other extensions with tests and approval gates.
 

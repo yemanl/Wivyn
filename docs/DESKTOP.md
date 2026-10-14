@@ -1,18 +1,18 @@
 # Wivyn Desktop-first product and engineering direction
 
-> **Decision recorded 2026-10-14.** Technical direction chosen by the owner: **Rust + GPUI native desktop UI; Node.js + TypeScript + Pi Durable + SQLite Agent Engine**. This is **not** a claim that a native app exists. Proof-of-concept and packaging must pass before migration.
+> **Technical direction under validation (2026-10-14):** Rust + GPUI is the **preferred native Desktop UI candidate**, not yet accepted for product adoption. The fixed Agent stack is **Node.js + TypeScript + Pi Durable + SQLite**. [First PoC PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) is **No-Go** because critical desktop input/accessibility/scrolling gates failed or remained unproven; [SPIKE-002 #11](https://github.com/Yeman-sker/Wivyn/issues/11) is the follow-up. There is no shipped native app.
 
 ## Product shape
 
 Wivyn is a **desktop application**, not a website that happens to contain a chatbot. The previous browser-style design in [rejected PR #6](https://github.com/Yeman-sker/Wivyn/pull/6) is superseded and must not be implemented. Retain useful Agent Engine semantics, but allow restructuring of every layer as needed.
 
-We chose GPUI for direct desktop rendering and potential efficiency. That is a hypothesis to test, not a performance guarantee; upstream GPUI remains pre-1.0 with API churn.
+The owner chose GPUI as the first candidate for direct desktop rendering and potential efficiency. That is a hypothesis under testing, not a performance guarantee; upstream GPUI remains pre-1.0 with API churn.
 
 ## Stack decision
 
-| Layer | Selected | Boundary |
+| Layer | Target or candidate | Boundary |
 | --- | --- | --- |
-| Desktop shell and native UI | Rust + **GPUI** | Native windowing, text editing, keyboard, menus, focus, frame rendering |
+| Desktop shell and native UI | Rust + **GPUI candidate (PoC No-Go)** | Native windowing, text editing, keyboard, menus, focus, frame rendering; product acceptance deferred |
 | Agent Engine | Node.js + **TypeScript** | Pi Durable Harness, model/provider config, tools, tasks, recovery |
 | Agent runtime | **Pi Durable / Pi AI** | Remains authoritative; **never replace with Rig** |
 | Persistence | SQLite through Engine only | Exactly one owning Engine process; app data outside repo |
@@ -51,6 +51,10 @@ Wivyn Engine child (Node.js + TypeScript)
 Use **stdin/stdout as the first IPC experiment**, not a public loopback listener. Reserve stdout exclusively for protocol; diagnostics go to redacted stderr. Strictly validate requests and responses on both sides; include `schemaVersion`, `requestId`, `type`, and bounded payload. No shell invocation or arbitrary method dispatch. Model secrets remain in Engine-only environment/configuration. No filesystem write or shell tools are enabled in the spike.
 
 The existing loopback HTTP adapter may coexist for old tests. Do not remove it before a native replacement passes automated tests. Future IPC transport can change to UDS/Named Pipes if evidence justifies it.
+
+## First PoC finding and second validation gate
+
+[SPIKE-001 PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) demonstrated a native GPUI window, pinned Rust build, private Node IPC and genuine Pi Durable persistence. **It did not pass** reliable Chinese IME candidate/commit, usable macOS Accessibility control semantics, or actual complete 10k-item scrolling; screenshots show Latin Pinyin and fixed-height clipping. This failure is not proof that GPUI as a framework can never work. [SPIKE-002 #11](https://github.com/Yeman-sker/Wivyn/issues/11) must isolate framework vs custom-component causes, test native input/accessibility/wheel scrolling, and fix ambiguous message admission retry before any product UI migration.
 
 ## Technical verification gates
 
