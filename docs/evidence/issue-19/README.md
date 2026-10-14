@@ -42,10 +42,19 @@ pnpm e2e:desktop
 # Hosted Linux runs the same actual Electron suite under xvfb-run -a.
 ```
 
-Local real Electron regression: **10/10 passed** (21.5s observed run, not a benchmark). Existing tests and UI sources remain intact. Screenshots/traces/reports are generated in ignored `test-results/` and `playwright-report/`; hosted CI uploads synthetic Electron artifacts. Local full-suite result: **18/18** contract/Engine tests (including nine new tool scenarios), plus **3/3** dev lifecycle tests. Typecheck, HTTP smoke, sentinel build, bundle-check, frozen install and docs check passed. Candidate CI links are recorded below after push.
+Local real Electron regression: **10/10 passed** (21.5s observed run, not a benchmark). Existing tests and UI sources remain intact. Screenshots/traces/reports are generated in ignored `test-results/` and `playwright-report/`; hosted CI uploads synthetic Electron artifacts. Local full-suite result: **18/18** contract/Engine tests (including nine new tool scenarios), plus **3/3** dev lifecycle tests. Typecheck, HTTP smoke, sentinel build, bundle-check, frozen install and docs check passed. Implementation commit `f068dbd` also passes hosted Linux CI: **18/18 + 3/3** tests and **10/10** actual Electron E2E under xvfb (35.7s observed, not a benchmark). Hosted docs-check passes (39 tracked Markdown files / 148 links).
 
 ## Security limits and next stage
 
 See [Security](../../SECURITY.md) for the exact grant, deny-name and resource policy. Cross-platform path checks are **not** a hostile-filesystem sandbox: malicious concurrent parent swaps can evade portable Node checks, and cooperative deadlines cannot kill a blocked syscall. Only stable user-controlled local macOS/Linux workspaces are supported. Windows grants fail closed. Ordinary names can contain private content; granting a directory authorizes sending extracted content to the configured provider and retaining it in private unencrypted SQLite. Removing the grant does not erase prior results. Read replay is not a filesystem snapshot or exactly-once read. Graceful/process restart evidence does not establish power-loss safety; SIGKILL ownership-lock recovery remains manual.
 
 Block wider/hostile workspace use on OS isolation/descriptor-relative traversal and platform-specific adversarial verification. Keep write/shell/network tools absent until a separate Issue supplies explicit durable per-action approval, exact bounded targets, execution-time policy checks, cancellation and side-effect idempotency/recovery tests. File picker/tool cards/streaming and real-model quality measurements remain separate work. No automatic merge.
+
+## Hosted review evidence
+
+- [Draft PR #20](https://github.com/Yeman-sker/Wivyn/pull/20), owner review requested; not merged.
+- [Implementation CI — successful verify and actual Electron E2E](https://github.com/Yeman-sker/Wivyn/actions/runs/38602461946), implementation commit `f068dbd`.
+- [Implementation docs-check — successful](https://github.com/Yeman-sker/Wivyn/actions/runs/38602542230).
+- [Latest PR checks](https://github.com/Yeman-sker/Wivyn/pull/20/checks) include subsequent documentation-only evidence updates.
+
+Hosted artifacts are attached to the CI run as `electron-desktop-e2e` (synthetic screenshots/traces/report, seven-day retention). Existing workflow action-runtime deprecation and upcoming Ubuntu image notices are infrastructure follow-ups; they did not fail these gates. No workflow/framework upgrade is included in Issue #19.
