@@ -1,0 +1,43 @@
+# Wivyn documentation map
+
+The documentation system is deliberately small, linked, and accountable. The GitHub Issue is the executable task; the repository docs are durable product and engineering knowledge.
+
+| Document | Answers | Update trigger |
+| --- | --- | --- |
+| [PRODUCT](PRODUCT.md) | Why, whom for, scope and principles | Product decision |
+| [ARCHITECTURE](ARCHITECTURE.md) | Boundaries and technical design | Structural change |
+| [CONTRACTS](CONTRACTS.md) | GUI-engine protocol proposal | Transport change |
+| [SECURITY](SECURITY.md) | Trust, approvals and data handling | Any new capability/tool |
+| [EVALS](EVALS.md) | Baselines and hill-climbing | Any quality/perf optimization |
+| [BRAND](BRAND.md) | Wivyn identity, visual behavior | Visual and copy change |
+| [ROADMAP](ROADMAP.md) | Priorities and staged gates | Scope/priority changes |
+| [STATUS](STATUS.md) | What demonstrably exists right now | Every implementation PR |
+| [WORKFLOW](WORKFLOW.md) | Issue -> Codex -> PR -> acceptance | Process changes |
+| [DECISIONS](DECISIONS/README.md) | Why significant choices were made | New/reversed choice |
+| [REFERENCES](REFERENCES.md) | External sources and version notes | Upstream/API review |
+| [BOOTSTRAP](BOOTSTRAP.md) | Repo creation/import steps | Setup changes |
+
+## Document lifecycle
+
+- **Proposed**: concept, not implemented. Link to an Issue when scheduled.
+- **Accepted decision**: record in an ADR, including the consequences.
+- **Implemented**: demonstrated by a merged PR and reproducible validation; update STATUS.
+- **Deprecated**: retain history, point to the superseding decision.
+
+Use GitHub Issues as the task backlog and GitHub PRs as the implementation record. Do not maintain a second independent task board in docs. The [Roadmap](ROADMAP.md) gives priorities, not live completion claims.
+
+## Change policy
+
+- Each PR updates the relevant docs in the same PR; do not defer documentation cleanup.
+- Prefer linking to a canonical document, not duplicating paragraphs across documents.
+- Architectural reversals get a new ADR marked as superseding the previous decision.
+- Keep descriptions candid. No benchmark, feature, or test is "done" without evidence.
+- `node scripts/check-docs.mjs` verifies required files and local Markdown links.
+
+## Workflow roles
+
+- **Product owner:** chooses priorities, approves risky actions, merges accepted PRs.
+- **ChatGPT:** refines requests into testable GitHub Issues, reviews PR evidence and suggests next tasks.
+- **Codex:** implements only the assigned Issue, tests, documents, and opens a PR.
+
+See [WORKFLOW](WORKFLOW.md) for the exact contract.

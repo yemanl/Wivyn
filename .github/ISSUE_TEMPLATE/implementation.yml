@@ -1,0 +1,34 @@
+name: Implementation task
+description: Scoped, testable Codex development work
+title: '[Task] '
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: User-visible outcome
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and canonical documents
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: In scope and out of scope
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria and test evidence
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Security, privacy and performance constraints
+    validations:
+      required: true
