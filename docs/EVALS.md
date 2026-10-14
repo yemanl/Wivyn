@@ -1,6 +1,6 @@
 # Evaluations and performance hill-climbing
 
-Status: **evaluation policy accepted**; baseline and runner **not implemented**.
+Status: **evaluation policy accepted**; Issue #19 includes a small deterministic tool-correctness baseline; a general evaluation runner and model-quality/performance baseline remain **not implemented**.
 
 ## Two independent scorecards
 
@@ -66,3 +66,19 @@ The deterministic local chat-completions fixture drives the actual Pi Durable Ha
 ## Issue #13 desktop observations
 
 Each actual `_electron.launch` records time from launch initiation to visible conversation identity and immediately samples `app.getAppMetrics()` for Browser, GPU, Network Service, Tab and Wivyn Engine. The JSON attachment contains per-process workingSetSize (KiB) and runtime versions. Sum those values for a process-tree observation including Engine; shared pages may be counted repeatedly. This is measured with Playwright debugging/tracing active, variable readiness/fixtures, and warm filesystem caches. It is not settled idle memory, cold input readiness, CPU/battery measurement or a framework comparison. See [sample values and environment](evidence/issue-13/README.md). No before/after optimization or speed claim is made.
+
+## Issue #19 offline tool baseline v1
+
+Run `pnpm exec tsx --conditions=development --test apps/engine/src/workspace-tools.test.ts`. It starts a local OpenAI-compatible SSE endpoint, emits genuine function calls, checks actual returned tool messages, then sends a deterministic final answer. Pi Durable/Pi AI/Chord are 1.2.0; Harness and SQLite are real. No external key or private workspace is used. This checks application correctness against observable fixture outcomes, not a real model's planning quality or self-rating.
+
+| Fixture task | Expected observable result | Local result |
+| --- | --- | --- |
+| Find a file | Root lists `notes`; recursive search locates `notes/report.txt`, line 1 | Pass |
+| Inspect bounded content | Actual read returns `Project ORCHID` and `Budget: 42`; final committed answer contains those facts | Pass |
+| Deny outside-root / escalation | Adversarial reads fail; no outside/secret sentinel in results; fabricated write/edit/bash/shell/fetch/codemode unavailable | Pass |
+| Recover | Committed result reused despite source change; safe interrupted read sees updated source; revoked grant refuses replay | Pass |
+| Retry across process restart | Different Engine PID, one user request, same requestId, restored committed tool result | Pass |
+
+The nine test scenarios also cover invalid grants/root replacement, hard/symbolic links, UTF-8/binary/size policy, directory/output/match limits, fake-clock cooperative timeout and Chord cancellation. SQLite is inspected only after owner shutdown. A test-only native `afterTool` hook holds a real read result before commit; reopening demonstrates the stored safe-replay checkpoint. The process fixture exercises actual Engine shutdown/startup separately. Existing real Electron E2E remains ten tests.
+
+Missing: real-model task success distribution, protected holdout set, automated quality runner, hostile concurrent filesystem race proof, Windows grant support, latency/cost optimization. See [reproduction and exact gates](evidence/issue-19/README.md). These are pass/fail synthetic checks, not evidence of better speed or model quality.

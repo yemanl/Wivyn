@@ -7,6 +7,7 @@ import { createRegistry, defineDoc, Harness } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { AdmissionSchema, SnapshotSchema, SubmissionSchema } from '@wivyn/contracts';
 import type { Submission } from '@wivyn/contracts';
+import { workspaceTools } from './workspace-tools.js';
 import { providerFromEnvironment } from './provider.js';
 import type { ProviderConfiguration } from './provider.js';
 
@@ -16,12 +17,16 @@ const Admissions = defineDoc<{ conversationId: string; requests: { requestId: st
   kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
   initial: () => ({ conversationId: randomUUID(), requests: [] }),
 });
+const WorkspaceGrant = defineDoc<{ identity: string | null }>({
+  kind: 'wivyn.workspace-grant', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
+  initial: () => ({ identity: null }),
+});
 export class AdmissionError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
 
-export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment() }: {
-  dataDirectory?: string; provider?: ProviderConfiguration;
+export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment(), workspace = process.env.WIVYN_ALLOWED_WORKSPACE }: {
+  dataDirectory?: string; provider?: ProviderConfiguration; workspace?: string;
 } = {}) {
   await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
   const lock = resolve(dataDirectory, 'engine.lock');
@@ -31,15 +36,24 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
   try {
     await writeFile(resolve(lock, 'owner'), `${process.pid}\n`, { mode: 0o600 });
     release = async () => { await unlink(resolve(lock, 'owner')); await rmdir(lock); };
+    const grant = await workspaceTools(workspace, dataDirectory);
+    const extension = grant?.extension;
+    const registry = createRegistry();
+    if (extension) registry.install(extension);
     const harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'session.sqlite')), {
-      models: provider.models, registry: createRegistry(), onReport: () => {},
+      models: provider.models, registry, onReport: () => {},
     }, context);
     opened = harness;
     let readiness = provider.readiness;
     harness.subscribeClose(() => { readiness = 'unavailable'; });
     const root = await harness.root(context);
     await root.commit(async tx => { await tx.doc(Admissions, root.id); }, context);
-    if (provider.model !== undefined) await root.configure({ model: provider.model, tools: [], extensions: [] }, context);
+    if (grant) await root.commit(async tx => {
+      const stored = await tx.doc(WorkspaceGrant, root.id);
+      if (stored.identity !== null && stored.identity !== grant.identity) throw new Error('Workspace grant changed; use a separate Engine data directory.');
+      stored.identity = grant.identity;
+    }, context);
+    if (provider.model !== undefined) await root.configure({ model: provider.model, tools: extension?.tools ?? [], extensions: extension ? [extension] : [] }, context);
     const ledger = async () => {
       const stored = await harness.snapshot(Admissions, root.id, context);
       if (stored === undefined) throw new Error('Missing admission ledger.');

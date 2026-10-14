@@ -37,6 +37,21 @@ Open the **legacy development diagnostic** at [127.0.0.1:5173](http://127.0.0.1:
 
 Model access is opt-in. Edit ignored `.env`: set `WIVYN_MODEL_ENABLED=1`, an explicit OpenAI-compatible chat-completions base URL, model ID, and `WIVYN_MODEL_API_KEY`. The example targets a user-managed local gateway; Wivyn does not install or configure that gateway. Only the engine child loads `.env`. Missing keys leave the agent `not_configured`; malformed settings produce `misconfigured`. Neither state executes pending work. Ambient `OPENAI_API_KEY` is ignored. The configured gateway receives conversation context when model access is enabled. HTTPS is required except for explicit `127.0.0.1` gateways.
 
+## Authorize a read-only workspace (Issue #19)
+
+Filesystem tools are **off by default**. On macOS or Linux, deliberately set the Engine-only variable in ignored `.env`, then restart the Engine/Desktop:
+
+```sh
+# Use a small synthetic directory first, separate from Wivyn's private data.
+WIVYN_ALLOWED_WORKSPACE=/absolute/path/to/your/workspace
+```
+
+This grants `list_directory`, `read_text_file`, and literal recursive `search_text` to the actual Pi Durable Agent. Tool paths are workspace-relative (`notes/report.txt`); `.` means root. The grant authorizes sending extracted file contents to the **configured model provider**, retaining tool calls/results in private SQLite and reusing them in later conversation context. Removing the variable on restart prevents further file access; it does not erase already persisted content. A database is bound to its first granted canonical root and filesystem identity; use a separate private data directory to change workspaces. Invalid grants fail Engine startup closed.
+
+Hidden paths, credential-like names, database/key files, symbolic links, hard-linked files, binary/invalid UTF-8 and oversized files are denied. No write, edit, shell, generic script or network tools are installed. See [Security](docs/SECURITY.md) for the exact policy and resource limits.
+
+**Scope limitation:** use a user-controlled, stable local directory. Portable Node checks do not protect against a hostile local process swapping parent directories between checks, nor against secrets stored under ordinary allowed names. Do not authorize adversarial concurrently modified trees. Windows grants fail closed pending separate validation. Cooperative deadlines cannot forcibly interrupt a blocked filesystem syscall. This is a bounded read policy, not an OS sandbox.
+
 ## Exercise a conversation
 
 Read the app-owned UUID from `GET /conversation`, then submit a public synthetic prompt with a fresh UUID request ID:
@@ -80,6 +95,6 @@ After building, run `node --env-file-if-exists=.env apps/engine/dist/main.js` fr
 
 ## Repository layout and boundaries
 
-`apps/desktop` contains Electron main/preload; `apps/renderer` contains the local React chat UI; `apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Tools, approvals, multiple conversations and desktop release packaging remain follow-up work. The private Electron worker port is separate from the HTTP diagnostic adapter.
+`apps/desktop` contains Electron main/preload; `apps/renderer` contains the local React chat UI; `apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Opt-in read-only workspace tools are implemented for Issue #19; write approvals, multiple conversations and desktop release packaging remain follow-up work. The private Electron worker port is separate from the HTTP diagnostic adapter.
 
 Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. GitHub Issues define scope. Changes require tests and an owner-reviewed PR; no automatic merge or deployment.
