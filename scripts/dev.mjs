@@ -6,6 +6,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const engine = spawn(process.execPath, [fileURLToPath(new URL('../node_modules/tsx/dist/cli.mjs', import.meta.url)), '--conditions=development', 'apps/engine/src/main.ts'], {
   cwd: root, stdio: 'inherit', detached: process.platform !== 'win32',
 });
+const engineStopped = new Promise(resolve => engine.once('close', resolve));
 let web;
 let stopping = false;
 async function stop(code) {
@@ -16,7 +17,8 @@ async function stop(code) {
     catch (error) { if (error.code !== 'ESRCH') process.stderr.write(`${error.message}\n`); }
   }
   await web?.close();
-  process.exitCode = code;
+  await engineStopped;
+  process.exit(code);
 }
 engine.once('exit', code => { void stop(code === 0 ? 1 : code ?? 1); });
 engine.once('error', error => { process.stderr.write(`${error.message}\n`); void stop(1); });
