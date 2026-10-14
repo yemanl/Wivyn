@@ -1,0 +1,187 @@
+Scope: all 4 workspace projects
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+╭ Warning ─────────────────────────────────────────────────────────────────────╮│                                                                              ││   Ignored build scripts: @google/genai, protobufjs.                          ││   Run "pnpm approve-builds" to pick which dependencies should be allowed     ││   to run scripts.                                                            ││                                                                              │╰──────────────────────────────────────────────────────────────────────────────╯
+
+Done in 407ms using pnpm v10.6.0
+
+> wivyn@0.0.0 typecheck <repo>
+> pnpm -r typecheck
+
+Scope: 3 of 4 workspace projects
+packages/contracts typecheck$ tsc --noEmit
+packages/contracts typecheck: Done
+apps/engine typecheck$ tsc --noEmit
+apps/web typecheck$ tsc --noEmit
+apps/web typecheck: Done
+apps/engine typecheck: Done
+
+> wivyn@0.0.0 test <repo>
+> pnpm exec tsx --conditions=development --test packages/contracts/src/*.test.ts apps/engine/src/*.test.ts && node --test scripts/lifecycle.test.mjs
+
+TAP version 13
+# (node:72716) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: SQLite commits real Harness answers, stable identity and request deduplication across reopen
+ok 1 - SQLite commits real Harness answers, stable identity and request deduplication across reopen
+  ---
+  duration_ms: 314.424375
+  type: 'test'
+  ...
+# Subtest: interrupted provider call resumes from persisted input checkpoint, with no partial answer committed
+ok 2 - interrupted provider call resumes from persisted input checkpoint, with no partial answer committed
+  ---
+  duration_ms: 113.429667
+  type: 'test'
+  ...
+# Subtest: provider failure is terminal and snapshot redacts raw SDK errors
+ok 3 - provider failure is terminal and snapshot redacts raw SDK errors
+  ---
+  duration_ms: 41.221958
+  type: 'test'
+  ...
+# Subtest: configuration is opt-in, explicit, and fails closed
+ok 4 - configuration is opt-in, explicit, and fails closed
+  ---
+  duration_ms: 0.156542
+  type: 'test'
+  ...
+# Subtest: HTTP admission and polling expose app contracts over the actual durable adapter
+ok 5 - HTTP admission and polling expose app contracts over the actual durable adapter
+  ---
+  duration_ms: 63.801625
+  type: 'test'
+  ...
+# Subtest: desktop stdio reuses real Pi Durable answer, identity and request idempotency after child restart
+ok 6 - desktop stdio reuses real Pi Durable answer, identity and request idempotency after child restart
+  ---
+  duration_ms: 1591.605292
+  type: 'test'
+  ...
+# Subtest: desktop adapter fails closed on malformed, unknown, oversized and unmatched requests
+ok 7 - desktop adapter fails closed on malformed, unknown, oversized and unmatched requests
+  ---
+  duration_ms: 1815.659166
+  type: 'test'
+  ...
+# Subtest: desktop keyless health is truthful and signal close releases SQLite ownership
+ok 8 - desktop keyless health is truthful and signal close releases SQLite ownership
+  ---
+  duration_ms: 393.405125
+  type: 'test'
+  ...
+# Subtest: desktop adapter bounds pending requests and partial-frame time
+ok 9 - desktop adapter bounds pending requests and partial-frame time
+  ---
+  duration_ms: 5654.142583
+  type: 'test'
+  ...
+# (node:72718) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real loopback API handles health, submission and security failures
+ok 10 - real loopback API handles health, submission and security failures
+  ---
+  duration_ms: 151.499
+  type: 'test'
+  ...
+# Subtest: desktop wire strictly validates both directions and preserves submission UUID
+ok 11 - desktop wire strictly validates both directions and preserves submission UUID
+  ---
+  duration_ms: 4.267459
+  type: 'test'
+  ...
+# Subtest: submission survives JSON roundtrip and rejects malformed inputs
+ok 12 - submission survives JSON roundtrip and rejects malformed inputs
+  ---
+  duration_ms: 3.874125
+  type: 'test'
+  ...
+# Subtest: snapshot distinguishes committed outcomes and ephemeral observations
+ok 13 - snapshot distinguishes committed outcomes and ephemeral observations
+  ---
+  duration_ms: 2.942083
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11700.491542
+TAP version 13
+# Subtest: dev signal stops both actual loopback servers
+ok 1 - dev signal stops both actual loopback servers
+  ---
+  duration_ms: 766.483583
+  type: 'test'
+  ...
+# Subtest: dev startup failure on occupied port 4318 stops its other server
+ok 2 - dev startup failure on occupied port 4318 stops its other server
+  ---
+  duration_ms: 1118.073042
+  type: 'test'
+  ...
+# Subtest: dev startup failure on occupied port 5173 stops its other server
+ok 3 - dev startup failure on occupied port 5173 stops its other server
+  ---
+  duration_ms: 155.810667
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2085.543625
+
+> wivyn@0.0.0 smoke <repo>
+> pnpm exec tsx --conditions=development scripts/smoke.ts
+
+(node:73567) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified.
+
+> wivyn@0.0.0 build <repo>
+> pnpm -r build
+
+Scope: 3 of 4 workspace projects
+packages/contracts build$ tsc -p tsconfig.build.json
+packages/contracts build: Done
+apps/web build$ vite build
+apps/engine build$ tsc -p tsconfig.build.json
+apps/web build: vite v7.3.1 building client environment for production...
+apps/web build: transforming...
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/web build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/web build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/web build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/web build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ✓ 124 modules transformed.
+apps/web build: rendering chunks...
+apps/web build: computing gzip size...
+apps/web build: dist/index.html                   0.43 kB │ gzip:  0.29 kB
+apps/web build: dist/assets/index-DvKHXR1i.css    1.53 kB │ gzip:  0.72 kB
+apps/web build: dist/assets/index-CEVNBsFf.js   309.78 kB │ gzip: 94.83 kB
+apps/web build: ✓ built in 1.38s
+apps/web build: Done
+apps/engine build: Done
+undefined
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "bundle:check" not found
+
+Did you mean "pnpm bundle-check"?
+
+> wivyn@0.0.0 bundle-check <repo>
+> node scripts/check-web-bundle.mjs
+
+Frontend bundle excludes the provider-key sentinel.
+Documentation check passed: 35 Markdown files, 79 local links.

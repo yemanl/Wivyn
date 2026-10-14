@@ -1,0 +1,331 @@
+{
+  "runs": [
+    {
+      "workload": "health-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 100,
+      "repeat": 1,
+      "runStartedAt": "2026-10-14T10:24:27.489Z",
+      "runEndedAt": "2026-10-14T10:24:27.493Z",
+      "responseSizesBytes": [
+        204
+      ],
+      "p50Ms": 0.135333,
+      "p95Ms": 1.468375,
+      "minMs": 0.03925,
+      "maxMs": 1.566875,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "health-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 1000,
+      "repeat": 1,
+      "runStartedAt": "2026-10-14T10:24:27.688Z",
+      "runEndedAt": "2026-10-14T10:24:27.705Z",
+      "responseSizesBytes": [
+        204
+      ],
+      "p50Ms": 0.093709,
+      "p95Ms": 0.207542,
+      "minMs": 0.036875,
+      "maxMs": 1.668875,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "health-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 100,
+      "repeat": 2,
+      "runStartedAt": "2026-10-14T10:24:27.903Z",
+      "runEndedAt": "2026-10-14T10:24:27.905Z",
+      "responseSizesBytes": [
+        204
+      ],
+      "p50Ms": 0.109958,
+      "p95Ms": 0.631916,
+      "minMs": 0.049125,
+      "maxMs": 0.657167,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "health-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 1000,
+      "repeat": 2,
+      "runStartedAt": "2026-10-14T10:24:28.121Z",
+      "runEndedAt": "2026-10-14T10:24:28.141Z",
+      "responseSizesBytes": [
+        204
+      ],
+      "p50Ms": 0.107167,
+      "p95Ms": 0.312917,
+      "minMs": 0.024292,
+      "maxMs": 1.379416,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "health-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 100,
+      "repeat": 3,
+      "runStartedAt": "2026-10-14T10:24:28.361Z",
+      "runEndedAt": "2026-10-14T10:24:28.363Z",
+      "responseSizesBytes": [
+        204
+      ],
+      "p50Ms": 0.155333,
+      "p95Ms": 0.241083,
+      "minMs": 0.044042,
+      "maxMs": 0.315125,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "health-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 1000,
+      "repeat": 3,
+      "runStartedAt": "2026-10-14T10:24:28.595Z",
+      "runEndedAt": "2026-10-14T10:24:28.615Z",
+      "responseSizesBytes": [
+        204
+      ],
+      "p50Ms": 0.103083,
+      "p95Ms": 0.332416,
+      "minMs": 0.026833,
+      "maxMs": 1.4175,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 100,
+      "repeat": 1,
+      "runStartedAt": "2026-10-14T10:24:28.809Z",
+      "runEndedAt": "2026-10-14T10:24:28.816Z",
+      "responseSizesBytes": [
+        298
+      ],
+      "p50Ms": 0.374375,
+      "p95Ms": 1.597666,
+      "minMs": 0.284625,
+      "maxMs": 1.857042,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 1000,
+      "repeat": 1,
+      "runStartedAt": "2026-10-14T10:24:29.019Z",
+      "runEndedAt": "2026-10-14T10:24:29.069Z",
+      "responseSizesBytes": [
+        298
+      ],
+      "p50Ms": 0.340417,
+      "p95Ms": 0.643292,
+      "minMs": 0.1215,
+      "maxMs": 1.857167,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 100,
+      "repeat": 2,
+      "runStartedAt": "2026-10-14T10:24:29.282Z",
+      "runEndedAt": "2026-10-14T10:24:29.288Z",
+      "responseSizesBytes": [
+        298
+      ],
+      "p50Ms": 0.399083,
+      "p95Ms": 0.624958,
+      "minMs": 0.151,
+      "maxMs": 0.774417,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 1000,
+      "repeat": 2,
+      "runStartedAt": "2026-10-14T10:24:29.609Z",
+      "runEndedAt": "2026-10-14T10:24:29.662Z",
+      "responseSizesBytes": [
+        298
+      ],
+      "p50Ms": 0.33925,
+      "p95Ms": 0.874917,
+      "minMs": 0.100667,
+      "maxMs": 2.973041,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 100,
+      "repeat": 3,
+      "runStartedAt": "2026-10-14T10:24:29.952Z",
+      "runEndedAt": "2026-10-14T10:24:29.976Z",
+      "responseSizesBytes": [
+        298
+      ],
+      "p50Ms": 2.007541,
+      "p95Ms": 3.781375,
+      "minMs": 0.393042,
+      "maxMs": 4.382584,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-small",
+      "concurrency": 8,
+      "snapshotRows": 0,
+      "count": 1000,
+      "repeat": 3,
+      "runStartedAt": "2026-10-14T10:24:30.396Z",
+      "runEndedAt": "2026-10-14T10:24:30.468Z",
+      "responseSizesBytes": [
+        298
+      ],
+      "p50Ms": 0.398834,
+      "p95Ms": 1.448125,
+      "minMs": 0.111791,
+      "maxMs": 4.434459,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-moderate",
+      "concurrency": 8,
+      "snapshotRows": 32,
+      "count": 100,
+      "repeat": 1,
+      "runStartedAt": "2026-10-14T10:24:31.526Z",
+      "runEndedAt": "2026-10-14T10:24:31.585Z",
+      "responseSizesBytes": [
+        68297
+      ],
+      "p50Ms": 4.63725,
+      "p95Ms": 6.196167,
+      "minMs": 1.382959,
+      "maxMs": 6.398958,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-moderate",
+      "concurrency": 8,
+      "snapshotRows": 32,
+      "count": 1000,
+      "repeat": 1,
+      "runStartedAt": "2026-10-14T10:24:32.646Z",
+      "runEndedAt": "2026-10-14T10:24:33.139Z",
+      "responseSizesBytes": [
+        68297
+      ],
+      "p50Ms": 3.630416,
+      "p95Ms": 5.462875,
+      "minMs": 1.566708,
+      "maxMs": 12.380709,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-moderate",
+      "concurrency": 8,
+      "snapshotRows": 32,
+      "count": 100,
+      "repeat": 2,
+      "runStartedAt": "2026-10-14T10:24:34.190Z",
+      "runEndedAt": "2026-10-14T10:24:34.255Z",
+      "responseSizesBytes": [
+        68297
+      ],
+      "p50Ms": 4.849959,
+      "p95Ms": 7.188792,
+      "minMs": 0.819375,
+      "maxMs": 7.867625,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-moderate",
+      "concurrency": 8,
+      "snapshotRows": 32,
+      "count": 1000,
+      "repeat": 2,
+      "runStartedAt": "2026-10-14T10:24:35.497Z",
+      "runEndedAt": "2026-10-14T10:24:35.967Z",
+      "responseSizesBytes": [
+        68297
+      ],
+      "p50Ms": 3.442084,
+      "p95Ms": 5.124208,
+      "minMs": 1.0255,
+      "maxMs": 15.766792,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-moderate",
+      "concurrency": 8,
+      "snapshotRows": 32,
+      "count": 100,
+      "repeat": 3,
+      "runStartedAt": "2026-10-14T10:24:36.953Z",
+      "runEndedAt": "2026-10-14T10:24:37.005Z",
+      "responseSizesBytes": [
+        68297
+      ],
+      "p50Ms": 3.928125,
+      "p95Ms": 5.565084,
+      "minMs": 0.813042,
+      "maxMs": 6.351292,
+      "errors": 0,
+      "errorRate": 0
+    },
+    {
+      "workload": "snapshot-moderate",
+      "concurrency": 8,
+      "snapshotRows": 32,
+      "count": 1000,
+      "repeat": 3,
+      "runStartedAt": "2026-10-14T10:24:37.998Z",
+      "runEndedAt": "2026-10-14T10:24:38.436Z",
+      "responseSizesBytes": [
+        68297
+      ],
+      "p50Ms": 3.331375,
+      "p95Ms": 4.64925,
+      "minMs": 0.961292,
+      "maxMs": 6.343208,
+      "errors": 0,
+      "errorRate": 0
+    }
+  ],
+  "errors": 0,
+  "errorRate": 0,
+  "recordedSamples": 9900
+}

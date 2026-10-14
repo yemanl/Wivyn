@@ -1,0 +1,10 @@
+{
+  "hostPid": 42389,
+  "killedOwnedEnginePid": 80204,
+  "signal": "SIGKILL",
+  "killUtc": "2026-10-14T10:42:20.865558+00:00",
+  "observedDisconnectedMetricAfterMs": 25.606582988984883,
+  "pollIntervalMs": 20,
+  "hostAlive": true,
+  "metric": "engine_disconnected,1.0000"
+}

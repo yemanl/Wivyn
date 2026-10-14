@@ -1,0 +1,16 @@
+{
+  "apps/desktop/Cargo.toml": "a2cb25972abf7dd2eee82769c956db6b4d86ce7de18a2c302718a44166c42b12",
+  "apps/desktop/Cargo.lock": "7edd84ac84806e8ad2bc7cfd6fb0f781317af6adefcc5d049a335b4a38ba5e9d",
+  "apps/desktop/rust-toolchain.toml": "72da9f9e503464ba7393560f6f51a69fb06be72633d52ae7725fa0ba59dfda22",
+  "apps/desktop/src/main.rs": "2e3720c34a10251bea49147db412b51fb20ea6d9a0527d8414d9868ca76cc1a0",
+  "apps/desktop/src/input.rs": "32e1c9d38e820f41538ecf4a759dc3fbf8b7d783d866e582956641d5b50291a3",
+  "apps/desktop/src/bridge.rs": "5f28f6fc0306f6607abdaa01a9e5b71f7daf34cf6ab413d65daa5b93cf38136c",
+  "apps/engine/src/desktop.ts": "48ab5bd112835ce4a12f7c57fac2656e4dc293655299a2085f353cdc8fd1b5ec",
+  "apps/engine/src/desktop.test.ts": "50cfd043752f68798f6874ecdb41090c9c6bf0690a15f0847da39461d17c09eb",
+  "packages/contracts/src/desktop.ts": "fb4cfa3861e74f86b23ea39539e3ac1f737934b9df0fe36a0ed90322ef27db35",
+  "packages/contracts/src/desktop.test.ts": "35b3de8819fa3640c718cbc0d7a8368f8303b469d6cf41fdc62fa84d6697c608",
+  "scripts/desktop-demo.mjs": "5027fa9ac9ed02524a29db33b6d429624b0804ba93c7b5e007e1f52a58d8e6e9",
+  "scripts/desktop-benchmark.py": "41ed79474c88442fbd86c77b6e199ed2fe5029664546d7a8480871ae71231de3",
+  "scripts/desktop-benchmark-summary.py": "39faa8eb15b9828876152c56672968fd9cbed79e5de0afe7a7c1ae1452d82c98",
+  "scripts/benchmark-ipc.mjs": "6993f2f6a057e6a9562a89f4725d2f80090308742df9ec9b0916d369c0a67f96"
+}

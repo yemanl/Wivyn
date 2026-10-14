@@ -27,3 +27,13 @@ jobs:
           OPENAI_API_KEY: wivyn-bundle-secret-sentinel
           VITE_API_KEY: wivyn-bundle-secret-sentinel
       - run: pnpm bundle-check
+  native-checks:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.98.1
+      - run: cargo fmt --manifest-path apps/desktop/Cargo.toml -- --check
+      - run: cargo test --locked --manifest-path apps/desktop/Cargo.toml -j 2
+      - run: cargo build --release --locked --manifest-path apps/desktop/Cargo.toml -j 2

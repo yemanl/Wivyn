@@ -1,0 +1,38 @@
+   Compiling wivyn-desktop v0.0.0 (<repo>/apps/desktop)
+warning: fields `agent` and `state` are never read
+  --> src/bridge.rs:94:9
+   |
+91 | pub struct Progress {
+   |            -------- fields in this struct
+...
+94 |     pub agent: AgentReadiness,
+   |         ^^^^^
+95 |     pub state: ProgressState,
+   |         ^^^^^
+   |
+   = note: `Progress` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wivyn-desktop` (bin "wivyn-desktop" test) generated 1 warning
+    Finished `test` profile [unoptimized] target(s) in 4.13s
+warning: the following packages contain code that will be rejected by a future version of Rust: block v0.1.6
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/main.rs (target/debug/deps/wivyn_desktop-a5ed394aecb00c62)
+
+running 13 tests
+test bridge::tests::responses_reject_unknown_fields_and_wrong_contract ... ok
+test bridge::tests::observed_time_requires_valid_iso_calendar_date ... ok
+test input::tests::composition_selection_is_relative_to_inserted_text ... ok
+test input::tests::native_utf16_offsets_cover_chinese_emoji_and_newlines ... ok
+test input::tests::navigation_deletes_whole_graphemes ... ok
+test bridge::tests::framing_is_bounded_and_requires_newline ... ok
+test bridge::tests::frame_limit_excludes_one_trailing_newline ... ok
+test bridge::tests::drop_requests_graceful_shutdown_before_reaping ... ok
+test bridge::tests::exited_and_malformed_children_are_isolated ... ok
+test bridge::tests::saturated_requests_reserve_capacity_for_graceful_shutdown ... ok
+test bridge::tests::drop_has_bounded_shutdown_and_reaps_unresponsive_child ... ok
+test bridge::tests::stalled_child_times_out_and_drop_reaps ... ok
+test bridge::tests::idle_partial_stdout_frame_times_out_without_pending_request ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.32s
+

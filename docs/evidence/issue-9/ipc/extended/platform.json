@@ -1,0 +1,126 @@
+{
+  "startedAt": "2026-10-14T10:24:27.186Z",
+  "endedAt": "2026-10-14T10:24:38.457Z",
+  "node": "v22.22.3",
+  "os": "darwin",
+  "arch": "arm64",
+  "kernelRelease": "27.0.0",
+  "osBuild": "26A434",
+  "artifactSha256": {
+    "apps/engine/dist/desktop.js": "d835788bdb43f150a9bcaf0631b5580a893d1f3cdd7fe55e8ac2cb3a5a322cc7",
+    "apps/engine/dist/agent.js": "3b0921127eaeacfa9844e64d86e9fd6808931ddc7c23e8ee1f79f211aba7aee3",
+    "packages/contracts/dist/desktop.js": "19c54786a47c51bfbbed906f15b3b9cac507527c7e7c60b987df9b806272a8dc",
+    "scripts/benchmark-ipc.mjs": "6993f2f6a057e6a9562a89f4725d2f80090308742df9ec9b0916d369c0a67f96"
+  },
+  "cpu": "Apple M4",
+  "logicalCpus": 10,
+  "totalMemoryBytes": 17179869184,
+  "freeMemoryBytesAtEnd": 244269056,
+  "loadAverageStart": [
+    4.22802734375,
+    5.46630859375,
+    5.2412109375
+  ],
+  "loadAverageEnd": [
+    4.1025390625,
+    5.37744140625,
+    5.21337890625
+  ],
+  "engine": "Built TypeScript Node adapter, real Pi Durable 1.2.0, isolated keyless SQLite",
+  "measuredPath": "Node load generator write to stdin, engine response, client parse/schema/UUID/type/readiness or snapshot row-count validation",
+  "warmupPerChild": 10,
+  "concurrentRequests": 8,
+  "workloads": [
+    {
+      "name": "health-small",
+      "type": "health",
+      "concurrency": 8,
+      "snapshotRows": 0
+    },
+    {
+      "name": "snapshot-small",
+      "type": "snapshot",
+      "concurrency": 8,
+      "snapshotRows": 0
+    },
+    {
+      "name": "snapshot-moderate",
+      "type": "snapshot",
+      "concurrency": 8,
+      "snapshotRows": 32
+    }
+  ],
+  "repetitionsPerCount": 3,
+  "recordedSamples": 9900,
+  "errors": 0,
+  "preparation": [
+    {
+      "workload": "snapshot-moderate",
+      "count": 100,
+      "repeat": 1,
+      "rows": 32,
+      "inputCharactersPerRow": 1000,
+      "answerCharactersPerRow": 1000,
+      "providerCalls": 32,
+      "preparationTimed": false,
+      "providerDuringMeasurement": false
+    },
+    {
+      "workload": "snapshot-moderate",
+      "count": 1000,
+      "repeat": 1,
+      "rows": 32,
+      "inputCharactersPerRow": 1000,
+      "answerCharactersPerRow": 1000,
+      "providerCalls": 32,
+      "preparationTimed": false,
+      "providerDuringMeasurement": false
+    },
+    {
+      "workload": "snapshot-moderate",
+      "count": 100,
+      "repeat": 2,
+      "rows": 32,
+      "inputCharactersPerRow": 1000,
+      "answerCharactersPerRow": 1000,
+      "providerCalls": 32,
+      "preparationTimed": false,
+      "providerDuringMeasurement": false
+    },
+    {
+      "workload": "snapshot-moderate",
+      "count": 1000,
+      "repeat": 2,
+      "rows": 32,
+      "inputCharactersPerRow": 1000,
+      "answerCharactersPerRow": 1000,
+      "providerCalls": 32,
+      "preparationTimed": false,
+      "providerDuringMeasurement": false
+    },
+    {
+      "workload": "snapshot-moderate",
+      "count": 100,
+      "repeat": 3,
+      "rows": 32,
+      "inputCharactersPerRow": 1000,
+      "answerCharactersPerRow": 1000,
+      "providerCalls": 32,
+      "preparationTimed": false,
+      "providerDuringMeasurement": false
+    },
+    {
+      "workload": "snapshot-moderate",
+      "count": 1000,
+      "repeat": 3,
+      "rows": 32,
+      "inputCharactersPerRow": 1000,
+      "answerCharactersPerRow": 1000,
+      "providerCalls": 32,
+      "preparationTimed": false,
+      "providerDuringMeasurement": false
+    }
+  ],
+  "powerState": "Not measured",
+  "backgroundLoad": "Concurrent native PoC build/test work may affect timing. No performance comparison is claimed."
+}

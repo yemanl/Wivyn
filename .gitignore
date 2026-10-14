@@ -12,3 +12,9 @@ playwright-report/
 test-results/
 .DS_Store
 data/
+
+# Native spike build and local audit artifacts
+apps/desktop/target/
+.audit/
+
+scripts/__pycache__/

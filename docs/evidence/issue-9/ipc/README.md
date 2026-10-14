@@ -22,15 +22,15 @@ The [platform record](platform.json) includes actual timestamps, Node and OS ver
 
 | Health calls | Repeat | p50 ms | p95 ms | Min ms | Max ms |
 | --- | --- | --- | --- | --- | --- |
-| 100 | 1 | 0.024708 | 0.087625 | 0.021042 | 1.013375 |
-| 1,000 | 1 | 0.024500 | 0.051375 | 0.019208 | 0.518541 |
-| 100 | 2 | 0.026542 | 0.077333 | 0.022375 | 0.173584 |
-| 1,000 | 2 | 0.023083 | 0.043375 | 0.018709 | 0.917334 |
-| 100 | 3 | 0.024125 | 0.074167 | 0.021708 | 0.205125 |
-| 1,000 | 3 | 0.022583 | 0.057875 | 0.016000 | 2.410916 |
+| 100 | 1 | 0.032042 | 0.089750 | 0.020792 | 0.670125 |
+| 1,000 | 1 | 0.034709 | 0.160000 | 0.019875 | 3.338208 |
+| 100 | 2 | 0.025208 | 0.060166 | 0.020458 | 0.993833 |
+| 1,000 | 2 | 0.028000 | 0.092792 | 0.019375 | 0.800833 |
+| 100 | 3 | 0.031041 | 0.101209 | 0.020500 | 1.501916 |
+| 1,000 | 3 | 0.030084 | 0.128917 | 0.018208 | 1.306625 |
 
 ## Limits
 
 These are warm health calls after real engine initialization. Health reports in-memory engine readiness and does not access SQLite per call. The microsecond results therefore do not imply that snapshots or admission are as fast. The Node load generator also differs from the Rust client. Each repetition starts a new engine and database; startup and shutdown are excluded from the timed samples.
 
-Native PoC build and test work ran concurrently on this machine. Power state was not measured. The recorded load averages disclose environmental noise. No profiler isolated a limiting resource, so these samples support observed round-trip latency and zero-error correlation only. They do not establish a throughput ceiling, optimization opportunity, or renderer comparison. Three repetitions meet this evidence request but are insufficient for a fine statistical comparison. Snapshot payloads, bounded concurrency, combined UI latency, and a 30-minute soak remain separate measurements.
+Native PoC build and test work ran concurrently on this machine. Power state was not measured. The recorded load averages disclose environmental noise. No profiler isolated a limiting resource, so these samples support observed round-trip latency and zero-error correlation only. They do not establish a throughput ceiling, optimization opportunity, or renderer comparison. Three repetitions meet this evidence request but are insufficient for a fine statistical comparison. Snapshot payloads and bounded concurrency are recorded separately in [extended measurements](extended/README.md). Combined UI latency and a 30-minute soak remain separate measurements.

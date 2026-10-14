@@ -1,6 +1,6 @@
 # Architecture
 
-Status: durable engine implemented in the Issue #3 branch, pending owner review. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md) and proposed [ADR-0005](DECISIONS/0005-durable-snapshot-api.md).
+Status: durable engine merged in main; native desktop is an Issue #9 technical PoC pending owner review. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md) and proposed [ADR-0005](DECISIONS/0005-durable-snapshot-api.md).
 
 ## Current implementation
 
@@ -10,7 +10,29 @@ An exclusive engine directory lock protects the single-writer invariant; stale l
 
 The GUI imports no engine code. Development resolves shared schemas using the development condition. Builds emit contracts before engine and web assets. The root supervisor loads .env only into the engine child and stops both services on signal or startup failure.
 
-## Target architecture
+## Native desktop technical PoC
+
+The owner-approved [Issue #9](https://github.com/Yeman-sker/Wivyn/issues/9) selects Rust/GPUI, Node/TypeScript/Pi Durable and engine-owned SQLite. [Architecture PR #8](https://github.com/Yeman-sker/Wivyn/pull/8) remains a separate documentation review; this spike does not merge its drafts. The existing HTTP diagnostic remains available.
+
+```text
+Native Rust/GPUI host (apps/desktop)
+    | spawn trusted explicit Node path; private versioned JSON-lines pipes
+    v
+Desktop IPC adapter (apps/engine/src/desktop.ts)
+    | handshake / health / snapshot / submit / shutdown
+    v
+Existing openAgent() / Pi Durable Harness / engine-owned SQLite
+
+React diagnostic -> existing loopback HTTP adapter -> same openAgent() boundary
+```
+
+Each adapter runs in its own Engine process; the ownership lock prevents two adapters opening the same data directory. Rust owns process supervision and app DTOs only. It receives neither provider configuration nor raw durable runtime records. Only Node reads an explicitly supplied engine environment file. No shell interpolation, reflected RPC, public IPC port or new Agent Runtime is introduced.
+
+[Desktop contracts](../packages/contracts/README.md) cap JSON payloads at 1 MiB excluding the delimiter, validate both directions and bound pending work. Rust reserves capacity for shutdown, enforces operation and partial-frame deadlines, then kills and reaps its owned child if graceful close exceeds the bound. A child crash is shown as disconnected; a stale ownership lock is retained for safe manual recovery. Restart happens off the UI thread and reopens the same temporary conversation.
+
+The native multiline editor implements the GPUI platform input handler, UTF-16 offsets and marked composition. Enter adds a line outside composition; only the explicit Submit action admits a turn. Text clears only after matching durable admission and only if it has not since changed. This implementation is a validation editor with accessibility and layout limitations, documented in the [desktop README](../apps/desktop/README.md). The virtualized stress list is synthetic and local, not 10k SQLite records fetched over IPC.
+
+## Earlier proposed browser target
 
 This diagram includes planned boundaries. Approvals, tools, memory, and delta delivery are not implemented in the current slice described above.
 

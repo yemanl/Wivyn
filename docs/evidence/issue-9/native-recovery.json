@@ -1,0 +1,10 @@
+{
+  "verifiedDeadOwnerPid": 80204,
+  "manualRecoveryUtc": "2026-10-14T10:43:10.557365+00:00",
+  "removedOnly": "synthetic-demo engine.lock/owner and empty engine.lock",
+  "automaticReclamation": false,
+  "hostAndLauncherAbsent": [
+    42389,
+    42387
+  ]
+}

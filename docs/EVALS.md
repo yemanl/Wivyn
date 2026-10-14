@@ -1,6 +1,6 @@
 # Evaluations and performance hill-climbing
 
-Status: **evaluation policy accepted**; baseline and runner **not implemented**.
+Status: **evaluation policy accepted**; Issue #9 adds desktop baseline scripts; agent-quality runner **not implemented**.
 
 ## Two independent scorecards
 
@@ -62,3 +62,9 @@ Initially, Codex proposes patches and runs tests; a person reviews. In the futur
 ## Issue #3 correctness evidence
 
 The deterministic local chat-completions fixture drives the actual Pi Durable Harness and SQLite. Assertions cover committed answers, restart identity/history, request deduplication/conflicts, interrupted generation and safe provider errors. This is integration correctness evidence, not a model-quality evaluation or latency benchmark. A real-provider diagnostic should use a public synthetic prompt and isolated temporary data, then compare committed request/answer state after restart without printing credentials or private transcripts.
+
+## Issue #9 desktop measurement protocol
+
+[Raw evidence and interpretation](evidence/issue-9/README.md) accompany `scripts/desktop-benchmark.py` and `scripts/benchmark-ipc.mjs`. Native samples include the Rust host and its actual Node descendants, require validated health plus conversation snapshot, and reject disconnects, nonzero exit or leaked observed processes. RSS sums shared pages more than once and excludes WindowServer/GPU services; CPU uses process-time deltas with one core equal to 100%.
+
+The launch, input and scroll callbacks are explicitly named proxies. They do not prove physical input-to-display latency, GPU frame completion or true cold cache behavior. IPC health round-trip excludes startup, provider work and large snapshots. The report preserves repetitions, binary/source hashes, environment and failure evidence. Main had no native executable at the baseline commit; these are initial measurements, not a before/after speedup. Screen-reader and distribution gates are independent of numeric budgets.

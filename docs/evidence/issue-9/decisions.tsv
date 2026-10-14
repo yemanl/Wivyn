@@ -1,0 +1,5 @@
+ts	phase	decision	why	evidence	result
+2026-10-14T09:58:00Z	frame	Start from main 3ae2720 on isolated branch	Issue 9 requires latest engine while docs PR8 stays unmerged	https://github.com/Yeman-sker/Wivyn/issues/9	verified clean main
+2026-10-14T10:00:00Z	design	Keep one serialized worker for child IPC and native input on UI thread	SQLite and provider ownership remain in Node; bounded serial work simplifies correlation	apps/desktop/src/bridge.rs	implemented and covered by child-process tests
+2026-10-14T10:49:04Z	verify	Exclude incomplete scroll samples and keep a No-Go product recommendation	Chinese commit and accessibility remain unproven; 10k callback gate failed	docs/evidence/issue-9/README.md	20 valid launches; three complete 1k runs; three stabilized idle runs; soak still running
+2026-10-14T11:00:05.136923+00:00	final	Submit a Draft PR with No-Go and retained failure evidence	The final soak passed duration/IPC/cleanup gates; native input, accessibility and 10k gates still block adoption	docs/evidence/issue-9/native-summary.json	1801.625s soak; 13 Node + 3 lifecycle + 13 Rust tests passed locally; no merge or release

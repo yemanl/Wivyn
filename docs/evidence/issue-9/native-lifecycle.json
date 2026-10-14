@@ -1,0 +1,15 @@
+{
+  "normalClosePidsGone": [
+    85971,
+    85973,
+    86064
+  ],
+  "launcherExitCode": 0,
+  "syntheticProviderCallsAfterReopen": 0,
+  "gracefulRestartOldEnginePid": 42392,
+  "gracefulRestartNewEnginePid": 80204,
+  "conversationId": "54e8b0eb-a04f-453a-8e0c-d97073f73caf",
+  "requestId": "36f21473-0d2f-4fb8-82a1-37a301267966",
+  "persistedAnswer": "Synthetic IPC answer.",
+  "checks": "Restart and manual recovery screenshots show same IDs and answer. No sqlite file opened by Rust."
+}
