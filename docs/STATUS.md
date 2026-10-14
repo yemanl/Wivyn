@@ -2,26 +2,31 @@
 
 Last reviewed: **2026-10-14**.
 
-**Status: runnable local connection skeleton implemented on the Issue #1 branch, pending owner review and merge.** No model or durable agent integration is claimed.
+**Status: durable engine implemented on the Issue #3 branch, pending owner review and merge.** The GUI remains a connection diagnostic. No tools, streaming chat UI, or preference memory are claimed.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
-| Pinned monorepo tooling | Implemented in this branch | Node 22.22.3, pnpm 10.6.0, `pnpm install --frozen-lockfile` |
-| Doc validation | Implemented | `node scripts/check-docs.mjs` |
-| Shared transport contract | Implemented for skeleton only | `packages/contracts/src/index.ts`, `pnpm test` |
-| React GUI | Actual health polling, retry, disconnected state | `pnpm dev`, browser reproduction in [README](../README.md) |
-| Node engine | Loopback health and validated HTTP 501 submission stub | `pnpm smoke` |
-| Dev lifecycle | Starts both services, stops on signal or startup failure | `scripts/lifecycle.test.mjs`, `pnpm test` |
-| CI | Configured; hosted result must be checked on PR | `.github/workflows/ci.yml` |
-| Real model chat / Pi Durable | Not implemented | Follow-up P0-002 |
-| SQLite persistence/restart recovery | Not implemented | No durable admission or storage |
+| Pinned monorepo tooling | Implemented | Node 22.22.3, pnpm 10.6.0, frozen lockfile |
+| Shared transport contract | Strict v1 app schemas | `packages/contracts/src/index.ts`, contract tests |
+| React GUI | Health polling, retry, agent readiness | Existing connection flow; no chat composer |
+| Pi Durable runtime | Actual Harness and Node SQLite adapter | Pi Durable/Pi AI/Chord 1.2.0, `apps/engine/src/agent.ts` |
+| Model access | Opt-in OpenAI-compatible chat-completions provider | Explicit engine-only URL/model/key; offline HTTP transport tests |
+| Durable input and answer | Persisted stable app UUID, ordered input, committed assistant text | Real Harness settlement and reopen tests |
+| Request idempotency | Same normalized payload converges across restart; conflict returns 409 | Concurrent duplicate, reopen, HTTP tests |
+| Interrupted generation | Pending input resumes when configured; keyless history remains readable | Deterministic held-provider shutdown/reopen test |
+| SQLite ownership | Exclusive lock and graceful close | Second-owner rejection, lifecycle tests; crash leaves manual stale-lock recovery |
+| HTTP boundaries | Exact loopback Host/Origin, strict JSON, body limit | `pnpm smoke` |
+| Dev lifecycle | Engine-only env loading, signal/startup cleanup | `scripts/lifecycle.test.mjs` |
+| CI | Configured; hosted result requires PR inspection | `.github/workflows/ci.yml` |
 | Coding tools and approvals | Not implemented | Security policy only |
-| Long-term memory | Not implemented | Requirements only |
-| Evaluation runner and measured baseline | Not implemented | `docs/EVALS.md` |
+| Long-term memory | Not implemented | Transcript persistence is not memory CRUD |
+| Evaluation runner / performance baseline | Not implemented | `docs/EVALS.md` |
 | Tauri desktop build | Deferred | Roadmap only |
 
 ## Verification and limitations
 
-Root docs, typecheck, test, API smoke, and build commands validate the skeleton. The tests run a real HTTP engine and cover invalid input, untrusted origins/hosts, body limits, and process cleanup. The production bundle sentinel check guards against accidental key exposure. See [run instructions](../README.md).
+The offline suite uses a real local HTTP provider, actual Harness generation, and SQLite rather than a persistence simulation. It checks durable answer settlement, request conflicts and retries, restart identity/history, interrupted calls, keyless pending recovery, sanitized provider failure, schema rejection, API boundaries, and dev process cleanup. The bundle check scans generated web assets for injected fake keys and Pi Durable references. See [reproduction commands](../README.md).
 
-Pi Durable signatures have not been validated because this Issue installs no Pi dependencies. The HTTP rejection envelope is ephemeral, has `seq: 0`, and provides no persistence, deduplication, replay, or streaming semantics. Windows process cleanup, screen-reader behavior, and hosted CI remain unverified locally. Browser screenshots and exact executed test results belong in the PR evidence.
+Real configured-provider acceptance remains to be recorded by the owner/reviewer separately; offline output proves runtime integration, not gateway availability or model quality. No latency or quality improvement is claimed. Pending provider calls may be repeated after interruption. Committed answers are recovered without replay. SQLite WAL synchronous NORMAL has no asserted power-loss guarantee. SIGKILL leaves an ownership lock requiring manual recovery, and no automated crash-lock reclamation is attempted.
+
+Windows cleanup, hosted CI, screen-reader behavior, encrypted storage, retention/export/delete UX, authenticated remote access, multiple conversations, pagination, and streaming remain unverified or deferred. Raw private runtime failure records may exist in SQLite; only fixed safe errors cross the public API. Exact executed commands and live provider evidence belong in the PR.

@@ -36,13 +36,13 @@ function App() {
       <div className={`connection ${connection.kind}`}>
         <div role="status" aria-live="polite" aria-atomic="true">
           <h2>{connection.kind === 'checking' ? 'Checking engine' : connection.kind === 'connected' ? 'Engine connected' : 'Engine disconnected'}</h2>
-          <p>{connection.kind === 'connected' ? 'Your local connection is ready.' : connection.kind === 'disconnected' ? connection.reason : 'Checking the local connection…'}</p>
+          <p>{connection.kind === 'connected' ? `Engine available. Agent ${connection.health.agent.replaceAll('_', ' ')}.` : connection.kind === 'disconnected' ? connection.reason : 'Checking the local connection…'}</p>
         </div>
         <button type="button" onClick={() => { setConnection({ kind: 'checking' }); setRetry(value => value + 1); }}>Check connection</button>
       </div>
-      <aside><h2>Chat is coming next</h2><p>Model responses, conversations, and saved history are not available in this build.</p></aside>
+      <aside><h2>Chat is coming next</h2><p>The diagnostic HTTP API supports durable conversations. The chat interface comes next.</p></aside>
     </section>
-    <footer>Runs on this device. No model provider is connected.</footer>
+    <footer>Runs on this device. Model access requires engine configuration.</footer>
   </main>;
 }
 

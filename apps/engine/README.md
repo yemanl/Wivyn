@@ -1,9 +1,11 @@
 # Wivyn engine
 
-The Node HTTP engine listens only on `127.0.0.1:4318`. Run it with the root `pnpm dev`, or use `pnpm --filter @wivyn/engine start` after `pnpm build`.
+The Node HTTP engine owns the Pi Durable Harness, explicit OpenAI-compatible provider, app admission document, and SQLite. `server.ts` preserves loopback HTTP boundaries; `agent.ts` translates durable state into app contracts; `provider.ts` validates engine-only environment settings. No tools or extensions are registered.
 
-`GET /health` returns a validated service health response. `POST /messages` validates a JSON submission, then returns HTTP 501 with a typed `runtime_unavailable` event. It never calls a model or saves data. Inputs must be JSON, at most 16 KiB, and conform to [contracts](../../docs/CONTRACTS.md).
+Use root `pnpm dev`, or after a build run `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root. See the [root README](../../README.md) for provider setup, storage ownership, stale-lock recovery, and restart reproduction. The data path defaults to the current working directory's `data/`; set `WIVYN_DATA_DIRECTORY` explicitly when invoking from another directory.
 
-Requests must have the exact loopback Host. Browser requests must originate at `http://127.0.0.1:5173`. Requests without Origin are allowed for local CLI clients. This is not local-client authentication. See [security](../../docs/SECURITY.md) for remaining gates.
+[Contracts](../../docs/CONTRACTS.md) defines health, durable submission, and full snapshot polling. Service availability and model readiness are separate. Missing configuration leaves history readable and pending work paused. Provider failures map to a fixed code; runtime reports are suppressed to avoid logging prompts or provider errors.
 
-`pnpm smoke` exercises the real HTTP server on an ephemeral loopback port. `pnpm test` also checks root process lifecycle. Pi Durable and SQLite remain unimplemented.
+`pnpm test` exercises the real Harness and SQLite against a deterministic local chat-completions HTTP endpoint. `pnpm smoke` exercises HTTP security and validation without provider access. Dependencies are pinned to Pi Durable, Pi AI, and Chord 1.2.0. Verify installed APIs before upgrades; the upstream runtime is experimental. SQLite's experimental warning in Node 22 is expected.
+
+The gateway adapter uses conservative text-only settings (32,768 context tokens, 4,096 output tokens, reasoning disabled). Zero cost metadata is a placeholder, not a pricing assertion. It does not query provider capabilities; choose a compatible model.

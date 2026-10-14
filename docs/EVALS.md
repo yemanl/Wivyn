@@ -58,3 +58,7 @@ Artifacts (trace, output, screenshots):
 ## Self-improvement safety
 
 Initially, Codex proposes patches and runs tests; a person reviews. In the future Wivyn may propose patches through an isolated worker, but merging/releasing to its own active runtime remains gated by explicit review and comprehensive regression checks.
+
+## Issue #3 correctness evidence
+
+The deterministic local chat-completions fixture drives the actual Pi Durable Harness and SQLite. Assertions cover committed answers, restart identity/history, request deduplication/conflicts, interrupted generation and safe provider errors. This is integration correctness evidence, not a model-quality evaluation or latency benchmark. A real-provider diagnostic should use a public synthetic prompt and isolated temporary data, then compare committed request/answer state after restart without printing credentials or private transcripts.

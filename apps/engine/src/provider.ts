@@ -1,0 +1,35 @@
+import { createModels, createProvider } from '@earendil-works/pi-ai';
+import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
+import type { Models } from '@earendil-works/pi-ai/models';
+import type { AgentReadiness } from '@wivyn/contracts';
+
+export type ProviderConfiguration = {
+  models: Models;
+  readiness: AgentReadiness;
+  model: { provider: string; modelId: string } | undefined;
+};
+
+export function providerFromEnvironment(env: NodeJS.ProcessEnv = process.env): ProviderConfiguration {
+  const models = createModels();
+  const unconfigured = { models, readiness: 'not_configured', model: undefined } satisfies ProviderConfiguration;
+  if (env.WIVYN_MODEL_ENABLED === undefined || env.WIVYN_MODEL_ENABLED === '' || env.WIVYN_MODEL_ENABLED === '0') return unconfigured;
+  const invalid = { models, readiness: 'misconfigured', model: undefined } satisfies ProviderConfiguration;
+  if (env.WIVYN_MODEL_ENABLED !== '1' || !env.WIVYN_MODEL_ID?.trim()) return invalid;
+  let base: URL;
+  try { base = new URL(env.WIVYN_MODEL_BASE_URL ?? ''); } catch { return invalid; }
+  if (base.username || base.password || base.search || base.hash ||
+      (base.protocol !== 'https:' && !(base.protocol === 'http:' && base.hostname === '127.0.0.1'))) return invalid;
+  const key = env.WIVYN_MODEL_API_KEY?.trim();
+  if (!key) return unconfigured;
+  const provider = 'wivyn-gateway';
+  const modelId = env.WIVYN_MODEL_ID.trim();
+  models.setProvider(createProvider({
+    id: provider, name: 'Wivyn gateway', baseUrl: base.href,
+    auth: { apiKey: { name: 'Wivyn gateway key', resolve: async () => ({ auth: { apiKey: key } }) } },
+    models: [{ id: modelId, name: modelId, api: 'openai-completions', provider, baseUrl: base.href,
+      reasoning: false, input: ['text'], contextWindow: 32_768, maxTokens: 4_096,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+    api: openAICompletionsApi(),
+  }));
+  return { models, readiness: 'ready', model: { provider, modelId } };
+}

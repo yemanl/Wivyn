@@ -1,14 +1,15 @@
-import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { EventSchema, HealthSchema, MAX_BODY_BYTES, SubmissionSchema, WEB_ORIGIN } from '@wivyn/contracts';
+import { HealthSchema, MAX_BODY_BYTES, SubmissionSchema, WEB_ORIGIN } from '@wivyn/contracts';
+import { AdmissionError, openAgent } from './agent.js';
+import type { Agent } from './agent.js';
 
 function json(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   response.end(JSON.stringify(body));
 }
 
-async function handle(request: IncomingMessage, response: ServerResponse, port: number) {
+async function handle(request: IncomingMessage, response: ServerResponse, port: number, agent: Agent) {
   if (request.headers.host !== `127.0.0.1:${port}`) {
     json(response, 403, { error: 'untrusted_host' });
     return;
@@ -30,7 +31,12 @@ async function handle(request: IncomingMessage, response: ServerResponse, port: 
     return;
   }
   if (request.method === 'GET' && request.url === '/health') {
-    json(response, 200, HealthSchema.parse({ schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'not-implemented' }));
+    json(response, 200, HealthSchema.parse({ schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent: agent.readiness() }));
+    return;
+  }
+  if (request.method === 'GET' && request.url === '/conversation') {
+    try { json(response, 200, await agent.snapshot()); }
+    catch { json(response, 503, { error: 'runtime_unavailable' }); }
     return;
   }
   if (request.method !== 'POST' || request.url !== '/messages') {
@@ -64,19 +70,20 @@ async function handle(request: IncomingMessage, response: ServerResponse, port: 
     json(response, 400, { error: 'invalid_submission' });
     return;
   }
-  json(response, 501, EventSchema.parse({
-    schemaVersion: 1, eventId: randomUUID(), requestId: submission.data.requestId,
-    conversationId: submission.data.conversationId, seq: 0, timestamp: new Date().toISOString(),
-    durable: false, type: 'error',
-    payload: { code: 'runtime_unavailable', message: 'The agent runtime is not implemented.', retryable: false },
-  }));
+  try {
+    json(response, 202, await agent.submit(submission.data));
+  } catch (error) {
+    if (error instanceof AdmissionError) json(response, error.status, { error: error.code });
+    else json(response, 503, { error: 'runtime_unavailable' });
+  }
 }
 
-export async function startEngine({ port = 4318 }: { port?: number } = {}) {
+export async function startEngine({ port = 4318, agent: suppliedAgent, dataDirectory }: { port?: number; agent?: Agent; dataDirectory?: string } = {}) {
+  const agent = suppliedAgent ?? await openAgent(dataDirectory === undefined ? {} : { dataDirectory });
   const server = createServer((request, response) => {
     const address = server.address();
     if (address === null || typeof address === 'string') return;
-    void handle(request, response, address.port).catch(() => {
+    void handle(request, response, address.port, agent).catch(() => {
       if (!response.headersSent) json(response, 400, { error: 'request_failed' });
       else response.destroy();
     });
@@ -84,9 +91,14 @@ export async function startEngine({ port = 4318 }: { port?: number } = {}) {
   server.requestTimeout = 5_000;
   server.headersTimeout = 5_000;
   server.maxHeadersCount = 32;
-  await new Promise<void>((resolve, reject) => {
+  try { await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => { server.off('error', reject); resolve(); });
-  });
-  return server;
+  }); } catch (error) { await agent.close(); throw error; }
+  server.once('close', () => { void agent.close(); });
+  return Object.assign(server, { async shutdown() {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await agent.close();
+  } });
 }

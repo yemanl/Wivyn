@@ -2,50 +2,62 @@
 
 > Grows with you.
 
-Wivyn is a local-first personal AI agent project. This build is a runnable connection skeleton for [Issue #1](https://github.com/Yeman-sker/Wivyn/issues/1). It verifies a real local engine connection. It does not run a model, persist conversations, or execute tools. See [Status](docs/STATUS.md) for delivered and planned capabilities.
+Wivyn is a local-first personal AI agent project. This branch implements [Issue #3](https://github.com/Yeman-sker/Wivyn/issues/3): a Pi Durable engine with SQLite, durable message admission, model answers, and restart recovery. The browser remains a connection diagnostic; use the HTTP API for conversations. See [Status](docs/STATUS.md) for evidence and limitations.
 
 ## Run locally
 
-Use Node.js **22.22.3** and pnpm **10.6.0**. `.node-version` and `packageManager` pin these versions. With Corepack available, run `corepack enable` and `corepack prepare pnpm@10.6.0 --activate`.
+Use Node.js **22.22.3** and pnpm **10.6.0**. With Corepack available, run `corepack enable` and `corepack prepare pnpm@10.6.0 --activate`.
 
 ```sh
 pnpm install --frozen-lockfile
+cp -n .env.example .env
 pnpm dev
 ```
 
-Open [Wivyn locally](http://127.0.0.1:5173). Use this exact address, not `localhost`. The web app and engine bind to `127.0.0.1` on ports **5173** and **4318**. Both ports must be free. The GUI shows **Engine connected** after validating `/health`. It polls every three seconds, with a two-second request timeout. **Check connection** retries immediately.
+Open [Wivyn locally](http://127.0.0.1:5173). Use this exact address. The GUI and engine bind to `127.0.0.1` on ports **5173** and **4318**; both ports must be free. The GUI polls health, offers **Check connection**, and reports agent readiness separately from engine availability. Ctrl+C stops both services. Restart after engine, contract, or environment edits. macOS lifecycle is tested; Linux is configured in CI; Windows is unverified.
 
-Press Ctrl+C to stop both processes. Frontend source edits reload through Vite. Restart `pnpm dev` after engine or contract edits. The supervisor stops both services on startup failure or engine exit. Process-group cleanup is tested on macOS and runs in Linux CI; Windows lifecycle support is not validated.
+Model access is opt-in. Edit ignored `.env`: set `WIVYN_MODEL_ENABLED=1`, an explicit OpenAI-compatible chat-completions base URL, model ID, and `WIVYN_MODEL_API_KEY`. The example targets a user-managed local gateway; Wivyn does not install or configure that gateway. Only the engine child loads `.env`. Missing keys leave the agent `not_configured`; malformed settings produce `misconfigured`. Neither state executes pending work. Ambient `OPENAI_API_KEY` is ignored. The configured gateway receives conversation context when model access is enabled. HTTPS is required except for explicit `127.0.0.1` gateways.
 
-To reproduce disconnected and recovered states independently, build first, then run `pnpm --filter @wivyn/web exec vite preview` in one terminal. With the engine stopped, open the GUI and verify **Engine disconnected**. Run `pnpm --filter @wivyn/engine start` in another terminal; the existing page reconnects automatically. Stop that engine to observe disconnection again. Stop preview before running `pnpm dev`. This build has no chat input because the runtime is unavailable. See the [browser evidence](docs/evidence/issue-1/README.md) for screenshots and verification details.
+## Exercise a conversation
+
+Read the app-owned UUID from `GET /conversation`, then submit a public synthetic prompt with a fresh UUID request ID:
+
+```sh
+curl --fail http://127.0.0.1:4318/conversation
+curl --fail http://127.0.0.1:4318/messages \
+  -H 'Content-Type: application/json' \
+  -d '{"schemaVersion":1,"conversationId":"<UUID from snapshot>","requestId":"<fresh UUID>","message":"Reply with a short greeting."}'
+curl --fail http://127.0.0.1:4318/conversation
+```
+
+HTTP 202 means the input is durable, not that generation has finished. Poll until its outcome becomes `answered` or `failed`. Restart the engine with the same data directory and read the snapshot again: conversation identity, input order, and committed answers remain. Retry an identical request ID and message to recover an ambiguous response without another turn. A changed message with that ID returns 409. [Contracts](docs/CONTRACTS.md) defines the exact behavior.
+
+## Storage and recovery
+
+Only the engine owns `data/session.sqlite` and its WAL files. Use an absolute `WIVYN_DATA_DIRECTORY` to keep a stable location across commands. The default is `data/` relative to the engine working directory; root `pnpm dev` uses the repository root. Treat this directory as private: it contains prompts, answers, and internal runtime records. It is ignored by Git. There is no export, retention, or memory UI yet.
+
+An exclusive `engine.lock` directory prevents two engine writers. Graceful shutdown aborts an incomplete model call and closes storage before releasing ownership. On restart, configured engines resume pending input from the durable checkpoint; an unfinished model request may be sent again. Committed answers are reused. This is not an exactly-once guarantee for provider requests. SQLite uses upstream WAL with synchronous NORMAL; process-restart tests do not establish power-loss guarantees.
+
+After a crash or SIGKILL, a stale lock deliberately blocks startup. Read `data/engine.lock/owner` and verify the recorded process is dead and no engine owns this data directory before removing only `data/engine.lock/owner` and the empty `data/engine.lock` directory. PID reuse requires manual investigation. Never remove SQLite or WAL files to clear a lock. Recovery without model configuration preserves readable history and leaves pending work awaiting configuration.
 
 ## Verify
 
 ```sh
-node scripts/check-docs.mjs
+pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
 pnpm smoke
-OPENAI_API_KEY=wivyn-bundle-secret-sentinel VITE_API_KEY=wivyn-bundle-secret-sentinel pnpm build
+OPENAI_API_KEY=wivyn-bundle-secret-sentinel WIVYN_MODEL_API_KEY=wivyn-bundle-secret-sentinel VITE_API_KEY=wivyn-bundle-secret-sentinel pnpm build
 pnpm bundle-check
+node scripts/check-docs.mjs
 ```
 
-Tests include schema roundtrips, a real loopback API, invalid JSON and schemas, rejected origins and DNS-rebinding hosts, body limits, and dev lifecycle failures. Lifecycle tests need ports 5173 and 4318 free. The bundle check verifies that injected test keys are absent from generated assets. No credentials are needed; do not set provider keys for this skeleton.
+Default tests require no credentials. They use a local deterministic HTTP provider with the actual Pi Durable Harness and SQLite, including answer settlement, idempotency, shutdown/reopen, interrupted generation, safe failures, HTTP boundaries, and process lifecycle. No real-provider quality or speed claim follows from these checks. Lifecycle tests need the fixed dev ports free. Node 22 may print its SQLite experimental warning.
 
-After building, `pnpm --filter @wivyn/engine start` runs the compiled engine. `pnpm --filter @wivyn/web exec vite preview` serves the built frontend at the same allowed origin. These two production-preview commands run separately. Vite currently emits nonfatal annotation warnings from Zod 4.6.7 during build; generated assets still pass build and bundle checks.
+After building, run `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root, and `pnpm --filter @wivyn/web exec vite preview` separately. The GUI still has no chat composer. Vite emits nonfatal Zod annotation warnings; assets must still pass the bundle sentinel check.
 
-## Repository layout
+## Repository layout and boundaries
 
-```text
-apps/web/                 React and Vite connection UI
-apps/engine/              Node HTTP health endpoint and typed rejection stub
-packages/contracts/       Zod schemas and schema-derived transport types
-packages/evals/           Evaluation placeholder, not implemented
-scripts/                  Docs, API smoke, dev lifecycle, and bundle checks
-```
+`apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Tools, approvals, authentication, multiple conversations, and desktop packaging remain follow-up work.
 
-## Boundaries and next steps
-
-The GUI imports only the shared contract package. Only the engine may own future SQLite state. Pi Durable, streaming, authentication, approvals, tools, and desktop packaging remain deferred. The stub returns HTTP 501 for validated messages and never admits work. It does not promise retry deduplication or durable ordering. No performance claims are made.
-
-Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. GitHub Issues define scope. Changes require tests, truthful documentation, and an owner-reviewed PR. Do not automatically merge or deploy.
+Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. GitHub Issues define scope. Changes require tests and an owner-reviewed PR; no automatic merge or deployment.

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const engine = spawn(process.execPath, [fileURLToPath(new URL('../node_modules/tsx/dist/cli.mjs', import.meta.url)), '--conditions=development', 'apps/engine/src/main.ts'], {
+const engine = spawn(process.execPath, ['--env-file-if-exists=.env', '--import=tsx', '--conditions=development', 'apps/engine/src/main.ts'], {
   cwd: root, stdio: 'inherit', detached: process.platform !== 'win32',
 });
 const engineStopped = new Promise(resolve => engine.once('close', resolve));
