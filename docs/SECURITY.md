@@ -1,10 +1,21 @@
 # Security and privacy baseline
 
-Status: **policy adopted for the project**, durable slice controls implemented in Issue #3 branch, broader agent controls pending. No production-security claims.
+Status: **policy adopted**, durable Engine controls merged in PR #4; Electron Desktop security requirements accepted as a plan but **not implemented or verified**. No production-security claims.
 
 ## Threat model
 
 Untrusted model output, websites, project files, downloaded documents, and tool results may contain malicious instructions. Agent tools can change the host filesystem, access local credentials, or transmit data over the network. Self-modification adds the risk of security-policy bypass.
+
+## Planned Electron Desktop security boundary (not yet implemented)
+
+- Sandbox the renderer; `nodeIntegration: false`, `contextIsolation: true`, restrictive CSP and local packaged content only. Do not enable `webSecurity: false` or dangerous navigation/popups.
+- Only a narrow, validated `contextBridge` preload API reaches main. Never expose raw `ipcRenderer`, generic channels, filesystem operations, provider keys or `require` to the renderer.
+- Electron main validates each IPC request schema and sender; deny unsolicited permission requests and external navigation. Treat LLM output/Markdown as untrusted text.
+- Pi Durable Harness and SQLite stay in a separate Engine worker; prefer testing `utilityProcess` compatibility. Worker-owned secrets must not cross UI/logs/artifacts. Fail closed on missing/invalid runtime or startup lock.
+- Production renderer must not call the existing unauthenticated loopback HTTP adapter directly. Prove a private Engine channel (or documented authenticated local IPC) with tests before exposing private conversation data.
+- Playwright E2E on **real Electron** must verify renderer isolation, deterministic Pi Durable persistence, retry safety and process cleanup. Browser-only mock E2E is insufficient.
+
+See [DESKTOP](DESKTOP.md), [E2E](E2E.md), and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md). These are **future implementation gates**.
 
 ## Minimum safeguards before broad tool access
 

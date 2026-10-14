@@ -2,9 +2,17 @@
 
 > Grows with you.
 
-Wivyn is a local-first personal AI agent project. This branch implements [Issue #3](https://github.com/Yeman-sker/Wivyn/issues/3): a Pi Durable engine with SQLite, durable message admission, model answers, and restart recovery. The browser remains a connection diagnostic; use the HTTP API for conversations. See [Status](docs/STATUS.md) for evidence and limitations.
+Wivyn is a **desktop-first**, local-first personal AI agent. The chosen product direction is **Electron + React/TypeScript**, validated through **real Electron Playwright E2E**, with an independent **Node.js/TypeScript + Pi Durable/Pi AI + SQLite** Engine. That desktop product is **not built yet**. The durable Engine is already merged via [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4); the existing Vite browser page remains a temporary **development-only connection diagnostic**. See [Desktop](docs/DESKTOP.md), [E2E](docs/E2E.md), and [Status](docs/STATUS.md).
 
-## Run locally
+## Desktop target (planned, not implemented)
+
+- Desktop window: Electron main process + local React renderer; not a website or browser tab.
+- Agent: Node.js + strict TypeScript + mandatory **Pi Durable/Pi AI**; SQLite is Engine-owned.
+- Test gate: build and launch a **real Electron app** via Playwright in CI; submit a deterministic fake-provider turn, verify durable answer and restart recovery, record screenshots/traces.
+- Dev isolation: `contextIsolation`, renderer sandbox, disabled Node integration, restricted preload IPC, Engine-only secrets.
+- First implementation requires a new scoped Issue; **`pnpm e2e:desktop` is not implemented yet**. Native renderer migration may be considered later only after measured performance and equivalent E2E coverage.
+
+## Run existing browser diagnostic locally
 
 Use Node.js **22.22.3** and pnpm **10.6.0**. With Corepack available, run `corepack enable` and `corepack prepare pnpm@10.6.0 --activate`.
 
@@ -14,7 +22,7 @@ cp -n .env.example .env
 pnpm dev
 ```
 
-Open [Wivyn locally](http://127.0.0.1:5173). Use this exact address. The GUI and engine bind to `127.0.0.1` on ports **5173** and **4318**; both ports must be free. The GUI polls health, offers **Check connection**, and reports agent readiness separately from engine availability. Ctrl+C stops both services. Restart after engine, contract, or environment edits. macOS lifecycle is tested; Linux is configured in CI; Windows is unverified.
+Open the **legacy development diagnostic** at [127.0.0.1:5173](http://127.0.0.1:5173). Use this exact address. The GUI and engine bind to `127.0.0.1` on ports **5173** and **4318**; both ports must be free. The GUI polls health, offers **Check connection**, and reports agent readiness separately from engine availability. Ctrl+C stops both services. Restart after engine, contract, or environment edits. macOS lifecycle is tested; Linux is configured in CI; Windows is unverified.
 
 Model access is opt-in. Edit ignored `.env`: set `WIVYN_MODEL_ENABLED=1`, an explicit OpenAI-compatible chat-completions base URL, model ID, and `WIVYN_MODEL_API_KEY`. The example targets a user-managed local gateway; Wivyn does not install or configure that gateway. Only the engine child loads `.env`. Missing keys leave the agent `not_configured`; malformed settings produce `misconfigured`. Neither state executes pending work. Ambient `OPENAI_API_KEY` is ignored. The configured gateway receives conversation context when model access is enabled. HTTPS is required except for explicit `127.0.0.1` gateways.
 
@@ -60,6 +68,6 @@ After building, run `node --env-file-if-exists=.env apps/engine/dist/main.js` fr
 
 ## Repository layout and boundaries
 
-`apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Tools, approvals, authentication, multiple conversations, and desktop packaging remain follow-up work.
+`apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Tools, approvals, authenticated desktop IPC, multiple conversations, Electron E2E implementation and desktop packaging remain follow-up work.
 
 Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. GitHub Issues define scope. Changes require tests and an owner-reviewed PR; no automatic merge or deployment.

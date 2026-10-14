@@ -1,6 +1,6 @@
 # Architecture
 
-Status: durable engine implemented in the Issue #3 branch, pending owner review. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md) and proposed [ADR-0005](DECISIONS/0005-durable-snapshot-api.md).
+Status: **Pi Durable + SQLite Engine merged in [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4)**. Electron Desktop and its Playwright E2E suite are **an accepted future architecture, not implemented**. See [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md), [DESKTOP](DESKTOP.md) and [E2E](E2E.md).
 
 ## Current implementation
 
@@ -10,9 +10,26 @@ An exclusive engine directory lock protects the single-writer invariant; stale l
 
 The GUI imports no engine code. Development resolves shared schemas using the development condition. Builds emit contracts before engine and web assets. The root supervisor loads .env only into the engine child and stops both services on signal or startup failure.
 
-## Target architecture
+## Selected future Desktop architecture (not implemented)
 
-This diagram includes planned boundaries. Approvals, tools, memory, and delta delivery are not implemented in the current slice described above.
+```text
+Real desktop app (Electron)
+  |- Main: lifecycle, permission checks, strict IPC validation
+  |- Renderer: React + TypeScript, sandboxed, local assets only
+  |     |- Preload: contextBridge allowlisted, app-owned operations only
+  |- Supervised Agent worker (prefer tested utilityProcess)
+       |- Node.js + TypeScript + Pi Durable / Pi AI
+       |- Engine-owned SQLite and provider configuration
+
+Playwright E2E --> launches actual Electron window, drives React controls
+           --> validates committed Pi Durable/SQLite outcomes & restart
+```
+
+Electron's Node-capable `utilityProcess` is a **hypothesis to validate** for Pi Durable and SQLite compatibility, not a tested implementation choice. No renderer direct SQLite, `ipcRenderer`, Node API, provider keys, shell, or generic IPC. Existing HTTP dev tests remain until Desktop IPC replacement is proved. See [DESKTOP](DESKTOP.md) and [SECURITY](SECURITY.md).
+
+## Historical browser-centric planning sketch (superseded for product UI)
+
+The following browser target is retained for historical context only; it is **not** the Desktop product architecture. Approvals, tools, memory, and delta delivery are not implemented.
 
 ```text
 Local browser GUI (React / Vite)
@@ -54,6 +71,6 @@ Phase 1: core chat and read-only tools. Phase 2: explicit memory and restricted 
 
 ## Open questions (decision required before implementation)
 
-- HTTP streaming (SSE) versus WebSocket; choose one after the vertical slice prototype.
+- Desktop event delivery across secure Electron IPC (snapshot first; streaming only after a dedicated protocol decision).
 - Approval UX and interruption semantics.
 - Pagination and a cursor design before adding incremental transport.

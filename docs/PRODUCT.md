@@ -1,10 +1,10 @@
 # Product definition
 
-Status: **proposed** (2026-10-14).
+Status: **desktop-first product direction accepted** (2026-10-14); features below remain planned until verified.
 
 ## Vision
 
-Wivyn is a GUI-first, local-first personal AI agent that evolves through user-chosen abilities. Coding is one skill among many. The user controls tools, memory, permissions, and what becomes permanent.
+Wivyn is a **desktop-first** local personal AI agent that evolves through user-chosen abilities. The selected product GUI is **Electron + React/TypeScript**, with a mandatory **Pi Durable Node/TypeScript Agent Engine**. Its UI is a local packaged desktop window (Chromium rendering), **not** a browser-hosted product. Automated *real desktop* Playwright E2E is a first-class acceptance gate. Coding is one skill among many. The user controls tools, memory, permissions, and what becomes permanent.
 
 ## Product principles
 
@@ -17,7 +17,7 @@ Wivyn is a GUI-first, local-first personal AI agent that evolves through user-ch
 
 ## V0.1 user journeys (planned, not yet delivered)
 
-- Launch local GUI, create/open a conversation, ask a real model, see streamed response.
+- Launch a desktop window, open the one currently supported persisted conversation, ask a real model, see its committed response, close/reopen the app and recover history. Multiple sessions and streaming are separate later milestones.
 - Inspect streamed tool calls and tool results without freezing the UI.
 - Restart the engine and recover committed conversation state.
 - Perform a restricted, reviewable code inspection or small modification.
@@ -30,7 +30,8 @@ Wivyn is a GUI-first, local-first personal AI agent that evolves through user-ch
 - Unrestricted computer control or permissionless shell access.
 - Full IDE, multi-user server, mobile clients, collaborative accounts.
 - A fully automated memory extraction service or large vector database.
-- Native Rust/GPUI rewrite, plugin marketplace, multi-engine distributed execution.
+- A preemptive native Rust/GPUI rewrite; future renderer migration requires measured performance evidence and equivalent automated E2E.
+- Plugin marketplace, multi-engine distributed execution, and unmeasured native renderer replacement.
 
 ## Success criteria
 

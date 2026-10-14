@@ -1,6 +1,6 @@
 # ADR-0005: Durable admission and snapshot polling
 
-Status: proposed for owner approval with Issue #3 PR. Reviewed 2026-10-14. Supersedes ADR-0004's message rejection stub for this branch.
+Status: accepted with owner-reviewed and merged PR #4, 2026-10-14. Supersedes ADR-0004's message rejection stub; the loopback HTTP path remains a development adapter pending secure Electron IPC.
 
 ## Context
 

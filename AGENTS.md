@@ -22,6 +22,9 @@ Read this file BEFORE editing code or documents. Then read `docs/README.md`, `do
 - Treat writes, shell commands, network actions, and self-modifying code as restricted operations; use explicit policy checks and bounded working directories.
 - Do not automatically merge, release, or deploy self-generated changes. No automatic self-updating of security rules.
 - For any performance claim, provide commands, test environment, repetitions, before/after results, and regressions.
+- The user-facing Wivyn product is **Electron Desktop**, not a website. **Pi Durable is mandatory**: do not replace it with Rig or an unrelated Agent Runtime.
+- After the Electron E2E foundation lands, every Desktop UI PR must run the *actual Electron + Playwright* automated tests (or document a blocking CI reason). Browser-only Vite tests do not count as desktop E2E.
+- For Electron: renderer Node integration disabled, context isolation and sandbox enabled, narrowly allowlisted preload APIs, validated sender + payloads; provider secrets and SQLite stay Engine-only.
 
 ## Implementation sequence
 

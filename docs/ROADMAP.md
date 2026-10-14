@@ -1,35 +1,29 @@
 # Roadmap and implementation order
 
-Status: **plan**, not an assertion of completion. GitHub Issues become the live task backlog once the repository exists.
+**Status: planning, not implementation evidence.** Product owner selected **Electron + React + Playwright E2E** as the desktop-first development strategy on 2026-10-14. Pi Durable/Node TypeScript/SQLite remain the Agent core. Track live tasks with GitHub Issues.
 
-## 5-hour V0.1 sprint (time budget, not promise)
+## Completed foundation
 
-| Stage | Approx. budget | Exit gate |
-| --- | ---: | --- |
-| 0. Contracts and setup | 30 min | Engine/Web startup commands and minimal API contract validated |
-| 1. Durable engine | 60 min | Real-model request, durable persistence, recover conversation on restart |
-| 2. GUI vertical slice | 85 min | Real streaming chat, conversation switch, tool activity and errors |
-| 3. Small coding/memory capability | 45 min | Restricted read/change with explicit approval; editable preference |
-| 4. Eval and optimization | 50 min | Reproducible baseline, one measured attempt or documented blocker |
-| 5. Stabilization | 30 min | End-to-end regression, README updates, known limitations documented |
+- **P0-001**: pinned TypeScript monorepo, Engine HTTP and React development diagnostic (merged [PR #2](https://github.com/Yeman-sker/Wivyn/pull/2)).
+- **P0-002**: true Pi Durable Engine, durable admission, SQLite, request ID deduplication and restart recovery (merged [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4)).
+- **Experiment (not adopted):** GPUI/Rust [Draft PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) established native window + typed IPC but delivered No-Go for Chinese IME, accessibility and 10k scrolling; results are retained as research, **not merged product code**.
 
-Protect the final 30 minutes for regression work. Defer memory UI and advanced coding if the vertical slice is late.
+## Active delivery sequence
 
-## Candidate Issue sequence (create as GitHub Issues)
+1. **Electron Desktop + Playwright E2E foundation.** One real Electron window, local renderer, safe preload/Engine process boundary, actual Pi Durable+SQLite backed deterministic model response, quit/restart persistence and stable requestId retry. One command runs Playwright against Electron in hosted CI. **Do not substitute browser-only tests.** See [DESKTOP](DESKTOP.md), [E2E](E2E.md), and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md).
+2. **Reliable real desktop chat.** Accessible keyboard-first input, committed answer rendering, clear pending/failure/reconnect states, scroll/10k stress and app-first navigation. Visual design review occurs **after** testable behavior, not a generated browser/SaaS shell.
+3. **Desktop lifecycle and distribution.** Bundle and install Electron plus Engine without requiring system Node or a dev server; OS-specific signing/notarization, updater, menus/tray/shortcuts by separate Issues.
+4. **Streaming and status delivery.** Define an app-owned cursor/reconcile protocol before adding token stream or tool cards; preserve Pi Durable restart semantics.
+5. **Restricted tools and explicit approvals.** Allowlisted workspace, policy and denial tests, no uncontrolled side effects.
+6. **Editable preference memory, evaluations, periodic tasks.** Each gets an independently verifiable task, provenance and deletion/recovery gates.
 
-1. **P0-001: Bootstrap runnable monorepo and typed contracts.** Establish package scripts, TS strict mode, health API, placeholder UI, contract tests.
-2. **P0-002: Implement Pi Durable engine and restart persistence.** Issue #3 implements pinned versions, SQLite, submit/snapshot adapter, request IDs, smoke and restart tests in a branch pending owner review. Streaming remains a GUI follow-up.
-3. **P0-003: Build real GUI chat vertical slice.** Sessions, streaming, tool cards, responsive layout, error/reconnect UI, keyboard navigation.
-4. **P0-004: Restricted coding tools and approvals.** Workspace allowlist, approval handling, read/limited write, safety tests.
-5. **P1-005: Explicit preference memory.** CRUD, provenance, deletion and relevant context injection with tests.
-6. **P1-006: Build baseline eval and hill-climb runner.** Fixed tasks, telemetry, reproducible baseline and keep/revert record.
+## Guardrails
 
-The very first actionable Issue is defined in [Issue seed](ISSUE-SEED.md). This document is not a substitute for real Issues. Once an Issue exists, update its description rather than copying status here.
+- E2E tests operate the **actual Electron desktop**, run offline and archive screenshots/traces on failure.
+- No model key or private transcript in renderer assets or CI artifacts.
+- No false completion: HTTP 202 / IPC admission is not an answer.
+- A lost acknowledgment preserves original `requestId` and message; reconcile before retry.
+- No user-facing multi-session, tools, memory, streaming or package release claim without real code and E2E evidence.
+- **Performance-first later:** profile total process-tree RAM, idle CPU and long-chat responsiveness on real hardware. Revisit native UI only when measured cost outweighs E2E/migration risks; Pi Durable stays.
 
-## Later phases
-
-- Tauri wrapper after stable local GUI and engine.
-- Specialist coding agent delegation through a separate adapter.
-- Scheduled tasks and proactive workflows.
-- Memory extraction and retrieval only after user-reviewable CRUD exists.
-- Isolated self-improvement runner and restricted patch proposal process.
+See [STATUS](STATUS.md) for implemented capabilities and [WORKFLOW](WORKFLOW.md) for how Codex PRs are reviewed.
