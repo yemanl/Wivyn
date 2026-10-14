@@ -65,11 +65,16 @@ test('workspace: independent long transcript, preserves reading position through
   await expect(page.getByRole('listitem')).toContainText(RESPONSE.repeat(4));
   await history.evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); });
   await expect(page.getByRole('button', { name: 'Latest messages' })).toBeVisible();
+  await history.evaluate(element => { element.scrollTop = 120; element.dispatchEvent(new Event('scroll')); });
+  await editor.fill('Public expanded draft.\n'.repeat(50));
+  expect(await history.evaluate(element => element.scrollTop)).toBe(120);
+  await expect(page.getByRole('status')).toBeInViewport({ ratio: 1 });
+  await desktop.capture('refined-history-expanded-light-760');
   await editor.fill('Second public message, sent while reading the beginning.');
   await editor.press('Enter');
   await expect(page.getByRole('listitem')).toHaveCount(2);
   await expect(page.getByRole('listitem').last()).toContainText(RESPONSE.repeat(4));
-  expect(await history.evaluate(element => element.scrollTop)).toBe(0);
+  expect(await history.evaluate(element => element.scrollTop)).toBe(120);
   await expect(editor).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeInViewport();
   await desktop.capture('long-history-reading-760');
@@ -95,4 +100,90 @@ test('workspace: reduced motion and forced color keyboard focus remain visible',
   await editor.press('Tab');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeFocused();
   await desktop.capture('forced-colors-focus');
+});
+
+test('refinement: client geometry, single focus, privacy, bounded growth and real multiline paste', async ({ desktop }, info) => {
+  desktop.answer(RESPONSE);
+  const { app, page } = await desktop.launch();
+  const editor = page.getByRole('textbox', { name: 'Message', exact: true });
+  const send = page.getByRole('button', { name: 'Send', exact: true });
+  const history = page.getByRole('region', { name: 'Scrollable conversation', exact: true });
+  const measurements = [];
+  for (const state of ['empty', 'answered']) {
+    for (const size of [900, 760]) {
+      await app.evaluate(({ BrowserWindow }, width) => { BrowserWindow.getAllWindows()[0]!.setSize(width, width === 900 ? 700 : 560); }, size);
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(size);
+      for (const theme of ['light', 'dark'] as const) {
+        await app.evaluate(({ nativeTheme }, theme) => { nativeTheme.themeSource = theme; }, theme);
+        await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(theme === 'dark');
+        await editor.focus();
+        await expect(editor).toBeFocused();
+        const geometry = await page.evaluate(() => {
+          const height = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().height;
+          const form = getComputedStyle(document.querySelector('.composer')!);
+          return { clientHeight: innerHeight, history: height('.history-scroll'), footer: height('.writing-dock'), editor: height('textarea'), border: form.borderColor, divider: form.getPropertyValue('--divider').trim(), outline: form.outlineWidth, outlineColor: form.outlineColor, muted: form.getPropertyValue('--muted').trim(), textareaOutline: getComputedStyle(document.querySelector('textarea')!).outlineStyle };
+        });
+        measurements.push({ state, size, theme, ...geometry });
+        expect(geometry.history / geometry.clientHeight).toBeGreaterThanOrEqual(.58);
+        expect(geometry.footer / geometry.clientHeight).toBeLessThanOrEqual(.32);
+        expect(geometry.editor).toBeLessThanOrEqual(56);
+        expect(geometry.outline).toBe('2px');
+        expect(geometry.textareaOutline).toBe('none');
+        expect(await editor.evaluate(element => {
+          const form = element.closest('form')!;
+          const style = getComputedStyle(form);
+          const probe = document.createElement('span'); form.append(probe);
+          probe.style.color = 'var(--divider)'; const divider = getComputedStyle(probe).color;
+          probe.style.color = 'var(--muted)'; const muted = getComputedStyle(probe).color;
+          probe.remove(); return { border: style.borderColor === divider, outline: style.outlineColor === muted };
+        })).toEqual({ border: true, outline: true });
+        await desktop.capture(`refined-${state}-${theme}-${size}-focused`);
+        await history.focus();
+        await expect(history).toBeFocused();
+        expect(await editor.evaluate(element => getComputedStyle(element.closest('form')!).outlineStyle)).toBe('none');
+        await history.evaluate(element => (element as HTMLElement).blur());
+        await desktop.capture(`refined-${state}-${theme}-${size}-unfocused`);
+      }
+    }
+    if (state === 'empty') {
+      await editor.fill('How can a desktop conversation stay quiet and readable?');
+      await editor.press('Enter');
+      await expect(page.getByRole('listitem')).toContainText(RESPONSE);
+    }
+  }
+  await info.attach('refinement-geometry.json', { body: JSON.stringify(measurements, null, 2), contentType: 'application/json' });
+  await page.getByLabel('Conversation information', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Conversation ID', { exact: true })).toBeVisible();
+  await expect(page.getByText('History is stored locally and restored when you reopen Wivyn.')).toBeVisible();
+  await expect(page.getByText('When you send a message using an online model, your message and conversation context may be sent to your configured model provider.')).toBeVisible();
+  await desktop.capture('refined-info-dark-760');
+  await page.keyboard.press('Enter');
+  const initial = (await editor.boundingBox())!.height;
+  const multiline = 'Public pasted line one.\nPublic pasted line two.\nPublic pasted line three.\nPublic pasted line four.';
+  await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), multiline);
+  await editor.focus();
+  await editor.press('ControlOrMeta+V');
+  await expect(editor).toHaveValue(multiline);
+  expect((await editor.boundingBox())!.height).toBeGreaterThan(initial);
+  await app.evaluate(({ clipboard }) => clipboard.writeText('Public long draft line.\n'.repeat(200)));
+  await editor.press('ControlOrMeta+A');
+  await editor.press('ControlOrMeta+V');
+  await expect.poll(() => editor.inputValue().then(value => value.length)).toBe(4000);
+  await editor.press('End');
+  await editor.press('x');
+  expect((await editor.inputValue()).length).toBe(4000);
+  const bounds = await editor.evaluate(element => ({ height: element.clientHeight, scroll: element.scrollHeight, cap: parseFloat(getComputedStyle(element).maxHeight) }));
+  expect(bounds.height).toBeLessThanOrEqual(bounds.cap);
+  expect(bounds.scroll).toBeGreaterThan(bounds.height);
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('status')).toBeInViewport({ ratio: 1 });
+  await desktop.capture('refined-long-draft-dark-760');
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light'; });
+  await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(false);
+  await desktop.capture('refined-long-draft-light-760');
+  await editor.fill('');
+  expect((await editor.boundingBox())!.height).toBe(initial);
+  expect(desktop.calls()).toBe(1);
+  await app.evaluate(({ clipboard }) => clipboard.clear());
 });

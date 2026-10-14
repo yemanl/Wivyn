@@ -2,6 +2,8 @@
 
 **Design exploration; owner approval pending.** The foundation is merged PR #14. The primary [reading workbench and alternative concept](../../DESIGN-PREVIEW.md) are proposed directions, not an accepted brand system.
 
+This gallery is the **preserved first iteration** at `b78b431`. Current refinement, side-by-side comparisons and verification are in the [Issue #17 gallery](../issue-17/README.md). The nine-test record below describes the earlier iteration.
+
 ## Reproduce
 
 ```sh
