@@ -18,16 +18,16 @@ The [benchmark script](../../../../scripts/benchmark-ipc.mjs) overwrites these s
 
 ## Recorded run
 
-The [platform record](platform.json) includes actual timestamps, Node and OS versions, CPU, RAM, and load averages. The [raw CSV](measurements.csv) has all 3,300 timed responses. The [summary](summary.json) preserves per-run percentile values. All 3,300 responses passed validation and correlation, with zero errors.
+The [platform record](platform.json) includes actual timestamps, Node and OS versions, CPU, RAM, load averages, and SHA256 hashes of the measured adapter, agent, desktop contracts, and measurement script. The [raw CSV](measurements.csv) has all 3,300 timed responses. The [summary](summary.json) preserves per-run percentile values. All 3,300 responses passed validation and correlation, with zero errors.
 
 | Health calls | Repeat | p50 ms | p95 ms | Min ms | Max ms |
 | --- | --- | --- | --- | --- | --- |
-| 100 | 1 | 0.025625 | 0.101458 | 0.023291 | 0.802041 |
-| 1,000 | 1 | 0.024209 | 0.061167 | 0.021834 | 1.168500 |
-| 100 | 2 | 0.023708 | 0.070584 | 0.022125 | 0.186584 |
-| 1,000 | 2 | 0.022959 | 0.061875 | 0.019000 | 0.800916 |
-| 100 | 3 | 0.050875 | 0.077333 | 0.021542 | 0.101834 |
-| 1,000 | 3 | 0.030500 | 0.100250 | 0.016167 | 1.369792 |
+| 100 | 1 | 0.024708 | 0.087625 | 0.021042 | 1.013375 |
+| 1,000 | 1 | 0.024500 | 0.051375 | 0.019208 | 0.518541 |
+| 100 | 2 | 0.026542 | 0.077333 | 0.022375 | 0.173584 |
+| 1,000 | 2 | 0.023083 | 0.043375 | 0.018709 | 0.917334 |
+| 100 | 3 | 0.024125 | 0.074167 | 0.021708 | 0.205125 |
+| 1,000 | 3 | 0.022583 | 0.057875 | 0.016000 | 2.410916 |
 
 ## Limits
 

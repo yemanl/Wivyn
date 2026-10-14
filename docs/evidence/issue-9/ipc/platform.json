@@ -1,24 +1,30 @@
 {
-  "startedAt": "2026-10-14T10:07:01.670Z",
-  "endedAt": "2026-10-14T10:07:03.011Z",
+  "startedAt": "2026-10-14T10:09:50.876Z",
+  "endedAt": "2026-10-14T10:09:52.130Z",
   "node": "v22.22.3",
   "os": "darwin",
   "arch": "arm64",
   "kernelRelease": "27.0.0",
   "osBuild": "26A434",
+  "artifactSha256": {
+    "apps/engine/dist/desktop.js": "d835788bdb43f150a9bcaf0631b5580a893d1f3cdd7fe55e8ac2cb3a5a322cc7",
+    "apps/engine/dist/agent.js": "3b0921127eaeacfa9844e64d86e9fd6808931ddc7c23e8ee1f79f211aba7aee3",
+    "packages/contracts/dist/desktop.js": "19c54786a47c51bfbbed906f15b3b9cac507527c7e7c60b987df9b806272a8dc",
+    "scripts/benchmark-ipc.mjs": "755ebc3bf1ba258ee96313bc21ce306077c8e203f54de52fa68e73fd0c5142b8"
+  },
   "cpu": "Apple M4",
   "logicalCpus": 10,
   "totalMemoryBytes": 17179869184,
-  "freeMemoryBytesAtEnd": 363560960,
+  "freeMemoryBytesAtEnd": 284426240,
   "loadAverageStart": [
-    6.64697265625,
-    6.51953125,
-    5.4990234375
+    4.01171875,
+    5.1708984375,
+    5.10791015625
   ],
   "loadAverageEnd": [
-    6.64697265625,
-    6.51953125,
-    5.4990234375
+    4.01171875,
+    5.1708984375,
+    5.10791015625
   ],
   "engine": "Built TypeScript Node adapter, real Pi Durable 1.2.0, isolated keyless SQLite",
   "measuredPath": "Node load generator write to stdin, engine validated health response, client parse/schema/UUID/type/readiness validation",

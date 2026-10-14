@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { cpus, freemem, loadavg, platform, release, tmpdir, totalmem, arch } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -12,6 +12,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = join(root, 'docs/evidence/issue-9/ipc');
 const startedAt = new Date().toISOString();
 const initialLoad = loadavg();
+const artifactHashes = Object.fromEntries(await Promise.all([
+  'apps/engine/dist/desktop.js', 'apps/engine/dist/agent.js', 'packages/contracts/dist/desktop.js',
+  'scripts/benchmark-ipc.mjs',
+].map(async file => [file, createHash('sha256').update(await readFile(join(root, file))).digest('hex')])));
 const rows = [];
 const runs = [];
 let errors = 0;
@@ -74,6 +78,7 @@ await writeFile(join(output, 'measurements.csv'), 'count,repeat,sample,rtt_ms,re
 const osBuild = platform() === 'darwin' ? execFileSync('/usr/bin/sw_vers', ['-buildVersion'], { encoding: 'utf8' }).trim() : null;
 await writeFile(join(output, 'platform.json'), JSON.stringify({ startedAt, endedAt: new Date().toISOString(),
   node: process.version, os: platform(), arch: arch(), kernelRelease: release(), osBuild,
+  artifactSha256: artifactHashes,
   cpu: cpus()[0]?.model, logicalCpus: cpus().length, totalMemoryBytes: totalmem(), freeMemoryBytesAtEnd: freemem(),
   loadAverageStart: initialLoad, loadAverageEnd: loadavg(),
   engine: 'Built TypeScript Node adapter, real Pi Durable 1.2.0, isolated keyless SQLite',
