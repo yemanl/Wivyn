@@ -2,9 +2,16 @@
 
 > Grows with you.
 
-Wivyn is a local-first personal AI agent project. This branch implements [Issue #3](https://github.com/Yeman-sker/Wivyn/issues/3): a Pi Durable engine with SQLite, durable message admission, model answers, and restart recovery. The browser remains a connection diagnostic; use the HTTP API for conversations. See [Status](docs/STATUS.md) for evidence and limitations.
+Wivyn is a **native-desktop-first** local personal AI agent project. The existing [P0-002 engine](https://github.com/Yeman-sker/Wivyn/pull/4) runs Pi Durable/SQLite in Node.js/TypeScript. A **Rust + GPUI desktop application** is the [accepted target architecture](docs/DESKTOP.md), but is not built yet. The existing React/Vite view is a temporary browser-based engineering diagnostic, not the end-user product. The browser remains a connection diagnostic; use the HTTP API for conversations. See [Status](docs/STATUS.md) for evidence and limitations.
 
-## Run locally
+## Desktop engineering direction
+
+- Native desktop GUI: Rust + GPUI, no Electron, Tauri, WebView, or browser window for the product.
+- Agent Engine: Node.js + TypeScript + **Pi Durable** + SQLite; do not replace Pi Durable with Rig or a Rust agent framework.
+- Target app-to-engine boundary: locally supervised child process with strict, versioned IPC; begin with bounded stdio framing in a PoC.
+- See [DESKTOP](docs/DESKTOP.md), [ADR-0006](docs/DECISIONS/0006-native-desktop-gpui.md), and [performance gates](docs/PERFORMANCE.md). No native product implementation is claimed yet.
+
+## Run existing development scaffold locally
 
 Use Node.js **22.22.3** and pnpm **10.6.0**. With Corepack available, run `corepack enable` and `corepack prepare pnpm@10.6.0 --activate`.
 

@@ -16,3 +16,9 @@ Do not rely on an earlier conversation's package version if the lockfile and ins
 ## Installed API review for Issue #3
 
 Pi Durable, Pi AI, and Chord are pinned to 1.2.0. Installed declarations/source and the upstream README were checked for Harness lifecycle, app documents, native submission deduplication, viewState disposal, provider creation, OpenAI chat-completions transport, and Node SQLite. Native watch does not replay; native duplicate admission does not compare message content. App snapshots and a persistent immutable-payload ledger address these limits. Local deterministic HTTP tests exercise the actual installed runtime rather than emulating persistence.
+
+## Native Desktop stack (2026-10-14)
+
+- [Official GPUI README](https://github.com/zed-industries/zed/blob/main/crates/gpui/README.md): pre-1.0 native GPU UI; `gpui_platform` platform flags. Pin version/revision and validate actual checkout.
+- [Pi Durable](https://github.com/earendil-works/pi/blob/main/packages/durable/README.md): Node/TypeScript Harness/SQLite, resume and request ID semantics retained in Desktop architecture.
+- [Desktop ADR](DECISIONS/0006-native-desktop-gpui.md) and [performance protocol](PERFORMANCE.md): targets, not implementation evidence.

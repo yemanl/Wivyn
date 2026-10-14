@@ -4,7 +4,7 @@ Status: **proposed** (2026-10-14).
 
 ## Vision
 
-Wivyn is a GUI-first, local-first personal AI agent that evolves through user-chosen abilities. Coding is one skill among many. The user controls tools, memory, permissions, and what becomes permanent.
+Wivyn is a **desktop-first, native-rendered**, local-first personal AI agent that evolves through user-chosen abilities. Its user-facing application is a Rust/GPUI desktop app, **not a browser-hosted chat site**. The Pi Durable agent engine runs separately in Node.js/TypeScript. Coding is one skill among many. The user controls tools, memory, permissions, and what becomes permanent.
 
 ## Product principles
 
@@ -17,7 +17,7 @@ Wivyn is a GUI-first, local-first personal AI agent that evolves through user-ch
 
 ## V0.1 user journeys (planned, not yet delivered)
 
-- Launch local GUI, create/open a conversation, ask a real model, see streamed response.
+- Launch a native desktop window (no browser), open the current persisted conversation, ask a real model, and see its answer. Streaming and multiple conversations remain separate, unimplemented milestones.
 - Inspect streamed tool calls and tool results without freezing the UI.
 - Restart the engine and recover committed conversation state.
 - Perform a restricted, reviewable code inspection or small modification.
@@ -31,6 +31,8 @@ Wivyn is a GUI-first, local-first personal AI agent that evolves through user-ch
 - Full IDE, multi-user server, mobile clients, collaborative accounts.
 - A fully automated memory extraction service or large vector database.
 - Native Rust/GPUI rewrite, plugin marketplace, multi-engine distributed execution.
+
+See [desktop product and architecture direction](DESKTOP.md). The existing React/Vite page is an engineering diagnostic, not the product UI.
 
 ## Success criteria
 

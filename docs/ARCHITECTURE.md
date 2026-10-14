@@ -1,6 +1,6 @@
 # Architecture
 
-Status: durable engine implemented in the Issue #3 branch, pending owner review. See [ADR-0001](DECISIONS/0001-runtime-and-ui.md) and proposed [ADR-0005](DECISIONS/0005-durable-snapshot-api.md).
+Status: Pi Durable / SQLite Engine merged via [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4). The existing React/Vite GUI remains a development diagnostic. **Desktop GPUI adoption is accepted as the target direction but not implemented**, subject to a native PoC. See [ADR-0006](DECISIONS/0006-native-desktop-gpui.md) and [DESKTOP](DESKTOP.md).
 
 ## Current implementation
 
@@ -10,7 +10,21 @@ An exclusive engine directory lock protects the single-writer invariant; stale l
 
 The GUI imports no engine code. Development resolves shared schemas using the development condition. Builds emit contracts before engine and web assets. The root supervisor loads .env only into the engine child and stops both services on signal or startup failure.
 
-## Target architecture
+## Accepted desktop target (not implemented)
+
+```text
+Wivyn Desktop (Rust + GPUI, native window)
+   | app-owned, versioned, bounded local IPC (PoC: child stdio)
+   v
+Wivyn Agent Engine (Node.js + strict TypeScript)
+   | Pi Durable + Pi AI + approved extensions/tools
+   v
+SQLite (single process ownership; durable tasks and transcripts)
+```
+
+The desktop process supervises a child Engine process. GPUI does not import or reimplement Pi Durable. The first spike validates a **child stdio IPC** as a private one-to-one local transport; no background daemon or unauthenticated localhost listener is required for the packaged target. Production IPC and packaging remain conditional on PoC evidence. The existing HTTP endpoints remain dev/test adapters until migration is proven. [Performance gates](PERFORMANCE.md) and [desktop policy](DESKTOP.md) govern verification.
+
+## Historical / functional agent target architecture
 
 This diagram includes planned boundaries. Approvals, tools, memory, and delta delivery are not implemented in the current slice described above.
 
@@ -50,7 +64,7 @@ Issue #3 validates installed 1.2.0 declarations and source for Harness.open, roo
 
 ## Extension path
 
-Phase 1: core chat and read-only tools. Phase 2: explicit memory and restricted coding tools. Phase 3: specialist agent delegation via a separate adapter, possibly Pi Coding Agent. Add only after real need and tests.
+Phase 1: native desktop window and reliable chat; then read-only tools. Phase 2: explicit memory and restricted coding tools. Phase 3: specialist agent delegation via a separate adapter, possibly Pi Coding Agent. Add only after real need and tests.
 
 ## Open questions (decision required before implementation)
 
