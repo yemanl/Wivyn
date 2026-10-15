@@ -9,17 +9,18 @@ export type MemoryManagerProps = {
   /** Integrator must bind this UUID to a registered user conversation. Omit if unverified. */
   selectedConversationId?: string;
   onBack: () => void;
+  onLockedChange?: (locked: boolean) => void;
 };
 
 /** Keep client/attribution stable for this mounted instance; remount deliberately to switch them. */
-export function MemoryManager({ client, selectedConversationId, onBack }: MemoryManagerProps) {
+export function MemoryManager({ client, selectedConversationId, onBack, onLockedChange }: MemoryManagerProps) {
   const [model] = useState(() => new MemoryModel(client, () => crypto.randomUUID(), selectedConversationId));
   useEffect(() => { void model.reload(); }, [model]);
-  return <MemoryPanel model={model} onBack={onBack} />;
+  return <MemoryPanel model={model} onBack={onBack} {...(onLockedChange ? { onLockedChange } : {})} />;
 }
 
 // Exported for standalone rendering tests; production consumers use MemoryManager.
-export function MemoryPanel({ model, onBack }: { model: MemoryModel; onBack: () => void }) {
+export function MemoryPanel({ model, onBack, onLockedChange }: { model: MemoryModel; onBack: () => void; onLockedChange?: (locked: boolean) => void }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);
   const id = useId();
   const panel = useRef<HTMLElement>(null);
@@ -35,7 +36,7 @@ export function MemoryPanel({ model, onBack }: { model: MemoryModel; onBack: () 
     return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus(); };
   }, []);
   useEffect(() => {
-    if (active && !wasActive.current) (state.editor ? textInput.current : cancelDelete.current)?.focus();
+    if (active && (!wasActive.current || !panel.current?.contains(document.activeElement))) (state.editor ? textInput.current : cancelDelete.current)?.focus();
     if (!active && wasActive.current) {
       if (returnFocus.current?.isConnected) returnFocus.current.focus();
       else newButton.current?.focus();
@@ -44,6 +45,7 @@ export function MemoryPanel({ model, onBack }: { model: MemoryModel; onBack: () 
   }, [active, state.editor]);
   const rememberFocus = () => { returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; };
   const locked = state.busy || !!state.pending;
+  useEffect(() => { onLockedChange?.(locked); }, [locked, onLockedChange]);
   const filters = state.filters;
   const fieldId = (name: string) => `${id}-${name}`;
   const categoryOptions = Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>);

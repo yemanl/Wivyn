@@ -12,7 +12,7 @@
 ## Active delivery sequence
 
 1. **Electron Desktop + Playwright E2E foundation (Issue #13 merged in PR #14).** One real Electron window, local renderer, safe preload/Engine process boundary, actual Pi Durable+SQLite backed deterministic model response, quit/restart persistence and stable requestId retry. One command runs Playwright against Electron in hosted CI. **Do not substitute browser-only tests.** See [DESKTOP](DESKTOP.md), [E2E](E2E.md), and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md).
-2. **Temporary desktop shell, then Agent tools.** [Issue #18](https://github.com/Yeman-sker/Wivyn/issues/18) is complete via merged PR #16 and establishes the temporary MonoCode-inspired Electron baseline. No further UI/UX design in this stage. [Issue #19](https://github.com/Yeman-sker/Wivyn/issues/19) is merged via PR #20: Pi Durable read-only tools, directory authorization and recovery. Current [Issue #21](https://github.com/Yeman-sker/Wivyn/issues/21) delivers durable independent conversations, legacy migration and private desktop admission recovery; see [candidate evidence](evidence/issue-21/README.md). Prioritize capabilities and reliability; defer the complete original UI/UX redesign until the Agent is useful.
+2. **Temporary desktop shell, then Agent tools.** [Issue #18](https://github.com/Yeman-sker/Wivyn/issues/18) is complete via merged PR #16 and establishes the temporary MonoCode-inspired Electron baseline. No further UI/UX design in this stage. [Issue #19](https://github.com/Yeman-sker/Wivyn/issues/19) is merged via PR #20: Pi Durable read-only tools, directory authorization and recovery. Merged [Issue #21](https://github.com/Yeman-sker/Wivyn/issues/21) delivers durable independent conversations, legacy migration and private desktop admission recovery; see [merged evidence](evidence/issue-21/README.md). Prioritize capabilities and reliability; defer the complete original UI/UX redesign until the Agent is useful.
 3. **Desktop lifecycle and distribution.** Bundle and install Electron plus Engine without requiring system Node or a dev server; OS-specific signing/notarization, updater, menus/tray/shortcuts by separate Issues.
 4. **Streaming and status delivery.** Define an app-owned cursor/reconcile protocol before adding token stream or tool cards; preserve Pi Durable restart semantics.
 5. **Restricted tools and explicit approvals.** Build on Issue #19 read-only grants; separately design per-action approval records, deny-by-default side-effect execution, cancellation/recovery and OS-level filesystem isolation before writable or hostile-workspace tools. No uncontrolled side effects.
@@ -28,3 +28,10 @@
 - **Performance-first later:** profile total process-tree RAM, idle CPU and long-chat responsiveness on real hardware. Revisit native UI only when measured cost outweighs E2E/migration risks; Pi Durable stays.
 
 See [STATUS](STATUS.md) for implemented capabilities and [WORKFLOW](WORKFLOW.md) for how Codex PRs are reviewed.
+
+
+## P1-002 and P1-003
+
+The multi-conversation baseline is merged PR #22. Memory modules #28 (Session store), #30 (native read-only extension) and #29 (standalone UI) are merged prerequisites. Issue #27 integrates them through private v3 IPC and the existing Electron shell, with real native cross-conversation recall/restart/edit/delete and sticky HTTP privacy tests. See [actual integration status](STATUS.md) and [evidence](evidence/issue-27/README.md). Parent #23 remains open until owner review and merge.
+
+P1-003 owns any future automatic memory extraction/consolidation and needs separate intent/privacy approval design. Model writes, embeddings/vector search, cloud sync, personality, writable workspace tools and framework replacements are outside P1-002D. Deletion is active recall removal, not forensic erasure.

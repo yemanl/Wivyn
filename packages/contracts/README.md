@@ -9,3 +9,6 @@ Electron uses `DesktopRequestSchema`/`DesktopReplySchema` over the private worke
 Issue #21 adds strict private v2 list/create/update/scoped-snapshot envelopes without changing v1 HTTP data shapes. Session metadata exposes public UUID/title/times/archive only; native IDs stay Engine-private. The main-only bridge list adds a nullable persisted selection UUID, and selection has its own validated main operation. `PendingJournalSchema` validates version-2 per-conversation unresolved inputs; a legacy single-v1 journal is still accepted by main. See [contract evolution](../../docs/CONTRACTS.md).
 
 `DesktopSubmitResultSchema` validates either v1 admission or the narrow main-only `pending_journal_full` result (`admission: "not_attempted"`, `persisted: false`). Filesystem uncertainty cannot use that result. The main-only list also carries a nullable fixed selection warning. Legacy Engine/HTTP envelopes remain unchanged.
+
+
+`memory.ts` contains canonical pure DTO/domain schemas, read/write port types and strict private v3 memory request/reply envelopes. Store code and renderer type exports share these definitions; no runtime or storage implementation moves into this package. Six fixed operations, bounds, source UUIDs, revisions and public errors are described in [private memory v3](../../docs/CONTRACTS.md#private-memory-v3-issue-27).

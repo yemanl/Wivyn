@@ -22,7 +22,7 @@ async function until(check: () => Promise<boolean> | boolean) {
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-conversations-'));
   let held = 'HOLD';
-  const calls: { messages: { role: string; content: string }[]; tools?: unknown[] }[] = [];
+  const calls: { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] }[] = [];
   const server = createServer(async (request, response) => {
     let body = ''; for await (const chunk of request) body += chunk;
     const input = JSON.parse(body); calls.push(input);
@@ -62,7 +62,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     assert.equal((await agent.snapshot(a.conversationId)).requests[0]?.outcome.status, 'pending');
     assert.deepEqual(bs.requests[0]?.outcome, { status: 'answered', answer: 'Answer: B independent' });
     assert.deepEqual(cs.requests[0]?.outcome, { status: 'answered', answer: 'Answer: C isolated' });
-    for (const call of f.calls) { assert.equal(call.messages.filter(item => item.role === 'user').length, 1); assert.deepEqual(call.tools ?? [], []); }
+    for (const call of f.calls) { assert.equal(call.messages.filter(item => item.role === 'user').length, 1); assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), ['memory_read', 'memory_search']); }
     await assert.rejects(agent.submit({ ...bi, message: 'changed' }), /request_id_conflict/);
     await assert.rejects(agent.snapshot(randomUUID()), /unknown_conversation/);
     await assert.rejects(agent.submit(input(randomUUID(), 'Unknown')), /unknown_conversation/);

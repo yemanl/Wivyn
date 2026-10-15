@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
-import { DesktopRequestSchema } from '@wivyn/contracts';
+import { DesktopRequestSchema, MemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES } from '@wivyn/contracts';
 import type { DesktopReply } from '@wivyn/contracts';
+import { MemoryStoreError } from './memory/domain.js';
 import { AdmissionError, openAgent } from './agent.js';
 
 // Electron's utility process supplies this port; never start an HTTP adapter here.
@@ -13,14 +14,42 @@ if (existsSync('.env')) process.loadEnvFile('.env');
 let agent: Awaited<ReturnType<typeof openAgent>> | undefined;
 try { agent = await openAgent(process.env.WIVYN_DATA_DIRECTORY ? { dataDirectory: process.env.WIVYN_DATA_DIRECTORY } : {}); } catch { /* Fail closed; main still displays unavailable. */ }
 let queue = Promise.resolve();
+const memoryOperations = new Set<Promise<void>>();
 port.on('message', event => {
-  const parsed = DesktopRequestSchema.safeParse(event.data);
+  let parsed;
+  try {
+    if (Buffer.byteLength(JSON.stringify(event.data)) > MAX_MEMORY_REQUEST_BYTES) return;
+    parsed = DesktopRequestSchema.safeParse(event.data);
+  } catch { return; }
   if (!parsed.success) return;
   const request = parsed.data;
-  queue = queue.then(async () => {
+  const run = async () => {
+    if (request.schemaVersion === 3) {
+      let reply;
+      try {
+        if (!agent) throw new Error();
+        switch (request.operation) {
+          case 'memory_list': reply = { ...request, kind: request.operation, value: await agent.memory.list(request.input) }; break;
+          case 'memory_get': reply = { ...request, kind: request.operation, value: await agent.memory.get(request.input.id) }; break;
+          case 'memory_search': reply = { ...request, kind: request.operation, value: await agent.memory.search(request.input) }; break;
+          case 'memory_create': reply = { ...request, kind: request.operation, value: await agent.memory.create(request.input) }; break;
+          case 'memory_update': reply = { ...request, kind: request.operation, value: await agent.memory.update(request.input) }; break;
+          case 'memory_delete': reply = { ...request, kind: request.operation, value: await agent.memory.remove(request.input) }; break;
+        }
+        const { schemaVersion, id, kind, value } = reply;
+        reply = MemoryReplySchema.parse({ schemaVersion, id, kind, value });
+        if (Buffer.byteLength(JSON.stringify(reply)) > MAX_MEMORY_REPLY_BYTES) throw new Error();
+      } catch (error) {
+        const code = error instanceof MemoryStoreError ? error.code === 'corrupt_store' ? 'memory_unavailable' : error.code : error instanceof AdmissionError && error.code === 'unknown_conversation' ? 'unknown_conversation' : 'memory_unavailable';
+        reply = MemoryReplySchema.parse({ schemaVersion: 3, id: request.id, kind: 'error', code });
+      }
+      port.postMessage(reply);
+      return;
+    }
     const base = { schemaVersion: 1 as const, id: request.id };
     try {
       if (request.operation === 'close') {
+        await Promise.allSettled([...memoryOperations]);
         await agent?.close();
         port.postMessage({ ...base, kind: 'close' });
         process.exit(0);
@@ -37,6 +66,13 @@ port.on('message', event => {
       const safe = ['unknown_conversation', 'request_id_conflict', 'agent_not_configured', 'conversation_archived'].includes(code) ? code as 'conversation_archived' | 'unknown_conversation' | 'request_id_conflict' | 'agent_not_configured' : 'runtime_unavailable';
       port.postMessage({ ...base, kind: 'error', code: safe });
     }
-  });
+  };
+  // Memory CRUD never waits for chat admission or model work in the legacy queue.
+  if (request.schemaVersion === 3) {
+    const operation = run();
+    memoryOperations.add(operation);
+    void operation.finally(() => memoryOperations.delete(operation));
+  }
+  else queue = queue.then(run);
 });
-process.on('SIGTERM', () => { void queue.then(async () => { await agent?.close(); process.exit(0); }); });
+process.on('SIGTERM', () => { void queue.then(async () => { await Promise.allSettled([...memoryOperations]); await agent?.close(); process.exit(0); }); });

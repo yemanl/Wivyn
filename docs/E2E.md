@@ -1,6 +1,6 @@
 # Desktop E2E verification
 
-**Status:** Electron foundation merged via PR #14; temporary shell via PR #16; read-only tools/private-IPC regression via PR #20. Issue #21 retains the eleven existing scenarios and adds ten multi-conversation scenarios (twenty-one total, including five PR #22 review regressions). See [current evidence](evidence/issue-21/README.md); historical [Issue #13](evidence/issue-13/README.md), [Issue #18](evidence/issue-18/README.md) and [Issue #19](evidence/issue-19/README.md) evidence is retained. Windows, release packaging, native IME and screen-reader certification remain separate gates.
+**Status:** Electron foundation merged via PR #14; temporary shell via PR #16; read-only tools/private-IPC regression via PR #20. Merged PR #22 retains eleven earlier scenarios and adds ten multi-conversation scenarios; Issue #27 adds six memory scenarios (twenty-seven total). See [current evidence](evidence/issue-21/README.md); historical [Issue #13](evidence/issue-13/README.md), [Issue #18](evidence/issue-18/README.md) and [Issue #19](evidence/issue-19/README.md) evidence is retained. Windows, release packaging, native IME and screen-reader certification remain separate gates.
 
 ## Reproduce
 
@@ -77,3 +77,12 @@ Five additional real Electron scenarios use the unchanged native Harness/SQLite 
 - Force an actual temporary-file write failure after retaining A; B remains an uncertain failure rather than a definite-capacity rejection, committed journal bytes remain unchanged, main fails journal access closed, and keyless restart recovers A from disk.
 
 No existing assertions are weakened; retries remain zero. Filesystem fault coverage does not simulate kernel/power loss or prove fsync durability.
+
+
+## P1-002D integrated memory scenarios
+
+`tests/desktop/memory.spec.ts` adds six actual-Electron scenarios using the same real utilityProcess, Pi Durable 1.2.0 Harness/ToolTasks and SQLite. The offline provider emits genuine memory function calls; it derives the final answer from the native tool result rather than returning a hard-coded memory answer. The lifecycle scenario saves a project decision through the UI in A, recalls it in independent B, checks provider messages for absence of A's transcript and absence of memory before retrieval, and inspects terminal native `pi.tool` tasks after shutdown. It fully restarts, reads in another conversation, edits/rechecks revision and future recall, confirms deletion, tests both search/read absence, restarts keyless and verifies sticky HTTP rejection.
+
+Additional scenarios cover keyless global Chinese/HTML-like text and verified B provenance after mounted selection switching; concurrent stale revision and retained draft/latest recovery; focus/Escape/composition guards, forced colors/reduced motion and 760×560 / 900×700; lost memory ACK and definitely unexecuted-but-ambiguous writes with original-request retry; and management while a model request/admission ACK is held with authorized workspace tools. Fault controls compile only into the separate E2E host. A sixth scenario verifies that opening/returning from memory preserves the existing transcript reading position and unsent draft. Existing 21 desktop scenarios are retained.
+
+Default `pnpm test` now includes nested store, native extension, renderer component/model suites as well as existing Engine/contracts/lifecycle suites. Dedicated Engine tests reject HTTP before pending memory-bearing work resumes, after deletion/restart, for stale supplied-Agent state and for memory gained after listener startup; corrupt state and fabricated provenance fail closed. Existing native replay/provider-failure/workspace-denial coverage remains. Exact results and hosted CI links are in [integration evidence](evidence/issue-27/README.md). Native OS IME/screen-reader/Windows and forensic deletion remain unclaimed.

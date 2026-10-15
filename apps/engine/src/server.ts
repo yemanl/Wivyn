@@ -10,6 +10,7 @@ function json(response: ServerResponse, status: number, body: unknown) {
 }
 
 async function handle(request: IncomingMessage, response: ServerResponse, port: number, agent: Agent) {
+  if (await agent.requiresPrivateTransport()) { json(response, 403, { error: 'private_transport_required' }); return; }
   if (request.headers.host !== `127.0.0.1:${port}`) {
     json(response, 403, { error: 'untrusted_host' });
     return;
@@ -35,7 +36,11 @@ async function handle(request: IncomingMessage, response: ServerResponse, port: 
     return;
   }
   if (request.method === 'GET' && request.url === '/conversation') {
-    try { json(response, 200, await agent.snapshot()); }
+    try {
+      const snapshot = await agent.snapshot();
+      if (await agent.requiresPrivateTransport()) json(response, 403, { error: 'private_transport_required' });
+      else json(response, 200, snapshot);
+    }
     catch { json(response, 503, { error: 'runtime_unavailable' }); }
     return;
   }
@@ -71,8 +76,9 @@ async function handle(request: IncomingMessage, response: ServerResponse, port: 
     return;
   }
   try {
+    if (await agent.requiresPrivateTransport()) { json(response, 403, { error: 'private_transport_required' }); return; }
     if (agent.readiness() === 'ready' && submission.data.conversationId !== (await agent.snapshot()).conversationId) throw new AdmissionError(404, 'unknown_conversation');
-    json(response, 202, await agent.submit(submission.data));
+    json(response, 202, await agent.submit(submission.data, 'http'));
   } catch (error) {
     if (error instanceof AdmissionError) json(response, error.status, { error: error.code });
     else json(response, 503, { error: 'runtime_unavailable' });
@@ -81,10 +87,9 @@ async function handle(request: IncomingMessage, response: ServerResponse, port: 
 
 export async function startEngine({ port = 4318, agent: suppliedAgent, dataDirectory }: { port?: number; agent?: Agent; dataDirectory?: string } = {}) {
   const agent = suppliedAgent ?? await openAgent({ transport: 'http', ...(dataDirectory === undefined ? {} : { dataDirectory }) });
-  if (agent.requiresPrivateTransport !== false) {
-    await agent.close();
-    throw new PrivateTransportRequiredError();
-  }
+  try {
+    if (await agent.requiresPrivateTransport() !== false) throw new PrivateTransportRequiredError();
+  } catch (error) { await agent.close(); throw error; }
   const server = createServer((request, response) => {
     const address = server.address();
     if (address === null || typeof address === 'string') return;

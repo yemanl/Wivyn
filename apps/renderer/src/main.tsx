@@ -1,13 +1,18 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { DesktopBridge } from '@wivyn/contracts';
 import { useConversation } from './useConversation';
+import { MemoryManager } from './memory/MemoryManager';
 import { Transcript } from './Transcript';
 import './style.css';
 declare global { interface Window { wivyn: DesktopBridge } }
 
 function App() {
   const { health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [memoryLocked, setMemoryLocked] = useState(false);
+  const memoryButton = useRef<HTMLButtonElement>(null);
+  const [memoryClient] = useState(() => window.wivyn.memory);
   const [rename, setRename] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const current = conversations.find(item => item.conversationId === selected);
@@ -17,25 +22,28 @@ function App() {
   return <main className="workspace">
     <header className="context-bar">
       <h1>Wivyn</h1>
+      <button ref={memoryButton} type="button" onClick={() => setMemoryOpen(true)} disabled={memoryOpen}>Memories</button>
       {snapshot && <span className="active-context" aria-label="Current conversation">{current?.title ?? 'Conversation'}</span>}
       {snapshot && <details className="conversation-info"><summary aria-label="Conversation information">Info</summary>
         <div className="info-panel"><strong>Saved conversation</strong><p>Conversation ID</p><span aria-label="Conversation ID">{snapshot.conversationId}</span><p>History is stored locally and restored when you reopen Wivyn.</p><p>When you send a message using an online model, your message and conversation context may be sent to your configured model provider.</p></div>
       </details>}
     </header>
     <aside className="conversation-sidebar" aria-label="Conversations">
-      <button type="button" onClick={() => void create()} disabled={!health || health.agent === 'unavailable'}>New conversation</button>
+      <button type="button" onClick={() => void create()} disabled={memoryLocked || !health || health.agent === 'unavailable'}>New conversation</button>
       <nav aria-label="Saved conversations">{conversations.map(item => <div className="conversation-row" key={item.conversationId}>
-        <button type="button" aria-current={item.conversationId === selected ? 'page' : undefined} onClick={() => select(item.conversationId)}>{item.title}{item.archived ? ' (archived)' : ''}</button>
+        <button type="button" disabled={memoryLocked} aria-current={item.conversationId === selected ? 'page' : undefined} onClick={() => select(item.conversationId)}>{item.title}{item.archived ? ' (archived)' : ''}</button>
       </div>)}</nav>
       {current && <div className="conversation-actions">
-        <button type="button" onClick={() => { setRename(selected); setTitle(current.title); }}>Rename</button>
-        <button type="button" onClick={() => void update({ action: 'archive', conversationId: current.conversationId, archived: !current.archived })}>{current.archived ? 'Restore' : 'Archive'}</button>
+        <button type="button" disabled={memoryLocked} onClick={() => { setRename(selected); setTitle(current.title); }}>Rename</button>
+        <button type="button" disabled={memoryLocked} onClick={() => void update({ action: 'archive', conversationId: current.conversationId, archived: !current.archived })}>{current.archived ? 'Restore' : 'Archive'}</button>
         {rename === selected && <form onSubmit={event => { event.preventDefault(); if (title.trim()) { void update({ action: 'rename', conversationId: current.conversationId, title }); setRename(null); } }}>
           <label htmlFor="conversation-title">Conversation title</label><input id="conversation-title" maxLength={100} value={title} onChange={event => setTitle(event.target.value)} autoFocus required />
           <button type="submit">Save title</button><button type="button" onClick={() => setRename(null)}>Cancel</button>
         </form>}
       </div>}
     </aside>
+    {memoryOpen ? <div className="memory-content"><MemoryManager key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
+    <div className="conversation-content" data-hidden={memoryOpen} inert={memoryOpen} aria-hidden={memoryOpen}>
     <Transcript snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />
     <footer className="writing-dock">
       <div className="composer-column">
@@ -51,7 +59,7 @@ function App() {
         </form>
         {error && <p className="error" role="alert">{error}</p>}
       </div>
-    </footer>
+    </footer></div>
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

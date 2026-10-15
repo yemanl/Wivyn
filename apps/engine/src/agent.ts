@@ -7,6 +7,9 @@ import { createRegistry, defineDoc, Harness } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema } from '@wivyn/contracts';
 import type { Submission, ConversationUpdate } from '@wivyn/contracts';
+import { createMemoryStore } from './memory/store.js';
+import { createMemoryExtension } from './memory/extension.js';
+import { MemoryCreateSchema } from './memory/domain.js';
 import { workspaceTools } from './workspace-tools.js';
 import { providerFromEnvironment } from './provider.js';
 import type { ProviderConfiguration } from './provider.js';
@@ -36,7 +39,7 @@ export class AdmissionError extends Error {
 }
 
 export class PrivateTransportRequiredError extends Error {
-  constructor() { super('Workspace files and history require private Engine IPC. Use Electron; the HTTP development adapter is disabled.'); }
+  constructor() { super('Workspace and memory data and history require private Engine IPC. Use Electron; the HTTP development adapter is disabled.'); }
 }
 
 export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment(), workspace = process.env.WIVYN_ALLOWED_WORKSPACE, transport = 'private' }: {
@@ -55,16 +58,24 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     const extension = grant?.extension;
     const registry = createRegistry();
     if (extension) registry.install(extension);
+    // Registry installation precedes open; execution starts only after the store is bound.
+    let memory: ReturnType<typeof createMemoryStore>;
+    const memoryExtension = transport === 'private' ? createMemoryExtension({
+      list: input => memory.list(input), get: id => memory.get(id), search: input => memory.search(input),
+    }) : undefined;
+    if (memoryExtension) registry.install(memoryExtension);
     const harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'session.sqlite')), {
       models: provider.models, registry, onReport: () => {},
     }, context);
     opened = harness;
+    memory = createMemoryStore(harness);
+    const everMemory = await memory.hasEverStored();
     let readiness = provider.readiness;
     harness.subscribeClose(() => { readiness = 'unavailable'; });
     const root = await harness.root(context);
     const previousGrant = await harness.snapshot(WorkspaceGrant, root.id, context);
     const requiresPrivateTransport = grant !== undefined || previousGrant?.identity != null;
-    if (transport === 'http' && requiresPrivateTransport) throw new PrivateTransportRequiredError();
+    if (transport === 'http' && (requiresPrivateTransport || everMemory)) throw new PrivateTransportRequiredError();
     const previousRegistry = await harness.snapshot(Conversations, context);
     await root.commit(async tx => {
       const ledger = LedgerSchema.parse(await tx.doc(Admissions, root.id));
@@ -92,7 +103,8 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       if (stored === undefined) throw new Error('Missing admission ledger.');
       return LedgerSchema.parse(stored);
     };
-    const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: extension?.tools ?? [], extensions: extension ? [extension] : [] };
+    const extensions = [...(extension ? [extension] : []), ...(memoryExtension ? [memoryExtension] : [])];
+    const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: extensions.flatMap(item => item.tools ?? []), extensions };
     // Configure every handle before the first submit enables scheduling across the session.
     const handles = [];
     for (const entry of (await index()).conversations) {
@@ -109,8 +121,32 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     }
     let closing: Promise<void> | undefined;
     let creationQueue = Promise.resolve();
+    let httpAdmissionQueue = Promise.resolve();
+    // Cover both app reservation and native submit; first-memory writes cannot interleave.
+    function serializeHttpAdmission<T>(operation: () => Promise<T>): Promise<T> {
+      const task = httpAdmissionQueue.then(operation);
+      httpAdmissionQueue = task.then(() => {}, () => {});
+      return task;
+    }
     return {
-      requiresPrivateTransport,
+      async requiresPrivateTransport() { return requiresPrivateTransport || await memory.hasEverStored(); },
+      memory: {
+        list: memory.list, get: memory.get, search: memory.search,
+        async create(input: Parameters<typeof memory.create>[0]) {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          const parsed = MemoryCreateSchema.parse(input);
+          if (parsed.source.conversationId) await lookup(parsed.source.conversationId);
+          return serializeHttpAdmission(() => memory.create(parsed));
+        },
+        async update(input: Parameters<typeof memory.update>[0]) {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          return memory.update(input);
+        },
+        async remove(input: Parameters<typeof memory.remove>[0]) {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          return memory.remove(input);
+        },
+      },
       readiness: () => readiness,
       async listConversations() {
         return ConversationListSchema.parse({ schemaVersion: 2, conversations: (await index()).conversations.map(({ nativeId: _nativeId, ...entry }) => entry) });
@@ -172,26 +208,30 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
               state: readiness === 'unavailable' ? 'unavailable' : pending ? readiness === 'ready' ? 'working' : 'awaiting_configuration' : 'idle' } });
         } finally { state.dispose(); }
       },
-      async submit(input: Submission) {
-        if (closing || readiness !== 'ready') throw new AdmissionError(503, readiness === 'unavailable' ? 'runtime_unavailable' : 'agent_not_configured');
-        input = SubmissionSchema.parse(input);
-        const { conversation } = await lookup(input.conversationId);
-        await conversation.commit(async tx => {
-          const doc = await tx.doc(Admissions, conversation.id);
-          LedgerSchema.parse(doc);
-          const registry = await tx.doc(Conversations);
-          RegistrySchema.parse(registry);
-          const entry = registry.conversations.find(item => item.conversationId === input.conversationId)!;
-          const existing = doc.requests.find(request => request.requestId === input.requestId);
-          if (existing && existing.message !== input.message) throw new AdmissionError(409, 'request_id_conflict');
-          if (!existing) {
-            if (entry.archived) throw new AdmissionError(409, 'conversation_archived');
-            doc.requests.push({ requestId: input.requestId, message: input.message });
-            entry.updatedAt = new Date().toISOString();
-          }
-        }, context);
-        await conversation.submit({ type: 'input', content: input.message, requestId: input.requestId }, context);
-        return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
+      async submit(input: Submission, submissionTransport: 'private' | 'http' = transport) {
+        const admit = async () => {
+          if (submissionTransport === 'http' && (requiresPrivateTransport || await memory.hasEverStored())) throw new AdmissionError(403, 'private_transport_required');
+          if (closing || readiness !== 'ready') throw new AdmissionError(503, readiness === 'unavailable' ? 'runtime_unavailable' : 'agent_not_configured');
+          input = SubmissionSchema.parse(input);
+          const { conversation } = await lookup(input.conversationId);
+          await conversation.commit(async tx => {
+            const doc = await tx.doc(Admissions, conversation.id);
+            LedgerSchema.parse(doc);
+            const registry = await tx.doc(Conversations);
+            RegistrySchema.parse(registry);
+            const entry = registry.conversations.find(item => item.conversationId === input.conversationId)!;
+            const existing = doc.requests.find(request => request.requestId === input.requestId);
+            if (existing && existing.message !== input.message) throw new AdmissionError(409, 'request_id_conflict');
+            if (!existing) {
+              if (entry.archived) throw new AdmissionError(409, 'conversation_archived');
+              doc.requests.push({ requestId: input.requestId, message: input.message });
+              entry.updatedAt = new Date().toISOString();
+            }
+          }, context);
+          await conversation.submit({ type: 'input', content: input.message, requestId: input.requestId }, context);
+          return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
+        };
+        return submissionTransport === 'http' ? serializeHttpAdmission(admit) : admit();
       },
       async close() {
         closing ??= (async () => { try { await harness.close(context); } finally { await release(); } })();
