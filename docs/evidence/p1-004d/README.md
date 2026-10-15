@@ -161,6 +161,72 @@ keyboard/media/layout and lifecycle scenarios remain.
   provisional text and request outcomes. Known private roots and the configured
   credential are redacted from visible text as defense in depth.
 
+## Run log
+
+All gates below were executed on the frozen integration commit
+`821976bec551659b3ac1378aa0d792a2bb9f72c9` (branch
+`feat/p1-004d-integration`, based on merged `main` `43ff8ec`). Working tree was
+clean when the Electron run started.
+
+| # | Command | Result | Observed output |
+| --- | --- | --- | --- |
+| 1 | `pnpm install --frozen-lockfile` | 0 | Lockfile up to date; no dependency added or changed |
+| 2 | `pnpm typecheck` | 0 | contracts, engine, renderer, web, desktop and `tests/desktop` all pass |
+| 3 | `pnpm test` | 0 | 273 tests, 273 pass, 0 fail; plus 20/20 script tests |
+| 4 | `pnpm smoke` | 0 | "API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified." |
+| 5 | `pnpm build` | 0 | contracts, engine, renderer, web and desktop (`main.js` + `main-e2e.js`) build |
+| 6 | `pnpm bundle-check` | 0 | pass |
+| 7 | `node scripts/check-docs.mjs` | 0 | "Documentation check passed: 59 Markdown files, 238 local links." |
+| 8 | `pnpm e2e:isolated` | 0 | 39 passed (1.4m), 0 failed, 0 retries |
+
+`pnpm test` breakdown: the capability directories contribute the 45/35/12/2/5
+counts in the table above; the remaining tests are the pre-existing contracts,
+engine, memory, automatic-integration and script suites. No test file was
+skipped, filtered or marked todo.
+
+Electron run 8 environment (`isolated-environment.json`): macOS `darwin`/`arm64`
+host, OrbStack Docker `linux/aarch64`, local Unix-socket daemon, non-root
+Electron under Xvfb, container `wivyn-e2e-b2b60123-c7b0-488f-aa52-08a82bb2ecd4`.
+
+Artifacts retained locally (not committed; `e2e-artifacts/` is gitignored):
+`e2e-artifacts/run-T8xuap/` contains `build.log`, `electron.log`,
+`environment.json`, `test-results/desktop-report.json` (39 specs, all ok),
+142 Playwright trace archives across the capability scenarios, and the full
+HTML report under `playwright-report/`. Inspect with:
+
+```sh
+pnpm exec playwright show-report e2e-artifacts/run-T8xuap/playwright-report
+pnpm exec playwright show-trace e2e-artifacts/run-T8xuap/test-results/desktop/<scenario>/trace-1.zip
+```
+
+Hosted CI uploads the same `test-results/` and `playwright-report/` through the
+existing `electron-desktop-e2e` artifact.
+
+### Committed synthetic screenshots
+
+These are the actual in-window captures from run 8. They contain only synthetic
+prompts, synthetic workspace content, a fake offline key and isolated temporary
+paths; no user session, private prompt, real credential or SQLite store.
+
+| File | Scenario state |
+| --- | --- |
+| `screenshots/01-exact-action-review.png` | Exact proposal preview: path, workspace identity, expiry, before/after text, full diff, Deny/Approve |
+| `screenshots/02-applied-and-denied-after-restart.png` | `applied` replacement and `denied` proposal after full app restart |
+| `screenshots/03-lost-decision-reconciled.png` | Lost private decision reply reconciled to `applied` with unchanged inode |
+| `screenshots/04-uncertain-and-expired.png` | Terminal `uncertain` interrupted intent and `stale: expired` proposal, both non-executable |
+| `screenshots/05-skills-panel-disabled.png` | Skills & actions panel: discovered Skill, provider disclosure, disabled state |
+| `screenshots/06-native-skill-read.png` | Committed answer produced by real native `skills_list` + `skills_read` |
+| `screenshots/07-provisional-generation.png` | Provisional assistant text marked non-final while generation is held |
+| `screenshots/08-committed-replaces-provisional.png` | Committed transcript answer with no residual provisional state |
+| `screenshots/09-dropped-frame-resync.png` | Reattach after a genuinely dropped private frame, showing the newer native frame |
+| `screenshots/10-native-tool-activity.png` | Safe tool name and `completed` status with no arguments or diagnostics |
+
+![Exact action review](screenshots/01-exact-action-review.png)
+
+![Provisional generation](screenshots/07-provisional-generation.png)
+
+![Skills panel](screenshots/05-skills-panel-disabled.png)
+
 ## Known limitations
 
 - No exactly-once filesystem guarantee and no hostile-filesystem race protection;

@@ -1,0 +1,8 @@
+{
+  "host": "darwin",
+  "arch": "arm64",
+  "docker": "linux/aarch64",
+  "endpoint": "unix:///Users/yem/.orbstack/run/docker.sock",
+  "builder": "default (daemon-bound docker driver)",
+  "container": "wivyn-e2e-b2b60123-c7b0-488f-aa52-08a82bb2ecd4"
+}
