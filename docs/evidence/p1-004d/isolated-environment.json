@@ -4,5 +4,5 @@
   "docker": "linux/aarch64",
   "endpoint": "unix:///Users/yem/.orbstack/run/docker.sock",
   "builder": "default (daemon-bound docker driver)",
-  "container": "wivyn-e2e-b2b60123-c7b0-488f-aa52-08a82bb2ecd4"
+  "container": "wivyn-e2e-6d1d134e-a61a-4154-960a-b7b9334d56fd"
 }

@@ -240,8 +240,10 @@ test('Actions: a durable approval whose execution never started requires explici
   await expect(review.getByRole('button', { name: 'Approve exact change' })).toBeDisabled();
   await expect(review.getByRole('button', { name: 'Deny', exact: true })).toBeDisabled();
   await expect(readFile(target)).rejects.toThrow();
+  const resumeButton = review.getByRole('button', { name: 'Resume approved change' });
+  await resumeButton.scrollIntoViewIfNeeded();
   await desktop.capture('stranded-approval');
-  await review.getByRole('button', { name: 'Resume approved change' }).click();
+  await resumeButton.click();
   await expect(review.getByRole('status')).toHaveText('applied');
   expect(await readFile(target, 'utf8')).toBe('Resumed once');
   const inode = (await stat(target)).ino;
@@ -253,5 +255,6 @@ test('Actions: a durable approval whose execution never started requires explici
   await expect(after.getByRole('button', { name: 'Resume approved change' })).toHaveCount(0);
   expect((await stat(target)).ino).toBe(inode);
   expect(await readFile(target, 'utf8')).toBe('Resumed once');
+  await after.getByRole('status').scrollIntoViewIfNeeded();
   await desktop.capture('resumed-once-no-replay');
 });
