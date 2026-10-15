@@ -137,7 +137,7 @@ Evidence for this fix:
 | Connected Engine `capabilities-integration.test.ts` "a durable approval whose execution never started requires explicit owner resume and never replays" | pass — durable `approved` seeded with no execution claim, cold reopen leaves zero file, wrong digest `conflict`, foreign conversation `not_found`, explicit resume `applied`, duplicate resume and cold reopen keep the same inode, `proposed` record refused `approval_required` with no file |
 | Connected Engine "stranded approvals fail closed when expired or when the workspace grant is revoked" | pass — expired approval resumes to `stale`/`expired`; grant-revoked approval resumes to `failed`/`policy_denied`; neither creates a file |
 | Renderer `ActionReview.test.ts` "an approved record offers explicit owner re-confirmation only when the parent wires it" | pass — resume affordance appears only for `approved` with a wired handler, Deny/Approve stay disabled, and no other status offers it |
-| Real Electron "a durable approval whose execution never started requires explicit owner resume in Desktop" | pass — `approved` shown after full restart with Deny/Approve disabled and no file on disk; clicking **Resume approved change** yields `applied` with the exact content; after another restart the status stays `applied`, the affordance is gone and the inode is unchanged |
+| Real Electron "a durable approval whose execution never started requires explicit owner resume in Desktop" | pass (`pnpm e2e:isolated`, 40/40) — `approved` shown after full restart with Deny/Approve disabled and no file on disk; clicking **Resume approved change** yields `applied` with the exact content; after another restart the status stays `applied`, the affordance is gone and the inode is unchanged. See `screenshots/11` and `screenshots/12` |
 
 ## Real Electron E2E
 
@@ -256,6 +256,31 @@ The hosted Linux result is independent evidence for the same 39 scenarios that
 the local OrbStack/Xvfb run exercises. Neither run used a real provider key, a
 user session or a private SQLite store.
 
+### Review-fix run log (post-review head)
+
+After the review fix, the same gates were re-run on commit `99e841e` (the fix
+`cbb972a` plus a test-only screenshot-scroll change):
+
+| # | Command | Result | Observed output |
+| --- | --- | --- | --- |
+| 1 | `pnpm typecheck` | 0 | pass |
+| 2 | `pnpm test` | 0 | **276** tests, 276 pass, 0 fail; plus 20/20 script tests |
+| 3 | `pnpm smoke` | 0 | pass |
+| 4 | `pnpm build` | 0 | pass |
+| 5 | `pnpm bundle-check` | 0 | pass |
+| 6 | `node scripts/check-docs.mjs` | 0 | pass |
+| 7 | `pnpm e2e:isolated` | 0 | **40 passed (1.5m)**, 0 failed, 0 retries, environment `wivyn-e2e-6b1d134e` class container |
+
+Default tests grew from 273 to 276: two connected Engine recovery cases and one
+renderer affordance case. Electron scenarios grew from 39 to 40 with the stranded
+approval journey. The 39 previously passing scenarios are unchanged and still
+pass; no assertion was removed or relaxed. An intermediate run of the same suite
+also passed 40/40.
+
+Artifacts for this run: `e2e-artifacts/run-Sz0xDc/` (40 specs all ok in
+`test-results/desktop-report.json`) and `e2e-artifacts/run-CmWVhB/` for the first
+fix run.
+
 ### Committed synthetic screenshots
 
 These are the actual in-window captures from run 8. They contain only synthetic
@@ -274,12 +299,16 @@ paths; no user session, private prompt, real credential or SQLite store.
 | `screenshots/08-committed-replaces-provisional.png` | Committed transcript answer with no residual provisional state |
 | `screenshots/09-dropped-frame-resync.png` | Reattach after a genuinely dropped private frame, showing the newer native frame |
 | `screenshots/10-native-tool-activity.png` | Safe tool name and `completed` status with no arguments or diagnostics |
+| `screenshots/11-stranded-approval-before-resume.png` | Durable `approved` record after restart: Deny/Approve disabled, zero bytes on disk, explicit **Resume approved change** affordance |
+| `screenshots/12-resumed-once-after-restart.png` | After resume and a further restart: terminal `applied`, no resume affordance, unchanged inode |
 
 ![Exact action review](screenshots/01-exact-action-review.png)
 
 ![Provisional generation](screenshots/07-provisional-generation.png)
 
 ![Skills panel](screenshots/05-skills-panel-disabled.png)
+
+![Stranded approval](screenshots/11-stranded-approval-before-resume.png)
 
 ## Reviewer-identified follow-ups (not fixed here, by design)
 
