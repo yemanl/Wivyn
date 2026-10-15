@@ -1,0 +1,32 @@
+import React from 'react';
+import type { ActionDecision, ActionResult } from '../../../../../packages/contracts/src/actions.js';
+
+/** Pure review component: parent owns validated IPC, pending/uncertain state, and result reconciliation. */
+export function ActionReview({ result, busy, error, onDecision }: {
+  result: ActionResult; busy: boolean; error?: string;
+  onDecision: (decision: ActionDecision) => void;
+}) {
+  const p = result.proposal;
+  const decide = (decision: ActionDecision['decision']) => onDecision({ schemaVersion: 1, proposalId: p.proposalId,
+    conversationId: p.conversationId, proposalDigest: p.proposalDigest, decision });
+  return <section aria-label="Review file action" aria-busy={busy}>
+    <h2>{p.operation === 'create_text' ? 'Create text file' : 'Replace text file'}</h2>
+    <p><strong>Workspace-relative path:</strong> <code>{p.path}</code></p>
+    <p>Workspace identity: <code>{p.workspaceIdentity}</code></p>
+    <p>Approval expires: {new Date(p.expiresAt).toISOString()}</p>
+    <p>Only approve changes in a stable local workspace you control. Read access alone does not permit writing.</p>
+    <details><summary>Exact original text{p.preview.before === null ? ' (file absent)' : ''}</summary>
+      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{p.preview.before ?? '(absent)'}</pre>
+    </details>
+    <details open><summary>Exact proposed text</summary>
+      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{p.preview.after}</pre>
+      <p>{p.content.endsWith('\n') ? 'Ends with a newline.' : 'Does not end with a newline.'} {p.content.length === 0 ? 'Empty file.' : ''}</p>
+    </details>
+    <details><summary>Full replacement diff</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{p.preview.diff}</pre></details>
+    <p role="status">{result.status}{result.reason === 'none' ? '' : `: ${result.reason}`}</p>
+    {result.status === 'uncertain' && <p>Outcome is uncertain. Inspect the target manually before proposing another operation. This action will not be retried.</p>}
+    {error && <p role="alert">{error}</p>}
+    <button type="button" disabled={busy || result.status !== 'proposed'} onClick={() => decide('deny')}>Deny</button>
+    <button type="button" disabled={busy || result.status !== 'proposed'} onClick={() => decide('approve')}>Approve exact change</button>
+  </section>;
+}
