@@ -109,3 +109,15 @@ A retrieved memory and its provenance can reach the configured model provider an
 The sticky Session `everWritten` marker never clears on deletion. HTTP mode reads and validates it before configuring or resuming work and rejects every ever-memory database. Supplied private Agents are checked dynamically at HTTP startup and on requests; snapshots recheck after reading to avoid publishing newly private history. HTTP submissions carry an Engine-only transport tag. A short Engine queue serializes their privacy check, app reservation and native submission with manual memory creates, preventing first-save check-to-submit races. It ends after native admission, without waiting for model completion; private chat submissions bypass it. No memory endpoint exists. A never-memory HTTP-mode Agent cannot create memory through its Engine management port and has no installed memory tools. Current/prior workspace binding continues to reject HTTP independently. Never-memory/never-workspace diagnostics remain unauthenticated and unsuitable for private content.
 
 Corrupt memory documents fail closed without reset, repair or truncation. The bounded store holds 256 active records with normalized original payloads for create retries and optimistic revisions for edits/deletes. No extra storage index or upstream table edits occur. Panel navigation is disabled during busy/uncertain writes to retain in-window identity; changing verified conversation selection otherwise remounts the panel with correct manual attribution. Closing the app can still lose unconfirmed panel requests; management has no second durable journal. No encryption, secure-erasure, power-loss or hostile-local-user guarantee is added.
+
+## Issue #41 unattended E2E host isolation
+
+On macOS, Agents use the Docker/Linux/Xvfb runner, with source allowlisting,
+no host mounts/sockets/environment forwarding, no runtime external network and
+non-root Electron with its Chromium sandbox enabled. The pinned Moby default seccomp
+profile plus three namespace syscall allowances permits nested sandbox namespace creation without privileged mode or
+additional capabilities. Native E2E requires explicit owner opt-in at both
+command and Playwright-config entrypoints; no Docker failure may trigger native
+fallback. Only synthetic fixture artifacts are exported to unique host folders.
+See [E2E protocol and limits](E2E.md), including consent for any clipboard sentinel
+and cleanup limits after SIGKILL/daemon failure.

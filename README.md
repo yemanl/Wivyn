@@ -15,8 +15,8 @@ Wivyn is a **desktop-first**, local-first personal AI agent. The chosen product 
 pnpm install --frozen-lockfile
 pnpm exec install-electron
 pnpm dev:desktop
-# Offline actual Electron + Pi Durable E2E (macOS GUI session):
-pnpm e2e:desktop
+# Offline full Electron + Pi Durable E2E, isolated from the Mac desktop:
+pnpm e2e:isolated
 # Linux with a virtual display:
 xvfb-run -a pnpm e2e:desktop
 ```
@@ -89,7 +89,7 @@ pnpm test
 pnpm smoke
 OPENAI_API_KEY=wivyn-bundle-secret-sentinel WIVYN_MODEL_API_KEY=wivyn-bundle-secret-sentinel VITE_API_KEY=wivyn-bundle-secret-sentinel pnpm build
 pnpm bundle-check
-pnpm e2e:desktop # xvfb-run -a on Linux
+pnpm e2e:isolated # macOS agents; xvfb-run -a pnpm e2e:desktop on Linux
 node scripts/check-docs.mjs
 ```
 

@@ -36,3 +36,15 @@ PR #22 review follow-up adds independent progress while another ACK is pending, 
 One Engine/Harness/SQLite owns the Session document `wivyn.memory.store`; memory is shared across independent registered conversations without copying their transcripts. Private conversations receive `memory_search` and `memory_read` alongside only the currently granted workspace tools. Manual private CRUD works keyless; the model has no memory-write tool. Strict v3 envelopes use canonical shared schemas, checked provenance, caller UUID retry semantics and optimistic revisions. The UI remounts on verified selection changes and prevents navigation during unresolved writes.
 
 Active deletion persists across reopen. The sticky `everWritten` marker blocks unauthenticated HTTP even after final deletion, before recovery on HTTP startup and dynamically for supplied Agents and listener requests. Corrupt state fails closed. PR #31 review fix serializes the HTTP privacy check, app reservation and native submission with first-memory creates; a save during a paused HTTP snapshot or before Agent admission returns 403 without admitting the request. Private submissions and model execution do not wait on this queue. Retrieval can send memory to the configured model provider. Historical transcripts, native deltas, WAL, backups and provider data are not securely erased. See [security](SECURITY.md), [contracts](CONTRACTS.md), and [integration verification](evidence/issue-27/README.md).
+
+## Issue #41 isolated desktop testing
+
+`pnpm e2e:isolated` builds a source-allowlisted Linux image and runs the complete
+existing Electron suite under Xvfb via OrbStack-compatible Docker. Non-root,
+explicit Chromium sandbox, default-deny namespace-aware seccomp, private display,
+private IPC/shared memory, runtime network disabled, no host mounts/environment
+forwarding. Unique host artifact exports include logs, screenshots, traces and
+HTML/JSON reports. Native macOS command and direct Playwright config reject
+unapproved GUI runs; Linux CI remains unchanged. See [protocol](E2E.md) and
+[exact verification/limits](evidence/issue-41/README.md). This infrastructure does
+not certify native macOS IME/accessibility, platform integration or packaging.

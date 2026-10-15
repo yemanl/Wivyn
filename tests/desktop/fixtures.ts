@@ -103,7 +103,7 @@ export const test = base.extend<{ desktop: Desktop }>({
           env.WIVYN_ALLOWED_WORKSPACE = allowed;
         }
         const started = performance.now();
-        const app = await _electron.launch({ args: [join(root, `apps/desktop/dist/main${fault ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : [])], cwd: directory, env, timeout: 20_000 });
+        const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, `apps/desktop/dist/main${fault ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : [])], cwd: directory, env, timeout: 20_000 });
         let page: Page;
         try { page = await app.firstWindow(); } catch (error) { await app.close(); throw error; }
         active = { app, page, index: ++index };
