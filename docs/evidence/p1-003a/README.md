@@ -12,7 +12,7 @@ This branch provides native Session storage and Engine-private policy/transactio
 - Strict validation checks the old shape before migration, then canonical v2 state and original provenance. Present values must already be normalized. Unknown fields, malformed values, duplicate UUIDs/identities, false privacy markers and unsupported newer native versions fail closed without SQL mutation, reset or truncation.
 - Public records accept manual and automatic sources, authority, normalized optional identity and optional `latestAutoEvidence`. Authority is optional for legacy public consumers only; every persisted v2 row requires it. Desktop `MemoryCreateSchema` remains strict/manual-only and rejects renderer-supplied authority or automatic source. Existing v3 operations are unchanged.
 - Automatic rows start with `authority: "automatic"`. Automatic updates preserve initial `source` and record current automatic provenance in `latestAutoEvidence`. Any accepted manual edit, including an unchanged text or empty patch, locks an automatic row to `authority: "user"` and increments its revision. Manual edits preserve initial source and cannot introduce a duplicate canonical identity.
-- An automatic add validates live identity uniqueness, existing normalized content (including legacy manual rows), scope, suppression, enablement and the 256-active-row limit. It never evicts a row. Updates additionally require the same canonical identity, target UUID, current optimistic revision and automatic authority. An already-applied identical update replay is a no-op; stale competing updates conflict.
+- An automatic add validates live identity uniqueness, existing normalized content (including legacy manual rows), scope, suppression, enablement and the 256-active-row limit. It also checks the original automatic identity of every active user-owned row, returning `skipped/user_owned` if a user moved that fact to another scope/category. This protects the original identity before deletion, without changing original provenance or adding suppression entries. It never evicts a row. Updates additionally require the same canonical identity, target UUID, current optimistic revision and automatic authority. An already-applied identical update replay is a no-op; stale competing updates conflict.
 - Store list/get/search expose all active rows with metadata, including automatic rows; returned objects cannot mutate stored state. Initial automatic creation sets sticky `everWritten`, which deletion never clears.
 
 ## Policy and deletion semantics
@@ -42,6 +42,14 @@ Replay/concurrent add converges through live canonical identity checks. Repeated
 
 **Existing read-tool/UI integration limit:** `memory/extension.ts` still projects only the original manual record fields/source, and its prompt describes manual memory. It does not yet carry automatic source request/hash/authority/identity metadata. D must upgrade and verify that projection plus the mounted Desktop UI before admitting automatic work. Store-level get/search/list support automatic rows now; this branch makes no end-to-end automatic tool-recall claim.
 
+**Planner key integration limit:** the current C planner (#37) uses a different identity/fingerprint encoding from A's hashed persisted suppression keys. D must adapt those at the integration boundary and use A's transactional live checks as the final authority; do not compare the two encodings as interchangeable keys or change either frozen track unilaterally.
+
+## Review correction — original identity after user edit
+
+The [blocking review](https://github.com/Yeman-sker/Wivyn/pull/38#discussion_r4282144527) identified that moving an automatic memory to a new category/scope and changing its text left the original identity available for another automatic add **before deletion**. The ADD transaction now checks persisted `entry.original` for all active user-owned automatic-origin rows before allowing insertion, returning `skipped/user_owned` for the former identity. No migration, suppression mutation, manual API or integration wiring change is required. Original provenance and manual create idempotency remain intact.
+
+The new real Pi Durable + SQLite regression has six subcases: category-only, scope-only and combined changes, each with auto-first and edit-first competing native commits. Before the fix all six subcases failed. After the fix they all pass: replaying the original evidence or submitting the old fact with a different request ID produces no second active row, both before and after a full Harness close/reopen. The test also verifies the edited row's authority/revision/source, unchanged original payload and absence of deletion/suppression changes. The full suite now passes **118** unit/integration tests plus **3** lifecycle tests.
+
 ## Tests and compatibility fixture edits
 
 `apps/engine/src/memory/policy.test.ts` and `store.test.ts` use installed real Pi Durable **1.2.0**, Pi AI/Chord **1.2.0**, native Harness transactions and **node:sqlite** in isolated temporary directories, without credentials or external model calls. The v1 migration fixture is created through an actual native version-1 Session document, closed and reopened with v2, then checked again after a subsequent restart. No hand-edited SQLite tables or fake store are used.
@@ -64,11 +72,11 @@ Local environment: macOS ARM64, Node **22.22.3**, pnpm **10.6.0**, Electron **44
 | --- | --- | --- |
 | Frozen dependencies | `pnpm install --frozen-lockfile` | Passed; no dependency/lockfile changes |
 | Typecheck | `pnpm typecheck` | Passed |
-| Unit/integration/lifecycle | `pnpm test` | Passed: 111 unit/integration tests + 3 lifecycle tests, zero failures |
+| Unit/integration/lifecycle | `pnpm test` | Passed: 118 unit/integration tests + 3 lifecycle tests, zero failures |
 | Diagnostic smoke | `pnpm smoke` | Passed |
 | Production build | `pnpm build` | Passed |
 | Bundle boundary | `pnpm bundle-check` | Passed |
 | Documentation links | `node scripts/check-docs.mjs` | Passed: 48 Markdown files, 179 local links |
-| Existing actual Desktop regression | `pnpm e2e:desktop` | Passed: all 27 actual-Electron tests, zero retries (1.2 minutes) |
+| Existing actual Desktop regression | `pnpm e2e:desktop` | Review-fix rerun passed: all 27 actual-Electron tests, zero retries (1.5 minutes) |
 
 Electron artifacts remain in ignored `test-results/desktop-report.json`, `test-results/desktop/` and `playwright-report/desktop/`; hosted CI uploads its synthetic screenshots/traces/reports using the existing workflow. No private databases or transcripts are committed. No performance or model-quality claim is made. Local actual-Electron regression is not evidence of the future automatic HTTP race or automatic Desktop experience; D must add that acceptance coverage. Windows, power loss, SIGKILL recovery, native IME/screen-reader certification, release packaging and secure erasure are not verified here.

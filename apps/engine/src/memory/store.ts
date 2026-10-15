@@ -201,6 +201,10 @@ export async function applyAutoDecisionInTx(tx: Tx, input: AutoMemoryDecision, t
   const duplicate = state.entries.find(entry => memoryFingerprint(entry.record) === memoryFingerprint(candidate));
   const source = { kind: 'auto' as const, conversationId: evidence.conversationId, requestId: evidence.requestId, evidenceHash: evidence.evidenceHash };
   if (decision.action === 'add') {
+    // A user may move a fact to another scope/category; its original auto identity stays protected.
+    const userOwned = state.entries.find(entry => entry.record.authority === 'user' &&
+      entry.original.source.kind === 'auto' && memoryIdentityKey(entry.original) === key);
+    if (userOwned) return result('skipped', 'user_owned', userOwned.record);
     if (existing || duplicate) {
       const record = (existing ?? duplicate)!.record;
       return result(memoryFingerprint(record) === memoryFingerprint(candidate) ? 'noop' : 'conflict', 'existing_memory', record);

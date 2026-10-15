@@ -259,3 +259,39 @@ test('concurrent auto updates use optimistic revisions; user scope edits cannot 
   await assert.rejects(f.store.update({ id: other.id, expectedRevision: 1, patch: { scope: { kind: 'global' } } }), /conflict/);
   assert.equal((await f.store.get(other.id))?.authority, 'automatic', 'conflicting manual edit rolls back its authority transition');
 });
+
+test('user edits reserve original automatic identity before deletion across competing commits and restart', async t => {
+  for (const changed of ['category', 'scope', 'both'] as const) {
+    for (const order of ['auto-first', 'edit-first'] as const) {
+      await t.test(`${changed}: ${order}`, async t => {
+        const f = await fixture(t);
+        const c = candidate(); const e = evidence();
+        const added = (await f.apply({ action: 'add', candidate: c }, e)).record!;
+        const original = (await f.harness.snapshot(MemoryStoreDoc, context))!.entries[0]!.original;
+        const patch = {
+          text: 'Prefer detailed replies',
+          ...(changed === 'scope' ? {} : { category: 'decision' as const }),
+          ...(changed === 'category' ? {} : { scope: { kind: 'project' as const, projectKey: 'Wivyn' } }),
+        };
+        const edit = () => f.store.update({ id: added.id, expectedRevision: 1, patch });
+        const replay = () => f.apply({ action: 'add', candidate: c }, e);
+        const results = order === 'auto-first' ? await Promise.all([replay(), edit()]) : await Promise.all([edit(), replay()]);
+        const automatic = results[order === 'auto-first' ? 0 : 1];
+        assert.ok('outcome' in automatic && ['noop', 'skipped'].includes(automatic.outcome));
+        const edited = (await f.store.get(added.id))!;
+        assert.equal(edited.authority, 'user');
+        assert.equal(edited.revision, 2);
+        assert.equal(edited.text, patch.text);
+        assert.deepEqual(edited.source, added.source);
+        for (const reopen of [false, true]) {
+          if (reopen) await f.reopen();
+          const repeats = await Promise.all([replay(), f.apply({ action: 'add', candidate: c })]);
+          assert.ok(repeats.every(result => result.outcome === 'skipped' && result.reason === 'user_owned'));
+          assert.deepEqual(await f.store.list(), [edited], 'the old fact must not become a second active row');
+          assert.deepEqual((await f.harness.snapshot(MemoryStoreDoc, context))!.entries[0]!.original, original);
+          assert.deepEqual((await f.policy.get()).suppressions, [], 'identity protection requires no deletion or suppression mutation');
+        }
+      });
+    }
+  }
+});
