@@ -28,7 +28,7 @@ function explicitFact(quote: string, candidate: AutomaticCandidate): boolean {
 }
 export function automaticInputAllowed(input: string): boolean {
   const normalized = normalizeAutomaticInput(input);
-  return normalized.length > 0 && [...normalized].length <= AUTOMATIC_LIMITS.input && !unsafe.test(normalized) && !nonAffirmative.test(normalized) && !/[\p{Cf}\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(normalized);
+  return (explicit.test(normalized) || namedProject.test(normalized)) && normalized.length > 0 && [...normalized].length <= AUTOMATIC_LIMITS.input && !unsafe.test(normalized) && !nonAffirmative.test(normalized) && !/[\p{Cf}\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(normalized);
 }
 
 /** All-or-nothing parsing: model identity/provenance fields and even one dubious candidate reject the batch. */

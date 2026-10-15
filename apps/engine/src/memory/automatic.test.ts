@@ -37,7 +37,7 @@ function held(signal: AbortSignal) {
   });
 }
 
-async function fixture(t: TestContext, options: { infer?: AutomaticPorts['infer']; enabled?: boolean; extractionOutput?: (input: string) => string } = {}) {
+async function fixture(t: TestContext, options: { infer?: AutomaticPorts['infer']; enabled?: boolean; extractionOutput?: (input: string) => string; applyCount?: number } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-automatic-'));
   const providerInputs: unknown[] = [];
   let chatGate: Promise<void> | undefined;
@@ -100,7 +100,7 @@ async function fixture(t: TestContext, options: { infer?: AutomaticPorts['infer'
         assert.equal(enabled, true);
         applyCalls++;
         (await tx.doc(Applied)).batches.push(structuredClone(batch));
-        return true;
+        return options.applyCount ?? batch.length;
       },
     });
     const registry = createRegistry(); registry.install(module.extension);
@@ -592,4 +592,28 @@ test('review P1: configured Models and real native background tasks apply projec
     assert.equal(await f.receipt(source, id), undefined);
   }
   assert.equal(f.applyCalls(), reviewedFacts.length);
+});
+
+
+for (const count of [0, 1, 3]) test(`native apply result counts ${count} actual writes in a three-candidate batch`, async t => {
+  const f = await fixture(t, { applyCount: count, extractionOutput: input => JSON.stringify({ candidates: Array.from({ length: 3 }, () => candidate(input)) }) });
+  const source = await f.create(); const requestId = await f.answer(source);
+  await f.binding.reconcile(source);
+  const receipt = await f.settle(source, requestId);
+  const expected = { status: count > 0 ? 'applied' : 'skipped', count };
+  const native = await f.harness.getTask(receipt.taskId as TaskId, context);
+  assert.deepEqual(native!.state.outcome, { status: 'completed', result: expected });
+  assert.equal(receipt.status, expected.status);
+  assert.equal(f.applyCalls(), 1);
+});
+
+test('invalid apply count rolls back port writes and receipt completion in the same native commit', async t => {
+  const f = await fixture(t, { applyCount: 2 });
+  const source = await f.create(); const requestId = await f.answer(source);
+  await f.binding.reconcile(source);
+  const receipt = (await f.receipt(source, requestId))!;
+  const native = await f.harness.waitForTask(receipt.taskId as TaskId, context);
+  assert.equal(native.state.outcome!.status, 'faulted');
+  assert.equal(await f.applied(), undefined);
+  assert.equal((await f.receipt(source, requestId))!.status, 'reserved');
 });

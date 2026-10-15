@@ -1,3 +1,4 @@
+import type { AutomaticMemoryPort } from '@wivyn/contracts';
 import * as React from 'react';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { MemoryCategory, MemoryWritePort } from './client-types';
@@ -6,6 +7,7 @@ import './memory-ui.css';
 
 export type MemoryManagerProps = {
   client: MemoryWritePort;
+  automaticMemory?: AutomaticMemoryPort;
   /** Integrator must bind this UUID to a registered user conversation. Omit if unverified. */
   selectedConversationId?: string;
   onBack: () => void;
@@ -13,14 +15,14 @@ export type MemoryManagerProps = {
 };
 
 /** Keep client/attribution stable for this mounted instance; remount deliberately to switch them. */
-export function MemoryManager({ client, selectedConversationId, onBack, onLockedChange }: MemoryManagerProps) {
+export function MemoryManager({ client, automaticMemory, selectedConversationId, onBack, onLockedChange }: MemoryManagerProps) {
   const [model] = useState(() => new MemoryModel(client, () => crypto.randomUUID(), selectedConversationId));
   useEffect(() => { void model.reload(); }, [model]);
-  return <MemoryPanel model={model} onBack={onBack} {...(onLockedChange ? { onLockedChange } : {})} />;
+  return <MemoryPanel {...(automaticMemory ? { automaticMemory } : {})} model={model} onBack={onBack} {...(onLockedChange ? { onLockedChange } : {})} />;
 }
 
 // Exported for standalone rendering tests; production consumers use MemoryManager.
-export function MemoryPanel({ model, onBack, onLockedChange }: { model: MemoryModel; onBack: () => void; onLockedChange?: (locked: boolean) => void }) {
+export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory }: { automaticMemory?: AutomaticMemoryPort; model: MemoryModel; onBack: () => void; onLockedChange?: (locked: boolean) => void }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);
   const id = useId();
   const panel = useRef<HTMLElement>(null);
@@ -59,7 +61,8 @@ export function MemoryPanel({ model, onBack, onLockedChange }: { model: MemoryMo
       <button type="button" ref={newButton} disabled={active || state.busy} onClick={() => { rememberFocus(); model.create(); }}>New memory</button>
     </header>
     <div className="memory-scroll">
-      <p className="memory-help">Manual memories only. When an online Agent retrieves a memory, its text may be sent to your configured model provider. No automatic capture.</p>
+      {automaticMemory && <AutomaticMemoryControl client={automaticMemory} />}
+      <p className="memory-help">Wivyn can analyze completed conversations automatically using the configured model service. This may result in an additional provider request. Retrieved memories may also be sent to your configured model provider.</p>
       <p className="memory-help">Drafts and unconfirmed requests stay in this panel only; closing it or quitting can lose them.</p>
       <form className="memory-filters" aria-label="Search memories" onSubmit={event => { event.preventDefault(); void model.reload(); }}>
         <fieldset disabled={state.loading || state.busy}>
@@ -95,10 +98,31 @@ export function MemoryPanel({ model, onBack, onLockedChange }: { model: MemoryMo
         {!state.loading && !state.records.length && <p>No memories to show. Create a memory or adjust your filters and reload.</p>}
         <ul className="memory-list">{state.records.map(record => <li key={record.id}>
           <p className="memory-text">{record.text}</p>
-          <dl><dt>Category</dt><dd>{categories[record.category]}</dd><dt>Scope</dt><dd>{record.scope.kind === 'global' ? 'Global' : `Project: ${record.scope.projectKey}`}</dd><dt>Source</dt><dd>Manual{record.source.conversationId ? ` · Conversation ${record.source.conversationId}` : ' · No conversation attached'}</dd><dt>Created</dt><dd><time dateTime={record.createdAt}>{record.createdAt}</time></dd><dt>Updated</dt><dd><time dateTime={record.updatedAt}>{record.updatedAt}</time> · Revision {record.revision}</dd></dl>
+          <dl><dt>Category</dt><dd>{categories[record.category]}</dd><dt>Scope</dt><dd>{record.scope.kind === 'global' ? 'Global' : `Project: ${record.scope.projectKey}`}</dd><dt>Source</dt><dd>{record.source.kind === 'auto' ? 'Automatic' : 'Manual'}{record.source.conversationId ? ` · Conversation ${record.source.conversationId}` : ' · No conversation attached'}{record.source.kind === 'auto' && <> · Request {record.source.requestId} · Evidence {record.source.evidenceHash}</>}</dd><dt>Maintained by</dt><dd>{record.authority === 'automatic' ? 'Automatic learning' : 'User'}</dd><dt>Created</dt><dd><time dateTime={record.createdAt}>{record.createdAt}</time></dd><dt>Updated</dt><dd><time dateTime={record.updatedAt}>{record.updatedAt}</time> · Revision {record.revision}</dd></dl>
           <div className="memory-actions"><button type="button" aria-label={`Edit memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.edit(record); }}>Edit</button><button type="button" aria-label={`Delete memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.requestDelete(record); }}>Delete</button></div>
         </li>)}</ul>
       </div>
     </div>
   </section>;
+}
+
+function AutomaticMemoryControl({ client }: { client: AutomaticMemoryPort }) {
+  const [status, setStatus] = useState<Awaited<ReturnType<AutomaticMemoryPort['status']>> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { let mounted = true; void client.status().then(value => { if (mounted) setStatus(value); }, () => { if (mounted) setError('Automatic memory status unavailable.'); }); return () => { mounted = false; }; }, [client]);
+  async function toggle() {
+    if (!status || busy) return;
+    setBusy(true); setError('');
+    try { setStatus(await client.setEnabled(!status.enabled)); }
+    catch { setError('Change unconfirmed. Reload status before trying again.'); setStatus(null); }
+    finally { setBusy(false); }
+  }
+  return <div className="memory-help">
+    <button type="button" role="switch" aria-label="Automatic Memory" aria-checked={status?.enabled ?? false} disabled={busy || !status || (!status.enabled && status.blocked)} onClick={() => void toggle()}>Automatic Memory: {status ? status.enabled ? 'ON' : 'OFF' : 'Unavailable'}</button>
+    {status && !status.available && <span> Model service unavailable; manual memories remain available.</span>}
+    {status?.blocked && <span> Automatic learning blocked by deletion-policy capacity.</span>}
+    <p role="alert">{error}</p>
+    <small>Turning learning off prevents new extraction calls and writes. A provider request already sent cannot be undone.</small>
+  </div>;
 }

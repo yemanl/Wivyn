@@ -30,7 +30,8 @@ test('standalone rendering uses labelled native search controls, status regions 
   assert.match(html, />Back<\/button>/);
   assert.match(html, />New memory<\/button>/);
   assert.match(html, /configured model provider/);
-  assert.match(html, /No automatic capture/);
+  assert.match(html, /analyze completed conversations automatically/);
+  assert.match(html, /additional provider request/);
   assert.match(html, /closing it or quitting can lose them/);
 });
 

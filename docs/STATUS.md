@@ -1,6 +1,6 @@
 # Actual implementation status
 
-Base: merged `main` **ac5cd83**, including PR #22 and memory module PRs #28/#29/#30. Issue #27 integrates those modules on this review branch. No release or production-security claim.
+Integration base: merged `main` **4b0a3ca**, including manual memory PR #31 and reviewed automatic-memory modules #38/#39/#37. Issue #36 connects them on this review branch. No release or production-security claim.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
@@ -36,3 +36,15 @@ PR #22 review follow-up adds independent progress while another ACK is pending, 
 One Engine/Harness/SQLite owns the Session document `wivyn.memory.store`; memory is shared across independent registered conversations without copying their transcripts. Private conversations receive `memory_search` and `memory_read` alongside only the currently granted workspace tools. Manual private CRUD works keyless; the model has no memory-write tool. Strict v3 envelopes use canonical shared schemas, checked provenance, caller UUID retry semantics and optimistic revisions. The UI remounts on verified selection changes and prevents navigation during unresolved writes.
 
 Active deletion persists across reopen. The sticky `everWritten` marker blocks unauthenticated HTTP even after final deletion, before recovery on HTTP startup and dynamically for supplied Agents and listener requests. Corrupt state fails closed. PR #31 review fix serializes the HTTP privacy check, app reservation and native submission with first-memory creates; a save during a paused HTTP snapshot or before Agent admission returns 403 without admitting the request. Private submissions and model execution do not wait on this queue. Retrieval can send memory to the configured model provider. Historical transcripts, native deltas, WAL, backups and provider data are not securely erased. See [security](SECURITY.md), [contracts](CONTRACTS.md), and [integration verification](evidence/issue-27/README.md).
+
+
+## P1-003D automatic-memory integration
+
+Private Electron chat now runs default-on, conservative automatic extraction/consolidation/persistence through the native background `wivyn.memory.extract` Task. The answer completes independently of held extraction. Registered independent conversations recall the resulting Session records through actual read-only ToolTasks. Memory Manager exposes ON/OFF, additional-provider-request disclosure, automatic/manual source, original request/evidence hash and user/automatic authority. Manual editing locks authority without replacing original provenance; deletion persists suppression, including the original identity after a scope/category edit.
+
+`wivyn.request-origin` family members classify new admissions atomically with their unchanged v1 ledgers. HTTP and unknown legacy origins never become verified private on retry/restart. A bounded coalesced commit signal drains native cursors/receipts; startup initializes new cursors before resuming submissions. Re-enablement atomically records per-conversation completion cutoffs to exclude disabled-period work. A/C apply and B receipt/task completion share one native transaction under the existing HTTP first-memory coordinator.
+
+[Integration evidence](evidence/p1-003d/README.md) maps connected Engine and actual Electron acceptance to commands/artifacts. The existing standalone A/B/C suites remain part of default tests. Limits: verbatim affirmative facts only; lexical checks can miss facts and do not prove complete prompt-injection resistance. At most two persisted provider attempts, one simultaneous extraction call and 32 active reservations per Session; 256 active memories, 1024 suppression keys, no eviction. Native receipts/history accumulate individually. Admission matching still reads the existing full admission ledger; returned request pages and native entry scans are bounded, but large-history lookup cost is not benchmarked. No power-loss, forensic erasure, Windows or native OS IME/accessibility certification claim.
+
+
+PR #40 P2 review correction: automatic Task results now count only actual A `added`/`updated` mutations; NOOP, suppression, authority/conflict and other refusals contribute zero. A zero-write task completes with `skipped/count=0` and a skipped receipt. Final memory writes, receipt/capacity and native task outcome remain in the same coordinated transaction. Native regressions inspect outcomes and receipts across restart, including mixed ADD/NOOP batches, duplicates, user-maintained conflicts, suppression and real updates. Already-terminal historical outcomes are not rewritten.

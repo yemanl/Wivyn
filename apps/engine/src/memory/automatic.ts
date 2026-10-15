@@ -57,8 +57,9 @@ export type AutomaticPorts = {
   /** SAME Engine HTTP first-memory queue as manual creates; wraps only the final native commit, never inference. */
   coordinate<T>(operation: () => Promise<T>): Promise<T>;
   /** Transactional A/C-backed port: validate live policy/revisions/suppression and write using ONLY this tx.
-   * Return false when switched off/full. No nested Harness commits, network, or external side effects. */
-  apply(tx: Tx, batch: AutomaticBatch, source: { conversationId: string; requestId: string }): Promise<boolean>;
+   * Return the actual added/updated count (0..batch.length), zero for no effect.
+   * No nested Harness commits, network, or external side effects. */
+  apply(tx: Tx, batch: AutomaticBatch, source: { conversationId: string; requestId: string }): Promise<number>;
 };
 
 async function completedUserInput(tx: Tx, job: Job, ports: AutomaticPorts): Promise<string | undefined> {
@@ -175,9 +176,9 @@ export function createAutomaticMemory(ports: AutomaticPorts) {
           if (userInput === undefined || !await ports.enabled(tx) || state.batch.length === 0) return finish(tx, job, runtime.taskId, 'skipped');
           const batch = validateAutomaticResult(JSON.stringify({ candidates: state.batch.map(item => item.candidate) }), userInput, job);
           if (!isDeepStrictEqual(batch, state.batch)) throw new Error('invalid_automatic_evidence');
-          const applied = await ports.apply(tx, batch, job);
+          const count = integer.max(batch.length).parse(await ports.apply(tx, batch, job));
           // Store changes, processing receipt, capacity release and native task outcome share ONE commit.
-          return finish(tx, job, runtime.taskId, applied ? 'applied' : 'skipped', applied ? batch.length : 0);
+          return finish(tx, job, runtime.taskId, count > 0 ? 'applied' : 'skipped', count);
         }, context)), runtime.signal);
       },
     },

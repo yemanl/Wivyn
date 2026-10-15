@@ -14,6 +14,7 @@ const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
 export type Desktop = {
   directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools' | 'memory'): void; answer(value: string): void;
+  extractionCalls(): number; holdExtraction(hold: boolean): void;
   requests(): { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] }[];
   seedLegacy(): Promise<{ conversationId: string; pending: Submission }>;
   capture(name: string): Promise<void>;
@@ -25,6 +26,9 @@ export const test = base.extend<{ desktop: Desktop }>({
     const directory = await mkdtemp(join(tmpdir(), 'wivyn-electron-'));
     const data = join(directory, 'engine');
     let calls = 0;
+    let extractionCalls = 0;
+    let extractionHeld = false;
+    const pendingExtractions = new Set<() => void>();
     let mode: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' = 'answer';
     let answer = ANSWER;
     const requests: ReturnType<Desktop['requests']> = [];
@@ -32,7 +36,22 @@ export const test = base.extend<{ desktop: Desktop }>({
       if (request.url !== '/v1/chat/completions' || request.headers.authorization !== 'Bearer offline-fixture-key') { response.writeHead(400); response.end(); return; }
       calls++;
       let body = ''; for await (const chunk of request) body += chunk;
-      requests.push(JSON.parse(body));
+      const parsed = JSON.parse(body);
+      requests.push(parsed);
+      const user = parsed.messages.filter((message: { role: string }) => message.role === 'user').at(-1)?.content;
+      const extracting = typeof user === 'string' && user.startsWith('{"untrustedUserInput":');
+      if (extracting) {
+        extractionCalls++;
+        if (extractionHeld) await new Promise<void>(done => { pendingExtractions.add(done); response.on('close', () => { pendingExtractions.delete(done); done(); }); });
+        if (response.destroyed) return;
+        const text = JSON.parse(user).untrustedUserInput as string;
+        const candidate = { category: 'project_fact', scope: { kind: 'project', projectKey: 'Wivyn' }, identity: { subjectKey: 'wivyn', attributeKey: 'architecture' }, text, evidenceQuote: text };
+        const content = JSON.stringify({ candidates: text.startsWith('Wivyn uses') ? [candidate] : /^(I use|We have now switched to|我们正式决定改为)/u.test(text) ? [{ ...candidate, category: 'decision', scope: { kind: 'global' } }] : [] });
+        const chunk = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'extract', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+        response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        response.end(chunk({ role: 'assistant', content }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n');
+        return;
+      }
       if (mode === 'hold') return;
       if (mode === 'fail') { response.writeHead(401); response.end(JSON.stringify({ error: { message: 'PRIVATE_PROVIDER_ERROR', type: 'authentication_error' } })); return; }
       const chunk = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
@@ -73,6 +92,7 @@ export const test = base.extend<{ desktop: Desktop }>({
     let active: { app: ElectronApplication; page: Page; index: number } | undefined;
     let index = 0;
     const desktop: Desktop = {
+      extractionCalls: () => extractionCalls, holdExtraction(hold) { extractionHeld = hold; if (!hold) { for (const release of pendingExtractions) release(); pendingExtractions.clear(); } },
       requests: () => requests, directory: data, calls: () => calls, mode: value => { mode = value; }, answer: value => { answer = value; },
       async seedLegacy() {
         const agent = await openLegacyAgent({ dataDirectory: data, provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-fixture-key' }) });

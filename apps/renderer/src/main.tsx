@@ -42,7 +42,7 @@ function App() {
         </form>}
       </div>}
     </aside>
-    {memoryOpen ? <div className="memory-content"><MemoryManager key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
+    {memoryOpen ? <div className="memory-content"><MemoryManager automaticMemory={window.wivyn.automaticMemory} key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
     <div className="conversation-content" data-hidden={memoryOpen} inert={memoryOpen} aria-hidden={memoryOpen}>
     <Transcript snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />
     <footer className="writing-dock">

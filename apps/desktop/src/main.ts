@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MemoryRequestSchema, MemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/contracts';
+import { MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/contracts';
 import { readPending, writePending } from './pending.js';
 import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/contracts';
 
@@ -142,6 +142,18 @@ async function start() {
         if (__WIVYN_TEST__ && operation === 'memory_create' && memoryFault === 'lost') { memoryFault = ''; throw new Error(); }
         return reply;
       } catch { return { schemaVersion: 3, id, kind: 'error', code: 'runtime_unavailable' }; }
+    });
+  }
+  for (const operation of ['automatic_status', 'automatic_set'] as const) {
+    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
+      trusted(event, args, true);
+      const id = randomUUID();
+      try {
+        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_MEMORY_REQUEST_BYTES) throw new Error();
+        const request = AutomaticMemoryRequestSchema.safeParse({ schemaVersion: 4, id, operation, input: args[0] });
+        if (!request.success) return { schemaVersion: 4, id, kind: 'error', code: 'invalid_request' };
+        return AutomaticMemoryReplySchema.parse(await call(request.data));
+      } catch { return { schemaVersion: 4, id, kind: 'error', code: 'runtime_unavailable' }; }
     });
   }
   ipcMain.handle('wivyn:health', async (event, ...args: unknown[]) => { trusted(event, args); return privateValue({ schemaVersion: 1, id: randomUUID(), operation: 'health' }); });
