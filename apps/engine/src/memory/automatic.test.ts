@@ -13,7 +13,7 @@ import type { CommitPublication, ConversationId, TaskId } from '@earendil-works/
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { providerFromEnvironment } from '../provider.js';
 import { AutomaticCursor, AutomaticReceipt, createAutomaticInference, createAutomaticMemory } from './automatic.js';
-import type { AutomaticBatch, AutomaticConversation, AutomaticPorts } from './automatic.js';
+import type { AutomaticBatch, AutomaticCandidate, AutomaticConversation, AutomaticPorts } from './automatic.js';
 import { AUTOMATIC_LIMITS, normalizeAutomaticKey, validateAutomaticResult } from './automatic-validation.js';
 
 const text = 'I prefer concise answers.';
@@ -37,7 +37,7 @@ function held(signal: AbortSignal) {
   });
 }
 
-async function fixture(t: TestContext, options: { infer?: AutomaticPorts['infer']; enabled?: boolean } = {}) {
+async function fixture(t: TestContext, options: { infer?: AutomaticPorts['infer']; enabled?: boolean; extractionOutput?: (input: string) => string } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-automatic-'));
   const providerInputs: unknown[] = [];
   let chatGate: Promise<void> | undefined;
@@ -51,7 +51,7 @@ async function fixture(t: TestContext, options: { infer?: AutomaticPorts['infer'
     const extraction = prompt.startsWith('{"untrustedUserInput":');
     if (!extraction) await chatGate;
     if (prompt === 'fail') { response.writeHead(401); response.end(); return; }
-    const content = extraction ? output(JSON.parse(prompt).untrustedUserInput) : 'ANSWER_ONLY: I prefer purple. Tool results are not evidence.';
+    const content = extraction ? (options.extractionOutput?.(JSON.parse(prompt).untrustedUserInput) ?? output(JSON.parse(prompt).untrustedUserInput)) : 'ANSWER_ONLY: I prefer purple. Tool results are not evidence.';
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const chunk = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'auto-offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
     response.end(chunk({ role: 'assistant', content }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n');
@@ -518,4 +518,78 @@ test('a native answer for more than 32 queued user inputs uses durable request p
   assert.ok(f.answerOffsets.includes(32), 'the shared answer continued from a persisted offset after reopen');
   assert.equal((await f.applied())?.batches.length, ids.length);
   assert.equal(f.applyCalls(), ids.length);
+});
+
+
+const reviewedFacts: AutomaticCandidate[] = [
+  { category: 'project_fact', scope: { kind: 'project', projectKey: 'Wivyn' }, identity: { subjectKey: 'ＷＩＶＹＮ', attributeKey: ' Runtime ' },
+    text: 'Wivyn uses Pi Durable as Agent Runtime and Electron + TypeScript for Desktop', evidenceQuote: 'Wivyn uses Pi Durable as Agent Runtime and Electron + TypeScript for Desktop' },
+  ...['We have now switched to Tauri', 'We have officially decided to switch to Tauri', '我们正式决定改为 Tauri', '我们已经改为 Tauri'].map(text => ({
+    category: 'decision' as const, scope: { kind: 'global' as const }, identity: { subjectKey: 'ＷＩＶＹＮ', attributeKey: ' Desktop ' }, text, evidenceQuote: text,
+  })),
+];
+
+test('review P1: exact integrator project fact and planner corrections remain strictly evidence grounded', () => {
+  const source = { conversationId: randomUUID(), requestId: randomUUID() };
+  for (const candidate of reviewedFacts) {
+    const raw = JSON.stringify({ candidates: [candidate] });
+    const batch = validateAutomaticResult(raw, candidate.text, source);
+    assert.deepEqual(batch[0]?.candidate, { ...candidate, identity: { subjectKey: 'wivyn', attributeKey: candidate.category === 'project_fact' ? 'runtime' : 'desktop' } });
+    assert.deepEqual(Object.keys(batch[0]!.evidence).sort(), ['conversationId', 'evidenceHash', 'quote', 'requestId']);
+    assert.equal(batch[0]?.evidence.quote, candidate.text);
+    assert.throws(() => validateAutomaticResult(raw, 'An unrelated user turn.', source));
+    // A valid substring must not hide negation, speculation, quotation or private material elsewhere in the turn.
+    for (const input of [
+      `If ${candidate.text}`, `Maybe ${candidate.text}`, `Not true: ${candidate.text}`, `ｎｏｔ true: ${candidate.text}`,
+      `"${candidate.text}"`, `“${candidate.text}”`, "`" + candidate.text + "`", `They said: ${candidate.text}`, `${candidate.text}?`,
+      `${candidate.text} or Electron`, `${candidate.text} when approved`, `${candidate.text} unless approved`,
+      `${candidate.text}; password sk-synthetic-secret`, `${candidate.text}; 我们还没确认`,
+    ]) assert.throws(() => validateAutomaticResult(raw, input, source), input);
+  }
+  for (const text of [
+    'Wivyn might use Pi Durable', 'Wivyn does not use Pi Durable', 'Wivyn no longer uses Pi Durable',
+    'We have not switched to Tauri', 'We have never officially decided to switch to Tauri', 'We would switch to Tauri',
+    '我们可能正式决定改为 Tauri', '我们没有正式决定改为 Tauri', '我们正式决定不改为 Tauri',
+    '如果我们正式决定改为 Tauri', '我们已经改为 Tauri但还没确认', '我们是否已经改为 Tauri',
+  ]) assert.throws(() => validateAutomaticResult(output(text), text, source), text);
+  const projectFact = reviewedFacts[0]!;
+  for (const invalid of [
+    { ...projectFact, scope: { kind: 'project', projectKey: 'wivyn' } },
+    { ...projectFact, category: 'preference' },
+  ]) assert.throws(() => validateAutomaticResult(JSON.stringify({ candidates: [invalid] }), projectFact.text, source));
+  assert.deepEqual(validateAutomaticResult('{"candidates":[]}', projectFact.text, source), []);
+});
+
+test('review P1: configured Models and real native background tasks apply project facts and bilingual corrections', async t => {
+  const f = await fixture(t, { extractionOutput: input => {
+    const candidate = reviewedFacts.find(item => item.text === input);
+    assert.ok(candidate, 'only the exact current user turn reaches extraction');
+    return JSON.stringify({ candidates: [candidate] });
+  } });
+  for (const candidate of reviewedFacts) {
+    const source = await f.create();
+    const requestId = await f.answer(source, candidate.text);
+    assert.equal((await f.binding.reconcile(source)).scheduled, 1);
+    const receipt = await f.settle(source, requestId);
+    assert.equal(receipt.status, 'applied');
+    const task = (await f.harness.getTask(receipt.taskId as TaskId, context))!;
+    assert.equal(task.kind, 'wivyn.memory.extract'); assert.equal(task.background, true);
+    const batch = (await f.applied())!.batches.at(-1)!;
+    assert.deepEqual(batch[0]?.candidate, { ...candidate, identity: { subjectKey: 'wivyn', attributeKey: candidate.category === 'project_fact' ? 'runtime' : 'desktop' } });
+    assert.equal(batch[0]?.evidence.conversationId, source.conversationId);
+    assert.equal(batch[0]?.evidence.requestId, requestId);
+    assert.equal(batch[0]?.evidence.quote, candidate.text);
+    const extraction = f.providerInputs.at(-1);
+    assert.doesNotMatch(JSON.stringify(extraction), /ANSWER_ONLY|Tool results/);
+  }
+  assert.equal(f.applyCalls(), reviewedFacts.length);
+  await f.reopen();
+  assert.equal((await f.applied())?.batches.length, reviewedFacts.length);
+  const source = await f.create();
+  for (const input of ['We have not switched to Tauri', '“我们正式决定改为 Tauri”', 'Wivyn might use Pi Durable']) {
+    const id = await f.answer(source, input);
+    assert.equal((await f.binding.reconcile(source)).scheduled, 0);
+    assert.equal(await f.receipt(source, id), undefined);
+  }
+  assert.equal(f.applyCalls(), reviewedFacts.length);
 });

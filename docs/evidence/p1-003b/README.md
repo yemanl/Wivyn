@@ -54,6 +54,22 @@ A provider response lost before its checkpoint may cause a second model call. Ex
 - Conservative rejection covers speculative/temporary statements, copied/quoted documents, injection directives, common credential/token patterns, identifiers and common personal sensitive topics. Input over 8,000 code points, forbidden controls, output over 16,000 UTF-8 bytes, malformed JSON, missing evidence and any invalid candidate reject extraction. One bad candidate rejects the whole batch.
 - These lexical filters and model instructions are **not a complete semantic sensitive-information or prompt-injection classifier**. Passing tests prove the named synthetic cases, not arbitrary-language safety or extraction quality. No recall/quality/performance improvement is claimed.
 
+## PR #39 review correction
+
+The [blocking P1 review](https://github.com/Yeman-sker/Wivyn/pull/39#discussion_r4282144980) identified a positive-grammar mismatch: the original eligibility regex rejected the exact #36 project fact and C-supported explicit corrections. Two added regression tests first failed against `f938e9d` (validator rejected the project fact; native task returned `skipped`), then passed with the correction.
+
+Positive recognition now anchors at the start of the evidence quote and admits these bounded forms:
+
+- A named project (1..80 letters/digits/underscore/hyphen characters) followed by `uses`, `runs on` or `is built with`. This path requires category `project_fact` and an exact, case-sensitive matching project scope.
+- Explicit completed English switches/decisions, including `We have now switched to Tauri` and `We have officially decided to switch to Tauri`.
+- Explicit Chinese corrections `我们正式决定改为 Tauri` and `我们已经改为 Tauri`, alongside the existing direct user statements.
+
+The native fixture uses **all five exact review statements**, the configured Pi AI Models API, actual committed user submissions and background Tasks, the existing checkpoint/apply path, and SQLite reopen. It asserts canonical category/scope/normalized identity/text/quote, Engine-bound public IDs and absence of assistant/tool context. No unmerged sibling code is imported. Shapes were checked against A's reviewed canonical schemas and C's actual global `decision` / `wivyn` + `desktop` correction fixtures; real combined A/C persistence/planning remains #36's responsibility.
+
+The same tests reject hypothetical, uncertain, negated, reported, quoted/inline-code, interrogative, conditional and sensitive variants. Checks run against the **whole NFKC-normalized current input**, so selecting an otherwise positive substring cannot hide surrounding negation or quoted context. Exact substring evidence, project case separation, Unicode bounds, model-provenance rejection and safe empty batches remain enforced. These conservative lexical rules still do not constitute a semantic classifier.
+
+The review fix changes only the B-owned validator/tests and this evidence page. The native scheduler, shared contracts, actual Store, planner and Desktop wiring are unchanged. Local verification after the fix: 110 default tests plus 3 lifecycle tests, typecheck, smoke, build, bundle/docs checks and the existing actual Electron baseline. No new automatic-memory UI acceptance is claimed.
+
 ## Required integration port obligations (#36)
 
 `createAutomaticMemory(ports)` compiles without importing unmerged A/C work. The local mirrors follow #32. The canonical implementations remain A/C-owned.
@@ -79,8 +95,8 @@ Environment: macOS 27.0.1 ARM64, Node **22.22.3**, pnpm **10.6.0**, Electron **4
 | --- | --- | --- |
 | Frozen install | `pnpm install --frozen-lockfile` | Passed; no dependency/lockfile changes |
 | Typecheck | `pnpm typecheck` | Passed across all packages and Desktop tests |
-| Native extraction tests | `pnpm exec tsx --conditions=development --test apps/engine/src/memory/automatic.test.ts` | 15 tests, also discovered by default test glob |
-| Default tests | `pnpm test` | 108 tests passed, plus 3 lifecycle tests; zero failures |
+| Native extraction tests | `pnpm exec tsx --conditions=development --test apps/engine/src/memory/automatic.test.ts` | 17 tests, also discovered by default test glob |
+| Default tests | `pnpm test` | 110 tests passed, plus 3 lifecycle tests; zero failures |
 | Smoke | `pnpm smoke` | Passed native HTTP health/configuration/validation/Host/Origin/body boundaries |
 | Build | `pnpm build` | Passed all packages |
 | Bundle | `pnpm bundle-check` | Passed secrets/runtime/test-flag exclusions |
@@ -89,7 +105,7 @@ Environment: macOS 27.0.1 ARM64, Node **22.22.3**, pnpm **10.6.0**, Electron **4
 
 The first Desktop invocation downloaded Electron and finished 26/27 with an initial launch timeout. A second complete invocation passed all 27 unchanged tests. No assertions/timeouts/retries were weakened. Local synthetic artifacts remain ignored under `test-results/` and `playwright-report/`; no SQLite, raw traces or private data are committed.
 
-The 15 extraction tests cover multilingual exact evidence/Unicode bounds; configured Models integration and isolated prompt; background reply/idle independence and another conversation progressing; atomic checkpoint/application publication; completion-before-scheduling recovery; concurrent dedupe/no backfill/bounded entry pages; interrupted provider dispatch and checkpointed apply reopen; absent/off/HTTP/pending/failed input; finite retry and invalid output; inert factory/synchronous signals; 0/3 candidates and malicious/oversized input; cancelled/passive/task-owned/fork sources; two interrupted attempts with no third call; active capacity and wake-driven draining; the real 15-second deadline; corrupt cursor persistence; and request pagination across reopen.
+The 17 extraction tests cover multilingual exact evidence/Unicode bounds; configured Models integration and isolated prompt; background reply/idle independence and another conversation progressing; atomic checkpoint/application publication; completion-before-scheduling recovery; concurrent dedupe/no backfill/bounded entry pages; interrupted provider dispatch and checkpointed apply reopen; absent/off/HTTP/pending/failed input; finite retry and invalid output; inert factory/synchronous signals; 0/3 candidates and malicious/oversized input; cancelled/passive/task-owned/fork sources; two interrupted attempts with no third call; active capacity and wake-driven draining; the real 15-second deadline; corrupt cursor persistence; and request pagination across reopen.
 
 ## Limits and follow-up
 
