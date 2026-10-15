@@ -202,6 +202,21 @@ pnpm exec playwright show-trace e2e-artifacts/run-T8xuap/test-results/desktop/<s
 Hosted CI uploads the same `test-results/` and `playwright-report/` through the
 existing `electron-desktop-e2e` artifact.
 
+### Hosted CI
+
+Draft PR [#51](https://github.com/Yeman-sker/Wivyn/pull/51) ran the repository
+workflows on commit `79c8ac9` (integration commit `821976b` plus evidence):
+
+| Job | Run | Result |
+| --- | --- | --- |
+| `docs` | [38782365267](https://github.com/Yeman-sker/Wivyn/actions/runs/38782365267) | pass (6s) |
+| `verify` | [38782365328](https://github.com/Yeman-sker/Wivyn/actions/runs/38782365328) | pass (2m29s) — `pnpm test` 273 tests / 273 pass / 0 fail, 20 script tests / 0 fail, `pnpm smoke` passed, docs check passed with 59 files and 238 links |
+| `desktop-e2e` | [38782365328](https://github.com/Yeman-sker/Wivyn/actions/runs/38782365328) | pass (3m39s, `xvfb-run -a pnpm e2e:desktop`) — "39 passed (2.8m)" |
+
+The hosted Linux result is independent evidence for the same 39 scenarios that
+the local OrbStack/Xvfb run exercises. Neither run used a real provider key, a
+user session or a private SQLite store.
+
 ### Committed synthetic screenshots
 
 These are the actual in-window captures from run 8. They contain only synthetic
