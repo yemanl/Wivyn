@@ -18,3 +18,6 @@ PR #22 review fixes separate short shared journal mutations, per-conversation or
 
 
 The preload also exposes a fixed `memory` object with list/get/search/create/update/remove. Six allowlisted `memory_*` channels validate owner/frame/URL and strict v3 schemas, bound inputs/replies and forward directly to Engine without journal or selection locks. Engine alone validates provenance and commits the native Session document. The test host adds memory lost-ACK/before-execution flags; production excludes them. See [private memory contracts](../../docs/CONTRACTS.md#private-memory-v3-issue-27).
+
+
+The additional narrow automaticMemory preload object has status/setEnabled methods using strict private v4 IPC. It shares existing sender/frame/schema checks and exposes no native task or memory-write capability to models. The Engine owns persisted policy and future-completion boundaries.

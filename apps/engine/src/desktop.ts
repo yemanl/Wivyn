@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { DesktopRequestSchema, MemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES } from '@wivyn/contracts';
+import { DesktopRequestSchema, MemoryReplySchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES } from '@wivyn/contracts';
 import type { DesktopReply } from '@wivyn/contracts';
 import { MemoryStoreError } from './memory/domain.js';
 import { AdmissionError, openAgent } from './agent.js';
@@ -24,6 +24,16 @@ port.on('message', event => {
   if (!parsed.success) return;
   const request = parsed.data;
   const run = async () => {
+    if (request.schemaVersion === 4) {
+      let reply;
+      try {
+        if (!agent) throw new Error();
+        const value = request.operation === 'automatic_status' ? await agent.automaticMemory.status() : await agent.automaticMemory.setEnabled(request.input.enabled);
+        reply = AutomaticMemoryReplySchema.parse({ schemaVersion: 4, id: request.id, kind: request.operation, value });
+      } catch { reply = AutomaticMemoryReplySchema.parse({ schemaVersion: 4, id: request.id, kind: 'error', code: 'memory_unavailable' }); }
+      port.postMessage(reply);
+      return;
+    }
     if (request.schemaVersion === 3) {
       let reply;
       try {
@@ -68,7 +78,7 @@ port.on('message', event => {
     }
   };
   // Memory CRUD never waits for chat admission or model work in the legacy queue.
-  if (request.schemaVersion === 3) {
+  if (request.schemaVersion === 3 || request.schemaVersion === 4) {
     const operation = run();
     memoryOperations.add(operation);
     void operation.finally(() => memoryOperations.delete(operation));

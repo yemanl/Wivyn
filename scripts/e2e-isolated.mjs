@@ -12,9 +12,14 @@ let created = false;
 let interrupted = 0;
 let child;
 let artifacts;
+let dockerOptions = [];
+const dockerEnv = { ...process.env };
+function dockerSync(args, options = {}) {
+  return spawnSync('docker', [...dockerOptions, ...args], { env: dockerEnv, ...options });
+}
 function run(args, { capture = false, log } = {}) {
   return new Promise((done, reject) => {
-    const current = spawn('docker', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const current = spawn('docker', [...dockerOptions, ...args], { cwd: root, env: dockerEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     child = current;
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -35,21 +40,31 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
   process.on(signal, () => {
     if (interrupted) return;
     interrupted = code;
-    if (created) spawnSync('docker', ['stop', '--time', '10', name], { stdio: 'ignore', timeout: 20_000 });
+    if (created) dockerSync(['stop', '--time', '10', name], { stdio: 'ignore', timeout: 20_000 });
     child?.kill('SIGTERM');
   });
 }
 let exit = 1;
 try {
+  // Resolve Docker's context-over-host precedence before pinning every operation.
+  let endpoint = process.env.DOCKER_HOST;
+  if (process.env.DOCKER_CONTEXT || !endpoint) {
+    const context = await run(['context', 'inspect', ...(process.env.DOCKER_CONTEXT ? [process.env.DOCKER_CONTEXT] : []), '--format', '{{.Endpoints.docker.Host}}'], { capture: true });
+    if (context.code !== 0) throw new Error('Cannot resolve Docker context. Select a local Unix-socket daemon (for example orbstack).');
+    endpoint = context.output;
+  }
+  if (!/^unix:\/\/\/[^\s?#]+$/.test(endpoint ?? '')) throw new Error('Isolated E2E requires a local Docker Unix socket; remote SSH/TCP contexts and DOCKER_HOST endpoints are blocked before source upload. Select the local orbstack context.');
+  dockerOptions = ['--host', endpoint];
+  for (const key of ['DOCKER_CONTEXT', 'DOCKER_HOST', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH', 'BUILDX_BUILDER', 'BUILDKIT_HOST']) delete dockerEnv[key];
   const info = await run(['info', '--format', '{{.OSType}}/{{.Architecture}}'], { capture: true });
   if (info.code !== 0) throw new Error('Docker daemon unavailable. Start OrbStack yourself and check docker info.');
   if (!info.output.startsWith('linux/')) throw new Error(`A Linux Docker engine is required; got ${info.output}`);
   await mkdir(join(root, 'e2e-artifacts'), { recursive: true });
   artifacts = await mkdtemp(join(root, 'e2e-artifacts', 'run-'));
   console.log(`Isolated artifacts: ${artifacts}`);
-  await writeFile(join(artifacts, 'environment.json'), JSON.stringify({ host: process.platform, arch: process.arch, docker: info.output, container: name }, null, 2));
+  await writeFile(join(artifacts, 'environment.json'), JSON.stringify({ host: process.platform, arch: process.arch, docker: info.output, endpoint, builder: 'default (daemon-bound docker driver)', container: name }, null, 2));
   if (interrupted) throw new Error('Interrupted during preflight.');
-  const build = await run(['build', '--tag', image, '--file', 'tests/isolated/Dockerfile', '.'], { log: 'build.log' });
+  const build = await run(['build', '--tag', image, '--builder', 'default', '--file', 'tests/isolated/Dockerfile', '.'], { log: 'build.log' });
   built = build.code === 0;
   if (build.code !== 0 || interrupted) throw new Error('Docker image build failed or interrupted; see build.log.');
   created = true;
@@ -64,7 +79,7 @@ try {
   exit = 1;
 } finally {
   if (created) {
-    spawnSync('docker', ['stop', '--time', '10', name], { stdio: 'ignore', timeout: 20_000 });
+    dockerSync(['stop', '--time', '10', name], { stdio: 'ignore', timeout: 20_000 });
     for (const directory of ['test-results', 'playwright-report']) {
       const result = await run(['cp', `${name}:/work/${directory}`, join(artifacts, directory)]);
       if (result.code !== 0) {

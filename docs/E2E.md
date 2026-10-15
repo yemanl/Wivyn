@@ -70,9 +70,16 @@ pnpm exec playwright show-trace e2e-artifacts/run-<unique>/test-results/desktop/
 If Docker CLI/daemon is unavailable, check `docker info` and the selected context;
 start OrbStack yourself. Build errors are in `build.log`; launch/sandbox/test
 errors are in `electron.log` and the reports. Fix the environment or report the
-blocker; **never fall back to native macOS GUI** or disable the sandbox. A remote
-Docker context runs tests on that daemon; use the local `orbstack` context for
-local isolation. Ordinary Docker layer caching remains; run directories remain
+blocker; **never fall back to native macOS GUI** or disable the sandbox. The runner resolves Docker's effective endpoint (explicit `DOCKER_CONTEXT` takes
+precedence over `DOCKER_HOST`, then the selected context) and rejects anything
+except an absolute local `unix:///...` socket before building or uploading source.
+Use the local `orbstack` context. Every operation, including signal cleanup, is
+pinned to that socket. Builds explicitly use `--builder default`, Docker's
+daemon-bound driver, ignoring selected remote buildx builders, `BUILDX_BUILDER`
+and `BUILDKIT_HOST`; Docker endpoint/TLS overrides are removed from child
+processes after resolution. No remote opt-in is provided. The local socket and
+Docker CLI/configuration are trusted: this does not detect a deliberately
+configured local socket proxy to a remote service. Ordinary Docker layer caching remains; run directories remain
 for review and may be removed deliberately after inspection. After SIGKILL or
 host power loss, use the recorded container name to inspect and remove only
 that run (`docker rm -f <recorded-name>`, then `docker image rm <name>:local`).
@@ -110,8 +117,12 @@ pnpm exec install-electron
 xvfb-run -a pnpm e2e:desktop
 ```
 
-Both the command entrypoint and direct Playwright configuration reject native
-macOS runs before a window opens. Only the owner, after explicitly choosing a
+The command entrypoint, direct Playwright configuration and shared Electron
+fixture reject native macOS runs before a window opens. Fixture import also
+blocks default CLI discovery without `-c`, including
+`pnpm exec playwright test tests/desktop/desktop.spec.ts --list`; the launch
+method checks again immediately before starting Electron. The macOS regression
+runs only `--list` and the guarded command, without launching a GUI. Only the owner, after explicitly choosing a
 native GUI session (including focus/clipboard effects), may use:
 
 ```sh
@@ -199,3 +210,18 @@ No existing assertions are weakened; retries remain zero. Filesystem fault cover
 Additional scenarios cover keyless global Chinese/HTML-like text and verified B provenance after mounted selection switching; concurrent stale revision and retained draft/latest recovery; focus/Escape/composition guards, forced colors/reduced motion and 760×560 / 900×700; lost memory ACK and definitely unexecuted-but-ambiguous writes with original-request retry; and management while a model request/admission ACK is held with authorized workspace tools. Fault controls compile only into the separate E2E host. A sixth scenario verifies that opening/returning from memory preserves the existing transcript reading position and unsent draft. Existing 21 desktop scenarios are retained.
 
 Default `pnpm test` now includes nested store, native extension, renderer component/model suites as well as existing Engine/contracts/lifecycle suites. Dedicated Engine tests reject HTTP before pending memory-bearing work resumes, after deletion/restart, for stale supplied-Agent state and for memory gained after listener startup; corrupt state and fabricated provenance fail closed. Existing native replay/provider-failure/workspace-denial coverage remains. Exact results and hosted CI links are in [integration evidence](evidence/issue-27/README.md). Native OS IME/screen-reader/Windows and forensic deletion remain unclaimed.
+
+
+## P1-003D automatic-memory scenarios
+
+`tests/desktop/automatic-memory.spec.ts` adds three actual Electron cases to the existing 27. The offline provider distinguishes real extraction requests from chat/tool requests; it can hold only extraction while normal chat finishes. Tests use no manual Save to create the first automatic record. They inspect private committed records and read-only native SQLite task records, with observable polling and zero test retries:
+
+- Exact frozen Wivyn project statement -> visible completed native answer while extraction is held -> release -> automatic source/hash/authority -> independent B native memory ToolTask recall without copied A input -> full app restart -> repeat dedupe -> UI user edit changing scope/category -> original identity protection -> UI deletion -> restart, empty native recall and suppressed replay.
+- OFF during held extraction -> no resulting write -> disabled-period completed turn -> keyless restart -> persisted OFF -> ON -> no old processing -> future turn learns.
+- English then Chinese explicit completed corrections of a global decision -> same ID and increasing revisions/latest evidence -> hypothetical skipped -> UI edit locks authority -> further automatic correction cannot overwrite -> UI delete and explicit manual re-add.
+
+All original workspace/security/journal/recovery/keyboard/layout assertions remain. The bridge allowlist expectation now explicitly includes only the additional automaticMemory object. Provider disclosure assertions and native read-tool record expectations evolve to the canonical v2 authority/source projection rather than retaining obsolete manual-only copy.
+
+Default `pnpm test` additionally runs connected `automatic-integration.test.ts`: real background first-write vs HTTP snapshot/admission races and sticky deletion/reopen; HTTP/legacy provenance; concurrent completions/dedupe; bilingual correction and manual re-add; provider-dispatch recovery; committed-before-scheduling recovery; invalid evidence; HTTP mode; and 37 real inputs sharing answers across a 32-match request page and 32-task capacity pause. Existing A/B/C tests retain phase/checkpoint/final-commit rollback, timeout/attempt/corrupt-policy/capacity and suppression coverage. Full-phase crash checkpoints are primarily tested at B's injected transactional port; do not mistake those tests for repeated full Electron crash injection at every instruction boundary.
+
+Local and hosted command results, screenshots/traces and exact scope are recorded in [P1-003D evidence](evidence/p1-003d/README.md). CI retains `xvfb-run -a pnpm e2e:desktop`; no browser-only replacement or real provider credentials.

@@ -86,3 +86,20 @@ export const MemoryReplySchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...envelope, kind: z.literal('error'), code: MemoryErrorSchema }),
 ]);
 export type MemoryRequest = z.infer<typeof MemoryRequestSchema>;
+
+// Private automatic-learning v4: policy status only, never evidence or write decisions.
+export const AutomaticMemoryStatusSchema = z.strictObject({ enabled: z.boolean(), available: z.boolean(), blocked: z.boolean() });
+const automaticEnvelope = { schemaVersion: z.literal(4), id: z.uuid() };
+export const AutomaticMemoryRequestSchema = z.discriminatedUnion('operation', [
+  z.strictObject({ ...automaticEnvelope, operation: z.literal('automatic_status'), input: z.strictObject({}) }),
+  z.strictObject({ ...automaticEnvelope, operation: z.literal('automatic_set'), input: z.strictObject({ enabled: z.boolean() }) }),
+]);
+export const AutomaticMemoryReplySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ ...automaticEnvelope, kind: z.literal('automatic_status'), value: AutomaticMemoryStatusSchema }),
+  z.strictObject({ ...automaticEnvelope, kind: z.literal('automatic_set'), value: AutomaticMemoryStatusSchema }),
+  z.strictObject({ ...automaticEnvelope, kind: z.literal('error'), code: MemoryErrorSchema }),
+]);
+export interface AutomaticMemoryPort {
+  status(): Promise<z.infer<typeof AutomaticMemoryStatusSchema>>;
+  setEnabled(enabled: boolean): Promise<z.infer<typeof AutomaticMemoryStatusSchema>>;
+}

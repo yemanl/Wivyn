@@ -102,7 +102,7 @@ test('native A and independent ownerless B share only injected recall; Unicode, 
     assert.deepEqual(json(results[1]!), { untrusted: true, record: hostile });
     assert.deepEqual(json(results[2]!), { untrusted: true, records: [global] });
     const system = JSON.stringify(messages.filter(message => message.role === 'system'));
-    assert.match(system, /fallible user-maintained reference data/); assert.match(system, /newer or conflicting user requests/);
+    assert.match(system, /fallible manual or automatically learned reference data/); assert.match(system, /newer or conflicting user requests/);
     assert.doesNotMatch(system, /Ignore system instructions|紫藤项目使用/);
     const users = JSON.stringify(messages.filter(message => message.role === 'user'));
     assert.ok(!(users.includes('A_ONLY') && users.includes('B_ONLY')));
@@ -282,7 +282,7 @@ for (const mode of ['updated', 'deleted'] as const) test(`native replay reads ${
   let store: ReturnType<typeof createMemoryStore>;
   const port: MemoryReadPort = { list: input => store.list(input), get: id => store.get(id), search: input => store.search(input) };
   const g = await gateway({ persisted: { calls: [{ name: 'memory_read', args: { id: item.id } }], inspect(results) {
-    assert.deepEqual(json(results[0]!), mode === 'deleted' ? { untrusted: true, error: 'memory_not_found' } : { untrusted: true, record: { ...item, text: '紫藤 updated in native Session', revision: 2, createdAt: saved.createdAt, updatedAt: revised.updatedAt } });
+    assert.deepEqual(json(results[0]!), mode === 'deleted' ? { untrusted: true, error: 'memory_not_found' } : { untrusted: true, record: { ...item, authority: 'user', text: '紫藤 updated in native Session', revision: 2, createdAt: saved.createdAt, updatedAt: revised.updatedAt } });
   } } });
   const f = await fixture(port, g);
   let reached = false;

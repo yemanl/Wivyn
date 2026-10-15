@@ -1,6 +1,6 @@
 # Actual implementation status
 
-Base: merged `main` **ac5cd83**, including PR #22 and memory module PRs #28/#29/#30. Issue #27 integrates those modules on this review branch. No release or production-security claim.
+Integration base: merged `main` **5a3ccb8**, including automatic-memory integration PR #40 and its three Electron scenarios. Issue #41 adds isolated test infrastructure on this review branch. No release or production-security claim.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
@@ -44,12 +44,17 @@ existing Electron suite under Xvfb via OrbStack-compatible Docker. Non-root,
 explicit Chromium sandbox, default-deny namespace-aware seccomp, private display,
 private IPC/shared memory, runtime network disabled, no host mounts/environment
 forwarding. Unique host artifact exports include logs, screenshots, traces and
-HTML/JSON reports. Native macOS command and direct Playwright config reject
-unapproved GUI runs; Linux CI remains unchanged. See [protocol](E2E.md) and
+HTML/JSON reports. Native macOS command, config and shared fixture reject unapproved GUI runs,
+including default CLI discovery without `-c`. Local Unix-socket daemon preflight
+and a pinned default builder prevent remote context/builder source upload; Linux CI remains unchanged. See [protocol](E2E.md) and
 [exact verification/limits](evidence/issue-41/README.md). This infrastructure does
 not certify native macOS IME/accessibility, platform integration or packaging.
+After integrating PR #40, the complete isolated suite passes **30/30** (including
+its three automatic-memory scenarios), with 169 core/integration and 20 script
+tests passing. See [review follow-up evidence](evidence/issue-41/review-followup.md)
+for exact guard/endpoint checks, artifacts and cleanup.
 
-Multi-agent verification passed two and three overlapping full baseline suites
+Historical pre-PR-#40 multi-agent verification passed two and three overlapping full baseline suites
 from separate worktrees (27/27 each, exit 0). A deliberate failure returned
 exit 1 and cleaned up while its peer remained running and subsequently passed.
 Measurements and practical resource limits are recorded in the
@@ -59,3 +64,15 @@ CLI, from separate worktrees and from one shared worktree, and checks unique
 names/tags/artifacts, failure propagation and cleanup while the peer remains
 active. The existing container architecture is unchanged; actual Docker results
 are distinguished from these command-level regressions in the evidence.
+
+
+## P1-003D automatic-memory integration
+
+Private Electron chat now runs default-on, conservative automatic extraction/consolidation/persistence through the native background `wivyn.memory.extract` Task. The answer completes independently of held extraction. Registered independent conversations recall the resulting Session records through actual read-only ToolTasks. Memory Manager exposes ON/OFF, additional-provider-request disclosure, automatic/manual source, original request/evidence hash and user/automatic authority. Manual editing locks authority without replacing original provenance; deletion persists suppression, including the original identity after a scope/category edit.
+
+`wivyn.request-origin` family members classify new admissions atomically with their unchanged v1 ledgers. HTTP and unknown legacy origins never become verified private on retry/restart. A bounded coalesced commit signal drains native cursors/receipts; startup initializes new cursors before resuming submissions. Re-enablement atomically records per-conversation completion cutoffs to exclude disabled-period work. A/C apply and B receipt/task completion share one native transaction under the existing HTTP first-memory coordinator.
+
+[Integration evidence](evidence/p1-003d/README.md) maps connected Engine and actual Electron acceptance to commands/artifacts. The existing standalone A/B/C suites remain part of default tests. Limits: verbatim affirmative facts only; lexical checks can miss facts and do not prove complete prompt-injection resistance. At most two persisted provider attempts, one simultaneous extraction call and 32 active reservations per Session; 256 active memories, 1024 suppression keys, no eviction. Native receipts/history accumulate individually. Admission matching still reads the existing full admission ledger; returned request pages and native entry scans are bounded, but large-history lookup cost is not benchmarked. No power-loss, forensic erasure, Windows or native OS IME/accessibility certification claim.
+
+
+PR #40 P2 review correction: automatic Task results now count only actual A `added`/`updated` mutations; NOOP, suppression, authority/conflict and other refusals contribute zero. A zero-write task completes with `skipped/count=0` and a skipped receipt. Final memory writes, receipt/capacity and native task outcome remain in the same coordinated transaction. Native regressions inspect outcomes and receipts across restart, including mixed ADD/NOOP batches, duplicates, user-maintained conflicts, suppression and real updates. Already-terminal historical outcomes are not rewritten.

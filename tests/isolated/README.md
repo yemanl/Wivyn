@@ -28,3 +28,9 @@ installer honors standard Docker build HTTP(S)_PROXY/NO_PROXY configuration;
 proxy settings are not forwarded into the runtime. Dependency installation is
 cached separately from source changes.
 See [E2E](../../docs/E2E.md) for operation, artifacts, limitations and evidence.
+
+The host runner accepts only local Unix-socket Docker endpoints and pins all
+commands to the resolved socket. It explicitly selects the daemon-bound default
+builder, so remote contexts/hosts are rejected and remote buildx selections do
+not receive source. The local CLI/config/socket remain trusted; see the
+[endpoint policy and limitations](../../docs/E2E.md).

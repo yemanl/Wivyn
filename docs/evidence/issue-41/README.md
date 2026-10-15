@@ -1,11 +1,13 @@
 # Issue #41 — isolated Electron verification
 
-Base: `origin/main` `4b0a3cab3d2054d8e74c018f559ee710aa2927ad`.
+Historical implementation base: `origin/main` `4b0a3cab3d2054d8e74c018f559ee710aa2927ad`.
 Scope: Docker/Xvfb test infrastructure, native macOS guard, regression checks and
 operator documentation. No product/runtime, Pi Durable, database, IPC or UI changes.
 Existing desktop specifications are retained without skips or relaxed assertions.
 
-Follow-up: [real multi-worktree concurrency, failure survival and resource measurements](concurrency.md).
+Latest: [review fixes and 30-scenario integrated-main verification](review-followup.md).
+
+Historical follow-up: [real multi-worktree concurrency, failure survival and resource measurements](concurrency.md).
 
 ## Environment
 
@@ -34,7 +36,7 @@ Measured 2026-10-15:
 | `pnpm bundle-check` | Pass: both renderer bundles exclude provider/runtime sentinel; production host excludes E2E faults |
 | `node scripts/check-docs.mjs`, `pnpm run docs`, `git diff --check` | Pass after command correction: 52 Markdown files, 188 local links; generated report Markdown excluded |
 | `pnpm e2e:desktop` on macOS, without opt-in | Exit 1 at guard before build/launch |
-| `pnpm exec playwright test -c tests/desktop/playwright.config.ts --list` on macOS, without opt-in | Exit 1 during config import, before tests/windows; direct CLI cannot bypass the guard |
+| `pnpm exec playwright test -c tests/desktop/playwright.config.ts --list` on macOS, without opt-in | Exit 1 during config import, before tests/windows; explicit-config path only (default discovery fixed in the latest follow-up) |
 | Actual Docker scratch `COPY . /context/` with local output, then file assertions | Final export: 92 allowed files, required app/test/build inputs present; no `.env`, `.git`, host node_modules/dist/data, SQLite, key or credential files |
 | Actual non-root Docker `unshare --user --map-root-user true` with the checked-in profile and `--network none` | Pass, exit 0; container automatically removed |
 | Real intentional failing Playwright scenario, added temporarily then removed | Original 27 pass + 1 intentional failure; exit 1; failing-test screenshots/traces and HTML/JSON exported in `e2e-artifacts/run-xKjPSC/` |

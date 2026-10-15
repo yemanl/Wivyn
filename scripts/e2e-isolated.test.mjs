@@ -14,16 +14,24 @@ test('native guard requires exact owner opt-in only on macOS', () => {
   assert.doesNotThrow(() => assertNativeE2E('linux', {}));
 });
 
-for (const scenario of ['missing-cli', 'daemon', 'build', 'pass', 'fail', 'artifact-failure', 'interrupt']) {
+for (const scenario of ['missing-cli', 'daemon', 'build', 'pass', 'fail', 'artifact-failure', 'interrupt', 'remote-context', 'remote-host', 'tcp-context', 'bad-context', 'local-context-overrides-host']) {
   test(`isolated runner: ${scenario}`, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'wivyn-runner-'));
     const calls = join(directory, 'calls.jsonl');
     let artifacts;
     try {
+      await writeFile(calls, '');
       if (scenario !== 'missing-cli') await writeFile(join(directory, 'docker'), `#!${process.execPath}
 const fs = require('node:fs');
-const args = process.argv.slice(2);
+const raw = process.argv.slice(2);
+const args = raw[0] === '--host' ? raw.slice(2) : raw;
 fs.appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');
+if (args[0] === 'context') { console.log(process.env.SCENARIO === 'remote-context' ? 'ssh://remote' : process.env.SCENARIO === 'tcp-context' ? 'tcp://remote:2375' : 'unix:///local/docker.sock'); process.exit(process.env.SCENARIO === 'bad-context' ? 1 : 0); }
+if (args[0] !== 'context') {
+  require('node:assert/strict').deepEqual(raw.slice(0, 2), ['--host', 'unix:///local/docker.sock']);
+  for (const key of ['DOCKER_CONTEXT', 'DOCKER_HOST', 'BUILDX_BUILDER', 'BUILDKIT_HOST', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH']) require('node:assert/strict').equal(process.env[key], undefined);
+}
+if (args[0] === 'build') require('node:assert/strict').equal(args[args.indexOf('--builder') + 1], 'default');
 if (args[0] === 'info') { console.log('linux/aarch64'); process.exit(process.env.SCENARIO === 'daemon' ? 1 : 0); }
 if (args[0] === 'cp' && process.env.SCENARIO === 'artifact-failure') process.exit(1);
 if (args[0] === 'build' && process.env.SCENARIO === 'build') process.exit(7);
@@ -31,7 +39,7 @@ if (args[0] === 'start' && process.env.SCENARIO === 'interrupt') { console.log('
 else if (args[0] === 'inspect') console.log(process.env.SCENARIO === 'fail' ? '9' : '0');
 else if (args[0] === 'create') console.log('fake-container');
 `, { mode: 0o755 });
-      const child = spawn(process.execPath, [resolve('scripts/e2e-isolated.mjs')], { env: { ...process.env, PATH: directory, CALLS: calls, SCENARIO: scenario }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(process.execPath, [resolve('scripts/e2e-isolated.mjs')], { env: { ...process.env, PATH: directory, CALLS: calls, SCENARIO: scenario, DOCKER_CONTEXT: scenario === 'remote-host' ? '' : 'selected', DOCKER_HOST: 'ssh://remote-host', BUILDX_BUILDER: 'remote-builder', BUILDKIT_HOST: 'tcp://remote-builder:1234', DOCKER_TLS_VERIFY: '1', DOCKER_CERT_PATH: '/remote/certs' }, stdio: ['ignore', 'pipe', 'pipe'] });
       let output = '';
       child.stdout.on('data', chunk => {
         output += chunk;
@@ -40,9 +48,9 @@ else if (args[0] === 'create') console.log('fake-container');
       child.stderr.on('data', chunk => { output += chunk; });
       const code = await new Promise(done => child.on('close', done));
       artifacts = output.match(/Isolated artifacts: (.+)/)?.[1];
-      assert.equal(code, scenario === 'pass' ? 0 : scenario === 'fail' ? 9 : scenario === 'interrupt' ? 143 : 1, output);
-      const commands = scenario === 'missing-cli' ? [] : (await readFile(calls, 'utf8')).trim().split('\n').map(JSON.parse);
-      if (['pass', 'fail', 'artifact-failure', 'interrupt'].includes(scenario)) {
+      assert.equal(code, ['pass', 'local-context-overrides-host'].includes(scenario) ? 0 : scenario === 'fail' ? 9 : scenario === 'interrupt' ? 143 : 1, output);
+      const commands = (await readFile(calls, 'utf8')).trim().split('\n').filter(Boolean).map(JSON.parse);
+      if (['pass', 'fail', 'artifact-failure', 'interrupt', 'local-context-overrides-host'].includes(scenario)) {
         const create = commands.find(args => args[0] === 'create');
         assert.equal(create[create.indexOf('--network') + 1], 'none');
         assert.ok(!create.some(value => /^(--privileged|--volume|--mount|--ipc|--pid|--platform)$|DISPLAY|docker.sock/.test(value)));
@@ -54,6 +62,11 @@ else if (args[0] === 'create') console.log('fake-container');
       } else {
         assert.ok(!commands.some(args => args[0] === 'start'));
         assert.match(output, /Isolated E2E failed/);
+        if (['remote-context', 'remote-host', 'tcp-context', 'bad-context'].includes(scenario)) {
+          assert.ok(!commands.some(args => ['info', 'build', 'create'].includes(args[0])));
+          assert.equal(artifacts, undefined);
+          assert.match(output, /local.*socket|local Unix-socket/);
+        }
       }
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -83,9 +96,11 @@ for (const sameWorktree of [false, true]) {
       await writeFile(join(bin, 'docker'), `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
-const args = process.argv.slice(2);
+const raw = process.argv.slice(2);
+const args = raw[0] === '--host' ? raw.slice(2) : raw;
 const file = name => path.join(process.env.STATE, name);
 fs.appendFileSync(file('calls.jsonl'), JSON.stringify(args) + '\\n');
+if (args[0] === 'context') console.log('unix:///local/docker.sock');
 if (args[0] === 'info') console.log('linux/aarch64');
 if (args[0] === 'build') fs.writeFileSync(file(args[2]), 'image');
 if (args[0] === 'create') console.log(args[2]);
@@ -108,7 +123,7 @@ if (args[0] === 'image') fs.unlinkSync(file(args.at(-1)));
         const root = join(directory, sameWorktree ? 'worktree' : `worktree-${index}`);
         await mkdir(join(root, 'scripts'), { recursive: true });
         if (!sameWorktree || index === 0) await copyFile(resolve('scripts/e2e-isolated.mjs'), join(root, 'scripts/e2e-isolated.mjs'));
-        const child = spawn(process.execPath, [join(root, 'scripts/e2e-isolated.mjs')], { env: { ...process.env, PATH: bin, STATE: state }, stdio: ['ignore', 'pipe', 'pipe'] });
+        const child = spawn(process.execPath, [join(root, 'scripts/e2e-isolated.mjs')], { env: { ...process.env, PATH: bin, STATE: state, DOCKER_HOST: '', DOCKER_CONTEXT: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
         const run = { child, root, output: '', code: undefined };
         run.closed = new Promise((done, reject) => {
           child.on('error', reject);
@@ -169,4 +184,19 @@ test('docs checker ignores generated report Markdown without opening a browser',
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Documentation check passed/);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+// --list never executes tests: fixture import must reject default CLI discovery.
+test('macOS direct Playwright discovery rejects native E2E without launching', { skip: process.platform !== 'darwin' }, () => {
+  const env = { ...process.env };
+  delete env.WIVYN_ALLOW_NATIVE_E2E;
+  for (const args of [
+    ['exec', 'playwright', 'test', 'tests/desktop/desktop.spec.ts', '--list'],
+    ['exec', 'playwright', 'test', '-c', 'tests/desktop/playwright.config.ts', '--list'],
+    ['e2e:desktop'],
+  ]) {
+    const result = spawnSync('pnpm', args, { env, encoding: 'utf8', timeout: 30_000 });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout + result.stderr, /Native macOS Electron E2E is blocked/);
+  }
 });
