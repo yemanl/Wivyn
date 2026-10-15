@@ -37,17 +37,17 @@ const bounded = (text: string, max: number) => Array.from(text).length >= 1 && A
 const scopeKey = (scope: MemoryScope) => scope.kind === 'global' ? ['global'] : ['project', scope.projectKey.trim()];
 const contextKey = (value: { scope: MemoryScope; category: MemoryCategory }) => JSON.stringify([scopeKey(value.scope), value.category]);
 
-/** Exact project label case is preserved; JSON tuples prevent separator collisions. */
+/** A-compatible identity digest; exact project label case is preserved. */
 export function consolidatorIdentityKey(value: { scope: MemoryScope; category: MemoryCategory; identity: AutoMemoryIdentity }): string {
   const subject = normalize(value.identity.subjectKey);
   const attribute = normalize(value.identity.attributeKey);
   if (!bounded(subject, 80) || !bounded(attribute, 80)) throw new RangeError('invalid_identity');
-  return JSON.stringify([scopeKey(value.scope), value.category, subject, attribute]);
+  return createHash('sha256').update(JSON.stringify([scopeKey(value.scope), value.category, subject, attribute])).digest('hex');
 }
 
-/** Scoped normalized-content backstop. The #36 adapter must map A's policy encoding. */
-export function consolidatorFingerprint(value: { scope: MemoryScope; category: MemoryCategory; text: string }): string {
-  return createHash('sha256').update(JSON.stringify([scopeKey(value.scope), value.category, content(value.text)])).digest('hex');
+/** A-compatible scoped content digest, independent of category to prevent reclassification bypass. */
+export function consolidatorFingerprint(value: { scope: MemoryScope; text: string }): string {
+  return createHash('sha256').update(JSON.stringify([scopeKey(value.scope), content(value.text)])).digest('hex');
 }
 
 function nearby(a: string, b: string): boolean {

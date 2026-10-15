@@ -124,6 +124,58 @@ test('identity and scoped fingerprint suppression survive fresh source IDs and n
   assert.deepEqual(actions(plan([correction], { existingRecords: [record()], suppressedIdentities: [consolidatorIdentityKey(correction)] })), ['skip']);
 });
 
+// PR #38 policy.ts at ec823aaf: golden SHA-256 fixtures independently computed from
+// [[scope], category, subject, attribute] and [[scope], text], never from C's helpers.
+const storedSuppressions = [
+  { scope: { kind: 'global' } as const,
+    identity: '907fbd1616440951afd2c6ecc347a0d164ce80909b4bc646b80aa76efdbf6052',
+    fingerprint: 'f40ee8409bb7507ac509a7dc4e4662223c9b4f5656ebbfe38fe0afc892edb045' },
+  { scope: { kind: 'project', projectKey: 'Wivyn' } as const,
+    identity: '42d01d3acee0a37f0220228b96ce03d4ce63aa4a5fb1a1fe02995660fcd868a7',
+    fingerprint: '86c81060308263f83e85b63cf9e971a787ad4b2e6d4d7b09afaeb7e347eb9739' },
+  { scope: { kind: 'project', projectKey: 'wivyn' } as const,
+    identity: 'c804b68d652946ec1bb28977bcfbfcfaa9304e1b136e512690d2ef8a52652175',
+    fingerprint: '9702eb982734de7e3e47388a875666ed795d13aadc12845819f7df1e51e8aaaa' },
+];
+
+test('A-format persisted identity digests block normalized identities with fresh provenance', () => {
+  for (const fixture of storedSuppressions) {
+    const replay = { ...candidate({ scope: fixture.scope,
+      identity: { subjectKey: ' ＷＩＶＹＮ ', attributeKey: ' ＤＥＳＫＴＯＰ ' } }),
+      requestId: 'fresh-request', source: { kind: 'auto', conversationId: 'new-conversation', requestId: 'new-source-request' } };
+    assert.equal(consolidatorIdentityKey(replay), fixture.identity);
+    const [decision] = plan([replay], { suppressedIdentities: [fixture.identity] });
+    assert.equal(decision?.action, 'skip');
+    if (decision?.action === 'skip') assert.equal(decision.reason, 'suppressed');
+    assert.deepEqual(actions(plan([{ ...correction, scope: fixture.scope }],
+      { existingRecords: [record({ scope: fixture.scope })], suppressedIdentities: [fixture.identity] })), ['skip']);
+  }
+});
+
+test('A-format persisted fingerprints block cross-category replay with changed identity and source', () => {
+  for (const fixture of storedSuppressions) {
+    for (const category of ['decision', 'preference', 'project_fact', 'experience'] as const) {
+      const replay = { ...candidate({ scope: fixture.scope, category, text: '  WE\tUSE Ｅｌｅｃｔｒｏｎ ',
+        identity: { subjectKey: 'new subject', attributeKey: 'new attribute' } }),
+        requestId: 'fresh-request', source: { kind: 'auto', conversationId: 'fresh-conversation' } };
+      assert.equal(consolidatorFingerprint(replay), fixture.fingerprint);
+      const [decision] = plan([replay], { suppressedFingerprints: [fixture.fingerprint] });
+      assert.equal(decision?.action, 'skip');
+      if (decision?.action === 'skip') assert.equal(decision.reason, 'suppressed');
+    }
+  }
+});
+
+test('A-format suppressions preserve exact project label case and global/project separation', () => {
+  for (const blocked of storedSuppressions) {
+    for (const active of storedSuppressions.filter(fixture => fixture !== blocked)) {
+      assert.deepEqual(actions(plan([candidate({ scope: active.scope })], {
+        suppressedIdentities: [blocked.identity], suppressedFingerprints: [blocked.fingerprint],
+      })), ['add']);
+    }
+  }
+});
+
 test('snapshot replan after user edit skips; target metadata never comes from model fields', () => {
   const spoof = { ...correction, targetId: 'attacker', expectedRevision: 99 };
   const first = plan([spoof], { existingRecords: [record()] })[0];
