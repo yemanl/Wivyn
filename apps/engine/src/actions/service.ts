@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { ACTION_LIMITS, ActionDecisionSchema, ActionError, ActionInputSchema, checkedText, fail, hash, parse, preview, proposalHash } from './domain.js';
+import { ACTION_LIMITS, ActionDecisionSchema, ActionError, ActionInputSchema, ActionResumeSchema, checkedText, fail, hash, parse, preview, proposalHash } from './domain.js';
 import type { ActionDurablePort, ActionRecord, ActionResult } from './domain.js';
 import type { ActionFilesystem } from './filesystem.js';
 
@@ -15,7 +15,7 @@ export function createActionService(durable: ActionDurablePort, filesystem: Acti
       return structuredClone(r.result);
     });
   }
-  return {
+  const service = {
     /** requestKey/conversationId must be bound by Engine, never copied from model-supplied arguments. */
     async propose(conversationId: string, requestKey: string, input: unknown): Promise<ActionResult> {
       parse(z.uuid(), conversationId);
@@ -91,6 +91,19 @@ export function createActionService(durable: ActionDurablePort, filesystem: Acti
           publishing ? 'interrupted' : error instanceof ActionError ? error.code === 'expired' ? 'expired' : error.code === 'target_changed' ? 'target_changed' : 'policy_denied' : 'io_failure');
       } finally { active.delete(id); }
     },
+    /**
+     * Explicit private owner re-confirmation for a persisted `approved` record whose execution never
+     * started (crash between the approval commit and the executing claim). Startup recovery never
+     * calls this. It reuses the same single-claim execute path, which rechecks expiry, grant, target
+     * and identity before publishing, so it cannot write twice or bypass approval.
+     */
+    async resume(input: unknown): Promise<ActionResult> {
+      const parsed = parse(ActionResumeSchema, input);
+      const current = await load(parsed.proposalId, parsed.conversationId);
+      if (current.result.proposal.proposalDigest !== parsed.proposalDigest) return fail('conflict');
+      // A record that is still `proposed` has no consent; execute refuses it with approval_required.
+      return service.execute(parsed.proposalId, parsed.conversationId);
+    },
     /** Startup only, before scheduling work, after the previous executor is known to be stopped. Never mutates files. */
     async reconcile(id: string, conversationId: string): Promise<ActionResult> {
       const r = await load(id, conversationId);
@@ -106,5 +119,6 @@ export function createActionService(durable: ActionDurablePort, filesystem: Acti
     },
     async pendingRecovery() { return durable.transaction(s => s.records.filter(r => r.result.status === 'executing').map(r => ({ proposalId: r.result.proposal.proposalId, conversationId: r.result.proposal.conversationId }))); },
   };
+  return service;
 }
 export type ActionService = ReturnType<typeof createActionService>;

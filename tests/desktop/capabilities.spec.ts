@@ -1,4 +1,4 @@
-import { seedActionRecovery } from '../../apps/engine/src/fixtures/capability-recovery.js';
+import { seedActionRecovery, seedApprovedAction } from '../../apps/engine/src/fixtures/capability-recovery.js';
 import { startEngine } from '../../apps/engine/src/server.js';
 import { test, expect } from './fixtures.js';
 import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
@@ -223,4 +223,35 @@ test('Activity: real native tool statuses cross private IPC without arguments or
   expect(wire).not.toContain('offline-fixture-key'); expect(wire).not.toContain(desktop.directory);
   expect(wire).not.toContain('arguments'); expect(wire).not.toContain('system'); expect(wire).not.toContain('reasoning');
   await desktop.capture('native-tool-activity');
+});
+
+test('Actions: a durable approval whose execution never started requires explicit owner resume in Desktop', async ({ desktop }) => {
+  desktop.mode('capabilities');
+  let { page } = await desktop.launch({ workspace: true });
+  await propose(page, 'create_text', 'stranded.txt', 'Resumed once');
+  await desktop.stop();
+  // Crash checkpoint: the approval commit is durable, the executing claim never happened.
+  await seedApprovedAction(desktop.directory);
+  const target = join(dirname(desktop.directory), 'workspace/stranded.txt');
+  ({ page } = await desktop.launch({ workspace: true, keyless: true }));
+  await page.getByRole('button', { name: 'Skills & actions' }).click();
+  const review = page.getByRole('region', { name: 'Review file action' });
+  await expect(review.getByRole('status')).toHaveText('approved');
+  await expect(review.getByRole('button', { name: 'Approve exact change' })).toBeDisabled();
+  await expect(review.getByRole('button', { name: 'Deny', exact: true })).toBeDisabled();
+  await expect(readFile(target)).rejects.toThrow();
+  await desktop.capture('stranded-approval');
+  await review.getByRole('button', { name: 'Resume approved change' }).click();
+  await expect(review.getByRole('status')).toHaveText('applied');
+  expect(await readFile(target, 'utf8')).toBe('Resumed once');
+  const inode = (await stat(target)).ino;
+  await desktop.stop();
+  ({ page } = await desktop.launch({ workspace: true, keyless: true }));
+  await page.getByRole('button', { name: 'Skills & actions' }).click();
+  const after = page.getByRole('region', { name: 'Review file action' });
+  await expect(after.getByRole('status')).toHaveText('applied');
+  await expect(after.getByRole('button', { name: 'Resume approved change' })).toHaveCount(0);
+  expect((await stat(target)).ino).toBe(inode);
+  expect(await readFile(target, 'utf8')).toBe('Resumed once');
+  await desktop.capture('resumed-once-no-replay');
 });

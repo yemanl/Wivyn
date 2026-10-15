@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ActionDecisionSchema, ActionResultSchema } from './actions.js';
+import { ActionDecisionSchema, ActionResultSchema, ActionResumeSchema } from './actions.js';
 import { SkillDiscoverySchema, SkillIdSchema } from './skills.js';
 import { ActivityEventSchema, ACTIVITY_LIMITS } from './activity.js';
 
@@ -10,6 +10,7 @@ const attachment = z.strictObject({ streamId: z.uuid() });
 export const CapabilityRequestSchema = z.discriminatedUnion('operation', [
   z.strictObject({ ...envelope, operation: z.literal('actions_list'), input: conversation }),
   z.strictObject({ ...envelope, operation: z.literal('action_decide'), input: ActionDecisionSchema }),
+  z.strictObject({ ...envelope, operation: z.literal('action_resume'), input: ActionResumeSchema }),
   z.strictObject({ ...envelope, operation: z.literal('skills_list'), input: z.strictObject({}) }),
   z.strictObject({ ...envelope, operation: z.literal('skill_set'), input: z.strictObject({ id: SkillIdSchema, enabled: z.boolean() }) }),
   z.strictObject({ ...envelope, operation: z.literal('activity_attach'), input: conversation }),
@@ -19,6 +20,7 @@ export const CapabilityRequestSchema = z.discriminatedUnion('operation', [
 export const CapabilityReplySchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...envelope, kind: z.literal('actions_list'), value: z.array(ActionResultSchema).max(128) }),
   z.strictObject({ ...envelope, kind: z.literal('action_decide'), value: ActionResultSchema }),
+  z.strictObject({ ...envelope, kind: z.literal('action_resume'), value: ActionResultSchema }),
   z.strictObject({ ...envelope, kind: z.literal('skills_list'), value: SkillDiscoverySchema }),
   z.strictObject({ ...envelope, kind: z.literal('skill_set'), value: SkillDiscoverySchema }),
   z.strictObject({ ...envelope, kind: z.literal('activity_attach'), value: z.strictObject({ streamId: z.uuid() }) }),
@@ -31,6 +33,7 @@ export type CapabilityReply = z.infer<typeof CapabilityReplySchema>;
 export interface CapabilityBridge {
   actions(conversationId: string): Promise<Extract<CapabilityReply, { kind: 'actions_list' }>['value']>;
   decide(input: z.infer<typeof ActionDecisionSchema>): Promise<z.infer<typeof ActionResultSchema>>;
+  resume(input: z.infer<typeof ActionResumeSchema>): Promise<z.infer<typeof ActionResultSchema>>;
   skills(): Promise<z.infer<typeof SkillDiscoverySchema>>;
   setSkill(id: string, enabled: boolean): Promise<z.infer<typeof SkillDiscoverySchema>>;
   attach(conversationId: string): Promise<{ streamId: string }>;

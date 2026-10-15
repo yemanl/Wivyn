@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ActionDecision, ActionResult, SkillDiscovery } from '@wivyn/contracts';
+import type { ActionDecision, ActionResult, ActionResume, SkillDiscovery } from '@wivyn/contracts';
 import { ActionReview } from './features/actions/ActionReview';
 import { ActivityView } from './features/activity/ActivityView';
 import { beginActivity, disconnectActivity, reduceActivity } from './features/activity/reducer';
@@ -70,6 +70,12 @@ export function CapabilityManager({ conversationId, onBack }: { conversationId: 
     catch { setError('Decision reply is unknown. Refreshing authoritative Engine state; no operation is automatically retried.'); }
     finally { mutating.current = false; mutation.current++; setBusy(false); }
   }
+  async function resume(input: ActionResume) {
+    mutating.current = true; mutation.current++; setBusy(true); setError('');
+    try { const result = await client.resume(input); setActions(current => current.map(item => item.proposal.proposalId === input.proposalId ? result : item)); }
+    catch { setError('Resume reply is unknown. Refreshing authoritative Engine state; the same proposal is never executed twice.'); }
+    finally { mutating.current = false; mutation.current++; setBusy(false); }
+  }
   return <section className="capability-manager" aria-label="Skills and file actions">
     <button type="button" autoFocus onClick={onBack}>Back to conversation</button>
     <h2>Local Skills</h2>
@@ -86,6 +92,7 @@ export function CapabilityManager({ conversationId, onBack }: { conversationId: 
     <h2>File actions</h2><p>Approval records consent. Only “applied” confirms the durable result. An uncertain action requires manual inspection.</p>
     {!actions.length && <p>No proposed file actions in this conversation.</p>}
     {error && <p role="alert">{error}</p>}
-    {actions.map(result => <ActionReview key={result.proposal.proposalId} result={result} busy={busy} onDecision={input => void decide(input)} />)}
+    {actions.map(result => <ActionReview key={result.proposal.proposalId} result={result} busy={busy} onDecision={input => void decide(input)}
+      onResume={() => void resume({ schemaVersion: 1, proposalId: result.proposal.proposalId, conversationId: result.proposal.conversationId, proposalDigest: result.proposal.proposalDigest })} />)}
   </section>;
 }

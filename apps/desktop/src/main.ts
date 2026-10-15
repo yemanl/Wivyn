@@ -160,7 +160,7 @@ async function start() {
       } catch { return { schemaVersion: 4, id, kind: 'error', code: 'runtime_unavailable' }; }
     });
   }
-  for (const operation of ['actions_list', 'action_decide', 'skills_list', 'skill_set', 'activity_attach', 'activity_poll', 'activity_detach'] as const) {
+  for (const operation of ['actions_list', 'action_decide', 'action_resume', 'skills_list', 'skill_set', 'activity_attach', 'activity_poll', 'activity_detach'] as const) {
     ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
       trusted(event, args, true);
       const id = randomUUID();

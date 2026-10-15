@@ -13,6 +13,7 @@ import { SubmissionSchema, CapabilityRequestSchema, CapabilityReplySchema } from
 import { openAgent, PrivateTransportRequiredError } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
 import { startEngine } from './server.js';
+import { seedApprovedAction } from './fixtures/capability-recovery.js';
 import { createActionStore } from './actions/store.js';
 import { proposalHash } from './actions/domain.js';
 
@@ -140,6 +141,62 @@ test('startup action reconciliation never repeats uncertain mutation; expired pr
   await agent.capabilities.decide(decision(revoked.proposal));
   await until(() => agent.capabilities.actions(id), rows => rows[2]?.status === 'failed');
   for (const path of ['interrupted.txt', 'expired.txt', 'revoked.txt']) await assert.rejects(readFile(join(f.workspace, path)));
+});
+
+type Proposal = { proposalId: string; conversationId: string; proposalDigest: string };
+const binding = (conversationId: string, proposal: Proposal) => ({ schemaVersion: 1 as const, proposalId: proposal.proposalId, conversationId, proposalDigest: proposal.proposalDigest });
+
+test('a durable approval whose execution never started requires explicit owner resume and never replays', async t => {
+  const f = await fixture(t); let agent = await f.open();
+  const id = (await agent.snapshot()).conversationId;
+  await f.send(id, 'propose_text_action', { operation: 'create_text', path: 'stranded.txt', content: 'Resumed once' });
+  await agent.close();
+  // Crash checkpoint: consent committed, executing claim never attempted, no side effect.
+  await seedApprovedAction(f.dataDirectory);
+  agent = await f.open();
+  const stranded = (await agent.capabilities.actions(id))[0]!;
+  assert.equal(stranded.status, 'approved');
+  await assert.rejects(readFile(join(f.workspace, 'stranded.txt')), 'cold reopen must not write');
+  await assert.rejects(agent.capabilities.resume({ ...binding(id, stranded.proposal), proposalDigest: '0'.repeat(64) }), { code: 'conflict' });
+  await assert.rejects(agent.capabilities.resume({ ...binding(id, stranded.proposal), conversationId: (await agent.createConversation()).conversationId }), { code: 'not_found' });
+  await assert.rejects(readFile(join(f.workspace, 'stranded.txt')), 'a refused resume must not write');
+  assert.equal((await agent.capabilities.resume(binding(id, stranded.proposal))).status, 'applied');
+  assert.equal(await readFile(join(f.workspace, 'stranded.txt'), 'utf8'), 'Resumed once');
+  const applied = await stat(join(f.workspace, 'stranded.txt'));
+  await agent.capabilities.resume(binding(id, stranded.proposal));
+  await agent.close(); agent = await f.open();
+  assert.equal((await stat(join(f.workspace, 'stranded.txt'))).ino, applied.ino, 'no duplicate write or replay');
+  assert.equal((await agent.capabilities.actions(id)).find(row => row.proposal.path === 'stranded.txt')?.status, 'applied');
+  await f.send(id, 'propose_text_action', { operation: 'create_text', path: 'never.txt', content: 'No consent' });
+  const proposed = (await agent.capabilities.actions(id)).find(row => row.proposal.path === 'never.txt')!;
+  await assert.rejects(agent.capabilities.resume(binding(id, proposed.proposal)), { code: 'approval_required' });
+  await assert.rejects(readFile(join(f.workspace, 'never.txt')), 'an unapproved proposal must never execute');
+});
+
+test('stranded approvals fail closed when expired or when the workspace grant is revoked', async t => {
+  const f = await fixture(t); let agent = await f.open();
+  const id = (await agent.snapshot()).conversationId;
+  await f.send(id, 'propose_text_action', { operation: 'create_text', path: 'expired-approval.txt', content: 'expired' });
+  await agent.close();
+  await seedApprovedAction(f.dataDirectory, true);
+  agent = await f.open();
+  const expired = (await agent.capabilities.actions(id))[0]!;
+  assert.equal(expired.status, 'approved');
+  assert.equal((await agent.capabilities.resume(binding(id, expired.proposal))).status, 'stale');
+  assert.equal((await agent.capabilities.actions(id))[0]!.reason, 'expired');
+  await agent.close();
+
+  agent = await f.open();
+  await f.send(id, 'propose_text_action', { operation: 'create_text', path: 'revoked-approval.txt', content: 'revoked' });
+  await agent.close();
+  await seedApprovedAction(f.dataDirectory);
+  agent = await f.open({});
+  const revoked = (await agent.capabilities.actions(id)).find(row => row.proposal.path === 'revoked-approval.txt')!;
+  assert.equal(revoked.status, 'approved');
+  const revokedResult = await agent.capabilities.resume(binding(id, revoked.proposal));
+  assert.equal(revokedResult.status, 'failed');
+  assert.equal(revokedResult.reason, 'policy_denied');
+  for (const path of ['expired-approval.txt', 'revoked-approval.txt']) await assert.rejects(readFile(join(f.workspace, path)));
 });
 
 test('private v5 rejects arbitrary operations, approval fields and malformed attachments', () => {

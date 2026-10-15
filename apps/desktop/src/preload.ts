@@ -24,6 +24,7 @@ const bridge: DesktopBridge = {
   capabilities: {
     actions: conversationId => capabilityCall('actions_list', { conversationId }),
     decide: input => capabilityCall('action_decide', input),
+    resume: input => capabilityCall('action_resume', input),
     skills: () => capabilityCall('skills_list', {}),
     setSkill: (id, enabled) => capabilityCall('skill_set', { id, enabled }),
     attach: conversationId => capabilityCall('activity_attach', { conversationId }),

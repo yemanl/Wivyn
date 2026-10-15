@@ -17,7 +17,7 @@ accessibility certification, and the parent Issue remains open for owner review.
 | Engine lifecycle | One Harness/SQLite/ownership lock. Skills, Actions, workspace and memory extensions install before `Harness.open`; deferred ports bind after open and before configuration/resume. |
 | Actions | `createActionStore`/`createActionFilesystem`/`createActionService`/`createActionExtension` on the existing Harness and the database-bound canonical workspace. Only `propose_text_action` is model-visible. |
 | Conversation identity | Proposal tool resolves `ToolExecutionApi.conversationId` through the native Session registry plus the admission ledger on every invocation; the shared registry never captures root's public UUID. |
-| Approval | Private v5 `action_decide` records consent only. Trusted Engine calls `execute` after persisted approval and distinguishes approval, executing and applied. |
+| Approval | Private v5 `action_decide` records consent only. Trusted Engine calls `execute` after persisted approval and distinguishes approval, executing and applied. A durable approval whose execution never started is resolved only by an explicit owner `action_resume`. |
 | Recovery | `pendingRecovery()` + `reconcile()` run at startup after canonical-grant verification, before configuration/resume. Executing intents are never replayed; ambiguous outcomes are terminal `uncertain`. |
 | Skills | `createSkillsLoader`/`createSkillsExtension`/`createSkillSettingsPort` with an explicit `WIVYN_SKILLS_DIRECTORY`, disjointness check against the workspace grant and the sticky `wivyn.skills.history` Session marker. |
 | Activity | `attachActivity`/`projectActivity`/`ActivityBuffer` over native `watch()`/`viewState()`, transported as bounded private v5 mailbox polls with attach-before-poll identity pinning. |
@@ -103,6 +103,42 @@ real Harness/SQLite and a synthetic offline provider:
 - Private v5 rejects unknown operations, approval fields inside Skill settings,
   extra attachment fields and non-enumerated error codes.
 
+## Review fix: stranded approved intent (P1)
+
+Owner review of head `a55fa15` required changes: after `capabilities.decide` commits
+`proposed -> approved`, a crash before `actions.execute` claims `executing` left a
+persisted `approved` record that startup recovery correctly refused to execute and
+that the panel offered no way to resolve — a permanently pending approval.
+
+Resolution, keeping the fail-safe rule that recovery never auto-executes an
+`approved` intent:
+
+- New canonical `ActionResumeSchema` (immutable proposal UUID + conversation UUID +
+  proposal digest, no decision field) and private v5 operation `action_resume`,
+  allowlisted in Engine, Electron main and preload exactly like the existing
+  capabilities.
+- `createActionService(...).resume(input)` re-derives the record from durable state,
+  rejects a mismatched digest with `conflict` and an unknown binding with
+  `not_found`, and then calls the **same** single-claim `execute` path. Expiry,
+  current canonical workspace grant, parent/target identity, baseline fingerprint
+  and approval lifetime are all revalidated there, so a repeated or concurrent
+  resume cannot write twice. A record that is still `proposed` has no consent and is
+  refused with `approval_required`.
+- `ActionReview` gains an optional `onResume`, rendered only for `approved` records;
+  Deny/Approve remain disabled for every non-`proposed` status. The panel reports an
+  unknown reply as unverified and never repeats the decision.
+- Startup `pendingRecovery()`/`reconcile()` are unchanged: they still select only
+  `executing` records, so no recovered approval is ever executed automatically.
+
+Evidence for this fix:
+
+| Check | Result |
+| --- | --- |
+| Connected Engine `capabilities-integration.test.ts` "a durable approval whose execution never started requires explicit owner resume and never replays" | pass — durable `approved` seeded with no execution claim, cold reopen leaves zero file, wrong digest `conflict`, foreign conversation `not_found`, explicit resume `applied`, duplicate resume and cold reopen keep the same inode, `proposed` record refused `approval_required` with no file |
+| Connected Engine "stranded approvals fail closed when expired or when the workspace grant is revoked" | pass — expired approval resumes to `stale`/`expired`; grant-revoked approval resumes to `failed`/`policy_denied`; neither creates a file |
+| Renderer `ActionReview.test.ts` "an approved record offers explicit owner re-confirmation only when the parent wires it" | pass — resume affordance appears only for `approved` with a wired handler, Deny/Approve stay disabled, and no other status offers it |
+| Real Electron "a durable approval whose execution never started requires explicit owner resume in Desktop" | pass — `approved` shown after full restart with Deny/Approve disabled and no file on disk; clicking **Resume approved change** yields `applied` with the exact content; after another restart the status stays `applied`, the affordance is gone and the inode is unchanged |
+
 ## Real Electron E2E
 
 `tests/desktop/capabilities.spec.ts` adds nine scenarios in the actual Electron
@@ -126,6 +162,9 @@ deterministic offline streaming/function-call provider:
    resync; restart recovers the held generation.
 9. Real native tool status and safe name arrive over private IPC without
    arguments, credentials, prompts or absolute paths in the payload.
+10. A durable `approved` record with no execution claim (seeded only after real
+    shutdown) writes nothing on reopen, is resolved by the explicit owner
+    **Resume approved change** action, and never replays on a further restart.
 
 A real local file read can finish between 150 ms activity polls, so the Electron
 scenario asserts the deterministic `completed` status and the presence of a real
@@ -241,6 +280,23 @@ paths; no user session, private prompt, real credential or SQLite store.
 ![Provisional generation](screenshots/07-provisional-generation.png)
 
 ![Skills panel](screenshots/05-skills-panel-disabled.png)
+
+## Reviewer-identified follow-ups (not fixed here, by design)
+
+Owner review flagged two non-blocking scalability trade-offs. They are recorded
+rather than fixed, because both would expand P1-004D into a storage/transport
+redesign that the frozen contract assigns to follow-up Issues:
+
+1. `ProjectionSource.recentRequestIds` loads and maps the full per-conversation
+   admissions ledger on every native activity frame before taking the last
+   `ACTIVITY_LIMITS.requests` (16) identifiers. Bounded output, unbounded lookup
+   work as history grows.
+2. The capability panel refreshes Skills and Actions every 500 ms by bounded
+   polling. Correct but not event-driven, and it re-reads the full proposal list.
+
+Both are acceptable for small v1 histories. Any fix needs an indexed or cached
+identifier window and an Engine push signal, plus a measured large-history
+baseline — separate scope with its own Issue.
 
 ## Known limitations
 

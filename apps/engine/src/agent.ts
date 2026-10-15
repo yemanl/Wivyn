@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, defineDocFamily, Harness } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema } from '@wivyn/contracts';
-import type { ActionDecision, Submission, ConversationUpdate } from '@wivyn/contracts';
+import type { ActionDecision, ActionResume, Submission, ConversationUpdate } from '@wivyn/contracts';
 import { createAutomaticMemory, createAutomaticInference } from './memory/automatic.js';
 import { MemoryStoreDoc, applyAutoDecisionInTx } from './memory/store.js';
 import { createMemoryPolicy, memoryPolicyInTx, MAX_SUPPRESSIONS } from './memory/policy.js';
@@ -276,6 +276,12 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
             executions.add(operation); void operation.finally(() => executions.delete(operation)).catch(() => {});
           }
           return result;
+        },
+        /** Explicit owner re-confirmation only. Startup recovery never resumes an approved intent. */
+        async resume(input: ActionResume) {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          await lookup(ConversationIdSchema.parse(input.conversationId));
+          return actions.resume(input);
         },
         async skills() { if (!loader || transport !== 'private') return { schemaVersion: 1 as const, skills: [], errors: [], truncated: false }; return loader.list(); },
         async setSkill(id: string, enabled: boolean) { if (!loader || transport !== 'private') throw new PrivateTransportRequiredError(); await loader.setEnabled(id, enabled); return loader.list(); },
