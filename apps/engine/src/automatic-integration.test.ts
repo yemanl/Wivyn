@@ -17,6 +17,7 @@ import type { Agent } from './agent.js';
 import { openAgent as legacyAgent } from './fixtures/legacy-agent.js';
 import { providerFromEnvironment } from './provider.js';
 import { startEngine } from './server.js';
+import { AutomaticReceipt } from './memory/automatic.js';
 
 const fact = 'Wivyn uses Pi Durable as Agent Runtime and Electron + TypeScript for Desktop';
 function deferred() { let resolve!: () => void; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; }
@@ -31,6 +32,7 @@ async function fixture(t: TestContext, transport: 'private' | 'http' = 'private'
   let chatGate: Promise<void> | undefined;
   let calls = 0;
   let invalid = false;
+  let copies = 1;
   const gateway = createServer(async (request, response) => {
     let body = ''; for await (const chunk of request) body += chunk;
     const input = JSON.parse(body);
@@ -40,7 +42,7 @@ async function fixture(t: TestContext, transport: 'private' | 'http' = 'private'
     if (extraction) { calls++; await gate; } else await chatGate;
     if (response.destroyed) return;
     const candidate = { category: user.startsWith('Wivyn') ? 'project_fact' : 'decision', scope: user.startsWith('Wivyn') ? { kind: 'project', projectKey: 'Wivyn' } : { kind: 'global' }, identity: { subjectKey: 'wivyn', attributeKey: 'desktop' }, text: invalid ? 'I use invented facts.' : user, evidenceQuote: user };
-    const content = extraction ? JSON.stringify({ candidates: [candidate] }) : 'Committed answer.';
+    const content = extraction ? JSON.stringify({ candidates: Array.from({ length: copies }, () => candidate) }) : 'Committed answer.';
     const chunk = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'integration', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     response.end(chunk({ role: 'assistant', content }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n');
@@ -56,6 +58,7 @@ async function fixture(t: TestContext, transport: 'private' | 'http' = 'private'
     finally { db.close(); }
   };
   return { get agent() { return agent; }, directory, provider, calls: () => calls, tasks,
+    candidateCopies(value: number) { copies = value; },
     hold(value: Promise<void> | undefined) { gate = value; }, holdChat(value: Promise<void> | undefined) { chatGate = value; }, invalid(value: boolean) { invalid = value; },
     async reopen() { await agent.close(); agent = await openAgent({ dataDirectory: directory, provider, transport }); },
     async send(input: ReturnType<typeof submission>, origin: 'private' | 'http' = transport) {
@@ -255,4 +258,55 @@ test('rapid OFF/ON fences previously reserved extraction while allowing only lat
   assert.equal(f.calls(), 1);
   await f.send(submission(id)); await f.settled(2);
   assert.equal(f.calls(), 2); assert.equal((await f.agent.memory.list()).length, 1);
+});
+
+
+test('native outcomes and receipts count only real writes for duplicate, user-owned and suppressed requests across restart', async t => {
+  const f = await fixture(t);
+  const a = (await f.agent.snapshot()).conversationId;
+  const b = (await f.agent.createConversation()).conversationId;
+  // Three equivalent candidates exercise a mixed ADD/NOOP batch, not batch.length accounting.
+  f.candidateCopies(3);
+  await f.send(submission(a)); await f.settled(1);
+  const [saved] = await f.agent.memory.list(); assert.ok(saved);
+  f.candidateCopies(1);
+  await f.send(submission(b)); await f.settled(2);
+  assert.deepEqual(await f.agent.memory.list(), [saved]);
+  const edited = await f.agent.memory.update({ id: saved.id, expectedRevision: 1,
+    patch: { scope: { kind: 'global' }, category: 'experience', text: 'User-maintained correction.' } });
+  await f.send(submission(b)); await f.settled(3);
+  assert.deepEqual(await f.agent.memory.list(), [edited]);
+  await f.agent.memory.remove({ id: saved.id, expectedRevision: edited.revision });
+  await f.reopen();
+  await f.send(submission(a)); await f.settled(4);
+  assert.deepEqual(await f.agent.memory.list(), []);
+  const results = [{ status: 'applied', count: 1 }, ...Array.from({ length: 3 }, () => ({ status: 'skipped', count: 0 }))];
+  assert.deepEqual(f.tasks().map(task => task.state.outcome.result), results);
+  await f.agent.close();
+  const harness = await Harness.open(await openNodeSqliteStorage(join(f.directory, 'session.sqlite')),
+    { models: f.provider.models, registry: createRegistry(), onReport: () => {} }, ctx);
+  try {
+    for (const [index, task] of f.tasks().entries()) {
+      const receipt = await harness.snapshot(AutomaticReceipt, `${task.input.conversationId}/${task.input.requestId}`, ctx);
+      assert.deepEqual(receipt, { taskId: task.id, status: results[index]!.status });
+    }
+  } finally { await harness.close(ctx); }
+  await f.reopen();
+  assert.deepEqual(f.tasks().map(task => task.state.outcome.result), results);
+  assert.equal(f.calls(), 4); // Terminal skips do not schedule another extraction or logical receipt.
+  assert.deepEqual(await f.agent.memory.list(), []);
+});
+
+test('native automatic update reports one applied write and unchanged evidence reports zero', async t => {
+  const f = await fixture(t);
+  const id = (await f.agent.snapshot()).conversationId;
+  await f.send(submission(id, 'I use Electron')); await f.settled(1);
+  await f.send(submission(id, 'We have now switched to Tauri')); await f.settled(2);
+  const records = await f.agent.memory.list();
+  assert.equal(records.length, 1); assert.equal(records[0]!.revision, 2);
+  await f.send(submission(id, 'We have now switched to Tauri')); await f.settled(3);
+  assert.deepEqual(await f.agent.memory.list(), records);
+  assert.deepEqual(f.tasks().map(task => task.state.outcome.result), [
+    { status: 'applied', count: 1 }, { status: 'applied', count: 1 }, { status: 'skipped', count: 0 },
+  ]);
 });

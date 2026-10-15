@@ -76,3 +76,14 @@ Coverage from unchanged module suites remains: first cursor/receipts; task-owned
 - Deletion removes active recall and preserves suppression; **not secure erasure** of SQLite/WAL/backups, historical transcripts/tool results or provider data.
 - Stale ownership locks still fail closed. No automatic SIGKILL lock reclamation, power-loss durability, Windows, installer, native OS IME or OS screen-reader certification.
 - Owner should inspect default-on/provider disclosure, canonical source/authority, HTTP coordinator, first-activation/future-only cursor behavior, hosted Linux artifacts and these limitations before merge. Umbrella #32 remains open.
+
+
+## PR #40 P2 review — truthful durable write accounting
+
+The initial integration discarded A's outcomes and returned a boolean, so B reported every candidate as applied. Two new connected regressions failed before the fix: a three-candidate ADD/NOOP batch reported three writes instead of one; subsequent duplicate, user-maintained conflict and suppressed replay all reported applied/one instead of skipped/zero. A real update followed by identical evidence also reproduced the incorrect zero-effect outcome.
+
+The Engine now counts only `added` and `updated` from `applyAutoDecisionInTx`. B's internal port returns a number and validates an integer in `0..batch.length` before finalization. Zero completes with `skipped/count=0`; positive counts complete with applied and the actual count. The existing native Task version, checkpoint/result shapes, receipt document schema, HTTP coordinator and single `runtime.commit` are preserved. Already-terminal historical task outcomes/receipts are not migrated or rewritten.
+
+Native SQLite/Engine regressions assert actual task result counts, unchanged store snapshots, native receipt status after reopen, and no duplicate tasks/provider re-dispatch after terminal skips. Native B port tests cover counts 0, 1 and 3 for a three-candidate batch, plus an invalid count that rolls back the application document and receipt completion together and faults safely. Validation results and hosted Linux Electron links are recorded in the PR follow-up. No native macOS GUI is launched for this backend review fix.
+
+Local review-fix verification: frozen install, typecheck, **169 TypeScript + 3 lifecycle tests**, smoke, build, bundle-check and docs validation all passed (48 Markdown files / 185 links). Both new connected regressions failed before the fix and pass afterward. Hosted Linux CI runs the unchanged 30-test actual Electron suite; no native macOS GUI fallback is used.

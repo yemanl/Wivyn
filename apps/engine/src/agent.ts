@@ -115,11 +115,13 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
         const decisions = planAutomaticMemories({ candidates: batch.map(item => item.candidate), existingRecords: store.entries.map(item => item.record),
           suppressedIdentities: policy.suppressions.filter(item => item.kind === 'identity').map(item => item.key),
           suppressedFingerprints: policy.suppressions.filter(item => item.kind === 'fingerprint').map(item => item.key) });
+        let count = 0;
         for (const decision of decisions) {
           const evidence = batch.find(item => item.candidate === decision.candidate)!.evidence;
-          await applyAutoDecisionInTx(tx, decision, evidence);
+          const result = await applyAutoDecisionInTx(tx, decision, evidence);
+          if (result.outcome === 'added' || result.outcome === 'updated') count++;
         }
-        return true;
+        return count;
       },
     }) : undefined;
     const registry = createRegistry();
