@@ -1,3 +1,4 @@
+import { assertNativeE2E } from '../../scripts/e2e-guard.mjs';
 import { test as base, expect, _electron } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { createServer } from 'node:http';
@@ -9,6 +10,7 @@ import { providerFromEnvironment } from '../../apps/engine/src/provider.js';
 import { SubmissionSchema } from '@wivyn/contracts';
 import { randomUUID } from 'node:crypto';
 import type { DesktopBridge, Submission } from '@wivyn/contracts';
+assertNativeE2E();
 declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
@@ -112,6 +114,7 @@ export const test = base.extend<{ desktop: Desktop }>({
         await info.attach(name, { path, contentType: 'image/png' });
       },
       async launch({ keyless = false, fault, workspace = false } = {}) {
+        assertNativeE2E();
         if (active) throw new Error('Stop the previous desktop before launching');
         const env: Record<string, string> = {};
         for (const name of ['PATH', 'HOME', 'TMPDIR', 'DISPLAY', 'XAUTHORITY', 'LANG', 'SystemRoot']) if (process.env[name]) env[name] = process.env[name]!;
@@ -123,7 +126,7 @@ export const test = base.extend<{ desktop: Desktop }>({
           env.WIVYN_ALLOWED_WORKSPACE = allowed;
         }
         const started = performance.now();
-        const app = await _electron.launch({ args: [join(root, `apps/desktop/dist/main${fault ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : [])], cwd: directory, env, timeout: 20_000 });
+        const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, `apps/desktop/dist/main${fault ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : [])], cwd: directory, env, timeout: 20_000 });
         let page: Page;
         try { page = await app.firstWindow(); } catch (error) { await app.close(); throw error; }
         active = { app, page, index: ++index };

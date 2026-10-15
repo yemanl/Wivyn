@@ -110,6 +110,23 @@ The sticky Session `everWritten` marker never clears on deletion. HTTP mode read
 
 Corrupt memory documents fail closed without reset, repair or truncation. The bounded store holds 256 active records with normalized original payloads for create retries and optimistic revisions for edits/deletes. No extra storage index or upstream table edits occur. Panel navigation is disabled during busy/uncertain writes to retain in-window identity; changing verified conversation selection otherwise remounts the panel with correct manual attribution. Closing the app can still lose unconfirmed panel requests; management has no second durable journal. No encryption, secure-erasure, power-loss or hostile-local-user guarantee is added.
 
+## Issue #41 unattended E2E host isolation
+
+On macOS, Agents use the Docker/Linux/Xvfb runner, with source allowlisting,
+no host mounts/sockets/environment forwarding, no runtime external network and
+non-root Electron with its Chromium sandbox enabled. The pinned Moby default seccomp
+profile plus three namespace syscall allowances permits nested sandbox namespace creation without privileged mode or
+additional capabilities. Native E2E requires explicit owner opt-in at both
+command, Playwright-config and shared fixture entrypoints (including default CLI
+discovery without `-c`); no Docker failure may trigger native
+fallback. The runner rejects non-Unix Docker endpoints before source upload, pins all
+operations to the resolved socket and uses the daemon-bound default builder;
+remote buildx selections/endpoint overrides cannot redirect builds or cleanup.
+The local CLI/configuration/socket remain trusted, including any socket proxy.
+Only synthetic fixture artifacts are exported to unique host folders.
+See [E2E protocol and limits](E2E.md), including consent for any clipboard sentinel
+and cleanup limits after SIGKILL/daemon failure.
+
 
 ## P1-003D automatic learning and authority
 

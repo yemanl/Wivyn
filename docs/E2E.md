@@ -4,17 +4,136 @@
 
 ## Reproduce
 
-Use Node 22.22.3 and pnpm 10.6.0 for the development toolchain:
+Use Node 22.22.3 and pnpm 10.6.0. On macOS, unattended/Coding Agent
+runs **must** use the existing OrbStack Docker CLI:
+
+```sh
+docker context show
+docker info
+pnpm e2e:isolated
+```
+
+OrbStack must already be running; this command does not install/start it or
+change host settings. No Colima, Docker Desktop, XQuartz, Playwright MCP or
+additional skill is needed. The host needs Node/pnpm and Docker; Linux Electron
+and its dependencies are installed inside the image. First build downloads
+Node/pnpm/Electron, Debian libraries and fonts; allow time and disk space.
+Electron downloads honor standard Docker build proxy configuration; proxy
+settings do not enter the runtime. Dependency layers are reused after source edits.
+The image pins Node's multi-platform digest and pnpm; the frozen lockfile pins
+application dependencies. Debian Bookworm package updates are not an immutable
+snapshot. See [runner inputs and sandbox profile](../tests/isolated/README.md).
+
+The runner builds a source-only image, runs as non-root under Xvfb, and invokes
+**the complete existing `pnpm e2e:desktop` suite**. Docker chooses its native
+Linux architecture (arm64 on Apple Silicon OrbStack, amd64 on Intel engines);
+no platform override or silent emulation. Reserve roughly 4 GiB or more for
+Docker; the runner provides private 1 GiB shared memory and a 512-process limit.
+Actual tested architecture/results and remaining gaps are in
+[Issue #41 evidence](evidence/issue-41/README.md).
+
+No host mounts, GUI/X11/Wayland sockets, display/clipboard integration, Docker
+socket, host namespaces or host environment variables enter the runtime.
+The `.dockerignore` allowlist excludes `.env`, `.git`, node_modules, data,
+SQLite and credential files. The runtime network is disabled; its local fixture
+uses container loopback. Only image dependency installation uses network.
+Renderer security remains unchanged. The isolated fixture explicitly enables
+Chromium's sandbox; the checked-in default-deny seccomp profile permits the
+three namespace syscalls needed for its nested sandbox, without privileged
+mode, additional capabilities or `--no-sandbox`.
+
+The script returns the test exit code, stops/removes the container and removes
+its per-run image tag on success, failure, SIGINT or SIGTERM. Build is bounded
+to 15 minutes and test execution to 20 minutes. Unique artifact directories
+prevent stale reports from impersonating a new pass:
+
+```text
+e2e-artifacts/run-<unique>/
+  environment.json   # host/daemon architecture and container name
+  build.log
+  electron.log
+  result.json        # exit code, including interrupted runs
+  test-results/      # screenshots, traces, metrics, desktop-report.json
+  playwright-report/desktop/index.html
+```
+
+Directories are copied using `docker cp`, owned by the invoking host user;
+there is no writable host mount. Failure/interruption still attempts both
+artifact exports; an early build/boot failure may have logs but no report.
+No global latest-report path is reused. Inspect a particular run:
+
+```sh
+pnpm exec playwright show-report e2e-artifacts/run-<unique>/playwright-report/desktop
+pnpm exec playwright show-trace e2e-artifacts/run-<unique>/test-results/desktop/<case>/trace-1.zip
+```
+
+If Docker CLI/daemon is unavailable, check `docker info` and the selected context;
+start OrbStack yourself. Build errors are in `build.log`; launch/sandbox/test
+errors are in `electron.log` and the reports. Fix the environment or report the
+blocker; **never fall back to native macOS GUI** or disable the sandbox. The runner resolves Docker's effective endpoint (explicit `DOCKER_CONTEXT` takes
+precedence over `DOCKER_HOST`, then the selected context) and rejects anything
+except an absolute local `unix:///...` socket before building or uploading source.
+Use the local `orbstack` context. Every operation, including signal cleanup, is
+pinned to that socket. Builds explicitly use `--builder default`, Docker's
+daemon-bound driver, ignoring selected remote buildx builders, `BUILDX_BUILDER`
+and `BUILDKIT_HOST`; Docker endpoint/TLS overrides are removed from child
+processes after resolution. No remote opt-in is provided. The local socket and
+Docker CLI/configuration are trusted: this does not detect a deliberately
+configured local socket proxy to a remote service. Ordinary Docker layer caching remains; run directories remain
+for review and may be removed deliberately after inspection. After SIGKILL or
+host power loss, use the recorded container name to inspect and remove only
+that run (`docker rm -f <recorded-name>`, then `docker image rm <name>:local`).
+No automated cleanup can handle a killed supervisor or unavailable daemon.
+
+## Concurrent agents in existing worktrees
+
+Each agent runs `pnpm e2e:isolated` from its own existing worktree. Every
+invocation generates a UUID container name and its own image tag; Docker can
+reuse cached layers without a mutable shared tag. There are no fixed host ports,
+shared volumes or cross-worktree locks. Two invocations from one worktree also
+export into distinct `e2e-artifacts/run-*` directories; builds happen inside
+separate container filesystems, not in the host worktree's `dist/` directories.
+Cleanup targets only that invocation's container and image tag.
+
+Each container owns its Xvfb, Xauthority, X11 sockets, Electron/Engine processes,
+fixture ports, clipboard and temporary test data. The display number can be
+`:99` in several containers: private mount/IPC/network namespaces keep those
+servers independent. Globally different display numbers are unnecessary.
+
+Concurrent builds and Electron suites share host CPU, RAM, Docker cache and
+disk bandwidth. The 1 GiB `/dev/shm` setting is a capacity, not a RAM reservation
+or container memory limit. Leave headroom for macOS, the owner’s applications,
+other agents and Docker build processes. Start with two runs; increase only
+while observing `docker stats` for the specific containers and host memory
+pressure. Five runs are a scalability target, not a requirement or a measured
+capacity guarantee. Do not add scheduling/queues or stop unrelated containers.
+See [measured concurrency and resource constraints](evidence/issue-41/concurrency.md).
+
+For hosted Linux CI the existing path is unchanged:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec install-electron
-pnpm e2e:desktop
-# Linux GUI session supplied by Xvfb:
 xvfb-run -a pnpm e2e:desktop
 ```
 
-The one E2E command builds contracts, existing HTTP Engine/web diagnostic, local React renderer and Electron main/preload. It additionally builds a separate test host for fault cases and executes `tests/desktop/desktop.spec.ts` and `tests/desktop/workspace.spec.ts`. Electron 44.7.2 and Playwright 1.64.1 are pinned in the lockfile. Playwright's Electron API is **experimental**.
+The command entrypoint, direct Playwright configuration and shared Electron
+fixture reject native macOS runs before a window opens. Fixture import also
+blocks default CLI discovery without `-c`, including
+`pnpm exec playwright test tests/desktop/desktop.spec.ts --list`; the launch
+method checks again immediately before starting Electron. The macOS regression
+runs only `--list` and the guarded command, without launching a GUI. Only the owner, after explicitly choosing a
+native GUI session (including focus/clipboard effects), may use:
+
+```sh
+WIVYN_ALLOW_NATIVE_E2E=1 pnpm e2e:desktop
+```
+
+Agents must not set that flag during unattended implementation/validation.
+A clipboard sentinel check requires separate owner consent; do not overwrite
+the owner's existing clipboard to validate isolation.
+
+The one E2E command builds contracts, existing HTTP Engine/web diagnostic, local React renderer and Electron main/preload. It additionally builds a separate test host for fault cases and discovers every `tests/desktop/*.spec.ts`, including desktop, workspace, conversations and memory scenarios. Electron 44.7.2 and Playwright 1.64.1 are pinned in the lockfile. Playwright's Electron API is **experimental**.
 
 Every launch calls `_electron.launch` and `firstWindow`, using built local assets and the actual Electron executable. It never uses `page.goto` against Vite, mocks `window.wivyn`, or replaces Pi Durable with a fake store. The offline chat-completions fixture supplies model responses through the real Pi Durable 1.2.0 Harness and engine-owned node:sqlite in Electron utilityProcess. Embedded Node is 24.21.0; no system Node child runs the desktop Engine. Development launches this same built app.
 
@@ -40,6 +159,11 @@ Use accessible role/name locators and observable conditions; no fixed sleeps or 
 
 ## CI and artifacts
 
+For repository documentation validation use `node scripts/check-docs.mjs` or
+`pnpm run docs`. Do not use `pnpm docs`, which can open the npm package page
+in the host browser. Generated E2E report Markdown is excluded from the source
+documentation checker.
+
 The `desktop-e2e` GitHub Actions job installs the pinned Electron binary and runs `xvfb-run -a pnpm e2e:desktop` on `ubuntu-latest` for pushes and pull requests. `verify` retains frozen install/typecheck/test/smoke/build/bundle/docs gates. The artifact `electron-desktop-e2e` uploads `test-results/` and `playwright-report/` even on failure, with seven-day retention. Foundation run/job links are in [Issue #13 evidence](evidence/issue-13/README.md); preview evidence and current run/job links are in [Issue #15 evidence](evidence/issue-15/README.md) and its Draft PR.
 
 Each fixture captures screenshots and context traces before close, plus runtime and whole process-tree metrics JSON. HTML report: `playwright-report/desktop/index.html`; machine-readable report: `test-results/desktop-report.json`. Inspect with:
@@ -53,7 +177,7 @@ Only upload traces from the isolated offline fixture. User sessions, real secret
 
 ## Limits and measurement
 
-macOS ARM64 local GUI smoke is exercised by this same actual Electron suite; it is not OS-level Pinyin/screen-reader certification. DOM fill or key input does not prove native candidate-popup placement or commit behavior. Separate OS GUI/manual verification is required for native IME, screen readers, arbitrary OS dialogs, Windows and distribution.
+Linux Electron under Docker/Xvfb does not certify native macOS focus, IME, accessibility, clipboard/platform integration, packaging or notarization. Historical macOS GUI evidence does not certify this isolated runner. DOM fill or key input does not prove native candidate-popup placement or commit behavior. Separate OS GUI/manual verification is required for native IME, screen readers, arbitrary OS dialogs, Windows and distribution.
 
 1k/10k transcript scrolling, long-list responsiveness, installer/ASAR/signing/notarization and automatic worker restart are follow-ups. No framework speed or model-quality claim is made. Startup and process-tree memory attachments are readiness observations under Playwright, not cold-start/idle budgets; [EVALS](EVALS.md) defines the methodology.
 

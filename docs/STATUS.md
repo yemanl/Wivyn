@@ -1,6 +1,6 @@
 # Actual implementation status
 
-Integration base: merged `main` **4b0a3ca**, including manual memory PR #31 and reviewed automatic-memory modules #38/#39/#37. Issue #36 connects them on this review branch. No release or production-security claim.
+Integration base: merged `main` **5a3ccb8**, including automatic-memory integration PR #40 and its three Electron scenarios. Issue #41 adds isolated test infrastructure on this review branch. No release or production-security claim.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
@@ -36,6 +36,34 @@ PR #22 review follow-up adds independent progress while another ACK is pending, 
 One Engine/Harness/SQLite owns the Session document `wivyn.memory.store`; memory is shared across independent registered conversations without copying their transcripts. Private conversations receive `memory_search` and `memory_read` alongside only the currently granted workspace tools. Manual private CRUD works keyless; the model has no memory-write tool. Strict v3 envelopes use canonical shared schemas, checked provenance, caller UUID retry semantics and optimistic revisions. The UI remounts on verified selection changes and prevents navigation during unresolved writes.
 
 Active deletion persists across reopen. The sticky `everWritten` marker blocks unauthenticated HTTP even after final deletion, before recovery on HTTP startup and dynamically for supplied Agents and listener requests. Corrupt state fails closed. PR #31 review fix serializes the HTTP privacy check, app reservation and native submission with first-memory creates; a save during a paused HTTP snapshot or before Agent admission returns 403 without admitting the request. Private submissions and model execution do not wait on this queue. Retrieval can send memory to the configured model provider. Historical transcripts, native deltas, WAL, backups and provider data are not securely erased. See [security](SECURITY.md), [contracts](CONTRACTS.md), and [integration verification](evidence/issue-27/README.md).
+
+## Issue #41 isolated desktop testing
+
+`pnpm e2e:isolated` builds a source-allowlisted Linux image and runs the complete
+existing Electron suite under Xvfb via OrbStack-compatible Docker. Non-root,
+explicit Chromium sandbox, default-deny namespace-aware seccomp, private display,
+private IPC/shared memory, runtime network disabled, no host mounts/environment
+forwarding. Unique host artifact exports include logs, screenshots, traces and
+HTML/JSON reports. Native macOS command, config and shared fixture reject unapproved GUI runs,
+including default CLI discovery without `-c`. Local Unix-socket daemon preflight
+and a pinned default builder prevent remote context/builder source upload; Linux CI remains unchanged. See [protocol](E2E.md) and
+[exact verification/limits](evidence/issue-41/README.md). This infrastructure does
+not certify native macOS IME/accessibility, platform integration or packaging.
+After integrating PR #40, the complete isolated suite passes **30/30** (including
+its three automatic-memory scenarios), with 169 core/integration and 20 script
+tests passing. See [review follow-up evidence](evidence/issue-41/review-followup.md)
+for exact guard/endpoint checks, artifacts and cleanup.
+
+Historical pre-PR-#40 multi-agent verification passed two and three overlapping full baseline suites
+from separate worktrees (27/27 each, exit 0). A deliberate failure returned
+exit 1 and cleaned up while its peer remained running and subsequently passed.
+Measurements and practical resource limits are recorded in the
+[concurrent execution evidence](evidence/issue-41/concurrency.md). Regression
+coverage invokes two runner processes against a barrier-controlled fake Docker
+CLI, from separate worktrees and from one shared worktree, and checks unique
+names/tags/artifacts, failure propagation and cleanup while the peer remains
+active. The existing container architecture is unchanged; actual Docker results
+are distinguished from these command-level regressions in the evidence.
 
 
 ## P1-003D automatic-memory integration

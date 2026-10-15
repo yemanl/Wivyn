@@ -35,7 +35,7 @@ Electron's built-in `utilityProcess.fork` is the **preferred worker candidate** 
 
 A frontend milestone is **not done** until a real Electron executable opens in an automated E2E environment and its behavior is exercised through Playwright. UI logic tested only in a browser or via mocked IPC does **not** satisfy this. Read [E2E protocol](E2E.md).
 
-First E2E gate should work from a single documented command such as `pnpm e2e:desktop`, including build, controlled fake model/SQLite setup, native window launch, interaction, screenshot/trace and full child-process cleanup. Hosted Linux CI uses a display server via `xvfb-run` or an equivalent configured runner; provide a macOS smoke job when available. `pnpm e2e:desktop` now builds and executes this path; see [E2E](E2E.md) for evidence and follow-ups.
+First E2E gate should work from a single documented command such as `pnpm e2e:desktop`, including build, controlled fake model/SQLite setup, native window launch, interaction, screenshot/trace and full child-process cleanup. Unattended macOS development uses `pnpm e2e:isolated`: OrbStack Docker runs the complete real Electron suite under Linux/Xvfb, without host GUI or clipboard access. Native macOS tests require explicit owner opt-in; Docker failures never trigger native fallback. Hosted Linux CI uses a display server via `xvfb-run` or an equivalent configured runner; native macOS platform verification remains a separate owner-controlled gate. `pnpm e2e:desktop` now builds and executes this path; see [E2E](E2E.md) for evidence and follow-ups.
 
 ## Test-first, then UI design
 

@@ -24,13 +24,14 @@ Read this file BEFORE editing code or documents. Then read `docs/README.md`, `do
 - For any performance claim, provide commands, test environment, repetitions, before/after results, and regressions.
 - The user-facing Wivyn product is **Electron Desktop**, not a website. **Pi Durable is mandatory**: do not replace it with Rig or an unrelated Agent Runtime.
 - After the Electron E2E foundation lands, every Desktop UI PR must run the *actual Electron + Playwright* automated tests (or document a blocking CI reason). Browser-only Vite tests do not count as desktop E2E.
+- Unattended/Coding Agent desktop E2E on macOS MUST use `pnpm e2e:isolated` (OrbStack Docker + Linux + Xvfb). Never substitute native `pnpm e2e:desktop`, headed/UI/debug Playwright, Computer Use, or `pnpm dev:desktop` on the owner's Mac without explicit owner opt-in. Never set `WIVYN_ALLOW_NATIVE_E2E=1` yourself. Docker failure is a blocker, never a native fallback. See [E2E](docs/E2E.md).
 - For Electron: renderer Node integration disabled, context isolation and sandbox enabled, narrowly allowlisted preload APIs, validated sender + payloads; provider secrets and SQLite stay Engine-only.
 
 ## Implementation sequence
 
 1. Reproduce the current state and restate the acceptance criteria.
 2. Implement the smallest end-to-end change; add or update appropriate tests.
-3. Run relevant tests and `node scripts/check-docs.mjs`.
+3. Run relevant tests and `node scripts/check-docs.mjs` (or `pnpm run docs`). Never use `pnpm docs`: it can invoke the package-documentation browser command instead of the project script.
 4. Update the docs change map: `docs/STATUS.md` for reality, architecture for structural changes, ADR for important choices, `docs/EVALS.md` for measurement methodology, `docs/ROADMAP.md` for durable planning decisions.
 5. Open a PR using `.github/PULL_REQUEST_TEMPLATE.md`. Attach test outputs or explain what could not run. Request review; do not merge.
 
