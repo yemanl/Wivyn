@@ -151,6 +151,7 @@ for (const gatePoint of ['snapshot', 'submit'] as const) test(`HTTP admission re
     assert.deepEqual(await reply.json(), { error: 'private_transport_required' });
     assert.deepEqual((await snapshot()).requests, []);
     assert.equal(calls, 0);
+    assert.ok(saved.source.kind === 'manual');
     assert.deepEqual(await agent.memory.create({ id: saved.id, category: saved.category, scope: saved.scope, text: saved.text, source: saved.source }), saved);
     // Private admission remains usable, while even HTTP retries must obey sticky privacy.
     await agent.submit(input);

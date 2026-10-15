@@ -282,7 +282,7 @@ for (const mode of ['updated', 'deleted'] as const) test(`native replay reads ${
   let store: ReturnType<typeof createMemoryStore>;
   const port: MemoryReadPort = { list: input => store.list(input), get: id => store.get(id), search: input => store.search(input) };
   const g = await gateway({ persisted: { calls: [{ name: 'memory_read', args: { id: item.id } }], inspect(results) {
-    assert.deepEqual(json(results[0]!), mode === 'deleted' ? { untrusted: true, error: 'memory_not_found' } : { untrusted: true, record: { ...saved, text: '紫藤 updated in native Session', revision: 2, updatedAt: revised.updatedAt } });
+    assert.deepEqual(json(results[0]!), mode === 'deleted' ? { untrusted: true, error: 'memory_not_found' } : { untrusted: true, record: { ...item, text: '紫藤 updated in native Session', revision: 2, createdAt: saved.createdAt, updatedAt: revised.updatedAt } });
   } } });
   const f = await fixture(port, g);
   let reached = false;
@@ -291,6 +291,7 @@ for (const mode of ['updated', 'deleted'] as const) test(`native replay reads ${
     await new Promise<void>((_resolve, reject) => signal!.addEventListener('abort', () => reject(new Error('test shutdown')), { once: true }));
   });
   store = createMemoryStore(harness);
+  assert.ok(item.source.kind === 'manual');
   const saved = await store.create({ id: item.id, category: item.category, scope: item.scope, text: item.text, source: item.source });
   let revised = saved;
   try {
