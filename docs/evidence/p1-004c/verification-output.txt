@@ -1,0 +1,44 @@
+Activity tests
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+
+Existing repository tests
+# tests 169
+# suites 0
+# pass 169
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+
+Typecheck
+packages/contracts typecheck: Done
+apps/web typecheck: Done
+apps/renderer typecheck: Done
+apps/engine typecheck: Done
+apps/desktop typecheck: Done
+
+Smoke
+API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified.
+
+Bundle check
+Both frontend bundles exclude provider secrets/runtime; production host excludes test flags.
+
+Documentation
+Documentation check passed: 54 Markdown files, 208 local links.
+
+Real isolated Electron
+  30 passed (1.3m)
+exit 0
