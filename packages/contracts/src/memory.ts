@@ -11,17 +11,35 @@ export const MemoryScopeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('global') }),
   z.strictObject({ kind: z.literal('project'), projectKey: boundedText(80) }),
 ]);
-export type MemorySource = { kind: 'manual'; conversationId?: string };
-export const MemorySourceSchema = z.strictObject({ kind: z.literal('manual'), conversationId: MemoryIdSchema.optional() })
-  .transform(({ kind, conversationId }): MemorySource => conversationId === undefined ? { kind } : { kind, conversationId });
+export const ManualMemorySourceSchema = z.strictObject({ kind: z.literal('manual'), conversationId: MemoryIdSchema.optional() })
+  .transform(({ kind, conversationId }): { kind: 'manual'; conversationId?: string } => conversationId === undefined ? { kind } : { kind, conversationId });
+export const AutoMemorySourceSchema = z.strictObject({
+  kind: z.literal('auto'), conversationId: MemoryIdSchema, requestId: MemoryIdSchema,
+  evidenceHash: z.string().regex(/^[a-f0-9]{64}$/u),
+});
+export const MemorySourceSchema = z.union([ManualMemorySourceSchema, AutoMemorySourceSchema]);
+export type MemorySource = z.infer<typeof MemorySourceSchema>;
+export const MemoryAuthoritySchema = z.enum(['user', 'automatic']);
+export type MemoryAuthority = z.infer<typeof MemoryAuthoritySchema>;
+const identityKey = boundedText(80).transform(value => value.normalize('NFKC').toLowerCase().trim())
+  .pipe(boundedText(80));
+export const AutoMemoryIdentitySchema = z.strictObject({ subjectKey: identityKey, attributeKey: identityKey });
+export type AutoMemoryIdentity = z.infer<typeof AutoMemoryIdentitySchema>;
+// Desktop create stays manual-only; automatic writes use an Engine-private port.
 export const MemoryCreateSchema = z.strictObject({
   id: MemoryIdSchema, category: MemoryCategorySchema, scope: MemoryScopeSchema,
-  text: boundedText(1_200), source: MemorySourceSchema,
+  text: boundedText(1_200), source: ManualMemorySourceSchema,
 });
 export const MemoryRevisionSchema = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 export const MemoryRecordSchema = MemoryCreateSchema.extend({
+  source: MemorySourceSchema,
+  // Optional only for existing public v3 consumers; persisted v2 rows require authority.
+  authority: MemoryAuthoritySchema.optional(), identity: AutoMemoryIdentitySchema.optional(),
+  latestAutoEvidence: AutoMemorySourceSchema.optional(),
   createdAt: z.iso.datetime({ precision: 3 }), updatedAt: z.iso.datetime({ precision: 3 }), revision: MemoryRevisionSchema,
-}).refine(value => value.updatedAt >= value.createdAt, 'Invalid timestamp order');
+}).refine(value => value.updatedAt >= value.createdAt, 'Invalid timestamp order')
+  .refine(value => value.source.kind !== 'auto' || (value.authority !== undefined && value.identity !== undefined), 'Missing automatic metadata')
+  .refine(value => value.authority !== 'automatic' || value.source.kind === 'auto', 'Invalid automatic authority');
 export const MemoryListSchema = z.strictObject({ scope: MemoryScopeSchema.optional(), category: MemoryCategorySchema.optional() });
 export const MemorySearchSchema = MemoryListSchema.extend({ query: boundedText(200), limit: z.number().int().min(1).max(10).optional() });
 export const MemoryUpdateSchema = z.strictObject({
