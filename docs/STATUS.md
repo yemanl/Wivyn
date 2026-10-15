@@ -90,3 +90,15 @@ With the existing trusted workspace grant, the model receives only `propose_text
 Native `watch()` and `viewState()` drive safe activity, provisional text and tool statuses. The attach reply pins stream identity before mailbox reads. Per-stream sequence gaps, replacement, overflow or disconnect reattach from a fresh snapshot. Conversation switching detaches observation without aborting work. Final answer text still comes from the existing conversation snapshot, with no duplicate Activity answer presentation.
 
 [Integration evidence](evidence/p1-004d/README.md) records default test discovery, actual Electron scenarios, retained artifacts and command results. No exactly-once filesystem guarantee, hostile-filesystem race protection, historical activity replay, arbitrary Skill scripts, Windows certification, packaged release or native macOS accessibility certification is claimed.
+
+
+## P1-005 Stage 0 MCP dependency preflight (owner review pending)
+
+Engine now pins `@modelcontextprotocol/client` 2.3.1; the SDK is exercised only
+by synthetic compatibility tests. No production MCP capability is registered.
+Node 22.22.3, TypeScript 5.9.3, and installed Pi Durable 1.2.0 coexist without
+upgrades. Actual Electron 44.7.2 / Node 24.21.0 utilityProcess verification and
+all 41 isolated Desktop scenarios pass. Commands, protocol
+negotiation and environment-inheritance caveats are documented in
+[Stage 0 evidence](evidence/p1-005-stage0/README.md).
+Issue #54 remains gated on owner review and merge of this dependency PR.

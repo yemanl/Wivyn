@@ -1,0 +1,29 @@
+{
+  "command": "pnpm e2e:isolated",
+  "platform": "OrbStack Linux arm64 / Xvfb, runtime network disabled",
+  "runner": {
+    "exitCode": 0,
+    "interrupted": false
+  },
+  "stats": {
+    "startTime": "2026-10-15T23:50:11.035Z",
+    "duration": 89290.611,
+    "expected": 41,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "sdkTest": {
+    "title": "Stage 0 MCP SDK runs inside the actual Electron utilityProcess",
+    "status": "passed",
+    "errors": []
+  },
+  "workerResult": {
+    "message": {
+      "ok": true,
+      "node": "24.21.0",
+      "electron": "44.7.2"
+    },
+    "output": ""
+  }
+}

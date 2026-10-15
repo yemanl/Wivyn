@@ -46,3 +46,12 @@ Issue #36 registers the private task-only automatic extension before Harness ope
 ## Personal Agent capabilities (P1-004D)
 
 Private startup also wires bounded Actions, Skills and Activity into this same Harness. `WIVYN_SKILLS_DIRECTORY` selects an explicit local Skills root disjoint from Engine data and workspace; discovery/settings work keyless. `propose_text_action` is available only with the existing workspace grant and resolves the verified conversation on every native invocation. Owner decisions arrive only through strict private v5 IPC; Engine executes the reviewed durable-intent service and reconciles pending intents before resume. Activity observes native watch/state through one bounded mailbox attachment. Skills metadata/history has a sticky HTTP privacy marker even after configuration removal. See [lifecycle](../../docs/ARCHITECTURE.md#p1-004d-lifecycle-and-capabilities), [security](../../docs/SECURITY.md#p1-004d-skills-actions-and-activity) and [evidence](../../docs/evidence/p1-004d/README.md).
+
+
+## MCP dependency compatibility only (P1-005 Stage 0)
+
+`@modelcontextprotocol/client` is pinned to 2.3.1 for the subsequent opt-in
+MCP module. It is not imported by the production Engine or registered as an
+Agent tool. The synthetic `src/mcp-sdk-preflight.test.ts` checks modern stdio,
+AJV and coexistence with Pi Durable 1.2.0; a Desktop test repeats it inside
+Electron's utilityProcess. See [preflight evidence and required B/D notes](../../docs/evidence/p1-005-stage0/README.md).
