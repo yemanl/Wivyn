@@ -1,0 +1,114 @@
+TAP version 13
+# (node:41739) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: actual pinned Harness ToolTasks: search/fetch citation provenance, strict validation and model-only nested enforcement
+ok 1 - actual pinned Harness ToolTasks: search/fetch citation provenance, strict validation and model-only nested enforcement
+  ---
+  duration_ms: 223.633625
+  type: 'test'
+  ...
+# Subtest: native modelTools/default installation cannot be bypassed (false)
+ok 2 - native modelTools/default installation cannot be bypassed (false)
+  ---
+  duration_ms: 20.421375
+  type: 'test'
+  ...
+# Subtest: native modelTools/default installation cannot be bypassed (true)
+ok 3 - native modelTools/default installation cannot be bypassed (true)
+  ---
+  duration_ms: 14.743166
+  type: 'test'
+  ...
+# Subtest: web_search: unsafe native interrupted ToolTask never resends on restart
+ok 4 - web_search: unsafe native interrupted ToolTask never resends on restart
+  ---
+  duration_ms: 26.290666
+  type: 'test'
+  ...
+# Subtest: web_fetch: unsafe native interrupted ToolTask never resends on restart
+ok 5 - web_fetch: unsafe native interrupted ToolTask never resends on restart
+  ---
+  duration_ms: 22.124375
+  type: 'test'
+  ...
+# Subtest: strict isolated schemas reject coercion, extras, blank input and oversized arguments
+ok 6 - strict isolated schemas reject coercion, extras, blank input and oversized arguments
+  ---
+  duration_ms: 2.273625
+  type: 'test'
+  ...
+# Subtest: deny special IPv4/IPv6, alternate IP notation, local names, credentials and protocols
+ok 7 - deny special IPv4/IPv6, alternate IP notation, local names, credentials and protocols
+  ---
+  duration_ms: 3.688458
+  type: 'test'
+  ...
+# Subtest: default off installs no tools; revocation and unavailable provider never fallback or call ports
+ok 8 - default off installs no tools; revocation and unavailable provider never fallback or call ports
+  ---
+  duration_ms: 1.51975
+  type: 'test'
+  ...
+# Subtest: search adapter selection, caller retry, bounded citations and safe errors
+ok 9 - search adapter selection, caller retry, bounded citations and safe errors
+  ---
+  duration_ms: 3.466916
+  type: 'test'
+  ...
+# Subtest: search rejects invalid, oversized or private provider result metadata
+ok 10 - search rejects invalid, oversized or private provider result metadata
+  ---
+  duration_ms: 1.76875
+  type: 'test'
+  ...
+# Subtest: HTTP HTML extraction, redirect provenance and request headers use a real synthetic HTTP socket
+ok 11 - HTTP HTML extraction, redirect provenance and request headers use a real synthetic HTTP socket
+  ---
+  duration_ms: 18.510416
+  type: 'test'
+  ...
+# Subtest: DNS rebinding, mixed DNS answers, literal IP and actual mismatched socket peer fail closed
+ok 12 - DNS rebinding, mixed DNS answers, literal IP and actual mismatched socket peer fail closed
+  ---
+  duration_ms: 3.485916
+  type: 'test'
+  ...
+# Subtest: redirect destinations, credentials, unsupported media/encoding, size and UTF-8 failures are fixed errors
+ok 13 - redirect destinations, credentials, unsupported media/encoding, size and UTF-8 failures are fixed errors
+  ---
+  duration_ms: 13.886917
+  type: 'test'
+  ...
+# Subtest: HTML extraction handles hidden/malformed content and never fetches subresources
+ok 14 - HTML extraction handles hidden/malformed content and never fetches subresources
+  ---
+  duration_ms: 0.321792
+  type: 'test'
+  ...
+# Subtest: abort, deadline and concurrency cap cancel HTTP work and bound non-cooperative adapters
+ok 15 - abort, deadline and concurrency cap cancel HTTP work and bound non-cooperative adapters
+  ---
+  duration_ms: 8029.627625
+  type: 'test'
+  ...
+# Subtest: revocation or cancellation while DNS is pending never dials a late answer
+ok 16 - revocation or cancellation while DNS is pending never dials a late answer
+  ---
+  duration_ms: 0.501958
+  type: 'test'
+  ...
+# Subtest: public IP literals bypass DNS while peer binding and cross-origin redirect rules remain active
+ok 17 - public IP literals bypass DNS while peer binding and cross-origin redirect rules remain active
+  ---
+  duration_ms: 4.264458
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8552.965542
