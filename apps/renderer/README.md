@@ -18,3 +18,6 @@ A validated journal-capacity rejection restores an editable unsent draft and exp
 
 
 The existing `memory/MemoryManager` is mounted from **Memories** in the context bar with a stable private preload client and verified conversation-keyed lifetime. Busy/uncertain writes lock navigation; idle selection changes remount attribution safely. Keyless CRUD, source/revisions, conflict/read reconciliation and plain-text rendering preserve the standalone component behavior. Actual Electron scenarios cover lifecycle/recall, compact geometry, keyboard/media and ambiguous writes; see [integration evidence](../../docs/evidence/issue-27/README.md). No memory state is saved to localStorage.
+
+
+Issue #36 adds the compact automatic-memory switch and provider disclosure to the existing panel. Automatic/manual provenance and user/automatic authority are plain text; user editing preserves original source. The panel reloads records explicitly through Search / reload; background learning does not change chat response handling.

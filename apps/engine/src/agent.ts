@@ -3,10 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { createRegistry, defineDoc, Harness } from '@earendil-works/pi-durable';
+import { createRegistry, defineDoc, defineDocFamily, Harness } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema } from '@wivyn/contracts';
 import type { Submission, ConversationUpdate } from '@wivyn/contracts';
+import { createAutomaticMemory, createAutomaticInference } from './memory/automatic.js';
+import { MemoryStoreDoc, applyAutoDecisionInTx } from './memory/store.js';
+import { createMemoryPolicy, memoryPolicyInTx, MAX_SUPPRESSIONS } from './memory/policy.js';
+import { planAutomaticMemories } from './memory/consolidator.js';
 import { createMemoryStore } from './memory/store.js';
 import { createMemoryExtension } from './memory/extension.js';
 import { MemoryCreateSchema } from './memory/domain.js';
@@ -19,6 +23,14 @@ const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.con
 const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string }[] }>({
   kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
   initial: () => ({ conversationId: randomUUID(), requests: [] }),
+});
+// Missing provenance is deliberately not private, including all legacy v1 admissions.
+const RequestOrigin = defineDocFamily<{ origin: 'private' | 'http' | 'unknown' }, null>({
+  kind: 'wivyn.request-origin', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', family: true,
+  initial: () => ({ origin: 'unknown' }),
+});
+const LearningBoundary = defineDoc<{ after: number }>({
+  kind: 'wivyn.memory.learning-boundary', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ after: 0 }),
 });
 const WorkspaceGrant = defineDoc<{ identity: string | null }>({
   kind: 'wivyn.workspace-grant', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
@@ -56,7 +68,62 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     release = async () => { await unlink(resolve(lock, 'owner')); await rmdir(lock); };
     const grant = await workspaceTools(workspace, dataDirectory);
     const extension = grant?.extension;
+    let closing: Promise<void> | undefined;
+    let httpAdmissionQueue = Promise.resolve();
+    // Shared by HTTP admission, manual creation and the final automatic Task commit.
+    function serializeHttpAdmission<T>(operation: () => Promise<T>): Promise<T> {
+      const task = httpAdmissionQueue.then(operation);
+      httpAdmissionQueue = task.then(() => {}, () => {});
+      return task;
+    }
+    const automatic = transport === 'private' ? createAutomaticMemory({
+      async registered(tx, source) {
+        return RegistrySchema.parse(await tx.doc(Conversations)).conversations.some(item => item.conversationId === source.conversationId && item.nativeId === source.nativeId);
+      },
+      async privateRequest(tx, source, requestId) {
+        const nativeId = source.nativeId as Parameters<typeof tx.conversation>[0];
+        const admissions = LedgerSchema.parse(await tx.doc(Admissions, nativeId));
+        if (admissions.conversationId !== source.conversationId || !admissions.requests.some(item => item.requestId === requestId)) return false;
+        const origin = z.strictObject({ origin: z.enum(['private', 'http', 'unknown']) }).parse(await tx.doc(RequestOrigin, nativeId, requestId, null));
+        const boundary = z.strictObject({ after: z.number().int().nonnegative().safe() }).parse(await tx.doc(LearningBoundary, nativeId));
+        const submission = await tx.submissionByRequest(nativeId, requestId);
+        return origin.origin === 'private' && submission?.type === 'input' && submission.status === 'done' && submission.answer > boundary.after;
+      },
+      async requestsForAnswer(tx, source, answer, offset) {
+        const admissions = LedgerSchema.parse(await tx.doc(Admissions, source.nativeId as Parameters<typeof tx.conversation>[0]));
+        const requests: string[] = [];
+        let matches = 0;
+        for (const request of admissions.requests) {
+          const record = await tx.submissionByRequest(answer.conversationId, request.requestId);
+          if (record?.type !== 'input' || record.status !== 'done' || record.answer !== answer.id) continue;
+          if (matches++ < offset) continue;
+          if (requests.length === 32) return { requests, more: true };
+          requests.push(request.requestId);
+        }
+        return { requests, more: false };
+      },
+      async enabled(tx) {
+        const policy = await memoryPolicyInTx(tx);
+        const store = await tx.doc(MemoryStoreDoc);
+        return !closing && policy.automaticEnabled && !policy.suppressionOverflow && policy.suppressions.length < MAX_SUPPRESSIONS && store.entries.length < 256;
+      },
+      infer: createAutomaticInference(provider),
+      coordinate: serializeHttpAdmission,
+      async apply(tx, batch) {
+        const policy = await memoryPolicyInTx(tx);
+        const store = await tx.doc(MemoryStoreDoc);
+        const decisions = planAutomaticMemories({ candidates: batch.map(item => item.candidate), existingRecords: store.entries.map(item => item.record),
+          suppressedIdentities: policy.suppressions.filter(item => item.kind === 'identity').map(item => item.key),
+          suppressedFingerprints: policy.suppressions.filter(item => item.kind === 'fingerprint').map(item => item.key) });
+        for (const decision of decisions) {
+          const evidence = batch.find(item => item.candidate === decision.candidate)!.evidence;
+          await applyAutoDecisionInTx(tx, decision, evidence);
+        }
+        return true;
+      },
+    }) : undefined;
     const registry = createRegistry();
+    if (automatic) registry.install(automatic.extension);
     if (extension) registry.install(extension);
     // Registry installation precedes open; execution starts only after the store is bound.
     let memory: ReturnType<typeof createMemoryStore>;
@@ -69,6 +136,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     }, context);
     opened = harness;
     memory = createMemoryStore(harness);
+    const policy = createMemoryPolicy(harness);
     const everMemory = await memory.hasEverStored();
     let readiness = provider.readiness;
     harness.subscribeClose(() => { readiness = 'unavailable'; });
@@ -103,7 +171,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       if (stored === undefined) throw new Error('Missing admission ledger.');
       return LedgerSchema.parse(stored);
     };
-    const extensions = [...(extension ? [extension] : []), ...(memoryExtension ? [memoryExtension] : [])];
+    const extensions = [...(extension ? [extension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(automatic ? [automatic.extension] : [])];
     const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: extensions.flatMap(item => item.tools ?? []), extensions };
     // Configure every handle before the first submit enables scheduling across the session.
     const handles = [];
@@ -113,23 +181,73 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       if (agentConfiguration) await conversation.configure(agentConfiguration, context);
       handles.push(conversation);
     }
+    const binding = automatic?.bind(harness);
+    let reconcileQueue = Promise.resolve();
+    let signalled = false;
+    let draining = false;
+    let stopped = false;
+    let reconciliationFailed = false;
+    function signal() {
+      if (stopped || signalled || reconciliationFailed) return;
+      signalled = true;
+      if (draining) return;
+      draining = true;
+      // Only one deferred drain; native commit observers never await this work.
+      reconcileQueue = reconcileQueue.then(async () => {
+        do {
+          signalled = false;
+          for (const entry of (await index()).conversations) {
+            let more = true;
+            while (more && !stopped) {
+              more = (await binding!.reconcile({ conversationId: entry.conversationId, nativeId: entry.nativeId })).more;
+              if (more) await new Promise<void>(resolve => setImmediate(resolve));
+            }
+          }
+        } while (signalled && !stopped);
+      }).catch(() => { reconciliationFailed = true; }).finally(() => {
+        draining = false;
+        if (signalled && !stopped && !reconciliationFailed) { signalled = false; signal(); }
+      });
+    }
+    // Establish upgrade baselines before native submit can resume any work.
+    if (binding) for (const entry of (await index()).conversations) await binding.reconcile({ conversationId: entry.conversationId, nativeId: entry.nativeId });
+    const unsubscribe = binding?.observe(signal);
+    if (binding) signal();
     if (readiness === 'ready') {
       for (const conversation of handles) for (const request of (await ledger(conversation)).requests) {
         await conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
       }
       harness.resume();
     }
-    let closing: Promise<void> | undefined;
     let creationQueue = Promise.resolve();
-    let httpAdmissionQueue = Promise.resolve();
-    // Cover both app reservation and native submit; first-memory writes cannot interleave.
-    function serializeHttpAdmission<T>(operation: () => Promise<T>): Promise<T> {
-      const task = httpAdmissionQueue.then(operation);
-      httpAdmissionQueue = task.then(() => {}, () => {});
-      return task;
-    }
     return {
       async requiresPrivateTransport() { return requiresPrivateTransport || await memory.hasEverStored(); },
+      automaticMemory: {
+        async status() {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          const value = await policy.get();
+          return { enabled: value.automaticEnabled, available: provider.readiness === 'ready' && !reconciliationFailed, blocked: value.suppressionOverflow || value.suppressions.length === MAX_SUPPRESSIONS };
+        },
+        async setEnabled(enabled: boolean) {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          z.boolean().parse(enabled);
+          await harness.commit(async tx => {
+            const policy = await memoryPolicyInTx(tx);
+            if (enabled && (policy.suppressionOverflow || policy.suppressions.length === MAX_SUPPRESSIONS)) throw new Error('capacity');
+            if (enabled && !policy.automaticEnabled) {
+              const entries = RegistrySchema.parse(await tx.doc(Conversations)).conversations;
+              for (const entry of entries) {
+                const nativeId = entry.nativeId as typeof root.id;
+                const newest = await tx.scanEntries({ conversationId: nativeId, order: 'descending' }, 1);
+                (await tx.doc(LearningBoundary, nativeId)).after = newest.items[0]?.id ?? 0;
+              }
+            }
+            policy.automaticEnabled = enabled;
+          }, context);
+          signal();
+          return this.status();
+        },
+      },
       memory: {
         list: memory.list, get: memory.get, search: memory.search,
         async create(input: Parameters<typeof memory.create>[0]) {
@@ -165,6 +283,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
             RegistrySchema.parse(registry);
             registry.conversations.push({ ...entry, nativeId });
           } }, context);
+          if (binding) await binding.reconcile({ conversationId: entry.conversationId, nativeId: (await index()).conversations.find(item => item.conversationId === id)!.nativeId });
           return ConversationMetadataSchema.parse(entry);
         });
         creationQueue = task.then(() => {}, () => {});
@@ -225,6 +344,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
             if (!existing) {
               if (entry.archived) throw new AdmissionError(409, 'conversation_archived');
               doc.requests.push({ requestId: input.requestId, message: input.message });
+              (await tx.doc(RequestOrigin, conversation.id, input.requestId, null)).origin = submissionTransport;
               entry.updatedAt = new Date().toISOString();
             }
           }, context);
@@ -234,7 +354,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
         return submissionTransport === 'http' ? serializeHttpAdmission(admit) : admit();
       },
       async close() {
-        closing ??= (async () => { try { await harness.close(context); } finally { await release(); } })();
+        closing ??= (async () => { stopped = true; unsubscribe?.(); await reconcileQueue; try { await harness.close(context); } finally { await release(); } })();
         await closing;
       },
     };

@@ -78,7 +78,7 @@ HTTP v1, desktop conversation v2, admissions and pending journals retain their d
 | `memory_update` | `update({id,expectedRevision,patch:{text?,category?,scope?}})` | Committed record |
 | `memory_delete` | `remove({id,expectedRevision})` | `{deleted:boolean}` |
 
-Canonical strict schemas bound Unicode content to 1–1,200 code points, query to 1–200, project label to 1–80, positive safe revisions, UUIDs and millisecond UTC timestamps. Text/query/labels trim. Categories are preference/project_fact/decision/experience; scopes are global or project with a case-sensitive label. Source is manual with an optional registered user conversation UUID, verified by Engine. Edits preserve provenance.
+Canonical strict schemas bound Unicode content to 1–1,200 code points, query to 1–200, project label to 1–80, positive safe revisions, UUIDs and millisecond UTC timestamps. Text/query/labels trim. Categories are preference/project_fact/decision/experience; scopes are global or project with a case-sensitive label. Manual create accepts only manual source with an optional registered user conversation UUID, verified by Engine. Returned automatic records additionally include Engine-bound conversation/request UUIDs and evidenceHash, authority and canonical identity; automatic updates may include latestAutoEvidence. Edits preserve original provenance and set user authority.
 
 Create retries with the same UUID and same normalized **original** payload return the current record, including after edits; different payload conflicts. Genuine edits increment revision; no-op edits still require the expected revision. Existing deletes require revision; absent deletes return false. Deleted IDs have no unbounded tombstone ledger; a later explicit create can reuse an ID as a new record.
 
@@ -87,3 +87,17 @@ Main validates owner webContents, top frame, exact app URL, argument count and s
 Memory commands bypass chat admission and journal queues and never mutate pending inputs or selection. Shutdown drains admitted memory operations before closing the Harness. Uncertain replies do not prove success or failure: the UI retains request UUID/payload/revision and reconciles through get; matching current data is described as observed, not a guaranteed ACK. Same-request retries reuse identity. Panel drafts/uncertain identities remain in-window only; quitting can lose them.
 
 HTTP rejects current/historical memory before recovery/listening and dynamically rejects supplied Agents that gained memory later, including after all active entries were deleted. Listener requests fail with fixed `private_transport_required` instead of exposing history. Corrupt memory fails startup closed. Workspace history protection remains unchanged.
+
+
+## Private automatic-memory v4 (Issue #36)
+
+Existing v1 HTTP, v2 conversation and v3 memory envelopes remain accepted. `AutomaticMemoryRequestSchema` / `AutomaticMemoryReplySchema` add strict `{schemaVersion:4,id:UUID,operation,input}` and `{schemaVersion:4,id,kind,value}` envelopes on the private Engine port only. The narrow `window.wivyn.automaticMemory` object exposes:
+
+| Operation | Preload | Input | Value |
+| --- | --- | --- | --- |
+| `automatic_status` | `status()` | `{}` | `{enabled:boolean,available:boolean,blocked:boolean}` |
+| `automatic_set` | `setEnabled(enabled)` | `{enabled:boolean}` | Same status after persisted policy commit |
+
+`enabled` is the persisted user choice (default true). `available` means the configured model is ready and reconciliation has not faulted, not a guarantee of provider health or extraction accuracy. `blocked` reports suppression capacity/overflow. Fixed memory errors are reused; no raw native errors, task IDs, decisions, evidence, grant mutations or arbitrary policy fields are accepted. Main validates owning sender/frame/URL, one argument, serialized size and strict input; Engine and preload validate envelopes/replies. Existing request limits apply; these replies have a fixed small shape. Operations bypass chat/journal queues and are drained on worker shutdown.
+
+Disable prevents new automatic scheduling/provider calls/final writes, subject to calls already dispatched. Re-enable establishes completion cutoffs atomically before enabling; old queued results cannot bypass them. Unknown legacy admission provenance stays unknown, even on private retry. This Engine-only metadata never changes a submission ACK into an answer. Manual create remains manual-only, and memory_search/read remain read-only.

@@ -66,3 +66,16 @@ test('private memory v3 schemas bound operations, manual provenance and safe rep
   assert.equal(MemoryReplySchema.safeParse({ schemaVersion: 3, id, kind: 'error', code: 'SQLITE_ERROR' }).success, false);
   assert.equal(MemoryReplySchema.safeParse({ schemaVersion: 3, id, kind: 'memory_search', value: Array(11).fill({}) }).success, false);
 });
+
+test('private automatic-learning v4 is strict, bounded policy-only and preserves older envelopes', async () => {
+  const { AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema } = await import('./memory.js');
+  const id = '12345678-1234-4234-8234-123456789abc';
+  const request = { schemaVersion: 4, id, operation: 'automatic_set', input: { enabled: false } };
+  assert.deepEqual(DesktopRequestSchema.parse(request), request);
+  for (const input of [{ enabled: 'false' }, { enabled: false, source: { kind: 'auto' } }, { enabled: true, taskId: 1 }, { automaticEnabled: false }, {}]) assert.equal(AutomaticMemoryRequestSchema.safeParse({ ...request, input }).success, false);
+  assert.equal(AutomaticMemoryRequestSchema.safeParse({ ...request, schemaVersion: 3 }).success, false);
+  assert.equal(AutomaticMemoryRequestSchema.safeParse({ ...request, operation: 'memory_save' }).success, false);
+  const reply = { schemaVersion: 4, id, kind: 'automatic_status', value: { enabled: true, available: false, blocked: false } };
+  assert.deepEqual(AutomaticMemoryReplySchema.parse(reply), reply);
+  assert.equal(AutomaticMemoryReplySchema.safeParse({ ...reply, value: { ...reply.value, evidenceHash: 'invented' } }).success, false);
+});

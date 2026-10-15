@@ -1,29 +1,11 @@
 import { createHash } from 'node:crypto';
 
-// Local mirrors of frozen Issue #32; #36 replaces these with A's canonical types.
-export type MemoryCategory = 'preference' | 'project_fact' | 'decision' | 'experience';
-export type MemoryScope = { kind: 'global' } | { kind: 'project'; projectKey: string };
-export type AutoMemoryIdentity = { subjectKey: string; attributeKey: string };
-export interface AutoMemoryCandidate {
-  category: MemoryCategory;
-  scope: MemoryScope;
-  identity: AutoMemoryIdentity;
-  text: string;
-  evidenceQuote: string;
-}
-export interface ConsolidatorRecord {
-  id: string;
-  category: MemoryCategory;
-  scope: MemoryScope;
-  identity?: AutoMemoryIdentity;
-  text: string;
-  authority: 'user' | 'automatic';
-  revision: number;
-}
-export type AutoMemoryDecision =
-  | { action: 'add'; candidate: AutoMemoryCandidate }
-  | { action: 'update'; candidate: AutoMemoryCandidate; targetId: string; expectedRevision: number }
-  | { action: 'noop' | 'skip'; candidate: AutoMemoryCandidate; reason: string };
+import type { MemoryRecord, MemoryCategory, MemoryScope, AutoMemoryIdentity } from '@wivyn/contracts';
+import type { AutoMemoryDecision } from './store.js';
+export type { MemoryCategory, MemoryScope, AutoMemoryIdentity } from '@wivyn/contracts';
+export type { AutoMemoryDecision } from './store.js';
+export type AutoMemoryCandidate = AutoMemoryDecision['candidate'];
+export type ConsolidatorRecord = Pick<MemoryRecord, 'id' | 'category' | 'scope' | 'identity' | 'text' | 'revision'> & { authority: 'user' | 'automatic' };
 export interface ConsolidatorInput {
   candidates: readonly AutoMemoryCandidate[];
   existingRecords: readonly ConsolidatorRecord[];

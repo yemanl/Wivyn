@@ -108,10 +108,38 @@ PR #22 review recovery semantics: capacity is a validated definite pre-admission
 
 ## P1-002D: native Session memory integration
 
-The existing store factory binds once to the Engine's existing Harness. `wivyn.memory.store` v1 is the only memory authority: a Session document with up to 256 active records and a sticky `everWritten` marker. Native `snapshot`/`commit`/`tx.doc` provide reads and atomic writes; no SQL schema changes, index, secondary database or transcript ingestion is introduced. Canonical domain DTOs now live in `packages/contracts/src/memory.ts`, with the Engine domain re-exporting them and retaining its internal store error.
+The existing store factory binds once to the Engine's existing Harness. `wivyn.memory.store` v2 (native migration from v1) is the memory authority: a Session document with up to 256 active records and a sticky `everWritten` marker. Native `snapshot`/`commit`/`tx.doc` provide reads and atomic writes; no SQL schema changes, index, secondary database or transcript ingestion is introduced. Canonical domain DTOs now live in `packages/contracts/src/memory.ts`, with the Engine domain re-exporting them and retaining its internal store error.
 
 Before opening the Harness, private mode installs `createMemoryExtension(reader)` as `wivyn.memory`, using a deferred read port bound to the real store immediately after open and before any scheduling. All registered root/additional/restored conversations receive both memory tools and the current `wivyn.workspace` extension, if granted, before admissions can resume. Newly created ownerless conversations use the same configuration. HTTP mode installs no memory extension, validates sticky history immediately after open, and rejects ever-memory storage before configuration/recovery.
 
-Manual memory operations use private v3 IPC independently of chat/journal queues. Engine validates optional source UUID against the user-conversation registry; native task-owned handles are never registered as sources. The existing React MemoryManager uses the preload client and remounts by verified selected UUID. Busy/uncertain writes disable sidebar navigation until reconciled. No model-write tool, automatic extraction, provider call for management, or unconditional prompt-memory injection exists.
+Manual memory operations use private v3 IPC independently of chat/journal queues. Engine validates optional source UUID against the user-conversation registry; native task-owned handles are never registered as sources. The existing React MemoryManager uses the preload client and remounts by verified selected UUID. Busy/uncertain writes disable sidebar navigation until reconciled. Manual management makes no provider call. Automatic extraction is connected separately below; no model-write tool or unconditional prompt-memory injection exists.
 
 The dynamic Engine-owned transport check combines workspace history and `hasEverStored()`. HTTP startup checks supplied Agents anew; each request checks again, and snapshots recheck after reading before publication. HTTP passes an Engine-only transport tag into Agent submission. A short promise queue shared with memory creates covers the fresh privacy check, app reservation commit and native submit, so no first-memory write can interleave between those steps. Native submit returns after admission; the queue never waits for model completion, and private submissions bypass it. The original v1 diagnostic behavior remains for never-memory/never-workspace data. See [private contracts](CONTRACTS.md) and [privacy limits](SECURITY.md).
+
+
+## P1-003D: native automatic memory
+
+One Engine, Registry, Harness and SQLite remain. Private startup installs the task-only `wivyn.memory.auto` extension before `Harness.open`, alongside `wivyn.memory` and any granted workspace extension. Every root, restored and new registered ownerless conversation receives the same model and extensions; no memory-write tool is registered. HTTP mode never installs/binds the automatic extension.
+
+```text
+private user admission + origin family document (one commit)
+  -> native Conversation input -> committed done/answered Submission
+  -> subscribeCommits sync signal -> one coalesced deferred reconciliation drain
+  -> persistent native cursor + per-request receipt + background Task reservation
+  -> B resolve -> extract (configured Pi AI Models, bounded user input only)
+  -> durable validated candidate checkpoint
+  -> existing HTTP first-memory coordinator
+  -> runtime.commit: C advisory plan -> A live atomic write checks
+                   + B receipt/capacity + terminal native Task
+  -> Session store v2 / policy -> existing SQLite -> read-only memory ToolTasks
+```
+
+The observer does no inference or awaited work and retains one pending signal, not a publication queue. Each conversation reconciles bounded native entry pages; request offsets count matches whose native `Submission.answer` equals that assistant entry. Native task terminal commits signal capacity recovery; no timer polling or custom task runner exists. The current Engine adapter locates matches in the existing admission ledger with `tx.submissionByRequest`; this is a full-ledger lookup with bounded output pages, not an indexed large-history performance claim.
+
+Before any admission replay/resume, absent completion cursors baseline at the newest entry without importing history. Existing persisted cursors recover newer completed work. Newly created conversations initialize before returning to callers. B rejects wrong registry/native mappings, owners/parents, failed/pending submissions and non-successful assistant entries. `wivyn.request-origin` v1 is a conversation-scoped native document family keyed by request UUID; its default is unknown. Only a new Engine admission stores private/http in the same commit as the v1 ledger append. Retry never changes origin. Public DTOs and old admission documents retain their formats.
+
+The extractor consumes exact current native user input, never tool output or assistant claims. A positive grammar prefilter avoids calls for statements the reviewed verbatim validator could not accept. Pi AI uses the existing configured Models collection/model, no alternate credentials. One live provider promise owns the extraction slot; attempts are consumed durably before dispatch. Validated candidates are checkpointed before planning. C uses canonical A decision/record types and persisted SHA-256 suppression keys. C is advisory; A rechecks live policy, original identity, authority, revision, uniqueness, suppression and capacity in B's final `runtime.commit`.
+
+The same short `httpAdmissionQueue` covers HTTP privacy check/app reservation/native submit, manual create and automatic final commit. Extraction/retries never hold it, and private chat admission bypasses it. Unsubscribe/stopped drain precedes Harness close. Unexpected reconciliation faults stop further automatic scheduling and make status unavailable; no corrupt cursor/policy is reset. Keyless startup keeps management available and native pending work paused.
+
+OFF persists in the Session policy. Scheduling, provider dispatch and final apply recheck policy. An already-sent call can finish but cannot write while OFF. Re-enabling atomically stores each registered conversation's latest entry in `wivyn.memory.learning-boundary` and enables policy. Private-request validation rejects completions at/before that boundary, including previously reserved jobs. Only later completed turns qualify. It does not scan/import disabled history.

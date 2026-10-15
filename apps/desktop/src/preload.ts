@@ -1,14 +1,24 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DesktopBridge } from '@wivyn/contracts';
 // Main validates the owning frame; validate the v3 result again before publishing it.
-import { MemoryReplySchema } from '@wivyn/contracts';
+import { MemoryReplySchema, AutomaticMemoryReplySchema } from '@wivyn/contracts';
 async function memoryCall(operation: string, input: unknown) {
   const reply = MemoryReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
   if (reply.kind === 'error') throw new Error(reply.code);
   if (reply.kind !== operation) throw new Error('runtime_unavailable');
   return reply;
 }
+async function automaticCall(operation: 'automatic_status' | 'automatic_set', input: object) {
+  const reply = AutomaticMemoryReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
+  if (reply.kind === 'error') throw new Error(reply.code);
+  if (reply.kind !== operation) throw new Error('runtime_unavailable');
+  return reply.value;
+}
 const bridge: DesktopBridge = {
+  automaticMemory: {
+    status: () => automaticCall('automatic_status', {}),
+    setEnabled: enabled => automaticCall('automatic_set', { enabled }),
+  },
   memory: {
     list: async (input = {}) => { const reply = await memoryCall('memory_list', input); if (reply.kind !== 'memory_list') throw new Error('runtime_unavailable'); return reply.value; },
     get: async id => { const reply = await memoryCall('memory_get', { id }); if (reply.kind !== 'memory_get') throw new Error('runtime_unavailable'); return reply.value; },

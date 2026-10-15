@@ -12,3 +12,6 @@ Issue #21 adds strict private v2 list/create/update/scoped-snapshot envelopes wi
 
 
 `memory.ts` contains canonical pure DTO/domain schemas, read/write port types and strict private v3 memory request/reply envelopes. Store code and renderer type exports share these definitions; no runtime or storage implementation moves into this package. Six fixed operations, bounds, source UUIDs, revisions and public errors are described in [private memory v3](../../docs/CONTRACTS.md#private-memory-v3-issue-27).
+
+
+Issue #36 adds strict private v4 automatic_status / automatic_set envelopes and AutomaticMemoryPort; v1/v2/v3 stay compatible. Only enablement/status crosses this interface, never trusted extraction evidence or write decisions.
