@@ -1,0 +1,296 @@
+TAP version 13
+# (node:73794) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: exact approval, create/replace, Unicode/BOM, immutable retry and restart (native=false)
+ok 1 - exact approval, create/replace, Unicode/BOM, immutable retry and restart (native=false)
+  ---
+  duration_ms: 36.211709
+  type: 'test'
+  ...
+# Subtest: exact approval, create/replace, Unicode/BOM, immutable retry and restart (native=true)
+ok 2 - exact approval, create/replace, Unicode/BOM, immutable retry and restart (native=true)
+  ---
+  duration_ms: 47.883583
+  type: 'test'
+  ...
+# Subtest: denial, expired proposal and expired approval never write
+ok 3 - denial, expired proposal and expired approval never write
+  ---
+  duration_ms: 8.301416
+  type: 'test'
+  ...
+# Subtest: changed baseline rejects create_text, including same-content inode replacement
+ok 4 - changed baseline rejects create_text, including same-content inode replacement
+  ---
+  duration_ms: 2.609958
+  type: 'test'
+  ...
+# Subtest: changed baseline rejects replace_text, including same-content inode replacement
+ok 5 - changed baseline rejects replace_text, including same-content inode replacement
+  ---
+  duration_ms: 2.458334
+  type: 'test'
+  ...
+# Subtest: revoked grant, changed root and changed parent fail closed
+ok 6 - revoked grant, changed root and changed parent fail closed
+  ---
+  duration_ms: 4.241333
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "../escape.txt"
+ok 7 - deny adversarial path "../escape.txt"
+  ---
+  duration_ms: 0.964708
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "/tmp/escape.txt"
+ok 8 - deny adversarial path "/tmp/escape.txt"
+  ---
+  duration_ms: 0.691792
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "."
+ok 9 - deny adversarial path "."
+  ---
+  duration_ms: 0.762625
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a//b"
+ok 10 - deny adversarial path "a//b"
+  ---
+  duration_ms: 0.700667
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a/../b"
+ok 11 - deny adversarial path "a/../b"
+  ---
+  duration_ms: 0.991
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a\\\\b"
+ok 12 - deny adversarial path "a\\\\b"
+  ---
+  duration_ms: 0.715666
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a:b"
+ok 13 - deny adversarial path "a:b"
+  ---
+  duration_ms: 0.734459
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "%2e%2e/a"
+ok 14 - deny adversarial path "%2e%2e/a"
+  ---
+  duration_ms: 1.3075
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a\\u0000b"
+ok 15 - deny adversarial path "a\\u0000b"
+  ---
+  duration_ms: 1.14925
+  type: 'test'
+  ...
+# Subtest: deny adversarial path ".env"
+ok 16 - deny adversarial path ".env"
+  ---
+  duration_ms: 1.168959
+  type: 'test'
+  ...
+# Subtest: deny adversarial path ".hidden/a"
+ok 17 - deny adversarial path ".hidden/a"
+  ---
+  duration_ms: 1.506792
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "Secrets.txt"
+ok 18 - deny adversarial path "Secrets.txt"
+  ---
+  duration_ms: 1.407709
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "id_rsa"
+ok 19 - deny adversarial path "id_rsa"
+  ---
+  duration_ms: 0.974125
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "safe/passwords.txt"
+ok 20 - deny adversarial path "safe/passwords.txt"
+  ---
+  duration_ms: 0.906833
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "data.sqlite-wal"
+ok 21 - deny adversarial path "data.sqlite-wal"
+  ---
+  duration_ms: 1.276583
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "data.db-journal"
+ok 22 - deny adversarial path "data.db-journal"
+  ---
+  duration_ms: 2.583375
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "private.key"
+ok 23 - deny adversarial path "private.key"
+  ---
+  duration_ms: 1.716916
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a."
+ok 24 - deny adversarial path "a."
+  ---
+  duration_ms: 1.012625
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a "
+ok 25 - deny adversarial path "a "
+  ---
+  duration_ms: 1.001667
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a/"
+ok 26 - deny adversarial path "a/"
+  ---
+  duration_ms: 1.397167
+  type: 'test'
+  ...
+# Subtest: symlink root, file and directory, hardlink and unauthorized data root are denied
+ok 27 - symlink root, file and directory, hardlink and unauthorized data root are denied
+  ---
+  duration_ms: 3.373125
+  type: 'test'
+  ...
+# Subtest: binary, invalid UTF-8, lone surrogates and size limits reject; exact byte boundary succeeds
+ok 28 - binary, invalid UTF-8, lone surrogates and size limits reject; exact byte boundary succeeds
+  ---
+  duration_ms: 4.217583
+  type: 'test'
+  ...
+# Subtest: deterministic full replacement previews preserve empty files, CRLF, BOM and newline state
+ok 29 - deterministic full replacement previews preserve empty files, CRLF, BOM and newline state
+  ---
+  duration_ms: 0.61025
+  type: 'test'
+  ...
+# Subtest: in-flight execution is claimed once even across service adapters; decisions cannot alter it
+ok 30 - in-flight execution is claimed once even across service adapters; decisions cannot alter it
+  ---
+  duration_ms: 18.039375
+  type: 'test'
+  ...
+# Subtest: real SQLite restart after intent: reconcile without reissuing mutation
+ok 31 - real SQLite restart after intent: reconcile without reissuing mutation
+  ---
+  duration_ms: 8.972708
+  type: 'test'
+  ...
+# Subtest: real SQLite restart after staged: reconcile without reissuing mutation
+ok 32 - real SQLite restart after staged: reconcile without reissuing mutation
+  ---
+  duration_ms: 16.1805
+  type: 'test'
+  ...
+# Subtest: real SQLite restart after published: reconcile without reissuing mutation
+ok 33 - real SQLite restart after published: reconcile without reissuing mutation
+  ---
+  duration_ms: 24.560166
+  type: 'test'
+  ...
+# Subtest: real SQLite restart after foreign-identical: reconcile without reissuing mutation
+ok 34 - real SQLite restart after foreign-identical: reconcile without reissuing mutation
+  ---
+  duration_ms: 13.558
+  type: 'test'
+  ...
+# Subtest: publication interruption and lost final commit produce durable uncertainty, no duplicate write
+ok 35 - publication interruption and lost final commit produce durable uncertainty, no duplicate write
+  ---
+  duration_ms: 42.101
+  type: 'test'
+  ...
+# Subtest: last pre-publication policy recheck rejects changed target; definite staging failure is redacted
+ok 36 - last pre-publication policy recheck rejects changed target; definite staging failure is redacted
+  ---
+  duration_ms: 9.515334
+  type: 'test'
+  ...
+# Subtest: native document corruption fails closed; transaction rollback prevents authorization
+ok 37 - native document corruption fails closed; transaction rollback prevents authorization
+  ---
+  duration_ms: 5.001042
+  type: 'test'
+  ...
+# Subtest: strict decision schema roundtrips; bounded durable capacity refuses without eviction
+ok 38 - strict decision schema roundtrips; bounded durable capacity refuses without eviction
+  ---
+  duration_ms: 438.18675
+  type: 'test'
+  ...
+# Subtest: tampered staging bytes cannot publish under an exact approval; expiry is checked at mutation boundary
+ok 39 - tampered staging bytes cannot publish under an exact approval; expiry is checked at mutation boundary
+  ---
+  duration_ms: 15.624792
+  type: 'test'
+  ...
+# Subtest: committed intent with lost ACK causes no mutation; restart requires uncertain manual resolution
+ok 40 - committed intent with lost ACK causes no mutation; restart requires uncertain manual resolution
+  ---
+  duration_ms: 6.50725
+  type: 'test'
+  ...
+# Subtest: unsupported Windows platform and fabricated grant identity reject before proposal admission
+ok 41 - unsupported Windows platform and fabricated grant identity reject before proposal admission
+  ---
+  duration_ms: 1.294917
+  type: 'test'
+  ...
+# Subtest: bounded review projection remains conversation-scoped and detached from durable state
+ok 42 - bounded review projection remains conversation-scoped and detached from durable state
+  ---
+  duration_ms: 4.54075
+  type: 'test'
+  ...
+# Subtest: new files are private, replacement preserves normal mode, privileged files and staging symlinks reject
+ok 43 - new files are private, replacement preserves normal mode, privileged files and staging symlinks reject
+  ---
+  duration_ms: 26.443167
+  type: 'test'
+  ...
+# (node:73795) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real native proposal ToolTask, unavailable write tools, unsafe replay (interrupt=false)
+ok 44 - real native proposal ToolTask, unavailable write tools, unsafe replay (interrupt=false)
+  ---
+  duration_ms: 204.085125
+  type: 'test'
+  ...
+# Subtest: real native proposal ToolTask, unavailable write tools, unsafe replay (interrupt=true)
+ok 45 - real native proposal ToolTask, unavailable write tools, unsafe replay (interrupt=true)
+  ---
+  duration_ms: 33.513792
+  type: 'test'
+  ...
+# Subtest: review renders exact preview as escaped text, names scope, expiry and read/write distinction
+ok 46 - review renders exact preview as escaped text, names scope, expiry and read/write distinction
+  ---
+  duration_ms: 7.959583
+  type: 'test'
+  ...
+# Subtest: approval callbacks retain exact immutable identity and digest; buttons disable during pending or terminal states
+ok 47 - approval callbacks retain exact immutable identity and digest; buttons disable during pending or terminal states
+  ---
+  duration_ms: 3.4485
+  type: 'test'
+  ...
+1..47
+# tests 47
+# suites 0
+# pass 47
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1108.491125
