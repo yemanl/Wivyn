@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ActionReview } from './ActionReview.js';
-import type { ActionDecision, ActionResult } from '../../../../../packages/contracts/src/actions.js';
+import type { ActionDecision, ActionResult } from '@wivyn/contracts';
 const result: ActionResult = {
   status: 'proposed', reason: 'none', proposal: { schemaVersion: 1,
     proposalId: '12345678-1234-4234-8234-123456789abc', conversationId: 'abcdefab-1234-4234-8234-123456789abc',

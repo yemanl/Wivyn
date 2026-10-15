@@ -15,12 +15,13 @@ declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
 export type Desktop = {
-  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools' | 'memory'): void; answer(value: string): void;
+  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial'): void; answer(value: string): void;
+  releaseGeneration(): void; advanceGeneration(): void;
   extractionCalls(): number; holdExtraction(hold: boolean): void;
   requests(): { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] }[];
   seedLegacy(): Promise<{ conversationId: string; pending: Submission }>;
   capture(name: string): Promise<void>;
-  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' | 'memory-lost-ack' | 'memory-uncertain'; workspace?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
+  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' | 'memory-lost-ack' | 'memory-uncertain' | 'action-lost-ack' | 'activity-gap'; workspace?: boolean; skills?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
 };
 export const test = base.extend<{ desktop: Desktop }>({
@@ -31,8 +32,10 @@ export const test = base.extend<{ desktop: Desktop }>({
     let extractionCalls = 0;
     let extractionHeld = false;
     const pendingExtractions = new Set<() => void>();
-    let mode: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' = 'answer';
+    let mode: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial' = 'answer';
     let answer = ANSWER;
+    const generationWriters = new Set<() => void>();
+    const heldGenerations = new Set<() => void>();
     const requests: ReturnType<Desktop['requests']> = [];
     const server = createServer(async (request, response) => {
       if (request.url !== '/v1/chat/completions' || request.headers.authorization !== 'Bearer offline-fixture-key') { response.writeHead(400); response.end(); return; }
@@ -86,6 +89,31 @@ export const test = base.extend<{ desktop: Desktop }>({
           finish = 'tool_calls';
         }
       }
+      if (mode === 'capabilities') {
+        const lastUser = parsed.messages.findLastIndex((m: { role: string }) => m.role === 'user');
+        const results = parsed.messages.slice(lastUser + 1).filter((m: { role: string }) => m.role === 'tool');
+        const prompt = parsed.messages[lastUser].content as string;
+        let call: { name: string; arguments: object } | undefined;
+        if (prompt === 'Use local Skill') {
+          if (!results.length) call = { name: 'skills_list', arguments: {} };
+          else if (results.length === 1) {
+            const skill = JSON.parse(results[0].content).skills?.[0];
+            if (skill) call = { name: 'skills_read', arguments: { id: skill.id } };
+          }
+        } else if (!results.length) call = JSON.parse(prompt);
+        if (call) {
+          delta = { role: 'assistant', tool_calls: [{ index: 0, id: `capability_${calls}`, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] };
+          finish = 'tool_calls';
+        } else delta = { role: 'assistant', content: results.at(-1)?.content ?? 'No enabled Skill.' };
+      }
+      if (mode === 'partial') {
+        response.write(chunk({ role: 'assistant', content: 'Provisional fixture text' }, null));
+        const advance = () => response.write(chunk({ content: ' next native frame' }, null)); generationWriters.add(advance);
+        await new Promise<void>(done => { heldGenerations.add(done); response.on('close', () => { heldGenerations.delete(done); generationWriters.delete(advance); done(); }); });
+        generationWriters.delete(advance);
+        if (response.destroyed) return;
+        response.end(chunk({ content: ' — committed.' }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n'); return;
+      }
       response.end(chunk(delta, null) + chunk({}, finish) + 'data: [DONE]\n\n');
     });
     await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
@@ -94,6 +122,8 @@ export const test = base.extend<{ desktop: Desktop }>({
     let active: { app: ElectronApplication; page: Page; index: number } | undefined;
     let index = 0;
     const desktop: Desktop = {
+      advanceGeneration() { for (const write of generationWriters) write(); },
+      releaseGeneration() { for (const release of heldGenerations) release(); heldGenerations.clear(); },
       extractionCalls: () => extractionCalls, holdExtraction(hold) { extractionHeld = hold; if (!hold) { for (const release of pendingExtractions) release(); pendingExtractions.clear(); } },
       requests: () => requests, directory: data, calls: () => calls, mode: value => { mode = value; }, answer: value => { answer = value; },
       async seedLegacy() {
@@ -113,7 +143,7 @@ export const test = base.extend<{ desktop: Desktop }>({
         await active.page.screenshot({ path });
         await info.attach(name, { path, contentType: 'image/png' });
       },
-      async launch({ keyless = false, fault, workspace = false } = {}) {
+      async launch({ keyless = false, fault, workspace = false, skills = false } = {}) {
         assertNativeE2E();
         if (active) throw new Error('Stop the previous desktop before launching');
         const env: Record<string, string> = {};
@@ -124,6 +154,11 @@ export const test = base.extend<{ desktop: Desktop }>({
           await mkdir(allowed, { recursive: true });
           await writeFile(join(allowed, 'report.txt'), 'SYNTHETIC_WORKSPACE_FACT_42');
           env.WIVYN_ALLOWED_WORKSPACE = allowed;
+        }
+        if (skills) {
+          const skillsDirectory = join(directory, 'skills');
+          await mkdir(skillsDirectory, { recursive: true });
+          env.WIVYN_SKILLS_DIRECTORY = skillsDirectory;
         }
         const started = performance.now();
         const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, `apps/desktop/dist/main${fault ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : [])], cwd: directory, env, timeout: 20_000 });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Context } from '@earendil-works/chord';
-import { ACTIVITY_LIMITS, parseActivityEvent, type ActivityEvent } from '../../../../packages/contracts/src/activity.js';
+import { ACTIVITY_LIMITS, parseActivityEvent, type ActivityEvent } from '@wivyn/contracts';
 import { projectActivity, type ProjectionSource } from './projection.js';
 
 /** Single-consumer bounded mailbox. Overflow drops the suffix and seals it with an explicit resync. */
@@ -20,6 +20,7 @@ export class ActivityBuffer {
     this.#queue.push(event);
     return true;
   }
+  drain(): ActivityEvent[] { return this.#queue.splice(0); }
   next(): Promise<ActivityEvent | null> {
     if (this.#waiter) return Promise.reject(new Error('Activity already has a reader'));
     const event = this.#queue.shift();
@@ -67,7 +68,7 @@ export async function attachActivity(source: ProjectionSource, context: Context)
       } catch { fail('unavailable'); }
     });
     void watch.closed.then(() => fail('unavailable'));
-    return { streamId, snapshotGeneration, next: () => buffer.next(), close: async () => {
+    return { streamId, snapshotGeneration, next: () => buffer.next(), poll: () => buffer.drain(), close: async () => {
       stop(); buffer.close(); await watch.closed;
     } };
   } catch {

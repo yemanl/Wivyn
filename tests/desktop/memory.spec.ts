@@ -163,7 +163,7 @@ test('memory CRUD stays independent of a slow model and pending admission journa
   await page.getByRole('button', { name: 'Memories', exact: true }).click();
   await save(page);
   await expect(page.getByRole('button', { name: `Edit memory: ${original}` })).toBeVisible();
-  expect(desktop.requests()[0]!.tools?.map(tool => tool.function.name).sort()).toEqual(['list_directory', 'memory_read', 'memory_search', 'read_text_file', 'search_text']);
+  expect(desktop.requests()[0]!.tools?.map(tool => tool.function.name).sort()).toEqual(['list_directory', 'memory_read', 'memory_search', 'propose_text_action', 'read_text_file', 'search_text']);
 });
 
 test('opening memory preserves the conversation draft and reading position', async ({ desktop }) => {

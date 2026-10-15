@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DesktopBridge } from '@wivyn/contracts';
 // Main validates the owning frame; validate the v3 result again before publishing it.
-import { MemoryReplySchema, AutomaticMemoryReplySchema } from '@wivyn/contracts';
+import { CapabilityReplySchema, MemoryReplySchema, AutomaticMemoryReplySchema } from '@wivyn/contracts';
 async function memoryCall(operation: string, input: unknown) {
   const reply = MemoryReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
   if (reply.kind === 'error') throw new Error(reply.code);
@@ -14,7 +14,22 @@ async function automaticCall(operation: 'automatic_status' | 'automatic_set', in
   if (reply.kind !== operation) throw new Error('runtime_unavailable');
   return reply.value;
 }
+type CapabilityValues = { [R in Exclude<import('@wivyn/contracts').CapabilityReply, { kind: 'error' }> as R['kind']]: R['value'] };
+async function capabilityCall<K extends keyof CapabilityValues>(operation: K, input: object): Promise<CapabilityValues[K]> {
+  const reply = CapabilityReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
+  if (reply.kind === 'error' || reply.kind !== operation) throw new Error('capability_unavailable');
+  return reply.value as CapabilityValues[K];
+}
 const bridge: DesktopBridge = {
+  capabilities: {
+    actions: conversationId => capabilityCall('actions_list', { conversationId }),
+    decide: input => capabilityCall('action_decide', input),
+    skills: () => capabilityCall('skills_list', {}),
+    setSkill: (id, enabled) => capabilityCall('skill_set', { id, enabled }),
+    attach: conversationId => capabilityCall('activity_attach', { conversationId }),
+    poll: streamId => capabilityCall('activity_poll', { streamId }),
+    detach: streamId => capabilityCall('activity_detach', { streamId }),
+  },
   automaticMemory: {
     status: () => automaticCall('automatic_status', {}),
     setEnabled: enabled => automaticCall('automatic_set', { enabled }),

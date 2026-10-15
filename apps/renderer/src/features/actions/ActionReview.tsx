@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ActionDecision, ActionResult } from '../../../../../packages/contracts/src/actions.js';
+import type { ActionDecision, ActionResult } from '@wivyn/contracts';
 
 /** Pure review component: parent owns validated IPC, pending/uncertain state, and result reconciliation. */
 export function ActionReview({ result, busy, error, onDecision }: {

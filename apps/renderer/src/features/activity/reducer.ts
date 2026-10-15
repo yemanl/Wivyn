@@ -1,4 +1,4 @@
-import { parseActivityEvent, type ActivityProjection } from '../../../../../packages/contracts/src/activity.js';
+import { parseActivityEvent, type ActivityProjection } from '@wivyn/contracts';
 
 export type ActivityClientState = {
   conversationId: string;

@@ -3,14 +3,17 @@ import { createRoot } from 'react-dom/client';
 import type { DesktopBridge } from '@wivyn/contracts';
 import { useConversation } from './useConversation';
 import { MemoryManager } from './memory/MemoryManager';
+import { CapabilityManager } from './Capabilities';
 import { Transcript } from './Transcript';
 import './style.css';
 declare global { interface Window { wivyn: DesktopBridge } }
 
 function App() {
   const { health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
+  const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [memoryLocked, setMemoryLocked] = useState(false);
+  const capabilitiesButton = useRef<HTMLButtonElement>(null);
   const memoryButton = useRef<HTMLButtonElement>(null);
   const [memoryClient] = useState(() => window.wivyn.memory);
   const [rename, setRename] = useState<string | null>(null);
@@ -22,7 +25,8 @@ function App() {
   return <main className="workspace">
     <header className="context-bar">
       <h1>Wivyn</h1>
-      <button ref={memoryButton} type="button" onClick={() => setMemoryOpen(true)} disabled={memoryOpen}>Memories</button>
+      <button ref={capabilitiesButton} type="button" onClick={() => setCapabilitiesOpen(true)} disabled={memoryOpen || capabilitiesOpen}>Skills & actions</button>
+      <button ref={memoryButton} type="button" onClick={() => setMemoryOpen(true)} disabled={memoryOpen || capabilitiesOpen}>Memories</button>
       {snapshot && <span className="active-context" aria-label="Current conversation">{current?.title ?? 'Conversation'}</span>}
       {snapshot && <details className="conversation-info"><summary aria-label="Conversation information">Info</summary>
         <div className="info-panel"><strong>Saved conversation</strong><p>Conversation ID</p><span aria-label="Conversation ID">{snapshot.conversationId}</span><p>History is stored locally and restored when you reopen Wivyn.</p><p>When you send a message using an online model, your message and conversation context may be sent to your configured model provider.</p></div>
@@ -42,8 +46,9 @@ function App() {
         </form>}
       </div>}
     </aside>
+    {capabilitiesOpen && <div className="memory-content"><CapabilityManager key={selected} conversationId={selected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
     {memoryOpen ? <div className="memory-content"><MemoryManager automaticMemory={window.wivyn.automaticMemory} key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
-    <div className="conversation-content" data-hidden={memoryOpen} inert={memoryOpen} aria-hidden={memoryOpen}>
+    <div className="conversation-content" data-hidden={memoryOpen || capabilitiesOpen} inert={memoryOpen || capabilitiesOpen} aria-hidden={memoryOpen || capabilitiesOpen}>
     <Transcript snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />
     <footer className="writing-dock">
       <div className="composer-column">

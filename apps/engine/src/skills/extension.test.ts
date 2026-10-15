@@ -13,7 +13,7 @@ import { providerFromEnvironment } from '../provider.js';
 import { createSkillsExtension } from './extension.js';
 import { createSkillsLoader } from './loader.js';
 import { createSkillSettingsPort, SkillSettingsDoc } from './settings.js';
-import type { SkillsReadPort } from '../../../../packages/contracts/src/skills.js';
+import type { SkillsReadPort } from '@wivyn/contracts';
 
 type Call = { name: string; args: unknown };
 type Message = { role: string; content: unknown };

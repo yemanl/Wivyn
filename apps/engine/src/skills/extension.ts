@@ -1,8 +1,8 @@
 import { Type } from '@earendil-works/pi-ai';
 import { defineExtension, defineTool, section } from '@earendil-works/pi-durable';
 import { z } from 'zod';
-import { SkillDiscoverySchema, SkillIdSchema, SkillInstructionsSchema } from '../../../../packages/contracts/src/skills.js';
-import type { SkillsReadPort } from '../../../../packages/contracts/src/skills.js';
+import { SkillDiscoverySchema, SkillIdSchema, SkillInstructionsSchema } from '@wivyn/contracts';
+import type { SkillsReadPort } from '@wivyn/contracts';
 import { errorCode, fail, SkillError, SKILL_LIMITS } from './metadata.js';
 
 const listArgs = z.strictObject({});

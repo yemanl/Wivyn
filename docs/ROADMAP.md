@@ -38,3 +38,10 @@ P1-003 follows frozen mode B in [Issue #32](https://github.com/Yeman-sker/Wivyn/
 
 
 P1-003D preserves Pi Durable background Tasks and the existing Session store, private transport, authority and suppression; see [integration evidence](evidence/p1-003d/README.md). Owner review/merge remains the delivery gate and umbrella #32 stays open. Indexed large-history admission lookup, receipt/history retention, richer evidence/correction grammar and semantic evaluation require follow-up scope; none justifies adding vectors, a second runtime/database, full-history ingestion or automatic releases in this integration.
+
+
+## P1-004 capability integration (owner review pending)
+
+Reviewed prerequisites Skills #48 (`407fa3e`), Activity #49 (`0c9a267`) and Actions #50 (`43ff8ec`) are merged. Issue #47 integrates them from latest main under frozen parent #43: native Skills access/settings, exact owner-approved text actions and bounded private Activity with snapshot resync. [Evidence](evidence/p1-004d/README.md) distinguishes observed integration behavior from remaining work. Keep #43 open through owner review; no automatic merge/release.
+
+Follow-ups require separate Issues: safe retention/archival beyond 128 action records and 32 enabled Skill identities, broader supported Skill metadata/resources, OS-enforced filesystem race protection, historical activity storage/replay if needed, pagination/large-history measurement, Windows, packaged/signing release and native macOS accessibility/IME certification. No Gateway, Cron, marketplace, shell, computer control, autonomous Skill authoring, delegation or personality scope is added.

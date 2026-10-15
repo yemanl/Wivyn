@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import { mkdir, rmdir, unlink, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, rmdir, unlink, writeFile, realpath } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, defineDocFamily, Harness } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema } from '@wivyn/contracts';
-import type { Submission, ConversationUpdate } from '@wivyn/contracts';
+import type { ActionDecision, Submission, ConversationUpdate } from '@wivyn/contracts';
 import { createAutomaticMemory, createAutomaticInference } from './memory/automatic.js';
 import { MemoryStoreDoc, applyAutoDecisionInTx } from './memory/store.js';
 import { createMemoryPolicy, memoryPolicyInTx, MAX_SUPPRESSIONS } from './memory/policy.js';
@@ -17,7 +17,12 @@ import { MemoryCreateSchema } from './memory/domain.js';
 import { workspaceTools } from './workspace-tools.js';
 import { providerFromEnvironment } from './provider.js';
 import type { ProviderConfiguration } from './provider.js';
+import { createActionStore, createActionFilesystem, createActionService, createActionExtension } from './actions/index.js';
+import { createSkillsLoader, createSkillsExtension, createSkillSettingsPort, SkillSettingsDoc } from './skills/index.js';
+import type { SkillsLoader } from './skills/index.js';
+import { attachActivity } from './activity/stream.js';
 
+const SkillHistory = defineDoc<{ private: boolean }>({ kind: 'wivyn.skills.history', version: 1, scope: 'session', initial: () => ({ private: false }) });
 const context = BACKGROUND_CONTEXT;
 const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.conversationId, requests: z.array(z.strictObject({ requestId: SubmissionSchema.shape.requestId, message: SubmissionSchema.shape.message })) });
 const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string }[] }>({
@@ -54,10 +59,10 @@ export class PrivateTransportRequiredError extends Error {
   constructor() { super('Workspace and memory data and history require private Engine IPC. Use Electron; the HTTP development adapter is disabled.'); }
 }
 
-export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment(), workspace = process.env.WIVYN_ALLOWED_WORKSPACE, transport = 'private' }: {
-  dataDirectory?: string; provider?: ProviderConfiguration; workspace?: string; transport?: 'private' | 'http';
+export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment(), workspace = process.env.WIVYN_ALLOWED_WORKSPACE, skillsRoot = process.env.WIVYN_SKILLS_DIRECTORY, transport = 'private' }: {
+  dataDirectory?: string; provider?: ProviderConfiguration; workspace?: string; skillsRoot?: string; transport?: 'private' | 'http';
 } = {}) {
-  if (transport === 'http' && workspace !== undefined) throw new PrivateTransportRequiredError();
+  if (transport === 'http' && (workspace !== undefined || skillsRoot !== undefined)) throw new PrivateTransportRequiredError();
   await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
   const lock = resolve(dataDirectory, 'engine.lock');
   await mkdir(lock, { mode: 0o700 }).catch(() => { throw new Error('Engine data directory is already locked. See README ownership recovery instructions.'); });
@@ -68,6 +73,21 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     release = async () => { await unlink(resolve(lock, 'owner')); await rmdir(lock); };
     const grant = await workspaceTools(workspace, dataDirectory);
     const extension = grant?.extension;
+    let loader: SkillsLoader | undefined;
+    let canonicalSkills: string | undefined;
+    if (skillsRoot !== undefined) {
+      const checked = await workspaceTools(skillsRoot, dataDirectory);
+      if (!checked) throw new Error('Invalid Skills directory.');
+      canonicalSkills = checked.root;
+      if (grant && (canonicalSkills === grant.root || canonicalSkills.startsWith(grant.root + sep) || grant.root.startsWith(canonicalSkills + sep))) throw new Error('Skills directory overlaps workspace.');
+    }
+    const skillsExtension = canonicalSkills ? createSkillsExtension({
+      list: signal => { if (!loader) throw new Error('Skills not initialized'); return loader.list(signal); },
+      read: (id, signal) => { if (!loader) throw new Error('Skills not initialized'); return loader.read(id, signal); },
+    }) : undefined;
+    let actions: ReturnType<typeof createActionService>;
+    let resolvePublic: (nativeId: number) => Promise<string> = async () => { throw new Error('Actions not initialized'); };
+    const actionExtension = transport === 'private' && grant ? createActionExtension({ propose: (...args) => actions.propose(...args) }, nativeId => resolvePublic(nativeId)) : undefined;
     let closing: Promise<void> | undefined;
     let httpAdmissionQueue = Promise.resolve();
     // Shared by HTTP admission, manual creation and the final automatic Task commit.
@@ -125,6 +145,8 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       },
     }) : undefined;
     const registry = createRegistry();
+    if (skillsExtension) registry.install(skillsExtension);
+    if (actionExtension) registry.install(actionExtension);
     if (automatic) registry.install(automatic.extension);
     if (extension) registry.install(extension);
     // Registry installation precedes open; execution starts only after the store is bound.
@@ -144,8 +166,16 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     harness.subscribeClose(() => { readiness = 'unavailable'; });
     const root = await harness.root(context);
     const previousGrant = await harness.snapshot(WorkspaceGrant, root.id, context);
-    const requiresPrivateTransport = grant !== undefined || previousGrant?.identity != null;
+    const historicalSkills = await harness.snapshot(SkillHistory, context);
+    const settings = await harness.snapshot(SkillSettingsDoc, context);
+    if (historicalSkills !== undefined) z.strictObject({ private: z.boolean() }).parse(historicalSkills);
+    const requiresPrivateTransport = grant !== undefined || previousGrant?.identity != null || canonicalSkills !== undefined || historicalSkills?.private === true || settings !== undefined;
     if (transport === 'http' && (requiresPrivateTransport || everMemory)) throw new PrivateTransportRequiredError();
+    if (canonicalSkills) {
+      await harness.commit(async tx => { (await tx.doc(SkillHistory)).private = true; }, context);
+      loader = await createSkillsLoader(canonicalSkills, createSkillSettingsPort(harness));
+      await loader.list();
+    }
     const previousRegistry = await harness.snapshot(Conversations, context);
     await root.commit(async tx => {
       const ledger = LedgerSchema.parse(await tx.doc(Admissions, root.id));
@@ -160,6 +190,8 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       if (stored.identity !== null && stored.identity !== grant.identity) throw new Error('Workspace grant changed; use a separate Engine data directory.');
       stored.identity = grant.identity;
     }, context);
+    actions = createActionService(createActionStore(harness), createActionFilesystem({ dataDirectory, currentGrant: async () => grant ? { root: grant.root, identity: grant.identity } : undefined }));
+    for (const pending of await actions.pendingRecovery()) await actions.reconcile(pending.proposalId, pending.conversationId);
     const index = async () => RegistrySchema.parse(await harness.snapshot(Conversations, context));
     const lookup = async (id: string) => {
       const entry = (await index()).conversations.find(item => item.conversationId === id);
@@ -173,7 +205,15 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       if (stored === undefined) throw new Error('Missing admission ledger.');
       return LedgerSchema.parse(stored);
     };
-    const extensions = [...(extension ? [extension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(automatic ? [automatic.extension] : [])];
+    resolvePublic = async nativeId => {
+      const entry = (await index()).conversations.find(item => item.nativeId === nativeId);
+      if (!entry) throw new Error('Unregistered conversation');
+      const { conversation } = await lookup(entry.conversationId);
+      if ((await ledger(conversation)).conversationId !== entry.conversationId) throw new Error('Invalid conversation mapping');
+      return entry.conversationId;
+    };
+    const attachments = new Map<string, Awaited<ReturnType<typeof attachActivity>>>();
+    const extensions = [...(skillsExtension ? [skillsExtension] : []), ...(actionExtension ? [actionExtension] : []), ...(extension ? [extension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(automatic ? [automatic.extension] : [])];
     const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: extensions.flatMap(item => item.tools ?? []), extensions };
     // Configure every handle before the first submit enables scheduling across the session.
     const handles = [];
@@ -221,8 +261,39 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       }
       harness.resume();
     }
+    const executions = new Set<Promise<unknown>>();
     let creationQueue = Promise.resolve();
     return {
+      capabilities: {
+        async actions(conversationId: string) { if (transport !== 'private') throw new PrivateTransportRequiredError(); await lookup(ConversationIdSchema.parse(conversationId)); return actions.list(conversationId); },
+        async decide(input: ActionDecision) {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          await lookup(ConversationIdSchema.parse(input.conversationId));
+          const result = await actions.decide(input);
+          // Only a new, explicit private approval may start execution. Restarts never execute approved intents.
+          if (input.decision === 'approve' && result.status === 'approved') {
+            const operation = actions.execute(result.proposal.proposalId, input.conversationId);
+            executions.add(operation); void operation.finally(() => executions.delete(operation)).catch(() => {});
+          }
+          return result;
+        },
+        async skills() { if (!loader || transport !== 'private') return { schemaVersion: 1 as const, skills: [], errors: [], truncated: false }; return loader.list(); },
+        async setSkill(id: string, enabled: boolean) { if (!loader || transport !== 'private') throw new PrivateTransportRequiredError(); await loader.setEnabled(id, enabled); return loader.list(); },
+        async attach(conversationId: string) {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          const { conversation } = await lookup(ConversationIdSchema.parse(conversationId));
+          for (const attachment of attachments.values()) await attachment.close();
+          attachments.clear();
+          const attachment = await attachActivity({ conversation, conversationId,
+            recentRequestIds: async () => (await ledger(conversation)).requests.map(r => r.requestId),
+            secrets: [await realpath(dataDirectory), ...(grant ? [grant.root] : []), ...(canonicalSkills ? [canonicalSkills] : []), process.env.WIVYN_MODEL_API_KEY ?? ''],
+          }, context);
+          attachments.set(attachment.streamId, attachment);
+          return { streamId: attachment.streamId };
+        },
+        async poll(streamId: string) { const attachment = attachments.get(z.uuid().parse(streamId)); if (!attachment) throw new Error('Activity unavailable'); return attachment.poll(); },
+        async detach(streamId: string) { const attachment = attachments.get(z.uuid().parse(streamId)); attachments.delete(streamId); await attachment?.close(); return null; },
+      },
       async requiresPrivateTransport() { return requiresPrivateTransport || await memory.hasEverStored(); },
       automaticMemory: {
         async status() {
@@ -356,7 +427,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
         return submissionTransport === 'http' ? serializeHttpAdmission(admit) : admit();
       },
       async close() {
-        closing ??= (async () => { stopped = true; unsubscribe?.(); await reconcileQueue; try { await harness.close(context); } finally { await release(); } })();
+        closing ??= (async () => { stopped = true; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await Promise.allSettled([...executions]); await reconcileQueue; try { await harness.close(context); } finally { await release(); } })();
         await closing;
       },
     };

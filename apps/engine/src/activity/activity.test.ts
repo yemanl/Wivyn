@@ -11,7 +11,7 @@ import { Type } from '@earendil-works/pi-ai';
 import { createRegistry, defineExtension, defineTool, Harness, type Conversation } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { providerFromEnvironment } from '../provider.js';
-import { ACTIVITY_LIMITS, parseActivityEvent, type ActivityEvent } from '../../../../packages/contracts/src/activity.js';
+import { ACTIVITY_LIMITS, parseActivityEvent, type ActivityEvent } from '@wivyn/contracts';
 import { projectActivity, publicText, type ProjectionSource } from './projection.js';
 import { ActivityBuffer, attachActivity } from './stream.js';
 

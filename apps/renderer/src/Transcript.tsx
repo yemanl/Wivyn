@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { CapabilityActivity } from './Capabilities';
 import type { Snapshot } from '@wivyn/contracts';
 
 export function Transcript({ snapshot, awaitingAdmission, conversationId }: { conversationId: string; snapshot: Snapshot | undefined; awaitingAdmission: boolean }) {
@@ -48,6 +49,7 @@ export function Transcript({ snapshot, awaitingAdmission, conversationId }: { co
               <div className="outcome"><strong>Admitted — awaiting committed answer</strong><p>Your message is saved. The reply will appear when complete.</p></div>}
           </article>
         </li>)}</ol>
+        {conversationId && <CapabilityActivity key={conversationId} conversationId={conversationId} />}
       </div>
     </div>
     {away && <button className="latest-button" type="button" onClick={latest}>Latest messages <span aria-hidden="true">↓</span></button>}

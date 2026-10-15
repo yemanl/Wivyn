@@ -35,7 +35,7 @@ test('workspace: native theme and real window sizes, keyboard editing and synthe
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeFocused();
   await editor.focus();
   await editor.press('Enter');
-  await expect(page.getByRole('listitem')).toContainText(RESPONSE);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(RESPONSE);
   await expect(editor).toHaveValue('');
   await desktop.capture('answered-light-900');
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark'; });
@@ -64,18 +64,18 @@ test('workspace: independent long transcript, preserves reading position through
   const history = page.getByRole('region', { name: 'Scrollable conversation', exact: true });
   await editor.fill('Public long-reading fixture.\n' + 'A line to check wrapping and independent scrolling.\n'.repeat(24));
   await editor.press('Enter');
-  await expect(page.getByRole('listitem')).toContainText(RESPONSE.repeat(4));
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(RESPONSE.repeat(4));
   await history.evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); });
   await expect(page.getByRole('button', { name: 'Latest messages' })).toBeVisible();
   await history.evaluate(element => { element.scrollTop = 120; element.dispatchEvent(new Event('scroll')); });
   await editor.fill('Public expanded draft.\n'.repeat(50));
   expect(await history.evaluate(element => element.scrollTop)).toBe(120);
-  await expect(page.getByRole('status')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.connection[role=status]')).toBeInViewport({ ratio: 1 });
   await desktop.capture('refined-history-expanded-light-760');
   await editor.fill('Second public message, sent while reading the beginning.');
   await editor.press('Enter');
-  await expect(page.getByRole('listitem')).toHaveCount(2);
-  await expect(page.getByRole('listitem').last()).toContainText(RESPONSE.repeat(4));
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem').last()).toContainText(RESPONSE.repeat(4));
   expect(await history.evaluate(element => element.scrollTop)).toBe(120);
   await expect(editor).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeInViewport();
@@ -87,7 +87,7 @@ test('workspace: independent long transcript, preserves reading position through
   desktop.answer('<img src=x onerror="window.UNTRUSTED=true">');
   await editor.fill('Public text rendering fixture.');
   await editor.press('Enter');
-  await expect(page.getByRole('listitem').last()).toContainText('<img src=x');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem').last()).toContainText('<img src=x');
   await expect(page.getByRole('list').locator('img')).toHaveCount(0);
 });
 
@@ -150,7 +150,7 @@ test('refinement: client geometry, single focus, privacy, bounded growth and rea
     if (state === 'empty') {
       await editor.fill('How can a desktop conversation stay quiet and readable?');
       await editor.press('Enter');
-      await expect(page.getByRole('listitem')).toContainText(RESPONSE);
+      await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(RESPONSE);
     }
   }
   await info.attach('refinement-geometry.json', { body: JSON.stringify(measurements, null, 2), contentType: 'application/json' });
@@ -179,7 +179,7 @@ test('refinement: client geometry, single focus, privacy, bounded growth and rea
   expect(bounds.height).toBeLessThanOrEqual(bounds.cap);
   expect(bounds.scroll).toBeGreaterThan(bounds.height);
   await expect(send).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole('status')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.connection[role=status]')).toBeInViewport({ ratio: 1 });
   await desktop.capture('refined-long-draft-dark-760');
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light'; });
   await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(false);

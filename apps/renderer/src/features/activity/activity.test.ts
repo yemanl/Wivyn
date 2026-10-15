@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ACTIVITY_LIMITS, parseActivityEvent, type ActivityEvent, type ActivityProjection } from '../../../../../packages/contracts/src/activity.js';
+import { ACTIVITY_LIMITS, parseActivityEvent, type ActivityEvent, type ActivityProjection } from '@wivyn/contracts';
 import { ActivityView } from './ActivityView.js';
 import { beginActivity, disconnectActivity, reduceActivity } from './reducer.js';
 

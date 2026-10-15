@@ -21,3 +21,6 @@ The preload also exposes a fixed `memory` object with list/get/search/create/upd
 
 
 The additional narrow automaticMemory preload object has status/setEnabled methods using strict private v4 IPC. It shares existing sender/frame/schema checks and exposes no native task or memory-write capability to models. The Engine owns persisted policy and future-completion boundaries.
+
+
+P1-004D adds the fixed `capabilities` preload object: actions/decide, skills/setSkill, attach/poll/detach. Strict private v5 DTOs, owner/frame/URL checks and bounded replies apply; no generic IPC or execution API is exposed. Main forwards `WIVYN_SKILLS_DIRECTORY` only to Engine and removes it before renderer startup. Only the separate E2E host contains action-ACK/frame-gap faults and a bounded sanitized event observer; the production bundle eliminates them. See [contracts](../../docs/CONTRACTS.md#private-capabilities-v5-p1-004d).

@@ -5,9 +5,9 @@ import { PendingJournalSchema } from '@wivyn/contracts';
 
 test('real Electron: keyless history, narrow bridge, sandbox and denied boundaries', async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true });
-  await expect(page.getByRole('status')).toContainText('Model not configured');
+  await expect(page.locator('.connection[role=status]')).toContainText('Model not configured');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
-  expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, bridge: Object.keys(window.wivyn).sort(), origin: location.href }))).toEqual({ node: 'undefined', process: 'undefined', bridge: ['automaticMemory', 'createConversation', 'getConversation', 'getHealth', 'listConversations', 'memory', 'selectConversation', 'submitMessage', 'updateConversation'], origin: 'wivyn://app/index.html' });
+  expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, bridge: Object.keys(window.wivyn).sort(), origin: location.href }))).toEqual({ node: 'undefined', process: 'undefined', bridge: ['automaticMemory', 'capabilities', 'createConversation', 'getConversation', 'getHealth', 'listConversations', 'memory', 'selectConversation', 'submitMessage', 'updateConversation'], origin: 'wivyn://app/index.html' });
   expect(await app.evaluate(({ BrowserWindow }) => {
     const prefs = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
     return { nodeIntegration: prefs.nodeIntegration, contextIsolation: prefs.contextIsolation, sandbox: prefs.sandbox };
@@ -57,8 +57,8 @@ test('real Harness answer survives full Electron + Engine quit and keyless reope
   await desktop.stop('window');
   ({ page } = await desktop.launch({ keyless: true }));
   await expect(page.getByLabel('Conversation ID')).toHaveText(id!);
-  await expect(page.getByRole('listitem')).toHaveCount(1);
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   await desktop.capture('answered-recovered');
   expect(desktop.calls()).toBe(1);
 });
@@ -75,8 +75,8 @@ test('lost ACK after durable admission: retained ID, restart reconciliation and 
   expect(desktop.calls()).toBe(1);
   await desktop.stop();
   ({ page } = await desktop.launch());
-  await expect(page.getByRole('listitem')).toHaveCount(1);
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   expect(await page.evaluate(async input => {
     const admitted = await window.wivyn.submitMessage(input);
     const { snapshot } = await window.wivyn.getConversation();
@@ -99,7 +99,7 @@ test('unknown admission absent from snapshot: restore payload and retry original
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue(original.message);
   await desktop.capture('restored-retry');
   await page.getByRole('button', { name: 'Retry admission', exact: true }).click();
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   const recovered = await page.evaluate(() => window.wivyn.getConversation());
   expect(recovered.snapshot.requests).toHaveLength(1);
   expect(recovered.snapshot.requests[0]?.requestId).toBe(original.requestId);
@@ -111,14 +111,14 @@ test('provider failure is visible and disconnected Engine preserves unsent draft
   const { app, page } = await desktop.launch();
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Synthetic provider failure.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByRole('listitem')).toContainText('Provider failed');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('Provider failed');
   expect(await page.locator('body').textContent()).not.toContain('PRIVATE_PROVIDER_ERROR');
   await desktop.capture('failed');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Unsent draft after disconnect.');
   // SIGTERM is graceful on POSIX; never delete a crash ownership lock.
   const owner = Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8'));
   process.kill(owner, 'SIGTERM');
-  await expect(page.getByRole('status')).toContainText('Engine disconnected');
+  await expect(page.locator('.connection[role=status]')).toContainText('Engine disconnected');
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('Unsent draft after disconnect.');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   await desktop.capture('disconnected');
@@ -133,16 +133,16 @@ test('pending is not an answer; interrupted real Harness work resumes after desk
   await page.getByRole('textbox', { name: 'Message', exact: true }).press('Shift+Enter');
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('Synthetic interrupted desktop request.\n');
   await page.getByRole('textbox', { name: 'Message', exact: true }).press('Enter');
-  await expect(page.getByRole('listitem')).toContainText('Admitted — awaiting committed answer');
-  await expect(page.getByRole('listitem')).not.toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('Admitted — awaiting committed answer');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).not.toContainText(ANSWER);
   await expect.poll(desktop.calls).toBe(1);
   await desktop.capture('pending');
   const before = await page.evaluate(() => window.wivyn.getConversation());
   await desktop.stop('signal');
   desktop.mode('answer');
   ({ page } = await desktop.launch());
-  await expect(page.getByRole('listitem')).toHaveCount(1);
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   const after = await page.evaluate(() => window.wivyn.getConversation());
   expect(after.snapshot.conversationId).toBe(before.snapshot.conversationId);
   expect(after.snapshot.requests[0]?.requestId).toBe(before.snapshot.requests[0]?.requestId);
@@ -155,7 +155,7 @@ test('granted tools run through real Electron private IPC while native HTTP rema
   let { page } = await desktop.launch({ workspace: true });
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Read report.txt from the authorized synthetic workspace.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
   expect(desktop.calls()).toBe(2);
   const before = await page.evaluate(() => window.wivyn.getConversation());
   // This is a native no-Origin caller, outside the renderer's CSP.
@@ -166,7 +166,7 @@ test('granted tools run through real Electron private IPC while native HTTP rema
   }
   await desktop.stop();
   ({ page } = await desktop.launch({ keyless: true }));
-  await expect(page.getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
   const after = await page.evaluate(() => window.wivyn.getConversation());
   expect(after.snapshot.requests).toEqual(before.snapshot.requests);
   expect(desktop.calls()).toBe(2);

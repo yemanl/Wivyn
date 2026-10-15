@@ -1,3 +1,9 @@
+export * from './actions.js';
+export * from './skills.js';
+export * from './activity.js';
+export * from './capabilities.js';
+import { CapabilityRequestSchema, CapabilityReplySchema } from './capabilities.js';
+import type { CapabilityBridge } from './capabilities.js';
 export * from './memory.js';
 import { MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema } from './memory.js';
 import type { MemoryWritePort, AutomaticMemoryPort } from './memory.js';
@@ -82,7 +88,7 @@ export const ConversationUpdateSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('archive'), conversationId: ConversationIdSchema, archived: z.boolean() }),
 ]);
 export type ConversationUpdate = z.infer<typeof ConversationUpdateSchema>;
-export const DesktopRequestSchema = z.union([AutomaticMemoryRequestSchema, MemoryRequestSchema, LegacyDesktopRequestSchema, z.discriminatedUnion('operation', [
+export const DesktopRequestSchema = z.union([CapabilityRequestSchema, AutomaticMemoryRequestSchema, MemoryRequestSchema, LegacyDesktopRequestSchema, z.discriminatedUnion('operation', [
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('list') }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('create'), conversationId: ConversationIdSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('update'), input: ConversationUpdateSchema }),
@@ -96,7 +102,7 @@ const LegacyDesktopReplySchema = z.discriminatedUnion('kind', [
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('close') }),
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('error'), code: z.enum(['invalid_submission', 'unknown_conversation', 'conversation_archived', 'request_id_conflict', 'agent_not_configured', 'runtime_unavailable']) }),
 ]);
-export const DesktopReplySchema = z.union([AutomaticMemoryReplySchema, MemoryReplySchema, LegacyDesktopReplySchema, z.discriminatedUnion('kind', [
+export const DesktopReplySchema = z.union([CapabilityReplySchema, AutomaticMemoryReplySchema, MemoryReplySchema, LegacyDesktopReplySchema, z.discriminatedUnion('kind', [
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), kind: z.literal('list'), value: ConversationListSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), kind: z.literal('create'), value: ConversationMetadataSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), kind: z.literal('update'), value: ConversationMetadataSchema }),
@@ -108,6 +114,7 @@ export const DesktopSubmitResultSchema = z.union([AdmissionSchema, z.strictObjec
   schemaVersion: z.literal(1), code: z.literal('pending_journal_full'), admission: z.literal('not_attempted'), persisted: z.literal(false),
 })]);
 export interface DesktopBridge {
+  capabilities: CapabilityBridge;
   automaticMemory: AutomaticMemoryPort;
   memory: MemoryWritePort;
   getHealth(): Promise<Health>;

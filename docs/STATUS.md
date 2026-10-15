@@ -1,6 +1,6 @@
 # Actual implementation status
 
-Integration base: merged `main` **5a3ccb8**, including automatic-memory integration PR #40 and its three Electron scenarios. Issue #41 adds isolated test infrastructure on this review branch. No release or production-security claim.
+Integration base: latest merged `main` **43ff8ec**, including Skills #48, Activity #49 and Actions #50. Issue #47 integrates their production paths on this review branch. No release or production-security claim.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
@@ -16,7 +16,10 @@ Integration base: merged `main` **5a3ccb8**, including automatic-memory integrat
 | HTTP diagnostic | v1 root-only, unauthenticated; current/prior workspace binding or sticky memory history prevents startup before recovery/listening; dynamic supplied-Agent checks | Existing native HTTP / process tests retained |
 | Security boundary | Renderer sandbox, context isolation, strict sender/payload checks, CSP and private IPC | Existing Electron security assertions retained; [Security](SECURITY.md) |
 | Manual long-term memory | Issue #27 integration: Session store, native read tools, private CRUD and existing management UI | [Integration evidence](evidence/issue-27/README.md) |
-| Write/shell tools, approval UI, streaming, installer | Not implemented | Separate Issues required |
+| Approved text actions | Private exact-preview create/replace; durable intent and startup reconciliation | [P1-004D evidence](evidence/p1-004d/README.md) |
+| Local Skills | Explicit Engine directory, default-disabled discovery, persistent enablement, native list/read | [P1-004D evidence](evidence/p1-004d/README.md) |
+| Agent activity | Native watch projection over bounded private v5 mailboxes, snapshot reattachment | [P1-004D evidence](evidence/p1-004d/README.md) |
+| Shell, installer, release | Not implemented | Separate Issues required |
 
 ## Verification and limits
 
@@ -76,3 +79,14 @@ Private Electron chat now runs default-on, conservative automatic extraction/con
 
 
 PR #40 P2 review correction: automatic Task results now count only actual A `added`/`updated` mutations; NOOP, suppression, authority/conflict and other refusals contribute zero. A zero-write task completes with `skipped/count=0` and a skipped receipt. Final memory writes, receipt/capacity and native task outcome remain in the same coordinated transaction. Native regressions inspect outcomes and receipts across restart, including mixed ADD/NOOP batches, duplicates, user-maintained conflicts, suppression and real updates. Already-terminal historical outcomes are not rewritten.
+
+
+## P1-004D integration (Issue #47, owner review pending)
+
+The existing Electron context bar opens **Skills & actions**. Local Skills default disabled and retain owner enablement in native Session storage. The actual model can list/read enabled instructions through Pi Durable ToolTasks. Editing/replacing instructions changes identity and defaults the replacement to disabled. A sticky Session marker blocks the unauthenticated HTTP diagnostic even after disablement or configuration/root removal.
+
+With the existing trusted workspace grant, the model receives only `propose_text_action`, never approve/execute. Each native invocation resolves its public conversation UUID from the verified registry and ledger. Exact immutable previews reach `ActionReview`; private decisions bind UUIDs and digest. Approval is distinct from executing and durable applied state. Ambiguous replies refresh authoritative state. Startup reconciles executing intents without replay; uncertain outcomes remain terminal. No second execution queue/runtime/database exists.
+
+Native `watch()` and `viewState()` drive safe activity, provisional text and tool statuses. The attach reply pins stream identity before mailbox reads. Per-stream sequence gaps, replacement, overflow or disconnect reattach from a fresh snapshot. Conversation switching detaches observation without aborting work. Final answer text still comes from the existing conversation snapshot, with no duplicate Activity answer presentation.
+
+[Integration evidence](evidence/p1-004d/README.md) records default test discovery, actual Electron scenarios, retained artifacts and command results. No exactly-once filesystem guarantee, hostile-filesystem race protection, historical activity replay, arbitrary Skill scripts, Windows certification, packaged release or native macOS accessibility certification is claimed.

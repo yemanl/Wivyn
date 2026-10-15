@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { ACTION_LIMITS, ActionDecisionSchema, ActionInputSchema, ActionProposalSchema, ActionResultSchema } from '../../../../packages/contracts/src/actions.js';
-import type { ActionProposal } from '../../../../packages/contracts/src/actions.js';
-export * from '../../../../packages/contracts/src/actions.js';
+import { ACTION_LIMITS, ActionDecisionSchema, ActionInputSchema, ActionProposalSchema, ActionResultSchema } from '@wivyn/contracts';
+import type { ActionProposal } from '@wivyn/contracts';
+export * from '@wivyn/contracts';
 
 export class ActionError extends Error {
   constructor(readonly code: 'expired' | 'invalid_request' | 'policy_denied' | 'target_changed' | 'approval_required' | 'conflict' | 'not_found' | 'capacity' | 'store_unavailable' | 'corrupt_store') { super(code); }
