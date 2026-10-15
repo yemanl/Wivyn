@@ -3,7 +3,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { Context } from '@earendil-works/chord';
 import { defineDoc } from '@earendil-works/pi-durable';
 import type { Harness } from '@earendil-works/pi-durable';
-import { SkillIdSchema } from '../../../../packages/contracts/src/skills.js';
+import { SkillIdSchema } from '@wivyn/contracts';
 import { fail } from './metadata.js';
 
 const SettingsSchema = z.strictObject({

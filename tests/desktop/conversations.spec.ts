@@ -15,7 +15,7 @@ test('conversations: independent held work, drafts, metadata, selection and full
   const a = await page.getByLabel('Conversation ID').textContent();
   await page.getByRole('textbox', editorName).fill('A held request');
   await page.getByRole('textbox', editorName).press('Enter');
-  await expect(page.getByRole('listitem')).toContainText('Admitted — awaiting committed answer');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('Admitted — awaiting committed answer');
   await expect.poll(desktop.calls).toBe(1);
   await page.getByRole('button', { name: 'New conversation', exact: true }).click();
   await expect(page.getByLabel('Conversation ID')).toBeAttached();
@@ -28,15 +28,15 @@ test('conversations: independent held work, drafts, metadata, selection and full
   await page.getByRole('textbox', editorName).fill('B unsent draft');
   await page.getByRole('navigation', { name: 'Saved conversations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
   await expect(page.getByLabel('Conversation ID')).toHaveText(a!);
-  await expect(page.getByRole('listitem')).toContainText('A held request');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('A held request');
   await expect(page.getByRole('textbox', editorName)).toHaveValue('');
   await page.getByRole('navigation', { name: 'Saved conversations' }).getByRole('button', { name: 'B independent', exact: true }).click();
   await expect(page.getByRole('textbox', editorName)).toHaveValue('B unsent draft');
   desktop.mode('answer');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
   await page.getByRole('textbox', editorName).press('Enter');
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
-  await expect(page.getByRole('listitem')).not.toContainText('A held request');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).not.toContainText('A held request');
   expect(desktop.calls()).toBe(2);
   const history = page.getByRole('region', { name: 'Scrollable conversation', exact: true });
   await history.evaluate(element => { element.scrollTop = 120; element.dispatchEvent(new Event('scroll')); });
@@ -47,7 +47,7 @@ test('conversations: independent held work, drafts, metadata, selection and full
   await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(120);
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('Archived · Restore to send a new message');
+  await expect(page.locator('.connection[role=status]')).toContainText('Archived · Restore to send a new message');
   await page.getByRole('textbox', editorName).fill('Draft in archived B');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   await desktop.capture('multi-archived');
@@ -55,11 +55,11 @@ test('conversations: independent held work, drafts, metadata, selection and full
   ({ page } = await desktop.launch());
   await expect(page.getByLabel('Conversation ID')).toHaveText(b!);
   await expect(page.getByLabel('Current conversation', { exact: true })).toHaveText('B independent');
-  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(1);
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
   await page.getByRole('navigation', { name: 'Saved conversations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
   await expect(page.getByLabel('Conversation ID')).toHaveText(a!);
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   expect(desktop.calls()).toBe(3);
   const created = await page.evaluate(async () => {
     const id = crypto.randomUUID();
@@ -86,14 +86,14 @@ for (const fault of ['lost-ack', 'before-admission'] as const) test(`conversatio
   await page.getByRole('textbox', editorName).fill('B independent input');
   await page.getByRole('textbox', editorName).press('Enter');
   if (fault === 'before-admission') await expect(page.getByRole('alert')).toContainText('Admission unknown');
-  else await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  else await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   const journal = PendingJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')));
   expect(journal.submissions.find(item => item.conversationId === a)).toEqual(first);
   if (fault === 'before-admission') {
     expect(journal.submissions).toHaveLength(2);
     const owner = Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8'));
     process.kill(owner, 'SIGTERM');
-    await expect(page.getByRole('status')).toContainText('Engine disconnected');
+    await expect(page.locator('.connection[role=status]')).toContainText('Engine disconnected');
     await expect(page.getByRole('textbox', editorName)).toHaveValue('B independent input');
     await expect(page.getByRole('button', { name: 'Retry admission', exact: true })).toBeDisabled();
     expect(PendingJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')))).toEqual(journal);
@@ -102,8 +102,8 @@ for (const fault of ['lost-ack', 'before-admission'] as const) test(`conversatio
   ({ page } = await desktop.launch());
   await expect(page.getByLabel('Conversation ID')).toHaveText(b!);
   if (fault === 'before-admission') await page.getByRole('button', { name: 'Retry admission', exact: true }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(1);
-  await expect(page.getByRole('listitem')).toContainText('B independent input');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('B independent input');
   const list = await page.evaluate(() => window.wivyn.listConversations());
   await page.getByRole('navigation', { name: 'Saved conversations' }).getByRole('button', { name: 'Conversation', exact: true }).first().click();
   await expect(page.getByLabel('Conversation ID')).toHaveText(a!);
@@ -111,8 +111,8 @@ for (const fault of ['lost-ack', 'before-admission'] as const) test(`conversatio
     await expect(page.getByRole('textbox', editorName)).toHaveValue(first.message);
     await page.getByRole('button', { name: 'Retry admission', exact: true }).click();
   }
-  await expect(page.getByRole('listitem')).toHaveCount(1);
-  await expect(page.getByRole('listitem')).toContainText('A original ambiguous input');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('A original ambiguous input');
   const result = await page.evaluate(id => window.wivyn.getConversation(id), a!);
   expect(result.snapshot.requests[0]?.requestId).toBe(first.requestId);
   expect(list.conversations).toHaveLength(2);
@@ -123,20 +123,20 @@ test('conversations: actual legacy SQLite and single journal upgrade through pri
   const legacy = await desktop.seedLegacy();
   let { page } = await desktop.launch({ keyless: true });
   await expect(page.getByLabel('Conversation ID')).toHaveText(legacy.conversationId);
-  await expect(page.getByRole('listitem')).toHaveCount(1);
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   await expect(page.getByRole('textbox', editorName)).toHaveValue(legacy.pending.message);
   await expect(page.getByRole('button', { name: 'Retry admission', exact: true })).toBeDisabled();
   await desktop.stop();
   ({ page } = await desktop.launch());
   await page.getByRole('button', { name: 'Retry admission', exact: true }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(2);
-  await expect(page.getByRole('listitem').last()).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem').last()).toContainText(ANSWER);
   const recovered = await page.evaluate(() => window.wivyn.getConversation());
   expect(recovered.snapshot.requests[1]?.requestId).toBe(legacy.pending.requestId);
   await desktop.stop();
   ({ page } = await desktop.launch({ keyless: true }));
-  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toHaveCount(2);
   expect(desktop.calls()).toBe(2);
 });
 
@@ -150,13 +150,13 @@ test('conversations: new native conversation has authorized tools without leakin
   const second = await page.getByLabel('Conversation ID').textContent();
   await page.getByRole('textbox', editorName).fill('Read report.txt in the second conversation');
   await page.getByRole('textbox', editorName).press('Enter');
-  await expect(page.getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
   const first = await page.evaluate(id => window.wivyn.getConversation(id), root!);
   expect(first.snapshot.requests).toEqual([]);
   await desktop.stop();
   ({ page } = await desktop.launch({ keyless: true }));
   await expect(page.getByLabel('Conversation ID')).toHaveText(second!);
-  await expect(page.getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText('SYNTHETIC_WORKSPACE_FACT_42');
   expect(desktop.calls()).toBe(2);
 });
 
@@ -181,7 +181,7 @@ test('conversations: B commits while A lost ACK is still pending, then both reco
   await page.getByRole('textbox', editorName).fill('B commits before A timeout');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
   await page.getByRole('textbox', editorName).press('Enter');
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   expect(await page.evaluate(() => (globalThis as any).ackSettled)).toBe(false);
   const selected = await page.evaluate(() => window.wivyn.listConversations());
   expect(selected.selectedConversationId).toBe(b);
@@ -219,7 +219,7 @@ test('conversations: 64 pending entries survive rejected 65th draft and restart'
   await page.getByRole('textbox', editorName).fill('65th editable unsent draft');
   await page.getByRole('textbox', editorName).press('Enter');
   await expect(page.getByRole('alert')).toContainText('Pending journal full (64 conversations). Message was not sent or saved');
-  await expect(page.getByRole('status')).not.toContainText('Admission unknown');
+  await expect(page.locator('.connection[role=status]')).not.toContainText('Admission unknown');
   await expect(page.getByRole('textbox', editorName)).not.toHaveAttribute('readonly');
   await expect(page.getByRole('textbox', editorName)).toHaveValue('65th editable unsent draft');
   await page.getByRole('textbox', editorName).fill('Still editable');
@@ -243,7 +243,7 @@ test('conversations: 64 pending entries survive rejected 65th draft and restart'
   ({ page } = await desktop.launch());
   await expect(page.getByRole('textbox', editorName)).toHaveValue(entries[0]!.message);
   await page.getByRole('button', { name: 'Retry admission', exact: true }).click();
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   const recovered = await page.evaluate(id => window.wivyn.getConversation(id), entries[0]!.conversationId);
   expect(recovered.snapshot.requests).toHaveLength(1);
   expect(recovered.snapshot.requests[0]?.requestId).toBe(entries[0]!.requestId);
@@ -258,7 +258,7 @@ test('conversations: corrupt selection warns, preserves the file and allows dura
   await writeFile(path, '{corrupt preference', { mode: 0o600 });
   let { page } = await desktop.launch({ keyless: true });
   await expect(page.getByLabel('Conversation ID')).toHaveText(legacy.conversationId);
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   await expect(page.getByRole('alert')).toContainText('Selection preference unavailable');
   await page.getByRole('button', { name: 'New conversation', exact: true }).click();
   await expect(page.getByLabel('Conversation ID')).not.toHaveText(legacy.conversationId);
@@ -268,7 +268,7 @@ test('conversations: corrupt selection warns, preserves the file and allows dura
   await desktop.stop();
   ({ page } = await desktop.launch({ keyless: true }));
   await expect(page.getByLabel('Conversation ID')).toHaveText(legacy.conversationId);
-  await expect(page.getByRole('listitem')).toContainText(ANSWER);
+  await expect(page.getByRole('list', { name: 'Conversation history' }).getByRole('listitem')).toContainText(ANSWER);
   await expect(page.getByRole('alert')).toContainText('Selection preference unavailable');
   expect(await readFile(path, 'utf8')).toBe('{corrupt preference');
 });

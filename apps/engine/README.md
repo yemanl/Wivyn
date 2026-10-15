@@ -41,3 +41,8 @@ Private mode binds the existing Session store once to the Harness and installs `
 
 
 Issue #36 registers the private task-only automatic extension before Harness open and connects B extraction/checkpoints to C planning and A atomic writes. Completion cursors initialize before recovery, and request-origin family documents preserve v1 admissions while excluding HTTP/unknown sources. Final native memory/receipt/task commits share the existing HTTP admission coordinator. See [automatic architecture](../../docs/ARCHITECTURE.md#p1-003d-native-automatic-memory) and [connected evidence](../../docs/evidence/p1-003d/README.md).
+
+
+## Personal Agent capabilities (P1-004D)
+
+Private startup also wires bounded Actions, Skills and Activity into this same Harness. `WIVYN_SKILLS_DIRECTORY` selects an explicit local Skills root disjoint from Engine data and workspace; discovery/settings work keyless. `propose_text_action` is available only with the existing workspace grant and resolves the verified conversation on every native invocation. Owner decisions arrive only through strict private v5 IPC; Engine executes the reviewed durable-intent service and reconciles pending intents before resume. Activity observes native watch/state through one bounded mailbox attachment. Skills metadata/history has a sticky HTTP privacy marker even after configuration removal. See [lifecycle](../../docs/ARCHITECTURE.md#p1-004d-lifecycle-and-capabilities), [security](../../docs/SECURITY.md#p1-004d-skills-actions-and-activity) and [evidence](../../docs/evidence/p1-004d/README.md).

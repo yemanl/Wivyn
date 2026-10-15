@@ -21,3 +21,6 @@ The existing `memory/MemoryManager` is mounted from **Memories** in the context 
 
 
 Issue #36 adds the compact automatic-memory switch and provider disclosure to the existing panel. Automatic/manual provenance and user/automatic authority are plain text; user editing preserves original source. The panel reloads records explicitly through Search / reload; background learning does not change chat response handling.
+
+
+P1-004D mounts native `ActivityView` in the existing transcript and the **Skills & actions** panel from the context bar. `Capabilities.tsx` pins attachment identity before event reads, reduces real bounded frames and reattaches on gaps/disconnect. Final answers remain exclusively in the committed transcript. Skills toggles await Engine settings; periodic refresh cannot overwrite a newer mutation. `ActionReview` receives exact immutable previews; decision replies describe recorded approval and authoritative polling observes execution/application. Unknown replies never trigger automatic decision retries. Panel Back restores keyboard focus. [Real Electron evidence](../../docs/evidence/p1-004d/README.md) covers these paths.

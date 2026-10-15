@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/contracts';
+import { CapabilityRequestSchema, CapabilityReplySchema, MAX_CAPABILITY_BYTES, MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/contracts';
 import { readPending, writePending } from './pending.js';
 import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/contracts';
 
@@ -15,7 +15,7 @@ const rendererRoot = resolve(here, '../../renderer/dist');
 const workerPath = resolve(here, '../../engine/dist/desktop.js');
 const workerEnv = { ...process.env };
 // Provider settings and workspace grant are forwarded only to the worker.
-for (const name of Object.keys(process.env)) if (name === 'WIVYN_ALLOWED_WORKSPACE' || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
+for (const name of Object.keys(process.env)) if ((name === 'WIVYN_ALLOWED_WORKSPACE' || name === 'WIVYN_SKILLS_DIRECTORY') || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
 protocol.registerSchemesAsPrivileged([{ scheme: 'wivyn', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window: BrowserWindow;
 let worker: Electron.UtilityProcess | undefined;
@@ -30,6 +30,10 @@ let selectionWarning: 'selection_unavailable' | null = null;
 let blockedConversation: string | undefined;
 let dropAck = __WIVYN_TEST__ && process.argv.includes('--test-lost-ack');
 let memoryFault = __WIVYN_TEST__ && (process.argv.includes('--test-memory-lost-ack') ? 'lost' : process.argv.includes('--test-memory-uncertain') ? 'before' : '');
+let activityGap = __WIVYN_TEST__ && process.argv.includes('--test-activity-gap');
+const activityEvidence = __WIVYN_TEST__ ? { attachments: 0, gapDropped: false, events: [] as import('@wivyn/contracts').ActivityEvent[] } : undefined;
+if (__WIVYN_TEST__) Object.assign(globalThis, { __wivynActivityEvidence: activityEvidence });
+let actionLostAck = __WIVYN_TEST__ && process.argv.includes('--test-action-lost-ack');
 const beforeAdmission = __WIVYN_TEST__ && process.argv.includes('--test-before-admission');
 const requests = new Map<string, { resolve(reply: DesktopReply): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
 function rejectRequests() {
@@ -95,7 +99,7 @@ async function start() {
   worker.on('message', data => {
     let parsed;
     try {
-      if (data?.schemaVersion === 3 && Buffer.byteLength(JSON.stringify(data)) > MAX_MEMORY_REPLY_BYTES) { rejectRequests(); return; }
+      if ((data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
       parsed = DesktopReplySchema.safeParse(data);
     } catch { rejectRequests(); return; }
     if (!parsed.success) { rejectRequests(); return; }
@@ -154,6 +158,30 @@ async function start() {
         if (!request.success) return { schemaVersion: 4, id, kind: 'error', code: 'invalid_request' };
         return AutomaticMemoryReplySchema.parse(await call(request.data));
       } catch { return { schemaVersion: 4, id, kind: 'error', code: 'runtime_unavailable' }; }
+    });
+  }
+  for (const operation of ['actions_list', 'action_decide', 'action_resume', 'skills_list', 'skill_set', 'activity_attach', 'activity_poll', 'activity_detach'] as const) {
+    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
+      trusted(event, args, true);
+      const id = randomUUID();
+      try {
+        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_MEMORY_REQUEST_BYTES) throw new Error();
+        const request = CapabilityRequestSchema.safeParse({ schemaVersion: 5, id, operation, input: args[0] });
+        if (!request.success) return { schemaVersion: 5, id, kind: 'error', code: 'invalid_request' };
+        const reply = CapabilityReplySchema.parse(await call(request.data));
+        if (__WIVYN_TEST__ && operation === 'action_decide' && actionLostAck) { actionLostAck = false; throw new Error(); }
+        if (__WIVYN_TEST__ && activityEvidence) {
+          if (reply.kind === 'activity_attach') activityEvidence.attachments++;
+          if (reply.kind === 'activity_poll') {
+            activityEvidence.events.push(...reply.value); activityEvidence.events.splice(0, Math.max(0, activityEvidence.events.length - 64));
+            if (activityGap && reply.value.some(event => event.kind === 'update')) {
+              activityGap = false; activityEvidence.gapDropped = true;
+              reply.value = reply.value.filter((event, index, all) => index !== all.findIndex(item => item.kind === 'update'));
+            }
+          }
+        }
+        return reply;
+      } catch { return { schemaVersion: 5, id, kind: 'error', code: 'capability_unavailable' }; }
     });
   }
   ipcMain.handle('wivyn:health', async (event, ...args: unknown[]) => { trusted(event, args); return privateValue({ schemaVersion: 1, id: randomUUID(), operation: 'health' }); });

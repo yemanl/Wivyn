@@ -29,7 +29,7 @@ Electron 44.7.2's `utilityProcess.fork` runs the built Engine ESM with embedded 
 
 ## Historical browser-centric planning sketch (superseded for product UI)
 
-The following browser target is retained for historical context only; it is **not** the Desktop product architecture. Write tools, approvals and delta delivery remain deferred; current memory integration is described below.
+The following browser target is retained for historical context only; it is **not** the Desktop product architecture. The historical diagram predates P1-004D approvals/activity; current memory integration is described below.
 
 ```text
 Local browser GUI (React / Vite)
@@ -56,7 +56,7 @@ Issue #3 validates installed 1.2.0 declarations and source for Harness.open, roo
 
 ## Current transport and recovery
 
-[Contracts](CONTRACTS.md) defines strict HTTP admission and full snapshot polling. Reconnection reads current committed state; ephemeral progress is explicitly marked. There is no stream or replay cursor. An incomplete provider call may be repeated, but native request IDs and the app ledger prevent duplicate committed turns. Durable transcript storage is not long-term preference memory.
+[Contracts](CONTRACTS.md) defines strict HTTP admission and full snapshot polling. Reconnection reads current committed state; ephemeral progress is explicitly marked. HTTP has no stream or replay cursor; private Activity v5 is described below. An incomplete provider call may be repeated, but native request IDs and the app ledger prevent duplicate committed turns. Durable transcript storage is not long-term preference memory.
 
 ## GUI performance
 
@@ -71,8 +71,8 @@ Phase 1: core chat and read-only tools. Phase 2: explicit memory and restricted 
 
 ## Open questions (decision required before implementation)
 
-- Streaming delivery across secure Electron IPC requires a dedicated protocol; the initial slice uses full snapshots.
-- Approval UX and interruption semantics.
+- Historical event replay and protocol pagination remain open; P1-004D uses bounded snapshot resync.
+- Broader operations and hostile-filesystem isolation require a separate decision.
 - Pagination and a cursor design before adding incremental transport.
 
 Main serves only bundled allowlisted assets from `wivyn://app`, validates sender/frame/URL and strict DTOs, and forwards requests over the supervised worker port. Journal mutations serialize briefly in main; per-conversation submission ordering keeps Engine ACK waits outside the journal queue; `desktop-pending.json` retains normalized payloads/UUIDs per conversation across ambiguous delivery and restart. Main clears each conversation entry only after an exact conversation/request/normalized-message snapshot match. This sidecar is not SQLite and does not alter the Engine schema. Renderer polls sequentially, shows only committed answers, and restores/retries the retained payload when absent from history. See [private contracts](CONTRACTS.md) and [E2E evidence](evidence/issue-13/README.md).
@@ -143,3 +143,18 @@ The extractor consumes exact current native user input, never tool output or ass
 The same short `httpAdmissionQueue` covers HTTP privacy check/app reservation/native submit, manual create and automatic final commit. Extraction/retries never hold it, and private chat admission bypasses it. Unsubscribe/stopped drain precedes Harness close. Unexpected reconciliation faults stop further automatic scheduling and make status unavailable; no corrupt cursor/policy is reset. Keyless startup keeps management available and native pending work paused.
 
 OFF persists in the Session policy. Scheduling, provider dispatch and final apply recheck policy. An already-sent call can finish but cannot write while OFF. Re-enabling atomically stores each registered conversation's latest entry in `wivyn.memory.learning-boundary` and enables policy. Private-request validation rejects completions at/before that boundary, including previously reserved jobs. Only later completed turns qualify. It does not scan/import disabled history.
+
+
+## P1-004D lifecycle and capabilities
+
+One shared registry installs `wivyn.skills` (when explicitly configured), `wivyn.actions` (private + currently granted workspace), existing workspace/memory extensions and automatic-memory tasks **before Harness.open**. Installed 1.2.0 source confirms open restores scheduler state with execution disabled; configure does not resume it. Deferred Skills and Actions forwarding ports reject until bound. After open: validate private-history markers, persist the sticky Skills history marker, initialize loader/settings, verify the database-bound canonical workspace, bind the action store/filesystem/service and reconcile all executing intents. Verify/configure every registered conversation and initialize automatic-memory recovery before any submit/resume.
+
+The registry is global: an Actions extension cannot capture root's public UUID. The proposal tool uses invocation `ToolExecutionApi.conversationId`; Engine resolves it through Session registry plus the native ledger to a verified public UUID. New/restored conversations share this implementation and exact extension selection. The unsafe proposal ToolTask never owns filesystem execution. Only private consent calls service.decide; trusted Engine calls service.execute after persisted approval. A bounded in-memory set tracks live promises for graceful shutdown, without storing/replaying another queue. Restart only calls pendingRecovery/reconcile, including keyless/revoked-grant startup; approved-but-not-started records are never executed automatically.
+
+A crash between that approval commit and the executing claim would otherwise strand the record permanently, because pendingRecovery selects only `executing` intents and the review UI disables Deny/Approve for any non-`proposed` status. The Engine therefore exposes one additional private operation, `action_resume`, which requires the exact proposal UUID, conversation UUID and digest and then enters the same single-claim `execute` path with full revalidation (expiry, current canonical grant, parent/target identity, baseline fingerprint). It is the reviewed fail-safe alternative to auto-executing recovered approvals: no retry loop, no background worker, no second journal and no duplicate write. The renderer surfaces it only for `approved` records.
+
+`WIVYN_SKILLS_DIRECTORY` is an explicitly configured absolute local root. Existing canonical-root policy checks platform, symlinks, data exclusion and sensitive names; Skills and workspace trees must be disjoint. One loader binds to `createSkillSettingsPort(harness)` and its existing `SkillSettingsDoc`. The extra Session `wivyn.skills.history` sticky boolean records private context potential before model configuration, even with zero enabled Skills. Settings-document presence also conservatively blocks HTTP. Removing configuration never declassifies history. No new provider, framework or storage exists.
+
+Activity derives from native `attachActivity/projectActivity`, never a second Agent store. A single private window owns one current attachment. The Engine serializes attach/poll/detach control in its existing command queue, and mailbox capacity is eight validated events. Poll drains a bounded batch every 150ms after the prior reply; an empty mailbox returns immediately. The attach response is delivered before any poll. The renderer pins conversation/stream, then `beginActivity/reduceActivity` checks sequence/generation. Overflow, native watch replacement, gaps or transport failure clears provisional state and creates a fresh attachment/snapshot. There is no historical cursor/token replay. Native tasks keep running independently of observers. Close detaches watches, drains live action promises and existing memory work, closes Harness, then releases the exclusive ownership lock.
+
+See [private v5](CONTRACTS.md#private-capabilities-v5-p1-004d), [security](SECURITY.md#p1-004d-skills-actions-and-activity) and [observed evidence](evidence/p1-004d/README.md).

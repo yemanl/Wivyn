@@ -1,5 +1,5 @@
-import { SkillNameSchema } from '../../../../packages/contracts/src/skills.js';
-import type { SkillErrorCode } from '../../../../packages/contracts/src/skills.js';
+import { SkillNameSchema } from '@wivyn/contracts';
+import type { SkillErrorCode } from '@wivyn/contracts';
 
 export const SKILL_LIMITS = { entries: 128, skills: 32, errors: 16, headerBytes: 8192, fileBytes: 16384, metadataBytes: 24000, outputBytes: 65536, milliseconds: 2000 } as const;
 export class SkillError extends Error {

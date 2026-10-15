@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ActionReview } from './ActionReview.js';
-import type { ActionDecision, ActionResult } from '../../../../../packages/contracts/src/actions.js';
+import type { ActionDecision, ActionResult } from '@wivyn/contracts';
 const result: ActionResult = {
   status: 'proposed', reason: 'none', proposal: { schemaVersion: 1,
     proposalId: '12345678-1234-4234-8234-123456789abc', conversationId: 'abcdefab-1234-4234-8234-123456789abc',
@@ -30,5 +30,29 @@ test('approval callbacks retain exact immutable identity and digest; buttons dis
     const html = renderToStaticMarkup(createElement(ActionReview, { result: { ...result, status }, busy, onDecision: () => {} }));
     assert.equal((html.match(/disabled=""/g) ?? []).length, 2);
     if (status === 'uncertain') assert.match(html, /Inspect the target manually/);
+  }
+});
+
+type Node = { type?: string; props?: { children?: unknown; onClick?: () => void } };
+function buttons(node: unknown): Node[] {
+  if (Array.isArray(node)) return node.flatMap(buttons);
+  if (!node || typeof node !== 'object') return [];
+  const value = node as Node;
+  return [...(value.type === 'button' ? [value] : []), ...buttons(value.props?.children)];
+}
+
+test('an approved record offers explicit owner re-confirmation only when the parent wires it', () => {
+  const approved: ActionResult = { ...result, status: 'approved' };
+  assert.doesNotMatch(renderToStaticMarkup(createElement(ActionReview, { result: approved, busy: false, onDecision: () => {} })), /Resume approved change/);
+  let resumed = 0;
+  const element = ActionReview({ result: approved, busy: false, onResume: () => { resumed++; }, onDecision: () => {} });
+  const html = renderToStaticMarkup(element);
+  assert.match(html, /Resume approved change/);
+  assert.match(html, /work that already ran is never repeated/);
+  assert.equal((html.match(/disabled=""/g) ?? []).length, 2, 'Deny/Approve stay disabled');
+  buttons(element.props.children).find(button => button.props?.children === 'Resume approved change')!.props!.onClick!();
+  assert.equal(resumed, 1);
+  for (const status of ['proposed', 'executing', 'applied', 'denied', 'stale', 'uncertain', 'failed'] as const) {
+    assert.doesNotMatch(renderToStaticMarkup(createElement(ActionReview, { result: { ...result, status }, busy: false, onResume: () => {}, onDecision: () => {} })), /Resume approved change/);
   }
 });

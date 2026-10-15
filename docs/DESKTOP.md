@@ -29,7 +29,7 @@ Electron's built-in `utilityProcess.fork` is the **preferred worker candidate** 
 - Desktop main supervises exactly one Engine process per data directory, handles graceful close and startup failure. SIGKILL may leave a stale owner lock; never delete a lock without verified ownership.
 - A model reply is **committed** only when observed in a durable snapshot. A successful submit/admission ACK is *not* the same as an assistant answer.
 - On ambiguous send/IPC failure, preserve the original request ID and normalized text, reconcile against a real snapshot before retrying with **the same** ID. Never silently create a duplicate turn.
-- Issue #21 adds genuine independent durable conversations and a compact sidebar on the temporary shell. No fabricated chats, tool cards, streaming or approvals; Issue #27 connects manual memory below. See [current status](STATUS.md).
+- Issue #21 adds genuine independent durable conversations and a compact sidebar on the temporary shell. P1-004D later adds real activity and approvals below; Issue #27 connects manual memory below. See [current status](STATUS.md).
 
 ## Agent-driven development contract
 
@@ -78,3 +78,12 @@ The existing Memory Manager includes a compact accessible **Automatic Memory: ON
 Automatic entries appear without clicking Save. Source shows automatic/manual, public conversation/request and Engine evidence hash; Maintained by distinguishes automation from user maintenance. Editing an automatic entry preserves source and changes authority to user, including category/scope edits. Delete suppresses its automatic identity across restart; explicit manual New memory/Save remains allowed. Use Search / reload to refresh an already-open panel after background changes. Manual CRUD and the policy switch remain usable keyless, while missing model configuration is disclosed.
 
 Private v4 status/toggle IPC extends the existing narrow preload; renderer sandbox, CSP, sender/frame checks and Engine-only SQLite/provider access remain. The actual Electron suite exercises held extraction after a visible answer, independent recall, native task/SQLite records, full restarts, bilingual corrections, user editing, deletion replay and toggle behavior. See [evidence](evidence/p1-003d/README.md). Conservative grammar may miss facts or reject correction wording. OS IME/screen-reader certification, Windows, packaging and secure erasure remain outside this change.
+
+
+## Skills, file approvals and live activity (P1-004D)
+
+Set `WIVYN_SKILLS_DIRECTORY` to an explicit absolute stable local directory outside Engine data and outside the authorized workspace, before starting Electron. Place immediate `<skill-name>/SKILL.md` children there using the [supported subset](../apps/engine/src/skills/README.md). Open **Skills & actions** to inspect discovery and enable individual Skills. Enablement persists, defaults OFF and changes identity on file replacement. Provider disclosure is visible; instructions never grant permissions or execute scripts. Keyless startup supports discovery/settings/review without model work.
+
+With `WIVYN_ALLOWED_WORKSPACE` configured, the real Agent can propose bounded text creation/full replacement. Open **Skills & actions** in that proposal's conversation; inspect exact before/after, full diff, workspace identity and expiry. Choose **Deny** or **Approve exact change**. Approval records consent; executing means durable intent exists; only applied confirms the durable application result. An unknown IPC reply refreshes Engine state. Uncertain means inspect the target manually, with no automatic retry. Switching conversations scopes displayed proposals; no write permission follows from read access or a Skill.
+
+The existing transcript now includes **Agent activity** with provisional generation explicitly marked non-final and safe tool running/completed statuses. Final answers remain in the original committed transcript. Reload, switching, sequence gaps and restart reattach to native state; no historical token replay is promised. Observer changes never cancel work. The panel uses native controls, text escaping, keyboard focus/back restoration and existing light/dark/forced-color styles; no layout redesign. See [verification](evidence/p1-004d/README.md).

@@ -19,6 +19,10 @@ export const ActionDecisionSchema = z.strictObject({
   schemaVersion: z.literal(1), proposalId: z.uuid(), conversationId: z.uuid(), proposalDigest: digest,
   decision: z.enum(['approve', 'deny']),
 });
+/** Private owner re-confirmation of one already-approved immutable proposal. Never model/HTTP input. */
+export const ActionResumeSchema = z.strictObject({
+  schemaVersion: z.literal(1), proposalId: z.uuid(), conversationId: z.uuid(), proposalDigest: digest,
+});
 export const ActionStatusSchema = z.enum(['proposed', 'approved', 'executing', 'applied', 'denied', 'stale', 'uncertain', 'failed']);
 export const ActionResultSchema = z.strictObject({
   proposal: ActionProposalSchema, status: ActionStatusSchema,
@@ -27,10 +31,13 @@ export const ActionResultSchema = z.strictObject({
 export type ActionInput = z.infer<typeof ActionInputSchema>;
 export type ActionProposal = z.infer<typeof ActionProposalSchema>;
 export type ActionDecision = z.infer<typeof ActionDecisionSchema>;
+export type ActionResume = z.infer<typeof ActionResumeSchema>;
 export type ActionResult = z.infer<typeof ActionResultSchema>;
 /** This port belongs only on validated private Desktop IPC, never model or HTTP input. */
 export interface ActionReviewPort {
   list(conversationId: string): Promise<ActionResult[]>;
   get(proposalId: string, conversationId: string): Promise<ActionResult>;
   decide(input: ActionDecision): Promise<ActionResult>;
+  /** Explicit owner re-confirmation for an approved record whose execution never started. */
+  resume(input: ActionResume): Promise<ActionResult>;
 }

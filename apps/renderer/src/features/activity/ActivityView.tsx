@@ -2,7 +2,7 @@ import React from 'react';
 import type { ActivityClientState } from './reducer.js';
 
 /** Pure private-desktop view: no transport, command authority, auto-focus, scrolling or animation. */
-export function ActivityView({ state }: { state: ActivityClientState }) {
+export function ActivityView({ state, showCommitted = true }: { state: ActivityClientState; showCommitted?: boolean }) {
   const projection = state.projection;
   const connected = state.connection === 'live';
   return <section aria-label="Agent activity" aria-busy={connected && ['queued', 'running', 'tools', 'retrying'].includes(projection?.status ?? '')}>
@@ -17,7 +17,7 @@ export function ActivityView({ state }: { state: ActivityClientState }) {
     {!!projection?.tools.length && <ul aria-label="Tool activity">{projection.tools.map(tool => <li key={tool.id}>
       {tool.name === 'tool' ? 'Tool' : tool.name}: {connected ? tool.status : `${tool.status} (last observed)`}
     </li>)}</ul>}
-    {!!projection?.requests.length && <ol aria-label="Recent request outcomes">{projection.requests.map(request => <li key={request.requestId}>
+    {showCommitted && !!projection?.requests.length && <ol aria-label="Recent request outcomes">{projection.requests.map(request => <li key={request.requestId}>
       {request.status === 'committed' ? <><strong>Committed answer</strong>
         <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{request.answer.text}</p>
         {request.answer.truncated && <p>Answer shortened. Full answer is in conversation history.</p>}</>

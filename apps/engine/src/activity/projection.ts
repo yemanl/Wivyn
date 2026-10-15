@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { AssistantEntry, ToolResultEntry, type Conversation, type ConversationView, type LiveState } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord';
-import { ACTIVITY_LIMITS, ActivityProjectionSchema, type ActivityProjection, type ActivityTool } from '../../../../packages/contracts/src/activity.js';
+import { ACTIVITY_LIMITS, ActivityProjectionSchema, type ActivityProjection, type ActivityTool } from '@wivyn/contracts';
 
-const safeNames = new Set(['read_text_file', 'list_directory', 'search_text', 'memory_search', 'memory_read']);
+const safeNames = new Set(['read_text_file', 'list_directory', 'search_text', 'memory_search', 'memory_read', 'skills_list', 'skills_read', 'propose_text_action']);
 const opaque = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32);
 const name = (value: string): ActivityTool['name'] => safeNames.has(value) ? value as ActivityTool['name'] : 'tool';
 

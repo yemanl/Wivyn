@@ -1,9 +1,11 @@
 import React from 'react';
-import type { ActionDecision, ActionResult } from '../../../../../packages/contracts/src/actions.js';
+import type { ActionDecision, ActionResult } from '@wivyn/contracts';
 
 /** Pure review component: parent owns validated IPC, pending/uncertain state, and result reconciliation. */
-export function ActionReview({ result, busy, error, onDecision }: {
+export function ActionReview({ result, busy, error, onResume, onDecision }: {
   result: ActionResult; busy: boolean; error?: string;
+  /** Explicit owner re-confirmation for an approved record whose execution never started. */
+  onResume?: () => void;
   onDecision: (decision: ActionDecision) => void;
 }) {
   const p = result.proposal;
@@ -26,6 +28,10 @@ export function ActionReview({ result, busy, error, onDecision }: {
     <p role="status">{result.status}{result.reason === 'none' ? '' : `: ${result.reason}`}</p>
     {result.status === 'uncertain' && <p>Outcome is uncertain. Inspect the target manually before proposing another operation. This action will not be retried.</p>}
     {error && <p role="alert">{error}</p>}
+    {result.status === 'approved' && onResume && <div>
+      <p>Approval is recorded but execution never started, for example after a restart. Resuming rechecks this exact proposal, its expiry, the workspace grant and the target; work that already ran is never repeated.</p>
+      <button type="button" disabled={busy} onClick={onResume}>Resume approved change</button>
+    </div>}
     <button type="button" disabled={busy || result.status !== 'proposed'} onClick={() => decide('deny')}>Deny</button>
     <button type="button" disabled={busy || result.status !== 'proposed'} onClick={() => decide('approve')}>Approve exact change</button>
   </section>;

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { DesktopRequestSchema, MemoryReplySchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES } from '@wivyn/contracts';
+import { CapabilityReplySchema, MAX_CAPABILITY_BYTES, DesktopRequestSchema, MemoryReplySchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES } from '@wivyn/contracts';
 import type { DesktopReply } from '@wivyn/contracts';
 import { MemoryStoreError } from './memory/domain.js';
 import { AdmissionError, openAgent } from './agent.js';
@@ -18,12 +18,32 @@ const memoryOperations = new Set<Promise<void>>();
 port.on('message', event => {
   let parsed;
   try {
-    if (Buffer.byteLength(JSON.stringify(event.data)) > MAX_MEMORY_REQUEST_BYTES) return;
+    if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
     parsed = DesktopRequestSchema.safeParse(event.data);
   } catch { return; }
   if (!parsed.success) return;
   const request = parsed.data;
   const run = async () => {
+    if (request.schemaVersion === 5) {
+      let reply;
+      try {
+        if (!agent) throw new Error();
+        let value;
+        switch (request.operation) {
+          case 'actions_list': value = await agent.capabilities.actions(request.input.conversationId); break;
+          case 'action_decide': value = await agent.capabilities.decide(request.input); break;
+          case 'action_resume': value = await agent.capabilities.resume(request.input); break;
+          case 'skills_list': value = await agent.capabilities.skills(); break;
+          case 'skill_set': value = await agent.capabilities.setSkill(request.input.id, request.input.enabled); break;
+          case 'activity_attach': value = await agent.capabilities.attach(request.input.conversationId); break;
+          case 'activity_poll': value = await agent.capabilities.poll(request.input.streamId); break;
+          case 'activity_detach': value = await agent.capabilities.detach(request.input.streamId); break;
+        }
+        reply = CapabilityReplySchema.parse({ schemaVersion: 5, id: request.id, kind: request.operation, value });
+        if (Buffer.byteLength(JSON.stringify(reply)) > MAX_CAPABILITY_BYTES) throw new Error();
+      } catch { reply = CapabilityReplySchema.parse({ schemaVersion: 5, id: request.id, kind: 'error', code: 'capability_unavailable' }); }
+      port.postMessage(reply); return;
+    }
     if (request.schemaVersion === 4) {
       let reply;
       try {
@@ -78,7 +98,7 @@ port.on('message', event => {
     }
   };
   // Memory CRUD never waits for chat admission or model work in the legacy queue.
-  if (request.schemaVersion === 3 || request.schemaVersion === 4) {
+  if (request.schemaVersion === 3 || request.schemaVersion === 4 || request.schemaVersion === 5 && !request.operation.startsWith('activity_')) {
     const operation = run();
     memoryOperations.add(operation);
     void operation.finally(() => memoryOperations.delete(operation));

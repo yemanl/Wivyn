@@ -107,7 +107,7 @@ test('real Agent lists, reads and searches; persisted tool results survive resta
   try {
     const input = await submit(agent);
     const result = await settled(agent); g.check();
-    assert.deepEqual(g.offered().sort(), ['list_directory', 'memory_read', 'memory_search', 'read_text_file', 'search_text']);
+    assert.deepEqual(g.offered().sort(), ['list_directory', 'memory_read', 'memory_search', 'propose_text_action', 'read_text_file', 'search_text']);
     assert.deepEqual(result.requests[0]?.outcome, { status: 'answered', answer: 'Found notes/report.txt; Project ORCHID; Budget: 42.' });
     await agent.close();
     const db = new DatabaseSync(join(f.data, 'session.sqlite'), { readOnly: true });
@@ -373,7 +373,7 @@ test('new ownerless conversation tools are isolated; revoked grant removes tools
     await agent.submit(input);
     await until(async () => (await agent.snapshot(second.conversationId)).requests[0]?.outcome.status === 'answered');
     g.check(); assert.deepEqual((await agent.snapshot()).requests, []);
-    assert.deepEqual(g.offered().sort(), ['list_directory', 'memory_read', 'memory_search', 'read_text_file', 'search_text']);
+    assert.deepEqual(g.offered().sort(), ['list_directory', 'memory_read', 'memory_search', 'propose_text_action', 'read_text_file', 'search_text']);
     await agent.close();
     await assert.rejects(openAgent({ dataDirectory: f.data, transport: 'http', provider: g.provider }), PrivateTransportRequiredError);
     agent = await openAgent({ dataDirectory: f.data, provider: g.provider });

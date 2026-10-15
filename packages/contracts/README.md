@@ -15,3 +15,6 @@ Issue #21 adds strict private v2 list/create/update/scoped-snapshot envelopes wi
 
 
 Issue #36 adds strict private v4 automatic_status / automatic_set envelopes and AutomaticMemoryPort; v1/v2/v3 stay compatible. Only enablement/status crosses this interface, never trusted extraction evidence or write decisions.
+
+
+P1-004D re-exports canonical `actions.ts`, `skills.ts` and `activity.ts` through the stable package entrypoint. `capabilities.ts` defines strict private v5 aggregation and the fixed CapabilityBridge; v1–v4 remain supported. All production Engine/renderer consumers use package imports. The protocol includes exact proposal decisions, bounded discovery/settings and a pinned attach-before-poll Activity handshake; [contracts](../../docs/CONTRACTS.md#private-capabilities-v5-p1-004d) define sizes and recovery meanings.

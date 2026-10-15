@@ -1,6 +1,6 @@
 # Engine Skills (Issue #45)
 
-Standalone local discovery, opt-in enablement and read-only Pi Durable access. This module is **not wired into the Desktop or production Agent** on this branch. [Issue #43](https://github.com/Yeman-sker/Wivyn/issues/43) reserves that work for the sequential Integrator. No existing Agent, workspace, memory, IPC, renderer shell, shared manifest or index is modified.
+Local discovery, opt-in enablement and read-only Pi Durable access. P1-004D now wires this module into the real Engine/Desktop under [Issue #47](https://github.com/Yeman-sker/Wivyn/issues/47); see [integration evidence](../../../../docs/evidence/p1-004d/README.md). The original standalone handoff instructions below remain useful as module lifecycle requirements; production contracts now use stable package imports and default tests discover these suites.
 
 Entrypoints are in `index.ts`: `createSkillsLoader`, `createSkillsExtension`, `createSkillSettingsPort`, `SkillSettingsDoc`, `SkillError`, `SKILL_LIMITS`, and port types. Pure versioned DTO schemas live in `packages/contracts/src/skills.ts`; paths are Engine-derived root-relative identities, never arbitrary tool inputs or OS grants.
 
