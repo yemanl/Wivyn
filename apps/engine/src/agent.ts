@@ -121,6 +121,13 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     }
     let closing: Promise<void> | undefined;
     let creationQueue = Promise.resolve();
+    let httpAdmissionQueue = Promise.resolve();
+    // Cover both app reservation and native submit; first-memory writes cannot interleave.
+    function serializeHttpAdmission<T>(operation: () => Promise<T>): Promise<T> {
+      const task = httpAdmissionQueue.then(operation);
+      httpAdmissionQueue = task.then(() => {}, () => {});
+      return task;
+    }
     return {
       async requiresPrivateTransport() { return requiresPrivateTransport || await memory.hasEverStored(); },
       memory: {
@@ -129,7 +136,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
           if (transport !== 'private') throw new PrivateTransportRequiredError();
           const parsed = MemoryCreateSchema.parse(input);
           if (parsed.source.conversationId) await lookup(parsed.source.conversationId);
-          return memory.create(parsed);
+          return serializeHttpAdmission(() => memory.create(parsed));
         },
         async update(input: Parameters<typeof memory.update>[0]) {
           if (transport !== 'private') throw new PrivateTransportRequiredError();
@@ -201,26 +208,30 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
               state: readiness === 'unavailable' ? 'unavailable' : pending ? readiness === 'ready' ? 'working' : 'awaiting_configuration' : 'idle' } });
         } finally { state.dispose(); }
       },
-      async submit(input: Submission) {
-        if (closing || readiness !== 'ready') throw new AdmissionError(503, readiness === 'unavailable' ? 'runtime_unavailable' : 'agent_not_configured');
-        input = SubmissionSchema.parse(input);
-        const { conversation } = await lookup(input.conversationId);
-        await conversation.commit(async tx => {
-          const doc = await tx.doc(Admissions, conversation.id);
-          LedgerSchema.parse(doc);
-          const registry = await tx.doc(Conversations);
-          RegistrySchema.parse(registry);
-          const entry = registry.conversations.find(item => item.conversationId === input.conversationId)!;
-          const existing = doc.requests.find(request => request.requestId === input.requestId);
-          if (existing && existing.message !== input.message) throw new AdmissionError(409, 'request_id_conflict');
-          if (!existing) {
-            if (entry.archived) throw new AdmissionError(409, 'conversation_archived');
-            doc.requests.push({ requestId: input.requestId, message: input.message });
-            entry.updatedAt = new Date().toISOString();
-          }
-        }, context);
-        await conversation.submit({ type: 'input', content: input.message, requestId: input.requestId }, context);
-        return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
+      async submit(input: Submission, submissionTransport: 'private' | 'http' = transport) {
+        const admit = async () => {
+          if (submissionTransport === 'http' && (requiresPrivateTransport || await memory.hasEverStored())) throw new AdmissionError(403, 'private_transport_required');
+          if (closing || readiness !== 'ready') throw new AdmissionError(503, readiness === 'unavailable' ? 'runtime_unavailable' : 'agent_not_configured');
+          input = SubmissionSchema.parse(input);
+          const { conversation } = await lookup(input.conversationId);
+          await conversation.commit(async tx => {
+            const doc = await tx.doc(Admissions, conversation.id);
+            LedgerSchema.parse(doc);
+            const registry = await tx.doc(Conversations);
+            RegistrySchema.parse(registry);
+            const entry = registry.conversations.find(item => item.conversationId === input.conversationId)!;
+            const existing = doc.requests.find(request => request.requestId === input.requestId);
+            if (existing && existing.message !== input.message) throw new AdmissionError(409, 'request_id_conflict');
+            if (!existing) {
+              if (entry.archived) throw new AdmissionError(409, 'conversation_archived');
+              doc.requests.push({ requestId: input.requestId, message: input.message });
+              entry.updatedAt = new Date().toISOString();
+            }
+          }, context);
+          await conversation.submit({ type: 'input', content: input.message, requestId: input.requestId }, context);
+          return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
+        };
+        return submissionTransport === 'http' ? serializeHttpAdmission(admit) : admit();
       },
       async close() {
         closing ??= (async () => { try { await harness.close(context); } finally { await release(); } })();

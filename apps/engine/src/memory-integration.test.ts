@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openAgent, PrivateTransportRequiredError } from './agent.js';
+import { AdmissionError, openAgent, PrivateTransportRequiredError } from './agent.js';
+import { SubmissionSchema } from '@wivyn/contracts';
+import { createServer } from 'node:http';
 import { startEngine } from './server.js';
 import { providerFromEnvironment } from './provider.js';
 
@@ -111,6 +113,57 @@ test('ever-memory HTTP rejection happens before pending native model work resume
     await assert.rejects(openAgent({ dataDirectory: directory, provider: configured, transport: 'http' }), PrivateTransportRequiredError);
     assert.equal(calls, 1);
   } finally {
+    await agent.close(); gateway.closeAllConnections();
+    await new Promise<void>(done => gateway.close(() => done()));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+for (const gatePoint of ['snapshot', 'submit'] as const) test(`HTTP admission rejects first memory saved during ${gatePoint}`, { timeout: 15_000 }, async t => {
+  let calls = 0;
+  const gateway = createServer((_request, response) => { calls++; response.writeHead(500).end(); });
+  await new Promise<void>(done => gateway.listen(0, '127.0.0.1', done));
+  const address = gateway.address(); assert.ok(address && typeof address !== 'string');
+  const configured = providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-fixture-key' });
+  const directory = await mkdtemp(join(tmpdir(), 'wivyn-memory-http-race-'));
+  let agent = await openAgent({ dataDirectory: directory, provider: configured });
+  const server = await startEngine({ agent, port: 0 });
+  const listener = server.address(); assert.ok(listener && typeof listener !== 'string');
+  const snapshot = agent.snapshot.bind(agent);
+  const input = SubmissionSchema.parse({ schemaVersion: 1, conversationId: (await snapshot()).conversationId, requestId: randomUUID(), message: 'Synthetic raced HTTP admission' });
+  let entered!: () => void;
+  let release!: () => void;
+  const paused = new Promise<void>(done => { entered = done; });
+  const gate = new Promise<void>(done => { release = done; });
+  if (gatePoint === 'snapshot') t.mock.method(agent, 'snapshot', async () => { entered(); await gate; return snapshot(); });
+  else {
+    const submit = agent.submit.bind(agent);
+    t.mock.method(agent, 'submit', async (...args: Parameters<typeof agent.submit>) => { entered(); await gate; return submit(...args); });
+  }
+  const request = fetch(`http://127.0.0.1:${listener.port}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+  try {
+    await paused;
+    assert.equal(await agent.requiresPrivateTransport(), false);
+    const saved = await agent.memory.create(payload());
+    release();
+    const reply = await request;
+    assert.equal(reply.status, 403);
+    assert.deepEqual(await reply.json(), { error: 'private_transport_required' });
+    assert.deepEqual((await snapshot()).requests, []);
+    assert.equal(calls, 0);
+    assert.deepEqual(await agent.memory.create({ id: saved.id, category: saved.category, scope: saved.scope, text: saved.text, source: saved.source }), saved);
+    // Private admission remains usable, while even HTTP retries must obey sticky privacy.
+    await agent.submit(input);
+    await agent.memory.remove({ id: saved.id, expectedRevision: 1 });
+    await assert.rejects(agent.submit(input, 'http'), error => error instanceof AdmissionError && error.status === 403 && error.code === 'private_transport_required');
+    await server.shutdown();
+    agent = await openAgent({ dataDirectory: directory, provider: provider() });
+    assert.equal((await agent.snapshot()).requests.length, 1);
+    assert.equal((await agent.snapshot()).requests[0]?.requestId, input.requestId);
+    assert.equal(await agent.requiresPrivateTransport(), true);
+  } finally {
+    release(); await request.catch(() => {});
+    if (server.listening) await server.shutdown();
     await agent.close(); gateway.closeAllConnections();
     await new Promise<void>(done => gateway.close(() => done()));
     await rm(directory, { recursive: true, force: true });

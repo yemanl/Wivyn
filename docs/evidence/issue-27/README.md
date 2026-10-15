@@ -51,6 +51,16 @@ An initial full Electron run passed all 21 existing scenarios and three new scen
 
 Playwright attaches only isolated synthetic screenshots/traces/runtime metrics, including `memory-cross-conversation-recall` and `memory-keyless-conflict-compact`. Hosted CI uploads `electron-desktop-e2e` with seven-day retention; local ignored HTML/JSON reports are under `playwright-report/desktop` and `test-results`. Do not commit database files or raw provider messages.
 
+## PR #31 review: HTTP admission versus first memory save
+
+Review [5530543919](https://github.com/Yeman-sker/Wivyn/pull/31#pullrequestreview-5530543919) identified a check-to-submit race in supplied private Agents. A configured synthetic Agent with empty memory starts HTTP; the POST pauses inside its root snapshot after the initial privacy check; a private first-memory create commits; the POST resumes. The deterministic regression returned **202 instead of 403** before the fix.
+
+HTTP now tags Agent submissions internally. A short Engine promise queue shared with memory creates encloses the fresh privacy check, app ledger reservation and actual native submit. Installed Pi Durable 1.2.0 exposes these as separate commits, so a check in only the app ledger transaction would leave a gap before native admission. The queue prevents memory creation throughout both commits; it releases on success or failure and never waits for provider completion. Private submissions bypass it; update/delete cannot turn the sticky marker from false to true.
+
+Two deterministic gated tests pause at the HTTP snapshot and immediately before Agent submission. Both return 403 with the fixed error, leave zero app admissions/provider calls, and permit a subsequent memory retry and private submission. Sticky privacy also rejects an existing HTTP request-ID retry after deletion; the private request survives keyless reopen. Existing never-memory HTTP answer, deduplication and smoke tests remain green.
+
+Local follow-up checks: frozen install, typecheck, **93 TypeScript + 3 lifecycle tests**, HTTP smoke, build, bundle scan and docs passed. Actual Electron: **27/27 passed**, zero retries (1.3 minutes). Hosted CI is triggered for the pushed follow-up SHA; its result must be checked separately from these local results. No performance claim is made.
+
 ## Limits and follow-ups
 
 Deletion removes active recall, not historical SQLite deltas/WAL, backups, old conversation/tool records or provider-transmitted data. Committed tool results may remain in conversation context after deletion. Project labels are not security boundaries. Search is bounded deterministic lexical matching with exact case-sensitive project labels; there is no vector/index/quality claim. Deleted UUIDs have no permanent tombstones and may be explicitly recreated.

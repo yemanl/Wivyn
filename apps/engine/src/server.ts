@@ -78,7 +78,7 @@ async function handle(request: IncomingMessage, response: ServerResponse, port: 
   try {
     if (await agent.requiresPrivateTransport()) { json(response, 403, { error: 'private_transport_required' }); return; }
     if (agent.readiness() === 'ready' && submission.data.conversationId !== (await agent.snapshot()).conversationId) throw new AdmissionError(404, 'unknown_conversation');
-    json(response, 202, await agent.submit(submission.data));
+    json(response, 202, await agent.submit(submission.data, 'http'));
   } catch (error) {
     if (error instanceof AdmissionError) json(response, error.status, { error: error.code });
     else json(response, 503, { error: 'runtime_unavailable' });
