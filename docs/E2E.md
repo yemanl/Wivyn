@@ -78,6 +78,30 @@ host power loss, use the recorded container name to inspect and remove only
 that run (`docker rm -f <recorded-name>`, then `docker image rm <name>:local`).
 No automated cleanup can handle a killed supervisor or unavailable daemon.
 
+## Concurrent agents in existing worktrees
+
+Each agent runs `pnpm e2e:isolated` from its own existing worktree. Every
+invocation generates a UUID container name and its own image tag; Docker can
+reuse cached layers without a mutable shared tag. There are no fixed host ports,
+shared volumes or cross-worktree locks. Two invocations from one worktree also
+export into distinct `e2e-artifacts/run-*` directories; builds happen inside
+separate container filesystems, not in the host worktree's `dist/` directories.
+Cleanup targets only that invocation's container and image tag.
+
+Each container owns its Xvfb, Xauthority, X11 sockets, Electron/Engine processes,
+fixture ports, clipboard and temporary test data. The display number can be
+`:99` in several containers: private mount/IPC/network namespaces keep those
+servers independent. Globally different display numbers are unnecessary.
+
+Concurrent builds and Electron suites share host CPU, RAM, Docker cache and
+disk bandwidth. The 1 GiB `/dev/shm` setting is a capacity, not a RAM reservation
+or container memory limit. Leave headroom for macOS, the owner’s applications,
+other agents and Docker build processes. Start with two runs; increase only
+while observing `docker stats` for the specific containers and host memory
+pressure. Five runs are a scalability target, not a requirement or a measured
+capacity guarantee. Do not add scheduling/queues or stop unrelated containers.
+See [measured concurrency and resource constraints](evidence/issue-41/concurrency.md).
+
 For hosted Linux CI the existing path is unchanged:
 
 ```sh

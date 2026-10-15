@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, rm, copyFile, readdir } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -61,6 +62,103 @@ else if (args[0] === 'create') console.log('fake-container');
   });
 }
 
+
+for (const sameWorktree of [false, true]) {
+  test(`concurrent runners isolate failure and cleanup (${sameWorktree ? 'same' : 'separate'} worktree)`, { timeout: 20_000 }, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'wivyn-concurrent-'));
+    const children = [];
+    const waitFor = async predicate => {
+      for (let attempt = 0; attempt < 200; attempt++) {
+        const value = await predicate();
+        if (value) return value;
+        await delay(25);
+      }
+      assert.fail('Concurrent fake Docker runners did not reach the expected barrier');
+    };
+    try {
+      const bin = join(directory, 'bin');
+      const state = join(directory, 'state');
+      await mkdir(bin);
+      await mkdir(state);
+      await writeFile(join(bin, 'docker'), `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+const file = name => path.join(process.env.STATE, name);
+fs.appendFileSync(file('calls.jsonl'), JSON.stringify(args) + '\\n');
+if (args[0] === 'info') console.log('linux/aarch64');
+if (args[0] === 'build') fs.writeFileSync(file(args[2]), 'image');
+if (args[0] === 'create') console.log(args[2]);
+if (args[0] === 'start') {
+  const name = args.at(-1);
+  fs.writeFileSync(file(name + '.active'), 'running');
+  const timer = setInterval(() => {
+    if (fs.existsSync(file(name + '.release'))) { clearInterval(timer); process.exit(0); }
+  }, 10);
+}
+if (args[0] === 'inspect') console.log(fs.readFileSync(file(args.at(-1) + '.release'), 'utf8'));
+if (args[0] === 'stop') fs.unlinkSync(file(args.at(-1) + '.active'));
+if (args[0] === 'cp') {
+  fs.mkdirSync(args[2], { recursive: true });
+  fs.writeFileSync(path.join(args[2], 'owner.txt'), args[1].split(':')[0]);
+}
+if (args[0] === 'image') fs.unlinkSync(file(args.at(-1)));
+`, { mode: 0o755 });
+      for (let index = 0; index < 2; index++) {
+        const root = join(directory, sameWorktree ? 'worktree' : `worktree-${index}`);
+        await mkdir(join(root, 'scripts'), { recursive: true });
+        if (!sameWorktree || index === 0) await copyFile(resolve('scripts/e2e-isolated.mjs'), join(root, 'scripts/e2e-isolated.mjs'));
+        const child = spawn(process.execPath, [join(root, 'scripts/e2e-isolated.mjs')], { env: { ...process.env, PATH: bin, STATE: state }, stdio: ['ignore', 'pipe', 'pipe'] });
+        const run = { child, root, output: '', code: undefined };
+        run.closed = new Promise((done, reject) => {
+          child.on('error', reject);
+          child.on('close', code => { run.code = code; done(code); });
+        });
+        child.stdout.on('data', chunk => { run.output += chunk; });
+        child.stderr.on('data', chunk => { run.output += chunk; });
+        children.push(run);
+      }
+      const active = await waitFor(async () => {
+        const names = (await readdir(state)).filter(name => name.endsWith('.active'));
+        return names.length === 2 && names.map(name => name.replace(/\.active$/, ''));
+      });
+      assert.notEqual(active[0], active[1]);
+      await writeFile(join(state, `${active[0]}.release`), '9');
+      await waitFor(() => children.some(run => run.code !== undefined));
+      const failed = children.find(run => run.code !== undefined);
+      assert.equal(failed.code, 9, failed.output);
+      const survivor = children.find(run => run !== failed);
+      assert.equal(survivor.code, undefined);
+      assert.ok((await readdir(state)).includes(`${active[1]}.active`));
+      assert.ok((await readdir(state)).includes(`${active[1]}:local`));
+      await writeFile(join(state, `${active[1]}.release`), '0');
+      assert.equal(await survivor.closed, 0, survivor.output);
+      const artifacts = children.map(run => run.output.match(/Isolated artifacts: (.+)/)?.[1]);
+      assert.ok(artifacts.every(Boolean));
+      assert.notEqual(artifacts[0], artifacts[1]);
+      const calls = (await readFile(join(state, 'calls.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+      assert.deepEqual(new Set(calls.filter(args => args[0] === 'build').map(args => args[2])), new Set(active.map(name => `${name}:local`)));
+      for (const run of children) {
+        const artifact = run.output.match(/Isolated artifacts: (.+)/)[1];
+        const { container } = JSON.parse(await readFile(join(artifact, 'environment.json'), 'utf8'));
+        assert.match(container, /^wivyn-e2e-[0-9a-f-]{36}$/);
+        const create = calls.find(args => args[0] === 'create' && args[2] === container);
+        assert.equal(create?.at(-1), `${container}:local`);
+        assert.equal(JSON.parse(await readFile(join(artifact, 'result.json'), 'utf8')).exitCode, run.code);
+        for (const report of ['test-results', 'playwright-report']) assert.equal(await readFile(join(artifact, report, 'owner.txt'), 'utf8'), container);
+        assert.deepEqual(calls.filter(args => args[0] === 'stop' && args.at(-1) === container), [['stop', '--time', '10', container]]);
+        assert.ok(calls.some(args => JSON.stringify(args) === JSON.stringify(['rm', '--force', container])));
+        assert.ok(calls.some(args => JSON.stringify(args) === JSON.stringify(['image', 'rm', `${container}:local`])));
+      }
+      assert.ok(!(await readdir(state)).some(name => name.endsWith('.active') || name.endsWith(':local')));
+      assert.ok(!calls.some(args => args.includes('prune') || args.includes('--all')));
+    } finally {
+      for (const run of children) if (run.code === undefined) run.child.kill('SIGTERM');
+      await Promise.allSettled(children.map(run => run.closed));
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}
 
 test('docs checker ignores generated report Markdown without opening a browser', async () => {
   await mkdir(resolve('e2e-artifacts'), { recursive: true });

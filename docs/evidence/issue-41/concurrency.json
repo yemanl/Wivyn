@@ -1,0 +1,2308 @@
+{
+  "measured": "2026-10-15",
+  "baseCommit": "dbd0588d55de52c11e45b345a542b3db8c64b301",
+  "dockerContext": "orbstack",
+  "daemonId": "f309a2e5-931b-4fd0-8d64-eb17da764dca",
+  "method": "Real pnpm e2e:isolated processes; sequential Docker samples, not synchronized peaks. CPU 100% ~ one logical CPU. Runtime container stats exclude BuildKit and host apps.",
+  "phases": [
+    {
+      "phase": "two-pass",
+      "runs": [
+        {
+          "index": 0,
+          "worktree": "/tmp/wivyn-41-concurrent-a",
+          "name": "wivyn-e2e-af2e68fb-a8e0-49e2-baa8-14a737a496c7",
+          "isolation": {
+            "Id": "69286e41b8f5a5215a973e9ecacdc9376fff2afc4dac13ee92f90b3b60fbb6dc",
+            "Name": "/wivyn-e2e-af2e68fb-a8e0-49e2-baa8-14a737a496c7",
+            "Image": "sha256:adbba70b81523d11e8f2daef8c238cc56128372b8f6a13d5c29229cdd722b519",
+            "Mounts": [],
+            "config": {
+              "Image": "wivyn-e2e-af2e68fb-a8e0-49e2-baa8-14a737a496c7:local",
+              "User": "node",
+              "Cmd": [
+                "xvfb-run",
+                "-a",
+                "--server-args=-screen 0 1280x900x24 -nolisten tcp",
+                "pnpm",
+                "e2e:desktop"
+              ]
+            },
+            "host": {
+              "NetworkMode": "none",
+              "IpcMode": "private",
+              "PidMode": "",
+              "Binds": null,
+              "CapAdd": null,
+              "Privileged": false,
+              "PortBindings": {},
+              "ShmSize": 1073741824
+            }
+          },
+          "cleanup": {
+            "container": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "error: no such object: wivyn-e2e-af2e68fb-a8e0-49e2-baa8-14a737a496c7"
+            },
+            "image": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "Error response from daemon: No such image: wivyn-e2e-af2e68fb-a8e0-49e2-baa8-14a737a496c7:local"
+            }
+          },
+          "started": "2026-10-15T15:15:38.643676+00:00",
+          "finished": "2026-10-15T15:17:17.158238+00:00",
+          "exitCode": 0,
+          "wallSeconds": 98.515,
+          "originalArtifacts": "/tmp/wivyn-41-concurrent-a/e2e-artifacts/run-YwD15g",
+          "retainedArtifacts": "e2e-artifacts/concurrency-20261015/two-pass/0",
+          "runtime": {
+            "namespaces": [
+              "pid:[4026532937]",
+              "ipc:[4026532936]",
+              "mnt:[4026532684]",
+              "net:[4026532939]"
+            ],
+            "markers": [
+              "/tmp/wivyn-e2e-af2e68fb-a8e0-49e2-baa8-14a737a496c7"
+            ],
+            "display": [
+              "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -nolisten tcp -auth /tmp/xvfb-run.sqFg03/Xauthority"
+            ],
+            "test_data": [
+              "/tmp/wivyn-electron-ctdaDP"
+            ]
+          },
+          "electronUserDataPaths": [
+            "/tmp/wivyn-electron-ctdaDP/chromium"
+          ],
+          "rendererSandboxObserved": true,
+          "reportStats": {
+            "startTime": "2026-10-15T15:15:59.700Z",
+            "duration": 74596.35800000001,
+            "expected": 27,
+            "skipped": 0,
+            "unexpected": 0,
+            "flaky": 0
+          },
+          "result": {
+            "exitCode": 0,
+            "interrupted": false
+          },
+          "reportSha256": "f083835edb5ea6ab5e9395699311a1f5b385482762458e7b7d403ab8d53f290c",
+          "pngCount": 235,
+          "traceZipCount": 138,
+          "allTraceCrcChecksPass": true,
+          "samples": 14,
+          "maxSampleCpuPercent": 219.36,
+          "maxSampleMemoryMiB": 859.6
+        },
+        {
+          "index": 1,
+          "worktree": "/tmp/wivyn-41-concurrent-b",
+          "name": "wivyn-e2e-4209b823-1c17-479c-b2b1-f535fa740dd1",
+          "isolation": {
+            "Id": "67931b205b7fe7d469ca076f5188f5a6b9fc5b6fb08495e66c348604e32092cf",
+            "Name": "/wivyn-e2e-4209b823-1c17-479c-b2b1-f535fa740dd1",
+            "Image": "sha256:7b5ddf24045b6baafb9535be9f2f8f81286dcae2c24da8d51f3e3c3174d7d96e",
+            "Mounts": [],
+            "config": {
+              "Image": "wivyn-e2e-4209b823-1c17-479c-b2b1-f535fa740dd1:local",
+              "User": "node",
+              "Cmd": [
+                "xvfb-run",
+                "-a",
+                "--server-args=-screen 0 1280x900x24 -nolisten tcp",
+                "pnpm",
+                "e2e:desktop"
+              ]
+            },
+            "host": {
+              "NetworkMode": "none",
+              "IpcMode": "private",
+              "PidMode": "",
+              "Binds": null,
+              "CapAdd": null,
+              "Privileged": false,
+              "PortBindings": {},
+              "ShmSize": 1073741824
+            }
+          },
+          "cleanup": {
+            "container": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "error: no such object: wivyn-e2e-4209b823-1c17-479c-b2b1-f535fa740dd1"
+            },
+            "image": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "Error response from daemon: No such image: wivyn-e2e-4209b823-1c17-479c-b2b1-f535fa740dd1:local"
+            }
+          },
+          "started": "2026-10-15T15:15:38.645456+00:00",
+          "finished": "2026-10-15T15:17:17.232359+00:00",
+          "exitCode": 0,
+          "wallSeconds": 98.587,
+          "originalArtifacts": "/tmp/wivyn-41-concurrent-b/e2e-artifacts/run-zkRBrG",
+          "retainedArtifacts": "e2e-artifacts/concurrency-20261015/two-pass/1",
+          "runtime": {
+            "namespaces": [
+              "pid:[4026533025]",
+              "ipc:[4026533024]",
+              "mnt:[4026533022]",
+              "net:[4026533027]"
+            ],
+            "markers": [
+              "/tmp/wivyn-e2e-4209b823-1c17-479c-b2b1-f535fa740dd1"
+            ],
+            "display": [
+              "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -nolisten tcp -auth /tmp/xvfb-run.VuXvmH/Xauthority"
+            ],
+            "test_data": [
+              "/tmp/wivyn-electron-PJlvem"
+            ]
+          },
+          "electronUserDataPaths": [
+            "/tmp/wivyn-electron-PJlvem/chromium"
+          ],
+          "rendererSandboxObserved": false,
+          "reportStats": {
+            "startTime": "2026-10-15T15:15:59.700Z",
+            "duration": 73598.549,
+            "expected": 27,
+            "skipped": 0,
+            "unexpected": 0,
+            "flaky": 0
+          },
+          "result": {
+            "exitCode": 0,
+            "interrupted": false
+          },
+          "reportSha256": "65deec6120635ce619c780bb73e0ad772a84b1e555fe2249dae03532dc4e2d64",
+          "pngCount": 235,
+          "traceZipCount": 138,
+          "allTraceCrcChecksPass": true,
+          "samples": 13,
+          "maxSampleCpuPercent": 393.04,
+          "maxSampleMemoryMiB": 685.1
+        }
+      ],
+      "allContainersRunningSamples": 13,
+      "firstAllRunningSample": "2026-10-15T15:15:51.397647+00:00",
+      "lastAllRunningSample": "2026-10-15T15:17:06.298877+00:00",
+      "peerRunningAfterCleanupSamples": [],
+      "maxSampledCombinedCpuPercent": 494.33,
+      "maxSampledCombinedMemoryMiB": 1369.3,
+      "samples": [
+        {
+          "time": "2026-10-15T15:15:38.645464+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null
+            },
+            {
+              "index": 1,
+              "exit": null
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:15:41.647635+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "absent": true
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:15:44.751003+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "absent": true
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:15:48.264900+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "absent": true
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:15:51.397647+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 101.29,
+              "memoryMiB": 242.0
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 393.04,
+              "memoryMiB": 490.9
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:15:57.622803+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 139.88,
+              "memoryMiB": 859.6
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 155.03,
+              "memoryMiB": 471.3
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:16:03.789041+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 78.34,
+              "memoryMiB": 684.2
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 6.34,
+              "memoryMiB": 685.1
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:16:10.038386+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 170.0,
+              "memoryMiB": 612.0
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 109.3,
+              "memoryMiB": 621.6
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:16:16.218167+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 119.01,
+              "memoryMiB": 651.1
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 216.45,
+              "memoryMiB": 516.2
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:16:22.592807+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 4.9,
+              "memoryMiB": 649.4
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 232.57,
+              "memoryMiB": 616.3
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:16:28.930848+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 145.73,
+              "memoryMiB": 642.0
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 205.79,
+              "memoryMiB": 568.7
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:16:35.162790+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 130.41,
+              "memoryMiB": 499.5
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 111.27,
+              "memoryMiB": 645.6
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:16:41.398228+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 4.46,
+              "memoryMiB": 653.5
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 211.44,
+              "memoryMiB": 633.2
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:16:47.607041+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 175.51,
+              "memoryMiB": 653.7
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 188.84,
+              "memoryMiB": 458.5
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:16:53.894315+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 65.01,
+              "memoryMiB": 673.9
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 116.42,
+              "memoryMiB": 467.4
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:17:00.081670+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 1.36,
+              "memoryMiB": 668.6
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 0.74,
+              "memoryMiB": 668.7
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:17:06.298877+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 219.36,
+              "memoryMiB": 650.9
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 110.84,
+              "memoryMiB": 673.3
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:17:12.572845+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 126.68,
+              "memoryMiB": 678.9
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": false,
+              "status": "exited",
+              "oom": false
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:17:17.100844+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 0,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": 0,
+              "absent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "failure-survivor",
+      "runs": [
+        {
+          "index": 0,
+          "worktree": "/tmp/wivyn-41-concurrent-a",
+          "name": "wivyn-e2e-7deb1732-9d63-4b0c-9873-8db854ee8d51",
+          "isolation": {
+            "Id": "dd87b7368cca096f5ea48dd5ef48e37ed506b2e06f92b253fdc0f466744715c7",
+            "Name": "/wivyn-e2e-7deb1732-9d63-4b0c-9873-8db854ee8d51",
+            "Image": "sha256:bd904ffcfb7b32271dc67877310bcb0b6278c28963326f14fcdfa329a9a38ee8",
+            "Mounts": [],
+            "config": {
+              "Image": "wivyn-e2e-7deb1732-9d63-4b0c-9873-8db854ee8d51:local",
+              "User": "node",
+              "Cmd": [
+                "xvfb-run",
+                "-a",
+                "--server-args=-screen 0 1280x900x24 -nolisten tcp",
+                "pnpm",
+                "e2e:desktop"
+              ]
+            },
+            "host": {
+              "NetworkMode": "none",
+              "IpcMode": "private",
+              "PidMode": "",
+              "Binds": null,
+              "CapAdd": null,
+              "Privileged": false,
+              "PortBindings": {},
+              "ShmSize": 1073741824
+            }
+          },
+          "cleanup": {
+            "container": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "error: no such object: wivyn-e2e-7deb1732-9d63-4b0c-9873-8db854ee8d51"
+            },
+            "image": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "Error response from daemon: No such image: wivyn-e2e-7deb1732-9d63-4b0c-9873-8db854ee8d51:local"
+            }
+          },
+          "started": "2026-10-15T15:18:18.769940+00:00",
+          "finished": "2026-10-15T15:19:48.743100+00:00",
+          "exitCode": 1,
+          "wallSeconds": 89.973,
+          "originalArtifacts": "/tmp/wivyn-41-concurrent-a/e2e-artifacts/run-GyUCEe",
+          "retainedArtifacts": "e2e-artifacts/concurrency-20261015/failure-survivor/0",
+          "runtime": {
+            "namespaces": [
+              "pid:[4026533039]",
+              "ipc:[4026533024]",
+              "mnt:[4026533021]",
+              "net:[4026533041]"
+            ],
+            "markers": [
+              "/tmp/wivyn-e2e-7deb1732-9d63-4b0c-9873-8db854ee8d51"
+            ],
+            "display": [
+              "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -nolisten tcp -auth /tmp/xvfb-run.9OUfXO/Xauthority"
+            ],
+            "test_data": [
+              "/tmp/wivyn-electron-4YbKQb"
+            ]
+          },
+          "electronUserDataPaths": [
+            "/tmp/wivyn-electron-4YbKQb/chromium"
+          ],
+          "rendererSandboxObserved": true,
+          "reportStats": {
+            "startTime": "2026-10-15T15:18:41.875Z",
+            "duration": 65046.317,
+            "expected": 27,
+            "skipped": 0,
+            "unexpected": 1,
+            "flaky": 0
+          },
+          "result": {
+            "exitCode": 1,
+            "interrupted": false
+          },
+          "reportSha256": "3593106d90ad8c969ecebb24c78c87bd4ebdda606c2ffe6a1282f879a31ca2fa",
+          "pngCount": 239,
+          "traceZipCount": 141,
+          "allTraceCrcChecksPass": true,
+          "samples": 12,
+          "maxSampleCpuPercent": 315.94,
+          "maxSampleMemoryMiB": 697.0
+        },
+        {
+          "index": 1,
+          "worktree": "/tmp/wivyn-41-concurrent-b",
+          "name": "wivyn-e2e-7732b404-f665-490c-a89b-8ece5738ffab",
+          "isolation": {
+            "Id": "2319396f1f14c9a200236ee98aca1ebeb2002258b3ea698343f11d980d9024f1",
+            "Name": "/wivyn-e2e-7732b404-f665-490c-a89b-8ece5738ffab",
+            "Image": "sha256:06a728e51ee4e659d5ba649f34cfc26ab48ab8d47db5250960729b40eadec9cc",
+            "Mounts": [],
+            "config": {
+              "Image": "wivyn-e2e-7732b404-f665-490c-a89b-8ece5738ffab:local",
+              "User": "node",
+              "Cmd": [
+                "xvfb-run",
+                "-a",
+                "--server-args=-screen 0 1280x900x24 -nolisten tcp",
+                "pnpm",
+                "e2e:desktop"
+              ]
+            },
+            "host": {
+              "NetworkMode": "none",
+              "IpcMode": "private",
+              "PidMode": "",
+              "Binds": null,
+              "CapAdd": null,
+              "Privileged": false,
+              "PortBindings": {},
+              "ShmSize": 1073741824
+            }
+          },
+          "cleanup": {
+            "container": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "error: no such object: wivyn-e2e-7732b404-f665-490c-a89b-8ece5738ffab"
+            },
+            "image": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "Error response from daemon: No such image: wivyn-e2e-7732b404-f665-490c-a89b-8ece5738ffab:local"
+            }
+          },
+          "started": "2026-10-15T15:18:18.773506+00:00",
+          "finished": "2026-10-15T15:20:35.034201+00:00",
+          "exitCode": 0,
+          "wallSeconds": 136.261,
+          "originalArtifacts": "/tmp/wivyn-41-concurrent-b/e2e-artifacts/run-6plRUI",
+          "retainedArtifacts": "e2e-artifacts/concurrency-20261015/failure-survivor/1",
+          "runtime": {
+            "namespaces": [
+              "pid:[4026532937]",
+              "ipc:[4026532936]",
+              "mnt:[4026532684]",
+              "net:[4026532939]"
+            ],
+            "markers": [
+              "/tmp/wivyn-e2e-7732b404-f665-490c-a89b-8ece5738ffab"
+            ],
+            "display": [
+              "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -nolisten tcp -auth /tmp/xvfb-run.Tua3Yc/Xauthority"
+            ],
+            "test_data": [
+              "/tmp/wivyn-electron-lETSgS"
+            ]
+          },
+          "electronUserDataPaths": [
+            "/tmp/wivyn-electron-lETSgS/chromium"
+          ],
+          "rendererSandboxObserved": true,
+          "reportStats": {
+            "startTime": "2026-10-15T15:18:41.875Z",
+            "duration": 109808.829,
+            "expected": 28,
+            "skipped": 0,
+            "unexpected": 0,
+            "flaky": 0
+          },
+          "result": {
+            "exitCode": 0,
+            "interrupted": false
+          },
+          "reportSha256": "5748396586bf5ad336d31bad680035d34d40d4d1a46ef7f36085b130c2d1fd2b",
+          "pngCount": 239,
+          "traceZipCount": 141,
+          "allTraceCrcChecksPass": true,
+          "samples": 23,
+          "maxSampleCpuPercent": 406.95,
+          "maxSampleMemoryMiB": 955.5
+        }
+      ],
+      "allContainersRunningSamples": 12,
+      "firstAllRunningSample": "2026-10-15T15:18:34.501259+00:00",
+      "lastAllRunningSample": "2026-10-15T15:19:42.575502+00:00",
+      "peerRunningAfterCleanupSamples": [
+        {
+          "time": "2026-10-15T15:19:48.698151+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 3.96,
+              "memoryMiB": 680.5
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:52.938450+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 2.45,
+              "memoryMiB": 683.1
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:57.100472+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 2.78,
+              "memoryMiB": 682.5
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:01.286711+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 3.79,
+              "memoryMiB": 683.6
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:05.479980+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 3.85,
+              "memoryMiB": 685.3
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:09.677035+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 2.42,
+              "memoryMiB": 688.9
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:13.836570+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 3.8,
+              "memoryMiB": 691.3
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:18.050470+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 2.62,
+              "memoryMiB": 661.9
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:22.205297+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 5.96,
+              "memoryMiB": 640.0
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:26.433563+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 4.96,
+              "memoryMiB": 637.2
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:30.653873+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 68.47,
+              "memoryMiB": 251.0
+            }
+          ]
+        }
+      ],
+      "maxSampledCombinedCpuPercent": 722.89,
+      "maxSampledCombinedMemoryMiB": 1479.4,
+      "samples": [
+        {
+          "time": "2026-10-15T15:18:18.773519+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null
+            },
+            {
+              "index": 1,
+              "exit": null
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:18:21.775767+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "absent": true
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:18:24.867311+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "absent": true
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:18:28.233887+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "absent": true
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:18:31.356807+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "absent": true
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:18:34.501259+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 315.94,
+              "memoryMiB": 523.9
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 406.95,
+              "memoryMiB": 955.5
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:18:40.789935+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 123.92,
+              "memoryMiB": 260.5
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 156.45,
+              "memoryMiB": 660.6
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:18:46.984572+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 107.88,
+              "memoryMiB": 675.5
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 8.3,
+              "memoryMiB": 678.7
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:18:53.164477+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 55.71,
+              "memoryMiB": 425.2
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 140.59,
+              "memoryMiB": 630.7
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:18:59.365135+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 113.77,
+              "memoryMiB": 652.2
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 40.71,
+              "memoryMiB": 652.8
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:05.508912+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 35.79,
+              "memoryMiB": 482.1
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 183.02,
+              "memoryMiB": 648.7
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:11.682808+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 238.93,
+              "memoryMiB": 637.3
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 163.79,
+              "memoryMiB": 646.2
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:17.894982+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 9.46,
+              "memoryMiB": 652.2
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 8.84,
+              "memoryMiB": 649.7
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:24.085683+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 113.03,
+              "memoryMiB": 653.3
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 171.2,
+              "memoryMiB": 597.8
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:30.226442+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 114.0,
+              "memoryMiB": 643.1
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 158.08,
+              "memoryMiB": 541.0
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:36.395677+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 1.32,
+              "memoryMiB": 697.0
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 27.34,
+              "memoryMiB": 535.3
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:42.575502+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 131.31,
+              "memoryMiB": 654.8
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 96.33,
+              "memoryMiB": 712.7
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:48.698151+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 3.96,
+              "memoryMiB": 680.5
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:52.938450+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 2.45,
+              "memoryMiB": 683.1
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:19:57.100472+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 2.78,
+              "memoryMiB": 682.5
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:01.286711+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 3.79,
+              "memoryMiB": 683.6
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:05.479980+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 3.85,
+              "memoryMiB": 685.3
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:09.677035+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 2.42,
+              "memoryMiB": 688.9
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:13.836570+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 3.8,
+              "memoryMiB": 691.3
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:18.050470+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 2.62,
+              "memoryMiB": 661.9
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:22.205297+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 5.96,
+              "memoryMiB": 640.0
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:26.433563+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 4.96,
+              "memoryMiB": 637.2
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:30.653873+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 68.47,
+              "memoryMiB": 251.0
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:20:34.882582+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 1,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": 0,
+              "absent": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "three-pass",
+      "runs": [
+        {
+          "index": 0,
+          "worktree": "/tmp/wivyn-41-concurrent-a",
+          "name": "wivyn-e2e-4acdcde3-30f6-4188-aa8c-7f4e894a3f31",
+          "isolation": {
+            "Id": "4099c127584e4992e4fc649761f359295198bb25233b56d7837318a66a635e24",
+            "Name": "/wivyn-e2e-4acdcde3-30f6-4188-aa8c-7f4e894a3f31",
+            "Image": "sha256:01f9dafead27c4dea8298eaecfaf9993e2d48e5ed24f38c30c20735bb745e48e",
+            "Mounts": [],
+            "config": {
+              "Image": "wivyn-e2e-4acdcde3-30f6-4188-aa8c-7f4e894a3f31:local",
+              "User": "node",
+              "Cmd": [
+                "xvfb-run",
+                "-a",
+                "--server-args=-screen 0 1280x900x24 -nolisten tcp",
+                "pnpm",
+                "e2e:desktop"
+              ]
+            },
+            "host": {
+              "NetworkMode": "none",
+              "IpcMode": "private",
+              "PidMode": "",
+              "Binds": null,
+              "CapAdd": null,
+              "Privileged": false,
+              "PortBindings": {},
+              "ShmSize": 1073741824
+            }
+          },
+          "cleanup": {
+            "container": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "error: no such object: wivyn-e2e-4acdcde3-30f6-4188-aa8c-7f4e894a3f31"
+            },
+            "image": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "Error response from daemon: No such image: wivyn-e2e-4acdcde3-30f6-4188-aa8c-7f4e894a3f31:local"
+            }
+          },
+          "started": "2026-10-15T15:20:53.743058+00:00",
+          "finished": "2026-10-15T15:22:44.785914+00:00",
+          "exitCode": 0,
+          "wallSeconds": 111.043,
+          "originalArtifacts": "/tmp/wivyn-41-concurrent-a/e2e-artifacts/run-oIXnl4",
+          "retainedArtifacts": "e2e-artifacts/concurrency-20261015/three-pass/0",
+          "runtime": {
+            "namespaces": [
+              "pid:[4026533041]",
+              "ipc:[4026533040]",
+              "mnt:[4026533038]",
+              "net:[4026533043]"
+            ],
+            "markers": [
+              "/tmp/wivyn-e2e-4acdcde3-30f6-4188-aa8c-7f4e894a3f31"
+            ],
+            "display": [
+              "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -nolisten tcp -auth /tmp/xvfb-run.8kfcwM/Xauthority"
+            ],
+            "test_data": [
+              "/tmp/wivyn-electron-ymXjyy"
+            ]
+          },
+          "electronUserDataPaths": [
+            "/tmp/wivyn-electron-ymXjyy/chromium"
+          ],
+          "rendererSandboxObserved": true,
+          "reportStats": {
+            "startTime": "2026-10-15T15:21:23.256Z",
+            "duration": 76353.38399999999,
+            "expected": 27,
+            "skipped": 0,
+            "unexpected": 0,
+            "flaky": 0
+          },
+          "result": {
+            "exitCode": 0,
+            "interrupted": false
+          },
+          "reportSha256": "46720aae13df2ebac28969cc251eb5dda89eff5fe57e36d76d98c88c00f47192",
+          "pngCount": 235,
+          "traceZipCount": 138,
+          "allTraceCrcChecksPass": true,
+          "samples": 12,
+          "maxSampleCpuPercent": 201.71,
+          "maxSampleMemoryMiB": 694.6
+        },
+        {
+          "index": 1,
+          "worktree": "/tmp/wivyn-41-concurrent-b",
+          "name": "wivyn-e2e-ef8b4dea-eda2-49a6-8233-dedf5897b5e0",
+          "isolation": {
+            "Id": "5ab73f6408e0fe4b7906240bc77e6f0243505001cec7210a98421715705d2f0f",
+            "Name": "/wivyn-e2e-ef8b4dea-eda2-49a6-8233-dedf5897b5e0",
+            "Image": "sha256:d94cd69dc648af34fff6b04e991393b2a4c8ad385c6979c320a338c6e34be87e",
+            "Mounts": [],
+            "config": {
+              "Image": "wivyn-e2e-ef8b4dea-eda2-49a6-8233-dedf5897b5e0:local",
+              "User": "node",
+              "Cmd": [
+                "xvfb-run",
+                "-a",
+                "--server-args=-screen 0 1280x900x24 -nolisten tcp",
+                "pnpm",
+                "e2e:desktop"
+              ]
+            },
+            "host": {
+              "NetworkMode": "none",
+              "IpcMode": "private",
+              "PidMode": "",
+              "Binds": null,
+              "CapAdd": null,
+              "Privileged": false,
+              "PortBindings": {},
+              "ShmSize": 1073741824
+            }
+          },
+          "cleanup": {
+            "container": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "error: no such object: wivyn-e2e-ef8b4dea-eda2-49a6-8233-dedf5897b5e0"
+            },
+            "image": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "Error response from daemon: No such image: wivyn-e2e-ef8b4dea-eda2-49a6-8233-dedf5897b5e0:local"
+            }
+          },
+          "started": "2026-10-15T15:20:53.746175+00:00",
+          "finished": "2026-10-15T15:22:44.884179+00:00",
+          "exitCode": 0,
+          "wallSeconds": 111.138,
+          "originalArtifacts": "/tmp/wivyn-41-concurrent-b/e2e-artifacts/run-v0Rca7",
+          "retainedArtifacts": "e2e-artifacts/concurrency-20261015/three-pass/1",
+          "runtime": {
+            "namespaces": [
+              "pid:[4026532937]",
+              "ipc:[4026532936]",
+              "mnt:[4026532684]",
+              "net:[4026532939]"
+            ],
+            "markers": [
+              "/tmp/wivyn-e2e-ef8b4dea-eda2-49a6-8233-dedf5897b5e0"
+            ],
+            "display": [
+              "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -nolisten tcp -auth /tmp/xvfb-run.gCgLrC/Xauthority"
+            ],
+            "test_data": [
+              "/tmp/wivyn-electron-b6VtCZ"
+            ]
+          },
+          "electronUserDataPaths": [
+            "/tmp/wivyn-electron-b6VtCZ/chromium"
+          ],
+          "rendererSandboxObserved": true,
+          "reportStats": {
+            "startTime": "2026-10-15T15:21:23.314Z",
+            "duration": 76859.655,
+            "expected": 27,
+            "skipped": 0,
+            "unexpected": 0,
+            "flaky": 0
+          },
+          "result": {
+            "exitCode": 0,
+            "interrupted": false
+          },
+          "reportSha256": "2b62e918ceedd1f06e27c023b0fbf0f478286c2aacbba0c5e93e3c47bdf18b77",
+          "pngCount": 235,
+          "traceZipCount": 138,
+          "allTraceCrcChecksPass": true,
+          "samples": 12,
+          "maxSampleCpuPercent": 268.42,
+          "maxSampleMemoryMiB": 686.9
+        },
+        {
+          "index": 2,
+          "worktree": "/Users/yem/Developer/personal/side-projects/Wivyn",
+          "name": "wivyn-e2e-fdfa041d-cac1-43b9-9f03-64e7b609cafe",
+          "isolation": {
+            "Id": "b4145f1157a857deabd748caed2e10b4d056002e7768be88d957900a2ac57fb6",
+            "Name": "/wivyn-e2e-fdfa041d-cac1-43b9-9f03-64e7b609cafe",
+            "Image": "sha256:7600160480ac21e80bc3f0c08e596180634fd8982519820cd27a3a53b59ace19",
+            "Mounts": [],
+            "config": {
+              "Image": "wivyn-e2e-fdfa041d-cac1-43b9-9f03-64e7b609cafe:local",
+              "User": "node",
+              "Cmd": [
+                "xvfb-run",
+                "-a",
+                "--server-args=-screen 0 1280x900x24 -nolisten tcp",
+                "pnpm",
+                "e2e:desktop"
+              ]
+            },
+            "host": {
+              "NetworkMode": "none",
+              "IpcMode": "private",
+              "PidMode": "",
+              "Binds": null,
+              "CapAdd": null,
+              "Privileged": false,
+              "PortBindings": {},
+              "ShmSize": 1073741824
+            }
+          },
+          "cleanup": {
+            "container": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "error: no such object: wivyn-e2e-fdfa041d-cac1-43b9-9f03-64e7b609cafe"
+            },
+            "image": {
+              "code": 1,
+              "stdout": "[]",
+              "stderr": "Error response from daemon: No such image: wivyn-e2e-fdfa041d-cac1-43b9-9f03-64e7b609cafe:local"
+            }
+          },
+          "started": "2026-10-15T15:21:08.779043+00:00",
+          "finished": "2026-10-15T15:22:44.968321+00:00",
+          "exitCode": 0,
+          "wallSeconds": 96.189,
+          "originalArtifacts": "/Users/yem/Developer/personal/side-projects/Wivyn/e2e-artifacts/run-7CBzYv",
+          "retainedArtifacts": "e2e-artifacts/concurrency-20261015/three-pass/2",
+          "runtime": {
+            "namespaces": [
+              "pid:[4026533146]",
+              "ipc:[4026533145]",
+              "mnt:[4026533143]",
+              "net:[4026533148]"
+            ],
+            "markers": [
+              "/tmp/wivyn-e2e-fdfa041d-cac1-43b9-9f03-64e7b609cafe"
+            ],
+            "display": [
+              "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -nolisten tcp -auth /tmp/xvfb-run.tTwQXe/Xauthority"
+            ],
+            "test_data": [
+              "/tmp/wivyn-electron-VY7JOh"
+            ]
+          },
+          "electronUserDataPaths": [
+            "/tmp/wivyn-electron-VY7JOh/chromium"
+          ],
+          "rendererSandboxObserved": true,
+          "reportStats": {
+            "startTime": "2026-10-15T15:21:26.016Z",
+            "duration": 74330.557,
+            "expected": 27,
+            "skipped": 0,
+            "unexpected": 0,
+            "flaky": 0
+          },
+          "result": {
+            "exitCode": 0,
+            "interrupted": false
+          },
+          "reportSha256": "6cf6cca6dc85eec838709c606c632c4b36a6285d7966fdd9be9504324740f14e",
+          "pngCount": 235,
+          "traceZipCount": 138,
+          "allTraceCrcChecksPass": true,
+          "samples": 10,
+          "maxSampleCpuPercent": 267.87,
+          "maxSampleMemoryMiB": 676.1
+        }
+      ],
+      "allContainersRunningSamples": 10,
+      "firstAllRunningSample": "2026-10-15T15:21:15.105328+00:00",
+      "lastAllRunningSample": "2026-10-15T15:22:29.634260+00:00",
+      "peerRunningAfterCleanupSamples": [],
+      "maxSampledCombinedCpuPercent": 652.26,
+      "maxSampledCombinedMemoryMiB": 1965.2,
+      "samples": [
+        {
+          "time": "2026-10-15T15:21:08.779049+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 105.31,
+              "memoryMiB": 208.2
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 268.42,
+              "memoryMiB": 432.8
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "absent": true
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:21:15.105328+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 201.71,
+              "memoryMiB": 532.9
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 182.68,
+              "memoryMiB": 590.4
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 267.87,
+              "memoryMiB": 407.0
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:21:23.455922+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 120.53,
+              "memoryMiB": 463.9
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 64.59,
+              "memoryMiB": 676.5
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 44.8,
+              "memoryMiB": 676.1
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:21:31.622713+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 5.02,
+              "memoryMiB": 678.7
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 41.98,
+              "memoryMiB": 686.9
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 174.55,
+              "memoryMiB": 597.6
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:21:39.880351+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 162.87,
+              "memoryMiB": 631.4
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 226.89,
+              "memoryMiB": 613.7
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 143.96,
+              "memoryMiB": 651.1
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:21:48.463161+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 1.68,
+              "memoryMiB": 640.9
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 2.81,
+              "memoryMiB": 642.3
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 163.41,
+              "memoryMiB": 627.6
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:21:56.658060+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 145.51,
+              "memoryMiB": 624.4
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 167.09,
+              "memoryMiB": 503.5
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 172.87,
+              "memoryMiB": 552.4
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:22:04.995749+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 184.43,
+              "memoryMiB": 571.4
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 25.16,
+              "memoryMiB": 656.7
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 5.69,
+              "memoryMiB": 646.6
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:22:13.303544+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 153.35,
+              "memoryMiB": 534.5
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 80.42,
+              "memoryMiB": 466.7
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 144.7,
+              "memoryMiB": 509.8
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:22:21.479567+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 64.12,
+              "memoryMiB": 671.5
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 185.79,
+              "memoryMiB": 652.0
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 152.18,
+              "memoryMiB": 484.8
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:22:29.634260+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 1.04,
+              "memoryMiB": 675.9
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 61.09,
+              "memoryMiB": 615.5
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 142.24,
+              "memoryMiB": 673.8
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:22:37.831897+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 97.11,
+              "memoryMiB": 694.6
+            },
+            {
+              "index": 1,
+              "exit": null,
+              "running": true,
+              "status": "running",
+              "oom": false,
+              "cpuPercent": 0.0,
+              "memoryMiB": 0.0
+            },
+            {
+              "index": 2,
+              "exit": null,
+              "running": false,
+              "status": "exited",
+              "oom": false
+            }
+          ]
+        },
+        {
+          "time": "2026-10-15T15:22:44.693653+00:00",
+          "runs": [
+            {
+              "index": 0,
+              "exit": 0,
+              "absent": true
+            },
+            {
+              "index": 1,
+              "exit": 0,
+              "absent": true
+            },
+            {
+              "index": 2,
+              "exit": 0,
+              "absent": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "threeRunDockerEvents": [
+    {
+      "container": "wivyn-e2e-ef8b4dea-eda2-49a6-8233-dedf5897b5e0",
+      "action": "start",
+      "timeNano": 1792077668165796075,
+      "exitCode": null
+    },
+    {
+      "container": "wivyn-e2e-4acdcde3-30f6-4188-aa8c-7f4e894a3f31",
+      "action": "start",
+      "timeNano": 1792077668167477491,
+      "exitCode": null
+    },
+    {
+      "container": "wivyn-e2e-fdfa041d-cac1-43b9-9f03-64e7b609cafe",
+      "action": "start",
+      "timeNano": 1792077675677902701,
+      "exitCode": null
+    },
+    {
+      "container": "wivyn-e2e-4acdcde3-30f6-4188-aa8c-7f4e894a3f31",
+      "action": "die",
+      "timeNano": 1792077759849566684,
+      "exitCode": "0"
+    },
+    {
+      "container": "wivyn-e2e-ef8b4dea-eda2-49a6-8233-dedf5897b5e0",
+      "action": "die",
+      "timeNano": 1792077760380756557,
+      "exitCode": "0"
+    },
+    {
+      "container": "wivyn-e2e-fdfa041d-cac1-43b9-9f03-64e7b609cafe",
+      "action": "die",
+      "timeNano": 1792077761114149033,
+      "exitCode": "0"
+    },
+    {
+      "container": "wivyn-e2e-4acdcde3-30f6-4188-aa8c-7f4e894a3f31",
+      "action": "destroy",
+      "timeNano": 1792077761218220416,
+      "exitCode": null
+    },
+    {
+      "container": "wivyn-e2e-ef8b4dea-eda2-49a6-8233-dedf5897b5e0",
+      "action": "destroy",
+      "timeNano": 1792077761775933406,
+      "exitCode": null
+    },
+    {
+      "container": "wivyn-e2e-fdfa041d-cac1-43b9-9f03-64e7b609cafe",
+      "action": "destroy",
+      "timeNano": 1792077762208403394,
+      "exitCode": null
+    }
+  ]
+}

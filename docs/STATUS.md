@@ -48,3 +48,14 @@ HTML/JSON reports. Native macOS command and direct Playwright config reject
 unapproved GUI runs; Linux CI remains unchanged. See [protocol](E2E.md) and
 [exact verification/limits](evidence/issue-41/README.md). This infrastructure does
 not certify native macOS IME/accessibility, platform integration or packaging.
+
+Multi-agent verification passed two and three overlapping full baseline suites
+from separate worktrees (27/27 each, exit 0). A deliberate failure returned
+exit 1 and cleaned up while its peer remained running and subsequently passed.
+Measurements and practical resource limits are recorded in the
+[concurrent execution evidence](evidence/issue-41/concurrency.md). Regression
+coverage invokes two runner processes against a barrier-controlled fake Docker
+CLI, from separate worktrees and from one shared worktree, and checks unique
+names/tags/artifacts, failure propagation and cleanup while the peer remains
+active. The existing container architecture is unchanged; actual Docker results
+are distinguished from these command-level regressions in the evidence.

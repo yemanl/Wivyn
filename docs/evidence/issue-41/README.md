@@ -5,6 +5,8 @@ Scope: Docker/Xvfb test infrastructure, native macOS guard, regression checks an
 operator documentation. No product/runtime, Pi Durable, database, IPC or UI changes.
 Existing desktop specifications are retained without skips or relaxed assertions.
 
+Follow-up: [real multi-worktree concurrency, failure survival and resource measurements](concurrency.md).
+
 ## Environment
 
 Measured 2026-10-15:
