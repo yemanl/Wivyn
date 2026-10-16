@@ -53,13 +53,14 @@ test('all allowlisted v7 operations roundtrip; invalid replies cannot be accepte
     ['routine_proposal_get', { proposalId: uuid() }], ['routine_proposal_page', { limit: 16 }],
     ['routine_confirm', { proposalId: uuid(), expectedRevision: 0, digest: 'b'.repeat(64) }],
     ...['routine_pause', 'routine_resume', 'routine_end', 'routine_run_now'].map(op => [op, control] as [string, unknown]),
+    ['routine_capabilities', {}], ['routine_get', { routineId: uuid() }],
     ['routine_page', { limit: 16 }], ['occurrence_page', { routineId: uuid(), limit: 16 }],
-    ['task_admit', { ...binding, requestId: uuid(), content: 'synthetic', budget: DEFAULT_EXECUTION_BUDGET, retryOf: null }],
+    ['task_admit', { ...binding, requestId: uuid(), content: 'synthetic', budget: DEFAULT_EXECUTION_BUDGET, retryOf: null, capabilities: [] }],
     ['task_page', { conversationId: binding.conversationId, limit: 16, archived: false }],
     ['task_detail', binding], ['task_archive', { ...binding, archived: true }],
     ['task_close_attention', { ...binding, requestId: uuid() }], ['result_get', { resultId: uuid() }],
     ['result_reference', { resultId: uuid(), conversationId: uuid(), requestId: uuid() }],
-    ['inbox_page', { limit: 16, hidden: false }], ['inbox_decide', { itemId: uuid(), read: true, hidden: false }],
+    ['inbox_get', { itemId: uuid() }], ['inbox_page', { limit: 16, hidden: false }], ['inbox_decide', { itemId: uuid(), read: true, hidden: false }],
     ['resident_get', {}], ['resident_set', { enabled: true, notifications: false }],
   ];
   for (const [operation, input] of operations) {

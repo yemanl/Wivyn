@@ -15,13 +15,13 @@ declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
 export type Desktop = {
-  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial' | 'execution'): void; answer(value: string): void;
+  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial' | 'execution' | 'routines'): void; answer(value: string): void;
   releaseGeneration(): void; advanceGeneration(): void;
   extractionCalls(): number; holdExtraction(hold: boolean): void;
   requests(): { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] }[];
   seedLegacy(): Promise<{ conversationId: string; pending: Submission }>;
   capture(name: string): Promise<void>;
-  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' | 'memory-lost-ack' | 'memory-uncertain' | 'action-lost-ack' | 'activity-gap'; workspace?: boolean; skills?: boolean; execution?: boolean; mcp?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
+  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' | 'memory-lost-ack' | 'memory-uncertain' | 'action-lost-ack' | 'activity-gap' | 'task-lost-ack'; workspace?: boolean; skills?: boolean; execution?: boolean; resident?: boolean; notifications?: boolean; mcp?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
 };
 export const test = base.extend<{ desktop: Desktop }>({
@@ -32,7 +32,7 @@ export const test = base.extend<{ desktop: Desktop }>({
     let extractionCalls = 0;
     let extractionHeld = false;
     const pendingExtractions = new Set<() => void>();
-    let mode: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial' | 'execution' = 'answer';
+    let mode: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial' | 'execution' | 'routines' = 'answer';
     let answer = ANSWER;
     const generationWriters = new Set<() => void>();
     const heldGenerations = new Set<() => void>();
@@ -63,6 +63,16 @@ export const test = base.extend<{ desktop: Desktop }>({
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       let delta: unknown = { role: 'assistant', content: answer };
       let finish = 'stop';
+      if (mode === 'routines') {
+        const lastUser = parsed.messages.findLastIndex((m: { role: string }) => m.role === 'user');
+        const prompt = parsed.messages[lastUser].content as string;
+        const hasTool = parsed.messages.slice(lastUser + 1).some((m: { role: string }) => m.role === 'tool');
+        if (prompt.startsWith('Propose routine at ') && !hasTool) {
+          delta = { role: 'assistant', tool_calls: [{ index: 0, id: 'routine1', type: 'function', function: { name: 'propose_routine', arguments: JSON.stringify({
+            title: 'Synthetic scheduled plan', content: 'Scheduled synthetic work', schedule: { kind: 'once', zone: 'UTC', at: prompt.slice('Propose routine at '.length) }, capabilities: [], budget: { modelRequests: 8, toolCalls: 0, durationMs: 60000 },
+          }) } }] }; finish = 'tool_calls';
+        }
+      }
       if (mode === 'execution') {
         const lastUser = parsed.messages.findLastIndex((m: { role: string }) => m.role === 'user');
         const results = parsed.messages.slice(lastUser + 1).filter((m: { role: string }) => m.role === 'tool');
@@ -167,7 +177,7 @@ export const test = base.extend<{ desktop: Desktop }>({
         await active.page.screenshot({ path });
         await info.attach(name, { path, contentType: 'image/png' });
       },
-      async launch({ keyless = false, fault, workspace = false, skills = false, execution = false, mcp = false } = {}) {
+      async launch({ keyless = false, fault, workspace = false, skills = false, execution = false, resident = false, notifications = false, mcp = false } = {}) {
         assertNativeE2E();
         if (active) throw new Error('Stop the previous desktop before launching');
         const env: Record<string, string> = {};
@@ -191,10 +201,11 @@ export const test = base.extend<{ desktop: Desktop }>({
           env.WIVYN_MCP_SERVERS = JSON.stringify([{ id: 'fixture', label: 'Synthetic reader', executable: await realpath(process.execPath), args: [join(root, 'apps/engine/src/mcp/fixture-server.mjs'), 'mcp-control.json', 'mcp-calls.txt', 'mcp-pid.txt'], cwd: await realpath(directory), env: {} }]);
         }
         const started = performance.now();
-        const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, `apps/desktop/dist/main${fault || execution ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : []), ...(execution ? ['--test-execution'] : [])], cwd: directory, env, timeout: 20_000 });
+        const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, `apps/desktop/dist/main${fault || execution || resident || notifications ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : []), ...(execution ? ['--test-execution'] : []), ...(resident ? ['--test-resident-tray'] : []), ...(notifications ? ['--test-notifications'] : [])], cwd: directory, env, timeout: 20_000 });
         let page: Page;
         try { page = await app.firstWindow(); } catch (error) { await app.close(); throw error; }
         active = { app, page, index: ++index };
+        app.on('window', next => { if (active?.app === app && active.page.isClosed()) active.page = next; });
         await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light'; });
         await page.emulateMedia({ colorScheme: null });
         await app.context().tracing.start({ screenshots: true, snapshots: true });

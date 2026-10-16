@@ -1,0 +1,70 @@
+{
+  "testHead": "f113b79dc41090484e4af31bad435bce39b5b56c",
+  "run": "e2e-artifacts/run-sS58hn",
+  "stats": {
+    "startTime": "2026-10-16T17:32:52.507Z",
+    "duration": 622246.491,
+    "expected": 50,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "artifacts": [
+    {
+      "artifact": "assets/result-reference-new-chat-draft.png",
+      "source": "e2e-artifacts/run-sS58hn/test-results/desktop/proactive-Mounted-chat-pro-ed38a-xplicit-journaled-follow-up/result-reference-new-chat-draft.png",
+      "bytes": 41683,
+      "sha256": "cde7ff610f6f8e70acdaebc6b31b8d86a2a0aca7bd1a3dd452747b1ed33acec2"
+    },
+    {
+      "artifact": "assets/routine-exact-private-preview.png",
+      "source": "e2e-artifacts/run-sS58hn/test-results/desktop/proactive-Mounted-chat-pro-ed38a-xplicit-journaled-follow-up/routine-exact-private-preview.png",
+      "bytes": 76441,
+      "sha256": "5453bce9db51a76b7a80fb99ad2df624a107a425df6ce69c45c79b0221ad9a6f"
+    },
+    {
+      "artifact": "assets/routine-result-persistent-inbox.png",
+      "source": "e2e-artifacts/run-sS58hn/test-results/desktop/proactive-Mounted-chat-pro-ed38a-xplicit-journaled-follow-up/routine-result-persistent-inbox.png",
+      "bytes": 74393,
+      "sha256": "52f83fc2911030388cf23a157dd2f4795920b7b146d01ed515a68eac32a2427b"
+    },
+    {
+      "artifact": "assets/proactive-Mounted-chat-pro-ed38a-xplicit-journaled-follow-up-trace.zip",
+      "source": "e2e-artifacts/run-sS58hn/test-results/desktop/proactive-Mounted-chat-pro-ed38a-xplicit-journaled-follow-up/trace-1.zip",
+      "bytes": 1096873,
+      "sha256": "1cf50c1ddf0f8861ee9f2f492cdec68dbb3a29d24d0e5fceb3746de5aae86f5c"
+    },
+    {
+      "artifact": "assets/routine-owner-revision-lifecycle.png",
+      "source": "e2e-artifacts/run-sS58hn/test-results/desktop/proactive-Mounted-pending--695cb-ft-survive-panel-navigation/routine-owner-revision-lifecycle.png",
+      "bytes": 52596,
+      "sha256": "e64ed1fdac6575c1269303cd809d16ff3f527b68d7a4523a5be504a14b3f3d7b"
+    },
+    {
+      "artifact": "assets/proactive-Mounted-pending--695cb-ft-survive-panel-navigation-trace.zip",
+      "source": "e2e-artifacts/run-sS58hn/test-results/desktop/proactive-Mounted-pending--695cb-ft-survive-panel-navigation/trace-1.zip",
+      "bytes": 1213371,
+      "sha256": "eac43b21e86a6e0d12e6cfec8ea30bdbc94c8e0b197df794d3d33d8cb918c5ac"
+    },
+    {
+      "artifact": "assets/resident-same-engine-delivery.png",
+      "source": "e2e-artifacts/run-sS58hn/test-results/desktop/proactive-Resident-close-r-3d087-er-in-this-isolated-journey/resident-same-engine-delivery.png",
+      "bytes": 32491,
+      "sha256": "c646d4341a904cd2e89e3c8770df550170ca2e0bbaa98ce6cdcf1a096ac1f8b3"
+    },
+    {
+      "artifact": "assets/proactive-Resident-close-r-3d087-er-in-this-isolated-journey-trace.zip",
+      "source": "e2e-artifacts/run-sS58hn/test-results/desktop/proactive-Resident-close-r-3d087-er-in-this-isolated-journey/trace-1.zip",
+      "bytes": 764184,
+      "sha256": "02e281465ac24ad91e220b4c57f55ca32e744e1d53dfe28be0b43e5b8a7e0725"
+    },
+    {
+      "artifact": "assets/proactive-Unconfirmed-sche-35dae-ginal-preview-digest-expiry-trace.zip",
+      "source": "e2e-artifacts/run-sS58hn/test-results/desktop/proactive-Unconfirmed-sche-35dae-ginal-preview-digest-expiry/trace-1.zip",
+      "bytes": 499478,
+      "sha256": "d221f3db305c65b577d74b77c15b8cfbf47faa8cddbe51d523b9c433596a41c3"
+    }
+  ],
+  "fullHtmlReport": "e2e-artifacts/run-sS58hn/playwright-report/index.html",
+  "fullNativeTraces": "e2e-artifacts/run-sS58hn/test-results/desktop"
+}

@@ -1,6 +1,10 @@
+import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/contracts';
+import { createResidentController, createNotificationAdapter } from './resident/index.js';
+import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/contracts';
 import { ExecutionRequestSchema, ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/contracts';
-import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
+import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -17,11 +21,33 @@ const workerPath = resolve(here, __WIVYN_TEST__ && process.argv.includes('--test
 const workerEnv = { ...process.env };
 // Provider settings and workspace grant are forwarded only to the worker.
 for (const name of Object.keys(process.env)) if ((name === 'WIVYN_ALLOWED_WORKSPACE' || name === 'WIVYN_SKILLS_DIRECTORY' || name.startsWith('WIVYN_WEB_') || name === 'WIVYN_MCP_SERVERS') || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => { resident?.open(); });
 protocol.registerSchemesAsPrivileged([{ scheme: 'wivyn', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window: BrowserWindow;
 let worker: Electron.UtilityProcess | undefined;
 let exited: Promise<void> = Promise.resolve();
 let closing = false;
+let resident: ReturnType<typeof createResidentController>;
+let notifications: ReturnType<typeof createNotificationAdapter>;
+let platform: import('@wivyn/contracts').DesktopPlatform = { resident: 'disabled', notification: 'disabled', navigation: null };
+const windowCloseListeners = new Set<(event: { preventDefault(): void }) => void>();
+function showWindow() {
+  if (!window || window.isDestroyed()) { createWindow(); void window.loadURL(APP_URL); }
+  window.show(); window.focus();
+}
+function createWindow() {
+  window = new BrowserWindow({ title: 'Wivyn', width: 900, height: 700, webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: 'wivyn-desktop' } });
+  window.on('close', event => { for (const listener of windowCloseListeners) listener(event); });
+  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  window.webContents.session.setPermissionCheckHandler(() => false);
+  window.webContents.session.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith('wivyn://app/') }));
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.webContents.on('will-frame-navigate', event => event.preventDefault());
+  window.webContents.on('will-attach-webview', event => event.preventDefault());
+  window.webContents.session.on('will-download', event => event.preventDefault());
+}
 let pending: Submission[] = [];
 let pendingPath: string;
 let selectionPath: string;
@@ -34,6 +60,9 @@ let memoryFault = __WIVYN_TEST__ && (process.argv.includes('--test-memory-lost-a
 let activityGap = __WIVYN_TEST__ && process.argv.includes('--test-activity-gap');
 const activityEvidence = __WIVYN_TEST__ ? { attachments: 0, gapDropped: false, events: [] as import('@wivyn/contracts').ActivityEvent[] } : undefined;
 if (__WIVYN_TEST__) Object.assign(globalThis, { __wivynActivityEvidence: activityEvidence });
+const testNotifications = __WIVYN_TEST__ && process.argv.includes('--test-notifications') ? [] as EventEmitter[] : undefined;
+if (__WIVYN_TEST__ && testNotifications) Object.assign(globalThis, { __wivynNotifications: testNotifications });
+let taskLostAck = __WIVYN_TEST__ && process.argv.includes('--test-task-lost-ack');
 let actionLostAck = __WIVYN_TEST__ && process.argv.includes('--test-action-lost-ack');
 const beforeAdmission = __WIVYN_TEST__ && process.argv.includes('--test-before-admission');
 const requests = new Map<string, { resolve(reply: DesktopReply): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
@@ -98,9 +127,22 @@ async function start() {
   worker = utilityProcess.fork(workerPath, [], { env: { ...workerEnv, WIVYN_DATA_DIRECTORY: directory }, stdio: 'ignore', serviceName: 'Wivyn Engine' });
   exited = new Promise(resolveExit => worker!.once('exit', () => { worker = undefined; rejectRequests(); resolveExit(); }));
   worker.on('message', data => {
+    const hostRequest = DesktopHostRequestSchema.safeParse(data);
+    if (hostRequest.success) {
+      const request = hostRequest.data;
+      void (async () => {
+        let ok = false;
+        try {
+          if (request.kind === 'settings') { await resident.apply(request.input); notifications.setEnabled(request.input.notifications); ok = true; }
+          else ok = await notifications.notify(request.input) === 'sent';
+        } catch { /* The owner sees platform degradation; no private diagnostics cross this channel. */ }
+        worker?.postMessage({ channel: 'desktop-host-reply', id: request.id, ok });
+      })();
+      return;
+    }
     let parsed;
     try {
-      if ((data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
+      if ((data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
       parsed = DesktopReplySchema.safeParse(data);
     } catch { rejectRequests(); return; }
     if (!parsed.success) { rejectRequests(); return; }
@@ -125,15 +167,66 @@ async function start() {
       return new Response(body, { headers: { 'Content-Type': path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html', 'Content-Security-Policy': csp, 'X-Content-Type-Options': 'nosniff' } });
     } catch { return new Response('', { status: 404 }); }
   });
-  window = new BrowserWindow({ title: 'Wivyn', width: 900, height: 700, webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: 'wivyn-desktop' } });
-  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  window.webContents.session.setPermissionCheckHandler(() => false);
-  window.webContents.session.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith('wivyn://app/') }));
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', event => event.preventDefault());
-  window.webContents.on('will-frame-navigate', event => event.preventDefault());
-  window.webContents.on('will-attach-webview', event => event.preventDefault());
-  window.webContents.session.on('will-download', event => event.preventDefault());
+  createWindow();
+  notifications = createNotificationAdapter({
+    capability: () => testNotifications || Notification.isSupported() ? 'available' : 'unsupported',
+    create: options => {
+      if (__WIVYN_TEST__ && testNotifications) {
+        const notification = Object.assign(new EventEmitter(), { show() {}, close() {} });
+        testNotifications.push(notification);
+        testNotifications.splice(0, Math.max(0, testNotifications.length - 32));
+        return notification;
+      }
+      return new Notification(options);
+    },
+    async resolve(itemId) {
+      const reply = ProactiveReplySchema.parse(await call({ schemaVersion: 7, id: randomUUID(), operation: 'inbox_get', input: { itemId } }));
+      return reply.kind === 'inbox_item' ? reply.value : null;
+    },
+    navigate(item) { platform.navigation = item.itemId; showWindow(); },
+    status(value) { platform.notification = value; },
+  });
+  resident = createResidentController({
+    onClose(listener) { windowCloseListeners.add(listener); return () => { windowCloseListeners.delete(listener); }; },
+    onBeforeQuit(listener) { app.on('before-quit', listener); return () => { app.off('before-quit', listener); }; },
+    onActivate(listener) { app.on('activate', listener); return () => { app.off('activate', listener); }; },
+    onSuspend(listener) { powerMonitor.on('suspend', listener); return () => { powerMonitor.off('suspend', listener); }; },
+    onResume(listener) { powerMonitor.on('resume', listener); return () => { powerMonitor.off('resume', listener); }; },
+    onShutdown(listener) {
+      const callback = (event?: { preventDefault(): void }) => listener(event ?? { preventDefault() {} });
+      powerMonitor.on('shutdown', callback); return () => { powerMonitor.off('shutdown', callback); };
+    },
+    showWindow, hideWindow() { window.hide(); }, quitApp() { app.quit(); },
+    createTray(actions) {
+      if (__WIVYN_TEST__ && process.argv.includes('--test-resident-tray')) return { dispose() {} };
+      // A nonempty image and a working native menu are required before retaining a hidden window.
+      const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR4nGNQVlZmoARTpJnqBvyHYkKaUNQNcwP+4zCUPgbgYhNlACFbiTIAX+BRFAsYakiNQrxeIAtTbAAAgi6lxJZQ60QAAAAASUVORK5CYII=');
+      if (icon.isEmpty()) return null;
+      const tray = new Tray(icon.resize({ width: 16, height: 16 }));
+      tray.setToolTip('Wivyn');
+      tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Wivyn', click: actions.open }, { label: 'Quit Wivyn', click: actions.quit }]));
+      tray.on('click', actions.open);
+      const bounds = tray.getBounds();
+      if (bounds.width <= 0 || bounds.height <= 0) { tray.destroy(); return null; }
+      const timer = setInterval(() => { try { if (tray.isDestroyed() || tray.getBounds().width <= 0) actions.unavailable(); } catch { actions.unavailable(); } }, 5000);
+      timer.unref();
+      return { dispose() { clearInterval(timer); if (!tray.isDestroyed()) tray.destroy(); } };
+    },
+    status(value) { platform.resident = value.availability; },
+    suspendEngine() { worker?.postMessage({ channel: 'desktop-lifecycle', suspended: true }); },
+    wakeEngine() { worker?.postMessage({ channel: 'desktop-lifecycle', suspended: false }); },
+    async shutdownEngine() {
+      closing = true;
+      worker?.postMessage({ channel: 'desktop-lifecycle', suspended: true });
+      await Promise.all([...submissionQueues.values(), selectionQueue]); await journalQueue;
+      if (worker) {
+        const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'close' });
+        if (reply.kind !== 'close') throw new Error('runtime_unavailable');
+      }
+      await exited; notifications.dispose();
+    },
+  });
+  ipcMain.handle('wivyn:desktop_status', (event, ...args: unknown[]) => { trusted(event, args); return DesktopPlatformSchema.parse(platform); });
   for (const operation of ['memory_list', 'memory_get', 'memory_search', 'memory_create', 'memory_update', 'memory_delete'] as const) {
     ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
       trusted(event, args, true);
@@ -197,6 +290,20 @@ async function start() {
         }
         return reply;
       } catch { return { schemaVersion: 5, id, kind: 'error', code: 'capability_unavailable' }; }
+    });
+  }
+  for (const operation of Object.keys(PROACTIVE_REPLY_KINDS) as import('@wivyn/contracts').ProactiveRequest['operation'][]) {
+    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
+      const id = randomUUID();
+      try {
+        trusted(event, args, true);
+        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_PROACTIVE_REQUEST_BYTES) throw new Error('invalid_input');
+        const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id, operation, input: args[0] });
+        const reply = ProactiveReplySchema.parse(await call(request));
+        if (__WIVYN_TEST__ && operation === 'task_admit' && reply.kind !== 'error' && taskLostAck) { taskLostAck = false; throw new Error(); }
+        if (reply.id !== id || reply.kind !== 'error' && reply.kind !== PROACTIVE_REPLY_KINDS[operation] || Buffer.byteLength(JSON.stringify(reply)) > MAX_PROACTIVE_REPLY_BYTES) throw new Error('runtime_unavailable');
+        return reply;
+      } catch { return { schemaVersion: 7, id, kind: 'error', code: 'runtime_unavailable' }; }
     });
   }
   ipcMain.handle('wivyn:health', async (event, ...args: unknown[]) => { trusted(event, args); return privateValue({ schemaVersion: 1, id: randomUUID(), operation: 'health' }); });
@@ -286,25 +393,9 @@ async function start() {
       return privateValue({ schemaVersion: 1, id: randomUUID(), operation: 'submit', input });
     });
   });
-  app.on('window-all-closed', () => app.quit());
-  process.once('SIGINT', () => app.quit());
-  process.once('SIGTERM', () => app.quit());
-  app.on('before-quit', event => {
-    if (closing) { event.preventDefault(); return; }
-    event.preventDefault(); closing = true;
-    void (async () => {
-      try {
-        await Promise.all([...submissionQueues.values(), selectionQueue]);
-        await journalQueue;
-        if (worker) {
-          const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'close' });
-          if (reply.kind !== 'close') throw new Error('runtime_unavailable');
-        }
-        await exited;
-        app.exit(0);
-      } catch { worker?.kill(); await exited; app.exit(1); }
-    })();
-  });
+  app.on('window-all-closed', () => { if (resident.status().availability !== 'tray') void resident.quit(); });
+  process.once('SIGINT', () => { void resident.quit(); });
+  process.once('SIGTERM', () => { void resident.quit(); });
 
   await window.loadURL(APP_URL);
 }

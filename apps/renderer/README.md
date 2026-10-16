@@ -10,7 +10,7 @@ The preserved Issue #17 behavior includes Wivyn / Info chrome, 12px status/help 
 
 The transcript scrolls independently of the anchored editor. Durable content changes follow only when the reader was near the bottom; ordinary snapshot polls do not force-jump. Latest messages returns to the end. Text is rendered without raw HTML, wraps and remains selectable. Conversation ID is inspectable in a native details disclosure rather than permanently occupying the reading space.
 
-Build with `pnpm build`; launch with `pnpm dev:desktop`; verify actual Electron behavior with `pnpm e2e:desktop`. DOM composition dispatch is not native Pinyin candidate proof. Long-history performance/virtualization, OS screen-reader testing, packaging and final visual approval remain follow-ups.
+Build with `pnpm build`; launch with `pnpm dev:desktop`; verify actual Electron behavior with `pnpm e2e:isolated` for unattended macOS agents (`pnpm e2e:desktop` inside Linux/Xvfb). DOM composition dispatch is not native Pinyin candidate proof. Long-history performance/virtualization, OS screen-reader testing, packaging and final visual approval remain follow-ups.
 
 Issue #21 keeps drafts, retained ambiguous requests, cached snapshots and reading positions scoped by conversation UUID while the window is open. Poll results and submit errors check the current selected ID before updating visible state. Switching never aborts Engine work. Main persists selection separately; ordinary drafts are not persisted across quit. New archived messages are disabled; restore enables them. The title form uses a trimmed 1–100 character bound; no naming model call.
 
@@ -31,3 +31,21 @@ P1-004D mounts native `ActivityView` in the existing transcript and the **Skills
 The existing React shell uses only the validated preload bridge. Skills & actions mounts local Skills, exact Action review, Web status/enable/revoke, McpManager and TaskCenter. Explicit startup configuration and restart install Web tools; the panel reports unavailable installation truthfully. Owner-selected MCP configs stay Engine-only; opening the panel never Connects.
 
 Task drafts and immutable create UUID/request payloads survive panel/conversation switches in-window. Committed tasks/answers live in Engine storage; an unconfirmed create can lose its in-window retry identity on quit. Task Activity uses independent bounded streams and never replaces chat observation. Quitting Wivyn stops execution until reopen; cancellation cannot undo effects. Typography/layout/composer/IME behavior retain the existing shell. See [contracts](../../docs/CONTRACTS.md) and [integration evidence](../../docs/evidence/p1-005d/README.md).
+
+
+## P1-006D mounted proactive flows
+
+The context bar opens `ProactivePanel` with Inbox, Routines, Tasks and Settings. It composes the existing controlled RoutineEditor/Center, Inbox/ResidentControls and paged TaskHistory/Result UI. `TaskWorkspace` also replaces the old lifetime-list parent in Skills & actions. Summary pages retain cursors/filters, follow empty-page next, and fetch details/results on demand. Pending previews reload original immutable payloads after Renderer loss; revised pending/confirmed definitions use new proposal IDs and exact owner confirmation.
+
+Manual task review captures current public capability selections, allowance and immutable task/request/retry-of IDs. Unknown replies retain original operation closures and reconcile authoritative state. Task Activity remains independent of chat. Result reference stages an untrusted quoted excerpt into the existing draft; it never sends automatically, and owner Send uses the existing journal/new request ID. Main platform status reports actual tray/notification availability separately from desired settings. Read/hide/approval actions stay explicit.
+
+Use `pnpm e2e:isolated` on macOS. [Mounted Electron evidence](../../docs/evidence/p1-006d/README.md) is separate from static component checks and OS adapter simulations; native IME/screen-reader/OS permission certification remains deferred.
+
+
+PR #72 review follow-up retains unknown manual admissions, but a validated
+refusal plus authoritative `task_detail` not-found releases Cancel review while
+keeping the draft for fresh permission review. Saved attention targets carry
+both public conversation/task IDs into a direct detail read, including archived
+or later-page work, independently of the selected chat. Selected detail precedes
+the history list so the target is visible on navigation. Notification navigation
+uses this same route after Renderer recreation. See [regressions](../../docs/evidence/p1-006d/review-72/README.md).

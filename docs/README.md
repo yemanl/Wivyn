@@ -45,3 +45,5 @@ Use GitHub Issues as the task backlog and GitHub PRs as the implementation recor
 - **Codex:** implements only the assigned Issue, tests, documents, and opens a PR.
 
 See [WORKFLOW](WORKFLOW.md) for the exact contract.
+
+P1-006D production integration on the review branch is mapped in [STATUS](STATUS.md#p1-006d-production-integration-67-owner-review-pending) and [connected/Electron evidence](evidence/p1-006d/README.md). Stage 0 and standalone module evidence remains historical; integration acceptance awaits owner review. The independently changed #62 state is recorded in STATUS.

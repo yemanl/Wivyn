@@ -15,9 +15,12 @@ export async function currentPolicy(tx: Tx, r: Record, policy: TaskPolicyPort) {
   if (!current) return null;
   const c = current.ceiling;
   if (!Array.isArray(c.tools) || !Array.isArray(c.identities) || c.tools.some(t => !limit.tools.includes(t)) || c.identities.some(p => !limit.identities.includes(p))) refuse('policy_denied');
-  const a = current.agent;
-  if (!a.model || !Array.isArray(a.tools) || !Array.isArray(a.extensions) || a.cwd != null || a.tools.some(t => !c.tools.includes(t.name))) refuse('policy_denied');
+  validateAgentConfiguration(current);
   return current;
+}
+export function validateAgentConfiguration(current: { agent: import('@earendil-works/pi-durable').AgentChange; ceiling: PermissionCeiling }) {
+  const a = current.agent;
+  if (!a.model || !Array.isArray(a.tools) || !Array.isArray(a.extensions) || a.cwd != null || a.tools.some(t => !current.ceiling.tools.includes(t.name))) refuse('policy_denied');
 }
 export function freeze(r: Record) {
   if (r.lifecycle.execution) r.lifecycle.execution.stopped = true;
@@ -47,7 +50,7 @@ export function createDispatchBudget(harness: Harness, policy: TaskPolicyPort, n
   async function permission(tx: Tx, r: Record, tool: string | null): Promise<PermissionCeiling | null> {
     if (!live(r.row) || r.row.cancelRequested || !r.lifecycle.execution || r.lifecycle.execution.stopped) return null;
     let c;
-    try { c = await currentPolicy(tx, r, policy); } catch (e) { if (!(e instanceof Error) || e.message !== 'policy_denied') throw e; c = null; }
+    try { c = await currentPolicy(tx, r, policy); } catch (e) { if (!(e instanceof Error) || !['policy_denied', 'connection_required', 'provider_unavailable'].includes(e.message)) throw e; c = null; }
     if (!c || tool !== null && !c.ceiling.tools.includes(tool)) { freeze(r); return null; }
     return c.ceiling;
   }

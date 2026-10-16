@@ -1,0 +1,38 @@
+{
+  "base": "012434c30576d91e12ec4d1ac80940f61f4a09fe",
+  "branch": "integration/p1-006d",
+  "sourceCommits": [
+    "d1455321f56dd6f327c1ab2fc3376906b167ee3e",
+    "67453315d2d44871a7393c80dc4866b79db1b5a8",
+    "8f8a4bcdd4654cab1e3011f49fa5e98cf0e66666",
+    "f113b79dc41090484e4af31bad435bce39b5b56c"
+  ],
+  "host": {
+    "os": "Darwin",
+    "architecture": "arm64",
+    "node": "22.22.3",
+    "pnpm": "10.6.0"
+  },
+  "pinned": {
+    "piDurable": "1.2.0",
+    "piAi": "1.2.0",
+    "chord": "1.2.0",
+    "temporal": "0.5.1",
+    "electron": "44.7.2",
+    "playwright": "1.64.1"
+  },
+  "verification": {
+    "coreIntegration": 444,
+    "scripts": 20,
+    "electronFinal": {
+      "passed": 50,
+      "failed": 0,
+      "flaky": 0,
+      "exitCode": 0,
+      "run": "e2e-artifacts/run-sS58hn"
+    }
+  },
+  "privacy": "Only synthetic local model/search/MCP fixture content. No owner prompts, credentials or data directory.",
+  "productionSource": "8f8a4bcdd4654cab1e3011f49fa5e98cf0e66666",
+  "testHead": "f113b79dc41090484e4af31bad435bce39b5b56c"
+}

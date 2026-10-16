@@ -21,6 +21,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, error, onNext, o
 }) {
   return <section aria-label="Task history" aria-busy={busy}>
     <h2>Task history</h2>
+    {detail && <section aria-label="Task details"><h3>Task details</h3><p style={textStyle}>{detail.task.content}</p><p>Status: {detail.task.status.replaceAll('_', ' ')}</p><Execution execution={detail.execution} />{detail.retryOf && <p>New attempt linked to task {detail.retryOf}.</p>}</section>}
     <p>Work continues when you switch chats. Quitting stops execution until reopen. Archiving changes display only.</p>
     <label><input type="checkbox" checked={archived} disabled={busy} onChange={e => onArchivedChange(e.target.checked)} />Show archived tasks</label>
     <button type="button" disabled={busy} onClick={onReload}>Refresh first page</button>
@@ -44,7 +45,6 @@ export function PagedTaskCenter({ page, archived, detail, busy, error, onNext, o
     })}</ol>
     <button type="button" disabled={busy || !page.next} onClick={() => { if (page.next) onNext(page.next); }}>Next page</button>
     <p>New tasks appear after refresh. Status and archive fields show current values during paging.</p>
-    {detail && <section aria-label="Task details"><h3>Task details</h3><p style={textStyle}>{detail.task.content}</p><p>Status: {detail.task.status.replaceAll('_', ' ')}</p><Execution execution={detail.execution} />{detail.retryOf && <p>New attempt linked to task {detail.retryOf}.</p>}</section>}
   </section>;
 }
 /** Text is untrusted context. Reference callback never sends a chat request itself. */

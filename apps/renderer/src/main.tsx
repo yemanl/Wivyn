@@ -1,16 +1,28 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { DesktopBridge } from '@wivyn/contracts';
 import { useConversation } from './useConversation';
 import { MemoryManager } from './memory/MemoryManager';
 import { CapabilityManager } from './Capabilities';
+import { ProactivePanel } from './ProactivePanel';
 import { Transcript } from './Transcript';
 import './style.css';
 declare global { interface Window { wivyn: DesktopBridge } }
 
 function App() {
-  const { health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
+  const { stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
   const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
+  const [proactiveOpen, setProactiveOpen] = useState(false);
+  const proactiveButton = useRef<HTMLButtonElement>(null);
+  const lastNavigation = useRef<string | null>(null);
+  useEffect(() => {
+    let stopped = false; let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try { const state = await window.wivyn.desktopStatus(); if (!stopped && state.navigation && state.navigation !== lastNavigation.current) { lastNavigation.current = state.navigation; setProactiveOpen(true); setCapabilitiesOpen(false); setMemoryOpen(false); } } catch {}
+      if (!stopped) timer = setTimeout(() => void poll(), 1000);
+    };
+    void poll(); return () => { stopped = true; clearTimeout(timer); };
+  }, []);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [memoryLocked, setMemoryLocked] = useState(false);
   const capabilitiesButton = useRef<HTMLButtonElement>(null);
@@ -25,8 +37,9 @@ function App() {
   return <main className="workspace">
     <header className="context-bar">
       <h1>Wivyn</h1>
-      <button ref={capabilitiesButton} type="button" onClick={() => setCapabilitiesOpen(true)} disabled={memoryOpen || capabilitiesOpen}>Skills & actions</button>
-      <button ref={memoryButton} type="button" onClick={() => setMemoryOpen(true)} disabled={memoryOpen || capabilitiesOpen}>Memories</button>
+      <button ref={capabilitiesButton} type="button" onClick={() => setCapabilitiesOpen(true)} disabled={memoryOpen || capabilitiesOpen || proactiveOpen}>Skills & actions</button>
+      <button ref={memoryButton} type="button" onClick={() => setMemoryOpen(true)} disabled={memoryOpen || capabilitiesOpen || proactiveOpen}>Memories</button>
+      <button ref={proactiveButton} type="button" disabled={memoryOpen || capabilitiesOpen || proactiveOpen || !selected} onClick={() => setProactiveOpen(true)}>Routines & inbox</button>
       {snapshot && <span className="active-context" aria-label="Current conversation">{current?.title ?? 'Conversation'}</span>}
       {snapshot && <details className="conversation-info"><summary aria-label="Conversation information">Info</summary>
         <div className="info-panel"><strong>Saved conversation</strong><p>Conversation ID</p><span aria-label="Conversation ID">{snapshot.conversationId}</span><p>History is stored locally and restored when you reopen Wivyn.</p><p>When you send a message using an online model, your message and conversation context may be sent to your configured model provider.</p></div>
@@ -46,9 +59,13 @@ function App() {
         </form>}
       </div>}
     </aside>
+    {proactiveOpen && <div className="memory-content"><ProactivePanel key={selected} conversationId={selected} onLocked={setMemoryLocked}
+      onBack={() => { setProactiveOpen(false); requestAnimationFrame(() => proactiveButton.current?.focus()); }}
+      onReference={result => { if (stageResult(result)) { setProactiveOpen(false); requestAnimationFrame(() => document.getElementById('message')?.focus()); } }}
+      onAction={id => { select(id); setProactiveOpen(false); setCapabilitiesOpen(true); }} /></div>}
     {capabilitiesOpen && <div className="memory-content"><CapabilityManager key={selected} conversationId={selected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
     {memoryOpen ? <div className="memory-content"><MemoryManager automaticMemory={window.wivyn.automaticMemory} key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
-    <div className="conversation-content" data-hidden={memoryOpen || capabilitiesOpen} inert={memoryOpen || capabilitiesOpen} aria-hidden={memoryOpen || capabilitiesOpen}>
+    <div className="conversation-content" data-hidden={memoryOpen || capabilitiesOpen || proactiveOpen} inert={memoryOpen || capabilitiesOpen || proactiveOpen} aria-hidden={memoryOpen || capabilitiesOpen || proactiveOpen}>
     <Transcript snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />
     <footer className="writing-dock">
       <div className="composer-column">

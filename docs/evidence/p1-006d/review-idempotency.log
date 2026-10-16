@@ -1,0 +1,27 @@
+TAP version 13
+# (node:28082) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: manual v7 review freezes exact capability selection; duplicate admission converges after revocation and changed review conflicts
+not ok 1 - manual v7 review freezes exact capability selection; duplicate admission converges after revocation and changed review conflicts
+  ---
+  duration_ms: 38.452875
+  type: 'test'
+  location: '/Users/yem/Developer/personal/side-projects/Wivyn-p1-006d/apps/engine/src/proactive-integration.test.ts:235:1'
+  failureType: 'testCodeFailure'
+  error: 'corrupt_store'
+  code: 'corrupt_store'
+  stack: |-
+    refuse (/Users/yem/Developer/personal/side-projects/Wivyn-p1-006d/apps/engine/src/tasks/storage.ts:15:61)
+    record (/Users/yem/Developer/personal/side-projects/Wivyn-p1-006d/apps/engine/src/tasks/storage.ts:48:194)
+    async <anonymous> (/Users/yem/Developer/personal/side-projects/Wivyn-p1-006d/apps/engine/src/tasks/lifecycle.ts:73:57)
+    async HarnessImpl.#runCommit (/Users/yem/Developer/personal/side-projects/Wivyn-p1-006d/node_modules/.pnpm/@earendil-works+pi-durable@1.2.0_@aws-sdk+credential-provider-node@3.972.86_@smithy+sig_9ee065dd88c4e1e96df1027c38075e98/node_modules/@earendil-works/pi-durable/src/session/session.ts:700:13)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 710.666042

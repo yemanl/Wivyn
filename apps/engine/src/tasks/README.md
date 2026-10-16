@@ -1,15 +1,14 @@
 # Durable background task and lifecycle module
 
-## P1-006B successor (#65, ready for owner review)
+## P1-006B successor (#65, merged; production binding in D)
 
 `createTaskLifecycleService(TaskModulePorts, options?)` is the new exported,
 inert factory. It implements frozen `admission`, `history`, `delivery` and
 `budget` ports, plus owner operations and legacy-shaped create/list/get/cancel.
 Call `initialize` for atomic upgrade without progress and `reconcile` only after
 GLOBAL policy-safe native configuration. Native progress/closure/shutdown remain
-explicit; `dispose` clears deadline guards. Production registration/provider/tool
-and root UI wiring remain D's work, so the historical factory below is still
-used by current entrypoints until D replaces it.
+explicit; `dispose` clears deadline guards. D now binds this successor in production; the historical factory below remains
+only for legacy migration fixtures.
 
 The successor uses one four-slot manifest and native Session family records,
 32-entry catalogs, permanent request/native/occurrence indexes, results and a
@@ -171,3 +170,17 @@ Do not use both factories as concurrent writers after migration. Read the
 [frozen contract](../../../../docs/P1-006-CONTRACT.md) and the successor handoff
 above before integrating; the historical capacity statements describe only the
 old factory, not the new storage module.
+
+
+## D production successor binding (#67)
+
+The production Engine now uses only `createTaskLifecycleService`; the legacy factory remains a migration fixture, never a concurrent writer. `initialize` upgrades before progress; `recover` retries stable committed starts without creating replacement IDs. A verifyAndBind/native admission are one transaction. Configuration validation happens before native table writes, preserving pinned 1.2.0 no-read-after-write semantics. Optional reviewed manual admission resolves exact ceilings in that transaction after idempotency lookup; its public review digest participates in immutable definition comparison. The nullable defaulted reviewDigest field accepts pre-integration records without treating them as reviewed. Identical legacy v6 retries return the unchanged existing task without replacing its review/ceiling. Providerless new admissions retain the exact existing ceiling for later provider recovery.
+
+Actual injected provider fetches, including internal retries, reserve persisted model attempts immediately before sending. Final guarded execute reserves with actual native ToolTask ID and args hash; current grants/status/deadline remain live checks. Related pending/approved/executing/uncertain Actions in the verified native scope block owner attention closure; no callback can approve or replay them. The Engine wake provides deadline checks and stable starts; close disposes guards before Harness shutdown. Default test discovery includes this module and real A+B/production/101-completion regressions. [Evidence](../../../../docs/evidence/p1-006d/README.md).
+
+
+PR #72: `schedulingReady` means all startup scopes have been safely reconciled,
+not that any old scope has runnable authority. Known per-task policy failures
+remain frozen/abort-marked; subsequent safe admissions/recover and Inbox delivery
+remain available. Process lifecycle checks at production implementation/fetch
+boundaries follow asynchronous budget commits and retain conservative charges.

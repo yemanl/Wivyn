@@ -25,7 +25,7 @@ P1-005D exports pure Web/MCP/Tasks DTOs and strict private v6 `execution.ts` agg
 
 P1-006 Stage 0 exports `routines.ts`, `task-lifecycle.ts`, `inbox.ts` and
 `proactive.ts`: strict pure v7 DTOs, safe errors, bounded paging and
-`ProactiveClient`. These are preparation only; D registers production private v7.
+`ProactiveClient`. Stage 0 prepared them; D now registers production private v7 below.
 Existing v1-v6 and Task clients/schemas are unchanged. See the
 [frozen contract](../../docs/P1-006-CONTRACT.md) for overflow/legacy behavior.
 
@@ -33,3 +33,8 @@ PR #68 review freezes read-only `routine_proposal_get`/`routine_proposal_page`
 (and `proposal_view`/`proposals` replies), separate Routine/Action Inbox targets,
 and `TaskSummary` pages/admission replies. Full text remains in task_detail and
 result_get. Tests cover worst-case serialized JSON bytes at the maximum page size.
+
+
+## P1-006D registered v7
+
+Production private unions now include v7 and the fixed `PROACTIVE_REPLY_KINDS` map. Controlled read-only `routine_get`, `routine_capabilities` and `inbox_get` support saved-ID navigation and exact public capability review without list-membership assumptions. `task_admit` requires reviewed public selections; legacy v1–v6 TaskCreate/TaskView shapes remain compatible. `desktop-host.ts` holds separate Main-only host/lifecycle and bounded platform status envelopes; no generic renderer invocation is exposed. [Production protocol](../../docs/CONTRACTS.md#private-proactive-v7-p1-006d) defines bytes, correlation, provenance and retry semantics.

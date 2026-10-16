@@ -1,6 +1,6 @@
 # Wivyn engine
 
-The Node HTTP engine owns the Pi Durable Harness, explicit OpenAI-compatible provider, app admission document, and SQLite. `server.ts` permits unauthenticated loopback diagnostics only for never-workspace/never-memory databases; `agent.ts` translates durable state into app contracts; `provider.ts` validates engine-only environment settings. `workspace-tools.ts` registers only the three approved read tools when `WIVYN_ALLOWED_WORKSPACE` is explicitly set. No built-in CodingTools bundle is installed.
+The private Desktop Engine owns the Pi Durable Harness, explicit OpenAI-compatible provider, app admission document, and SQLite. `server.ts` permits unauthenticated loopback diagnostics only for never-workspace/never-memory databases; `agent.ts` translates durable state into app contracts; `provider.ts` validates engine-only environment settings. `workspace-tools.ts` registers only the three approved read tools when `WIVYN_ALLOWED_WORKSPACE` is explicitly set. No built-in CodingTools bundle is installed.
 
 Without a workspace grant, use root `pnpm dev`, or after a build run `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root. See the [root README](../../README.md) for provider setup, storage ownership, stale-lock recovery, and restart reproduction. The data path defaults to the current working directory's `data/`; set `WIVYN_DATA_DIRECTORY` explicitly when invoking from another directory.
 
@@ -75,5 +75,21 @@ Use root verification scripts and [isolated Electron E2E](../../docs/E2E.md); [P
 `src/proactive-contracts/` contains Engine-only ports and synthetic compatibility
 proofs, excluded from production entrypoints. Pi packages remain 1.2.0; Temporal
 polyfill 0.5.1 is pinned for A's date calculations and tested inside Electron.
-No production service is activated. See [frozen ports/semantics](../../docs/P1-006-CONTRACT.md)
+That historical checkpoint activated no production service. D now binds the modules below. See [frozen ports/semantics](../../docs/P1-006-CONTRACT.md)
 and [evidence](../../docs/evidence/p1-006-stage0/README.md).
+
+
+## P1-006D production composition
+
+`agent.ts` installs all gates before paused recovery and binds the existing [Routines](src/routines/README.md), [Task lifecycle](src/tasks/README.md) and [Inbox](src/inbox/README.md) services on the same Harness. B is the only task writer after atomic legacy upgrade. A verifyAndBind and B native admission are one transaction; start follows commit and stable recovery handles lost ACK/start. A bounded one-second wake performs deadlines → A → B recover → C without a Renderer. `delivery.ts` commits a recoverable merged B/Action journal in native Session families.
+
+`provider.ts` gates every physical injected fetch, including SDK retries; generation signal attribution separates ordinary/automatic/task contexts. Actual guarded ToolTask execute reserves with native task ID and argument hash. Current fingerprints/deadline/status are checked before every task send/implementation; failures persist quarantine. Strict v7 uses `proactive.ts`; Main-only settings/notification adapters use separate validated host envelopes. Result references remain ordinary owner-journaled admissions with excluded automatic-memory/proposal provenance.
+
+Close seals new work, stops wakes, disposes B deadlines, joins queues/Actions/MCP/Harness and only then releases the owner lock. Proposal/Inbox/delivery/settings stores extend sticky HTTP exclusion, including supplied-Agent races. Empty reads remain marker-free. [Connected production and actual Electron evidence](../../docs/evidence/p1-006d/README.md) is authoritative for this integration branch; native OS delivery and power-loss recovery are not certified.
+
+
+PR #72 review follow-up separates completed global bootstrap from per-task
+readiness: quarantined old work cannot disable future B recovery/C delivery.
+Dispatch captures a seal epoch before awaits and rechecks it after budget commit;
+provider fetch also runs a synchronous final check. Reservations remain charged
+when seal/cancellation prevents invocation. See [regressions](../../docs/evidence/p1-006d/review-72/README.md).

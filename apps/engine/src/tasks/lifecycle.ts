@@ -8,7 +8,7 @@ import type { TaskModulePorts, PermissionCeiling, RoutineTaskPort, TaskHistoryPo
 import { BindingDoc, RowSchema, live, nativeTasks, refreshTask, publicView, unsafeIntent } from './service.js';
 import { RecordSchema, DurableTaskEventSchema, TaskIdentities, TaskCatalog, TaskOrigins, TaskResults, TaskEvents, TaskLifecycleError, hasTaskLifecycleHistory, initialRecord, migrateTaskStorage, record, manifest, catalogId, lookup, verify, append, publish, occupied, refuse, validate } from './storage.js';
 import type { Record } from './storage.js';
-import { createDispatchBudget, currentPolicy, freeze } from './budget.js';
+import { createDispatchBudget, currentPolicy, freeze, validateAgentConfiguration } from './budget.js';
 import { summary, encode, decode, filterDigest } from './pagination.js';
 
 const ceilingSchema = z.strictObject({ tools: z.array(z.string().min(1).max(128)).max(32).refine(v => new Set(v).size === v.length), identities: z.array(z.string().min(1).max(256)).max(64).refine(v => new Set(v).size === v.length) });
@@ -16,7 +16,7 @@ const admissionSchema = z.strictObject({ input: TaskCreateSchema, occurrence: Oc
 // A binds taskId in verifyAndBind; status/reason are mutable ACK and retry state.
 const occurrenceIdentity = (value: OccurrenceAdmission['occurrence'] | null) => value && { ...value, taskId: null, status: 'reserved', reason: 'none' };
 /** Construction is inert. D must reconcile on a paused Harness after installing all global guards. */
-export function createTaskLifecycleService(ports: TaskModulePorts, options: { now?: () => number; admissionCeiling?: (tx: Tx, input: TaskCreate) => Promise<PermissionCeiling>; attentionSafe?: (tx: Tx, binding: TaskBinding) => Promise<boolean> } = {}) {
+export function createTaskLifecycleService(ports: TaskModulePorts, options: { now?: () => number; admissionCeiling?: (tx: Tx, input: TaskCreate) => Promise<PermissionCeiling>; attentionSafe?: (tx: Tx, binding: TaskBinding, nativeScope: readonly ConversationId[]) => Promise<boolean> } = {}) {
   const { harness } = ports;
   const wall = options.now ?? Date.now;
   const bootWall = wall(); const bootMono = performance.now();
@@ -79,7 +79,7 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
     if (!existing) await (await handle(r)).submit({ type: 'input', content: r.row.content, requestId: r.row.requestId }, context);
     else harness.resume();
   }
-  async function admit(input: TaskCreate, definition: ReturnType<typeof TaskAdmissionSchema.parse>, occurrence?: OccurrenceAdmission) {
+  async function admit(input: TaskCreate, definition: ReturnType<typeof TaskAdmissionSchema.parse> & { reviewDigest?: string }, occurrence?: OccurrenceAdmission, reviewedCeiling?: (tx: Tx) => Promise<PermissionCeiling>) {
     if (!initialized) refuse('runtime_unavailable');
     return ports.coordinate(() => transaction(async tx => {
       const m = await manifest(tx);
@@ -88,7 +88,7 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
       if (ids.length) {
         if (ids.some(id => id !== input.taskId)) refuse('conflict');
         const r = await owned(tx, input);
-        if (!isDeepStrictEqual(input, { taskId: r.row.taskId, conversationId: r.row.conversationId, requestId: r.row.requestId, content: r.row.content }) || !isDeepStrictEqual(r.lifecycle.execution?.limit ?? DEFAULT_EXECUTION_BUDGET, definition.budget) || r.lifecycle.retryOf !== definition.retryOf || (occurrence ? !isDeepStrictEqual(occurrenceIdentity(r.occurrence), occurrenceIdentity(occurrence.occurrence)) || r.admissionHash !== occurrence.payloadHash || r.occurrenceId !== occurrence.occurrence.occurrenceId || r.routineId !== occurrence.occurrence.routineId || !isDeepStrictEqual({ tools: r.row.tools, identities: r.row.permissions }, occurrence.ceiling) : r.occurrenceId !== null)) refuse('conflict');
+        if (!isDeepStrictEqual(input, { taskId: r.row.taskId, conversationId: r.row.conversationId, requestId: r.row.requestId, content: r.row.content }) || !isDeepStrictEqual(r.lifecycle.execution?.limit ?? DEFAULT_EXECUTION_BUDGET, definition.budget) || r.lifecycle.retryOf !== definition.retryOf || (occurrence ? !isDeepStrictEqual(occurrenceIdentity(r.occurrence), occurrenceIdentity(occurrence.occurrence)) || r.admissionHash !== occurrence.payloadHash || r.occurrenceId !== occurrence.occurrence.occurrenceId || r.routineId !== occurrence.occurrence.routineId || !isDeepStrictEqual({ tools: r.row.tools, identities: r.row.permissions }, occurrence.ceiling) : r.occurrenceId !== null || definition.reviewDigest !== undefined && (r.reviewDigest ?? null) !== definition.reviewDigest)) refuse('conflict');
         await refresh(tx, r); return summary(r);
       }
       await active(tx); if (m.active.length >= 4) refuse('capacity');
@@ -97,10 +97,11 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
         if (occupied(old)) refuse('not_stopped');
         if (!await stopped(tx, old)) refuse('not_stopped');
       }
-      const ceiling = validate(ceilingSchema, occurrence?.ceiling ?? await options.admissionCeiling?.(tx, input) ?? { tools: [], identities: [] }, 'policy_denied');
+      const ceiling = validate(ceilingSchema, occurrence?.ceiling ?? await reviewedCeiling?.(tx) ?? await options.admissionCeiling?.(tx, input) ?? { tools: [], identities: [] }, 'policy_denied');
       const c = await ports.policy.configuration(tx, input.conversationId, ceiling);
       if (occurrence && !c) refuse('provider_unavailable');
       if (c) {
+        validateAgentConfiguration(c);
         validate(ceilingSchema, c.ceiling, 'policy_denied');
         if (c.ceiling.tools.some(t => !ceiling.tools.includes(t)) || c.ceiling.identities.some(p => !ceiling.identities.includes(p))) refuse('policy_denied');
         if (occurrence && (c.ceiling.tools.length !== ceiling.tools.length || c.ceiling.identities.length !== ceiling.identities.length || c.ceiling.tools.some(t => !ceiling.tools.includes(t)) || c.ceiling.identities.some(p => !ceiling.identities.includes(p)))) refuse('policy_denied');
@@ -108,10 +109,9 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
       if (occurrence) await ports.authority.verifyAndBind(tx, occurrence);
       const native = await tx.createConversation({ ownership: { kind: 'ownerless' } });
       (await tx.doc(BindingDoc, native.id)).binding = input;
-      const r = initialRecord(RowSchema.parse({ ...input, schemaVersion: 1, nativeId: native.id, tools: c?.ceiling.tools ?? [], permissions: c?.ceiling.identities ?? [], status: 'queued', cancelRequested: false, reason: c ? 'none' : 'provider_unavailable', answer: null }), now(), false, definition.budget);
+      const r = initialRecord(RowSchema.parse({ ...input, schemaVersion: 1, nativeId: native.id, tools: c?.ceiling.tools ?? ceiling.tools, permissions: c?.ceiling.identities ?? ceiling.identities, status: 'queued', cancelRequested: false, reason: c ? 'none' : 'provider_unavailable', answer: null }), now(), false, definition.budget);
       r.lifecycle.retryOf = definition.retryOf;
-      if (occurrence) { r.occurrence = occurrence.occurrence; r.routineId = occurrence.occurrence.routineId; r.occurrenceId = occurrence.occurrence.occurrenceId; r.admissionHash = occurrence.payloadHash; }
-      await currentPolicy(tx, r, ports.policy); // validates explicit Agent configuration before persistence
+      if (occurrence) { r.occurrence = occurrence.occurrence; r.routineId = occurrence.occurrence.routineId; r.occurrenceId = occurrence.occurrence.occurrenceId; r.admissionHash = occurrence.payloadHash; } else r.reviewDigest = definition.reviewDigest ?? null;
       await append(tx, m, r, now()); return summary(r);
     }));
   }
@@ -134,8 +134,9 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
     return tasks;
   }
   async function stopped(tx: Tx, r: Record) {
-    if (r.row.tools.includes('propose_text_action') && (!options.attentionSafe || !await options.attentionSafe(tx, { taskId: r.row.taskId, conversationId: r.row.conversationId }))) return false;
-    return (await scope(tx, r)).every(t => t.state.status === 'terminal');
+    const native = await scope(tx, r);
+    if (r.row.tools.includes('propose_text_action') && (!options.attentionSafe || !await options.attentionSafe(tx, { taskId: r.row.taskId, conversationId: r.row.conversationId }, [...new Set([r.row.nativeId as ConversationId, ...native.map(t => t.conversationId)])]))) return false;
+    return native.every(t => t.state.status === 'terminal');
   }
   const admission: RoutineTaskPort = {
     async reserve(value) {
@@ -236,15 +237,21 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
           }
           return rows.map(r => RecordSchema.parse(r));
         });
-        let ready = false;
-        for (const r of rows) { try { ready = await configure(r) || ready; } catch (e) { if (!(e instanceof Error) || e.message !== 'policy_denied') throw e; await budget.stop(r.row.taskId); } }
+        for (const r of rows) { try { await configure(r); } catch (e) { if (!(e instanceof Error) || !['policy_denied', 'connection_required', 'provider_unavailable'].includes(e.message)) throw e; await budget.stop(r.row.taskId); } }
         // First abort-mark every unsafe scope; progress is allowed only after all handles/policy are configured.
         for (const r of rows) if (r.lifecycle.execution?.stopped) await abort(r.row.taskId);
-        schedulingReady = ready || rows.length === 0;
-        if (ready) {
-          for (const r of rows) if (r.lifecycle.execution?.stopped) await abort(r.row.taskId);
-          for (const r of rows) await start(r.row.taskId);
-        }
+        // Global quarantine is complete even when every old task lacks current authority.
+        schedulingReady = true;
+        for (const r of rows) if (r.lifecycle.execution?.stopped) await abort(r.row.taskId);
+        for (const r of rows) await start(r.row.taskId);
+      });
+    },
+    async recover() {
+      if (!schedulingReady) refuse('runtime_unavailable');
+      return serial(async () => {
+        if (!await exists()) return;
+        const ids = await transaction(async tx => (await active(tx)).map(r => r.row.taskId));
+        for (const id of ids) await start(id);
       });
     },
     async recheckDeadlines() {
@@ -263,7 +270,7 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
       for (const id of expired) await abort(id);
     },
     async create(value: TaskCreate) { const input = validate(TaskCreateSchema, value, 'invalid_input'); await serial(() => admit(input, { ...input, budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: null })); await serial(() => start(input.taskId)); return (await history.task({ taskId: input.taskId, conversationId: input.conversationId }))!.task; },
-    async admit(value: unknown) { const a = validate(TaskAdmissionSchema, value, 'invalid_input'); const { budget: b, retryOf, ...input } = a; return serial(() => admit(input, { ...input, budget: b, retryOf })); },
+    async admit(value: unknown, review?: { digest: string; ceiling(tx: Tx): Promise<PermissionCeiling> }) { const a = validate(TaskAdmissionSchema, value, 'invalid_input'); const { budget: b, retryOf, ...input } = a; return serial(() => admit(input, { ...input, budget: b, retryOf, ...(review ? { reviewDigest: review.digest } : {}) }, undefined, review?.ceiling)); },
     async start(taskId: string) { validate(z.uuid(), taskId, 'invalid_input'); if (!schedulingReady) refuse('runtime_unavailable'); return serial(() => start(taskId)); },
     async archive(value: unknown) { const a = validate(TaskArchiveSchema, value, 'invalid_input'); return serial(() => transaction(async tx => { const r = await owned(tx, { taskId: a.taskId, conversationId: a.conversationId }); await refresh(tx, r); r.lifecycle.archived = a.archived; return summary(r); })); },
     async closeAttention(value: unknown) {

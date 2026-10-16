@@ -1,3 +1,4 @@
+import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/contracts';
 import { ExecutionReplySchema } from '@wivyn/contracts';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DesktopBridge } from '@wivyn/contracts';
@@ -28,7 +29,28 @@ async function executionCall<K extends keyof ExecutionValues>(operation: K, inpu
   if (reply.kind !== operation) throw new Error('runtime_unavailable');
   return reply.value as ExecutionValues[K];
 }
+type ProactiveValues = { [R in Exclude<import('@wivyn/contracts').ProactiveReply, { kind: 'error' }> as R['kind']]: R['value'] };
+async function proactiveCall<K extends keyof typeof PROACTIVE_REPLY_KINDS>(operation: K, input: object): Promise<ProactiveValues[(typeof PROACTIVE_REPLY_KINDS)[K]]> {
+  const reply = ProactiveReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
+  if (reply.kind === 'error') throw new Error(reply.code);
+  if (reply.kind !== PROACTIVE_REPLY_KINDS[operation]) throw new Error('runtime_unavailable');
+  return reply.value as ProactiveValues[(typeof PROACTIVE_REPLY_KINDS)[K]];
+}
 const bridge: DesktopBridge = {
+  desktopStatus: async () => DesktopPlatformSchema.parse(await ipcRenderer.invoke('wivyn:desktop_status')),
+  proactive: {
+    capabilities: () => proactiveCall('routine_capabilities', {}),
+    propose: input => proactiveCall('routine_propose', input), proposal: input => proactiveCall('routine_proposal_get', input),
+    pendingProposals: input => proactiveCall('routine_proposal_page', input), confirm: input => proactiveCall('routine_confirm', input),
+    pause: input => proactiveCall('routine_pause', input), resume: input => proactiveCall('routine_resume', input),
+    end: input => proactiveCall('routine_end', input), runNow: input => proactiveCall('routine_run_now', input),
+    routine: input => proactiveCall('routine_get', input), routines: input => proactiveCall('routine_page', input), occurrences: input => proactiveCall('occurrence_page', input),
+    admit: input => proactiveCall('task_admit', input), tasks: input => proactiveCall('task_page', input), task: input => proactiveCall('task_detail', input),
+    archive: input => proactiveCall('task_archive', input), closeAttention: input => proactiveCall('task_close_attention', input),
+    result: input => proactiveCall('result_get', input), reference: input => proactiveCall('result_reference', input),
+    inbox: input => proactiveCall('inbox_page', input), inboxItem: input => proactiveCall('inbox_get', input), decideInbox: input => proactiveCall('inbox_decide', input),
+    resident: () => proactiveCall('resident_get', {}), setResident: input => proactiveCall('resident_set', input),
+  },
   execution: {
     attachTask: input => executionCall('task_attach', input),
     setWeb: enabled => executionCall('web_set', { enabled }),

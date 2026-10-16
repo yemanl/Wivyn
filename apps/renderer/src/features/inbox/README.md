@@ -35,3 +35,8 @@ D adds actual Inbox/keyboard/Back/focus/compact-size E2E scenarios to shared fix
 C runs the existing actual Electron baseline separately.
 
 [Evidence and wiring checklist](../../../../../docs/evidence/p1-006c/README.md).
+
+
+## D mounted parent
+
+`../../../ProactivePanel.tsx` now owns v7 page/detail loading, saved-ID reauthorization, read/hide decisions, independent platform/desired settings and explicit Back/focus behavior. Result/task/routine/proposal/Action destinations stay distinct; `TaskWorkspace` and the existing Action review own follow-on decisions. Result references stage a normal draft and wait for owner Send. Default tests include the static suite, while [actual Electron evidence](../../../../../docs/evidence/p1-006d/README.md) separately verifies mounted flows and simulated OS adapters.
