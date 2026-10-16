@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { InboxItem, TaskResult } from '@wivyn/contracts';
+import { Inbox, ResidentControls, type InboxProps } from './Inbox.js';
+const id = '12345678-1234-4234-8234-123456789abc';
+const item: InboxItem = { itemId: id, eventId: id, conversationId: id, taskId: id, routineId: null, target: { kind: 'result', resultId: id }, createdAt: '2026-10-16T06:00:00.000Z', read: false, hidden: false };
+const result: TaskResult = { resultId: id, taskId: id, conversationId: id, requestId: id, routineId: null, occurrenceId: null, answer: '<script>synthetic result</script>', committedAt: null, sources: [], sourcesKnown: false };
+const props: InboxProps = { items: [item], selected: item, result, hidden: false, next: 'opaque', busy: false,
+  onSelect() {}, onReload() {}, onNext() {}, onHidden() {}, onDecide() {}, onNavigate() {}, onReference() {} };
+type Node = { type?: string; props?: { children?: unknown; onClick?: () => void; onChange?: (event: { target: { checked: boolean } }) => void } };
+function nodes(value: unknown): Node[] { if (Array.isArray(value)) return value.flatMap(nodes); if (!value || typeof value !== 'object') return []; const node = value as Node; return [node, ...nodes(node.props?.children)]; }
+function click(tree: unknown, text: string) { const button = nodes(tree).find(n => n.type === 'button' && n.props?.children === text); assert.ok(button, text); button.props!.onClick!(); }
+test('controlled Inbox escapes result text and exposes empty/error/filtered paging plus truthful approval copy', () => {
+  const html = renderToStaticMarkup(createElement(Inbox, props));
+  assert.match(html, /&lt;script&gt;synthetic result&lt;\/script&gt;/); assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /Completion time unknown/); assert.match(html, /Historical sources unknown/); assert.match(html, /new ordinary chat request/);
+  const empty = renderToStaticMarkup(createElement(Inbox, { ...props, items: [], selected: null, error: 'Safe failure' }));
+  assert.match(empty, /Continue to the next page/); assert.match(empty, /role="alert"/); assert.match(empty, /Next page/);
+  for (const kind of ['action_approval', 'routine_proposal'] as const) {
+    const approval = { ...item, target: { kind, proposalId: id } };
+    const review = renderToStaticMarkup(createElement(Inbox, { ...props, items: [approval], selected: approval }));
+    assert.match(review, /grants no approval/); assert.doesNotMatch(review, /Use result in a new request|Committed result/);
+  }
+  assert.doesNotMatch(renderToStaticMarkup(createElement(Inbox, { ...props, result: { ...result, taskId: 'aaaaaaaa-1234-4234-8234-123456789abc' } })), /synthetic result/);
+});
+test('read/hide, pagination, navigation and explicit new-request callback stay distinct; busy callbacks guarded', () => {
+  for (const busy of [false, true]) {
+    const decisions: unknown[] = [], navigation: unknown[] = [], references: string[] = [], pages: string[] = [];
+    const tree = Inbox({ ...props, busy, onDecide: value => decisions.push(value), onNavigate: value => navigation.push(value), onReference: value => references.push(value), onNext: value => pages.push(value) });
+    click(tree, 'Mark read'); click(tree, 'Hide update'); click(tree, 'Next page'); click(tree, 'Use result in a new request');
+    const open = nodes(tree).find(n => n.type === 'button' && Array.isArray(n.props?.children) && n.props?.children[0] === 'Open '); assert.ok(open); open.props!.onClick!();
+    assert.deepEqual(decisions, busy ? [] : [{ itemId: id, read: true, hidden: false }, { itemId: id, read: false, hidden: true }]);
+    assert.deepEqual(navigation, busy ? [] : [item]); assert.deepEqual(references, busy ? [] : [id]); assert.deepEqual(pages, busy ? [] : ['opaque']);
+  }
+});
+test('resident/notification controls default off and display real platform status without coupling toggles', () => {
+  const changes: unknown[] = [];
+  const controls = { settings: { enabled: false, notifications: false }, busy: false, residentStatus: 'Tray unavailable: closing quits.', notificationStatus: 'Permission denied', onChange: (value: unknown) => changes.push(value) };
+  const html = renderToStaticMarkup(createElement(ResidentControls, controls));
+  assert.match(html, /Tray unavailable/); assert.match(html, /Permission denied/); assert.match(html, /Full Quit stops work/); assert.doesNotMatch(html, /checked=""/);
+  const inputs = nodes(ResidentControls(controls)).filter(n => n.type === 'input');
+  inputs[0]!.props!.onChange!({ target: { checked: true } }); inputs[1]!.props!.onChange!({ target: { checked: true } });
+  assert.deepEqual(changes, [{ enabled: true, notifications: false }, { enabled: false, notifications: true }]);
+});

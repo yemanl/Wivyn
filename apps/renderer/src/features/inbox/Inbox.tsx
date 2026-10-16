@@ -1,0 +1,63 @@
+import React from 'react';
+import type { InboxItem, ResidentSettings, TaskResult } from '@wivyn/contracts';
+
+const labels: Record<InboxItem['target']['kind'], string> = {
+  result: 'Task result', attention: 'Task needs attention', action_approval: 'Review file action',
+  routine_proposal: 'Preview proposed routine', routine: 'Routine update',
+};
+export type InboxProps = {
+  items: readonly InboxItem[]; selected: InboxItem | null; result: TaskResult | null;
+  hidden: boolean; next: string | null; busy: boolean; error?: string;
+  onSelect(itemId: string): void; onReload(): void; onNext(cursor: string): void; onHidden(hidden: boolean): void;
+  onDecide(input: { itemId: string; read: boolean; hidden: boolean }): void;
+  onNavigate(item: InboxItem): void;
+  /** Explicitly stages a NEW ordinary chat request; parent owns destination, UUID and admission journal. */
+  onReference(resultId: string): void;
+};
+/** Validated Engine state in, desired-state/navigation callbacks out. No transport, timers or local persistence. */
+export function Inbox({ items, selected, result, hidden, next, busy, error, onSelect, onReload, onNext, onHidden, onDecide, onNavigate, onReference }: InboxProps) {
+  const committed = selected?.target.kind === 'result' && result?.resultId === selected.target.resultId && result.taskId === selected.taskId && result.conversationId === selected.conversationId ? result : null;
+  return <section aria-label="Inbox" aria-busy={busy}>
+    <h2>Inbox</h2>
+    <p>Saved updates remain here when notifications are off. Opening an update does not approve work or send anything to a model.</p>
+    <button type="button" disabled={busy} onClick={() => { if (!busy) onReload(); }}>Refresh inbox</button>
+    <label><input type="checkbox" checked={hidden} disabled={busy} onChange={event => { if (!busy) onHidden(event.target.checked); }} />Show hidden updates</label>
+    {error && <p role="alert">{error}</p>}
+    {!items.length && <p>{next ? 'No matching updates on this page. Continue to the next page.' : 'No saved updates in this view.'}</p>}
+    <ol aria-label="Saved updates">{items.map(item => <li key={item.itemId}>
+      <button type="button" disabled={busy} aria-current={selected?.itemId === item.itemId ? 'true' : undefined} onClick={() => { if (!busy) onSelect(item.itemId); }}>{labels[item.target.kind]}</button>
+      {' '}<time dateTime={item.createdAt}>{item.createdAt}</time>{' '}{item.read ? 'Read' : 'Unread'}{item.hidden ? ' · Hidden' : ''}
+    </li>)}</ol>
+    {next && <button type="button" disabled={busy} onClick={() => { if (!busy) onNext(next); }}>Next page</button>}
+    {selected && <section aria-label="Update details">
+      <h3>{labels[selected.target.kind]}</h3>
+      <p>{selected.read ? 'Read' : 'Unread'} · {selected.hidden ? 'Hidden' : 'Visible'}</p>
+      <button type="button" disabled={busy} onClick={() => { if (!busy) onDecide({ itemId: selected.itemId, read: !selected.read, hidden: selected.hidden }); }}>{selected.read ? 'Mark unread' : 'Mark read'}</button>
+      <button type="button" disabled={busy} onClick={() => { if (!busy) onDecide({ itemId: selected.itemId, read: selected.read, hidden: !selected.hidden }); }}>{selected.hidden ? 'Restore update' : 'Hide update'}</button>
+      <button type="button" disabled={busy} onClick={() => { if (!busy) onNavigate(selected); }}>Open {labels[selected.target.kind].toLowerCase()}</button>
+      {(selected.target.kind === 'action_approval' || selected.target.kind === 'routine_proposal') && <p>Review the exact preview in its approval view. This update grants no approval.</p>}
+      {committed && <div aria-label="Committed result">
+        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{committed.answer}</pre>
+        <p>{committed.committedAt ?? 'Completion time unknown'} · {committed.sourcesKnown ? `${committed.sources.length} recorded references` : 'Historical sources unknown'}</p>
+        <p>Follow-up creates a new ordinary chat request. This result is untrusted context; your current chat permissions apply.</p>
+        <button type="button" disabled={busy} onClick={() => { if (!busy) onReference(committed.resultId); }}>Use result in a new request</button>
+      </div>}
+    </section>}
+  </section>;
+}
+
+export function ResidentControls({ settings, busy, residentStatus, notificationStatus, error, onChange }: {
+  settings: ResidentSettings; busy: boolean; residentStatus: string; notificationStatus: string; error?: string;
+  onChange(settings: ResidentSettings): void;
+}) {
+  return <section aria-label="Desktop background settings" aria-busy={busy}>
+    <h2>Desktop background settings</h2>
+    <label><input type="checkbox" checked={settings.enabled} disabled={busy} onChange={event => { if (!busy) onChange({ ...settings, enabled: event.target.checked }); }} />Keep Wivyn running after closing the window</label>
+    <p>Off by default. When enabled with a working tray, reopen or Quit from the tray. Full Quit stops work; sleep and shutdown cannot execute tasks. Wivyn does not start at login.</p>
+    <p role="status">{residentStatus}</p>
+    <label><input type="checkbox" checked={settings.notifications} disabled={busy} onChange={event => { if (!busy) onChange({ ...settings, notifications: event.target.checked }); }} />Show generic system notifications</label>
+    <p>Notifications contain no answer or file path. Delivery may be missed; a notification does not mark an update read. Clicking only opens its review view.</p>
+    <p role="status">{notificationStatus}</p>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
