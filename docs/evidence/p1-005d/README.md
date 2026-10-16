@@ -57,3 +57,8 @@ Tasks stop when the app quits, may repeat interrupted model-provider generation,
 Task draft/create retry identity survives panel/chat switches only in-window. A quit before an unknown create is confirmed can lose that local identity; committed tasks remain discoverable from Engine list. Web tools require explicit provider configuration and restart before installation; private revoke/enable applies once installed and revocation persists. Historical private content can still be reused privately after access is removed.
 
 All data/providers/processes/artifacts here are synthetic. No real credentials, personal transcripts, user SQLite or private memory are committed. No native macOS GUI/IME/accessibility, Windows, real Brave account, packaging/signing, power-loss durability, secure erasure, performance or model-quality certification. Owner review is required; leave #52 open until accepted integration merge.
+
+
+## PR #61 owner-review corrections
+
+See [review follow-up](review-61/README.md) for reproduction of P1 MCP discovery expansion and P2 phantom task history, the minimal fixes and fresh verification. Earlier command counts/artifacts above describe the original PR head.

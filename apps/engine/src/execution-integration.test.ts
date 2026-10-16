@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { fixture as mcpFixture } from './mcp/test-support.js';
 import { setTimeout as pause } from 'node:timers/promises';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { Harness, createRegistry, defineExtension, defineTool } from '@earendil-works/pi-durable';
@@ -242,4 +244,72 @@ test('selected Brave adapter uses fixed endpoint, bounded offline response and E
   const result = await config.web!.search!.search({ query: 'synthetic query', limit: 1 }, new AbortController().signal);
   assert.deepEqual(result, { sources: [{ url: 'https://example.org/', title: 'Fixture', snippet: 'Offline source' }], truncated: false });
   assert.doesNotMatch(JSON.stringify(result), /SYNTHETIC_SEARCH_KEY/);
+});
+
+
+test('running task MCP discovery stays within its immutable identities while ordinary chat sees new grants', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'wivyn-task-mcp-ceiling-'));
+  const f = await mcpFixture(); const g = await gateway();
+  const agent = await openAgent({ dataDirectory: dir, provider: g.provider, execution: { mcpServers: [f.config, { ...f.config, id: 'second', label: 'Second' }] } });
+  try {
+    const enable = async (id: string) => {
+      const server = (await agent.execution.mcp.snapshot()).servers.find(s => s.id === id)!;
+      const connection = { serverId: id, identity: server.identity };
+      await agent.execution.mcp.setServer({ ...connection, enabled: true });
+      const connected = await agent.execution.mcp.connect(connection);
+      const tool = connected.servers.find(s => s.id === id)!.tools[0]!;
+      await agent.execution.mcp.setTool({ ...connection, toolIdentity: tool.identity, enabled: true, vettedReadOnly: true });
+      return { serverId: id, toolIdentity: tool.identity, arguments: { text: 'must not call B' } };
+    };
+    await enable(f.config.id);
+    g.hold(true);
+    const origin = (await agent.snapshot()).conversationId;
+    const task = await agent.execution.tasks.create({ conversationId: origin, taskId: randomUUID(), requestId: randomUUID(), content: 'synthetic scoped MCP discovery' });
+    await until(async () => g.calls(), n => n > 0);
+    const b = await enable('second');
+    g.script([{ name: 'mcp_list_tools', args: {} }, { name: 'mcp_call', args: b }]); g.hold(false);
+    await until(async () => g.calls(), n => n >= 3);
+    const messages = (g.received.at(-1) as { messages: { role: string; content: string }[] }).messages.filter(m => m.role === 'tool');
+    const listed = JSON.parse(messages[0]!.content);
+    assert.deepEqual(listed.tools.map((t: { serverId: string }) => t.serverId), [f.config.id]);
+    assert.doesNotMatch(messages[0]!.content, /second/);
+    assert.match(messages[1]!.content, /policy_denied/);
+    assert.equal(await f.count(), 0);
+    assert.equal((await agent.execution.tasks.get({ conversationId: origin, taskId: task.taskId })).status, 'needs_attention');
+    g.script([{ name: 'mcp_list_tools', args: {} }]);
+    const requestId = randomUUID();
+    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: origin, requestId, message: 'ordinary current MCP discovery' }));
+    const snapshot = await until(() => agent.snapshot(), s => s.requests.find(r => r.requestId === requestId)?.outcome.status === 'answered');
+    const outcome = snapshot.requests.find(r => r.requestId === requestId)!.outcome;
+    assert.equal(outcome.status, 'answered');
+    if (outcome.status === 'answered') {
+      const result = JSON.parse(JSON.parse(outcome.answer)[0].content);
+      assert.deepEqual(result.tools.map((t: { serverId: string }) => t.serverId), [f.config.id, 'second']);
+    }
+  } finally { g.hold(false); await agent.close(); await g.close(); await f.cleanup(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('ordinary native memory tool leaves no task history or sticky HTTP lockout on a fresh profile', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'wivyn-no-phantom-task-')); const g = await gateway();
+  const agent = await openAgent({ dataDirectory: dir, provider: g.provider });
+  try {
+    assert.equal(await agent.requiresPrivateTransport(), false);
+    g.script([{ name: 'memory_search', args: { query: 'synthetic absent fact' } }]);
+    const origin = (await agent.snapshot()).conversationId;
+    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: origin, requestId: randomUUID(), message: 'synthetic lookup' }));
+    const snapshot = await until(() => agent.snapshot(), s => s.requests[0]?.outcome.status === 'answered');
+    const outcome = snapshot.requests[0]!.outcome;
+    assert.equal(outcome.status, 'answered');
+    if (outcome.status === 'answered') assert.deepEqual(JSON.parse(JSON.parse(outcome.answer)[0].content), { untrusted: true, records: [] });
+    assert.equal(await agent.requiresPrivateTransport(), false);
+    await agent.close();
+    const db = new DatabaseSync(join(dir, 'session.sqlite'), { readOnly: true });
+    try { assert.equal(db.prepare("SELECT count(*) AS n FROM documents WHERE kind = 'wivyn.tasks'").get()!.n, 0); }
+    finally { db.close(); }
+    const server = await startEngine({ dataDirectory: dir, port: 0 });
+    try {
+      const address = server.address(); assert.ok(address && typeof address !== 'string');
+      assert.equal((await fetch(`http://127.0.0.1:${address.port}/conversation`)).status, 200);
+    } finally { await server.shutdown(); }
+  } finally { await agent.close(); await g.close(); await rm(dir, { recursive: true, force: true }); }
 });

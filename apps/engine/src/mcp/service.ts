@@ -14,7 +14,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   return parsed.success ? parsed.data : fail('invalid_request');
 }
 export interface McpModelPort {
-  listTools(signal?: AbortSignal): Promise<object>;
+  listTools(signal?: AbortSignal, permissions?: readonly string[]): Promise<object>;
   call(input: McpCall, signal?: AbortSignal): Promise<object>;
 }
 /** One service per Engine. No timers, reconnect loops, eager spawn or model-facing management. */
@@ -168,14 +168,14 @@ export class McpService implements McpManagementClient, McpModelPort {
       await this.stop(s); s.status = 'failed'; s.error = codeOf(error); throw new McpError(s.error);
     }
   }
-  async listTools(signal?: AbortSignal): Promise<object> {
+  async listTools(signal?: AbortSignal, permissions?: readonly string[]): Promise<object> {
     return this.exclusive(async () => {
       const tools = [];
       for (const s of this.servers) {
         const grant = this.grant(s);
         if (!grant?.enabled || s.status !== 'connected') continue;
         await this.discover(s, signal);
-        for (const tool of s.tools) if (grant.tools.includes(fingerprint(tool))) tools.push({ serverId: s.config.id, toolIdentity: fingerprint(tool), name: tool.name,
+        for (const tool of s.tools) if (grant.tools.includes(fingerprint(tool)) && (permissions === undefined || permissions.includes(`mcp:${s.config.id}:${s.identity}:${fingerprint(tool)}`))) tools.push({ serverId: s.config.id, toolIdentity: fingerprint(tool), name: tool.name,
           description: sanitize(tool.description ?? '', this.secrets), inputSchema: this.publicSchema(tool.inputSchema) });
       }
       const result = { untrusted: true, tools }; boundedJson(result, LIMITS.outputBytes); return McpListResultSchema.parse(result);

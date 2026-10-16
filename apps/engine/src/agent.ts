@@ -158,9 +158,9 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     const webInstalled = webEnabled;
     const webExtension = webInstalled ? createWebExtension({ ...execution.web!, enabled: () => webEnabled && execution.web!.enabled() }) : undefined;
     const mcpExtension = transport === 'private' && execution.mcpServers.length > 0 ? createMcpExtension({
-      listTools: signal => mcp!.listTools(signal), call: (input, signal) => mcp!.call(input, signal),
-    }) : undefined;
-    let dispatch: (nativeId: ConversationId, name: string, args: unknown) => Promise<void> = async () => { throw new Error('Policy not initialized'); };
+      listTools: (signal, permissions) => mcp!.listTools(signal, permissions), call: (input, signal) => mcp!.call(input, signal),
+    }, nativeId => dispatch(nativeId, 'mcp_list_tools', {})) : undefined;
+    let dispatch: (nativeId: ConversationId, name: string, args: unknown) => Promise<readonly string[] | undefined> = async () => { throw new Error('Policy not initialized'); };
     // Execution gates also cover historical prepared phases, before the actual tool implementation.
     function guarded(value: Extension): Extension {
       return { ...value, tools: (value.tools ?? []).map(tool => ({ ...tool, async execute(args, api, ctx) {
@@ -285,25 +285,26 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     dispatch = async (nativeId, name, args) => {
       const allowed = await harness.commit(async tx => {
         try {
+          // Registered chats must not acquire the sticky task-history document.
+          const entry = RegistrySchema.parse(await tx.doc(Conversations)).conversations.find(e => e.nativeId === nativeId);
+          if (entry) return LedgerSchema.parse(await tx.doc(Admissions, nativeId)).conversationId === entry.conversationId ? undefined : false;
           const task = await tasks?.resolveNative(tx, nativeId);
-          if (!task) {
-            const entry = RegistrySchema.parse(await tx.doc(Conversations)).conversations.find(e => e.nativeId === nativeId);
-            return !!entry && LedgerSchema.parse(await tx.doc(Admissions, nativeId)).conversationId === entry.conversationId;
-          }
+          if (!task) return false;
           const current = await permissions(tx);
           if (!task.tools.includes(name) || task.permissions.some(p => !current.includes(p))) return false;
           if (name === 'mcp_call') {
             const input = args as { serverId: string; toolIdentity: string };
-            return task.permissions.includes(`mcp:${input.serverId}:${serverIdentities.get(input.serverId)}:${input.toolIdentity}`);
+            if (!task.permissions.includes(`mcp:${input.serverId}:${serverIdentities.get(input.serverId)}:${input.toolIdentity}`)) return false;
           }
-          return true;
+          return task.permissions;
         } catch (error) {
           // Commit refresh/quarantine state even when this dispatch is refused.
           if (error instanceof BackgroundTaskError && error.code === 'policy_denied') return false;
           throw error;
         }
       }, context);
-      if (!allowed) throw new Error('Tool policy denied');
+      if (allowed === false) throw new Error('Tool policy denied');
+      return allowed;
     };
     // Reconciliation quarantines ALL hidden unsafe checkpoints before automatic memory can enable global progress.
     await tasks?.reconcile();
