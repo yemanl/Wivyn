@@ -86,3 +86,10 @@ and [evidence](../../docs/evidence/p1-006-stage0/README.md).
 `provider.ts` gates every physical injected fetch, including SDK retries; generation signal attribution separates ordinary/automatic/task contexts. Actual guarded ToolTask execute reserves with native task ID and argument hash. Current fingerprints/deadline/status are checked before every task send/implementation; failures persist quarantine. Strict v7 uses `proactive.ts`; Main-only settings/notification adapters use separate validated host envelopes. Result references remain ordinary owner-journaled admissions with excluded automatic-memory/proposal provenance.
 
 Close seals new work, stops wakes, disposes B deadlines, joins queues/Actions/MCP/Harness and only then releases the owner lock. Proposal/Inbox/delivery/settings stores extend sticky HTTP exclusion, including supplied-Agent races. Empty reads remain marker-free. [Connected production and actual Electron evidence](../../docs/evidence/p1-006d/README.md) is authoritative for this integration branch; native OS delivery and power-loss recovery are not certified.
+
+
+PR #72 review follow-up separates completed global bootstrap from per-task
+readiness: quarantined old work cannot disable future B recovery/C delivery.
+Dispatch captures a seal epoch before awaits and rechecks it after budget commit;
+provider fetch also runs a synchronous final check. Reservations remain charged
+when seal/cancellation prevents invocation. See [regressions](../../docs/evidence/p1-006d/review-72/README.md).

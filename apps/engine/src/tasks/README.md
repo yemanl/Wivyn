@@ -177,3 +177,10 @@ old factory, not the new storage module.
 The production Engine now uses only `createTaskLifecycleService`; the legacy factory remains a migration fixture, never a concurrent writer. `initialize` upgrades before progress; `recover` retries stable committed starts without creating replacement IDs. A verifyAndBind/native admission are one transaction. Configuration validation happens before native table writes, preserving pinned 1.2.0 no-read-after-write semantics. Optional reviewed manual admission resolves exact ceilings in that transaction after idempotency lookup; its public review digest participates in immutable definition comparison. The nullable defaulted reviewDigest field accepts pre-integration records without treating them as reviewed. Identical legacy v6 retries return the unchanged existing task without replacing its review/ceiling. Providerless new admissions retain the exact existing ceiling for later provider recovery.
 
 Actual injected provider fetches, including internal retries, reserve persisted model attempts immediately before sending. Final guarded execute reserves with actual native ToolTask ID and args hash; current grants/status/deadline remain live checks. Related pending/approved/executing/uncertain Actions in the verified native scope block owner attention closure; no callback can approve or replay them. The Engine wake provides deadline checks and stable starts; close disposes guards before Harness shutdown. Default test discovery includes this module and real A+B/production/101-completion regressions. [Evidence](../../../../docs/evidence/p1-006d/README.md).
+
+
+PR #72: `schedulingReady` means all startup scopes have been safely reconciled,
+not that any old scope has runnable authority. Known per-task policy failures
+remain frozen/abort-marked; subsequent safe admissions/recover and Inbox delivery
+remain available. Process lifecycle checks at production implementation/fetch
+boundaries follow asynchronous budget commits and retain conservative charges.

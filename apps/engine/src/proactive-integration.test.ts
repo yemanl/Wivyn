@@ -19,7 +19,8 @@ async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
 }
 async function fixture(execution?: NonNullable<Parameters<typeof openAgent>[0]>['execution'], workspace?: string) {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-proactive-'));
-  let sends = 0; let retry = false;
+  let sends = 0; let retry = false; let denied = 0;
+  let gateReturned: (() => void) | undefined;
   const requests: { messages: object[] }[] = [];
   let proposal: object | undefined;
   let nativeTool: string | undefined;
@@ -38,10 +39,20 @@ async function fixture(execution?: NonNullable<Parameters<typeof openAgent>[0]>[
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   const address = server.address(); assert.ok(address && typeof address !== 'string');
-  const configuration = () => providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'synthetic', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1` });
+  const configuration = () => { const provider = providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'synthetic', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1` });
+    const install = provider.installDispatchGate!;
+    provider.installDispatchGate = gate => install(async (...args) => {
+      try {
+        const permission = await gate(...args);
+        gateReturned?.();
+        return { body: permission.body, check() { try { permission.check(); } catch (error) { denied++; throw error; } } };
+      } catch (error) { denied++; throw error; }
+    });
+    return provider;
+  };
   let agent = await openAgent({ dataDirectory: directory, provider: configuration(), ...(workspace ? { workspace } : {}), ...(execution ? { execution } : {}) });
   await agent.automaticMemory.setEnabled(false);
-  return { directory, requests, get agent() { return agent; }, sends: () => sends, tool(name: string, onResponse: () => void, args?: object) { nativeTool = name; responded = onResponse; nativeArgs = args ?? { query: 'synthetic' }; }, retry() { retry = true; }, propose(input: object | undefined) { proposal = input; },
+  return { directory, requests, get agent() { return agent; }, sends: () => sends, denied: () => denied, afterGate(callback: () => void) { gateReturned = callback; }, tool(name: string, onResponse: () => void, args?: object) { nativeTool = name; responded = onResponse; nativeArgs = args ?? { query: 'synthetic' }; }, retry() { retry = true; }, propose(input: object | undefined) { proposal = input; },
     async reopen(keyless = false) { await agent.close(); agent = await openAgent({ dataDirectory: directory, provider: keyless ? providerFromEnvironment({}) : configuration(), ...(workspace ? { workspace } : {}), ...(execution ? { execution } : {}) }); },
     async close() { await agent.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); await rm(directory, { recursive: true, force: true }); },
   };
@@ -243,6 +254,10 @@ test('manual v7 review freezes exact capability selection; duplicate admission c
     await until(() => f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }), d => d?.task.status === 'completed');
     const sends = f.sends();
     await f.agent.execution.revokeWeb();
+    const rejected = { ...input, taskId: randomUUID(), requestId: randomUUID() };
+    const refusal = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'task_admit', input: rejected });
+    assert.equal(refusal.kind, 'error'); if (refusal.kind === 'error') assert.equal(refusal.code, 'policy_denied');
+    assert.equal(await f.agent.proactive.tasks().history.task({ taskId: rejected.taskId, conversationId }), null, 'authoritative absence permits a fresh review');
     assert.equal((await f.agent.proactive.admit(input)).taskId, input.taskId);
     assert.equal(f.sends(), sends);
     const { capabilities: _capabilities, budget: _budget, retryOf: _retryOf, ...legacy } = input;
@@ -333,5 +348,81 @@ test('keyless reviewed task retains exact existing Web ceiling and executes afte
     await f.reopen();
     const result = await until(() => f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }), d => d?.task.status === 'completed');
     assert.equal(searches, 1); assert.equal(result!.execution!.modelRequests, 2); assert.equal(result!.execution!.toolCalls, 1);
+  } finally { await f.close(); }
+});
+
+
+test('all old tasks blocked at boot remain quarantined while new manual/routine work and independent Inbox delivery continue', async () => {
+  let searches = 0;
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { searches++; return { sources: [], truncated: false }; } } } });
+  try {
+    const conversationId = (await f.agent.snapshot()).conversationId;
+    await f.reopen(true);
+    const old = { taskId: randomUUID(), conversationId, requestId: randomUUID(), content: 'Old revoked work', budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: null, capabilities: await f.agent.proactive.capabilities() };
+    await f.agent.proactive.admit(old);
+    await f.agent.execution.revokeWeb();
+    await f.reopen();
+    const binding = { taskId: old.taskId, conversationId };
+    assert.equal((await f.agent.proactive.tasks().history.task(binding))!.task.status, 'needs_attention');
+    await f.agent.proactive.tasks().closeAttention({ ...binding, requestId: randomUUID() });
+    const manual = { taskId: randomUUID(), conversationId, requestId: randomUUID(), content: 'New unrelated safe work', budget, retryOf: null, capabilities: [] };
+    await f.agent.proactive.admit(manual);
+    await until(() => f.agent.proactive.tasks().history.task({ taskId: manual.taskId, conversationId }), d => d?.task.status === 'completed');
+    const proposal = await f.agent.proactive.routines().propose({ proposalId: randomUUID(), routineId: randomUUID(), conversationId, title: 'Independent new plan', content: 'New routine safe work', schedule: { kind: 'once', zone: 'UTC', at: new Date(Date.now() + 100).toISOString() }, capabilities: [], budget, expectedRevision: 0 });
+    await f.agent.proactive.routines().confirm({ proposalId: proposal.proposalId, digest: proposal.digest, expectedRevision: 0 });
+    await until(async () => { await f.agent.proactive.wake(); return f.agent.proactive.inbox().page({ hidden: false, limit: 32 }); }, p => p.items.filter(i => i.target.kind === 'result').length === 2 && p.items.some(i => i.target.kind === 'routine_proposal'));
+    await f.agent.proactive.wake();
+    assert.equal((await f.agent.proactive.tasks().history.task(binding))!.task.status, 'needs_attention');
+    assert.equal(searches, 0); assert.equal(f.sends(), 2);
+    await f.reopen(); await f.agent.proactive.wake();
+    assert.equal(f.sends(), 2);
+    assert.equal((await f.agent.proactive.inbox().page({ hidden: false, limit: 32 })).items.filter(i => i.target.kind === 'result').length, 2);
+  } finally { await f.close(); }
+});
+
+for (const kind of ['model_request', 'tool_call'] as const) for (const resume of [false, true]) test(`seal during real ${kind} reservation blocks final invocation${resume ? ' even after resume' : ''}`, { timeout: 30_000 }, async t => {
+  let implementations = 0;
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { implementations++; return { sources: [], truncated: false }; } } } });
+  let enter!: () => void; let release!: () => void;
+  const entered = new Promise<void>(done => { enter = done; });
+  const gate = new Promise<void>(done => { release = done; });
+  const ledger = f.agent.proactive.tasks().budget;
+  const reserve = ledger.reserve.bind(ledger);
+  let held = false;
+  t.mock.method(ledger, 'reserve', async (input: Parameters<typeof reserve>[0]) => {
+    const receipt = await reserve(input);
+    if (!held && input.kind === kind) { held = true; enter(); await gate; }
+    return receipt;
+  });
+  try {
+    if (kind === 'tool_call') f.tool('web_search', () => {});
+    const conversationId = (await f.agent.snapshot()).conversationId;
+    const input = { taskId: randomUUID(), conversationId, requestId: randomUUID(), content: 'Synthetic held dispatch' };
+    await f.agent.execution.tasks.create(input);
+    await entered;
+    const sends = f.sends();
+    f.agent.proactive.seal();
+    if (resume) await f.agent.proactive.resume();
+    release();
+    if (kind === 'model_request') await until(async () => f.denied(), count => count > 0);
+    else await until(() => f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }), d => d?.task.status === 'needs_attention');
+    const detail = await f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId });
+    assert.equal(held, true); assert.equal(implementations, 0); assert.equal(f.sends(), sends);
+    assert.equal(detail!.execution![kind === 'model_request' ? 'modelRequests' : 'toolCalls'], 1, 'committed reservation remains conservatively charged');
+  } finally { release(); await f.close(); }
+});
+
+
+for (const resume of [false, true]) test(`physical fetch checks lifecycle after async gate return${resume ? ' across resume' : ''}`, async () => {
+  const f = await fixture();
+  try {
+    let armed = true;
+    f.afterGate(() => { if (armed) { armed = false; f.agent.proactive.seal(); if (resume) void f.agent.proactive.resume(); } });
+    const conversationId = (await f.agent.snapshot()).conversationId;
+    const task = { taskId: randomUUID(), conversationId, requestId: randomUUID(), content: 'Seal after asynchronous gate returns' };
+    await f.agent.execution.tasks.create(task);
+    await until(async () => f.denied(), count => count > 0);
+    assert.equal(armed, false); assert.equal(f.sends(), 0);
+    assert.equal((await f.agent.proactive.tasks().history.task({ taskId: task.taskId, conversationId }))!.execution!.modelRequests, 1);
   } finally { await f.close(); }
 });

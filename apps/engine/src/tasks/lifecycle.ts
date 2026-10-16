@@ -237,15 +237,13 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
           }
           return rows.map(r => RecordSchema.parse(r));
         });
-        let ready = false;
-        for (const r of rows) { try { ready = await configure(r) || ready; } catch (e) { if (!(e instanceof Error) || !['policy_denied', 'connection_required', 'provider_unavailable'].includes(e.message)) throw e; await budget.stop(r.row.taskId); } }
+        for (const r of rows) { try { await configure(r); } catch (e) { if (!(e instanceof Error) || !['policy_denied', 'connection_required', 'provider_unavailable'].includes(e.message)) throw e; await budget.stop(r.row.taskId); } }
         // First abort-mark every unsafe scope; progress is allowed only after all handles/policy are configured.
         for (const r of rows) if (r.lifecycle.execution?.stopped) await abort(r.row.taskId);
-        schedulingReady = ready || rows.length === 0;
-        if (ready) {
-          for (const r of rows) if (r.lifecycle.execution?.stopped) await abort(r.row.taskId);
-          for (const r of rows) await start(r.row.taskId);
-        }
+        // Global quarantine is complete even when every old task lacks current authority.
+        schedulingReady = true;
+        for (const r of rows) if (r.lifecycle.execution?.stopped) await abort(r.row.taskId);
+        for (const r of rows) await start(r.row.taskId);
       });
     },
     async recover() {

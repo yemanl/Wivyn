@@ -110,6 +110,10 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     const actionExtension = transport === 'private' && grant ? createActionExtension({ propose: (...args) => actions.propose(...args) }, nativeId => resolvePublic(nativeId)) : undefined;
     let closing: Promise<void> | undefined;
     let sealed = false;
+    let dispatchEpoch = 0;
+    function checkDispatch(epoch: number, signal?: AbortSignal) {
+      if (closing || sealed || epoch !== dispatchEpoch || signal?.aborted) throw new Error('policy_denied');
+    }
     let routines: ReturnType<typeof createRoutineService>;
     let inbox!: ReturnType<typeof createInboxService>;
     let verifiedProposalOrigin: (nativeId: number) => Promise<string> = async () => { throw new Error('policy_denied'); };
@@ -191,11 +195,13 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     // Execution gates also cover historical prepared phases, before the actual tool implementation.
     function guarded(value: Extension): Extension {
       return { ...value, tools: (value.tools ?? []).map(tool => ({ ...tool, async execute(args, api, ctx) {
+        const epoch = dispatchEpoch;
         try {
           const task = await dispatch(api.conversationId, tool.name, args);
           if (task) await tasks!.budget.reserve({ taskId: task.taskId, nativeConversationId: api.conversationId,
             nativeTaskId: api.taskId, dispatchId: randomUUID(), payloadHash: createHash('sha256').update(JSON.stringify(args)).digest('hex'),
             kind: 'tool_call', now: new Date().toISOString() });
+          checkDispatch(epoch, ctx.abortSignal);
         }
         catch { return { isError: true, output: [{ type: 'text' as const, text: '{"untrusted":true,"error":"policy_denied"}' }] }; }
         return tool.execute(args, api, ctx);
@@ -222,8 +228,10 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       } }),
     ] });
     provider.installDispatchGate?.(async (signal, body) => {
-      if (closing || sealed) throw new Error('policy_denied');
-      if (signal && automaticSignals.has(signal)) return body;
+      const epoch = dispatchEpoch;
+      const check = () => checkDispatch(epoch, signal);
+      check();
+      if (signal && automaticSignals.has(signal)) return { body, check };
       const origin = signal && modelOrigins.get(signal);
       if (!origin) throw new Error('policy_denied');
       const task = await dispatch(origin.conversationId, null, {});
@@ -237,7 +245,8 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       if (task) await tasks!.budget.reserve({ taskId: task.taskId, nativeConversationId: origin.conversationId,
         nativeTaskId: origin.taskId, dispatchId: randomUUID(), payloadHash: createHash('sha256').update(body).digest('hex'),
         kind: 'model_request', now: new Date().toISOString() });
-      return body;
+      check();
+      return { body, check };
     });
     const registry = createRegistry();
     registry.install(dispatchExtension);
@@ -535,7 +544,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
           }, context));
           return input;
         },
-        seal() { sealed = true; },
+        seal() { sealed = true; dispatchEpoch++; },
         async resume() { if (!closing) { sealed = false; await wake(); } },
       },
       execution: {

@@ -7,7 +7,7 @@ export type ProviderConfiguration = {
   models: Models;
   readiness: AgentReadiness;
   model: { provider: string; modelId: string } | undefined;
-  installDispatchGate?: (gate: (signal: AbortSignal | undefined, body: string) => Promise<string>) => void;
+  installDispatchGate?: (gate: (signal: AbortSignal | undefined, body: string) => Promise<{ body: string; check(): void }>) => void;
 };
 
 export function providerFromEnvironment(env: NodeJS.ProcessEnv = process.env): ProviderConfiguration {
@@ -24,7 +24,7 @@ export function providerFromEnvironment(env: NodeJS.ProcessEnv = process.env): P
   if (!key) return unconfigured;
   const provider = 'wivyn-gateway';
   const modelId = env.WIVYN_MODEL_ID.trim();
-  let dispatch: ((signal: AbortSignal | undefined, body: string) => Promise<string>) | undefined;
+  let dispatch: ((signal: AbortSignal | undefined, body: string) => Promise<{ body: string; check(): void }>) | undefined;
   const api = openAICompletionsApi();
   models.setProvider(createProvider({
     id: provider, name: 'Wivyn gateway', baseUrl: base.href,
@@ -35,7 +35,9 @@ export function providerFromEnvironment(env: NodeJS.ProcessEnv = process.env): P
     api: { ...api, streamSimple(model, transcript, options) {
       return api.streamSimple(model, transcript, { ...options, fetch: async (url, init) => {
         if (typeof init?.body !== 'string') throw new Error('policy_denied');
-        const body = dispatch ? await dispatch(options?.signal, init.body) : init.body;
+        const guarded = dispatch ? await dispatch(options?.signal, init.body) : undefined;
+        guarded?.check();
+        const body = guarded?.body ?? init.body;
         if (options?.signal?.aborted) throw new Error('policy_denied');
         return fetch(url, { ...init, body, redirect: 'error' });
       } });
