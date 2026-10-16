@@ -1,0 +1,68 @@
+TAP version 13
+# Subtest: pinned Temporal: gap skipped, fold earlier only, non-hour DST and explicit zone
+ok 1 - pinned Temporal: gap skipped, fold earlier only, non-hour DST and explicit zone
+  ---
+  duration_ms: 8.613458
+  type: 'test'
+  ...
+# Subtest: inclusive 60 minutes, latest only, expired once and persisted watermark on rollback
+ok 2 - inclusive 60 minutes, latest only, expired once and persisted watermark on rollback
+  ---
+  duration_ms: 1.240125
+  type: 'test'
+  ...
+# (node:62592) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: actual Pi dispatch: internal HTTP retry, native retry/recovery, tool execute gate, deadline and durable precharge
+ok 3 - actual Pi dispatch: internal HTTP retry, native retry/recovery, tool execute gate, deadline and durable precharge
+  ---
+  duration_ms: 188.841667
+  type: 'test'
+  ...
+# Subtest: authenticated high-water paging: bounded empty filtered pages, append, mutable state and invalid cursors
+ok 4 - authenticated high-water paging: bounded empty filtered pages, append, mutable state and invalid cursors
+  ---
+  duration_ms: 3.782458
+  type: 'test'
+  ...
+# (node:62594) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: native SQLite: genuine v1 migration rollback/repeat/reopen, fixed pages, identity and >100 admissions
+ok 5 - native SQLite: genuine v1 migration rollback/repeat/reopen, fixed pages, identity and >100 admissions
+  ---
+  duration_ms: 891.593917
+  type: 'test'
+  ...
+# Subtest: strict v7 roundtrip, empty pages, unknown fields/errors/version and size rejection
+ok 6 - strict v7 roundtrip, empty pages, unknown fields/errors/version and size rejection
+  ---
+  duration_ms: 19.042083
+  type: 'test'
+  ...
+# Subtest: calendar, revisions, authority and execution bounds reject ambiguity
+ok 7 - calendar, revisions, authority and execution bounds reject ambiguity
+  ---
+  duration_ms: 1.319834
+  type: 'test'
+  ...
+# Subtest: legacy unknown metadata is explicit; old v6 task DTO/list contracts remain strict
+ok 8 - legacy unknown metadata is explicit; old v6 task DTO/list contracts remain strict
+  ---
+  duration_ms: 3.016584
+  type: 'test'
+  ...
+# Subtest: all allowlisted v7 operations roundtrip; invalid replies cannot be accepted as a different correlation
+ok 9 - all allowlisted v7 operations roundtrip; invalid replies cannot be accepted as a different correlation
+  ---
+  duration_ms: 3.962041
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1279.790666

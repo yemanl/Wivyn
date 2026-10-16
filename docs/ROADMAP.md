@@ -32,23 +32,35 @@ See [STATUS](STATUS.md) for implemented capabilities and [WORKFLOW](WORKFLOW.md)
 
 ## P1-002 and P1-003
 
-The multi-conversation baseline is merged PR #22. Memory modules #28 (Session store), #30 (native read-only extension) and #29 (standalone UI) are merged prerequisites. Issue #27 integrates them through private v3 IPC and the existing Electron shell, with real native cross-conversation recall/restart/edit/delete and sticky HTTP privacy tests. See [actual integration status](STATUS.md) and [evidence](evidence/issue-27/README.md). Parent #23 remains open until owner review and merge.
+The multi-conversation baseline is merged PR #22. Memory modules #28 (Session store), #30 (native read-only extension) and #29 (standalone UI) are merged prerequisites. Issue #27 integrates them through private v3 IPC and the existing Electron shell, with real native cross-conversation recall/restart/edit/delete and sticky HTTP privacy tests. See [actual integration status](STATUS.md) and [evidence](evidence/issue-27/README.md). Issue #27 is merged via PR #31; parent #23 is closed.
 
 P1-003 follows frozen mode B in [Issue #32](https://github.com/Yeman-sker/Wivyn/issues/32): default-on disclosed, switchable automatic persistence without per-memory approval. Reviewed modules #38/#39/#37 are merged; Issue #36 connects them to Engine/Desktop and real Electron acceptance. Model writes, embeddings/vector search, cloud sync, personality, writable workspace tools and framework replacements are outside P1-002D. Deletion is active recall removal, not forensic erasure.
 
 
-P1-003D preserves Pi Durable background Tasks and the existing Session store, private transport, authority and suppression; see [integration evidence](evidence/p1-003d/README.md). Owner review/merge remains the delivery gate and umbrella #32 stays open. Indexed large-history admission lookup, receipt/history retention, richer evidence/correction grammar and semantic evaluation require follow-up scope; none justifies adding vectors, a second runtime/database, full-history ingestion or automatic releases in this integration.
+P1-003D preserves Pi Durable background Tasks and the existing Session store, private transport, authority and suppression; see [integration evidence](evidence/p1-003d/README.md). Integration is merged via PR #40; umbrella #32 is closed. Indexed large-history admission lookup, receipt/history retention, richer evidence/correction grammar and semantic evaluation require follow-up scope; none justifies adding vectors, a second runtime/database, full-history ingestion or automatic releases in this integration.
 
 
-## P1-004 capability integration (owner review pending)
+## P1-004 capability integration (merged PR #51)
 
-Reviewed prerequisites Skills #48 (`407fa3e`), Activity #49 (`0c9a267`) and Actions #50 (`43ff8ec`) are merged. Issue #47 integrates them from latest main under frozen parent #43: native Skills access/settings, exact owner-approved text actions and bounded private Activity with snapshot resync. [Evidence](evidence/p1-004d/README.md) distinguishes observed integration behavior from remaining work. Keep #43 open through owner review; no automatic merge/release.
+Reviewed prerequisites Skills #48 (`407fa3e`), Activity #49 (`0c9a267`) and Actions #50 (`43ff8ec`) are merged. Issue #47 integrates them from latest main under frozen parent #43: native Skills access/settings, exact owner-approved text actions and bounded private Activity with snapshot resync. [Evidence](evidence/p1-004d/README.md) distinguishes observed integration behavior from remaining work. Issue #47 and parent #43 are closed after merged PR #51; no automatic merge/release.
 
 Follow-ups require separate Issues: safe retention/archival beyond 128 action records and 32 enabled Skill identities, broader supported Skill metadata/resources, OS-enforced filesystem race protection, historical activity storage/replay if needed, pagination/large-history measurement, Windows, packaged/signing release and native macOS accessibility/IME certification. No Gateway, Cron, marketplace, shell, computer control, autonomous Skill authoring, delegation or personality scope is added.
 
 
 ## P1-005 execution expansion
 
-Reviewed Stage 0 #59, Web #57, MCP #60 and Tasks #58 are merged. Issue #56 integrates their production Engine/private Electron paths from `050f1fb`; [integration evidence](evidence/p1-005d/README.md) records delivery and checks. Parent #52 remains open until owner review, merge and acceptance; no self-merge/release.
+Reviewed Stage 0 #59, Web #57, MCP #60 and Tasks #58 are merged. Merged PR #61 (Issue #56) integrates their production Engine/private Electron paths; [integration evidence](evidence/p1-005d/README.md) records delivery and checks. Parent #52 is closed; no self-merge/release.
 
 Deferred work remains separately scoped: remote/OAuth MCP, broader write-capable servers, OS sandbox/process isolation, task retention beyond 64 lifetime records/four active slots, explicit cost/token budgets, automated attention resolution, always-on Gateway/Cron/Heartbeat, browser/computer use, shell, delegation, full UI redesign, installer/signing and native platform certification. The current task ceiling supports up to 64 permission identities; larger MCP allowlists require a separate task selection/retention design rather than silently expanding authority.
+
+
+## P1-006 proactive task delivery (#62)
+
+Sequence: Stage 0 #63 owner-reviewed merge, then A #64 / B #65 / C #66 parallel,
+then D #67 sequential integration and owner acceptance. The
+[contract](P1-006-CONTRACT.md) freezes file ownership and synthetic ports;
+[ADR-0007](DECISIONS/0007-proactive-task-delivery.md) records native storage and
+real-dispatch decisions. Stage 0 proves feasibility only. B migration/budgets must
+land before D enables A scheduling and C delivery/resident mode. No timer/UI or
+next-stage work is activated by #63. Historical evidence keeps its original
+review-branch context; current status follows merged PR records.

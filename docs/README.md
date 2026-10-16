@@ -9,6 +9,7 @@ The documentation system is deliberately small, linked, and accountable. The Git
 | [E2E](E2E.md) | Real Electron + Playwright verification, test artifacts and CI requirements | Every Desktop UI and test infrastructure change |
 | [ARCHITECTURE](ARCHITECTURE.md) | Boundaries and technical design | Structural change |
 | [CONTRACTS](CONTRACTS.md) | GUI-engine protocol and deferred extensions | Transport change |
+| [P1-006-CONTRACT](P1-006-CONTRACT.md) | Frozen proactive task delivery DTOs, ports and A/B/C/D handoff | P1-006 shared contract change |
 | [SECURITY](SECURITY.md) | Trust, approvals and data handling | Any new capability/tool |
 | [EVALS](EVALS.md) | Baselines and hill-climbing | Any quality/perf optimization |
 | [DESIGN-PREVIEW](DESIGN-PREVIEW.md) | Temporary Issue #18 MonoCode-inspired shell and preserved interactions | Temporary shell scope / owner review change |
