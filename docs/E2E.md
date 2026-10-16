@@ -255,3 +255,19 @@ Connected Engine tests separately verify live permission revocation blocks later
 `tests/desktop/proactive.spec.ts` uses the actual built Electron host, utilityProcess, single Harness/SQLite and mounted React views. Deterministic loopback SSE emits `propose_routine`; only real owner UI confirmation permits execution. Tests reopen original previews and Inbox, stage normal journaled follow-up, and destroy/recreate every Renderer while the same Engine delivers results. The resident test explicitly opts into a test-only simulated tray; it does not claim a macOS tray or OS sleep/notification permission test. Production builds reject that selector through the bundle regression check.
 
 Run unattended macOS verification only with `pnpm e2e:isolated`. The host exports unique screenshots/traces/JSON/HTML reports. The new fixture follows replacement windows only after its old page is closed; an untrusted extra window must never replace the owning test page. Desired-state checkboxes wait for authoritative asynchronous replies; tests click then assert checked state rather than assuming an immediate optimistic state. [P1-006D evidence](evidence/p1-006d/README.md) indexes retained artifacts and exact results.
+
+
+### PR #72 review regressions
+
+The proactive suite additionally operates the mounted manual-task review through
+current-grant revocation and authoritative absence, then cancel/edit/fresh review;
+a test-only lost committed admission ACK retains the original task identity across
+panel remount and executes only once on retry. Cross-conversation attention uses
+17 earlier native completions to place its destination beyond the first task page,
+archives that destination and opens it by exact binding from the global Inbox.
+A synthetic notification click passes through Main's real notification adapter
+and Engine reauthorization, recreates the Renderer on the same Engine, and opens
+the same task without approval/execution. Both navigation paths assert that the
+selected task text is in the actual viewport, ahead of history pages. Tray and notification handles in that
+journey are explicitly simulated; OS permission/delivery remain uncertified.
+[Exact commands and artifacts](evidence/p1-006d/review-72/README.md).

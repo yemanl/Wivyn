@@ -83,3 +83,11 @@ No power-loss/fsync/exactly-once filesystem guarantee, stale-lock auto-reclamati
 Full local HTML report and all native traces remain under `e2e-artifacts/run-sS58hn` (ignored generated artifacts). Production source is 8f8a4bc; final test head is f113b79. The original main worktree was not edited.
 
 Committed text logs normalize trailing whitespace only for git diff checks. Raw isolated runner output remains in each ignored run directory; binary screenshot/trace hashes are unchanged.
+
+
+## PR #72 review follow-up
+
+The original 444/50 acceptance above predates the four review findings.
+[Review corrections and independent regression evidence](review-72/README.md)
+record the blocked-startup recovery, seal-during-budget race, definite/unknown
+manual admission UI, and exact attention navigation corrections on this same PR.

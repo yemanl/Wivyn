@@ -1,0 +1,145 @@
+
+> wivyn@0.0.0 e2e:isolated /Users/yem/Developer/personal/side-projects/Wivyn-p1-006d
+> node scripts/e2e-isolated.mjs
+
+Isolated artifacts: /Users/yem/Developer/personal/side-projects/Wivyn-p1-006d/e2e-artifacts/run-BIlcyW
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.28kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:22.22.3-bookworm@sha256:2d178f2785b96dfbf62a416ca2e40f50e30150b4ff3320d706f0d96e90600eb3
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 864B done
+#3 DONE 0.0s
+
+#4 [ 1/12] FROM docker.io/library/node:22.22.3-bookworm@sha256:2d178f2785b96dfbf62a416ca2e40f50e30150b4ff3320d706f0d96e90600eb3
+#4 resolve docker.io/library/node:22.22.3-bookworm@sha256:2d178f2785b96dfbf62a416ca2e40f50e30150b4ff3320d706f0d96e90600eb3 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 143.98kB 0.6s done
+#5 DONE 0.6s
+
+#6 [ 6/12] COPY --chown=node:node apps/desktop/package.json apps/desktop/
+#6 CACHED
+
+#7 [ 8/12] COPY --chown=node:node apps/renderer/package.json apps/renderer/
+#7 CACHED
+
+#8 [ 9/12] COPY --chown=node:node apps/web/package.json apps/web/
+#8 CACHED
+
+#9 [10/12] COPY --chown=node:node packages/contracts/package.json packages/contracts/
+#9 CACHED
+
+#10 [ 4/12] RUN chown node:node /work
+#10 CACHED
+
+#11 [ 7/12] COPY --chown=node:node apps/engine/package.json apps/engine/
+#11 CACHED
+
+#12 [ 3/12] WORKDIR /work
+#12 CACHED
+
+#13 [ 5/12] COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+#13 CACHED
+
+#14 [ 2/12] RUN apt-get update && apt-get install -y --no-install-recommends     xvfb xauth libgtk-3-0 libnss3 libasound2 libgbm1 libdrm2     libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libxfixes3     libatk-bridge2.0-0 libatspi2.0-0 libcups2 libxkbcommon0     fonts-liberation fonts-noto-cjk     && rm -rf /var/lib/apt/lists/*     && npm install -g pnpm@10.6.0
+#14 CACHED
+
+#15 [11/12] RUN pnpm install --frozen-lockfile && ELECTRON_GET_USE_PROXY=1 pnpm exec install-electron
+#15 CACHED
+
+#16 [12/12] COPY --chown=node:node . .
+#16 DONE 0.2s
+
+#17 exporting to image
+#17 exporting layers
+#17 exporting layers 0.3s done
+#17 exporting manifest sha256:9b060fc3f7c7dd7a9d50a7678cf023d9eb579b7a63dc0d5b15769011242ec30c
+#17 exporting manifest sha256:9b060fc3f7c7dd7a9d50a7678cf023d9eb579b7a63dc0d5b15769011242ec30c 0.0s done
+#17 exporting config sha256:4a667cd43d2606a980272a3b4adb03510f29a9ce9b7e5d8d03b54165b2709600 0.0s done
+#17 exporting attestation manifest sha256:9597581438d0f86c6bbe4eba378602e2aa896a195b3639709b61aa590b134d86 0.0s done
+#17 exporting manifest list sha256:770c2a6436b5dd7cc5daab4c10bdb89ae2b68d09e792a06bc4f387ba563a839c 0.0s done
+#17 naming to docker.io/library/wivyn-e2e-4cd49aaa-a28b-4e34-a6e2-af71e01eb139:local done
+#17 unpacking to docker.io/library/wivyn-e2e-4cd49aaa-a28b-4e34-a6e2-af71e01eb139:local 0.1s done
+#17 DONE 0.4s
+7eb718f0df952da378ea9e32f124fc446753324bed9c6e6e22eae8c76d716bfc
+
+> wivyn@0.0.0 e2e:desktop /work
+> node scripts/e2e-desktop.mjs
+
+
+> wivyn@0.0.0 build /work
+> pnpm -r build
+
+Scope: 5 of 6 workspace projects
+packages/contracts build$ tsc -p tsconfig.build.json
+packages/contracts build: Done
+apps/renderer build$ vite build
+apps/engine build$ tsc -p tsconfig.build.json
+apps/web build$ vite build
+apps/renderer build: [36mvite v7.3.1 [32mbuilding client environment for production...[36m[39m
+apps/web build: [36mvite v7.3.1 [32mbuilding client environment for production...[36m[39m
+apps/renderer build: transforming...
+apps/web build: transforming...
+apps/web build: [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/web build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+apps/web build: [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/web build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/web build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/web build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+apps/renderer build: [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/renderer build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/renderer build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+apps/renderer build: [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/renderer build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/renderer build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/renderer build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/renderer build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+apps/web build: [32m✓[39m 138 modules transformed.
+apps/renderer build: [32m✓[39m 158 modules transformed.
+apps/web build: rendering chunks...
+apps/web build: computing gzip size...
+apps/web build: [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.43 kB[22m[1m[22m[2m │ gzip:   0.29 kB[22m
+apps/web build: [2mdist/[22m[2massets/[22m[35mindex-DvKHXR1i.css  [39m[1m[2m  1.53 kB[22m[1m[22m[2m │ gzip:   0.72 kB[22m
+apps/web build: [2mdist/[22m[2massets/[22m[36mindex-5fHH4u3M.js   [39m[1m[2m341.33 kB[22m[1m[22m[2m │ gzip: 103.06 kB[22m
+apps/web build: [32m✓ built in 1.06s[39m
+apps/web build: Done
+apps/renderer build: rendering chunks...
+apps/renderer build: computing gzip size...
+apps/renderer build: [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.35 kB[22m[1m[22m[2m │ gzip:   0.26 kB[22m
+apps/renderer build: [2mdist/[22m[2massets/[22m[35mindex-rVpLR1ro.css  [39m[1m[2m 11.70 kB[22m[1m[22m[2m │ gzip:   3.05 kB[22m
+apps/renderer build: [2mdist/[22m[2massets/[22m[36mindex-BC30YhQ9.js   [39m[1m[2m410.37 kB[22m[1m[22m[2m │ gzip: 122.49 kB[22m
+apps/renderer build: [32m✓ built in 1.13s[39m
+apps/renderer build: Done
+apps/engine build: Done
+apps/desktop build$ node build.mjs
+apps/desktop build: Done
+
+> @wivyn/desktop@0.0.0 build:e2e /work/apps/desktop
+> node build.mjs --e2e
+
+(node:217) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 53 tests using 1 worker
+
+(node:234) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 tests/desktop/automatic-memory.spec.ts:22:1 › automatic native Task saves after visible answer, independent B recalls via ToolTasks, edit/delete/suppression survive restart (31.8s)
+  ✓   2 tests/desktop/automatic-memory.spec.ts:105:1 › disabling in flight blocks writes, persists keyless and re-enabling processes only future completions (18.4s)
+  ✓   3 tests/desktop/automatic-memory.spec.ts:135:1 › explicit English/Chinese corrections revise automatic memory, user editing locks authority and manual re-add works (7.5s)
+  ✓   4 tests/desktop/capabilities.spec.ts:20:1 › Actions: real proposal, exact preview, approval, replacement and denial survive restart (13.9s)
+Error response from daemon: Could not find the file /work/playwright-report in container wivyn-e2e-4cd49aaa-a28b-4e34-a6e2-af71e01eb139
+No playwright-report exported (tests may not have reached the reporter).
+wivyn-e2e-4cd49aaa-a28b-4e34-a6e2-af71e01eb139
+Untagged: wivyn-e2e-4cd49aaa-a28b-4e34-a6e2-af71e01eb139:local
+Deleted: sha256:770c2a6436b5dd7cc5daab4c10bdb89ae2b68d09e792a06bc4f387ba563a839c
+ ELIFECYCLE  Command failed with exit code 143.

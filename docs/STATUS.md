@@ -161,3 +161,29 @@ A bounded one-second Engine wake reconciles deadlines, A occurrences, B safe sta
 Resident and generic notifications default OFF independently. Main binds the existing controller/adapters to Electron window/tray/power lifecycle. A working tray allows close-to-hide; missing/lost tray shows the window and makes close quit. Activate recreates a Renderer on the same Engine. Full Quit seals new admission/wakes/dispatch, joins operations and closes notifications/tray/MCP/Harness before releasing the owner lock. Sleep seals dispatch; resume reconciles real elapsed time. Already-dispatched work cannot be undone. Approved-but-not-started Actions stay approved across seal/wake and require explicit owner resume; uncertain startup close retains the lock. No login launch, wake timer, separate daemon, automatic MCP reconnect or native macOS certification is claimed.
 
 Proposal, task, Inbox, delivery and settings history remain sticky private through disable/read/hide/archive/end and configuration removal. Empty/default reads remain marker-free. Corrupt stores fail closed; existing first-private-write and supplied-Agent HTTP race protections apply. [Evidence](evidence/p1-006d/README.md) records the exact test counts, failures/fixes, artifacts and remaining platform limits.
+
+
+### PR #72 review corrections
+
+Global startup reconciliation now completes after every old active scope has been
+validated/configured or quarantined, independently of whether any old task can run.
+A profile containing only revoked work can close its attention checks and execute
+new safe manual/routine work while C continues consuming independent events. Old
+quarantined work stays stopped; no MCP connection or replay is added.
+
+A process-local dispatch epoch advances on every seal. Guarded tools recheck it,
+closing/sealed state and native cancellation after awaited budget reservation,
+immediately before invoking the implementation. The provider carries the same
+check through its awaited gate and runs it synchronously immediately before fetch.
+A seal/resume cycle cannot revive an older waiting invocation; committed allowance
+is conservatively retained.
+
+Manual admission releases its retained attempt only after a strict definite error
+and an authoritative task lookup proving absence; unknown replies preserve identity.
+The draft remains available for cancel/edit/fresh review. Inbox attention navigation
+carries its saved conversation/task binding into independent task detail lookup,
+including archived and later-page targets without changing the selected chat.
+The selected detail precedes history pages and identifies its public source binding;
+mounted assertions check that the target text actually enters the viewport.
+[Review regression evidence](evidence/p1-006d/review-72/README.md) separates native
+Engine checks, mounted Electron checks and simulated OS notification behavior.

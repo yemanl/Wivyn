@@ -1,0 +1,192 @@
+
+> wivyn@0.0.0 e2e:isolated /Users/yem/Developer/personal/side-projects/Wivyn-p1-006d
+> node scripts/e2e-isolated.mjs
+
+Isolated artifacts: /Users/yem/Developer/personal/side-projects/Wivyn-p1-006d/e2e-artifacts/run-h3QR0I
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.28kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:22.22.3-bookworm@sha256:2d178f2785b96dfbf62a416ca2e40f50e30150b4ff3320d706f0d96e90600eb3
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 864B done
+#3 DONE 0.0s
+
+#4 [ 1/12] FROM docker.io/library/node:22.22.3-bookworm@sha256:2d178f2785b96dfbf62a416ca2e40f50e30150b4ff3320d706f0d96e90600eb3
+#4 resolve docker.io/library/node:22.22.3-bookworm@sha256:2d178f2785b96dfbf62a416ca2e40f50e30150b4ff3320d706f0d96e90600eb3 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 40.79kB 0.7s done
+#5 DONE 0.7s
+
+#6 [ 7/12] COPY --chown=node:node apps/engine/package.json apps/engine/
+#6 CACHED
+
+#7 [ 8/12] COPY --chown=node:node apps/renderer/package.json apps/renderer/
+#7 CACHED
+
+#8 [ 2/12] RUN apt-get update && apt-get install -y --no-install-recommends     xvfb xauth libgtk-3-0 libnss3 libasound2 libgbm1 libdrm2     libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libxfixes3     libatk-bridge2.0-0 libatspi2.0-0 libcups2 libxkbcommon0     fonts-liberation fonts-noto-cjk     && rm -rf /var/lib/apt/lists/*     && npm install -g pnpm@10.6.0
+#8 CACHED
+
+#9 [10/12] COPY --chown=node:node packages/contracts/package.json packages/contracts/
+#9 CACHED
+
+#10 [ 9/12] COPY --chown=node:node apps/web/package.json apps/web/
+#10 CACHED
+
+#11 [ 5/12] COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+#11 CACHED
+
+#12 [ 6/12] COPY --chown=node:node apps/desktop/package.json apps/desktop/
+#12 CACHED
+
+#13 [ 3/12] WORKDIR /work
+#13 CACHED
+
+#14 [ 4/12] RUN chown node:node /work
+#14 CACHED
+
+#15 [11/12] RUN pnpm install --frozen-lockfile && ELECTRON_GET_USE_PROXY=1 pnpm exec install-electron
+#15 CACHED
+
+#16 [12/12] COPY --chown=node:node . .
+#16 DONE 0.2s
+
+#17 exporting to image
+#17 exporting layers 0.1s done
+#17 exporting manifest sha256:d233107cad44afb2d3a9648e724069a3eefd34ad70452fd1fa54217bdce3753b
+#17 exporting manifest sha256:d233107cad44afb2d3a9648e724069a3eefd34ad70452fd1fa54217bdce3753b done
+#17 exporting config sha256:08005ed174fc9464937e842996a773e595b2952153289a3bd89c2b78af44c61f done
+#17 exporting attestation manifest sha256:27dcfd1f6bce01cb49224969153f04719d577d9eae6af28a714adfbd457287ee done
+#17 exporting manifest list sha256:580942489dec5eb9b53babfc14796d8d3e2efe2dba31e93a7533ef416d05e8f6 done
+#17 naming to docker.io/library/wivyn-e2e-4fc8e022-63b9-4ece-8793-e152094a9ce1:local done
+#17 unpacking to docker.io/library/wivyn-e2e-4fc8e022-63b9-4ece-8793-e152094a9ce1:local 0.0s done
+#17 DONE 0.2s
+290720709fe875842323de4d038aec8664e221989c5b2e134f259a2c15403c32
+
+> wivyn@0.0.0 e2e:desktop /work
+> node scripts/e2e-desktop.mjs
+
+
+> wivyn@0.0.0 build /work
+> pnpm -r build
+
+Scope: 5 of 6 workspace projects
+packages/contracts build$ tsc -p tsconfig.build.json
+packages/contracts build: Done
+apps/engine build$ tsc -p tsconfig.build.json
+apps/renderer build$ vite build
+apps/web build$ vite build
+apps/renderer build: [36mvite v7.3.1 [32mbuilding client environment for production...[36m[39m
+apps/web build: [36mvite v7.3.1 [32mbuilding client environment for production...[36m[39m
+apps/renderer build: transforming...
+apps/web build: transforming...
+apps/renderer build: [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/renderer build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/renderer build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/renderer build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/renderer build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+apps/renderer build: [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/renderer build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/renderer build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+apps/web build: [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/web build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/web build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/web build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+apps/web build: [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/web build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+apps/renderer build: [32m✓[39m 158 modules transformed.
+apps/web build: [32m✓[39m 138 modules transformed.
+apps/renderer build: rendering chunks...
+apps/web build: rendering chunks...
+apps/renderer build: computing gzip size...
+apps/web build: computing gzip size...
+apps/renderer build: [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.35 kB[22m[1m[22m[2m │ gzip:   0.25 kB[22m
+apps/renderer build: [2mdist/[22m[2massets/[22m[35mindex-rVpLR1ro.css  [39m[1m[2m 11.70 kB[22m[1m[22m[2m │ gzip:   3.05 kB[22m
+apps/renderer build: [2mdist/[22m[2massets/[22m[36mindex-7BDHsvaj.js   [39m[1m[2m410.47 kB[22m[1m[22m[2m │ gzip: 122.53 kB[22m
+apps/renderer build: [32m✓ built in 1.54s[39m
+apps/web build: [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.43 kB[22m[1m[22m[2m │ gzip:   0.29 kB[22m
+apps/web build: [2mdist/[22m[2massets/[22m[35mindex-DvKHXR1i.css  [39m[1m[2m  1.53 kB[22m[1m[22m[2m │ gzip:   0.72 kB[22m
+apps/web build: [2mdist/[22m[2massets/[22m[36mindex-5fHH4u3M.js   [39m[1m[2m341.33 kB[22m[1m[22m[2m │ gzip: 103.06 kB[22m
+apps/web build: [32m✓ built in 1.51s[39m
+apps/renderer build: Done
+apps/web build: Done
+apps/engine build: Done
+apps/desktop build$ node build.mjs
+apps/desktop build: Done
+
+> @wivyn/desktop@0.0.0 build:e2e /work/apps/desktop
+> node build.mjs --e2e
+
+(node:214) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 53 tests using 1 worker
+
+(node:231) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 tests/desktop/automatic-memory.spec.ts:22:1 › automatic native Task saves after visible answer, independent B recalls via ToolTasks, edit/delete/suppression survive restart (33.9s)
+  ✓   2 tests/desktop/automatic-memory.spec.ts:105:1 › disabling in flight blocks writes, persists keyless and re-enabling processes only future completions (18.0s)
+  ✓   3 tests/desktop/automatic-memory.spec.ts:135:1 › explicit English/Chinese corrections revise automatic memory, user editing locks authority and manual re-add works (7.3s)
+  ✓   4 tests/desktop/capabilities.spec.ts:20:1 › Actions: real proposal, exact preview, approval, replacement and denial survive restart (13.4s)
+  ✓   5 tests/desktop/capabilities.spec.ts:53:1 › Actions: changed target and revoked grant fail closed; model cannot approve itself (13.3s)
+  ✓   6 tests/desktop/capabilities.spec.ts:82:1 › Skills: opt-in, real native list/read, persistent settings, replacement and inert malicious prose (18.7s)
+  ✓   7 tests/desktop/capabilities.spec.ts:117:1 › Activity: real provisional generation, disconnect/reattach, conversation switching and commit (7.0s)
+  ✓   8 tests/desktop/capabilities.spec.ts:138:1 › Actions: lost private decision reply reconciles applied state without duplicate writes (12.8s)
+  ✓   9 tests/desktop/capabilities.spec.ts:155:1 › Recovery: valid expired proposal and native interrupted intent remain non-executable in Desktop (12.0s)
+  ✓  10 tests/desktop/capabilities.spec.ts:173:1 › Skills: unauthenticated HTTP cannot reopen private Skill history after disable and root removal (6.5s)
+  ✓  11 tests/desktop/capabilities.spec.ts:193:1 › Activity: a real transport sequence gap reattaches and restart recovers held generation (12.7s)
+  ✓  12 tests/desktop/capabilities.spec.ts:211:1 › Activity: real native tool statuses cross private IPC without arguments or diagnostics (6.9s)
+  ✓  13 tests/desktop/capabilities.spec.ts:228:1 › Actions: a durable approval whose execution never started requires explicit owner resume in Desktop (18.8s)
+  ✓  14 tests/desktop/conversations.spec.ts:11:1 › conversations: independent held work, drafts, metadata, selection and full app recovery (13.2s)
+  ✓  15 tests/desktop/conversations.spec.ts:75:64 › conversations: lost-ack journal survives navigation with two submissions and restart (17.8s)
+  ✓  16 tests/desktop/conversations.spec.ts:75:64 › conversations: before-admission journal survives navigation with two submissions and restart (13.4s)
+  ✓  17 tests/desktop/conversations.spec.ts:122:1 › conversations: actual legacy SQLite and single journal upgrade through private IPC (17.8s)
+  ✓  18 tests/desktop/conversations.spec.ts:143:1 › conversations: new native conversation has authorized tools without leaking results into root (12.2s)
+  ✓  19 tests/desktop/conversations.spec.ts:164:1 › conversations: B commits while A lost ACK is still pending, then both recover once (16.6s)
+  ✓  20 tests/desktop/conversations.spec.ts:201:1 › conversations: 64 pending entries survive rejected 65th draft and restart (17.9s)
+  ✓  21 tests/desktop/conversations.spec.ts:255:1 › conversations: corrupt selection warns, preserves the file and allows durable history (11.9s)
+  ✓  22 tests/desktop/conversations.spec.ts:277:1 › conversations: concurrent journal writes retain both inputs and same-conversation conflicts (11.6s)
+  ✓  23 tests/desktop/conversations.spec.ts:310:1 › conversations: filesystem write failure is uncertain and cannot overwrite retained journal (11.5s)
+  ✓  24 tests/desktop/desktop.spec.ts:6:1 › real Electron: keyless history, narrow bridge, sandbox and denied boundaries (5.9s)
+  ✓  25 tests/desktop/desktop.spec.ts:49:1 › real Harness answer survives full Electron + Engine quit and keyless reopen (11.9s)
+  ✓  26 tests/desktop/desktop.spec.ts:66:1 › lost ACK after durable admission: retained ID, restart reconciliation and same-ID retry (17.1s)
+  ✓  27 tests/desktop/desktop.spec.ts:88:1 › unknown admission absent from snapshot: restore payload and retry original ID through UI (11.9s)
+  ✓  28 tests/desktop/desktop.spec.ts:109:1 › provider failure is visible and disconnected Engine preserves unsent draft (6.4s)
+  ✓  29 tests/desktop/desktop.spec.ts:129:1 › pending is not an answer; interrupted real Harness work resumes after desktop quit (11.8s)
+  ✓  30 tests/desktop/desktop.spec.ts:153:1 › granted tools run through real Electron private IPC while native HTTP remains unavailable (11.8s)
+  ✓  31 tests/desktop/execution.spec.ts:30:1 › Web: opt-in, native metadata, private targets/redirect, revocation and sticky restart privacy (18.1s)
+  ✓  32 tests/desktop/execution.spec.ts:56:1 › MCP: manual trust/connect/tool consent, changed tools, environment, disconnect and sticky restart (13.7s)
+  ✓  33 tests/desktop/execution.spec.ts:90:1 › Tasks: create/switch, duplicate/cancel, full restart and unavailable provider (17.5s)
+  ✓  34 tests/desktop/execution.spec.ts:125:1 › Combined task: real Web/MCP research, committed report and exact owner Action approval (8.5s)
+  ✓  35 tests/desktop/execution.spec.ts:151:1 › Tasks/MCP: interrupted ambiguous native call is attention after full restart and never reconnected or repeated (12.7s)
+  ✓  36 tests/desktop/mcp-sdk-preflight.spec.ts:6:1 › Stage 0 MCP SDK and Temporal run inside the actual Electron utilityProcess (6.0s)
+  ✓  37 tests/desktop/memory.spec.ts:25:1 › manual memory in A recalls through native tools in B, survives restart, edits and deletes durably (20.6s)
+  ✓  38 tests/desktop/memory.spec.ts:97:1 › keyless memory UI switches provenance, handles conflicts, keyboard/IME, media and compact layouts (7.6s)
+  ✓  39 tests/desktop/memory.spec.ts:142:71 › memory write memory-lost-ack reconciles or retries original identity without a false saved claim (7.1s)
+  ✓  40 tests/desktop/memory.spec.ts:142:71 › memory write memory-uncertain reconciles or retries original identity without a false saved claim (7.3s)
+  ✓  41 tests/desktop/memory.spec.ts:157:1 › memory CRUD stays independent of a slow model and pending admission journal (11.0s)
+  ✓  42 tests/desktop/memory.spec.ts:169:1 › opening memory preserves the conversation draft and reading position (6.3s)
+  ✓  43 tests/desktop/proactive.spec.ts:14:1 › Mounted chat proposal, exact confirmation, scheduled native task, durable Inbox ID lookup, read/hide and explicit journaled follow-up (28.3s)
+  ✓  44 tests/desktop/proactive.spec.ts:51:1 › Unconfirmed scheduled proposal never executes; window recreation retains the original preview/digest/expiry (12.7s)
+  ✓  45 tests/desktop/proactive.spec.ts:65:1 › Resident close retains one real Engine and durable delivery; OS tray is a simulated adapter in this isolated journey (20.4s)
+  ✓  46 tests/desktop/proactive.spec.ts:94:1 › Mounted pending definition revision, fresh confirmation, pause/resume/end and editor draft survive panel navigation (6.9s)
+  ✓  47 tests/desktop/proactive.spec.ts:122:1 › Mounted manual admission refusal unlocks retained draft for fresh review after authoritative absence (6.3s)
+  ✓  48 tests/desktop/proactive.spec.ts:147:1 › Mounted real committed task ACK loss retains immutable identity across panel remount and same-ID retry executes once (7.2s)
+  ✓  49 tests/desktop/proactive.spec.ts:174:1 › Cross-conversation archived attention opens exact task outside first page; simulated notification recreates Renderer on same Engine (9.0s)
+  ✓  50 tests/desktop/workspace.spec.ts:11:1 › workspace: native theme and real window sizes, keyboard editing and synthetic IME guard (6.7s)
+  ✓  51 tests/desktop/workspace.spec.ts:59:1 › workspace: independent long transcript, preserves reading position through polling and new answer (6.8s)
+  ✓  52 tests/desktop/workspace.spec.ts:94:1 › workspace: reduced motion and forced color keyboard focus remain visible (5.9s)
+  ✓  53 tests/desktop/workspace.spec.ts:107:1 › refinement: client geometry, single focus, privacy, bounded growth and real multiline paste (7.2s)
+
+  53 passed (11.0m)
+wivyn-e2e-4fc8e022-63b9-4ece-8793-e152094a9ce1
+Untagged: wivyn-e2e-4fc8e022-63b9-4ece-8793-e152094a9ce1:local
+Deleted: sha256:580942489dec5eb9b53babfc14796d8d3e2efe2dba31e93a7533ef416d05e8f6

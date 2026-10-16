@@ -1,0 +1,89 @@
+TAP version 13
+# (node:80502) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: all old tasks blocked at boot remain quarantined while new manual/routine work and independent Inbox delivery continue
+not ok 1 - all old tasks blocked at boot remain quarantined while new manual/routine work and independent Inbox delivery continue
+  ---
+  duration_ms: 56.425958
+  type: 'test'
+  location: '/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:349:1'
+  failureType: 'testCodeFailure'
+  error: 'runtime_unavailable'
+  code: 'runtime_unavailable'
+  stack: |-
+    refuse (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/tasks/storage.ts:15:61)
+    Object.start (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/tasks/lifecycle.ts:276:102)
+    Object.admit (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/agent.ts:514:24)
+    async TestContext.<anonymous> (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:363:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: seal during real model_request reservation blocks final invocation
+not ok 2 - seal during real model_request reservation blocks final invocation
+  ---
+  duration_ms: 11189.58475
+  type: 'test'
+  location: '/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:377:97'
+  failureType: 'testCodeFailure'
+  error: 'Native integration did not settle'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    until (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:18:9)
+    async TestContext.<anonymous> (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:407:35)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: seal during real model_request reservation blocks final invocation even after resume
+not ok 3 - seal during real model_request reservation blocks final invocation even after resume
+  ---
+  duration_ms: 10966.776625
+  type: 'test'
+  location: '/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:377:97'
+  failureType: 'testCodeFailure'
+  error: 'Native integration did not settle'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    until (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:18:9)
+    async TestContext.<anonymous> (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:407:35)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: seal during real tool_call reservation blocks final invocation
+not ok 4 - seal during real tool_call reservation blocks final invocation
+  ---
+  duration_ms: 12321.468416
+  type: 'test'
+  location: '/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:377:97'
+  failureType: 'testCodeFailure'
+  error: 'Native integration did not settle'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    until (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:18:9)
+    async TestContext.<anonymous> (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:408:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: seal during real tool_call reservation blocks final invocation even after resume
+not ok 5 - seal during real tool_call reservation blocks final invocation even after resume
+  ---
+  duration_ms: 12521.509334
+  type: 'test'
+  location: '/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:377:97'
+  failureType: 'testCodeFailure'
+  error: 'Native integration did not settle'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    until (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:18:9)
+    async TestContext.<anonymous> (/private/tmp/wivyn-72-regression-baseline/apps/engine/src/proactive-integration.test.ts:408:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 0
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 47669.702709

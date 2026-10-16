@@ -1,0 +1,79 @@
+(node:1847) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 3 tests using 1 worker
+
+(node:1864) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/3] tests/desktop/proactive.spec.ts:122:1 › Mounted manual admission refusal unlocks retained draft for fresh review after authoritative absence
+  1) tests/desktop/proactive.spec.ts:122:1 › Mounted manual admission refusal unlocks retained draft for fresh review after authoritative absence
+
+    Error: expect(locator).toBeEditable() failed
+
+    Locator: getByLabel('Task instructions', { exact: true })
+    Expected: editable
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeEditable" getByLabel('Task instructions', { exact: true }) with timeout 15000ms
+      - waiting for getByLabel('Task instructions', { exact: true })
+
+
+      134 |   expect(await page.evaluate(async () => window.wivyn.proactive.tasks({ conversationId: (await window.wivyn.getConversation()).snapshot.conversationId }))).toMatchObject({ items: [] });
+      135 |   await page.getByRole('button', { name: 'Cancel review', exact: true }).click();
+    > 136 |   await expect(draft).toBeEditable();
+          |                       ^
+      137 |   await expect(draft).toHaveValue('Synthetic stale Web review');
+      138 |   await draft.fill('Synthetic fresh safe review');
+      139 |   await page.getByRole('button', { name: 'Review task', exact: true }).click();
+        at /work/tests/desktop/proactive.spec.ts:136:23
+
+    attachment #2: window-1 (image/png) ────────────────────────────────────────────────────────────
+    ../tmp/wivyn-72-focused/proactive-Mounted-manual-a-8c7b7-after-authoritative-absence/attachments/window-1-02a6918805e4c89a0f04b66fa7f5e02d63095f4b.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: trace-1 (application/zip) ───────────────────────────────────────────────────────
+    ../tmp/wivyn-72-focused/proactive-Mounted-manual-a-8c7b7-after-authoritative-absence/attachments/trace-1-a794eff246169df7d577d171c36fabf2ac6c4435.zip
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../tmp/wivyn-72-focused/proactive-Mounted-manual-a-8c7b7-after-authoritative-absence/error-context.md
+
+
+
+(node:2364) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2/3] tests/desktop/proactive.spec.ts:147:1 › Mounted real committed task ACK loss retains immutable identity across panel remount and same-ID retry executes once
+[3/3] tests/desktop/proactive.spec.ts:174:1 › Cross-conversation archived attention opens exact task outside first page; simulated notification recreates Renderer on same Engine
+  2) tests/desktop/proactive.spec.ts:174:1 › Cross-conversation archived attention opens exact task outside first page; simulated notification recreates Renderer on same Engine
+
+    TimeoutError: locator.click: Timeout 30000ms exceeded.
+    Call log:
+      - waiting for getByRole('list', { name: 'Saved updates' }).getByRole('button', { name: 'Task needs attention', exact: true })
+
+
+      203 |   await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+      204 |   await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
+    > 205 |   await page.getByRole('list', { name: 'Saved updates' }).getByRole('button', { name: 'Task needs attention', exact: true }).click();
+          |                                                                                                                              ^
+      206 |   await page.getByRole('button', { name: 'Open task needs attention', exact: true }).click();
+      207 |   await expect(page.getByRole('region', { name: 'Task details' })).toContainText('Fetch http://127.0.0.1/secret');
+      208 |   expect((await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId).toBe(source.a);
+        at /work/tests/desktop/proactive.spec.ts:205:126
+
+    attachment #2: window-1 (image/png) ────────────────────────────────────────────────────────────
+    ../tmp/wivyn-72-focused/proactive-Cross-conversati-fd399-tes-Renderer-on-same-Engine/attachments/window-1-fe723457e442b9ed0d9b3e0136d9495e4143db2d.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: trace-1 (application/zip) ───────────────────────────────────────────────────────
+    ../tmp/wivyn-72-focused/proactive-Cross-conversati-fd399-tes-Renderer-on-same-Engine/attachments/trace-1-bdcad2989654a2589c9f39816b302d6e9ed95e35.zip
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../tmp/wivyn-72-focused/proactive-Cross-conversati-fd399-tes-Renderer-on-same-Engine/error-context.md
+
+
+  2 failed
+    tests/desktop/proactive.spec.ts:122:1 › Mounted manual admission refusal unlocks retained draft for fresh review after authoritative absence
+    tests/desktop/proactive.spec.ts:174:1 › Cross-conversation archived attention opens exact task outside first page; simulated notification recreates Renderer on same Engine
+  1 passed (1.1m)

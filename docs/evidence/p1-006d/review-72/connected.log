@@ -1,0 +1,132 @@
+TAP version 13
+# (node:79778) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: production chat proposal → real A+B admission/start → persistent C Inbox, original preview and result reference survive reopen
+ok 1 - production chat proposal → real A+B admission/start → persistent C Inbox, original preview and result reference survive reopen
+  ---
+  duration_ms: 3383.791833
+  type: 'test'
+  ...
+# Subtest: production adapter charges internal HTTP retry and 101 sequential native completions retain earliest result and request identity
+ok 2 - production adapter charges internal HTTP retry and 101 sequential native completions retain earliest result and request identity
+  ---
+  duration_ms: 3676.795875
+  type: 'test'
+  ...
+# Subtest: production guarded execute commits allowed, exact owner Web revocation wins before final reservation, implementation stays untouched across restart
+ok 3 - production guarded execute commits allowed, exact owner Web revocation wins before final reservation, implementation stays untouched across restart
+  ---
+  duration_ms: 34.032667
+  type: 'test'
+  ...
+# Subtest: first proposal write closes supplied-Agent HTTP snapshot race and remains private after disable/reopen
+ok 4 - first proposal write closes supplied-Agent HTTP snapshot race and remains private after disable/reopen
+  ---
+  duration_ms: 10.286209
+  type: 'test'
+  ...
+# Subtest: first proposal write closes supplied-Agent HTTP submit race and remains private after disable/reopen
+ok 5 - first proposal write closes supplied-Agent HTTP submit race and remains private after disable/reopen
+  ---
+  duration_ms: 8.8855
+  type: 'test'
+  ...
+# Subtest: first settings write closes supplied-Agent HTTP snapshot race and remains private after disable/reopen
+ok 6 - first settings write closes supplied-Agent HTTP snapshot race and remains private after disable/reopen
+  ---
+  duration_ms: 12.484834
+  type: 'test'
+  ...
+# Subtest: first settings write closes supplied-Agent HTTP submit race and remains private after disable/reopen
+ok 7 - first settings write closes supplied-Agent HTTP submit race and remains private after disable/reopen
+  ---
+  duration_ms: 10.659875
+  type: 'test'
+  ...
+# Subtest: real task ToolTask Action → durable Inbox → fresh ID lookup; attention cannot close until related exact Action is denied
+ok 8 - real task ToolTask Action → durable Inbox → fresh ID lookup; attention cannot close until related exact Action is denied
+  ---
+  duration_ms: 51.929167
+  type: 'test'
+  ...
+# Subtest: manual v7 review freezes exact capability selection; duplicate admission converges after revocation and changed review conflicts
+ok 9 - manual v7 review freezes exact capability selection; duplicate admission converges after revocation and changed review conflicts
+  ---
+  duration_ms: 29.1605
+  type: 'test'
+  ...
+# Subtest: private chat receives public owner capability choices and schedules actual Web ToolTask through confirmed A+B ceiling
+ok 10 - private chat receives public owner capability choices and schedules actual Web ToolTask through confirmed A+B ceiling
+  ---
+  duration_ms: 1292.066625
+  type: 'test'
+  ...
+# Subtest: seal prevents new task/chat admission and approved Action dispatch; explicit owner resume is required after wake
+ok 11 - seal prevents new task/chat admission and approved Action dispatch; explicit owner resume is required after wake
+  ---
+  duration_ms: 52.256375
+  type: 'test'
+  ...
+# Subtest: failed startup close preserves the exclusive owner lock instead of permitting a second SQLite writer
+ok 12 - failed startup close preserves the exclusive owner lock instead of permitting a second SQLite writer
+  ---
+  duration_ms: 5.874375
+  type: 'test'
+  ...
+# Subtest: keyless reviewed task retains exact existing Web ceiling and executes after provider configuration returns
+ok 13 - keyless reviewed task retains exact existing Web ceiling and executes after provider configuration returns
+  ---
+  duration_ms: 65.548833
+  type: 'test'
+  ...
+# Subtest: all old tasks blocked at boot remain quarantined while new manual/routine work and independent Inbox delivery continue
+ok 14 - all old tasks blocked at boot remain quarantined while new manual/routine work and independent Inbox delivery continue
+  ---
+  duration_ms: 186.804666
+  type: 'test'
+  ...
+# Subtest: seal during real model_request reservation blocks final invocation
+ok 15 - seal during real model_request reservation blocks final invocation
+  ---
+  duration_ms: 23.158542
+  type: 'test'
+  ...
+# Subtest: seal during real model_request reservation blocks final invocation even after resume
+ok 16 - seal during real model_request reservation blocks final invocation even after resume
+  ---
+  duration_ms: 22.494667
+  type: 'test'
+  ...
+# Subtest: seal during real tool_call reservation blocks final invocation
+ok 17 - seal during real tool_call reservation blocks final invocation
+  ---
+  duration_ms: 33.386667
+  type: 'test'
+  ...
+# Subtest: seal during real tool_call reservation blocks final invocation even after resume
+ok 18 - seal during real tool_call reservation blocks final invocation even after resume
+  ---
+  duration_ms: 25.28175
+  type: 'test'
+  ...
+# Subtest: physical fetch checks lifecycle after async gate return
+ok 19 - physical fetch checks lifecycle after async gate return
+  ---
+  duration_ms: 18.605666
+  type: 'test'
+  ...
+# Subtest: physical fetch checks lifecycle after async gate return across resume
+ok 20 - physical fetch checks lifecycle after async gate return across resume
+  ---
+  duration_ms: 19.996625
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9677.737792

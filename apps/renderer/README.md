@@ -46,5 +46,6 @@ PR #72 review follow-up retains unknown manual admissions, but a validated
 refusal plus authoritative `task_detail` not-found releases Cancel review while
 keeping the draft for fresh permission review. Saved attention targets carry
 both public conversation/task IDs into a direct detail read, including archived
-or later-page work, independently of the selected chat. Notification navigation
+or later-page work, independently of the selected chat. Selected detail precedes
+the history list so the target is visible on navigation. Notification navigation
 uses this same route after Renderer recreation. See [regressions](../../docs/evidence/p1-006d/review-72/README.md).

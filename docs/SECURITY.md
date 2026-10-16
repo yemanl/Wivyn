@@ -179,6 +179,13 @@ Only Engine-verified ordinary ownerless/unforked private chat admissions with ma
 
 B owns the sole task writer and permanent admission identities. A binding and native admission share one rollback transaction. Final HTTP sends (including retries) and actual guarded tool implementations recheck native identity, live state, cancel/attention, deadline and exact current grants before committing consumption. New grants never widen a frozen ceiling. MCP calls retain exact server/tool fingerprints and unsafe replay restrictions; restart never connects. Attention closure verifies stopped native scope and related pending/approved/executing/uncertain Actions separately. Closing attention never approves/replays an Action or undoes an external operation.
 
+After an awaited budget reservation, the Engine synchronously rechecks lifecycle
+state, cancellation and the seal epoch at the tool implementation boundary. The
+provider carries that check through its asynchronous gate and invokes it immediately
+before physical fetch. Every seal advances the epoch, so resume cannot revive an
+older waiting invocation. A committed reservation remains charged even when this
+last check refuses dispatch; no already-sent effect is rolled back.
+
 Inbox is durable metadata plus references, independent of Renderer. Engine reauthorizes saved ID targets before navigation. Notifications contain fixed generic text only; click/receipt is no proof of delivery/read and never grants authority. Claim-before-send may lose a hint; no automatic resend. Resident mode and notifications default off independently; unavailable tray restores a visible window/quit route. Suspend/quit seals future sends, but an already-dispatched request or filesystem operation cannot be rolled back. Approval recorded after seal stays approved without dispatch and requires explicit owner resume later. Failed startup close retains the owner lock. OS shutdown deadlines/power loss remain outside graceful-close guarantees.
 
 Proposal/task/Inbox/delivery/settings markers participate in the same startup/dynamic/post-snapshot HTTP privacy checks and first-private-write coordinator. Disable/read/hide/archive/end never declassifies history. Empty/default reads remain non-private; corrupt persisted markers fail closed. Tests race first proposal/settings writes against supplied-Agent snapshot and submit. Result-reference requests are explicitly owner staged, still untrusted and excluded from automatic-memory evidence/proposal provenance. Model-provider requests can contain authorized instructions/tool context; no forensic deletion or prompt-injection completeness claim is added.
