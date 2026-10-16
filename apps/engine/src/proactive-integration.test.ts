@@ -381,29 +381,35 @@ test('all old tasks blocked at boot remain quarantined while new manual/routine 
 });
 
 for (const kind of ['model_request', 'tool_call'] as const) for (const resume of [false, true]) test(`seal during real ${kind} reservation blocks final invocation${resume ? ' even after resume' : ''}`, { timeout: 30_000 }, async t => {
-  let implementations = 0;
-  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { implementations++; return { sources: [], truncated: false }; } } } });
+  let implementations = 0; let armed = false; let held = false;
   let enter!: () => void; let release!: () => void;
   const entered = new Promise<void>(done => { enter = done; });
   const gate = new Promise<void>(done => { release = done; });
-  const ledger = f.agent.proactive.tasks().budget;
-  const reserve = ledger.reserve.bind(ledger);
-  let held = false;
-  t.mock.method(ledger, 'reserve', async (input: Parameters<typeof reserve>[0]) => {
-    const receipt = await reserve(input);
-    if (!held && input.kind === kind) { held = true; enter(); await gate; }
-    return receipt;
+  const open = Harness.open.bind(Harness);
+  t.mock.method(Harness, 'open', async (...args: Parameters<typeof Harness.open>) => {
+    const harness = await open(...args);
+    const commit = harness.commit.bind(harness);
+    t.mock.method(harness, 'commit', (...parameters: Parameters<typeof harness.commit>) => commit(async tx => {
+      const value = await parameters[0](tx);
+      // Hold the actual reservation transaction before it commits/returns, not a synthetic counter.
+      if (armed && !held && value && typeof value === 'object' && 'receipt' in value) { held = true; enter(); await gate; }
+      return value;
+    }, parameters[1]));
+    return harness;
   });
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { implementations++; return { sources: [], truncated: false }; } } } });
   try {
-    if (kind === 'tool_call') f.tool('web_search', () => {});
+    armed = kind === 'model_request';
+    if (kind === 'tool_call') f.tool('web_search', () => { armed = true; });
     const conversationId = (await f.agent.snapshot()).conversationId;
     const input = { taskId: randomUUID(), conversationId, requestId: randomUUID(), content: 'Synthetic held dispatch' };
-    await f.agent.execution.tasks.create(input);
+    const creating = f.agent.execution.tasks.create(input);
     await entered;
     const sends = f.sends();
     f.agent.proactive.seal();
-    if (resume) await f.agent.proactive.resume();
+    const resuming = resume ? f.agent.proactive.resume() : undefined;
     release();
+    await creating; await resuming;
     if (kind === 'model_request') await until(async () => f.denied(), count => count > 0);
     else await until(() => f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }), d => d?.task.status === 'needs_attention');
     const detail = await f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId });
