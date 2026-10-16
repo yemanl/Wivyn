@@ -1,0 +1,145 @@
+# Routines module — P1-006A / Issue #64
+
+Independent module on merged Stage 0 PR #68 (`f51d7d3`). Normative semantics and
+ports: [frozen contract](../../../../docs/P1-006-CONTRACT.md). No production
+entrypoint imports this module. This does not enable scheduled desktop execution.
+
+`createRoutineService(RoutineModulePorts, { now? })` exports owner-only `propose`,
+`confirm`, `pause`, `resume`, `end`, `runNow`, read-only proposal discovery/detail,
+Routine/Occurrence pages, explicit `reconcile(UTC milliseconds)` and transaction-only
+`verifyAndBind`. Factory construction creates no timers, documents or progress.
+The optional clock defaults to wall UTC and is injected in deterministic fixtures.
+D owns bounded timer/wake/slot-release hints and invokes reconcile; a timer is
+never a source of truth. The module neither submits nor configures native tasks.
+
+## Native storage and admission
+
+The single existing Harness owns Session manifest `wivyn.routines` and family
+`wivyn.routines.record`. The family uses JSON strings with strict, validated
+per-key schemas (not raw SQL or a second database):
+
+- `proposal/<UUID>`: exact immutable preview, Engine ceiling, input hash,
+  disposition and original confirmation result. Fifteen-minute expiry is not
+  refreshed by reads or same-input retries. Replacing/editing supersedes pending
+  proposals; confirmed results remain addressable after expiry.
+- `routine/<UUID>`: current revision/definition, original preview and ceiling,
+  monotone progress floor, at most one unresolved occurrence and catalog count.
+- `occurrence/<UUID>`: full domain key, deterministic occurrence/task/request IDs,
+  frozen instruction/schedule/ceiling/budget/hash, evaluated-at/retry count and
+  missed-range first/last/count. Public DTOs omit private identity material.
+- `control/<request UUID>`: immutable operation/input hash and original reply for
+  pause/resume/end/run-now retries. Reusing a request for another operation or
+  Routine conflicts. Confirmation uses the proposal UUID plus digest/revision;
+  the frozen confirmation DTO has no separate request UUID.
+- `catalog/<filter>/<page>`: append-only pages of at most 32 UUIDs for routines,
+  proposals and each Routine's occurrences. Reads scan at most 32 entries and
+  can return an empty filtered page with `next`.
+- `events/<page>`: fixed pages of at most 32 immutable durable facts with stable UUIDs,
+  monotone sequence and manifest high-water; source reads visit at most 32 events across at most two directly keyed pages.
+  No listener is needed and no events retire. C persists its consumed-through.
+
+A private write and the sticky manifest share one native commit inside
+`ports.coordinate`. Read absence never creates a document. Present empty or
+corrupt manifests remain private/fail closed through `hasRoutineHistory(harness)`.
+D must include this check in existing HTTP startup/dynamic/first-write policy;
+this module does not change that policy's production wiring.
+
+A scheduled decision reserves all IDs, frozen payload, catalog membership,
+watermark and events atomically. A then reconciles B by occurrence UUID before
+retrying the identical admission, including after grace. B **must** call
+`verifyAndBind(tx, input)` in the same native transaction as its identity indexes,
+active-slot reservation and hidden Conversation creation. This callback performs
+no nested commit, network call or native progress. Owner controls/edit and B's
+callback serialize at the native commit. Already-admitted content is immutable;
+B/D still enforce current permission intersection at every actual dispatch.
+Do not return a successful B reservation without that callback.
+
+`ports.ceiling(tx, preview)` is a trusted Engine policy resolver. It MUST validate
+registered ordinary private owner origin (exclude HTTP/unknown/hidden/fork),
+resolve public capability UUIDs to exact service/tool/config identities and return
+only the selected currently valid ceiling. New proposal resolution receives a
+zero digest; Engine subsequently computes the digest including the ceiling and
+expiry. Confirmation/admission re-resolve the preview and require every original
+identity to remain current, then retain ONLY the original ceiling. Later-added
+permissions are never copied. Reject changed/revoked identity with policy_denied;
+provider/connection availability belongs to B's frozen admission port. There is
+no Connect/reconnect/enable API in this module. Memory/Skills/routine tools are
+refused in ceilings; D/B must also exclude nested capabilities at dispatch.
+
+## Time, capacity and recovery
+
+Pinned Temporal 0.5.1 / host ICU calculates local dates and earlier fold instants.
+Gaps produce missed `dst_gap`; their later disambiguation timestamp is only a
+progress marker, never an execution time. Future preview skips gaps. Long sleeps
+use arithmetic daily/weekday counts and bounded boundary-date work, producing at
+most an older missed aggregate and a latest candidate per wake, never daily rows
+or tasks. An aggregate excludes the latest candidate in both count and last key.
+Older gaps within a coalesced missed range are included in its missed count.
+
+Grace includes exactly 60 minutes. A blocked candidate keeps its identity, retries
+at most every 30 seconds / 121 evaluations, and becomes missed after grace. One
+unresolved occurrence per Routine; B atomically enforces four global task slots,
+including attention. A examines at most 64 live Routine IDs in rotating order.
+Pause/end/edit cancels pending reservations; admitted tasks are separately owned
+by B and remain tracked even after plan end. Paused intervals are skipped on
+resume. Run-now works for active/paused confirmed plans, uses a durable control ID,
+does not resume or consume the scheduled slot, and requires D's explicit wake.
+A scheduled once ends after settlement/miss, including a once skipped while paused.
+
+An admission ACK can be lost after B's commit: A's admitted marker was in that
+same transaction, and the next reconciliation finds B's same task. Missing B
+mapping for an admitted occurrence is corruption, never a replacement task.
+Native task effects/provider calls are **not** promised exactly once. These tests
+use graceful Harness close/reopen and transaction fault injection, not SIGKILL,
+power loss or ownership-lock reclamation.
+
+## Paging and delivery
+
+Cursors contain format/store/filter, membership high-water, position and original
+15-minute expiry; HMAC-SHA256 uses a durable random manifest secret. Tampering,
+filter switches, out-of-range positions and expired cursors reject. Mutable
+status/expiry fields are current, not a point-in-time snapshot. Appended membership
+appears in a fresh traversal. Follow `next` even on an empty page; refresh from
+page one after mutation. No full-history sort/scan occurs.
+
+`events({ source: 'routines', after, limit })` implements A's part of
+`DeliverySourcePort`: exclusive sequence, ascending facts, last included through,
+unchanged through on empty, limit 1..32. Facts target `routine_proposal` or
+`routine`; they never invent task results or approvals. D composes this with B's
+task/result reads and routes the source discriminator. Event IDs include entity,
+transition and committed sequence; rollback/repeated owner requests append no
+second fact. History/catalog/events grow on disk; no retention or RSS guarantee.
+
+## Proposal tool and Renderer
+
+`createRoutineExtension(Pick<RoutineService, 'propose'>, originResolver)` installs
+only `propose_routine`. The trusted resolver checks the actual native conversation
+on EVERY invocation; never accept a public origin from model arguments. IDs are
+derived from verified origin/native ToolTask, so safe native execute recovery
+returns the same pending preview, without renewing expiry. The extension has no
+confirm/resume/control/Connect/authorization tool. Install only for ordinary
+private chats, never task or extraction agents. D owns production registration.
+
+Controlled `RoutineCenter` and `RoutineEditor` live in renderer features/routines.
+Their [README](../../../renderer/src/features/routines/README.md) describes parent
+ownership, accessibility and transport seams. These are unmounted components.
+
+## Verification and Integrator checklist
+
+```sh
+pnpm exec tsx --conditions=development --test apps/engine/src/routines/*.test.ts apps/renderer/src/features/routines/*.test.ts
+```
+
+D must: add these globs to default test discovery; install the proposal extension
+before Harness open; validate privacy before any recovery/progress; compose B
+and A through closures and the frozen authority callback; provide the current
+origin/capability resolver and existing HTTP coordinator; wake after confirm,
+control/run-now, B slot release, startup and process resume; seal wake sources
+before Quit; compose C durable source reads; register validated owner-only v7
+IPC; mount controlled components and preserve request IDs/payloads through
+uncertain replies; refresh pages after mutation; prove actual dispatch revocation,
+first-write HTTP races and full new Electron journeys. Do not ship the test B
+adapter. Production integration/global documentation remain D's responsibility.
+
+Actual command logs, acceptance mapping and limitations:
+[track evidence](../../../../docs/evidence/p1-006a/README.md).

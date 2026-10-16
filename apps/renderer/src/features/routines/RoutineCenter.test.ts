@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { DEFAULT_EXECUTION_BUDGET } from '@wivyn/contracts';
+import type { Routine, RoutineProposalView } from '@wivyn/contracts';
+import { RoutineCenter, scheduleText } from './RoutineCenter.js';
+import { RoutineEditor } from './RoutineEditor.js';
+const id = '12345678-1234-4234-8234-123456789abc';
+const r: Routine = { routineId: id, conversationId: id, title: '<script>Plan</script>', content: '<img src=x>', revision: 2, status: 'active', confirmedAt: '2026-10-16T08:00:00.000Z', nextAt: '2026-10-17T09:00:00.000Z', schedule: { kind: 'daily', time: '09:00', zone: 'UTC' }, capabilities: [], budget: DEFAULT_EXECUTION_BUDGET };
+const p: RoutineProposalView = { proposal: { conversationId: id, title: r.title, content: r.content, schedule: r.schedule, capabilities: [], budget: r.budget, routineId: id, proposalId: id, expectedRevision: 2, digest: 'a'.repeat(64), expiresAt: '2026-10-16T08:15:00.000Z' }, state: 'pending' };
+const props = { routines: [r], proposals: [p], occurrences: [], now: '2026-10-16T08:00:00.000Z', busy: false, onConfirm() {}, onControl() {}, onEdit() {}, onReload() {} };
+type Node = { type?: string; props?: { children?: unknown; disabled?: boolean; onClick?: () => void; onSubmit?: (event: { preventDefault(): void }) => void } };
+function nodes(n: unknown): Node[] { if (Array.isArray(n)) return n.flatMap(nodes); if (!n || typeof n !== 'object') return []; const node = n as Node; return [node, ...nodes(node.props?.children)]; }
+test('exact plain-text preview, accessible native controls, time zone/budget/missed/permission disclosure and pending/conflict', () => {
+  const html = renderToStaticMarkup(createElement(RoutineCenter, { ...props, busy: true, error: 'Conflict: reload the current revision' }));
+  assert.match(html, /&lt;script&gt;Plan/); assert.doesNotMatch(html, /<script>|<img/);
+  for (const label of ['UTC', '60 minutes', 'four tasks', '8', '16', '600', 'earlier instant', 'Originating chat', 'role="alert"', 'aria-busy="true"']) assert.ok(html.includes(label), label);
+  assert.match(html, /disabled="">Confirm this exact plan/); assert.match(html, /disabled="">Modify plan/);
+  const ended = renderToStaticMarkup(createElement(RoutineCenter, { ...props, routines: [{ ...r, status: 'ended' }] })); assert.doesNotMatch(ended, /Run now|Modify plan/);
+  assert.match(scheduleText({ kind: 'weekly', time: '09:00', zone: 'Asia/Shanghai', weekdays: [1, 5] }), /Monday, Friday/);
+});
+test('callback bindings preserve exact preview and parent identity; stale/expired/busy callbacks are guarded', () => {
+  const decisions: unknown[] = []; const controls: unknown[] = []; let edited = 0;
+  const component = (overrides = {}) => RoutineCenter({ ...props, onConfirm: v => decisions.push(v), onControl: (op, row) => controls.push([op, row]), onEdit: () => { edited++; }, ...overrides });
+  const click = (tree: unknown, name: string) => nodes(tree).find(n => n.props?.children === name)?.props?.onClick?.();
+  const tree = component(); click(tree, 'Confirm this exact plan'); click(tree, 'Pause'); click(tree, 'Modify plan');
+  assert.deepEqual(decisions, [{ proposalId: id, expectedRevision: 2, digest: 'a'.repeat(64) }]); assert.deepEqual(controls, [['pause', r]]); assert.equal(edited, 1);
+  for (const override of [{ busy: true }, { now: p.proposal.expiresAt }, { proposals: [{ ...p, state: 'superseded' }] }]) click(component(override), 'Confirm this exact plan');
+  click(component({ busy: true }), 'Pause'); assert.equal(decisions.length, 1); assert.equal(controls.length, 1);
+});
+test('controlled editor has labels/weekday keyboard controls, requires new review, never confirms and guards invalid/busy submit', () => {
+  const { conversationId, title, content, schedule, capabilities, budget } = r; const value = { conversationId, title, content, schedule, capabilities, budget }; let count = 0;
+  const component = (overrides = {}) => RoutineEditor({ value, busy: false, onChange() {}, onPropose() { count++; }, ...overrides });
+  const html = renderToStaticMarkup(createElement(RoutineEditor, { value: { ...value, schedule: { kind: 'weekly', zone: 'UTC', time: '09:00', weekdays: [1] } }, busy: false, onChange() {}, onPropose() {} }));
+  assert.match(html, /<legend>Days/); assert.match(html, /type="checkbox"/); assert.match(html, /IANA time zone/); assert.match(html, /only after you confirm/);
+  for (const node of [component(), component({ busy: true }), component({ value: { ...value, title: '' } })]) nodes(node).find(n => n.type === 'form')!.props!.onSubmit!({ preventDefault() {} });
+  assert.equal(count, 1);
+});
