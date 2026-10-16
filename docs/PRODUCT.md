@@ -36,3 +36,10 @@ Wivyn is a **desktop-first** local personal AI agent that evolves through user-c
 ## Success criteria
 
 A real vertical slice works from local GUI to real model to persisted conversation and back, on restart, with traceable tests. Cosmetics alone do not count. The owner confirms the flow and can review any code-changing action.
+
+
+## P1-005D review-branch capability journeys
+
+The desktop's existing Skills & actions panel provides Web opt-in/revocation status, trusted local MCP management and user-created background tasks. A task can research public text, read an individually approved MCP tool, synthesize a report and propose a workspace text Action; only exact owner approval publishes the file. Tasks stay separate from ordinary chats and survive full app restart with the same public identity and committed answer. Quitting the app stops work until reopen. Missing provider leaves a truthful queued task; ambiguous effects require attention, and cancellation cannot undo an operation.
+
+Capabilities remain bounded and private by default. Web installation requires explicit Engine provider configuration and restart. Local MCP processes are trusted software, not OS-sandboxed; read-only attestation is not a guarantee. Provider disclosure, retained-history privacy and existing memory/Skills/Actions approval controls remain. See [current implementation and evidence](STATUS.md#p1-005d-execution-integration-issue-56-owner-review-pending); owner review is still required.

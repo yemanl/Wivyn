@@ -1,0 +1,21 @@
+Scope: all 6 workspace projects
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +142
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 142, reused 142, downloaded 0, added 141
+Progress: resolved 142, reused 142, downloaded 0, added 142, done
+
+devDependencies:
++ @playwright/test 1.64.1
++ @types/node 22.19.15
++ @wivyn/contracts 0.0.0 <- packages/contracts
++ electron 44.7.2
++ esbuild 0.27.4
++ tsx 4.23.15
++ typescript 5.9.3
++ vite 7.3.1
+
+╭ Warning ─────────────────────────────────────────────────────────────────────╮│                                                                              ││   Ignored build scripts: @google/genai, esbuild, protobufjs.                 ││   Run "pnpm approve-builds" to pick which dependencies should be allowed     ││   to run scripts.                                                            ││                                                                              │╰──────────────────────────────────────────────────────────────────────────────╯
+
+Done in 1.3s using pnpm v10.6.0

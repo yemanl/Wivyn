@@ -1,6 +1,6 @@
 # Web Research module (Issue #53 / track A)
 
-Review-only module; production Engine/bootstrap/IPC and Desktop integration belong to track D (#56).
+Production Engine/private Electron wiring is implemented on the Issue #56 review branch; see [integration evidence](../../../../docs/evidence/p1-005d/README.md). The factory contract below remains authoritative.
 `createWebExtension()` installs no tools. Trusted **private Engine** code may instantiate
 `createWebExtension({ enabled: () => privateOwnerOptIn, search, fetch })` once and install
 that extension on its existing registry before opening the existing Harness. A false
@@ -27,10 +27,7 @@ can set this callback. Do not expose these ports or configuration through diagno
   Before sending the GET, the common path verifies the actual socket's public peer equals
   that selected address. No second DNS lookup, pooled socket, ambient proxy, cookie jar,
   credential header, arbitrary method/body, browser or subresource request exists.
-- Contracts remain in the privately owned `packages/contracts/src/web.ts`; the relative
-  import is deliberate while the shared package export is reserved for D. D must add the
-  package export and switch these imports before including the module in production's
-  `rootDir: src` build. The module-local build below compiles this isolated source layout.
+- Contracts are exported by compiled `@wivyn/contracts`; production consumers use the package entrypoint. Track D adds the selected Brave adapter, explicit Engine startup configuration, persisted owner revocation, sticky history/HTTP exclusion and mounted controls. Offline transport seams exist only in the separately compiled E2E Engine.
 
 ## Bounds and output
 

@@ -4,7 +4,7 @@ import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import { connect, isIP } from 'node:net';
 import type { Socket } from 'node:net';
 import { connect as tlsConnect, checkServerIdentity as checkIdentity } from 'node:tls';
-import { WEB_LIMITS } from '../../../../packages/contracts/src/web.js';
+import { WEB_LIMITS } from '@wivyn/contracts';
 import { abortable, check, fail, publicAddress, publicUrl } from './policy.js';
 
 export type WebTarget = { address: string; family: 4 | 6; hostname: string; tls: boolean; port: number };

@@ -24,3 +24,10 @@ The additional narrow automaticMemory preload object has status/setEnabled metho
 
 
 P1-004D adds the fixed `capabilities` preload object: actions/decide, skills/setSkill, attach/poll/detach. Strict private v5 DTOs, owner/frame/URL checks and bounded replies apply; no generic IPC or execution API is exposed. Main forwards `WIVYN_SKILLS_DIRECTORY` only to Engine and removes it before renderer startup. Only the separate E2E host contains action-ACK/frame-gap faults and a bounded sanitized event observer; the production bundle eliminates them. See [contracts](../../docs/CONTRACTS.md#private-capabilities-v5-p1-004d).
+
+
+## P1-005D execution integration
+
+Main owns lifecycle, exact sender/frame/app-URL validation and fixed private IPC channels. Sandbox/context isolation stay enabled; Renderer has no Node, raw IPC, process or database access. Preload exposes typed allowlisted operations from compiled `@wivyn/contracts`, including private v6 Web/MCP/Tasks management. Configurations, executable authority, provider keys and native identities remain Engine-only.
+
+Production Main forks built `apps/engine/dist/desktop.js`. `build:e2e` additionally builds test Main and `desktop-e2e.js` with deterministic offline transport seams; the production build removes that selector. App shutdown joins private operations/MCP/Harness before releasing storage ownership. Run unattended macOS Electron checks only via root `pnpm e2e:isolated`. See [E2E](../../docs/E2E.md) and [P1-005D evidence](../../docs/evidence/p1-005d/README.md).

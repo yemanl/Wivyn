@@ -1,0 +1,304 @@
+TAP version 13
+# (node:31690) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: connected Web: native private sources, immediate revoke, keyless restart and sticky HTTP gate
+ok 1 - connected Web: native private sources, immediate revoke, keyless restart and sticky HTTP gate
+  ---
+  duration_ms: 312.246625
+  type: 'test'
+  ...
+# Subtest: connected task identity, registry exclusion, cold recovery and permission ceiling before native resume
+ok 2 - connected task identity, registry exclusion, cold recovery and permission ceiling before native resume
+  ---
+  duration_ms: 69.205334
+  type: 'test'
+  ...
+# Subtest: attention task with pending native generation cannot dispatch Actions after full Engine restart
+ok 3 - attention task with pending native generation cannot dispatch Actions after full Engine restart
+  ---
+  duration_ms: 50.162459
+  type: 'test'
+  ...
+# Subtest: attention quarantines a previously prepared replay-safe native tool before memory or ordinary progress
+ok 4 - attention quarantines a previously prepared replay-safe native tool before memory or ordinary progress
+  ---
+  duration_ms: 72.156416
+  type: 'test'
+  ...
+# Subtest: live permission revocation durably enters attention and blocks subsequent Action dispatch
+ok 5 - live permission revocation durably enters attention and blocks subsequent Action dispatch
+  ---
+  duration_ms: 57.211666
+  type: 'test'
+  ...
+# Subtest: committed isError tool result quarantines later task Actions despite a successful native tool receipt
+ok 6 - committed isError tool result quarantines later task Actions despite a successful native tool receipt
+  ---
+  duration_ms: 36.795708
+  type: 'test'
+  ...
+# Subtest: optional missing MCP executable does not deny private boot; configuration removal retains HTTP protection
+ok 7 - optional missing MCP executable does not deny private boot; configuration removal retains HTTP protection
+  ---
+  duration_ms: 16.450167
+  type: 'test'
+  ...
+# Subtest: v6 rejects ambient process/native authority and Engine config rejects incomplete Web provider
+ok 8 - v6 rejects ambient process/native authority and Engine config rejects incomplete Web provider
+  ---
+  duration_ms: 2.3815
+  type: 'test'
+  ...
+# Subtest: first task creation closes a raced HTTP snapshot before admission
+ok 9 - first task creation closes a raced HTTP snapshot before admission
+  ---
+  duration_ms: 15.535125
+  type: 'test'
+  ...
+# Subtest: first task creation closes a raced HTTP submit before admission
+ok 10 - first task creation closes a raced HTTP submit before admission
+  ---
+  duration_ms: 27.164334
+  type: 'test'
+  ...
+# Subtest: selected Brave adapter uses fixed endpoint, bounded offline response and Engine-only credential header
+ok 11 - selected Brave adapter uses fixed endpoint, bounded offline response and Engine-only credential header
+  ---
+  duration_ms: 1.224792
+  type: 'test'
+  ...
+# Subtest: running task MCP discovery stays within its immutable identities while ordinary chat sees new grants
+ok 12 - running task MCP discovery stays within its immutable identities while ordinary chat sees new grants
+  ---
+  duration_ms: 1385.462167
+  type: 'test'
+  ...
+# Subtest: ordinary native memory tool leaves no task history or sticky HTTP lockout on a fresh profile
+ok 13 - ordinary native memory tool leaves no task history or sticky HTTP lockout on a fresh profile
+  ---
+  duration_ms: 38.778167
+  type: 'test'
+  ...
+# (node:31691) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real Pi 1.2.0 Harness/SQLite ToolTask, durable authorization and unsafe recovery (interrupted=false)
+ok 14 - real Pi 1.2.0 Harness/SQLite ToolTask, durable authorization and unsafe recovery (interrupted=false)
+  ---
+  duration_ms: 1113.576625
+  type: 'test'
+  ...
+# Subtest: real Pi 1.2.0 Harness/SQLite ToolTask, durable authorization and unsafe recovery (interrupted=true)
+ok 15 - real Pi 1.2.0 Harness/SQLite ToolTask, durable authorization and unsafe recovery (interrupted=true)
+  ---
+  duration_ms: 1007.381416
+  type: 'test'
+  ...
+# Subtest: native extension is strictly model-only and unsafe; malformed grant arguments never reach ports
+ok 16 - native extension is strictly model-only and unsafe; malformed grant arguments never reach ports
+  ---
+  duration_ms: 0.78725
+  type: 'test'
+  ...
+# Subtest: default disabled; explicit server/tool authorization, schema validation, fresh identity and persistent restart
+ok 17 - default disabled; explicit server/tool authorization, schema validation, fresh identity and persistent restart
+  ---
+  duration_ms: 1783.509375
+  type: 'test'
+  ...
+# Subtest: actual child environment is isolated from SDK defaults and provider/runtime variables
+ok 18 - actual child environment is isolated from SDK defaults and provider/runtime variables
+  ---
+  duration_ms: 575.616417
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"huge":true}
+ok 19 - malformed/untrusted server response fails closed: {"huge":true}
+  ---
+  duration_ms: 369.951667
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"malformed":true}
+ok 20 - malformed/untrusted server response fails closed: {"malformed":true}
+  ---
+  duration_ms: 373.241542
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"image":true}
+ok 21 - malformed/untrusted server response fails closed: {"image":true}
+  ---
+  duration_ms: 363.996667
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"exit":true}
+ok 22 - malformed/untrusted server response fails closed: {"exit":true}
+  ---
+  duration_ms: 364.28875
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"badWire":true}
+ok 23 - malformed/untrusted server response fails closed: {"badWire":true}
+  ---
+  duration_ms: 363.136208
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"stderrFlood":true}
+ok 24 - malformed/untrusted server response fails closed: {"stderrFlood":true}
+  ---
+  duration_ms: 376.560625
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"badUtf8":true}
+ok 25 - malformed/untrusted server response fails closed: {"badUtf8":true}
+  ---
+  duration_ms: 372.912833
+  type: 'test'
+  ...
+# Subtest: timeout/cancellation stop child, concurrency is bounded, reconnect requires explicit owner action
+ok 26 - timeout/cancellation stop child, concurrency is bounded, reconnect requires explicit owner action
+  ---
+  duration_ms: 2633.224833
+  type: 'test'
+  ...
+# Subtest: handshake deadline, discovery bounds and unsupported schemas never approve tools
+ok 27 - handshake deadline, discovery bounds and unsupported schemas never approve tools
+  ---
+  duration_ms: 3034.740333
+  type: 'test'
+  ...
+# Subtest: known secrets, paths, control characters and metadata are sanitized; instructions remain untrusted data
+ok 28 - known secrets, paths, control characters and metadata are sanitized; instructions remain untrusted data
+  ---
+  duration_ms: 421.980167
+  type: 'test'
+  ...
+# Subtest: configuration validation denies shells, package launchers, eval and unrestricted env; executable changes revoke prior grants
+ok 29 - configuration validation denies shells, package launchers, eval and unrestricted env; executable changes revoke prior grants
+  ---
+  duration_ms: 407.710708
+  type: 'test'
+  ...
+# Subtest: corrupt settings fail closed; ambiguous persistence failure latches service and stops managed child
+ok 30 - corrupt settings fail closed; ambiguous persistence failure latches service and stops managed child
+  ---
+  duration_ms: 337.96775
+  type: 'test'
+  ...
+# Subtest: input and schema budgets reject before dispatch and strict schema subset rejects recursion/coercion
+ok 31 - input and schema budgets reject before dispatch and strict schema subset rejects recursion/coercion
+  ---
+  duration_ms: 319.974625
+  type: 'test'
+  ...
+# Subtest: owner revocation works disconnected and after tool definition changes; stubborn child escalates to SIGKILL
+ok 32 - owner revocation works disconnected and after tool definition changes; stubborn child escalates to SIGKILL
+  ---
+  duration_ms: 908.777375
+  type: 'test'
+  ...
+# Subtest: shutdown kills a synthetic same-group descendant and closes an in-flight call without retries
+ok 33 - shutdown kills a synthetic same-group descendant and closes an in-flight call without retries
+  ---
+  duration_ms: 616.557875
+  type: 'test'
+  ...
+# Subtest: changed entry-script bytes invalidate executable consent before any process spawn
+ok 34 - changed entry-script bytes invalidate executable consent before any process spawn
+  ---
+  duration_ms: 272.960084
+  type: 'test'
+  ...
+# (node:31693) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real SQLite atomic create, concurrent retries, conflict/binding, independent chat and committed finality
+ok 35 - real SQLite atomic create, concurrent retries, conflict/binding, independent chat and committed finality
+  ---
+  duration_ms: 242.896958
+  type: 'test'
+  ...
+# Subtest: native abort confirms cancellation, queued keyless cancel stays local, capacity is bounded
+ok 36 - native abort confirms cancellation, queued keyless cancel stays local, capacity is bounded
+  ---
+  duration_ms: 48.275458
+  type: 'test'
+  ...
+# Subtest: cold Harness reopen reconfigures identity, recovers only unfinished admission, and preserves committed answer
+ok 37 - cold Harness reopen reconfigures identity, recovers only unfinished admission, and preserves committed answer
+  ---
+  duration_ms: 61.433584
+  type: 'test'
+  ...
+# Subtest: crash gap after registry commit before submit recovers same hidden conversation exactly once
+ok 38 - crash gap after registry commit before submit recovers same hidden conversation exactly once
+  ---
+  duration_ms: 21.873958
+  type: 'test'
+  ...
+# Subtest: unsafe tool interruption is quarantined before resume, never called twice or mistaken for committed success
+ok 39 - unsafe tool interruption is quarantined before resume, never called twice or mistaken for committed success
+  ---
+  duration_ms: 43.518833
+  type: 'test'
+  ...
+# Subtest: explicit capability snapshot cannot expand on restart; revoked policy fails closed
+ok 40 - explicit capability snapshot cannot expand on restart; revoked policy fails closed
+  ---
+  duration_ms: 36.250041
+  type: 'test'
+  ...
+# Subtest: corrupt registry and unknown fields fail closed without reset or admission
+ok 41 - corrupt registry and unknown fields fail closed without reset or admission
+  ---
+  duration_ms: 8.224958
+  type: 'test'
+  ...
+# Subtest: full process SIGKILL and cold SQLite restart recover one public identity without duplicate admission
+ok 42 - full process SIGKILL and cold SQLite restart recover one public identity without duplicate admission
+  ---
+  duration_ms: 485.392833
+  type: 'test'
+  ...
+# Subtest: unsafe cancellation remains requested until native idle and requires manual inspection
+ok 43 - unsafe cancellation remains requested until native idle and requires manual inspection
+  ---
+  duration_ms: 22.358625
+  type: 'test'
+  ...
+# Subtest: rejects inherited tool authority; hidden native binding cannot be retargeted to ordinary chat
+ok 44 - rejects inherited tool authority; hidden native binding cannot be retargeted to ordinary chat
+  ---
+  duration_ms: 12.559625
+  type: 'test'
+  ...
+# Subtest: provider failures project fixed status without private diagnostics or provisional answers
+ok 45 - provider failures project fixed status without private diagnostics or provisional answers
+  ---
+  duration_ms: 19.6855
+  type: 'test'
+  ...
+# Subtest: keyless cancellation marks native work without accidentally resuming unrelated pending work
+ok 46 - keyless cancellation marks native work without accidentally resuming unrelated pending work
+  ---
+  duration_ms: 48.303458
+  type: 'test'
+  ...
+# Subtest: non-tool permission ceilings reject broadened bridge authority on restart
+ok 47 - non-tool permission ceilings reject broadened bridge authority on restart
+  ---
+  duration_ms: 25.050917
+  type: 'test'
+  ...
+# Subtest: retention never evicts tasks: total registry cap rejects new identities but preserves exact retries
+ok 48 - retention never evicts tasks: total registry cap rejects new identities but preserves exact retries
+  ---
+  duration_ms: 633.186167
+  type: 'test'
+  ...
+1..48
+# tests 48
+# suites 0
+# pass 48
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14447.275916

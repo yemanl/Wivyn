@@ -55,3 +55,16 @@ MCP module. It is not imported by the production Engine or registered as an
 Agent tool. The synthetic `src/mcp-sdk-preflight.test.ts` checks modern stdio,
 AJV and coexistence with Pi Durable 1.2.0; a Desktop test repeats it inside
 Electron's utilityProcess. See [preflight evidence and required B/D notes](../../docs/evidence/p1-005-stage0/README.md).
+
+
+## P1-005D execution integration
+
+One Pi Durable 1.2.0 Harness owns the private SQLite database and native task scheduling. `agent.ts` binds conversations, memory, Skills, Actions, Web, MCP, Tasks and Activity; `desktop.ts` starts only the validated private worker service. HTTP is a legacy non-private diagnostic and rejects sticky private history before recovery.
+
+Web defaults off. Trusted startup variables `WIVYN_WEB_ENABLED=1`, `WIVYN_WEB_PROVIDER=brave` and `WIVYN_WEB_API_KEY` install the selected provider/tools after restart. Private controls then persist enable/revoke decisions; revocation never erases retained content. Missing provider configuration fails closed. Page-fetch protections remain in [Web](src/web/README.md).
+
+`WIVYN_MCP_SERVERS` is an Engine-only JSON array of fixed local configs (`id`, `label`, absolute `executable`, fixed `args`, canonical `cwd`, optional explicit LANG/LC_ALL/TZ `env`). No automatic install/spawn/reconnect exists. The owner separately enables a server, Connects and attests each tool read-only in Desktop. Trusted processes are not OS-sandboxed; attestation is not proof of harmlessness. Missing optional executable identity never denies unrelated chat boot. Settings/history remain sticky after configuration removal.
+
+[Tasks](src/tasks/README.md) are independent hidden native conversations with verified originating chat and immutable capability ceilings. Startup reconciliation/quarantine precedes any global progress, including automatic memory. Task MCP discovery skips servers without any current exact snapshotted tool grant before sending `tools/list`, then filters returned descriptions/schemas against those same identities; ordinary private chat discovery uses current grants. Guarded ordinary chat dispatch validates its registry/ledger before task lookup, preserving absent task history. Task tool dispatch rechecks current permission/status; exact owner Actions approve publication. No second scheduler, daemon or database exists.
+
+Use root verification scripts and [isolated Electron E2E](../../docs/E2E.md); [P1-005D evidence](../../docs/evidence/p1-005d/README.md) records review-branch results and limits. Test-only `fixtures/desktop-execution.ts` compiles separately and is absent from production entrypoint imports.

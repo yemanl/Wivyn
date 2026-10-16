@@ -1,4 +1,4 @@
-import { McpSnapshotSchema, type McpManagementClient, type McpSnapshot, type McpServerDecision, type McpToolDecision } from '../../../../../packages/contracts/src/mcp.js';
+import { McpSnapshotSchema, type McpManagementClient, type McpSnapshot, type McpServerDecision, type McpToolDecision } from '@wivyn/contracts';
 
 export type McpView = { snapshot: McpSnapshot; busy: boolean; uncertain: boolean; message: string };
 /** No optimistic permission changes or automatic retry of ambiguous owner commands. */

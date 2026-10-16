@@ -1,0 +1,15 @@
+{
+  "stats": {
+    "startTime": "2026-10-16T02:01:25.833Z",
+    "duration": 120985.216,
+    "expected": 46,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "config": {
+    "workers": 1,
+    "retries": 0
+  },
+  "run": "run-fpzR5y"
+}

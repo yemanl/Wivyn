@@ -24,3 +24,10 @@ Issue #36 adds the compact automatic-memory switch and provider disclosure to th
 
 
 P1-004D mounts native `ActivityView` in the existing transcript and the **Skills & actions** panel from the context bar. `Capabilities.tsx` pins attachment identity before event reads, reduces real bounded frames and reattaches on gaps/disconnect. Final answers remain exclusively in the committed transcript. Skills toggles await Engine settings; periodic refresh cannot overwrite a newer mutation. `ActionReview` receives exact immutable previews; decision replies describe recorded approval and authoritative polling observes execution/application. Unknown replies never trigger automatic decision retries. Panel Back restores keyboard focus. [Real Electron evidence](../../docs/evidence/p1-004d/README.md) covers these paths.
+
+
+## P1-005D execution integration
+
+The existing React shell uses only the validated preload bridge. Skills & actions mounts local Skills, exact Action review, Web status/enable/revoke, McpManager and TaskCenter. Explicit startup configuration and restart install Web tools; the panel reports unavailable installation truthfully. Owner-selected MCP configs stay Engine-only; opening the panel never Connects.
+
+Task drafts and immutable create UUID/request payloads survive panel/conversation switches in-window. Committed tasks/answers live in Engine storage; an unconfirmed create can lose its in-window retry identity on quit. Task Activity uses independent bounded streams and never replaces chat observation. Quitting Wivyn stops execution until reopen; cancellation cannot undo effects. Typography/layout/composer/IME behavior retain the existing shell. See [contracts](../../docs/CONTRACTS.md) and [integration evidence](../../docs/evidence/p1-005d/README.md).

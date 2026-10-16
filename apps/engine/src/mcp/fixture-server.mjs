@@ -14,6 +14,7 @@ const schema = { type: 'object', properties: { text: { type: 'string', maxLength
 createInterface({ input: process.stdin }).on('line', line => {
   const request = JSON.parse(line);
   if (request.id === undefined) return;
+  if (request.method === 'tools/list') appendFileSync(calls + '.list', 'list\n');
   const mode = JSON.parse(readFileSync(control, 'utf8'));
   const reply = result => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n');
   if (mode.handshakeHang) return;

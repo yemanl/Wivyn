@@ -8,7 +8,7 @@ import { initialSettings, type McpSettings, type McpSettingsPort } from './setti
 export async function fixture(persistence?: McpSettingsPort) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'wivyn-mcp-')));
   const control = join(directory, 'control.json'); const calls = join(directory, 'calls.txt'); const pid = join(directory, 'pid');
-  await writeFile(control, '{}'); await writeFile(calls, '');
+  await writeFile(control, '{}'); await writeFile(calls, ''); await writeFile(calls + '.list', '');
   let settings = initialSettings();
   const port = persistence ?? { async load() { return structuredClone(settings); }, async save(value: McpSettings) { settings = structuredClone(value); } };
   const config = { id: 'fixture', label: 'Fixture', executable: await realpath(process.execPath), args: [fileURLToPath(new URL('./fixture-server.mjs', import.meta.url)), control, calls, pid], cwd: directory, env: { LANG: 'C' } };
@@ -29,6 +29,7 @@ export async function fixture(persistence?: McpSettingsPort) {
   return { directory, config, service, port, open, connection, enable,
     mode: (value: object) => writeFile(control, JSON.stringify(value)),
     count: async () => (await readFile(calls, 'utf8')).split('\n').filter(Boolean).length,
+    listCount: async () => (await readFile(calls + '.list', 'utf8')).split('\n').filter(Boolean).length,
     pid: async () => Number(await readFile(pid, 'utf8')),
     cleanup: async () => { await service.close(); await rm(directory, { recursive: true, force: true }); } };
 }

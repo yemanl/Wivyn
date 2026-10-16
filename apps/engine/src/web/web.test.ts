@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { connect } from 'node:net';
-import { WEB_LIMITS, WebFetchResultSchema, WebSearchResultSchema, WebFetchArgsSchema, WebSearchArgsSchema } from '../../../../packages/contracts/src/web.js';
+import { WEB_LIMITS, WebFetchResultSchema, WebSearchResultSchema, WebFetchArgsSchema, WebSearchArgsSchema } from '@wivyn/contracts';
 import { createWebExtension } from './extension.js';
 import { extractText } from './fetch.js';
 import { publicAddress, publicUrl } from './policy.js';

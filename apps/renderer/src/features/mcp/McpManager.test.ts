@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { McpManagementClient, McpSnapshot } from '../../../../../packages/contracts/src/mcp.js';
+import type { McpManagementClient, McpSnapshot } from '@wivyn/contracts';
 import { McpModel } from './model.js';
 const hooks = registerHooks({ load(url, context, next) {
   if (url.endsWith('/mcp.css')) return { format: 'module', source: '', shortCircuit: true }; return next(url, context);

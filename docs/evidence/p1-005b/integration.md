@@ -1,5 +1,7 @@
 # Issue #56 integration requirements for B
 
+Historical handoff; the Issue #56 review branch now connects these ports. See [D evidence](../p1-005d/README.md) for the implemented lifecycle, narrow optional-executable fix and actual connected verification.
+
 Parent [#52](https://github.com/Yeman-sker/Wivyn/issues/52); implementation
 [#54](https://github.com/Yeman-sker/Wivyn/issues/54). These are instructions for
 D after reviewed A/B/C merges, not production changes made by B.

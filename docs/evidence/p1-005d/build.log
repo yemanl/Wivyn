@@ -1,0 +1,49 @@
+
+> wivyn@0.0.0 build /Users/yem/Developer/personal/side-projects/Wivyn-56
+> pnpm -r build
+
+Scope: 5 of 6 workspace projects
+packages/contracts build$ tsc -p tsconfig.build.json
+packages/contracts build: Done
+apps/engine build$ tsc -p tsconfig.build.json
+apps/web build$ vite build
+apps/renderer build$ vite build
+apps/renderer build: vite v7.3.1 building client environment for production...
+apps/web build: vite v7.3.1 building client environment for production...
+apps/renderer build: transforming...
+apps/web build: transforming...
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/web build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/web build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/web build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/web build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/renderer build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/renderer build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/renderer build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/renderer build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/renderer build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/renderer build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/renderer build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/renderer build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ✓ 133 modules transformed.
+apps/web build: rendering chunks...
+apps/renderer build: ✓ 148 modules transformed.
+apps/web build: computing gzip size...
+apps/web build: dist/index.html                   0.43 kB │ gzip:   0.29 kB
+apps/web build: dist/assets/index-DvKHXR1i.css    1.53 kB │ gzip:   0.72 kB
+apps/web build: dist/assets/index-SQJ2d6UQ.js   334.19 kB │ gzip: 101.35 kB
+apps/web build: ✓ built in 7.25s
+apps/web build: Done
+apps/renderer build: rendering chunks...
+apps/renderer build: computing gzip size...
+apps/renderer build: dist/index.html                   0.35 kB │ gzip:   0.25 kB
+apps/renderer build: dist/assets/index-rVpLR1ro.css   11.70 kB │ gzip:   3.05 kB
+apps/renderer build: dist/assets/index-DipLjqxM.js   378.54 kB │ gzip: 113.82 kB
+apps/renderer build: ✓ built in 8.08s
+apps/renderer build: Done
+apps/engine build: Done
+apps/desktop build$ node build.mjs
+apps/desktop build: Done

@@ -1,6 +1,6 @@
 import { Client, specTypeSchemas, type Tool } from '@modelcontextprotocol/client';
 import { z } from 'zod';
-import { McpCallResultSchema, McpListResultSchema, McpCallSchema, McpServerDecisionSchema, McpToolDecisionSchema, McpSnapshotSchema, type McpCall, type McpManagementClient, type McpSnapshot, type McpServerDecision, type McpToolDecision } from '../../../../packages/contracts/src/mcp.js';
+import { McpCallResultSchema, McpListResultSchema, McpCallSchema, McpServerDecisionSchema, McpToolDecisionSchema, McpSnapshotSchema, type McpCall, type McpManagementClient, type McpSnapshot, type McpServerDecision, type McpToolDecision } from '@wivyn/contracts';
 import { boundedJson, checkConfig, codeOf, fail, fingerprint, LIMITS, McpError, sanitize, serverIdentity, type CheckedConfig, type McpServerConfig } from './policy.js';
 import { compileSchema } from './schema.js';
 import { validateSettings, type McpSettings, type McpSettingsPort } from './settings.js';
@@ -14,7 +14,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   return parsed.success ? parsed.data : fail('invalid_request');
 }
 export interface McpModelPort {
-  listTools(signal?: AbortSignal): Promise<object>;
+  listTools(signal?: AbortSignal, permissions?: readonly string[]): Promise<object>;
   call(input: McpCall, signal?: AbortSignal): Promise<object>;
 }
 /** One service per Engine. No timers, reconnect loops, eager spawn or model-facing management. */
@@ -31,8 +31,9 @@ export class McpService implements McpManagementClient, McpModelPort {
     for (const input of configs) {
       const config = checkConfig(input);
       if (servers.some(s => s.config.id === config.id)) return fail('invalid_request');
-      const identity = await serverIdentity(config);
-      servers.push({ config, identity, tools: [], status: 'disconnected', error: null });
+      let identity: string; let error: 'identity_changed' | null = null;
+      try { identity = await serverIdentity(config); } catch { identity = fingerprint({ unavailable: config }); error = 'identity_changed'; }
+      servers.push({ config, identity, tools: [], status: error ? 'failed' : 'disconnected', error });
     }
     return new McpService(servers, settings, persistence, [...secrets]);
   }
@@ -167,14 +168,15 @@ export class McpService implements McpManagementClient, McpModelPort {
       await this.stop(s); s.status = 'failed'; s.error = codeOf(error); throw new McpError(s.error);
     }
   }
-  async listTools(signal?: AbortSignal): Promise<object> {
+  async listTools(signal?: AbortSignal, permissions?: readonly string[]): Promise<object> {
     return this.exclusive(async () => {
       const tools = [];
       for (const s of this.servers) {
         const grant = this.grant(s);
         if (!grant?.enabled || s.status !== 'connected') continue;
+        if (permissions !== undefined && !grant.tools.some(t => permissions.includes(`mcp:${s.config.id}:${s.identity}:${t}`))) continue;
         await this.discover(s, signal);
-        for (const tool of s.tools) if (grant.tools.includes(fingerprint(tool))) tools.push({ serverId: s.config.id, toolIdentity: fingerprint(tool), name: tool.name,
+        for (const tool of s.tools) if (grant.tools.includes(fingerprint(tool)) && (permissions === undefined || permissions.includes(`mcp:${s.config.id}:${s.identity}:${fingerprint(tool)}`))) tools.push({ serverId: s.config.id, toolIdentity: fingerprint(tool), name: tool.name,
           description: sanitize(tool.description ?? '', this.secrets), inputSchema: this.publicSchema(tool.inputSchema) });
       }
       const result = { untrusted: true, tools }; boundedJson(result, LIMITS.outputBytes); return McpListResultSchema.parse(result);

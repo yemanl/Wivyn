@@ -1,12 +1,13 @@
 import { Type } from '@earendil-works/pi-ai';
 import { defineExtension, defineTool, section } from '@earendil-works/pi-durable';
-import { McpCallSchema } from '../../../../packages/contracts/src/mcp.js';
+import { McpCallSchema } from '@wivyn/contracts';
 import { boundedJson, codeOf, fail, LIMITS } from './policy.js';
+import type { ConversationId } from '@earendil-works/pi-durable';
 import type { McpModelPort } from './service.js';
 
 const id = Type.String({ pattern: '^[a-zA-Z0-9_-]{1,64}$', maxLength: 64 });
 const identity = Type.String({ pattern: '^[a-f0-9]{64}$', maxLength: 64 });
-export function createMcpExtension(ports: McpModelPort) {
+export function createMcpExtension(ports: McpModelPort, permissions?: (nativeId: ConversationId) => Promise<readonly string[] | undefined>) {
   const project = async (fn: () => Promise<object>) => {
     try { return { output: [{ type: 'text' as const, text: boundedJson(await fn(), LIMITS.outputBytes) }] }; }
     catch (error) { return { isError: true, output: [{ type: 'text' as const, text: JSON.stringify({ untrusted: true, error: codeOf(error) }) }] }; }
@@ -18,7 +19,7 @@ export function createMcpExtension(ports: McpModelPort) {
         parameters: Type.Object({}, { additionalProperties: false }), replay: 'unsafe', callers: ['model'],
         prepareArguments: args => { if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length) return fail('invalid_request'); return {}; },
         outputLimits: { maxBytes: LIMITS.outputBytes, maxLines: 2000 },
-        execute: (_args, _api, context) => project(() => ports.listTools(context.abortSignal)),
+        execute: (_args, api, context) => project(async () => ports.listTools(context.abortSignal, await permissions?.(api.conversationId))),
       }),
       defineTool({ name: 'mcp_call', description: 'Invoke one current owner-approved MCP tool identity with validated arguments. Never automatically retry an ambiguous call.',
         parameters: Type.Object({ serverId: id, toolIdentity: identity, arguments: Type.Record(Type.String(), Type.Unknown()) }, { additionalProperties: false }),

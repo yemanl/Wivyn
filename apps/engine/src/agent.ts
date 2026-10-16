@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { mkdir, rmdir, unlink, writeFile, realpath } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
@@ -20,8 +20,16 @@ import type { ProviderConfiguration } from './provider.js';
 import { createActionStore, createActionFilesystem, createActionService, createActionExtension } from './actions/index.js';
 import { createSkillsLoader, createSkillsExtension, createSkillSettingsPort, SkillSettingsDoc } from './skills/index.js';
 import type { SkillsLoader } from './skills/index.js';
+import type { Extension, Tx, ConversationId } from '@earendil-works/pi-durable';
+import { createWebExtension } from './web/extension.js';
+import type { WebPorts } from './web/extension.js';
+import { McpService, createMcpExtension, createMcpSettingsPort, McpSettingsDoc, validateSettings, initialSettings } from './mcp/index.js';
+import type { McpServerConfig } from './mcp/index.js';
+import { createBackgroundTaskService, hasBackgroundTaskHistory, BackgroundTaskError } from './tasks/index.js';
+import { executionFromEnvironment } from './execution-config.js';
 import { attachActivity } from './activity/stream.js';
 
+const WebHistory = defineDoc<{ private: boolean; revoked: boolean }>({ kind: 'wivyn.web.history', version: 1, scope: 'session', initial: () => ({ private: false, revoked: false }) });
 const SkillHistory = defineDoc<{ private: boolean }>({ kind: 'wivyn.skills.history', version: 1, scope: 'session', initial: () => ({ private: false }) });
 const context = BACKGROUND_CONTEXT;
 const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.conversationId, requests: z.array(z.strictObject({ requestId: SubmissionSchema.shape.requestId, message: SubmissionSchema.shape.message })) });
@@ -59,14 +67,15 @@ export class PrivateTransportRequiredError extends Error {
   constructor() { super('Workspace and memory data and history require private Engine IPC. Use Electron; the HTTP development adapter is disabled.'); }
 }
 
-export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment(), workspace = process.env.WIVYN_ALLOWED_WORKSPACE, skillsRoot = process.env.WIVYN_SKILLS_DIRECTORY, transport = 'private' }: {
-  dataDirectory?: string; provider?: ProviderConfiguration; workspace?: string; skillsRoot?: string; transport?: 'private' | 'http';
+export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment(), workspace = process.env.WIVYN_ALLOWED_WORKSPACE, skillsRoot = process.env.WIVYN_SKILLS_DIRECTORY, transport = 'private', execution = executionFromEnvironment() }: {
+  dataDirectory?: string; provider?: ProviderConfiguration; workspace?: string; skillsRoot?: string; transport?: 'private' | 'http'; execution?: { web?: WebPorts; mcpServers: readonly McpServerConfig[] };
 } = {}) {
-  if (transport === 'http' && (workspace !== undefined || skillsRoot !== undefined)) throw new PrivateTransportRequiredError();
+  if (transport === 'http' && (workspace !== undefined || skillsRoot !== undefined || execution.web?.enabled() || execution.mcpServers.length > 0)) throw new PrivateTransportRequiredError();
   await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
   const lock = resolve(dataDirectory, 'engine.lock');
   await mkdir(lock, { mode: 0o700 }).catch(() => { throw new Error('Engine data directory is already locked. See README ownership recovery instructions.'); });
   let release = async () => { await rmdir(lock); };
+  let mcp: McpService | undefined;
   let opened: Awaited<ReturnType<typeof Harness.open>> | undefined;
   try {
     await writeFile(resolve(lock, 'owner'), `${process.pid}\n`, { mode: 0o600 });
@@ -144,17 +153,30 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
         return count;
       },
     }) : undefined;
-    const registry = createRegistry();
-    if (skillsExtension) registry.install(skillsExtension);
-    if (actionExtension) registry.install(actionExtension);
-    if (automatic) registry.install(automatic.extension);
-    if (extension) registry.install(extension);
-    // Registry installation precedes open; execution starts only after the store is bound.
+    let tasks: ReturnType<typeof createBackgroundTaskService> | undefined;
+    let webEnabled = transport === 'private' && execution.web?.enabled() === true;
+    const webInstalled = webEnabled;
+    const webExtension = webInstalled ? createWebExtension({ ...execution.web!, enabled: () => webEnabled && execution.web!.enabled() }) : undefined;
+    const mcpExtension = transport === 'private' && execution.mcpServers.length > 0 ? createMcpExtension({
+      listTools: (signal, permissions) => mcp!.listTools(signal, permissions), call: (input, signal) => mcp!.call(input, signal),
+    }, nativeId => dispatch(nativeId, 'mcp_list_tools', {})) : undefined;
+    let dispatch: (nativeId: ConversationId, name: string, args: unknown) => Promise<readonly string[] | undefined> = async () => { throw new Error('Policy not initialized'); };
+    // Execution gates also cover historical prepared phases, before the actual tool implementation.
+    function guarded(value: Extension): Extension {
+      return { ...value, tools: (value.tools ?? []).map(tool => ({ ...tool, async execute(args, api, ctx) {
+        try { await dispatch(api.conversationId, tool.name, args); }
+        catch { return { isError: true, output: [{ type: 'text' as const, text: '{"untrusted":true,"error":"policy_denied"}' }] }; }
+        return tool.execute(args, api, ctx);
+      } })) };
+    }
+    // Registry installation precedes open; execution starts only after stores and gates are bound.
     let memory: ReturnType<typeof createMemoryStore>;
     const memoryExtension = transport === 'private' ? createMemoryExtension({
       list: input => memory.list(input), get: id => memory.get(id), search: input => memory.search(input),
     }) : undefined;
-    if (memoryExtension) registry.install(memoryExtension);
+    const extensions = [...(webExtension ? [webExtension] : []), ...(mcpExtension ? [mcpExtension] : []), ...(skillsExtension ? [skillsExtension] : []), ...(actionExtension ? [actionExtension] : []), ...(extension ? [extension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(automatic ? [automatic.extension] : [])].map(guarded);
+    const registry = createRegistry();
+    for (const extension of extensions) registry.install(extension);
     const harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'session.sqlite')), {
       models: provider.models, registry, onReport: () => {},
     }, context);
@@ -169,8 +191,16 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     const historicalSkills = await harness.snapshot(SkillHistory, context);
     const settings = await harness.snapshot(SkillSettingsDoc, context);
     if (historicalSkills !== undefined) z.strictObject({ private: z.boolean() }).parse(historicalSkills);
-    const requiresPrivateTransport = grant !== undefined || previousGrant?.identity != null || canonicalSkills !== undefined || historicalSkills?.private === true || settings !== undefined;
+    const webHistory = await harness.snapshot(WebHistory, context);
+    if (webHistory !== undefined) z.strictObject({ private: z.boolean(), revoked: z.boolean() }).parse(webHistory);
+    if (webHistory?.revoked) webEnabled = false;
+    const mcpSettings = validateSettings(await harness.snapshot(McpSettingsDoc, context) ?? initialSettings());
+    const taskHistory = await hasBackgroundTaskHistory(harness);
+    const requiresPrivateTransport = webInstalled || webHistory?.private === true || execution.mcpServers.length > 0 || mcpSettings.privateHistory || mcpSettings.servers.length > 0 || taskHistory || grant !== undefined || previousGrant?.identity != null || canonicalSkills !== undefined || historicalSkills?.private === true || settings !== undefined;
     if (transport === 'http' && (requiresPrivateTransport || everMemory)) throw new PrivateTransportRequiredError();
+    if (webInstalled) await harness.commit(async tx => { (await tx.doc(WebHistory)).private = true; }, context);
+    if (transport === 'private') mcp = await McpService.open(execution.mcpServers, createMcpSettingsPort(harness), [process.env.WIVYN_MODEL_API_KEY ?? '', process.env.WIVYN_WEB_API_KEY ?? '']);
+    const serverIdentities = new Map((await mcp?.snapshot())?.servers.map(s => [s.id, s.identity]) ?? []);
     if (canonicalSkills) {
       await harness.commit(async tx => { (await tx.doc(SkillHistory)).private = true; }, context);
       loader = await createSkillsLoader(canonicalSkills, createSkillSettingsPort(harness));
@@ -207,13 +237,16 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     };
     resolvePublic = async nativeId => {
       const entry = (await index()).conversations.find(item => item.nativeId === nativeId);
+      if (!entry && tasks) return harness.commit(async tx => (await tasks!.resolveNative(tx, nativeId as ConversationId))?.conversationId ?? Promise.reject(new Error('Unregistered conversation')), context);
       if (!entry) throw new Error('Unregistered conversation');
       const { conversation } = await lookup(entry.conversationId);
       if ((await ledger(conversation)).conversationId !== entry.conversationId) throw new Error('Invalid conversation mapping');
       return entry.conversationId;
     };
+    let chatStream: string | undefined;
+    let pendingTaskAttachments = 0;
     const attachments = new Map<string, Awaited<ReturnType<typeof attachActivity>>>();
-    const extensions = [...(skillsExtension ? [skillsExtension] : []), ...(actionExtension ? [actionExtension] : []), ...(extension ? [extension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(automatic ? [automatic.extension] : [])];
+
     const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: extensions.flatMap(item => item.tools ?? []), extensions };
     // Configure every handle before the first submit enables scheduling across the session.
     const handles = [];
@@ -223,6 +256,58 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       if (agentConfiguration) await conversation.configure(agentConfiguration, context);
       handles.push(conversation);
     }
+    const taskExtensions = extensions.filter(e => ['wivyn.web', 'wivyn.mcp', 'wivyn.workspace', 'wivyn.actions'].includes(e.name));
+    const taskTools = taskExtensions.flatMap(e => e.tools ?? []);
+    async function permissions(tx: Tx) {
+      const settings = validateSettings(await tx.doc(McpSettingsDoc));
+      return [...(grant ? [`workspace:${createHash('sha256').update(grant.identity).digest('hex')}`] : []), ...(webEnabled && execution.web?.enabled() ? [`web:${execution.web.search?.id ?? 'none'}`] : []),
+        ...settings.servers.filter(s => s.enabled && serverIdentities.get(s.id) === s.identity).flatMap(s => s.tools.map(t => `mcp:${s.id}:${s.identity}:${t}`))];
+    }
+    if (transport === 'private') {
+      tasks = createBackgroundTaskService({ harness,
+        async registered(tx, id) {
+          const entry = RegistrySchema.parse(await tx.doc(Conversations)).conversations.find(e => e.conversationId === id);
+          if (!entry) return false;
+          const native = await tx.conversation(entry.nativeId as ConversationId);
+          return !!native && !native.owner && !native.parent && LedgerSchema.parse(await tx.doc(Admissions, native.id)).conversationId === id;
+        },
+        async configuration(tx, _origin, ceiling) {
+          if (!agentConfiguration) return null;
+          const current = await permissions(tx);
+          if (ceiling && ceiling.permissions.some(p => !current.includes(p))) throw new BackgroundTaskError('policy_denied');
+          const authority = ceiling ? [...ceiling.permissions] : current;
+          const allowed = taskTools.filter(t => (!ceiling || ceiling.tools.includes(t.name)) &&
+            (t.name.startsWith('web_') ? authority.some(p => p.startsWith('web:')) : t.name.startsWith('mcp_') ? authority.some(p => p.startsWith('mcp:')) : authority.some(p => p.startsWith('workspace:'))));
+          return { agent: { model: provider.model!, tools: allowed, extensions: taskExtensions, cwd: null }, permissions: authority };
+        },
+      });
+    }
+    dispatch = async (nativeId, name, args) => {
+      const allowed = await harness.commit(async tx => {
+        try {
+          // Registered chats must not acquire the sticky task-history document.
+          const entry = RegistrySchema.parse(await tx.doc(Conversations)).conversations.find(e => e.nativeId === nativeId);
+          if (entry) return LedgerSchema.parse(await tx.doc(Admissions, nativeId)).conversationId === entry.conversationId ? undefined : false;
+          const task = await tasks?.resolveNative(tx, nativeId);
+          if (!task) return false;
+          const current = await permissions(tx);
+          if (!task.tools.includes(name) || task.permissions.some(p => !current.includes(p))) return false;
+          if (name === 'mcp_call') {
+            const input = args as { serverId: string; toolIdentity: string };
+            if (!task.permissions.includes(`mcp:${input.serverId}:${serverIdentities.get(input.serverId)}:${input.toolIdentity}`)) return false;
+          }
+          return task.permissions;
+        } catch (error) {
+          // Commit refresh/quarantine state even when this dispatch is refused.
+          if (error instanceof BackgroundTaskError && error.code === 'policy_denied') return false;
+          throw error;
+        }
+      }, context);
+      if (allowed === false) throw new Error('Tool policy denied');
+      return allowed;
+    };
+    // Reconciliation quarantines ALL hidden unsafe checkpoints before automatic memory can enable global progress.
+    await tasks?.reconcile();
     const binding = automatic?.bind(harness);
     let reconcileQueue = Promise.resolve();
     let signalled = false;
@@ -261,9 +346,48 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       }
       harness.resume();
     }
+    async function privateRequired() { return requiresPrivateTransport || await memory.hasEverStored() || (await harness.snapshot(WebHistory, context))?.private === true || mcp?.requiresPrivateTransport() === true || await hasBackgroundTaskHistory(harness); }
     const executions = new Set<Promise<unknown>>();
     let creationQueue = Promise.resolve();
     return {
+      execution: {
+        async attachTask(binding: import('@wivyn/contracts').TaskBinding) {
+          const taskCount = attachments.size - (chatStream && attachments.has(chatStream) ? 1 : 0);
+          // Reserve before awaiting native observation; keep one of eight slots for ordinary chat.
+          if (transport !== 'private' || taskCount + pendingTaskAttachments >= 7) throw new Error('Activity capacity');
+          pendingTaskAttachments++;
+          try {
+            const source = await tasks!.observation(binding);
+            const attachment = await attachActivity({ conversation: source.conversation, conversationId: binding.taskId,
+              recentRequestIds: async () => [source.requestId], secrets: [await realpath(dataDirectory), ...(grant ? [grant.root] : []), process.env.WIVYN_MODEL_API_KEY ?? '', process.env.WIVYN_WEB_API_KEY ?? ''],
+            }, context);
+            attachments.set(attachment.streamId, attachment);
+            return { streamId: attachment.streamId };
+          } finally { pendingTaskAttachments--; }
+        },
+        webStatus() { return { enabled: webEnabled, provider: execution.web?.search?.id ?? null, restartRequired: !webInstalled }; },
+        async revokeWeb() { return this.setWeb(false); },
+        async setWeb(enabled: boolean) {
+          if (enabled && !webInstalled) throw new Error('Restart Engine with explicit Web provider configuration.');
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          if (!enabled) webEnabled = false;
+          await serializeHttpAdmission(() => harness.commit(async tx => { const doc = await tx.doc(WebHistory); doc.private = true; doc.revoked = !enabled; }, context));
+          webEnabled = enabled;
+          return this.webStatus();
+        },
+        mcp: {
+          snapshot: () => mcp!.snapshot(),
+          setServer: (input: Parameters<McpService['setServer']>[0]) => serializeHttpAdmission(() => mcp!.setServer(input)),
+          setTool: (input: Parameters<McpService['setTool']>[0]) => serializeHttpAdmission(() => mcp!.setTool(input)),
+          connect: (input: Parameters<McpService['connect']>[0]) => serializeHttpAdmission(() => mcp!.connect(input)),
+          disconnect: (input: Parameters<McpService['disconnect']>[0]) => mcp!.disconnect(input),
+        },
+        tasks: {
+          create: (input: Parameters<NonNullable<typeof tasks>['create']>[0]) => serializeHttpAdmission(() => tasks!.create(input)),
+          list: (id: string) => tasks!.list(id), get: (input: Parameters<NonNullable<typeof tasks>['get']>[0]) => tasks!.get(input),
+          cancel: (input: Parameters<NonNullable<typeof tasks>['cancel']>[0]) => tasks!.cancel(input),
+        },
+      },
       capabilities: {
         async actions(conversationId: string) { if (transport !== 'private') throw new PrivateTransportRequiredError(); await lookup(ConversationIdSchema.parse(conversationId)); return actions.list(conversationId); },
         async decide(input: ActionDecision) {
@@ -288,19 +412,18 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
         async attach(conversationId: string) {
           if (transport !== 'private') throw new PrivateTransportRequiredError();
           const { conversation } = await lookup(ConversationIdSchema.parse(conversationId));
-          for (const attachment of attachments.values()) await attachment.close();
-          attachments.clear();
+          if (chatStream) { await attachments.get(chatStream)?.close(); attachments.delete(chatStream); }
           const attachment = await attachActivity({ conversation, conversationId,
             recentRequestIds: async () => (await ledger(conversation)).requests.map(r => r.requestId),
-            secrets: [await realpath(dataDirectory), ...(grant ? [grant.root] : []), ...(canonicalSkills ? [canonicalSkills] : []), process.env.WIVYN_MODEL_API_KEY ?? ''],
+            secrets: [await realpath(dataDirectory), ...(grant ? [grant.root] : []), ...(canonicalSkills ? [canonicalSkills] : []), process.env.WIVYN_MODEL_API_KEY ?? '', process.env.WIVYN_WEB_API_KEY ?? ''],
           }, context);
-          attachments.set(attachment.streamId, attachment);
+          attachments.set(attachment.streamId, attachment); chatStream = attachment.streamId;
           return { streamId: attachment.streamId };
         },
         async poll(streamId: string) { const attachment = attachments.get(z.uuid().parse(streamId)); if (!attachment) throw new Error('Activity unavailable'); return attachment.poll(); },
         async detach(streamId: string) { const attachment = attachments.get(z.uuid().parse(streamId)); attachments.delete(streamId); await attachment?.close(); return null; },
       },
-      async requiresPrivateTransport() { return requiresPrivateTransport || await memory.hasEverStored(); },
+      async requiresPrivateTransport() { return privateRequired(); },
       automaticMemory: {
         async status() {
           if (transport !== 'private') throw new PrivateTransportRequiredError();
@@ -408,7 +531,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       },
       async submit(input: Submission, submissionTransport: 'private' | 'http' = transport) {
         const admit = async () => {
-          if (submissionTransport === 'http' && (requiresPrivateTransport || await memory.hasEverStored())) throw new AdmissionError(403, 'private_transport_required');
+          if (submissionTransport === 'http' && await privateRequired()) throw new AdmissionError(403, 'private_transport_required');
           if (closing || readiness !== 'ready') throw new AdmissionError(503, readiness === 'unavailable' ? 'runtime_unavailable' : 'agent_not_configured');
           input = SubmissionSchema.parse(input);
           const { conversation } = await lookup(input.conversationId);
@@ -433,12 +556,12 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
         return submissionTransport === 'http' ? serializeHttpAdmission(admit) : admit();
       },
       async close() {
-        closing ??= (async () => { stopped = true; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await Promise.allSettled([...executions]); await reconcileQueue; try { await harness.close(context); } finally { await release(); } })();
+        closing ??= (async () => { stopped = true; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await Promise.allSettled([...executions]); await reconcileQueue; try { await mcp?.close(); await harness.close(context); } finally { await release(); } })();
         await closing;
       },
     };
   } catch (error) {
-    try { await opened?.close(context); } finally { await release(); }
+    try { await mcp?.close(); await opened?.close(context); } finally { await release(); }
     throw error;
   }
 }

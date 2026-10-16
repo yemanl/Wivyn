@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
-import { WEB_LIMITS } from '../../../../packages/contracts/src/web.js';
-import type { WebErrorCode } from '../../../../packages/contracts/src/web.js';
+import { WEB_LIMITS } from '@wivyn/contracts';
+import type { WebErrorCode } from '@wivyn/contracts';
 
 export class WebError extends Error {
   constructor(readonly code: WebErrorCode) { super(code); }

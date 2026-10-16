@@ -2,9 +2,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { defineDoc } from '@earendil-works/pi-durable';
-import type { AgentChange, Conversation, ConversationId, Harness, ToolRegistration, Tx } from '@earendil-works/pi-durable';
-import { TASK_LIMITS, TaskBindingSchema, TaskCreateSchema, TaskViewSchema } from '../../../../packages/contracts/src/tasks.js';
-import type { BackgroundTaskClient, TaskBinding, TaskCreate, TaskErrorCode, TaskView } from '../../../../packages/contracts/src/tasks.js';
+import type { AgentChange, Conversation, ConversationId, EntryId, Harness, ToolRegistration, Tx } from '@earendil-works/pi-durable';
+import { TASK_LIMITS, TaskBindingSchema, TaskCreateSchema, TaskViewSchema } from '@wivyn/contracts';
+import type { BackgroundTaskClient, TaskBinding, TaskCreate, TaskErrorCode, TaskView } from '@wivyn/contracts';
 
 const context = BACKGROUND_CONTEXT;
 const names = z.array(z.string().min(1).max(128)).max(TASK_LIMITS.tools).refine(v => new Set(v).size === v.length);
@@ -57,7 +57,7 @@ export type BackgroundTaskPorts = {
 };
 
 /** One service per Harness. Call reconcile on the PAUSED Harness before any progress operation anywhere. */
-export function createBackgroundTaskService(ports: BackgroundTaskPorts): BackgroundTaskClient & { reconcile(): Promise<void>; resolveNative(tx: Tx, nativeId: ConversationId): Promise<{ taskId: string; conversationId: string; tools: string[]; permissions: string[] } | null> } {
+export function createBackgroundTaskService(ports: BackgroundTaskPorts): BackgroundTaskClient & { reconcile(): Promise<void>; observation(binding: TaskBinding): Promise<{ conversation: Conversation; requestId: string }>; resolveNative(tx: Tx, nativeId: ConversationId): Promise<{ taskId: string; conversationId: string; tools: string[]; permissions: string[] } | null> } {
   const { harness } = ports;
   let queue = Promise.resolve();
   let initialized = false;
@@ -114,6 +114,16 @@ export function createBackgroundTaskService(ports: BackgroundTaskPorts): Backgro
     if (records.some(t => t.kind === 'pi.tool' && t.state.status === 'terminal' && t.state.outcome.status !== 'completed')) {
       r.status = 'needs_attention'; r.reason = 'uncertain_effect'; return;
     }
+    for (const task of records) {
+      if (task.kind !== 'pi.tool' || task.state.status !== 'terminal' || task.state.outcome.status !== 'completed') continue;
+      const result = task.state.outcome.result;
+      if (!result || typeof result !== 'object' || Array.isArray(result) || typeof result.entryId !== 'number') continue;
+      const entry = await tx.entry(result.entryId as EntryId);
+      if (!entry || entry.conversationId !== r.nativeId || entry.kind !== 'pi.tool-result') fail('corrupt_registry');
+      if (entry.model?.some(message => message.role === 'toolResult' && message.isError)) {
+        r.status = 'needs_attention'; r.reason = 'uncertain_effect'; return;
+      }
+    }
     if (submission.status === 'done') {
       const entry = await tx.entry(submission.answer);
       const response = entry?.model?.length === 1 ? entry.model[0] : undefined;
@@ -154,17 +164,33 @@ export function createBackgroundTaskService(ports: BackgroundTaskPorts): Backgro
     return transaction(async (tx, rows) => { const r = await find(tx, rows, binding); await refresh(tx, r); return publicView(r); });
   }
   return {
+    async observation(value) {
+      const binding = parse(TaskBindingSchema, value);
+      return serial(async () => {
+        const row = await transaction(async (tx, rows) => RowSchema.parse(await find(tx, rows, binding)));
+        return { conversation: await handle(row), requestId: row.requestId };
+      });
+    },
     async resolveNative(tx, nativeId) {
-      const rows = checked(await tx.doc(BackgroundTasksDoc)).tasks;
+      const doc = await tx.doc(BackgroundTasksDoc);
+      checked(doc);
+      const rows = doc.tasks;
       const r = rows.find(r => r.nativeId === nativeId);
       if (!r) return null;
       await find(tx, rows, r);
+      await refresh(tx, r);
       if (!live(r) || r.cancelRequested) fail('policy_denied');
+      try { if (!await configuration(tx, r)) fail('policy_denied'); }
+      catch (error) {
+        if (!(error instanceof BackgroundTaskError) || error.code !== 'policy_denied') throw error;
+        r.status = 'needs_attention'; r.reason = 'policy_denied'; throw error;
+      }
       return { taskId: r.taskId, conversationId: r.conversationId, tools: [...r.tools], permissions: [...r.permissions] };
     },
     async reconcile() {
       return serial(async () => {
         if (initialized) fail('runtime_unavailable');
+        if (await harness.snapshot(BackgroundTasksDoc, context) === undefined) { initialized = true; return; }
         // Verify ALL mappings and configuration before submit/abort can globally enable scheduling.
         const rows = await transaction(async (tx, rows) => {
           for (const r of rows) { await find(tx, rows, r); await refresh(tx, r); }

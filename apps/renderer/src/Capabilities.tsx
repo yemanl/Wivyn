@@ -1,46 +1,7 @@
+import { ExecutionManager } from './Execution';
 import { useEffect, useRef, useState } from 'react';
 import type { ActionDecision, ActionResult, ActionResume, SkillDiscovery } from '@wivyn/contracts';
 import { ActionReview } from './features/actions/ActionReview';
-import { ActivityView } from './features/activity/ActivityView';
-import { beginActivity, disconnectActivity, reduceActivity } from './features/activity/reducer';
-import type { ActivityClientState } from './features/activity/reducer';
-
-export function CapabilityActivity({ conversationId }: { conversationId: string }) {
-  const [state, setState] = useState<ActivityClientState>();
-  useEffect(() => {
-    let cancelled = false;
-    let stream: string | undefined;
-    let current: ActivityClientState | undefined;
-    let timer: ReturnType<typeof setTimeout>;
-    const client = window.wivyn.capabilities;
-    const tick = async () => {
-      try {
-        if (!stream) {
-          const attached = await client.attach(conversationId);
-          if (cancelled) { await client.detach(attached.streamId); return; }
-          stream = attached.streamId;
-          current = beginActivity(conversationId, stream); setState(current);
-        }
-        const events = await client.poll(stream);
-        if (cancelled) return;
-        if (!current) throw new Error('Activity unavailable');
-        current = events.reduce(reduceActivity, current);
-        setState(current);
-        if (current.connection === 'resync_required') { await client.detach(stream); stream = undefined; }
-      } catch {
-        if (cancelled) return;
-        setState(current => current ? disconnectActivity(current) : current);
-        if (stream) void client.detach(stream).catch(() => {});
-        stream = undefined;
-      }
-      if (!cancelled) timer = setTimeout(() => void tick(), stream ? 150 : 500);
-    };
-    void tick();
-    return () => { cancelled = true; clearTimeout(timer); if (stream) void client.detach(stream).catch(() => {}); };
-  }, [conversationId]);
-  // Committed answers stay in the transcript; activity only shows live/provisional state.
-  return state ? <ActivityView state={state} showCommitted={false} /> : null;
-}
 
 export function CapabilityManager({ conversationId, onBack }: { conversationId: string; onBack(): void }) {
   const [skills, setSkills] = useState<SkillDiscovery>();
@@ -78,6 +39,7 @@ export function CapabilityManager({ conversationId, onBack }: { conversationId: 
   }
   return <section className="capability-manager" aria-label="Skills and file actions">
     <button type="button" autoFocus onClick={onBack}>Back to conversation</button>
+    <ExecutionManager key={conversationId} conversationId={conversationId} />
     <h2>Local Skills</h2>
     <p>Installed Skills start disabled. Enabled instructions can reach your configured provider. Skills are untrusted and grant no permissions; scripts never run automatically.</p>
     {skills?.skills.map(skill => <div key={skill.id}><label><input type="checkbox" checked={skill.enabled} disabled={busy} onChange={async event => {
