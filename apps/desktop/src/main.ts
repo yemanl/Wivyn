@@ -4,6 +4,7 @@ import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MA
 import { ExecutionRequestSchema, ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/contracts';
 import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
+import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -59,6 +60,9 @@ let memoryFault = __WIVYN_TEST__ && (process.argv.includes('--test-memory-lost-a
 let activityGap = __WIVYN_TEST__ && process.argv.includes('--test-activity-gap');
 const activityEvidence = __WIVYN_TEST__ ? { attachments: 0, gapDropped: false, events: [] as import('@wivyn/contracts').ActivityEvent[] } : undefined;
 if (__WIVYN_TEST__) Object.assign(globalThis, { __wivynActivityEvidence: activityEvidence });
+const testNotifications = __WIVYN_TEST__ && process.argv.includes('--test-notifications') ? [] as EventEmitter[] : undefined;
+if (__WIVYN_TEST__ && testNotifications) Object.assign(globalThis, { __wivynNotifications: testNotifications });
+let taskLostAck = __WIVYN_TEST__ && process.argv.includes('--test-task-lost-ack');
 let actionLostAck = __WIVYN_TEST__ && process.argv.includes('--test-action-lost-ack');
 const beforeAdmission = __WIVYN_TEST__ && process.argv.includes('--test-before-admission');
 const requests = new Map<string, { resolve(reply: DesktopReply): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
@@ -165,8 +169,16 @@ async function start() {
   });
   createWindow();
   notifications = createNotificationAdapter({
-    capability: () => Notification.isSupported() ? 'available' : 'unsupported',
-    create: options => new Notification(options),
+    capability: () => testNotifications || Notification.isSupported() ? 'available' : 'unsupported',
+    create: options => {
+      if (__WIVYN_TEST__ && testNotifications) {
+        const notification = Object.assign(new EventEmitter(), { show() {}, close() {} });
+        testNotifications.push(notification);
+        testNotifications.splice(0, Math.max(0, testNotifications.length - 32));
+        return notification;
+      }
+      return new Notification(options);
+    },
     async resolve(itemId) {
       const reply = ProactiveReplySchema.parse(await call({ schemaVersion: 7, id: randomUUID(), operation: 'inbox_get', input: { itemId } }));
       return reply.kind === 'inbox_item' ? reply.value : null;
@@ -288,6 +300,7 @@ async function start() {
         if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_PROACTIVE_REQUEST_BYTES) throw new Error('invalid_input');
         const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id, operation, input: args[0] });
         const reply = ProactiveReplySchema.parse(await call(request));
+        if (__WIVYN_TEST__ && operation === 'task_admit' && reply.kind !== 'error' && taskLostAck) { taskLostAck = false; throw new Error(); }
         if (reply.id !== id || reply.kind !== 'error' && reply.kind !== PROACTIVE_REPLY_KINDS[operation] || Buffer.byteLength(JSON.stringify(reply)) > MAX_PROACTIVE_REPLY_BYTES) throw new Error('runtime_unavailable');
         return reply;
       } catch { return { schemaVersion: 7, id, kind: 'error', code: 'runtime_unavailable' }; }

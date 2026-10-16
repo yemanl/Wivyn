@@ -117,3 +117,108 @@ test('Mounted pending definition revision, fresh confirmation, pause/resume/end 
   expect(desktop.calls()).toBe(2);
   await desktop.capture('routine-owner-revision-lifecycle');
 });
+
+
+test('Mounted manual admission refusal unlocks retained draft for fresh review after authoritative absence', async ({ desktop }) => {
+  const { page } = await desktop.launch({ execution: true });
+  await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  await page.getByRole('button', { name: 'Tasks', exact: true }).click();
+  const draft = page.getByRole('textbox', { name: 'Task instructions', exact: true });
+  await draft.fill('Synthetic stale Web review');
+  await page.getByRole('button', { name: 'Review task', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Confirm task allowance' })).toContainText('Web');
+  await page.evaluate(() => window.wivyn.execution.revokeWeb());
+  await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Engine did not accept this task');
+  expect(await page.evaluate(async () => window.wivyn.proactive.tasks({ conversationId: (await window.wivyn.getConversation()).snapshot.conversationId }))).toMatchObject({ items: [] });
+  await page.getByRole('button', { name: 'Cancel review', exact: true }).click();
+  await expect(draft).toBeEditable();
+  await expect(draft).toHaveValue('Synthetic stale Web review');
+  await draft.fill('Synthetic fresh safe review');
+  await page.getByRole('button', { name: 'Review task', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Confirm task allowance' })).toContainText('Tools: None');
+  await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+  await expect.poll(() => page.evaluate(async () => (await window.wivyn.proactive.tasks({ conversationId: (await window.wivyn.getConversation()).snapshot.conversationId })).items.map(t => t.status))).toEqual(['completed']);
+  expect(desktop.calls()).toBe(1);
+  await desktop.capture('manual-refusal-fresh-review');
+});
+
+test('Mounted real committed task ACK loss retains immutable identity across panel remount and same-ID retry executes once', async ({ desktop }) => {
+  const { page } = await desktop.launch({ fault: 'task-lost-ack' });
+  await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  await page.getByRole('button', { name: 'Tasks', exact: true }).click();
+  await page.getByLabel('Task instructions', { exact: true }).fill('Synthetic unknown ACK identity');
+  await page.getByRole('button', { name: 'Review task', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Reply unavailable');
+  await expect(page.getByRole('button', { name: 'Cancel review', exact: true })).toBeDisabled();
+  const tasks = await page.evaluate(async () => window.wivyn.proactive.tasks({ conversationId: (await window.wivyn.getConversation()).snapshot.conversationId }));
+  expect(tasks.items).toHaveLength(1);
+  await expect(page.getByRole('button', { name: 'Review a new task attempt', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Review a new task attempt', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Resolve the retained task admission');
+  await expect(page.getByRole('button', { name: 'Cancel review', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  await page.getByRole('button', { name: 'Tasks', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Cancel review', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Confirm task allowance' })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => (await window.wivyn.proactive.tasks({ conversationId: (await window.wivyn.getConversation()).snapshot.conversationId })).items.map(t => [t.taskId, t.status]))).toEqual([[tasks.items[0]!.taskId, 'completed']]);
+  expect(desktop.calls()).toBe(1);
+  await desktop.capture('manual-unknown-ack-same-identity');
+});
+
+test('Cross-conversation archived attention opens exact task outside first page; simulated notification recreates Renderer on same Engine', async ({ desktop }) => {
+  test.setTimeout(90_000);
+  let { app, page } = await desktop.launch({ execution: true, resident: true, notifications: true });
+  await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
+  const source = await page.evaluate(async () => {
+    const a = (await window.wivyn.getConversation()).snapshot.conversationId;
+    const b = crypto.randomUUID(); await window.wivyn.createConversation(b);
+    await window.wivyn.selectConversation(a);
+    return { a, b };
+  });
+  // Fill the first page with real committed native work, leaving the destination on a later page.
+  for (let i = 0; i < 17; i++) {
+    const task = await page.evaluate(async ({ b, i }) => window.wivyn.proactive.admit({ taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId: b, content: `Earlier synthetic task ${i}`, budget: { modelRequests: 2, toolCalls: 0, durationMs: 60000 }, capabilities: [], retryOf: null }), { b: source.b, i });
+    await expect.poll(() => page.evaluate(binding => window.wivyn.proactive.task(binding).then(d => d.task.status), { conversationId: source.b, taskId: task.taskId })).toBe('completed');
+  }
+  desktop.mode('execution');
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('Keep Wivyn running after closing the window').click();
+  await expect(page.getByLabel('Keep Wivyn running after closing the window')).toBeChecked();
+  await page.getByLabel('Show generic system notifications').click();
+  await expect(page.getByLabel('Show generic system notifications')).toBeChecked();
+  const target = await page.evaluate(async conversationId => window.wivyn.proactive.admit({ taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: 'Fetch http://127.0.0.1/secret', budget: { modelRequests: 3, toolCalls: 1, durationMs: 60000 }, capabilities: await window.wivyn.proactive.capabilities(), retryOf: null }), source.b);
+  const binding = { taskId: target.taskId, conversationId: source.b };
+  await expect.poll(() => page.evaluate(value => window.wivyn.proactive.task(value).then(d => d.task.status), binding)).toBe('needs_attention');
+  const first = await page.evaluate(conversationId => window.wivyn.proactive.tasks({ conversationId, limit: 16 }), source.b);
+  expect(first.items.some(t => t.taskId === target.taskId)).toBe(false); expect(first.next).not.toBeNull();
+  await page.evaluate(value => window.wivyn.proactive.archive({ ...value, archived: true }), binding);
+  await expect.poll(() => page.evaluate(async taskId => (await window.wivyn.proactive.inbox({ hidden: false, limit: 32 })).items.some(i => i.target.kind === 'attention' && i.target.taskId === taskId), target.taskId)).toBe(true);
+  await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
+  await page.getByRole('region', { name: 'Inbox', exact: true }).getByRole('button', { name: 'Next page', exact: true }).click();
+  await page.getByRole('list', { name: 'Saved updates' }).getByRole('button', { name: 'Task needs attention', exact: true }).click();
+  await page.getByRole('button', { name: 'Open task needs attention', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Task details' })).toContainText('Fetch http://127.0.0.1/secret');
+  expect((await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId).toBe(source.a);
+  const before = desktop.calls();
+  const pids = await app.evaluate(({ app }) => app.getAppMetrics().filter(p => p.name === 'Wivyn Engine').map(p => p.pid));
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as { __wivynNotifications: unknown[] }).__wivynNotifications.length)).toBeGreaterThan(0);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.destroy());
+  const next = app.waitForEvent('window');
+  // Synthetic OS click goes through the real notification adapter, private saved-ID lookup and Main navigation.
+  await app.evaluate(() => (globalThis as unknown as { __wivynNotifications: { emit(name: string): void }[] }).__wivynNotifications.at(-1)!.emit('click'));
+  page = await next;
+  await expect(page.getByRole('heading', { name: 'Wivyn', exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Task details' })).toContainText('Fetch http://127.0.0.1/secret');
+  expect(await app.evaluate(({ app }) => app.getAppMetrics().filter(p => p.name === 'Wivyn Engine').map(p => p.pid))).toEqual(pids);
+  expect(await page.evaluate(value => window.wivyn.proactive.task(value).then(d => ({ status: d.task.status, archived: d.archived, closed: d.attentionClosedAt })), binding)).toEqual({ status: 'needs_attention', archived: true, closed: null });
+  expect(desktop.calls()).toBe(before);
+  await desktop.capture('attention-archived-cross-conversation-notification');
+});

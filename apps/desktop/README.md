@@ -40,3 +40,10 @@ Preload now exposes only a fixed typed `proactive` client and read-only `desktop
 Main binds [resident/notification adapters](src/resident/README.md) to the existing app, BrowserWindow factory, Tray and powerMonitor. Resident and notifications default OFF. Only a working tray allows hide/keep-running; loss restores visibility and close-to-Quit. Activate/second-instance recreates only Renderer on the existing worker. Single-instance ownership and the Engine data lock remain independent safeguards. Suspend seals dispatch, resume reconciles elapsed time, and full Quit seals before draining journals/worker/MCP/Harness and releasing resources. No automatic worker/MCP reconnect or login startup is added.
 
 The E2E-only simulated-tray flag is compiled out of production and checked by bundle inspection. Linux/Xvfb tests demonstrate real Engine execution/Inbox with all Renderers destroyed, while OS adapter simulations remain explicitly labelled. [Evidence and native platform limits](../../docs/evidence/p1-006d/README.md).
+
+
+PR #72 E2E-only controls additionally drop one committed manual-task admission
+ACK and supply synthetic notification handles to the existing notification adapter.
+Playwright triggers the synthetic OS click in Main; saved-ID lookup, navigation,
+Renderer recreation and Engine are real. These controls are absent from production,
+covered by bundle checks, and do not certify native OS delivery or permissions.

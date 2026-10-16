@@ -40,3 +40,11 @@ The context bar opens `ProactivePanel` with Inbox, Routines, Tasks and Settings.
 Manual task review captures current public capability selections, allowance and immutable task/request/retry-of IDs. Unknown replies retain original operation closures and reconcile authoritative state. Task Activity remains independent of chat. Result reference stages an untrusted quoted excerpt into the existing draft; it never sends automatically, and owner Send uses the existing journal/new request ID. Main platform status reports actual tray/notification availability separately from desired settings. Read/hide/approval actions stay explicit.
 
 Use `pnpm e2e:isolated` on macOS. [Mounted Electron evidence](../../docs/evidence/p1-006d/README.md) is separate from static component checks and OS adapter simulations; native IME/screen-reader/OS permission certification remains deferred.
+
+
+PR #72 review follow-up retains unknown manual admissions, but a validated
+refusal plus authoritative `task_detail` not-found releases Cancel review while
+keeping the draft for fresh permission review. Saved attention targets carry
+both public conversation/task IDs into a direct detail read, including archived
+or later-page work, independently of the selected chat. Notification navigation
+uses this same route after Renderer recreation. See [regressions](../../docs/evidence/p1-006d/review-72/README.md).

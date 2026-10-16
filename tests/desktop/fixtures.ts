@@ -21,7 +21,7 @@ export type Desktop = {
   requests(): { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] }[];
   seedLegacy(): Promise<{ conversationId: string; pending: Submission }>;
   capture(name: string): Promise<void>;
-  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' | 'memory-lost-ack' | 'memory-uncertain' | 'action-lost-ack' | 'activity-gap'; workspace?: boolean; skills?: boolean; execution?: boolean; resident?: boolean; mcp?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
+  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' | 'memory-lost-ack' | 'memory-uncertain' | 'action-lost-ack' | 'activity-gap' | 'task-lost-ack'; workspace?: boolean; skills?: boolean; execution?: boolean; resident?: boolean; notifications?: boolean; mcp?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
 };
 export const test = base.extend<{ desktop: Desktop }>({
@@ -177,7 +177,7 @@ export const test = base.extend<{ desktop: Desktop }>({
         await active.page.screenshot({ path });
         await info.attach(name, { path, contentType: 'image/png' });
       },
-      async launch({ keyless = false, fault, workspace = false, skills = false, execution = false, resident = false, mcp = false } = {}) {
+      async launch({ keyless = false, fault, workspace = false, skills = false, execution = false, resident = false, notifications = false, mcp = false } = {}) {
         assertNativeE2E();
         if (active) throw new Error('Stop the previous desktop before launching');
         const env: Record<string, string> = {};
@@ -201,7 +201,7 @@ export const test = base.extend<{ desktop: Desktop }>({
           env.WIVYN_MCP_SERVERS = JSON.stringify([{ id: 'fixture', label: 'Synthetic reader', executable: await realpath(process.execPath), args: [join(root, 'apps/engine/src/mcp/fixture-server.mjs'), 'mcp-control.json', 'mcp-calls.txt', 'mcp-pid.txt'], cwd: await realpath(directory), env: {} }]);
         }
         const started = performance.now();
-        const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, `apps/desktop/dist/main${fault || execution || resident ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : []), ...(execution ? ['--test-execution'] : []), ...(resident ? ['--test-resident-tray'] : [])], cwd: directory, env, timeout: 20_000 });
+        const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, `apps/desktop/dist/main${fault || execution || resident || notifications ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : []), ...(execution ? ['--test-execution'] : []), ...(resident ? ['--test-resident-tray'] : []), ...(notifications ? ['--test-notifications'] : [])], cwd: directory, env, timeout: 20_000 });
         let page: Page;
         try { page = await app.firstWindow(); } catch (error) { await app.close(); throw error; }
         active = { app, page, index: ++index };

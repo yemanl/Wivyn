@@ -1,14 +1,14 @@
 import { CapabilityActivity } from './Activity';
 import { useEffect, useRef, useState } from 'react';
-import type { PublicPage, TaskSummary, TaskLifecycle, TaskResult, ProactiveClient } from '@wivyn/contracts';
-import { DEFAULT_EXECUTION_BUDGET } from '@wivyn/contracts';
+import type { PublicPage, TaskSummary, TaskLifecycle, TaskResult, TaskBinding, ProactiveClient } from '@wivyn/contracts';
+import { DEFAULT_EXECUTION_BUDGET, ProactiveErrorSchema } from '@wivyn/contracts';
 import { PagedTaskCenter, TaskResultView } from './features/tasks/TaskHistory';
 
 type Attempt = Parameters<ProactiveClient['admit']>[0];
 const attempts = new Map<string, Attempt>();
 const drafts = new Map<string, string>();
-export function TaskWorkspace({ conversationId, onReference, onAction }: {
-  conversationId: string; onReference?(result: TaskResult): void; onAction?(): void;
+export function TaskWorkspace({ conversationId, target, onReference, onAction }: {
+  conversationId: string; target?: TaskBinding; onReference?(result: TaskResult): void; onAction?(): void;
 }) {
   const client = window.wivyn.proactive;
   const [page, setPage] = useState<PublicPage<TaskSummary>>({ items: [], next: null });
@@ -40,15 +40,42 @@ export function TaskWorkspace({ conversationId, onReference, onAction }: {
     void tick();
     return () => { alive.current = false; revision.current++; clearTimeout(timer); };
   }, [conversationId]);
+  useEffect(() => {
+    if (!target) return;
+    setDetail(null);
+    let stopped = false;
+    void client.task(target).then(value => { if (!stopped) setDetail(value); }).catch(() => { if (!stopped) setError('Could not read the selected task.'); });
+    return () => { stopped = true; };
+  }, [target?.conversationId, target?.taskId]);
+  async function confirm(value: Attempt) {
+    try { await client.admit(value); }
+    catch (error) {
+      const failure = ProactiveErrorSchema.safeParse(error instanceof Error ? error.message : '');
+      if (failure.success && !['runtime_unavailable', 'corrupt_store'].includes(failure.data)) {
+        try { await client.task({ taskId: value.taskId, conversationId: value.conversationId }); }
+        catch (lookupError) {
+          if (lookupError instanceof Error && lookupError.message === 'not_found') {
+            attempts.delete(conversationId); retry.current = null;
+          }
+        }
+      }
+      throw error;
+    }
+    attempts.delete(conversationId); drafts.delete(conversationId);
+    if (alive.current) { setAttempt(undefined); setContent(''); }
+  }
   async function run(operation: () => Promise<unknown>, refresh = false) {
     if (mutating.current) return;
     mutating.current = true; revision.current++;
     setBusy(true); setError(''); retry.current = operation;
     try { await operation(); retry.current = null; if (alive.current && refresh) await reload(); }
-    catch { if (alive.current) setError('Reply unavailable. Refresh authoritative state or retry the original operation with the same identity.'); }
+    catch {
+      if (alive.current) setError(retry.current ? 'Reply unavailable. Refresh authoritative state or retry the original operation with the same identity.' : 'The Engine did not accept this task. Cancel review to edit the retained draft and review current permissions.');
+    }
     finally { mutating.current = false; if (alive.current) setBusy(false); }
   }
   async function reviewRetry(binding: { taskId: string; conversationId: string }) {
+    if (attempts.has(conversationId)) { setError('Resolve the retained task admission before reviewing another attempt.'); return; }
     const original = await client.task(binding);
     if (!alive.current) return;
     const capabilities = await client.capabilities();
@@ -57,6 +84,7 @@ export function TaskWorkspace({ conversationId, onReference, onAction }: {
   }
   return <>
     <section aria-label="Background tasks"><h2>Background tasks</h2>
+      {target && <p>Task source conversation: {target.conversationId}. Task: {target.taskId}.</p>}
       <p>Review instructions and allowance before creating a hidden task. Current owner grants apply; file publication still needs exact approval.</p>
       <label>Task instructions<textarea value={content} maxLength={8000} disabled={!!attempt || busy} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); }} /></label>
       <button type="button" disabled={busy || !!attempt || !content.trim()} onClick={() => void run(async () => { const capabilities = await client.capabilities(); if (alive.current) setAttempt({ capabilities, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: content.trim(), budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: null }); })}>Review task</button>
@@ -66,7 +94,7 @@ export function TaskWorkspace({ conversationId, onReference, onAction }: {
         {attempt.retryOf && <p>A new identity is linked to the earlier attempt. Uncertain operations are not replayed.</p>}
         <button type="button" disabled={busy} onClick={() => {
           attempts.set(conversationId, attempt);
-          void run(async () => { await client.admit(attempt); attempts.delete(conversationId); drafts.delete(conversationId); if (alive.current) { setAttempt(undefined); setContent(''); } }, true);
+          void run(() => confirm(attempt), true);
         }}>Confirm and create task</button>
         <button type="button" disabled={busy || attempts.has(conversationId)} onClick={() => setAttempt(undefined)}>Cancel review</button>
       </section>}

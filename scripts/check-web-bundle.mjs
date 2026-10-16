@@ -13,7 +13,7 @@ for (const app of ['web', 'renderer']) {
   }
 }
 const host = await readFile(new URL('../apps/desktop/dist/main.js', import.meta.url), 'utf8');
-for (const hook of ['--test-lost-ack', '--test-before-admission', 'dropAck', 'blockSnapshots', 'beforeAdmission', '--test-memory-lost-ack', '--test-memory-uncertain', 'memoryFault', '--test-execution', '--test-resident-tray', 'desktop-e2e.js']) {
+for (const hook of ['--test-lost-ack', '--test-before-admission', 'dropAck', 'blockSnapshots', 'beforeAdmission', '--test-memory-lost-ack', '--test-memory-uncertain', 'memoryFault', '--test-execution', '--test-resident-tray', 'desktop-e2e.js', '--test-task-lost-ack', '--test-notifications', '__wivynNotifications']) {
   assert.equal(host.includes(hook), false, `Production host includes test hook: ${hook}`);
 }
 process.stdout.write('Both frontend bundles exclude provider secrets/runtime; production host excludes test flags.\n');
