@@ -93,8 +93,9 @@ test('Tasks: create/switch, duplicate/cancel, full restart and unavailable provi
   const origin = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
   await page.getByRole('button', { name: 'Skills & actions' }).click();
   await page.getByLabel('Task instructions').fill('Independent synthetic work');
-  await page.getByRole('button', { name: 'Create background task' }).click();
-  await expect(page.getByRole('list', { name: 'Tasks in this conversation' })).toContainText('Running');
+  await page.getByRole('button', { name: 'Review task' }).click();
+  await page.getByRole('button', { name: 'Confirm and create task' }).click();
+  await expect(page.getByRole('list', { name: 'Task summaries' })).toContainText('running');
   const [task] = await page.evaluate(id => window.wivyn.execution.tasks.list(id), origin);
   expect(await page.evaluate(input => window.wivyn.execution.tasks.create(input), { taskId: task!.taskId, requestId: task!.requestId, conversationId: origin, content: task!.content })).toMatchObject({ taskId: task!.taskId });
   expect((await page.evaluate(() => window.wivyn.listConversations())).conversations).toHaveLength(1);
@@ -128,8 +129,10 @@ test('Combined task: real Web/MCP research, committed report and exact owner Act
   const origin = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
   await page.getByRole('button', { name: 'Skills & actions' }).click();
   await page.getByLabel('Task instructions').fill('Combined research report');
-  await page.getByRole('button', { name: 'Create background task' }).click();
-  await expect(page.getByLabel('Committed task answer')).toContainText('SYNTHETIC_WEB_FACT_73');
+  await page.getByRole('button', { name: 'Review task' }).click();
+  await page.getByRole('button', { name: 'Confirm and create task' }).click();
+  await page.getByRole('button', { name: 'View committed result' }).click();
+  await expect(page.getByRole('region', { name: 'Committed task result' })).toContainText('SYNTHETIC_WEB_FACT_73');
   const tasks = await page.evaluate(id => window.wivyn.execution.tasks.list(id), origin);
   expect(tasks).toHaveLength(1); expect(tasks[0]!.status).toBe('completed');
   const review = page.getByRole('region', { name: 'Review file action' });
@@ -161,6 +164,6 @@ test('Tasks/MCP: interrupted ambiguous native call is attention after full resta
   expect((await page.evaluate(() => window.wivyn.execution.mcp.snapshot())).servers[0]!.status).toBe('disconnected');
   expect(await readFile(callLog, 'utf8')).toBe('call\n');
   await page.getByRole('button', { name: 'Skills & actions' }).click();
-  await expect(page.getByRole('list', { name: 'Tasks in this conversation' })).toContainText('Needs your attention');
+  await expect(page.getByRole('list', { name: 'Task summaries' })).toContainText('needs attention');
   await desktop.capture('ambiguous-mcp-task-quarantined');
 });

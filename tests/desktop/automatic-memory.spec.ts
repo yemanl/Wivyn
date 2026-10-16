@@ -42,7 +42,7 @@ test('automatic native Task saves after visible answer, independent B recalls vi
   await ask(page, 'What technology does Wivyn use?', fact);
   const recall = desktop.requests().slice(before);
   expect(recall).toHaveLength(2);
-  expect(recall[0]!.tools?.map(tool => tool.function.name).sort()).toEqual(['memory_read', 'memory_search']);
+  expect(recall[0]!.tools?.map(tool => tool.function.name).sort()).toEqual(['memory_read', 'memory_search', 'propose_routine']);
   expect(JSON.stringify(recall[0])).not.toContain(fact);
   expect(recall[1]!.messages.filter(message => message.role === 'tool').map(message => message.content).join()).toContain(saved.id);
   expect((await page.evaluate(id => window.wivyn.getConversation(id), b)).snapshot.requests).toHaveLength(1);

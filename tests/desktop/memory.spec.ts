@@ -45,7 +45,7 @@ test('manual memory in A recalls through native tools in B, survives restart, ed
   await ask(page, 'What technology does the Wivyn project use?', original);
   const recall = desktop.requests().slice(firstCall);
   expect(recall).toHaveLength(2);
-  expect(recall[0]!.tools?.map(tool => tool.function.name).sort()).toEqual(['memory_read', 'memory_search']);
+  expect(recall[0]!.tools?.map(tool => tool.function.name).sort()).toEqual(['memory_read', 'memory_search', 'propose_routine']);
   expect(JSON.stringify(recall[0])).not.toContain(original);
   expect(JSON.stringify(recall)).not.toContain('A_ONLY_TRANSCRIPT_SENTINEL');
   expect(recall[1]!.messages.filter(message => message.role === 'tool').map(message => message.content).join()).toContain('Pi Durable');
@@ -163,7 +163,7 @@ test('memory CRUD stays independent of a slow model and pending admission journa
   await page.getByRole('button', { name: 'Memories', exact: true }).click();
   await save(page);
   await expect(page.getByRole('button', { name: `Edit memory: ${original}` })).toBeVisible();
-  expect(desktop.requests()[0]!.tools?.map(tool => tool.function.name).sort()).toEqual(['list_directory', 'memory_read', 'memory_search', 'propose_text_action', 'read_text_file', 'search_text']);
+  expect(desktop.requests()[0]!.tools?.map(tool => tool.function.name).sort()).toEqual(['list_directory', 'memory_read', 'memory_search', 'propose_routine', 'propose_text_action', 'read_text_file', 'search_text']);
 });
 
 test('opening memory preserves the conversation draft and reading position', async ({ desktop }) => {
