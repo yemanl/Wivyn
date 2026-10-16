@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import type { ConversationId, Harness, Tx } from '@earendil-works/pi-durable';
+import type { ConversationId, EntryId, Harness, TaskId, Tx } from '@earendil-works/pi-durable';
 import type { DispatchBudgetPort, BudgetReservation, TaskPolicyPort, PermissionCeiling } from '../proactive-contracts/ports.js';
 import type { ProactiveError } from '@wivyn/contracts';
 import { TaskManifestDoc, TaskIdentities, manifest, record, lookup, verify, publish, refuse, validate } from './storage.js';
@@ -24,6 +24,24 @@ export function freeze(r: Record) {
   if (live(r.row)) { r.row.status = 'needs_attention'; r.row.reason = 'policy_denied'; }
 }
 const ReservationSchema = z.strictObject({ taskId: z.uuid(), nativeConversationId: z.number().int().positive().safe(), nativeTaskId: z.number().int().positive().safe(), dispatchId: z.uuid(), payloadHash: z.string().regex(/^[a-f0-9]{64}$/), kind: z.enum(['model_request', 'tool_call']), now: z.iso.datetime({ precision: 3 }) });
+/** Resolve the tool from native intent, including safe execute recovery and nested calls. */
+async function nativeToolName(tx: Tx, task: NonNullable<Awaited<ReturnType<Tx['task']>>>): Promise<string | null> {
+  const input = task.input;
+  if (task.kind !== 'pi.tool' || !input || typeof input !== 'object' || Array.isArray(input)) return null;
+  if (input.kind === 'model' && typeof input.assistant === 'number') {
+    const assistant = await tx.entry(input.assistant as EntryId);
+    if (!assistant || assistant.kind !== 'pi.assistant' || assistant.conversationId !== task.conversationId) return null;
+    const calls = (assistant.model ?? []).flatMap(m => m.role === 'assistant' ? m.content.filter(c => c.type === 'toolCall' && c.id === input.callId) : []);
+    return calls.length === 1 && calls[0]!.type === 'toolCall' ? calls[0]!.name : null;
+  }
+  if (input.kind === 'nested' && typeof input.parent === 'number') {
+    const parent = await tx.task(input.parent as TaskId);
+    if (!parent || parent.kind !== 'pi.tool' || parent.conversationId !== task.conversationId) return null;
+    const call = z.object({ id: z.string().min(1), name: z.string().min(1).max(128) }).safeParse(input.call);
+    return call.success ? call.data.name : null;
+  }
+  return null;
+}
 /** No network here. Denials commit before rejection; caller must not throw inside its own Tx on allowed=null. */
 export function createDispatchBudget(harness: Harness, policy: TaskPolicyPort, now: () => number, abort: (id: string) => Promise<void>, initialized: () => boolean): DispatchBudgetPort {
   async function permission(tx: Tx, r: Record, tool: string | null): Promise<PermissionCeiling | null> {
@@ -62,7 +80,9 @@ export function createDispatchBudget(harness: Harness, policy: TaskPolicyPort, n
         }
         await refreshTask(tx, r.row);
         let error: ProactiveError | null = time(r, Math.max(now(), Date.parse(input.now)));
-        if (!error && !await permission(tx, r, null)) error = 'policy_denied';
+        const tool = input.kind === 'tool_call' ? await nativeToolName(tx, native) : null;
+        if (!error && (input.kind === 'tool_call' ? tool === null : native.kind !== 'pi.generation')) { freeze(r); error = 'policy_denied'; }
+        if (!error && !await permission(tx, r, tool)) error = 'policy_denied';
         const e = r.lifecycle.execution;
         if (error || !e) { await publish(tx, m, r, now()); return { error: error ?? 'policy_denied' as ProactiveError }; }
         const field = input.kind === 'model_request' ? 'modelRequests' : 'toolCalls';
@@ -72,7 +92,11 @@ export function createDispatchBudget(harness: Harness, policy: TaskPolicyPort, n
         (await tx.doc(TaskIdentities, `dispatch/${input.dispatchId}`, null)).taskId = input.taskId;
         return { receipt: { dispatchId: input.dispatchId, ordinal, deadline: e.deadline } };
       }, context);
-      if ('error' in outcome) { await abort(input.taskId); refuse(outcome.error!); }
+      if ('error' in outcome) {
+        // Native abort joins the caller; reject first so its execute invocation can settle.
+        void abort(input.taskId).catch(() => { /* dispatch stays frozen; closure still requires stopped proof */ });
+        refuse(outcome.error!);
+      }
       return outcome.receipt;
     },
     async allowed(tx, nativeId, tool) {

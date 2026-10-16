@@ -7,8 +7,9 @@ import { createServer } from 'node:http';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { Harness, createRegistry, defineDoc } from '@earendil-works/pi-durable';
+import { Harness, createRegistry, defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable';
 import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable';
+import { Type } from '@earendil-works/pi-ai';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { DEFAULT_EXECUTION_BUDGET, TaskSummarySchema } from '@wivyn/contracts';
 import type { TaskCreate } from '@wivyn/contracts';
@@ -21,23 +22,31 @@ import { decode, encode, filterDigest } from './pagination.js';
 async function until<T>(op: () => Promise<T>, done: (v: T) => boolean) {
   for (let i = 0; i < 500; i++) { const v = await op(); if (done(v)) return v; await pause(5); } throw new Error('synthetic timeout');
 }
-async function fixture() {
+async function fixture(nativeTools = false) {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-lifecycle-'));
   const origin = randomUUID(); let ready = true; let allowed = true; let calls = 0; let clock = Date.now(); let actionSafe = false;
   const server = createServer(async (req, res) => {
     let body = ''; for await (const c of req) body += c;
     calls++; const text = JSON.parse(body).messages.findLast((m: { role: string }) => m.role === 'user').content;
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (nativeTools) {
+      res.end(`data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'read1', type: 'function', function: { name: 'synthetic_read', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`); return;
+    }
     if (text.startsWith('HOLD')) { res.write(': held\n\n'); return; }
     res.end(`data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: `Answer ${text}` }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
   });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r)); const address = server.address(); assert.ok(address && typeof address !== 'string');
   const provider = providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'synthetic' });
+  const tool = defineTool({ name: 'synthetic_read', description: 'Synthetic held read', parameters: Type.Object({}), replay: 'safe', callers: ['model'], async execute(_args, _api, ctx) {
+    await new Promise<void>(r => ctx.abortSignal!.addEventListener('abort', () => r(), { once: true })); return { output: [{ type: 'text', text: 'synthetic' }] };
+  } });
+  const extension = defineExtension({ name: 'synthetic.b.held', tools: [tool] });
   const registered = async (_tx: Tx, id: string) => id === origin;
-  const configuration = async (_tx: Tx, _origin: string, ceiling: { tools: readonly string[]; identities: readonly string[] }) => { if (!allowed) throw new TaskLifecycleError('policy_denied'); return ready ? { agent: { model: provider.model!, tools: [], extensions: [], cwd: null }, ceiling } : null; };
+  const configuration = async (_tx: Tx, _origin: string, ceiling: { tools: readonly string[]; identities: readonly string[] }) => { if (!allowed) throw new TaskLifecycleError('policy_denied'); return ready ? { agent: { model: provider.model!, tools: nativeTools ? [tool] : [], extensions: nativeTools ? [extension] : [], cwd: null }, ceiling } : null; };
   const open = async () => {
-    const harness = await Harness.open(await openNodeSqliteStorage(join(directory, 'session.sqlite')), { registry: createRegistry(), models: ready ? provider.models : providerFromEnvironment({}).models, onReport() {} }, context);
-    const service = createTaskLifecycleService({ harness, policy: { registered, configuration }, authority: { async verifyAndBind() {} }, coordinate: async op => op() }, { now: () => clock, attentionSafe: async () => actionSafe });
+    const registry = createRegistry(); if (nativeTools) registry.install(extension);
+    const harness = await Harness.open(await openNodeSqliteStorage(join(directory, 'session.sqlite')), { registry, models: ready ? provider.models : providerFromEnvironment({}).models, onReport() {} }, context);
+    const service = createTaskLifecycleService({ harness, policy: { registered, configuration }, authority: { async verifyAndBind() {} }, coordinate: async op => op() }, { now: () => clock, admissionCeiling: async () => ({ tools: nativeTools ? ['synthetic_read'] : [], identities: [] }), attentionSafe: async () => actionSafe });
     return { harness, service };
   };
   return { directory, origin, provider, registered, open, input: (content = 'synthetic'): TaskCreate => ({ taskId: randomUUID(), conversationId: origin, requestId: randomUUID(), content }), calls: () => calls,
@@ -163,15 +172,15 @@ test('attention closure holds slot until stopped proof, archive does not release
   } finally { service.dispose(); await harness.close(context); await f.close(); }
 });
 
-async function reservation(harness: Harness, a: TaskCreate, now: number) {
+async function reservation(harness: Harness, a: TaskCreate, now: number, kind = 'pi.generation') {
   const r = (await harness.snapshot(TaskRecords, a.taskId, context))!.value!;
   const tasks = await harness.commit(tx => tx.scanTasks({ conversationId: r.row.nativeId as ConversationId }, 512), context);
-  const t = tasks.items.find(t => t.kind === 'pi.generation')!; assert.ok(t);
+  const t = tasks.items.find(t => t.kind === kind)!; assert.ok(t);
   return { taskId: a.taskId, nativeConversationId: r.row.nativeId as ConversationId, nativeTaskId: t.id as TaskId, dispatchId: randomUUID(), payloadHash: 'a'.repeat(64), kind: 'model_request' as const, now: new Date(now).toISOString() };
 }
 
 test('persistent model/tool reservations: concurrent charge, burned predispatch, dedupe, changed attempts, restart, limit denial commit', async () => {
-  const f = await fixture(); let { harness, service } = await f.open();
+  const f = await fixture(true); let { harness, service } = await f.open();
   try {
     await service.reconcile(); const a = f.input('HOLD budget');
     await service.admit({ ...a, budget: { modelRequests: 3, toolCalls: 2, durationMs: 600_000 }, retryOf: null }); await service.start(a.taskId);
@@ -184,7 +193,8 @@ test('persistent model/tool reservations: concurrent charge, burned predispatch,
     assert.deepEqual(await service.budget.reserve(r), charged);
     await assert.rejects(service.budget.reserve({ ...r, payloadHash: 'b'.repeat(64) }), /conflict/);
     await assert.rejects(service.budget.reserve({ ...r, nativeConversationId: 99999 as ConversationId }), /not_found/);
-    const tool = { ...r, dispatchId: randomUUID(), kind: 'tool_call' as const };
+    await until(() => harness.commit(tx => tx.scanTasks({ conversationId: r.nativeConversationId, kind: 'pi.tool' }, 16), context), p => p.items.length > 0);
+    const tool = { ...await reservation(harness, a, f.now(), 'pi.tool'), dispatchId: randomUUID(), kind: 'tool_call' as const };
     const tools = await Promise.all([service.budget.reserve(tool), service.budget.reserve({ ...tool, dispatchId: randomUUID() })]);
     assert.deepEqual(tools.map(t => t.ordinal).sort(), [1, 2]);
     const other = f.input('HOLD other receipt owner'); await service.create(other); await until(async () => f.calls(), n => n === 2);
@@ -221,29 +231,60 @@ test('deadline denial is durable; revocation and backward clock recovery forbid 
   } finally { second.service.dispose(); await second.harness.close(context); await g.close(); }
 });
 
-const SyntheticAuthority = defineDoc<{ binds: number }>({ kind: 'synthetic.b.authority', version: 1, scope: 'session', initial: () => ({ binds: 0 }) });
-test('A admission is atomic with authority, immutable retry, current ceiling and no progress; C discovers without Activity', async () => {
-  const f = await fixture(); const { harness, service: unused } = await f.open(); let revoked = false; let rejectBind = true;
-  const service = createTaskLifecycleService({ harness, coordinate: async op => op(), policy: { registered: f.registered, configuration: async (_tx, _origin, ceiling) => revoked ? null : ({ agent: { model: f.provider.model!, tools: [], extensions: [], cwd: null }, ceiling }) },
-    authority: { async verifyAndBind(tx) { (await tx.doc(SyntheticAuthority)).binds++; if (rejectBind) throw new TaskLifecycleError('policy_denied'); } },
+const SyntheticAuthority = defineDoc<{ binds: number; taskId: string | null }>({ kind: 'synthetic.b.authority', version: 1, scope: 'session', initial: () => ({ binds: 0, taskId: null }) });
+for (const status of ['reserved', 'blocked'] as const) test(`A-shaped ${status}/null admission binds atomically, recovers ACK and rejects immutable conflicts`, async () => {
+  const f = await fixture(); const opened = await f.open(); let harness = opened.harness; opened.service.dispose(); let revoked = false; let rejectBind = true;
+  const makeService = () => createTaskLifecycleService({ harness, coordinate: async op => op(), policy: { registered: f.registered, configuration: async (_tx, _origin, ceiling) => revoked ? null : ({ agent: { model: f.provider.model!, tools: [], extensions: [], cwd: null }, ceiling }) },
+    authority: { async verifyAndBind(tx, input) { const doc = await tx.doc(SyntheticAuthority); if (doc.taskId !== null) throw new TaskLifecycleError('conflict'); doc.binds++; doc.taskId = input.input.taskId; if (rejectBind) throw new TaskLifecycleError('policy_denied'); } },
   }, { now: f.now });
+  let service = makeService();
   try {
     await service.initialize(); const a = f.input('routine admission'); const occurrenceId = randomUUID();
-    const input = { input: a, occurrence: { occurrenceId, routineId: randomUUID(), revision: 1, kind: 'scheduled' as const, scheduledAt: new Date(f.now()).toISOString(), taskId: a.taskId, status: 'reserved' as const, reason: 'none' as const }, ceiling: { tools: [], identities: ['frozen:grant'] }, budget: { ...DEFAULT_EXECUTION_BUDGET }, payloadHash: 'c'.repeat(64) };
+    const input = { input: a, occurrence: { occurrenceId, routineId: randomUUID(), revision: 1, kind: 'scheduled' as const, scheduledAt: new Date(f.now()).toISOString(), taskId: null, status, reason: status === 'blocked' ? 'capacity' as const : 'none' as const }, ceiling: { tools: [], identities: ['frozen:grant'] }, budget: { ...DEFAULT_EXECUTION_BUDGET }, payloadHash: 'c'.repeat(64) };
+    if (status === 'blocked') {
+      const full = Array.from({ length: 4 }, () => f.input('held capacity'));
+      for (const task of full) await service.create(task);
+      await assert.rejects(service.admission.reserve(input), /capacity/);
+      assert.equal(await harness.snapshot(SyntheticAuthority, context), undefined);
+      await service.cancel(binding(full[0]!));
+    }
+    const before = await harness.snapshot(TaskManifestDoc, context);
+    const nativeCount = await harness.commit(tx => tx.scanConversations({}, 16), context);
     await assert.rejects(service.admission.reserve(input), /policy_denied/);
-    assert.equal(await harness.snapshot(TaskManifestDoc, context), undefined); assert.equal(await harness.snapshot(SyntheticAuthority, context), undefined);
-    rejectBind = false; const reserved = await service.admission.reserve(input); assert.equal(reserved.taskId, a.taskId); assert.equal(f.calls(), 0);
+    assert.deepEqual(await harness.snapshot(TaskManifestDoc, context), before); assert.equal(await harness.snapshot(SyntheticAuthority, context), undefined);
+    rejectBind = false; const commit = harness.commit.bind(harness);
+    harness.commit = (op, ctx) => commit(async tx => { await op(tx); throw new Error('after both A and B writes'); }, ctx);
+    await assert.rejects(service.admission.reserve(input), /runtime_unavailable/); harness.commit = commit;
+    assert.deepEqual(await harness.snapshot(TaskManifestDoc, context), before); assert.equal(await harness.snapshot(SyntheticAuthority, context), undefined);
+    assert.equal(await harness.snapshot(TaskRecords, a.taskId, context), undefined);
+    assert.equal(await harness.snapshot(TaskIdentities, `occurrence/${occurrenceId}`, context), undefined);
+    assert.deepEqual(await harness.commit(tx => tx.scanConversations({}, 16), context), nativeCount);
+    const reserved = await service.admission.reserve(input); assert.equal(reserved.taskId, a.taskId); assert.equal(f.calls(), 0);
+    assert.equal(input.occurrence.taskId, null);
+    assert.equal((await harness.snapshot(SyntheticAuthority, context))!.taskId, a.taskId);
     assert.deepEqual(await service.admission.reserve(input), reserved); assert.equal((await harness.snapshot(SyntheticAuthority, context))!.binds, 1);
+    assert.deepEqual(await service.admission.reserve({ ...input, occurrence: { ...input.occurrence, status: 'blocked', reason: 'provider_unavailable' } }), reserved);
+    await assert.rejects(service.admission.reserve({ ...input, occurrence: { ...input.occurrence, taskId: a.taskId } }), /invalid_input/);
     assert.deepEqual(await service.admission.reconcile(occurrenceId), reserved);
     await assert.rejects(service.admission.reserve({ ...input, payloadHash: 'd'.repeat(64) }), /conflict/);
     await assert.rejects(service.admission.reserve({ ...input, occurrence: { ...input.occurrence, revision: 2 } }), /conflict/);
     await assert.rejects(service.admission.reserve({ ...input, ceiling: { tools: [], identities: ['new:grant'] } }), /conflict/);
+    await assert.rejects(service.admission.reserve({ ...input, input: { ...a, content: 'changed instructions' } }), /conflict/);
+    await assert.rejects(service.admission.reserve({ ...input, input: { ...a, taskId: randomUUID() } }), /conflict/);
+    await assert.rejects(service.admission.reserve({ ...input, budget: { ...input.budget, toolCalls: 1 } }), /conflict/);
+    await assert.rejects(service.admission.reserve({ ...input, occurrence: { ...input.occurrence, scheduledAt: new Date(f.now() + 1).toISOString() } }), /conflict/);
+    // Lose the admission ACK, then reopen from the unchanged A-shaped request.
+    service.dispose(); await harness.close(context); const reopened = await f.open(); harness = reopened.harness; reopened.service.dispose(); service = makeService(); await service.initialize();
+    assert.deepEqual(await service.admission.reconcile(occurrenceId), reserved);
+    assert.deepEqual(await service.admission.reserve(input), reserved);
+    assert.equal((await harness.snapshot(SyntheticAuthority, context))!.binds, 1);
     revoked = true; await service.reconcile(); assert.equal(f.calls(), 0);
     const observation = await service.observation(binding(a)); const allowed = await harness.commit(tx => service.budget.allowed(tx, observation.conversation.id, null), context); assert.equal(allowed, null);
     const events = await service.delivery.events({ source: 'tasks', after: 0, limit: 16 });
-    assert.equal(events.items.length, 1); assert.equal(events.items[0]!.target.kind, 'attention');
+    const ownEvents = events.items.filter(e => e.taskId === a.taskId);
+    assert.equal(ownEvents.length, 1); assert.equal(ownEvents[0]!.target.kind, 'attention');
     assert.equal((await service.delivery.task(a.taskId))!.status, 'needs_attention');
-  } finally { service.dispose(); unused.dispose(); await harness.close(context); await f.close(); }
+  } finally { service.dispose(); await harness.close(context); await f.close(); }
 });
 
 test('archiving 32 live/settled rows makes an empty bounded page with next; restore keeps dedupe and current mutable state', async () => {

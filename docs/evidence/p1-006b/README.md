@@ -30,6 +30,33 @@ rather than implementing a second final-answer/recovery interpretation.
 sticky manifest. No SQL, Storage escape hatch, second Harness, runtime, database,
 new dependency, shared contract edit, lockfile edit or global entrypoint edit.
 
+## PR #71 P1 review corrections
+
+- [Unbound admission](https://github.com/Yeman-sker/Wivyn/pull/71#discussion_r4295619324):
+  accept A-shaped `reserved/null` and `blocked/null`. Authority binding stays in
+  B's native admission transaction. Tests cover both rollback points (authority
+  denial and failure after both modules' writes), four-slot capacity release,
+  immutable payload/identity conflicts, and lost-ACK reconciliation/retry after
+  reopen. Mutable status/reason do not cause a false immutable conflict.
+- [Exact-tool charge boundary](https://github.com/Yeman-sker/Wivyn/pull/71#discussion_r4295619339):
+  derive the tool from the verified native ToolTask and check its current ceiling
+  in the charge transaction. Real synthetic native dispatch tests revoke only
+  that tool after `allowed` succeeds. First execution, nested execution and safe
+  execute recovery all deny without entering the revoked implementation; no
+  denied tool charge is added, and stopped state survives reopen. Normal HTTP
+  retry and safe recovery charging remain covered. Native abort joins running
+  invocations, so dispatch denial rejects without awaiting abort; the persisted
+  freeze precedes rejection and closure still requires stopped proof.
+- Before the fix the targeted regression had **1 pass / 5 failures**; after the
+  fix all six targeted cases pass. Earlier verification files below describe the
+  initial submission. The separate [review-verification.json](review-verification.json) and `review-*.log`
+  files record checks on this review correction, including the discovered abort
+  join deadlock and the TypeScript narrowing correction during verification.
+- Final review checks: **37/37** Tasks/components, **381/381** core, **20/20**
+  scripts, typecheck, smoke, build, bundle and docs pass. A fresh isolated
+  Electron run passes **46/46**, with zero skips/flaky, using local OrbStack
+  Linux/aarch64 + Xvfb. New v7 journeys remain unmounted, as in the initial PR.
+
 ## Storage and migration evidence
 
 - `storage.ts` retains v1 `wivyn.tasks` byte-for-byte as migration evidence. An

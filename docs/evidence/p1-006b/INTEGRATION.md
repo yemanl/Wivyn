@@ -79,9 +79,19 @@ IPC/tool boundaries. Never forward native exceptions, internal IDs or fingerprin
   and the next actual attempt needs a NEW UUID. No refunds.
 - In guarded actual `tool.execute`, resolve current native binding, call
   `budget.allowed(tx, nativeConversationId, toolName)`, COMMIT its null denial,
-  then reject OUTSIDE that native commit. Reserve a fresh tool attempt immediately
-  before each implementation/nested execution/MCP discovery bridge invocation.
-  Safe native tool replay bypasses beforeTool, so that hook alone is insufficient.
+  then reject OUTSIDE that native commit. That preliminary success is not a
+  dispatch authorization: owner revocation can commit before the reservation.
+  Immediately before implementation, `await budget.reserve({ taskId,
+  nativeConversationId: native.conversationId, nativeTaskId: native.taskId,
+  dispatchId: randomUUID(), payloadHash, kind: 'tool_call', now })` with the
+  actual ToolTask identity. B resolves the exact tool from its native assistant
+  entry or nested input and rechecks its current ceiling in the charge transaction.
+  A generation ID cannot stand in for a ToolTask. On rejection, do not enter the
+  implementation; stopped state is already committed. Native abort runs without
+  joining the rejecting execute invocation; attention closure still requires
+  terminal proof. Every nested execution/MCP discovery bridge invocation needs
+  its own fresh reservation. Safe execute recovery uses this same gate, even
+  though it bypasses beforeTool.
 - `resolveNative` retains the old verified binding shape and refuses stopped task
   dispatch. Prefer the explicit `allowed` commit/result seam to persist denial;
   never treat a refused hidden task as an ordinary chat or roll back its freeze.
@@ -111,6 +121,15 @@ use its invariants, not its synthetic credentials/provider or tool registrations
 | Inbox facts | `delivery.events/task/result` | C persists consumed-through/event mapping; Activity/notifications are hints |
 | History/result UI | `PagedTaskCenter`, `TaskResultView` | Mount via private v7 client; pass controlled state/callbacks and current selection |
 | Result follow-up | `TaskResultView.onReference` | Display untrusted copied context, NEW ordinary chat request UUID, current ordinary chat grants; no fabricated prior message or automatic-memory learning |
+
+A supplies `occurrence.status = reserved | blocked` with `occurrence.taskId = null`
+and a stable proposed `input.taskId`. B invokes A's `verifyAndBind(tx, admission)`
+in the same native commit as its task, binding/index and slot writes; A binds to
+`admission.input.taskId` there. Neither side pre-announces admission. On capacity
+release or lost ACK, keep all immutable IDs/instructions/slot/revision/ceiling/
+budget/hash identical. Only occurrence status/reason may reflect a later block.
+Use `admission.reconcile(occurrenceId)` after ambiguous replies before retry;
+B's exact retry also converges after reopen without invoking authority twice.
 
 All operations use existing schema bounds. New admission/result/attention replies
 are summary-only; full text is fetched separately. The old list includes archived

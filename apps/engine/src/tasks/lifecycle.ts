@@ -13,6 +13,8 @@ import { summary, encode, decode, filterDigest } from './pagination.js';
 
 const ceilingSchema = z.strictObject({ tools: z.array(z.string().min(1).max(128)).max(32).refine(v => new Set(v).size === v.length), identities: z.array(z.string().min(1).max(256)).max(64).refine(v => new Set(v).size === v.length) });
 const admissionSchema = z.strictObject({ input: TaskCreateSchema, occurrence: OccurrenceSchema, ceiling: ceilingSchema, budget: ExecutionBudgetSchema, payloadHash: z.string().regex(/^[a-f0-9]{64}$/) });
+// A binds taskId in verifyAndBind; status/reason are mutable ACK and retry state.
+const occurrenceIdentity = (value: OccurrenceAdmission['occurrence'] | null) => value && { ...value, taskId: null, status: 'reserved', reason: 'none' };
 /** Construction is inert. D must reconcile on a paused Harness after installing all global guards. */
 export function createTaskLifecycleService(ports: TaskModulePorts, options: { now?: () => number; admissionCeiling?: (tx: Tx, input: TaskCreate) => Promise<PermissionCeiling>; attentionSafe?: (tx: Tx, binding: TaskBinding) => Promise<boolean> } = {}) {
   const { harness } = ports;
@@ -86,7 +88,7 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
       if (ids.length) {
         if (ids.some(id => id !== input.taskId)) refuse('conflict');
         const r = await owned(tx, input);
-        if (!isDeepStrictEqual(input, { taskId: r.row.taskId, conversationId: r.row.conversationId, requestId: r.row.requestId, content: r.row.content }) || !isDeepStrictEqual(r.lifecycle.execution?.limit ?? DEFAULT_EXECUTION_BUDGET, definition.budget) || r.lifecycle.retryOf !== definition.retryOf || (occurrence ? !isDeepStrictEqual(r.occurrence, occurrence.occurrence) || r.admissionHash !== occurrence.payloadHash || r.occurrenceId !== occurrence.occurrence.occurrenceId || r.routineId !== occurrence.occurrence.routineId || !isDeepStrictEqual({ tools: r.row.tools, identities: r.row.permissions }, occurrence.ceiling) : r.occurrenceId !== null)) refuse('conflict');
+        if (!isDeepStrictEqual(input, { taskId: r.row.taskId, conversationId: r.row.conversationId, requestId: r.row.requestId, content: r.row.content }) || !isDeepStrictEqual(r.lifecycle.execution?.limit ?? DEFAULT_EXECUTION_BUDGET, definition.budget) || r.lifecycle.retryOf !== definition.retryOf || (occurrence ? !isDeepStrictEqual(occurrenceIdentity(r.occurrence), occurrenceIdentity(occurrence.occurrence)) || r.admissionHash !== occurrence.payloadHash || r.occurrenceId !== occurrence.occurrence.occurrenceId || r.routineId !== occurrence.occurrence.routineId || !isDeepStrictEqual({ tools: r.row.tools, identities: r.row.permissions }, occurrence.ceiling) : r.occurrenceId !== null)) refuse('conflict');
         await refresh(tx, r); return summary(r);
       }
       await active(tx); if (m.active.length >= 4) refuse('capacity');
@@ -138,7 +140,7 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
   const admission: RoutineTaskPort = {
     async reserve(value) {
       const a = validate(admissionSchema, value, 'invalid_input');
-      if (a.occurrence.taskId !== a.input.taskId || a.occurrence.status !== 'reserved') refuse('invalid_input');
+      if (a.occurrence.taskId !== null || !['reserved', 'blocked'].includes(a.occurrence.status)) refuse('invalid_input');
       return serial(() => admit(a.input, { ...a.input, budget: a.budget, retryOf: null }, a));
     },
     async reconcile(occurrenceId) { validate(z.uuid(), occurrenceId, 'invalid_input'); return serial(async () => {
