@@ -1,0 +1,120 @@
+# Durable background task module (#55 / Track C)
+
+Status: independent module for owner review. Not connected to the Agent, HTTP,
+Electron IPC, Activity or main renderer. Track D (#56) owns that integration.
+
+`createBackgroundTaskService(ports)` owns one bounded Session `wivyn.tasks`
+document on the existing Harness/SQLite. It creates a native ownerless, non-fork
+Conversation for each public task, never inserts it in the user chat registry,
+and writes the private conversation binding and index in one native transaction.
+There is no scheduler, separate database, timer, daemon or model-write tool.
+
+The public surface is `create`, conversation-bound `list/get/cancel`. The Engine
+also gets startup `reconcile` and transaction-only `resolveNative` for binding
+existing tool/Action permission checks to the originating user conversation.
+`hasBackgroundTaskHistory` is the sticky fail-closed HTTP privacy check. Read it
+before listening or enabling any native progress; a present empty document is
+private too. Do not retire either document.
+
+## Contract and lifecycle
+
+- Caller retains public task UUID, origin conversation UUID and request UUID
+  through unknown replies. Trimmed, nonempty content is immutable. Same task or
+  origin/request identity with changed payload conflicts. Same retries are valid
+  even at capacity. Unknown origin/task bindings never fall back to root.
+- There are at most 64 lifetime records, with four queued/running/attention slots.
+  Native Harness schedules up to those four independent task conversations;
+  admission rejects a fifth rather than adding a new queue. Attention reserves
+  a slot conservatively, including while an abort is awaiting confirmation.
+- Content is at most 8,000 UTF-16 code units, answer 16,000, enabled tool names 32,
+  opaque explicit permission identities 64 (256 code units each). Native task
+  inspection is at most 512 records per task conversation. An overflowing scan
+  fails closed rather than returning a partial status. These bounds are not a
+  model token, total cost or native child-task execution budget.
+- No expiry, deletion, eviction or automatic retention cleanup. A full registry
+  rejects new identities without deleting in-flight or historical work. A future
+  owner-reviewed retention design is needed before increasing these limits.
+- `queued`: reservation has no native submission (including missing provider).
+  `running`: native input is queued/placed, with no committed answer.
+  `completed`: native input is `done`, bound user entry matches immutable content,
+  and its same-conversation `pi.assistant` answer has `stopReason: stop`.
+  Native `unanswered` produces `failed`; verified aborted generation plus owner
+  cancellation produces `cancelled`. No provisional stream becomes an answer.
+- A failed/aborted tool result can hide a partial effect and conservatively yields
+  `needs_attention`. Startup detects unsafe `pi.tool` execute checkpoints before
+  resuming. It durably marks native work for abort and freezes uncertain status.
+  There is no automatic retry, reset or resume operation for an attention task.
+  Owner investigation/resolution is a future private integration workflow.
+- `cancelRequested` records intent before native abort. Ordinary cancellation
+  awaits `Conversation.abort({background:true})`; readers remain available during
+  that wait. Completed work stays completed. Unsafe in-flight effects stay
+  `needs_attention` even after native abort; cancellation never promises rollback.
+- Missing provider never enables global scheduling. Pending keyless cancellation
+  durably abort-marks native tasks, remains requested, and confirms on configured
+  restart. A keyless reservation with no submission cancels immediately.
+- Switching chats or detaching UI has no effect on native execution. Full Engine
+  exit stops execution; configured reopen reuses the same identity and committed
+  results. Provider requests can repeat after interruption; no exactly-once claim.
+
+## Mandatory Track D integration order
+
+1. Keep the existing single Engine lock, storage and Harness. Install existing
+   reviewed extensions before open. Do not instantiate this service for HTTP.
+   Before HTTP recovery/listening, reject `hasBackgroundTaskHistory(harness)`;
+   include the same sticky check for supplied Agents and dynamic HTTP requests.
+   Serialize first-task creation with the existing HTTP privacy/admission queue.
+2. Open Harness paused. Validate/configure **all ordinary conversation handles**
+   without submitting or awaiting idle. Bind all current tool policy stores and
+   install invocation gates before task recovery. `submit`, `abort` and idle waits
+   all enable **global** scheduling in pinned Pi Durable 1.2.0.
+3. Bind exactly one service to that Harness. `registered(tx, uuid)` must verify
+   the private owner and the public user-chat registry, excluding hidden/forked/
+   task-owned identities. It is a transaction-only read; no nested commits.
+4. Implement `configuration(tx, origin, ceiling)` with current configured Agent
+   tools, exact extensions, model and Engine-only permissions. `null` means no
+   provider. Omitted tools/extensions, blanket defaults and non-null cwd reject.
+   For new tasks ceiling is null; otherwise return only current permissions that
+   fit the immutable ceiling. Snapshot permission identities must distinguish
+   workspace identity, MCP server/tool identity and capability configuration,
+   not merely the generic bridge tool name. Credentials never belong in them.
+5. Keep execution-time checks at **every effect/dispatch boundary**. Use
+   `resolveNative(tx, nativeId)` to identify a task (null means ordinary/non-task),
+   intersect its stored permission ceiling with current origin grants, and reject
+   unknown/cancel-requested/attention tasks. The factory cannot infer the meaning
+   of opaque Engine policy IDs. Reconfiguring a handle alone cannot revoke a
+   prepared historical tool phase's capabilities. Tool implementations must still
+   enforce workspace restrictions, MCP replay restrictions and exact owner Action
+   approval. Never register the hidden conversation as a user chat to bypass an
+   existing Action provenance check; add an explicit verified task provenance path.
+6. Await `service.reconcile()` **once** before any progress operation elsewhere.
+   It verifies all bindings/configurations, quarantines unsafe checkpoints using
+   native `abortTask` marks (which do not resume scheduling in 1.2.0), then enables
+   configured work via native submit/resume/abort. On startup error close Harness
+   and retain storage/lock policy; never continue partially initialized.
+7. Resume/reconcile normal user submissions. Exclude hidden history from normal
+   enumeration, automatic-memory provenance and HTTP. Activity task projection is
+   D's responsibility and must keep public task IDs distinct from native Task IDs.
+8. Export the pure contracts through the shared entrypoint and replace temporary
+   relative source imports in module consumers. Add explicit module test globs;
+   `cold-process.ts` is a synthetic fixture excluded from production entrypoints.
+   Define strict private IPC envelopes, fixed errors and response-size budgets.
+   Task lists contain bounded full content/answers; project/page summaries if the
+   existing worker envelope cannot carry that worst-case budget.
+9. Mount the controlled `TaskCenter` with a conversation-keyed lifetime. Parent
+   retains create IDs and normalized payload across unknown replies, validates
+   DTOs, owns pending/error state and refreshes authoritative results. Map unknown
+   runtime errors to `runtime_unavailable`; never forward raw errors or native IDs.
+   The component uses inherited desktop typography/colors, native labels/buttons,
+   wrapping text and no motion. It has no transport, timer or localStorage.
+10. Run new mounted Electron scenarios in `pnpm e2e:isolated`. Module component
+    tests are static React/callback checks, not mounted desktop acceptance.
+
+Run isolated tests from repository root:
+
+```sh
+pnpm exec tsx --conditions=development --test apps/engine/src/tasks/*.test.ts apps/renderer/src/features/tasks/*.test.ts
+```
+
+See [evidence](../../../../docs/evidence/p1-005c/README.md) for actual verification,
+acceptance mapping and the distinction between native subprocess recovery and
+Engine ownership-lock reclamation.
