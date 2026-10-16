@@ -174,6 +174,7 @@ export class McpService implements McpManagementClient, McpModelPort {
       for (const s of this.servers) {
         const grant = this.grant(s);
         if (!grant?.enabled || s.status !== 'connected') continue;
+        if (permissions !== undefined && !grant.tools.some(t => permissions.includes(`mcp:${s.config.id}:${s.identity}:${t}`))) continue;
         await this.discover(s, signal);
         for (const tool of s.tools) if (grant.tools.includes(fingerprint(tool)) && (permissions === undefined || permissions.includes(`mcp:${s.config.id}:${s.identity}:${fingerprint(tool)}`))) tools.push({ serverId: s.config.id, toolIdentity: fingerprint(tool), name: tool.name,
           description: sanitize(tool.description ?? '', this.secrets), inputSchema: this.publicSchema(tool.inputSchema) });

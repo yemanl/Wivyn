@@ -62,3 +62,6 @@ All data/providers/processes/artifacts here are synthetic. No real credentials, 
 ## PR #61 owner-review corrections
 
 See [review follow-up](review-61/README.md) for reproduction of P1 MCP discovery expansion and P2 phantom task history, the minimal fixes and fresh verification. Earlier command counts/artifacts above describe the original PR head.
+
+
+The [second-round correction](review-61-r2/README.md) additionally scopes outbound discovery RPCs before server contact, with per-server request counts and ungranted-server failure isolation. The first follow-up’s projection-only test did not cover this boundary.

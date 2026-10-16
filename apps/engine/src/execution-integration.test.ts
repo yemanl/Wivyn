@@ -247,10 +247,10 @@ test('selected Brave adapter uses fixed endpoint, bounded offline response and E
 });
 
 
-test('running task MCP discovery stays within its immutable identities while ordinary chat sees new grants', async () => {
+for (const failingB of [false, true]) test(`running task MCP discovery never contacts ungranted B; ordinary chat sees current grants (failingB=${failingB})`, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'wivyn-task-mcp-ceiling-'));
-  const f = await mcpFixture(); const g = await gateway();
-  const agent = await openAgent({ dataDirectory: dir, provider: g.provider, execution: { mcpServers: [f.config, { ...f.config, id: 'second', label: 'Second' }] } });
+  const f = await mcpFixture(); const second = await mcpFixture(); const g = await gateway();
+  const agent = await openAgent({ dataDirectory: dir, provider: g.provider, execution: { mcpServers: [f.config, { ...second.config, id: 'second', label: 'Second' }] } });
   try {
     const enable = async (id: string) => {
       const server = (await agent.execution.mcp.snapshot()).servers.find(s => s.id === id)!;
@@ -267,15 +267,20 @@ test('running task MCP discovery stays within its immutable identities while ord
     const task = await agent.execution.tasks.create({ conversationId: origin, taskId: randomUUID(), requestId: randomUUID(), content: 'synthetic scoped MCP discovery' });
     await until(async () => g.calls(), n => n > 0);
     const b = await enable('second');
+    const aLists = await f.listCount(); const bLists = await second.listCount();
+    if (failingB) await second.mode({ badWire: true });
     g.script([{ name: 'mcp_list_tools', args: {} }, { name: 'mcp_call', args: b }]); g.hold(false);
     await until(async () => g.calls(), n => n >= 3);
+    assert.equal(await second.listCount(), bLists, 'task must not send tools/list to B, even when B would fail');
+    assert.equal(await f.listCount(), aLists + 1, 'task still discovers authorized A');
     const messages = (g.received.at(-1) as { messages: { role: string; content: string }[] }).messages.filter(m => m.role === 'tool');
     const listed = JSON.parse(messages[0]!.content);
     assert.deepEqual(listed.tools.map((t: { serverId: string }) => t.serverId), [f.config.id]);
     assert.doesNotMatch(messages[0]!.content, /second/);
     assert.match(messages[1]!.content, /policy_denied/);
-    assert.equal(await f.count(), 0);
+    assert.equal(await f.count(), 0); assert.equal(await second.count(), 0);
     assert.equal((await agent.execution.tasks.get({ conversationId: origin, taskId: task.taskId })).status, 'needs_attention');
+    await second.mode({});
     g.script([{ name: 'mcp_list_tools', args: {} }]);
     const requestId = randomUUID();
     await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: origin, requestId, message: 'ordinary current MCP discovery' }));
@@ -286,7 +291,9 @@ test('running task MCP discovery stays within its immutable identities while ord
       const result = JSON.parse(JSON.parse(outcome.answer)[0].content);
       assert.deepEqual(result.tools.map((t: { serverId: string }) => t.serverId), [f.config.id, 'second']);
     }
-  } finally { g.hold(false); await agent.close(); await g.close(); await f.cleanup(); await rm(dir, { recursive: true, force: true }); }
+    assert.equal(await f.listCount(), aLists + 2);
+    assert.equal(await second.listCount(), bLists + 1, 'ordinary chat discovers B under current owner grants');
+  } finally { g.hold(false); await agent.close(); await g.close(); await f.cleanup(); await second.cleanup(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('ordinary native memory tool leaves no task history or sticky HTTP lockout on a fresh profile', async () => {

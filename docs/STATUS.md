@@ -118,3 +118,6 @@ Task Activity uses separate bounded attachments and never replaces active chat o
 
 
 PR #61 review correction: running tasks discover only MCP tools inside their persisted exact server/tool identity ceiling, even after the owner approves another tool. Ordinary private chats retain current full discovery; task `mcp_call` identity checks remain enforced. Ordinary registered chat tool dispatch no longer acquires an absent `wivyn.tasks` document, preserving task-free HTTP eligibility. Connected native regressions reproduce both original defects and cover task A-only discovery after B enablement, denied B invocation, ordinary A/B discovery, absent task documents and HTTP startup/read after ordinary memory lookup. See [focused review evidence](evidence/p1-005d/review-61/README.md).
+
+
+PR #61 second-round correction: MCP discovery now skips a server before any `tools/list` request when none of its current persisted tool grants belongs to the task ceiling. The post-discovery fingerprint filter remains. Connected native healthy/failing-B cases record `tools/list` attempts separately from `tools/call`, prove zero extra B requests and successful A discovery, and verify ordinary chat still sends discovery to both. See [second-round evidence](evidence/p1-005d/review-61-r2/README.md).

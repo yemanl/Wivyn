@@ -1,0 +1,56 @@
+TAP version 13
+# (node:37902) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: running task MCP discovery never contacts ungranted B; ordinary chat sees current grants (failingB=false)
+not ok 1 - running task MCP discovery never contacts ungranted B; ordinary chat sees current grants (failingB=false)
+  ---
+  duration_ms: 1723.374375
+  type: 'test'
+  location: '/Users/yem/Developer/personal/side-projects/Wivyn-56/apps/engine/src/execution-integration.test.ts:250:39'
+  failureType: 'testCodeFailure'
+  error: |-
+    task must not send tools/list to B, even when B would fail
+    
+    3 !== 2
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 2
+  actual: 3
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/yem/Developer/personal/side-projects/Wivyn-56/apps/engine/src/execution-integration.test.ts:274:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: running task MCP discovery never contacts ungranted B; ordinary chat sees current grants (failingB=true)
+not ok 2 - running task MCP discovery never contacts ungranted B; ordinary chat sees current grants (failingB=true)
+  ---
+  duration_ms: 1136.633791
+  type: 'test'
+  location: '/Users/yem/Developer/personal/side-projects/Wivyn-56/apps/engine/src/execution-integration.test.ts:250:39'
+  failureType: 'testCodeFailure'
+  error: |-
+    task must not send tools/list to B, even when B would fail
+    
+    3 !== 2
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 2
+  actual: 3
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/yem/Developer/personal/side-projects/Wivyn-56/apps/engine/src/execution-integration.test.ts:274:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3950.891917
