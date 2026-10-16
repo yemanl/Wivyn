@@ -1,0 +1,172 @@
+{
+  "status": "passed",
+  "reviewBase": "6dc8fff29f2dbd285419a5cb8310d1bbefae6815",
+  "generatedAt": "2026-10-16T14:36:47.907736+00:00",
+  "environment": {
+    "host": "Darwin arm64",
+    "node": "v22.22.3",
+    "pnpm": "10.6.0",
+    "piDurable": "1.2.0"
+  },
+  "summary": {
+    "module": {
+      "passed": 37,
+      "failed": 0
+    },
+    "core": {
+      "passed": 381,
+      "failed": 0
+    },
+    "scripts": {
+      "passed": 20,
+      "failed": 0
+    },
+    "electron": {
+      "startTime": "2026-10-16T14:34:15.701Z",
+      "duration": 99940.58899999999,
+      "expected": 46,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  },
+  "checks": [
+    {
+      "check": "module",
+      "command": [
+        "pnpm",
+        "exec",
+        "tsx",
+        "--conditions=development",
+        "--test",
+        "apps/engine/src/tasks/*.test.ts",
+        "apps/renderer/src/features/tasks/*.test.ts"
+      ],
+      "exitCode": 0,
+      "log": "review-module.log"
+    },
+    {
+      "check": "typecheck",
+      "command": [
+        "pnpm",
+        "typecheck"
+      ],
+      "exitCode": 0,
+      "log": "review-typecheck.log"
+    },
+    {
+      "check": "test",
+      "command": [
+        "pnpm",
+        "test"
+      ],
+      "exitCode": 0,
+      "log": "review-test.log"
+    },
+    {
+      "check": "smoke",
+      "command": [
+        "pnpm",
+        "smoke"
+      ],
+      "exitCode": 0,
+      "log": "review-smoke.log"
+    },
+    {
+      "check": "build",
+      "command": [
+        "pnpm",
+        "build"
+      ],
+      "exitCode": 0,
+      "log": "review-build.log"
+    },
+    {
+      "check": "bundle",
+      "command": [
+        "pnpm",
+        "bundle-check"
+      ],
+      "exitCode": 0,
+      "log": "review-bundle.log"
+    },
+    {
+      "check": "docs",
+      "command": [
+        "node",
+        "scripts/check-docs.mjs"
+      ],
+      "exitCode": 0,
+      "log": "review-docs.log"
+    },
+    {
+      "check": "diff-check",
+      "command": [
+        "git",
+        "diff",
+        "6dc8fff29f2dbd285419a5cb8310d1bbefae6815",
+        "--check"
+      ],
+      "exitCode": 0,
+      "log": "review-diff-check.log"
+    },
+    {
+      "check": "electron-isolated",
+      "command": [
+        "pnpm",
+        "e2e:isolated"
+      ],
+      "exitCode": 0,
+      "log": "review-e2e.log",
+      "result": "review-e2e-result.json",
+      "stats": "review-e2e-stats.json",
+      "localArtifacts": "e2e-artifacts/run-j8G6f0",
+      "environment": {
+        "host": "darwin",
+        "arch": "arm64",
+        "docker": "linux/aarch64",
+        "endpoint": "unix:///Users/yem/.orbstack/run/docker.sock",
+        "builder": "default (daemon-bound docker driver)",
+        "container": "wivyn-e2e-be6ae322-7852-4fcc-bd99-7346981b6de5"
+      }
+    }
+  ],
+  "regressionBeforeFix": {
+    "command": [
+      "pnpm",
+      "exec",
+      "tsx",
+      "--conditions=development",
+      "--test",
+      "--test-name-pattern=A-shaped|actual dispatch",
+      "apps/engine/src/tasks/lifecycle.test.ts",
+      "apps/engine/src/tasks/dispatch.test.ts"
+    ],
+    "passed": 1,
+    "failed": 5,
+    "log": "review-red.log"
+  },
+  "targetedAfterFix": {
+    "passed": 6,
+    "failed": 0,
+    "log": "review-targeted.log"
+  },
+  "priorAttempts": [
+    "Initial correction exposed native abort joining the rejecting tool invocation: two targeted runs timed out. Denial now commits freeze and rejects without awaiting abort; terminal proof is still required for closure.",
+    "First typecheck flagged Array-vs-remove AgentChange.tools narrowing in an additional redundant check. Removed that redundant check; exact-tool authority is checked against validated current ceiling. Final typecheck passed."
+  ],
+  "sourceSha256": {
+    "apps/engine/src/tasks/budget.ts": "5a58b56121eed22fbfa2236c064f727364e1061539df5d1283032338e235e349",
+    "apps/engine/src/tasks/dispatch.test.ts": "b612d52b1664cd2166efe06a4df09546d9aca3d0a2e28a396df9ff4fa56180e4",
+    "apps/engine/src/tasks/lifecycle.test.ts": "21d0f7011cb3cd0d2d4d565f91f8ab03862407fe56524959b34784bfd4bfabdf",
+    "apps/engine/src/tasks/lifecycle.ts": "963a9b6b0418a8ac5244f1bfb8f64df1a7995c987361c3602bfe1b43f9256603",
+    "docs/evidence/p1-006b/INTEGRATION.md": "3c147283b54d70072ff591ab8cf74fbae7b7431f80c6a805671c9c56d1a5887c",
+    "docs/evidence/p1-006b/README.md": "6344353771bd809622a975b8c7fa10aa74b23676edf89b089d9a016c54ec3dbf"
+  },
+  "limits": [
+    "Production provider/tool gates and mounted v7 journeys remain Integrator #67 work.",
+    "Actual A implementation was inspected read-only; admission tests use its frozen reserved/null and blocked/null shape with transaction-local synthetic authority.",
+    "Original verification.json describes the initial PR submission; this artifact covers only its P1 review correction."
+  ],
+  "logNormalization": "Whitespace-only TAP diagnostic lines in review-red.log trimmed for Git whitespace validation; other captured logs unmodified."
+}
