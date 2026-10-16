@@ -1,6 +1,6 @@
 import React from 'react';
-import { TASK_LIMITS } from '../../../../../packages/contracts/src/tasks.js';
-import type { TaskBinding, TaskView } from '../../../../../packages/contracts/src/tasks.js';
+import { TASK_LIMITS } from '@wivyn/contracts';
+import type { TaskBinding, TaskView } from '@wivyn/contracts';
 
 const statusText: Record<TaskView['status'], string> = {
   queued: 'Waiting to start', running: 'Running', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled', needs_attention: 'Needs your attention',

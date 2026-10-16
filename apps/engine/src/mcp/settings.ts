@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineDoc, type Harness } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context';
-import { McpFingerprintSchema, McpIdSchema } from '../../../../packages/contracts/src/mcp.js';
+import { McpFingerprintSchema, McpIdSchema } from '@wivyn/contracts';
 import { fail } from './policy.js';
 
 export const McpSettingsSchema = z.strictObject({

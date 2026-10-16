@@ -3,7 +3,7 @@ import { AssistantEntry, ToolResultEntry, type Conversation, type ConversationVi
 import type { Context } from '@earendil-works/chord';
 import { ACTIVITY_LIMITS, ActivityProjectionSchema, type ActivityProjection, type ActivityTool } from '@wivyn/contracts';
 
-const safeNames = new Set(['read_text_file', 'list_directory', 'search_text', 'memory_search', 'memory_read', 'skills_list', 'skills_read', 'propose_text_action']);
+const safeNames = new Set(['read_text_file', 'list_directory', 'search_text', 'memory_search', 'memory_read', 'skills_list', 'skills_read', 'web_search', 'web_fetch', 'mcp_list_tools', 'mcp_call', 'propose_text_action']);
 const opaque = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32);
 const name = (value: string): ActivityTool['name'] => safeNames.has(value) ? value as ActivityTool['name'] : 'tool';
 

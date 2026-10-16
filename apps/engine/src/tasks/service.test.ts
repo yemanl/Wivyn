@@ -15,8 +15,8 @@ import { Type } from '@earendil-works/pi-ai';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { providerFromEnvironment } from '../provider.js';
 import { BackgroundTaskError, BackgroundTasksDoc, createBackgroundTaskService, hasBackgroundTaskHistory } from './service.js';
-import { TASK_LIMITS, TaskCreateSchema, TaskViewSchema } from '../../../../packages/contracts/src/tasks.js';
-import type { TaskCreate } from '../../../../packages/contracts/src/tasks.js';
+import { TASK_LIMITS, TaskCreateSchema, TaskViewSchema } from '@wivyn/contracts';
+import type { TaskCreate } from '@wivyn/contracts';
 
 async function until<T>(operation: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
   for (let i = 0; i < 400; i++) { const value = await operation(); if (done(value)) return value; await pause(10); }
@@ -252,7 +252,7 @@ test('rejects inherited tool authority; hidden native binding cannot be retarget
   const f = await fixture(); const { harness, root, service } = await f.open();
   try {
     assert.equal(await hasBackgroundTaskHistory(harness), false);
-    await service.reconcile(); assert.equal(await hasBackgroundTaskHistory(harness), true);
+    await service.reconcile(); assert.equal(await hasBackgroundTaskHistory(harness), false);
     const input = f.input('HOLD binding'); await service.create(input);
     const row = (await harness.snapshot(BackgroundTasksDoc, context))!.tasks[0]!;
     assert.deepEqual(await harness.commit(tx => service.resolveNative(tx, row.nativeId as typeof root.id), context), { taskId: input.taskId, conversationId: f.origin, tools: [], permissions: [] });

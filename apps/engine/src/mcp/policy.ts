@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { lstat, realpath } from 'node:fs/promises';
 import { basename, isAbsolute } from 'node:path';
 import { z } from 'zod';
-import { McpIdSchema, type McpErrorCode } from '../../../../packages/contracts/src/mcp.js';
+import { McpIdSchema, type McpErrorCode } from '@wivyn/contracts';
 
 export const LIMITS = { servers: 8, tools: 32, wireBytes: 65_536, inputBytes: 8_192, outputBytes: 48_000, schemaBytes: 8_192, timeoutMs: 2_000, shutdownMs: 300 } as const;
 export class McpError extends Error { constructor(readonly code: McpErrorCode) { super(code); } }

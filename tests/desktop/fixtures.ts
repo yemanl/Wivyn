@@ -2,7 +2,7 @@ import { assertNativeE2E } from '../../scripts/e2e-guard.mjs';
 import { test as base, expect, _electron } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, access, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, access, mkdir, writeFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { openAgent as openLegacyAgent } from '../../apps/engine/src/fixtures/legacy-agent.js';
@@ -15,13 +15,13 @@ declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
 export type Desktop = {
-  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial'): void; answer(value: string): void;
+  directory: string; calls: () => number; mode(value: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial' | 'execution'): void; answer(value: string): void;
   releaseGeneration(): void; advanceGeneration(): void;
   extractionCalls(): number; holdExtraction(hold: boolean): void;
   requests(): { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] }[];
   seedLegacy(): Promise<{ conversationId: string; pending: Submission }>;
   capture(name: string): Promise<void>;
-  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' | 'memory-lost-ack' | 'memory-uncertain' | 'action-lost-ack' | 'activity-gap'; workspace?: boolean; skills?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
+  launch(options?: { keyless?: boolean; fault?: 'lost-ack' | 'before-admission' | 'memory-lost-ack' | 'memory-uncertain' | 'action-lost-ack' | 'activity-gap'; workspace?: boolean; skills?: boolean; execution?: boolean; mcp?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
 };
 export const test = base.extend<{ desktop: Desktop }>({
@@ -32,7 +32,7 @@ export const test = base.extend<{ desktop: Desktop }>({
     let extractionCalls = 0;
     let extractionHeld = false;
     const pendingExtractions = new Set<() => void>();
-    let mode: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial' = 'answer';
+    let mode: 'answer' | 'fail' | 'hold' | 'tools' | 'memory' | 'capabilities' | 'partial' | 'execution' = 'answer';
     let answer = ANSWER;
     const generationWriters = new Set<() => void>();
     const heldGenerations = new Set<() => void>();
@@ -63,6 +63,30 @@ export const test = base.extend<{ desktop: Desktop }>({
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       let delta: unknown = { role: 'assistant', content: answer };
       let finish = 'stop';
+      if (mode === 'execution') {
+        const lastUser = parsed.messages.findLastIndex((m: { role: string }) => m.role === 'user');
+        const results = parsed.messages.slice(lastUser + 1).filter((m: { role: string }) => m.role === 'tool');
+        const prompt = parsed.messages[lastUser].content as string;
+        let call: { name: string; arguments: object } | undefined;
+        const offered = (parsed.tools ?? []).map((t: { function: { name: string } }) => t.function.name);
+        if (prompt.startsWith('Combined research')) {
+          const steps = ['web_search', 'web_fetch', 'mcp_list_tools', 'mcp_call', 'propose_text_action'];
+          const name = steps[results.length];
+          const approved = results.length >= 3 ? JSON.parse(results[2].content).tools?.[0] : undefined;
+          if (name) call = { name, arguments: name === 'web_search' ? { query: 'synthetic source' } : name === 'web_fetch' ? { url: 'http://news.acme.org/source' } : name === 'mcp_list_tools' ? {} : name === 'mcp_call' ? { serverId: approved?.serverId ?? 'fixture', toolIdentity: approved?.toolIdentity ?? '0'.repeat(64), arguments: { text: 'SYNTHETIC_MCP_FACT_81' } } : { operation: 'create_text', path: 'research.txt', content: 'SYNTHETIC_WEB_FACT_73 + SYNTHETIC_MCP_FACT_81' } };
+        } else if (prompt.startsWith('MCP raw ')) {
+          if (!results.length) call = { name: 'mcp_call', arguments: JSON.parse(prompt.slice(8)) };
+        } else if (prompt === 'Read MCP' || prompt === 'MCP environment') {
+          if (!results.length) call = { name: 'mcp_list_tools', arguments: {} };
+          else if (results.length === 1) {
+            const approved = JSON.parse(results[0].content).tools?.[0];
+            if (approved) call = { name: 'mcp_call', arguments: { serverId: approved.serverId, toolIdentity: approved.toolIdentity, arguments: { text: 'SYNTHETIC_MCP_FACT_81' } } };
+          }
+        } else if (!results.length && prompt.startsWith('Fetch ')) call = { name: 'web_fetch', arguments: { url: prompt.slice(6) } };
+        else if (!results.length && prompt === 'Search Web') call = { name: 'web_search', arguments: { query: 'synthetic source' } };
+        if (call) { delta = { role: 'assistant', tool_calls: [{ index: 0, id: `execution_${calls}`, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] }; finish = 'tool_calls'; }
+        else delta = { role: 'assistant', content: JSON.stringify({ results: results.map((r: { content: string }) => { try { return JSON.parse(r.content); } catch { return { error: r.content }; } }), offered }) };
+      }
       if (mode === 'memory') {
         const input = JSON.parse(body);
         const lastUser = input.messages.findLastIndex((message: { role: string }) => message.role === 'user');
@@ -143,7 +167,7 @@ export const test = base.extend<{ desktop: Desktop }>({
         await active.page.screenshot({ path });
         await info.attach(name, { path, contentType: 'image/png' });
       },
-      async launch({ keyless = false, fault, workspace = false, skills = false } = {}) {
+      async launch({ keyless = false, fault, workspace = false, skills = false, execution = false, mcp = false } = {}) {
         assertNativeE2E();
         if (active) throw new Error('Stop the previous desktop before launching');
         const env: Record<string, string> = {};
@@ -160,8 +184,14 @@ export const test = base.extend<{ desktop: Desktop }>({
           await mkdir(skillsDirectory, { recursive: true });
           env.WIVYN_SKILLS_DIRECTORY = skillsDirectory;
         }
+        if (mcp) {
+          const control = join(directory, 'mcp-control.json');
+          try { await access(control); } catch { await writeFile(control, '{}'); }
+          for (const name of ['mcp-calls.txt', 'mcp-pid.txt']) { try { await access(join(directory, name)); } catch { await writeFile(join(directory, name), ''); } }
+          env.WIVYN_MCP_SERVERS = JSON.stringify([{ id: 'fixture', label: 'Synthetic reader', executable: await realpath(process.execPath), args: [join(root, 'apps/engine/src/mcp/fixture-server.mjs'), 'mcp-control.json', 'mcp-calls.txt', 'mcp-pid.txt'], cwd: await realpath(directory), env: {} }]);
+        }
         const started = performance.now();
-        const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, `apps/desktop/dist/main${fault ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : [])], cwd: directory, env, timeout: 20_000 });
+        const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, `apps/desktop/dist/main${fault || execution ? '-e2e' : ''}.js`), `--user-data-dir=${join(directory, 'chromium')}`, ...(fault ? [`--test-${fault}`] : []), ...(execution ? ['--test-execution'] : [])], cwd: directory, env, timeout: 20_000 });
         let page: Page;
         try { page = await app.firstWindow(); } catch (error) { await app.close(); throw error; }
         active = { app, page, index: ++index };

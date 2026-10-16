@@ -1,6 +1,6 @@
 import { Type } from '@earendil-works/pi-ai';
 import { defineExtension, defineTool, section } from '@earendil-works/pi-durable';
-import { McpCallSchema } from '../../../../packages/contracts/src/mcp.js';
+import { McpCallSchema } from '@wivyn/contracts';
 import { boundedJson, codeOf, fail, LIMITS } from './policy.js';
 import type { McpModelPort } from './service.js';
 

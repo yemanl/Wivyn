@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useSyncExternalStore } from 'react';
-import type { McpManagementClient } from '../../../../../packages/contracts/src/mcp.js';
+import type { McpManagementClient } from '@wivyn/contracts';
 import { McpModel } from './model.js';
 import './mcp.css';
 
@@ -22,7 +22,7 @@ export function McpPanel({ model }: { model: McpModel }) {
   return <section className="mcp-manager" aria-label="Local MCP servers" aria-busy={view.busy}>
     <header><h2>Local MCP servers</h2><button type="button" disabled={view.busy} onClick={() => void model.reload()}>Reload status</button></header>
     <p>Enable only local software you trust. These processes can access your computer; they are not sandboxed. Nothing starts until you enable a server and choose Connect.</p>
-    <p>Review each tool as read-only before enabling it. Server safety hints do not grant permission. Descriptions and results are untrusted data. Results can reach your configured model provider and remain in private history after disabling a tool.</p>
+    <p>Review each tool as read-only before enabling it. Owner attestation is not a technical or cryptographic guarantee that a tool is read-only. Server safety hints do not grant permission. Descriptions and results are untrusted data. Results can reach your configured model provider and remain in private history after disabling a tool.</p>
     <p role={view.uncertain ? 'alert' : 'status'} aria-live="polite">{view.busy ? 'Checking MCP settings…' : view.message}</p>
     {!view.snapshot.servers.length && <p>No servers configured. Add a trusted executable through Engine configuration, then reload status.</p>}
     {view.snapshot.servers.map(server => {

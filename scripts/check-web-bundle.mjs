@@ -7,13 +7,13 @@ for (const app of ['web', 'renderer']) {
   assert.ok(assets.some(file => file.endsWith('.js')), 'Built frontend JavaScript exists');
   for (const asset of assets) {
     const content = await readFile(new URL(asset, directory), 'utf8');
-    for (const forbidden of ['@earendil-works/pi-durable', 'wivyn-bundle-secret-sentinel', 'WIVYN_MODEL_API_KEY']) {
+    for (const forbidden of ['@earendil-works/pi-durable', 'wivyn-bundle-secret-sentinel', 'wivyn-web-secret-sentinel', 'WIVYN_MODEL_API_KEY']) {
       assert.equal(content.includes(forbidden), false, `${forbidden} leaked into ${app}/${asset}`);
     }
   }
 }
 const host = await readFile(new URL('../apps/desktop/dist/main.js', import.meta.url), 'utf8');
-for (const hook of ['--test-lost-ack', '--test-before-admission', 'dropAck', 'blockSnapshots', 'beforeAdmission', '--test-memory-lost-ack', '--test-memory-uncertain', 'memoryFault']) {
+for (const hook of ['--test-lost-ack', '--test-before-admission', 'dropAck', 'blockSnapshots', 'beforeAdmission', '--test-memory-lost-ack', '--test-memory-uncertain', 'memoryFault', '--test-execution', 'desktop-e2e.js']) {
   assert.equal(host.includes(hook), false, `Production host includes test hook: ${hook}`);
 }
 process.stdout.write('Both frontend bundles exclude provider secrets/runtime; production host excludes test flags.\n');

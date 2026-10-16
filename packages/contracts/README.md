@@ -18,3 +18,6 @@ Issue #36 adds strict private v4 automatic_status / automatic_set envelopes and 
 
 
 P1-004D re-exports canonical `actions.ts`, `skills.ts` and `activity.ts` through the stable package entrypoint. `capabilities.ts` defines strict private v5 aggregation and the fixed CapabilityBridge; v1–v4 remain supported. All production Engine/renderer consumers use package imports. The protocol includes exact proposal decisions, bounded discovery/settings and a pinned attach-before-poll Activity handshake; [contracts](../../docs/CONTRACTS.md#private-capabilities-v5-p1-004d) define sizes and recovery meanings.
+
+
+P1-005D exports pure Web/MCP/Tasks DTOs and strict private v6 `execution.ts` aggregation. Production imports use the compiled package rather than source-relative module paths. ExecutionBridge allowlists owner Web controls, MCP management, task create/list/get/cancel and verified task Activity attachment; it exposes no native/process/SQLite/provider-secret authority. See [private v6](../../docs/CONTRACTS.md#private-execution-v6-p1-005d) for byte bounds and unknown-outcome/restart semantics.

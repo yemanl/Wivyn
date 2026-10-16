@@ -45,3 +45,10 @@ P1-003D preserves Pi Durable background Tasks and the existing Session store, pr
 Reviewed prerequisites Skills #48 (`407fa3e`), Activity #49 (`0c9a267`) and Actions #50 (`43ff8ec`) are merged. Issue #47 integrates them from latest main under frozen parent #43: native Skills access/settings, exact owner-approved text actions and bounded private Activity with snapshot resync. [Evidence](evidence/p1-004d/README.md) distinguishes observed integration behavior from remaining work. Keep #43 open through owner review; no automatic merge/release.
 
 Follow-ups require separate Issues: safe retention/archival beyond 128 action records and 32 enabled Skill identities, broader supported Skill metadata/resources, OS-enforced filesystem race protection, historical activity storage/replay if needed, pagination/large-history measurement, Windows, packaged/signing release and native macOS accessibility/IME certification. No Gateway, Cron, marketplace, shell, computer control, autonomous Skill authoring, delegation or personality scope is added.
+
+
+## P1-005 execution expansion
+
+Reviewed Stage 0 #59, Web #57, MCP #60 and Tasks #58 are merged. Issue #56 integrates their production Engine/private Electron paths from `050f1fb`; [integration evidence](evidence/p1-005d/README.md) records delivery and checks. Parent #52 remains open until owner review, merge and acceptance; no self-merge/release.
+
+Deferred work remains separately scoped: remote/OAuth MCP, broader write-capable servers, OS sandbox/process isolation, task retention beyond 64 lifetime records/four active slots, explicit cost/token budgets, automated attention resolution, always-on Gateway/Cron/Heartbeat, browser/computer use, shell, delegation, full UI redesign, installer/signing and native platform certification. The current task ceiling supports up to 64 permission identities; larger MCP allowlists require a separate task selection/retention design rather than silently expanding authority.

@@ -2,8 +2,8 @@ import { Type } from '@earendil-works/pi-ai';
 import { defineExtension, defineTool, section } from '@earendil-works/pi-durable';
 import { z } from 'zod';
 import { WEB_LIMITS, WebSearchArgsSchema, WebFetchArgsSchema, WebSearchResultSchema, WebFetchResultSchema,
-  WebErrorSchema } from '../../../../packages/contracts/src/web.js';
-import type { WebSearchArgs } from '../../../../packages/contracts/src/web.js';
+  WebErrorSchema } from '@wivyn/contracts';
+import type { WebSearchArgs } from '@wivyn/contracts';
 import { fetchPublicText } from './fetch.js';
 import type { WebFetchPorts } from './fetch.js';
 import { abortable, check, fail, publicUrl, WebError } from './policy.js';

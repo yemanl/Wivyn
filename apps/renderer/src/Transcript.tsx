@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { CapabilityActivity } from './Capabilities';
+import { CapabilityActivity } from './Activity';
 import type { Snapshot } from '@wivyn/contracts';
 
 export function Transcript({ snapshot, awaitingAdmission, conversationId }: { conversationId: string; snapshot: Snapshot | undefined; awaitingAdmission: boolean }) {

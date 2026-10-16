@@ -4,7 +4,7 @@ import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { providerFromEnvironment } from '../provider.js';
 import { createBackgroundTaskService } from './service.js';
-import { TaskCreateSchema } from '../../../../packages/contracts/src/tasks.js';
+import { TaskCreateSchema } from '@wivyn/contracts';
 
 const [directory, baseUrl, serialized] = process.argv.slice(2);
 if (!directory || !baseUrl || !serialized) throw new Error('fixture arguments required');

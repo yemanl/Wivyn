@@ -1,3 +1,4 @@
+import { ExecutionRequestSchema, ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/contracts';
 import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
@@ -12,10 +13,10 @@ declare const __WIVYN_TEST__: boolean;
 const APP_URL = 'wivyn://app/index.html';
 const here = dirname(fileURLToPath(import.meta.url));
 const rendererRoot = resolve(here, '../../renderer/dist');
-const workerPath = resolve(here, '../../engine/dist/desktop.js');
+const workerPath = resolve(here, __WIVYN_TEST__ && process.argv.includes('--test-execution') ? '../../engine/dist/desktop-e2e.js' : '../../engine/dist/desktop.js');
 const workerEnv = { ...process.env };
 // Provider settings and workspace grant are forwarded only to the worker.
-for (const name of Object.keys(process.env)) if ((name === 'WIVYN_ALLOWED_WORKSPACE' || name === 'WIVYN_SKILLS_DIRECTORY') || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
+for (const name of Object.keys(process.env)) if ((name === 'WIVYN_ALLOWED_WORKSPACE' || name === 'WIVYN_SKILLS_DIRECTORY' || name.startsWith('WIVYN_WEB_') || name === 'WIVYN_MCP_SERVERS') || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
 protocol.registerSchemesAsPrivileged([{ scheme: 'wivyn', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window: BrowserWindow;
 let worker: Electron.UtilityProcess | undefined;
@@ -99,7 +100,7 @@ async function start() {
   worker.on('message', data => {
     let parsed;
     try {
-      if ((data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
+      if ((data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
       parsed = DesktopReplySchema.safeParse(data);
     } catch { rejectRequests(); return; }
     if (!parsed.success) { rejectRequests(); return; }
@@ -158,6 +159,20 @@ async function start() {
         if (!request.success) return { schemaVersion: 4, id, kind: 'error', code: 'invalid_request' };
         return AutomaticMemoryReplySchema.parse(await call(request.data));
       } catch { return { schemaVersion: 4, id, kind: 'error', code: 'runtime_unavailable' }; }
+    });
+  }
+  for (const operation of ['web_status', 'web_revoke', 'web_set', 'mcp_snapshot', 'mcp_server', 'mcp_tool', 'mcp_connect', 'mcp_disconnect', 'task_create', 'task_list', 'task_get', 'task_cancel', 'task_attach'] as const) {
+    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
+      trusted(event, args, true);
+      const id = randomUUID();
+      try {
+        if (Buffer.byteLength(JSON.stringify(args[0])) > (operation.startsWith('mcp_') ? 8_192 : MAX_EXECUTION_REQUEST_BYTES)) throw new Error();
+        const request = ExecutionRequestSchema.safeParse({ schemaVersion: 6, id, operation, input: args[0] });
+        if (!request.success) return { schemaVersion: 6, id, kind: 'error', code: 'invalid_request' };
+        const reply = ExecutionReplySchema.parse(await call(request.data));
+        if (Buffer.byteLength(JSON.stringify(reply)) > (operation.startsWith('mcp_') ? 48_000 : MAX_EXECUTION_REPLY_BYTES)) throw new Error();
+        return reply;
+      } catch { return { schemaVersion: 6, id, kind: 'error', code: 'runtime_unavailable' }; }
     });
   }
   for (const operation of ['actions_list', 'action_decide', 'action_resume', 'skills_list', 'skill_set', 'activity_attach', 'activity_poll', 'activity_detach'] as const) {

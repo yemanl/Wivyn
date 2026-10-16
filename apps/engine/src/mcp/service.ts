@@ -1,6 +1,6 @@
 import { Client, specTypeSchemas, type Tool } from '@modelcontextprotocol/client';
 import { z } from 'zod';
-import { McpCallResultSchema, McpListResultSchema, McpCallSchema, McpServerDecisionSchema, McpToolDecisionSchema, McpSnapshotSchema, type McpCall, type McpManagementClient, type McpSnapshot, type McpServerDecision, type McpToolDecision } from '../../../../packages/contracts/src/mcp.js';
+import { McpCallResultSchema, McpListResultSchema, McpCallSchema, McpServerDecisionSchema, McpToolDecisionSchema, McpSnapshotSchema, type McpCall, type McpManagementClient, type McpSnapshot, type McpServerDecision, type McpToolDecision } from '@wivyn/contracts';
 import { boundedJson, checkConfig, codeOf, fail, fingerprint, LIMITS, McpError, sanitize, serverIdentity, type CheckedConfig, type McpServerConfig } from './policy.js';
 import { compileSchema } from './schema.js';
 import { validateSettings, type McpSettings, type McpSettingsPort } from './settings.js';
@@ -31,8 +31,9 @@ export class McpService implements McpManagementClient, McpModelPort {
     for (const input of configs) {
       const config = checkConfig(input);
       if (servers.some(s => s.config.id === config.id)) return fail('invalid_request');
-      const identity = await serverIdentity(config);
-      servers.push({ config, identity, tools: [], status: 'disconnected', error: null });
+      let identity: string; let error: 'identity_changed' | null = null;
+      try { identity = await serverIdentity(config); } catch { identity = fingerprint({ unavailable: config }); error = 'identity_changed'; }
+      servers.push({ config, identity, tools: [], status: error ? 'failed' : 'disconnected', error });
     }
     return new McpService(servers, settings, persistence, [...secrets]);
   }

@@ -1,7 +1,6 @@
 # Durable background task module (#55 / Track C)
 
-Status: independent module for owner review. Not connected to the Agent, HTTP,
-Electron IPC, Activity or main renderer. Track D (#56) owns that integration.
+Status: connected on the Issue #56 review branch to the existing Engine, private v6 IPC, TaskCenter and independent bounded Activity. See [integration evidence](../../../../docs/evidence/p1-005d/README.md). The handoff sequence below documents the integration contract.
 
 `createBackgroundTaskService(ports)` owns one bounded Session `wivyn.tasks`
 document on the existing Harness/SQLite. It creates a native ownerless, non-fork
@@ -10,7 +9,7 @@ and writes the private conversation binding and index in one native transaction.
 There is no scheduler, separate database, timer, daemon or model-write tool.
 
 The public surface is `create`, conversation-bound `list/get/cancel`. The Engine
-also gets startup `reconcile` and transaction-only `resolveNative` for binding
+also gets startup `reconcile`, verified `observation`, and transaction-only `resolveNative` for binding
 existing tool/Action permission checks to the originating user conversation.
 `hasBackgroundTaskHistory` is the sticky fail-closed HTTP privacy check. Read it
 before listening or enabling any native progress; a present empty document is
@@ -118,3 +117,6 @@ pnpm exec tsx --conditions=development --test apps/engine/src/tasks/*.test.ts ap
 See [evidence](../../../../docs/evidence/p1-005c/README.md) for actual verification,
 acceptance mapping and the distinction between native subprocess recovery and
 Engine ownership-lock reclamation.
+
+
+Track D correctness fixes: reconcile with no task-history document initializes without creating one; existing empty documents remain sticky private. `resolveNative` refreshes/mutates the actual transaction row and rechecks current configuration. The Engine commits an attention/refusal before denying dispatch. A committed native tool receipt carrying an `isError` transcript result is also conservative attention, including MCP timeout/unavailable responses. Verified observation returns a handle only to Engine code; Renderer receives a public task Activity stream UUID. Shared contracts now import from the compiled package.

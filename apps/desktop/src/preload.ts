@@ -1,3 +1,4 @@
+import { ExecutionReplySchema } from '@wivyn/contracts';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DesktopBridge } from '@wivyn/contracts';
 // Main validates the owning frame; validate the v3 result again before publishing it.
@@ -20,7 +21,27 @@ async function capabilityCall<K extends keyof CapabilityValues>(operation: K, in
   if (reply.kind === 'error' || reply.kind !== operation) throw new Error('capability_unavailable');
   return reply.value as CapabilityValues[K];
 }
+type ExecutionValues = { [R in Exclude<import('@wivyn/contracts').ExecutionReply, { kind: 'error' }> as R['kind']]: R['value'] };
+async function executionCall<K extends keyof ExecutionValues>(operation: K, input: object): Promise<ExecutionValues[K]> {
+  const reply = ExecutionReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
+  if (reply.kind === 'error') throw new Error(reply.code);
+  if (reply.kind !== operation) throw new Error('runtime_unavailable');
+  return reply.value as ExecutionValues[K];
+}
 const bridge: DesktopBridge = {
+  execution: {
+    attachTask: input => executionCall('task_attach', input),
+    setWeb: enabled => executionCall('web_set', { enabled }),
+    webStatus: () => executionCall('web_status', {}), revokeWeb: () => executionCall('web_revoke', {}),
+    mcp: {
+      snapshot: () => executionCall('mcp_snapshot', {}), setServer: input => executionCall('mcp_server', input),
+      setTool: input => executionCall('mcp_tool', input), connect: input => executionCall('mcp_connect', input), disconnect: input => executionCall('mcp_disconnect', input),
+    },
+    tasks: {
+      create: input => executionCall('task_create', input), list: conversationId => executionCall('task_list', { conversationId }),
+      get: input => executionCall('task_get', input), cancel: input => executionCall('task_cancel', input),
+    },
+  },
   capabilities: {
     actions: conversationId => capabilityCall('actions_list', { conversationId }),
     decide: input => capabilityCall('action_decide', input),

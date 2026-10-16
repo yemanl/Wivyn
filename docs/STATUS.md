@@ -1,6 +1,6 @@
 # Actual implementation status
 
-Integration base: latest merged `main` **43ff8ec**, including Skills #48, Activity #49 and Actions #50. Issue #47 integrates their production paths on this review branch. No release or production-security claim.
+Integration base: latest fetched `origin/main` **050f1fb9fe54b08baa8129efae78eb99193f6a21**, including reviewed Stage 0 #59 and modules #57/#60/#58. Issue #56 connects their production paths on this review branch; parent #52 remains open through owner acceptance. No release or production-security claim.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Private Electron chat now runs default-on, conservative automatic extraction/con
 PR #40 P2 review correction: automatic Task results now count only actual A `added`/`updated` mutations; NOOP, suppression, authority/conflict and other refusals contribute zero. A zero-write task completes with `skipped/count=0` and a skipped receipt. Final memory writes, receipt/capacity and native task outcome remain in the same coordinated transaction. Native regressions inspect outcomes and receipts across restart, including mixed ADD/NOOP batches, duplicates, user-maintained conflicts, suppression and real updates. Already-terminal historical outcomes are not rewritten.
 
 
-## P1-004D integration (Issue #47, owner review pending)
+## P1-004D integration (Issue #47, merged PR #51)
 
 The existing Electron context bar opens **Skills & actions**. Local Skills default disabled and retain owner enablement in native Session storage. The actual model can list/read enabled instructions through Pi Durable ToolTasks. Editing/replacing instructions changes identity and defaults the replacement to disabled. A sticky Session marker blocks the unauthenticated HTTP diagnostic even after disablement or configuration/root removal.
 
@@ -92,7 +92,7 @@ Native `watch()` and `viewState()` drive safe activity, provisional text and too
 [Integration evidence](evidence/p1-004d/README.md) records default test discovery, actual Electron scenarios, retained artifacts and command results. No exactly-once filesystem guarantee, hostile-filesystem race protection, historical activity replay, arbitrary Skill scripts, Windows certification, packaged release or native macOS accessibility certification is claimed.
 
 
-## P1-005 Stage 0 MCP dependency preflight (owner review pending)
+## P1-005 Stage 0 MCP dependency preflight (merged PR #59)
 
 Engine now pins `@modelcontextprotocol/client` 2.3.1; the SDK is exercised only
 by synthetic compatibility tests. No production MCP capability is registered.
@@ -101,4 +101,17 @@ upgrades. Actual Electron 44.7.2 / Node 24.21.0 utilityProcess verification and
 all 41 isolated Desktop scenarios pass. Commands, protocol
 negotiation and environment-inheritance caveats are documented in
 [Stage 0 evidence](evidence/p1-005-stage0/README.md).
-Issue #54 remains gated on owner review and merge of this dependency PR.
+The preflight gate is complete. MCP module #60 and sibling Web/Tasks modules are merged; production integration is recorded below.
+
+
+## P1-005D execution integration (Issue #56, owner review pending)
+
+The existing **Skills & actions** panel now mounts Web research controls, `McpManager`, and `TaskCenter`. One Engine/Harness/SQLite owns all of them. Shared Web/MCP/Tasks contracts use compiled package exports; default tests discover every module suite. Strict private v6 operations preserve older v1–v5 paths.
+
+Web defaults disabled. Trusted startup configuration selects Brave and supplies its Engine-only key. Installing Web tools requires `WIVYN_WEB_ENABLED=1`, `WIVYN_WEB_PROVIDER=brave`, `WIVYN_WEB_API_KEY`, and an Engine restart. The panel explicitly reports that requirement; once installed it persists owner enable/revoke decisions. Missing configuration fails closed with a fixed configuration error. Every new request checks current access; previously retained sources stay private after revocation/config removal. Production DNS/socket-peer/redirect/resource policy remains unchanged.
+
+MCP startup reads sticky settings even without configured servers. Missing/modified optional executables cannot deny unrelated private chat; their current identity cannot reuse old consent. Configuration/executable/arguments/environment stay Engine-only. Owner server/tool consent and explicit Connect are separate; restart never connects. The explicit child environment and unsafe replay policy remain. Trusted local servers are not OS-sandboxed, and owner read-only attestation is no technical guarantee.
+
+Task creation uses a hidden independent native Conversation, excluded from ordinary chat enumeration and automatic-memory provenance. Stable public task/request IDs bind immutable instructions and the verified originating chat. Tasks get explicit Web/MCP/workspace/Action tool ceilings, with exact permission identities and no memory/Skills expansion. Startup reconciliation and abort marks precede automatic-memory reconciliation and all ordinary native recovery. Dispatch rechecks current policy, including historical prepared execution; attention/cancelled tasks cannot dispatch later tools. Both failed native receipts and committed `isError` tool results conservatively enter attention. Exact owner-approved Actions still own file publication.
+
+Task Activity uses separate bounded attachments and never replaces active chat observation. Switching chats keeps native work alive; full app quit stops work until reopen. Cancellation cannot undo an external operation. Attention has no automatic retry/resume. Up to 64 retained tasks/four active slots and 64 opaque permission identities remain bounded; no retention eviction or cost budget is added. See [integration evidence](evidence/p1-005d/README.md) for commands, connected safety regressions, isolated Electron results and limitations.

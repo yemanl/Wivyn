@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TaskCenter } from './TaskCenter.js';
-import type { TaskBinding, TaskView } from '../../../../../packages/contracts/src/tasks.js';
+import type { TaskBinding, TaskView } from '@wivyn/contracts';
 const row: TaskView = { schemaVersion: 1, taskId: '12345678-1234-4234-8234-123456789abc', conversationId: 'abcdefab-1234-4234-8234-123456789abc', requestId: 'aaaaaaaa-1234-4234-8234-123456789abc', content: '<script>task</script>', answer: null, status: 'running', reason: 'none', cancelRequested: false };
 const props = { tasks: [row], content: '', busy: false, onContentChange() {}, onCreate() {}, onCancel(_binding: TaskBinding) {}, onReload() {} };
 test('task center escapes private text, labels lifecycle and separates committed answer from pending work', () => {
