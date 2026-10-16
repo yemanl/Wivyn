@@ -17,7 +17,7 @@ import { openAgent } from './agent.js';
 import { startEngine } from './server.js';
 import { providerFromEnvironment } from './provider.js';
 import { origin } from './web/fixtures.js';
-import { BackgroundTasksDoc } from './tasks/index.js';
+import { TaskRecords } from './tasks/storage.js';
 import { executionFromEnvironment } from './execution-config.js';
 
 async function until<T>(read: () => Promise<T>, accept: (value: T) => boolean) {
@@ -43,8 +43,8 @@ async function gateway() {
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   const address = server.address(); assert.ok(address && typeof address !== 'string');
-  const provider = providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'synthetic', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1` });
-  return { provider, received, calls: () => calls, script(value: typeof script) { script = value; }, hold(value: boolean) { hold = value; if (!hold) { for (const done of held) done(); held.clear(); } }, async close() { server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); } };
+  const configuration = () => providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'synthetic', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1` });
+  return { provider: configuration(), configuration, received, calls: () => calls, script(value: typeof script) { script = value; }, hold(value: boolean) { hold = value; if (!hold) { for (const done of held) done(); held.clear(); } }, async close() { server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); } };
 }
 
 test('connected Web: native private sources, immediate revoke, keyless restart and sticky HTTP gate', async () => {
@@ -116,8 +116,8 @@ test('attention task with pending native generation cannot dispatch Actions afte
     const input = { conversationId: origin, taskId: randomUUID(), requestId: randomUUID(), content: 'attention synthetic task' };
     await agent.execution.tasks.create(input); await until(async () => g.calls(), n => n > 0); await agent.close();
     // Synthetic native checkpoint edit while the real Engine is stopped, never a second SQLite writer.
-    const h = await Harness.open(await openNodeSqliteStorage(join(dir, 'session.sqlite')), { registry: createRegistry(), models: g.provider.models, onReport() {} }, context);
-    await h.commit(async tx => { const row = (await tx.doc(BackgroundTasksDoc)).tasks[0]!; row.status = 'needs_attention'; row.reason = 'uncertain_effect'; }, context);
+    const h = await Harness.open(await openNodeSqliteStorage(join(dir, 'session.sqlite')), { registry: createRegistry(), models: g.configuration().models, onReport() {} }, context);
+    await h.commit(async tx => { const row = (await tx.doc(TaskRecords, input.taskId, null)).value!.row; row.status = 'needs_attention'; row.reason = 'uncertain_effect'; }, context);
     await h.close(context);
     g.hold(false); g.script([{ name: 'propose_text_action', args: { operation: 'create_text', path: 'blocked.txt', content: 'must not dispatch' } }]);
     const before = g.calls(); agent = await openAgent({ dataDirectory: dir, workspace, provider: g.provider });
@@ -143,15 +143,15 @@ test('attention quarantines a previously prepared replay-safe native tool before
       async execute(_args, _api, ctx) { prepared++; await new Promise<void>((_done, reject) => ctx.abortSignal!.addEventListener('abort', () => reject(new Error('synthetic shutdown')), { once: true })); return { output: [] }; },
     });
     const ext = defineExtension({ name: 'wivyn.actions', tools: [tool] }); const registry = createRegistry(); registry.install(ext);
-    h = await Harness.open(await openNodeSqliteStorage(join(dir, 'session.sqlite')), { registry, models: g.provider.models, onReport() {} }, context);
-    const row = (await h.snapshot(BackgroundTasksDoc, context))!.tasks[0]!;
+    h = await Harness.open(await openNodeSqliteStorage(join(dir, 'session.sqlite')), { registry, models: g.configuration().models, onReport() {} }, context);
+    const row = (await h.snapshot(TaskRecords, input.taskId, context))!.value!.row;
     const conversation = (await h.conversation(row.nativeId as Parameters<typeof h.conversation>[0], context))!;
     await conversation.configure({ model: g.provider.model!, tools: [tool], extensions: [ext] }, context);
     g.hold(false); g.script([{ name: 'propose_text_action', args: { operation: 'create_text', path: 'blocked.txt', content: 'blocked' } }]);
     h.resume(); await until(async () => prepared, n => n === 1);
     const native = await h.commit(tx => tx.scanTasks({ conversationId: conversation.id }, 100), context);
     assert.ok(native.items.some(t => t.kind === 'pi.tool' && t.state.status !== 'terminal' && 'checkpoint' in t.state && (t.state.checkpoint as { phase?: string }).phase === 'execute'));
-    await h.commit(async tx => { const r = (await tx.doc(BackgroundTasksDoc)).tasks[0]!; r.status = 'needs_attention'; r.reason = 'uncertain_effect'; }, context);
+    await h.commit(async tx => { const r = (await tx.doc(TaskRecords, input.taskId, null)).value!.row; r.status = 'needs_attention'; r.reason = 'uncertain_effect'; }, context);
     await h.close(context); h = undefined;
     agent = await openAgent({ dataDirectory: dir, workspace, provider: g.provider });
     assert.equal((await agent.execution.tasks.get({ conversationId: origin, taskId: input.taskId })).status, 'needs_attention');
@@ -173,7 +173,7 @@ test('live permission revocation durably enters attention and blocks subsequent 
     await agent.execution.revokeWeb();
     g.script([{ name: 'web_search', args: { query: 'must not dispatch' } }, { name: 'propose_text_action', args: { operation: 'create_text', path: 'blocked.txt', content: 'must not propose' } }]);
     g.hold(false);
-    await until(async () => g.calls(), n => n >= 3);
+    await until(() => agent.execution.tasks.get({ conversationId: origin, taskId: task.taskId }), t => t.status === 'needs_attention');
     const view = await agent.execution.tasks.get({ conversationId: origin, taskId: task.taskId });
     assert.equal(view.status, 'needs_attention'); assert.equal(view.reason, 'policy_denied'); assert.equal(searches, 0);
     assert.deepEqual(await agent.capabilities.actions(origin), []);
@@ -187,7 +187,7 @@ test('committed isError tool result quarantines later task Actions despite a suc
     g.script([{ name: 'web_search', args: { query: 'missing configured adapter' } }, { name: 'propose_text_action', args: { operation: 'create_text', path: 'blocked.txt', content: 'must not propose' } }]);
     const origin = (await agent.snapshot()).conversationId;
     const task = await agent.execution.tasks.create({ conversationId: origin, taskId: randomUUID(), requestId: randomUUID(), content: 'error synthetic task' });
-    await until(async () => g.calls(), n => n >= 3);
+    await until(() => agent.execution.tasks.get({ conversationId: origin, taskId: task.taskId }), t => t.status === 'needs_attention');
     assert.equal((await agent.execution.tasks.get({ conversationId: origin, taskId: task.taskId })).status, 'needs_attention');
     assert.deepEqual(await agent.capabilities.actions(origin), []);
   } finally { await agent.close(); await g.close(); await rm(dir, { recursive: true, force: true }); await rm(workspace, { recursive: true, force: true }); }
@@ -270,14 +270,14 @@ for (const failingB of [false, true]) test(`running task MCP discovery never con
     const aLists = await f.listCount(); const bLists = await second.listCount();
     if (failingB) await second.mode({ badWire: true });
     g.script([{ name: 'mcp_list_tools', args: {} }, { name: 'mcp_call', args: b }]); g.hold(false);
-    await until(async () => g.calls(), n => n >= 3);
+    await until(() => agent.execution.tasks.get({ conversationId: origin, taskId: task.taskId }), t => t.status === 'needs_attention');
     assert.equal(await second.listCount(), bLists, 'task must not send tools/list to B, even when B would fail');
     assert.equal(await f.listCount(), aLists + 1, 'task still discovers authorized A');
     const messages = (g.received.at(-1) as { messages: { role: string; content: string }[] }).messages.filter(m => m.role === 'tool');
     const listed = JSON.parse(messages[0]!.content);
     assert.deepEqual(listed.tools.map((t: { serverId: string }) => t.serverId), [f.config.id]);
     assert.doesNotMatch(messages[0]!.content, /second/);
-    assert.match(messages[1]!.content, /policy_denied/);
+    assert.equal(messages.length, 1, 'denied tool stops subsequent model dispatch');
     assert.equal(await f.count(), 0); assert.equal(await second.count(), 0);
     assert.equal((await agent.execution.tasks.get({ conversationId: origin, taskId: task.taskId })).status, 'needs_attention');
     await second.mode({});

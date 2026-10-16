@@ -1,7 +1,11 @@
+import { randomUUID } from 'node:crypto';
+import { DesktopHostRequestSchema, DesktopHostReplySchema, DesktopLifecycleSchema } from '@wivyn/contracts';
+import { ProactiveReplySchema, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/contracts';
+import { proactiveRequest } from './proactive.js';
 import { ExecutionConfigurationError } from './execution-config.js';
 import { ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/contracts';
 import { McpError } from './mcp/index.js';
-import { BackgroundTaskError } from './tasks/index.js';
+import { BackgroundTaskError, TaskLifecycleError } from './tasks/index.js';
 import { existsSync } from 'node:fs';
 import { CapabilityReplySchema, MAX_CAPABILITY_BYTES, DesktopRequestSchema, MemoryReplySchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES } from '@wivyn/contracts';
 import type { DesktopReply } from '@wivyn/contracts';
@@ -16,20 +20,51 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
   } }).parentPort;
   if (!port) throw new Error('Private desktop parent port required.');
   if (existsSync('.env')) process.loadEnvFile('.env');
+  const hostReplies = new Map<string, { resolve(ok: boolean): void; timer: ReturnType<typeof setTimeout> }>();
+  async function hostCall(kind: 'settings' | 'notify', input: object): Promise<boolean> {
+    if (hostReplies.size >= 32) return false;
+    const id = randomUUID();
+    const request = DesktopHostRequestSchema.parse({ channel: 'desktop-host', id, kind, input });
+    return new Promise(resolve => {
+      const timer = setTimeout(() => { hostReplies.delete(id); resolve(false); }, 5000);
+      hostReplies.set(id, { resolve, timer });
+      (port.postMessage as (reply: unknown) => void)(request);
+    });
+  }
+  port.on('message', event => {
+    const parsed = DesktopHostReplySchema.safeParse(event.data);
+    if (parsed.success) {
+      const waiting = hostReplies.get(parsed.data.id);
+      if (waiting) { clearTimeout(waiting.timer); hostReplies.delete(parsed.data.id); waiting.resolve(parsed.data.ok); }
+    }
+    const lifecycle = DesktopLifecycleSchema.safeParse(event.data);
+    if (lifecycle.success && agent) {
+      if (lifecycle.data.suspended) agent.proactive.seal(); else void agent.proactive.resume().catch(() => {});
+    }
+  });
   let configurationFailure = false;
   let agent: Awaited<ReturnType<typeof openAgent>> | undefined;
-  try { agent = await openAgent({ ...(process.env.WIVYN_DATA_DIRECTORY ? { dataDirectory: process.env.WIVYN_DATA_DIRECTORY } : {}), ...options }); } catch (error) { configurationFailure = error instanceof ExecutionConfigurationError; /* Fail closed. */ }
+  try { agent = await openAgent({ ...(process.env.WIVYN_DATA_DIRECTORY ? { dataDirectory: process.env.WIVYN_DATA_DIRECTORY } : {}), ...options, desktop: {
+    notifications: { async notify(input) { return await hostCall('notify', input) ? 'sent' : 'unavailable'; } },
+    resident: { async apply(input) { if (!await hostCall('settings', input)) throw new Error('runtime_unavailable'); }, async quit() {} },
+  } }); } catch (error) { configurationFailure = error instanceof ExecutionConfigurationError; /* Fail closed. */ }
   let queue = Promise.resolve();
   const memoryOperations = new Set<Promise<void>>();
   port.on('message', event => {
     let parsed;
     try {
-      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
+      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
       parsed = DesktopRequestSchema.safeParse(event.data);
     } catch { return; }
     if (!parsed.success) return;
     const request = parsed.data;
+    if (request.operation === 'close') agent?.proactive.seal();
     const run = async () => {
+      if (request.schemaVersion === 7) {
+        let reply = agent ? await proactiveRequest(agent, request) : ProactiveReplySchema.parse({ schemaVersion: 7, id: request.id, kind: 'error', code: 'runtime_unavailable' });
+        if (Buffer.byteLength(JSON.stringify(reply)) > MAX_PROACTIVE_REPLY_BYTES) reply = ProactiveReplySchema.parse({ schemaVersion: 7, id: request.id, kind: 'error', code: 'runtime_unavailable' });
+        port.postMessage(reply); return;
+      }
       if (request.schemaVersion === 6) {
         let reply;
         try {
@@ -52,7 +87,7 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
           }
           reply = ExecutionReplySchema.parse({ schemaVersion: 6, id: request.id, kind: request.operation, value });
           if (Buffer.byteLength(JSON.stringify(reply)) > (request.operation.startsWith('mcp_') ? 48_000 : MAX_EXECUTION_REPLY_BYTES)) throw new Error();
-        } catch (e) { reply = ExecutionReplySchema.parse({ schemaVersion: 6, id: request.id, kind: 'error', code: e instanceof McpError || e instanceof BackgroundTaskError || e instanceof ExecutionConfigurationError ? e.code : 'runtime_unavailable' }); }
+        } catch (e) { reply = ExecutionReplySchema.parse({ schemaVersion: 6, id: request.id, kind: 'error', code: e instanceof McpError || e instanceof BackgroundTaskError || e instanceof TaskLifecycleError && ['invalid_input', 'not_found', 'conflict', 'capacity', 'policy_denied', 'runtime_unavailable', 'corrupt_registry'].includes(e.code) || e instanceof ExecutionConfigurationError ? e.code : 'runtime_unavailable' }); }
         port.postMessage(reply); return;
       }
       if (request.schemaVersion === 5) {
@@ -110,6 +145,7 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
       const base = { schemaVersion: 1 as const, id: request.id };
       try {
         if (request.operation === 'close') {
+          agent?.proactive.seal();
           await Promise.allSettled([...memoryOperations]);
           await agent?.close();
           port.postMessage({ ...base, kind: 'close' });
@@ -129,7 +165,7 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
       }
     };
     // Memory CRUD never waits for chat admission or model work in the legacy queue.
-    if (request.schemaVersion === 6 || request.schemaVersion === 3 || request.schemaVersion === 4 || request.schemaVersion === 5 && !request.operation.startsWith('activity_')) {
+    if (request.schemaVersion === 7 || request.schemaVersion === 6 || request.schemaVersion === 3 || request.schemaVersion === 4 || request.schemaVersion === 5 && !request.operation.startsWith('activity_')) {
       const operation = run();
       memoryOperations.add(operation);
       void operation.finally(() => memoryOperations.delete(operation));

@@ -1,6 +1,6 @@
 # Wivyn Electron host
 
-Run `pnpm dev:desktop` from the repository root. Window close, app quit and SIGINT/SIGTERM trigger graceful Engine shutdown. It builds strict TypeScript and local React assets before opening the actual Electron window. Restart the command after source edits; no Vite HTTP service or external browser is involved. Electron 44.7.2 embeds Node 24.21.0; the development toolchain remains Node 22.22.3. The tested `utilityProcess.fork` loads the built Engine ESM and its actual Pi Durable 1.2.0/node:sqlite storage, without a system Node child.
+Run `pnpm dev:desktop` from the repository root. With resident mode off (the default), window close triggers graceful Engine shutdown; app Quit and SIGINT/SIGTERM always request shutdown. A working explicitly enabled tray can instead retain the Engine. It builds strict TypeScript and local React assets before opening the actual Electron window. Restart the command after source edits; no Vite HTTP service or external browser is involved. Electron 44.7.2 embeds Node 24.21.0; the development toolchain remains Node 22.22.3. The tested `utilityProcess.fork` loads the built Engine ESM and its actual Pi Durable 1.2.0/node:sqlite storage, without a system Node child.
 
 `src/main.ts` supervises the private Engine port, serves allowlisted assets at `wivyn://app/index.html`, checks IPC sender and schemas, denies external navigation/network/permissions, and keeps the renderer sandboxed. `src/preload.ts` bundles to sandbox-compatible CommonJS and exposes only `getHealth`, `listConversations`, `createConversation`, `selectConversation`, `updateConversation`, `getConversation`, and `submitMessage`, plus the memory methods below. The renderer has no provider or database access.
 
@@ -31,3 +31,12 @@ P1-004D adds the fixed `capabilities` preload object: actions/decide, skills/set
 Main owns lifecycle, exact sender/frame/app-URL validation and fixed private IPC channels. Sandbox/context isolation stay enabled; Renderer has no Node, raw IPC, process or database access. Preload exposes typed allowlisted operations from compiled `@wivyn/contracts`, including private v6 Web/MCP/Tasks management. Configurations, executable authority, provider keys and native identities remain Engine-only.
 
 Production Main forks built `apps/engine/dist/desktop.js`. `build:e2e` additionally builds test Main and `desktop-e2e.js` with deterministic offline transport seams; the production build removes that selector. App shutdown joins private operations/MCP/Harness before releasing storage ownership. Run unattended macOS Electron checks only via root `pnpm e2e:isolated`. See [E2E](../../docs/E2E.md) and [P1-005D evidence](../../docs/evidence/p1-005d/README.md).
+
+
+## P1-006D resident and private proactive host
+
+Preload now exposes only a fixed typed `proactive` client and read-only `desktopStatus` in addition to existing methods. Main validates operation allowlist, owner/top frame/app URL, bytes, correlation/kind and payloads. Engine alone owns data, desired settings and dispatch. Main-only host messages apply validated settings or create a generic notification; notification clicks re-fetch saved itemId in Engine and only navigate.
+
+Main binds [resident/notification adapters](src/resident/README.md) to the existing app, BrowserWindow factory, Tray and powerMonitor. Resident and notifications default OFF. Only a working tray allows hide/keep-running; loss restores visibility and close-to-Quit. Activate/second-instance recreates only Renderer on the existing worker. Single-instance ownership and the Engine data lock remain independent safeguards. Suspend seals dispatch, resume reconciles elapsed time, and full Quit seals before draining journals/worker/MCP/Harness and releasing resources. No automatic worker/MCP reconnect or login startup is added.
+
+The E2E-only simulated-tray flag is compiled out of production and checked by bundle inspection. Linux/Xvfb tests demonstrate real Engine execution/Inbox with all Renderers destroyed, while OS adapter simulations remain explicitly labelled. [Evidence and native platform limits](../../docs/evidence/p1-006d/README.md).

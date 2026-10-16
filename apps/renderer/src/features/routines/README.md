@@ -36,3 +36,8 @@ pnpm exec tsx --conditions=development --test apps/renderer/src/features/routine
 
 See [Engine wiring checklist](../../../../engine/src/routines/README.md) and
 [evidence](../../../../../docs/evidence/p1-006a/README.md).
+
+
+## D mounted parent
+
+`../../../ProactivePanel.tsx` now supplies verified origin, exact revision/digest, current UTC clock, authoritative public capability choices, retained original retry closures, proposal discovery/get and paged occurrences. It strips current-record metadata when creating a revised definition and supports revising pending previews. Default tests include the module suite; [actual Electron flows](../../../../../docs/evidence/p1-006d/README.md) provide mounted production evidence.

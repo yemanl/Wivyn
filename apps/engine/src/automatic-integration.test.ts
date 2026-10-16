@@ -49,7 +49,8 @@ async function fixture(t: TestContext, transport: 'private' | 'http' = 'private'
   });
   await new Promise<void>(done => gateway.listen(0, '127.0.0.1', done));
   const address = gateway.address(); assert.ok(address && typeof address !== 'string');
-  const provider = providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'synthetic' });
+  const configuration = () => providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'synthetic' });
+  const provider = configuration();
   let agent = await openAgent({ dataDirectory: directory, provider, transport });
   t.after(async () => { await agent.close(); gateway.closeAllConnections(); await new Promise<void>(done => gateway.close(() => done())); await rm(directory, { recursive: true, force: true }); });
   const tasks = () => {
@@ -57,7 +58,7 @@ async function fixture(t: TestContext, transport: 'private' | 'http' = 'private'
     try { return db.prepare("SELECT record FROM tasks WHERE json_extract(record, '$.kind') = 'wivyn.memory.extract' ORDER BY id").all().map(row => JSON.parse(row.record as string)); }
     finally { db.close(); }
   };
-  return { get agent() { return agent; }, directory, provider, calls: () => calls, tasks,
+  return { get agent() { return agent; }, directory, get provider() { return configuration(); }, calls: () => calls, tasks,
     candidateCopies(value: number) { copies = value; },
     hold(value: Promise<void> | undefined) { gate = value; }, holdChat(value: Promise<void> | undefined) { chatGate = value; }, invalid(value: boolean) { invalid = value; },
     async reopen() { await agent.close(); agent = await openAgent({ dataDirectory: directory, provider, transport }); },

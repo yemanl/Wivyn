@@ -1,6 +1,6 @@
 # Engine Inbox (P1-006C / #66)
 
-Standalone module; production bootstrap/private v7 registration belong to D #67.
+Reusable module; D #67 now supplies production bootstrap/private v7 registration.
 Factory: `createInboxService(InboxModulePorts)` in [index.ts](index.ts). Uses only
 the existing Harness and native Session document families, never raw SQL, another
 database, Activity or a renderer listener.
@@ -78,10 +78,17 @@ atomic rollback, persistence, cursor forgery/store/filter/expiry, failed task an
 blocked/missed routine navigation facts, provisional refusal, corrupt data and both
 notification crash windows. No Activity or renderer exists in those tests.
 
-Run from root; default test discovery is D-owned and does not include C yet:
+Run from root; default test discovery now includes these suites:
 
 ```sh
 pnpm exec tsx --conditions=development --test apps/engine/src/inbox/*.test.ts apps/renderer/src/features/inbox/*.test.ts apps/desktop/src/resident/*.test.ts
 ```
 
 [Evidence and Integrator wiring](../../../../docs/evidence/p1-006c/README.md).
+
+
+## D production delivery binding (#67)
+
+Production `agent.ts` binds this service to the same Harness and coordinator. `delivery.ts` merges real B task/result events and existing committed Action proposal facts into paged native journal records; A supplies its existing event port directly. A bounded Engine wake reconciles C at startup and while no Renderer exists. The source cursors/dedupe remain recoverable after missed hints or restart.
+
+Private v7 `inbox_get` re-fetches saved itemId and reauthorizes current result/task/routine/proposal/Action targets. Opening never marks read or approves. Main binds generic notifications and desired settings to existing adapters; claim semantics remain unchanged. Inbox/delivery/settings markers join startup/dynamic HTTP exclusion. All module suites now run in default `pnpm test`; [production and mounted Electron evidence](../../../../docs/evidence/p1-006d/README.md) distinguishes native integration from OS simulations.

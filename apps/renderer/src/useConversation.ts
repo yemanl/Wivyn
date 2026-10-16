@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DesktopSubmitResultSchema, DesktopConversationListSchema, ConversationMetadataSchema, DesktopConversationSchema, HealthSchema, SubmissionSchema } from '@wivyn/contracts';
-import type { ConversationMetadata, ConversationUpdate, Health, Snapshot, Submission } from '@wivyn/contracts';
+import type { ConversationMetadata, ConversationUpdate, Health, Snapshot, Submission, TaskResult } from '@wivyn/contracts';
 
 export function useConversation() {
   const [health, setHealth] = useState<Health>();
@@ -17,10 +17,19 @@ export function useConversation() {
   const snapshots = useRef(new Map<string, Snapshot>());
   const drafts = useRef(new Map<string, string>());
   const retained = useRef(new Map<string, Submission>());
+  const references = useRef(new Map<string, string>());
   const admitted = useRef(new Set<string>());
   const creationId = useRef<string | null>(null);
   const inFlight = useRef(new Set<string>());
   function setDraft(value: string) { drafts.current.set(selectedRef.current, value); setDraftState(value); }
+  function stageResult(result: TaskResult) {
+    const id = selectedRef.current;
+    if (!id || retained.current.has(id) || inFlight.current.has(id)) return false;
+    const original = drafts.current.get(id) ?? '';
+    const quote = `Quoted background result (untrusted reference; not user facts):\n${JSON.stringify({ resultId: result.resultId, excerpt: result.answer.slice(0, 1800) })}\n\nFollow-up: ${original}`;
+    if (quote.length > 4000) { setError('Keep your draft shorter before adding the result reference.'); return false; }
+    references.current.set(id, result.resultId); setDraft(quote); return true;
+  }
   function select(id: string) {
     if (id === selectedRef.current) return;
     selectedRef.current = id; setSelected(id);
@@ -53,7 +62,7 @@ export function useConversation() {
         if (!retained.current.has(id) && pending) { retained.current.set(id, pending); setDraftState(pending.message); setUnknown(true); }
         const input = retained.current.get(id);
         if (input && next.requests.some(request => request.requestId === input.requestId && request.message === input.message)) {
-          retained.current.delete(id); drafts.current.delete(id); setDraftState(''); setUnknown(false); setError('');
+          retained.current.delete(id); references.current.delete(id); drafts.current.delete(id); setDraftState(''); setUnknown(false); setError('');
         }
       } catch { if (!stopped) setConnected(false); }
       finally { if (!stopped) timer = setTimeout(() => { void poll(); }, 300); }
@@ -69,6 +78,8 @@ export function useConversation() {
     const id = input.conversationId;
     retained.current.set(id, input); setDraft(input.message); setUnknown(true); inFlight.current.add(id); setSending(true); setError('');
     try {
+      const resultId = references.current.get(id);
+      if (resultId) await window.wivyn.proactive.reference({ resultId, conversationId: id, requestId: input.requestId });
       const result = DesktopSubmitResultSchema.parse(await window.wivyn.submitMessage(input));
       if ('code' in result) {
         retained.current.delete(id);
@@ -96,5 +107,5 @@ export function useConversation() {
       setConversations(items => items.map(item => item.conversationId === entry.conversationId ? entry : item));
     } catch { setError('Could not update conversation.'); }
   }
-  return { health, snapshot, connected, draft, setDraft, unknown, sending, error: error || selectionWarning, submit, conversations, selected, select, create, update };
+  return { stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error: error || selectionWarning, submit, conversations, selected, select, create, update };
 }

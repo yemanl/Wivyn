@@ -64,3 +64,8 @@ real-dispatch decisions. Stage 0 proves feasibility only. B migration/budgets mu
 land before D enables A scheduling and C delivery/resident mode. No timer/UI or
 next-stage work is activated by #63. Historical evidence keeps its original
 review-branch context; current status follows merged PR records.
+
+
+## P1-006 proactive integration gate
+
+Stage 0/A/B/C are merged in `012434c`; #67 integrates the existing modules and adds actual Electron acceptance. The review branch wires legacy upgrade, physical dispatch allowances, exact plan proposals/time reconciliation, persistent Inbox, private v7, explicit result follow-up and default-off resident/notifications. [Evidence](evidence/p1-006d/README.md) records delivered behavior and limits. This work does not close/reopen #62, merge, release, deploy or add login startup. GitHub #62 was independently closed during integration; STATUS records the actor/time, while D owner acceptance remains pending. Native macOS tray/permission/power validation, packaging/signing, power-loss/forensic retention and real-model quality remain separate follow-ups.

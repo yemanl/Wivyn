@@ -1,8 +1,7 @@
 # Routines module — P1-006A / Issue #64
 
 Independent module on merged Stage 0 PR #68 (`f51d7d3`). Normative semantics and
-ports: [frozen contract](../../../../docs/P1-006-CONTRACT.md). No production
-entrypoint imports this module. This does not enable scheduled desktop execution.
+ports: [frozen contract](../../../../docs/P1-006-CONTRACT.md). D now binds this module in production; see the integration section below.
 
 `createRoutineService(RoutineModulePorts, { now? })` exports owner-only `propose`,
 `confirm`, `pause`, `resume`, `end`, `runNow`, read-only proposal discovery/detail,
@@ -143,3 +142,10 @@ adapter. Production integration/global documentation remain D's responsibility.
 
 Actual command logs, acceptance mapping and limitations:
 [track evidence](../../../../docs/evidence/p1-006a/README.md).
+
+
+## D production binding (#67)
+
+Production `agent.ts` now imports this service on the existing Harness. B reserve calls `verifyAndBind` inside the native admission transaction; commit precedes safe start. The shared first-private-write coordinator protects proposal/settings/task writes from unauthenticated HTTP races. The Engine wake supplies real elapsed UTC instants, deadlines and capacity recovery; module date/DST/watermark logic is unchanged. Exact capability UUID/label mappings come from current Engine permissions and freeze fingerprints in each reviewed revision. HTTP/hidden/reference/unknown origins cannot invoke the private proposal tool.
+
+The mounted Electron panel composes existing controlled components and can revise a pending or confirmed definition through a fresh preview. All routine/component suites are in default `pnpm test`. [Real A+B and Electron evidence](../../../../docs/evidence/p1-006d/README.md) supersedes the standalone-only activation status above.

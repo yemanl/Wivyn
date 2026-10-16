@@ -1,6 +1,6 @@
 # Actual implementation status
 
-Integration base: fetched `origin/main` **c4bb67141a0fa63a432a8c65178af30c0027fc1e**, merged PR #61 (Issue #56); parent #52 is closed. Stage 0 #63 prepares the next contracts without activating production features. No release or production-security claim.
+Integration branch for #67: `integration/p1-006d`, from fetched `origin/main` **012434c30576d91e12ec4d1ac80940f61f4a09fe** (merged Stage 0 and A/B/C). Changes below are delivered on this review branch; owner review/merge remains pending. GitHub #62 was independently closed by Yeman-sker at 2026-10-16T15:56:06Z; this integration does not close or reopen it. No release or production-security certification claim.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ Integration base: fetched `origin/main` **c4bb67141a0fa63a432a8c65178af30c0027fc
 | Approved text actions | Private exact-preview create/replace; durable intent and startup reconciliation | [P1-004D evidence](evidence/p1-004d/README.md) |
 | Local Skills | Explicit Engine directory, default-disabled discovery, persistent enablement, native list/read | [P1-004D evidence](evidence/p1-004d/README.md) |
 | Agent activity | Native watch projection over bounded private v5 mailboxes, snapshot reattachment | [P1-004D evidence](evidence/p1-004d/README.md) |
+| Proactive plans, budgets and Inbox | P1-006D production entrypoints on this review branch; exact owner confirmation, paged task/result history, default-off resident/notifications | [Connected and Electron evidence](evidence/p1-006d/README.md) |
 | Shell, installer, release | Not implemented | Separate Issues required |
 
 ## Verification and limits
@@ -27,7 +28,7 @@ Current memory verification is in [Issue #27 evidence](evidence/issue-27/README.
 
 Only the Engine writes SQLite. One Engine, one Harness, one database and one exclusive owner lock remain. Corrupt registries/journals fail closed; no store erasure, UUID replacement or automatic stale-lock removal. Graceful exit/reopen is tested; SIGKILL lock reclamation and power-loss durability are not claimed. SQLite WAL synchronous NORMAL is unchanged. Raw private runtime errors may remain in SQLite; public snapshots contain only committed text and fixed safe failures.
 
-No latency/model-quality improvement is claimed. Lists and snapshots are full and unpaginated; no 1k/10k scalability result. Archive is reversible metadata, not deletion or revocation. New admissions to archived conversations are rejected; existing same-payload retries and pending recovery remain valid. Creation is atomic and idempotent by a caller-supplied public UUID; the renderer retains it through ambiguous replies while the window stays open.
+No latency/model-quality improvement is claimed. Ordinary conversation lists and chat snapshots are full and unpaginated; proactive/task/Inbox history uses bounded signed pages; no 1k/10k scalability result. Archive is reversible metadata, not deletion or revocation. New admissions to archived conversations are rejected; existing same-payload retries and pending recovery remain valid. Creation is atomic and idempotent by a caller-supplied public UUID; the renderer retains it through ambiguous replies while the window stays open.
 
 Workspace grants remain database-wide and Engine-only. Removing a grant prevents new reads, not reuse of historical file content. Stable user-controlled trees are required; hostile parent-directory swaps are outside the portable policy. Windows, installer/signing, native IME and OS screen-reader certification remain unverified. Remote authentication, complete retention/export/secure-erasure UX and automatic worker restart remain deferred.
 
@@ -115,7 +116,7 @@ MCP startup reads sticky settings even without configured servers. Missing/modif
 
 Task creation uses a hidden independent native Conversation, excluded from ordinary chat enumeration and automatic-memory provenance. Stable public task/request IDs bind immutable instructions and the verified originating chat. Tasks get explicit Web/MCP/workspace/Action tool ceilings, with exact permission identities and no memory/Skills expansion. Startup reconciliation and abort marks precede automatic-memory reconciliation and all ordinary native recovery. Dispatch rechecks current policy, including historical prepared execution; attention/cancelled tasks cannot dispatch later tools. Both failed native receipts and committed `isError` tool results conservatively enter attention. Exact owner-approved Actions still own file publication.
 
-Task Activity uses separate bounded attachments and never replaces active chat observation. Switching chats keeps native work alive; full app quit stops work until reopen. Cancellation cannot undo an external operation. Attention has no automatic retry/resume. Up to 64 retained tasks/four active slots and 64 opaque permission identities remain bounded; no retention eviction or cost budget is added. See [integration evidence](evidence/p1-005d/README.md) for commands, connected safety regressions, isolated Electron results and limitations.
+Task Activity uses separate bounded attachments and never replaces active chat observation. Switching chats keeps native work alive; full app quit stops work until reopen. Cancellation cannot undo an external operation. Attention has no automatic retry/resume. That historical integration had 64 retained tasks/four active slots. P1-006D below replaces lifetime retention with paged storage and persistent dispatch allowances; four active slots and at most 64 exact permission identities remain. See [integration evidence](evidence/p1-005d/README.md) for commands, connected safety regressions, isolated Electron results and limitations.
 
 
 PR #61 review correction: running tasks discover only MCP tools inside their persisted exact server/tool identity ceiling, even after the owner approves another tool. Ordinary private chats retain current full discovery; task `mcp_call` identity checks remain enforced. Ordinary registered chat tool dispatch no longer acquires an absent `wivyn.tasks` document, preserving task-free HTTP eligibility. Connected native regressions reproduce both original defects and cover task A-only discovery after B enablement, denied B invocation, ordinary A/B discovery, absent task documents and HTTP startup/read after ordinary memory lookup. See [focused review evidence](evidence/p1-005d/review-61/README.md).
@@ -124,9 +125,9 @@ PR #61 review correction: running tasks discover only MCP tools inside their per
 PR #61 second-round correction: MCP discovery now skips a server before any `tools/list` request when none of its current persisted tool grants belongs to the task ceiling. The post-discovery fingerprint filter remains. Connected native healthy/failing-B cases record `tools/list` attempts separately from `tools/call`, prove zero extra B requests and successful A discovery, and verify ordinary chat still sends discovery to both. See [second-round evidence](evidence/p1-005d/review-61-r2/README.md).
 
 
-## P1-006 Stage 0 (#63, proposed for review)
+## P1-006 Stage 0 (historical #63, merged PR #68)
 
-Pure strict private v7 schemas and Engine-only ports are exported but unregistered.
+At the Stage 0 checkpoint, pure strict private v7 schemas and Engine-only ports were exported but unregistered.
 [ADR-0007](DECISIONS/0007-proactive-task-delivery.md) and the
 [frozen parallel contract](P1-006-CONTRACT.md) define A/B/C/D ownership, time,
 legacy migration, paged history/results, dispatch budgets and delivery semantics.
@@ -134,14 +135,29 @@ Installed Pi Durable/Pi AI/Chord 1.2.0 remain unchanged; Engine pins Temporal
 polyfill 0.5.1. Synthetic native SQLite/dispatch/calendar/cursor proofs are in
 default test discovery. Temporal also runs in actual Electron utilityProcess.
 [Stage 0 evidence](evidence/p1-006-stage0/README.md) records exact checks/limits.
-Production Tasks still have 64 lifetime rows and four active slots: no new
+At that checkpoint production Tasks still had 64 lifetime rows and four active slots: no new
 migration, scheduler, budget gate, Inbox UI, resident mode or notification wiring
-is enabled. A/B/C wait for owner review/merge; #62 remains open until D acceptance.
+is enabled. A/B/C have since merged into the integration base above. Stage 0 required D acceptance before parent closure; the current external #62 state is recorded at the top.
 
 PR #68 review follow-up adds read-only proposal discovery/lookup and a native
 close/reopen synthetic handoff without Renderer payload; task pages and admission
 handoffs use summaries with full-envelope escaped/UTF-8 byte-budget tests.
 Routine confirmation and Action approval Inbox targets are distinct. The legacy
 provider-failure test now covers a fixed UUID containing `401` without treating
-that UUID as a diagnostic leak. No production service is activated. See
+that UUID as a diagnostic leak. No production service was activated by Stage 0. See
 [review evidence](evidence/p1-006-stage0/review-68/README.md).
+
+
+## P1-006D production integration (#67, owner review pending)
+
+**Routines & inbox** is mounted in the existing Electron shell. A private ordinary chat receives current public capability choices as quoted prompt data and can create an immutable, expiring proposal through `propose_routine`; only the owner can confirm the exact digest/revision. Pending previews are rediscovered after complete Renderer loss. Owners can revise proposed or confirmed definitions, select current public capability UUIDs/labels, inspect precise zone/time/DST/missed rules and persistent allowances, pause/resume/end, run now, and page occurrences. Definition changes require a fresh exact preview. Unknown/HTTP/hidden/reference origins cannot propose; actual HTTP provider payloads omit the proposal tool for those origins.
+
+B is the sole production task writer. Startup opens the existing Harness paused, validates all private stores and ordinary/native identities, upgrades legacy v1 tasks atomically, configures current guards and reconciles/quarantines before ordinary replay or native resume. The legacy evidence is retained. Four occupied slots include unclosed attention; archive is metadata. Summary/result catalogs and exact indexes retain more than 100 completed tasks without raising the old constant or adding eviction. A reserve and B native admission/verifyAndBind are one transaction; lost ACK/start is recovered by stable identities. `reserved`/`blocked` can legitimately have no taskId; queued admission never claims execution.
+
+Every actual task model HTTP send, including SDK retries, and final guarded ToolTask implementation consumes a persistent reservation immediately before dispatch. Native task ID, invocation args/payload hash, current status/permission fingerprints and absolute deadline are checked; refusal commits before throwing. Automatic task compaction is refused because it is outside the reviewed allowance. Ordinary verified chat and automatic-memory requests keep separate attribution. New grants cannot widen a task or routine revision. V7 manual task review freezes public capability selections, allowance and retry-of identity; its digest participates in idempotency, and exact Engine authority resolves in the admission transaction.
+
+A bounded one-second Engine wake reconciles deadlines, A occurrences, B safe starts and C delivery without a Renderer. B events plus existing Action proposals form a durable, deduplicated delivery journal; C retains Inbox facts/read/hidden decisions. `inbox_get` looks up saved item IDs and reauthorizes current result/task/routine/proposal/Action targets. Notification clicks only navigate. Explicit result reference stages quoted untrusted text in the normal draft; owner Send uses a new request ID and existing pending journal. Engine records reference provenance, excluding it from automatic-memory evidence and further routine proposals.
+
+Resident and generic notifications default OFF independently. Main binds the existing controller/adapters to Electron window/tray/power lifecycle. A working tray allows close-to-hide; missing/lost tray shows the window and makes close quit. Activate recreates a Renderer on the same Engine. Full Quit seals new admission/wakes/dispatch, joins operations and closes notifications/tray/MCP/Harness before releasing the owner lock. Sleep seals dispatch; resume reconciles real elapsed time. Already-dispatched work cannot be undone. Approved-but-not-started Actions stay approved across seal/wake and require explicit owner resume; uncertain startup close retains the lock. No login launch, wake timer, separate daemon, automatic MCP reconnect or native macOS certification is claimed.
+
+Proposal, task, Inbox, delivery and settings history remain sticky private through disable/read/hide/archive/end and configuration removal. Empty/default reads remain marker-free. Corrupt stores fail closed; existing first-private-write and supplied-Agent HTTP race protections apply. [Evidence](evidence/p1-006d/README.md) records the exact test counts, failures/fixes, artifacts and remaining platform limits.

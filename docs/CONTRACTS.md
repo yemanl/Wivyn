@@ -144,3 +144,27 @@ Main keeps owning-webContents/top-frame/app-URL and argument-count validation. E
 Task states distinguish queued/provider_unavailable, running, committed completed answer, failed, confirmed cancelled and needs_attention. Same task or origin/request identity with changed instructions conflicts. Create UUIDs and normalized payload remain in-window through uncertain replies and panel/chat switching; refresh checks authoritative state, and same-request retries converge. There is no second task admission journal; a quit before an unknown create is confirmed can lose its in-window retry identity, while any committed task remains discoverable by list. Cancel requests do not promise rollback.
 
 Web enablement cannot install missing native registrations. `restartRequired` explicitly reports missing startup installation; `setWeb(true)` refuses until configured/restarted. Revocation persists and gates new requests; committed context may still be reused privately. Activity tool labels additionally allow Web/MCP names; task streams use public task UUIDs and independent attachment identities with the existing ordering/resync rules.
+
+
+## Private proactive v7 (P1-006D)
+
+Production `DesktopRequest`/`DesktopReply` include strict v7 envelopes and a fixed `window.wivyn.proactive` object. Engine/Main/Preload validate version, UUID correlation, expected reply kind, serialized UTF-8 bounds, strict payloads and owning webContents/top-frame/exact app URL. V1–v6 data shapes remain accepted. V7 request/reply caps are 64,000 and 4,000,000 bytes; full text is fetched on demand, never in summary pages. Public errors are the frozen `ProactiveError` set. Wrong/extra/native fields, unsupported versions, foreign cursor stores/filters and unknown destinations reject safely.
+
+| Operations | Meaning |
+| --- | --- |
+| routine_capabilities | Read current public UUID/label selections; Engine fingerprints stay private |
+| routine_propose / routine_proposal_get / routine_proposal_page | Persist immutable preview or rediscover original preview/state; no confirmation by reading |
+| routine_confirm / routine_get / routine_page | Exact digest + expected revision confirmation; read current definition or bounded summary page |
+| routine_pause / routine_resume / routine_end / routine_run_now / occurrence_page | Revision-bound owner control and stable request IDs; bounded occurrence history |
+| task_admit / task_page / task_detail / task_archive / task_close_attention | Exact manual allowance/capability review, paged history, detail, metadata archive, stopped-proof closure |
+| result_get / result_reference | Fetch full committed result; bind explicit chosen result to a fresh ordinary request |
+| inbox_page / inbox_get / inbox_decide | Bounded metadata, independent saved-ID lookup with destination reauthorization, explicit desired read/hidden state |
+| resident_get / resident_set | Default-OFF independent resident/notification desired settings |
+
+`task_admit` extends the frozen TaskAdmission input with required public `capabilities`. Its immutable review digest participates in the existing task/request idempotency check. Existing admission retries converge before reevaluating changed current grants; new admissions resolve exact Engine fingerprints and revalidate configuration in the same native transaction. The owner sees allowance and the reviewed selections; later unrelated grants are not inherited. `routine_get` and `inbox_get` are controlled read-only ID routes needed for navigation after list filtering/Renderer loss. Empty reads create no private marker. Wrong origin and unknown inbox IDs return the same not_found.
+
+`PROACTIVE_REPLY_KINDS` is the fixed operation→kind map used on both sides. Main retains the existing bounded request map/timeouts; timeout is an unknown outcome. Renderer retries capture original IDs/revisions/digests and refresh authoritative pages. Filtered pages may be empty with next; follow next. `inbox_get` does not mark read or approve a target. Action and routine confirmations always use their own original digest/revision controls.
+
+Main-only `desktopStatus` validates a bounded `DesktopPlatform` object (actual resident/notification state plus nullable itemId navigation). Separate strict host/lifecycle messages allow only settings apply, generic item notification and seal/resume hints; they expose no generic renderer IPC. Clicking a system notification resolves saved itemId through Engine, opens its destination and never marks read, approves, sends a model request or writes files.
+
+An explicit `result_reference` binds resultId/conversationId/new requestId after Engine lookup. Renderer stages untrusted quoted text and waits for owner Send, then uses the unchanged conversation admission journal. The Engine persists `reference` provenance atomically with new admission, including after restart/retry. See [frozen semantics](P1-006-CONTRACT.md), [security](SECURITY.md) and [evidence](evidence/p1-006d/README.md).
