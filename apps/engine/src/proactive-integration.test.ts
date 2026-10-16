@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { Harness } from '@earendil-works/pi-durable';
 import { createServer } from 'node:http';
 import { setTimeout as pause } from 'node:timers/promises';
-import { SubmissionSchema } from '@wivyn/contracts';
+import { SubmissionSchema, DEFAULT_EXECUTION_BUDGET } from '@wivyn/contracts';
 import { openAgent } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
 import { startEngine } from './server.js';
@@ -42,7 +42,7 @@ async function fixture(execution?: NonNullable<Parameters<typeof openAgent>[0]>[
   let agent = await openAgent({ dataDirectory: directory, provider: configuration(), ...(workspace ? { workspace } : {}), ...(execution ? { execution } : {}) });
   await agent.automaticMemory.setEnabled(false);
   return { directory, requests, get agent() { return agent; }, sends: () => sends, tool(name: string, onResponse: () => void, args?: object) { nativeTool = name; responded = onResponse; nativeArgs = args ?? { query: 'synthetic' }; }, retry() { retry = true; }, propose(input: object | undefined) { proposal = input; },
-    async reopen() { await agent.close(); agent = await openAgent({ dataDirectory: directory, provider: configuration(), ...(workspace ? { workspace } : {}), ...(execution ? { execution } : {}) }); },
+    async reopen(keyless = false) { await agent.close(); agent = await openAgent({ dataDirectory: directory, provider: keyless ? providerFromEnvironment({}) : configuration(), ...(workspace ? { workspace } : {}), ...(execution ? { execution } : {}) }); },
     async close() { await agent.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); await rm(directory, { recursive: true, force: true }); },
   };
 }
@@ -238,12 +238,15 @@ test('manual v7 review freezes exact capability selection; duplicate admission c
   try {
     const conversationId = (await f.agent.snapshot()).conversationId;
     const capabilities = await f.agent.proactive.capabilities(); assert.equal(capabilities.length, 1);
-    const input = { taskId: randomUUID(), conversationId, requestId: randomUUID(), content: 'Synthetic reviewed task', budget, retryOf: null, capabilities };
+    const input = { taskId: randomUUID(), conversationId, requestId: randomUUID(), content: 'Synthetic reviewed task', budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: null, capabilities };
     await f.agent.proactive.admit(input);
     await until(() => f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }), d => d?.task.status === 'completed');
     const sends = f.sends();
     await f.agent.execution.revokeWeb();
     assert.equal((await f.agent.proactive.admit(input)).taskId, input.taskId);
+    assert.equal(f.sends(), sends);
+    const { capabilities: _capabilities, budget: _budget, retryOf: _retryOf, ...legacy } = input;
+    assert.equal((await f.agent.execution.tasks.create(legacy)).taskId, input.taskId, 'legacy v6 retry observes the original ceiling without changing it');
     assert.equal(f.sends(), sends);
     await assert.rejects(f.agent.proactive.admit({ ...input, capabilities: [] }), /conflict/);
     await f.reopen();
@@ -313,4 +316,22 @@ test('failed startup close preserves the exclusive owner lock instead of permitt
     await access(join(directory, 'engine.lock'));
     await assert.rejects(openAgent({ dataDirectory: directory, provider: providerFromEnvironment({}) }), /already locked/);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+
+test('keyless reviewed task retains exact existing Web ceiling and executes after provider configuration returns', async () => {
+  let searches = 0;
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { searches++; return { sources: [], truncated: false }; } } } });
+  try {
+    const conversationId = (await f.agent.snapshot()).conversationId;
+    await f.reopen(true);
+    const capabilities = await f.agent.proactive.capabilities(); assert.equal(capabilities.length, 1);
+    const input = { taskId: randomUUID(), conversationId, requestId: randomUUID(), content: 'Research synthetic Web sources once provider is configured', budget: { modelRequests: 3, toolCalls: 1, durationMs: 60_000 }, retryOf: null, capabilities };
+    assert.equal((await f.agent.proactive.admit(input)).status, 'queued');
+    assert.equal(f.sends(), 0); assert.equal(searches, 0);
+    f.tool('web_search', () => {});
+    await f.reopen();
+    const result = await until(() => f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }), d => d?.task.status === 'completed');
+    assert.equal(searches, 1); assert.equal(result!.execution!.modelRequests, 2); assert.equal(result!.execution!.toolCalls, 1);
+  } finally { await f.close(); }
 });

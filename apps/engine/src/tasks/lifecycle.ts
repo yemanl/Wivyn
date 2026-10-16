@@ -88,7 +88,7 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
       if (ids.length) {
         if (ids.some(id => id !== input.taskId)) refuse('conflict');
         const r = await owned(tx, input);
-        if (!isDeepStrictEqual(input, { taskId: r.row.taskId, conversationId: r.row.conversationId, requestId: r.row.requestId, content: r.row.content }) || !isDeepStrictEqual(r.lifecycle.execution?.limit ?? DEFAULT_EXECUTION_BUDGET, definition.budget) || r.lifecycle.retryOf !== definition.retryOf || (occurrence ? !isDeepStrictEqual(occurrenceIdentity(r.occurrence), occurrenceIdentity(occurrence.occurrence)) || r.admissionHash !== occurrence.payloadHash || r.occurrenceId !== occurrence.occurrence.occurrenceId || r.routineId !== occurrence.occurrence.routineId || !isDeepStrictEqual({ tools: r.row.tools, identities: r.row.permissions }, occurrence.ceiling) : r.occurrenceId !== null || (r.reviewDigest ?? null) !== (definition.reviewDigest ?? null))) refuse('conflict');
+        if (!isDeepStrictEqual(input, { taskId: r.row.taskId, conversationId: r.row.conversationId, requestId: r.row.requestId, content: r.row.content }) || !isDeepStrictEqual(r.lifecycle.execution?.limit ?? DEFAULT_EXECUTION_BUDGET, definition.budget) || r.lifecycle.retryOf !== definition.retryOf || (occurrence ? !isDeepStrictEqual(occurrenceIdentity(r.occurrence), occurrenceIdentity(occurrence.occurrence)) || r.admissionHash !== occurrence.payloadHash || r.occurrenceId !== occurrence.occurrence.occurrenceId || r.routineId !== occurrence.occurrence.routineId || !isDeepStrictEqual({ tools: r.row.tools, identities: r.row.permissions }, occurrence.ceiling) : r.occurrenceId !== null || definition.reviewDigest !== undefined && (r.reviewDigest ?? null) !== definition.reviewDigest)) refuse('conflict');
         await refresh(tx, r); return summary(r);
       }
       await active(tx); if (m.active.length >= 4) refuse('capacity');
@@ -109,7 +109,7 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
       if (occurrence) await ports.authority.verifyAndBind(tx, occurrence);
       const native = await tx.createConversation({ ownership: { kind: 'ownerless' } });
       (await tx.doc(BindingDoc, native.id)).binding = input;
-      const r = initialRecord(RowSchema.parse({ ...input, schemaVersion: 1, nativeId: native.id, tools: c?.ceiling.tools ?? [], permissions: c?.ceiling.identities ?? [], status: 'queued', cancelRequested: false, reason: c ? 'none' : 'provider_unavailable', answer: null }), now(), false, definition.budget);
+      const r = initialRecord(RowSchema.parse({ ...input, schemaVersion: 1, nativeId: native.id, tools: c?.ceiling.tools ?? ceiling.tools, permissions: c?.ceiling.identities ?? ceiling.identities, status: 'queued', cancelRequested: false, reason: c ? 'none' : 'provider_unavailable', answer: null }), now(), false, definition.budget);
       r.lifecycle.retryOf = definition.retryOf;
       if (occurrence) { r.occurrence = occurrence.occurrence; r.routineId = occurrence.occurrence.routineId; r.occurrenceId = occurrence.occurrence.occurrenceId; r.admissionHash = occurrence.payloadHash; } else r.reviewDigest = definition.reviewDigest ?? null;
       await append(tx, m, r, now()); return summary(r);
