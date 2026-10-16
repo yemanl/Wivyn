@@ -1,0 +1,147 @@
+{
+  "status": "passed",
+  "base": "f51d7d330a736e0d44f68d37ad856f2c984bd61d",
+  "generatedAt": "2026-10-16T05:46:00.146551+00:00",
+  "environment": {
+    "host": "Darwin arm64",
+    "node": "22.22.3",
+    "pnpm": "10.6.0",
+    "piDurable": "1.2.0",
+    "piAI": "1.2.0",
+    "chord": "1.2.0",
+    "electron": "44.7.2",
+    "playwright": "1.64.1"
+  },
+  "checks": [
+    {
+      "check": "install",
+      "command": [
+        "pnpm",
+        "install",
+        "--frozen-lockfile"
+      ],
+      "exitCode": 0,
+      "log": "install.log"
+    },
+    {
+      "check": "module",
+      "command": [
+        "pnpm",
+        "exec",
+        "tsx",
+        "--conditions=development",
+        "--test",
+        "apps/engine/src/tasks/dispatch.test.ts",
+        "apps/engine/src/tasks/lifecycle.test.ts",
+        "apps/engine/src/tasks/results.test.ts",
+        "apps/engine/src/tasks/service.test.ts",
+        "apps/renderer/src/features/tasks/TaskCenter.test.ts",
+        "apps/renderer/src/features/tasks/TaskHistory.test.ts"
+      ],
+      "exitCode": 0,
+      "log": "module.log"
+    },
+    {
+      "check": "typecheck",
+      "command": [
+        "pnpm",
+        "typecheck"
+      ],
+      "exitCode": 0,
+      "log": "typecheck.log"
+    },
+    {
+      "check": "test",
+      "command": [
+        "pnpm",
+        "test"
+      ],
+      "exitCode": 0,
+      "log": "test.log"
+    },
+    {
+      "check": "smoke",
+      "command": [
+        "pnpm",
+        "smoke"
+      ],
+      "exitCode": 0,
+      "log": "smoke.log"
+    },
+    {
+      "check": "build",
+      "command": [
+        "pnpm",
+        "build"
+      ],
+      "exitCode": 0,
+      "log": "build.log"
+    },
+    {
+      "check": "bundle",
+      "command": [
+        "pnpm",
+        "bundle-check"
+      ],
+      "exitCode": 0,
+      "log": "bundle.log"
+    },
+    {
+      "check": "docs",
+      "command": [
+        "node",
+        "scripts/check-docs.mjs"
+      ],
+      "exitCode": 0,
+      "log": "docs.log"
+    }
+  ],
+  "counts": {
+    "taskEngineAndControlledUI": 33,
+    "fullCore": 377,
+    "scripts": 20,
+    "failures": 0,
+    "skipped": 0
+  },
+  "electron": {
+    "command": "pnpm e2e:isolated",
+    "exitCode": 0,
+    "host": "macOS arm64",
+    "runtime": "OrbStack Docker linux/aarch64 + Xvfb",
+    "builder": "default daemon-bound docker driver",
+    "artifactDirectory": "e2e-artifacts/run-FH7PUM",
+    "stats": {
+      "startTime": "2026-10-16T05:39:08.222Z",
+      "duration": 152876.121,
+      "expected": 46,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "scope": "Existing actual production Electron baseline. New lifecycle UI/IPC/production dispatch are unregistered, so new module behavior is proved separately by native and controlled component tests. Final module-only wake/clock/cursor corrections were checked by all final native/module/typecheck/full/build gates after this baseline image was built.",
+    "repetitions": 3,
+    "allRepetitionsExpected": 46,
+    "allRepetitionsUnexpected": 0
+  },
+  "productionDispatchWired": false,
+  "newRootUIMounted": false,
+  "data": "Synthetic loopback provider/tools; no private credentials, transcripts or SQLite committed.",
+  "sourceSha256": {
+    "apps/engine/src/tasks/budget.ts": "dd084a3cf7a952d4847ae341abe93dd7c6ff11726803ea5b87c87dcc8ad4c583",
+    "apps/engine/src/tasks/cold-process.ts": "13e7293e5de4621df4d5ec0054b8044ce7237f851a41179f9772e42c63a4b8f6",
+    "apps/engine/src/tasks/dispatch.test.ts": "dbef06b978958d25a0e797888e88187d5588d186cec3be12ddc6b0dbce462ece",
+    "apps/engine/src/tasks/index.ts": "273b954865b5370122ce92674b73efa637cbc86eee1f1152b94ebed5d8a054e5",
+    "apps/engine/src/tasks/lifecycle.test.ts": "e8b8327fdc9e00ee62e290b4c2512dcac81ee7a7854d64bf84653bf9fe0bf84d",
+    "apps/engine/src/tasks/lifecycle.ts": "2894e2247f62723d5af9026b54d73f4dce589723ee2fb70f087559bd5924550f",
+    "apps/engine/src/tasks/pagination.ts": "dc1e3e2defe2d926638cc6ec3a218ab5b932e36250c7c92cf137ed5742108ed3",
+    "apps/engine/src/tasks/result-evidence.ts": "d0d920c1005fecb7e18a8147620267fd1d90b30e14af812cc9537d1eadc4b172",
+    "apps/engine/src/tasks/results.test.ts": "2aff89324fd29dbebe18ed959728f43eb24f627ffb1f8e9368f555f8d5b2f6f1",
+    "apps/engine/src/tasks/service.test.ts": "2ece2c578c08e967c27e9f41d9508ebadcd315510ddc96e0be1a76174e63992a",
+    "apps/engine/src/tasks/service.ts": "38f28785f056ce9bb509fe087a3ca12b62bc35eccd89be36fc8583d1161fa807",
+    "apps/engine/src/tasks/storage.ts": "ea2f2705a3740c1a26f1d52714f48b1a327f7f3de9ea0b7f6fe19113869b365e",
+    "apps/renderer/src/features/tasks/TaskCenter.test.ts": "196472f3092a0418a4fa1b0b9444472a702e47470efbac96850654ea66fc36d3",
+    "apps/renderer/src/features/tasks/TaskCenter.tsx": "f2eecfa92c6c9552db29fb4fc39b9ac9c9c84cb0ffc215cc052f01f2c2d72745",
+    "apps/renderer/src/features/tasks/TaskHistory.test.ts": "a222d1cfe804fd4708098bb17dead7f39d801e94706679892f589a0d1db7553d",
+    "apps/renderer/src/features/tasks/TaskHistory.tsx": "3b04a3778d982b2aa3835fe4113562a89ca97ad028f98d8ce972fd586d4a8d6d"
+  }
+}

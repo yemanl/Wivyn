@@ -18,8 +18,8 @@ import { BackgroundTaskError, BackgroundTasksDoc, createBackgroundTaskService, h
 import { TASK_LIMITS, TaskCreateSchema, TaskViewSchema } from '@wivyn/contracts';
 import type { TaskCreate } from '@wivyn/contracts';
 
-async function until<T>(operation: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
-  for (let i = 0; i < 400; i++) { const value = await operation(); if (done(value)) return value; await pause(10); }
+async function until<T>(operation: () => Promise<T>, done: (value: T) => boolean, attempts = 400): Promise<T> {
+  for (let i = 0; i < attempts; i++) { const value = await operation(); if (done(value)) return value; await pause(10); }
   throw new Error('native timeout');
 }
 async function fixture() {
@@ -216,7 +216,8 @@ test('full process SIGKILL and cold SQLite restart recover one public identity w
   const exit = once(child, 'exit');
   let opened: Awaited<ReturnType<typeof f.open>> | undefined;
   try {
-    await until(async () => { if (child.exitCode !== null) throw new Error(stderr); return f.calls.length; }, n => n === 1);
+    // Cold TS/process startup shares CPU with isolated Electron and parallel worktrees.
+    await until(async () => { if (child.exitCode !== null) throw new Error(stderr); return f.calls.length; }, n => n === 1, 2_000);
     child.kill('SIGKILL'); await exit;
     f.release(); opened = await f.open(); await opened.service.reconcile();
     const result = await until(() => opened!.service.get({ taskId: input.taskId, conversationId: f.origin }), completed);

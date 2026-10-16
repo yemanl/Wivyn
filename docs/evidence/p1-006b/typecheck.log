@@ -1,0 +1,15 @@
+
+> wivyn@0.0.0 typecheck /Users/yem/Developer/personal/side-projects/Wivyn-p1-006b
+> pnpm -r typecheck && tsc --noEmit -p tests/desktop/tsconfig.json
+
+Scope: 5 of 6 workspace projects
+packages/contracts typecheck$ tsc --noEmit
+packages/contracts typecheck: Done
+apps/web typecheck$ tsc --noEmit
+apps/renderer typecheck$ tsc --noEmit
+apps/engine typecheck$ tsc --noEmit
+apps/web typecheck: Done
+apps/renderer typecheck: Done
+apps/engine typecheck: Done
+apps/desktop typecheck$ tsc --noEmit
+apps/desktop typecheck: Done

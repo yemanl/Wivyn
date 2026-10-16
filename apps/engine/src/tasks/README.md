@@ -1,4 +1,46 @@
-# Durable background task module (#55 / Track C)
+# Durable background task and lifecycle module
+
+## P1-006B successor (#65, ready for owner review)
+
+`createTaskLifecycleService(TaskModulePorts, options?)` is the new exported,
+inert factory. It implements frozen `admission`, `history`, `delivery` and
+`budget` ports, plus owner operations and legacy-shaped create/list/get/cancel.
+Call `initialize` for atomic upgrade without progress and `reconcile` only after
+GLOBAL policy-safe native configuration. Native progress/closure/shutdown remain
+explicit; `dispose` clears deadline guards. Production registration/provider/tool
+and root UI wiring remain D's work, so the historical factory below is still
+used by current entrypoints until D replaces it.
+
+The successor uses one four-slot manifest and native Session family records,
+32-entry catalogs, permanent request/native/occurrence indexes, results and a
+replayable journal. It leaves v1 migration evidence untouched, does not raise the
+old constant and passes the real 101 sequential completion regression. Empty
+reads create no private marker. Archive never frees live work or removes an
+identity. Attention closure persists dispatch-stop and requires bounded terminal
+proof (including descendants), with separate Action inspection before releasing
+its slot; uncertainty remains uncertainty. New attempts use new IDs and retryOf.
+
+Budget defaults/limits, persisted counters/attempt receipts, since-upgrade scope,
+absolute deadlines, rollback quarantine and physical-send/tool execute synthetic
+adapters follow the frozen contract. They are NOT yet installed on production
+network/tool calls. `admissionCeiling` defaults empty for manual tasks; D supplies
+fresh owner-confirmed exact authority. `attentionSafe` is mandatory to close
+Action-capable work, otherwise closure refuses. Both are Engine-only factory
+options; no DTO/port changes were made.
+
+[Evidence and acceptance mapping](../../../../docs/evidence/p1-006b/README.md),
+[ordered D integration checklist](../../../../docs/evidence/p1-006b/INTEGRATION.md).
+The controlled renderer `TaskHistory.tsx` exports PagedTaskCenter/TaskResultView;
+parent supplies paging, state, mutations, new-attempt confirmation and explicit
+new-chat reference callbacks. No root mount is included.
+
+Reproduce both old and new native/component regressions from the repository root:
+
+```sh
+pnpm exec tsx --conditions=development --test apps/engine/src/tasks/*.test.ts apps/renderer/src/features/tasks/*.test.ts
+```
+
+## Historical production adapter (#55 / Track C)
 
 Status: merged in PR #61 (Issue #56), connected to the existing Engine, private v6 IPC, TaskCenter and independent bounded Activity. See [integration evidence](../../../../docs/evidence/p1-005d/README.md). The handoff sequence below documents the integration contract.
 
@@ -122,8 +164,10 @@ Engine ownership-lock reclamation.
 Track D correctness fixes: reconcile with no task-history document initializes without creating one; existing empty documents remain sticky private. `resolveNative` refreshes/mutates the actual transaction row and rechecks current configuration. The Engine commits an attention/refusal before denying dispatch. A committed native tool receipt carrying an `isError` transcript result is also conservative attention, including MCP timeout/unavailable responses. Verified observation returns a handle only to Engine code; Renderer receives a public task Activity stream UUID. Shared contracts now import from the compiled package.
 
 
-P1-006 Stage 0 does not change this production service. The
-[frozen successor contract](../../../../docs/P1-006-CONTRACT.md) specifies B's
-native family/index migration, active/history separation and metered dispatch;
-D owns integration. Until those reviewed stages land, the 64 lifetime/four active
-limits above still apply.
+The historical adapter remains unchanged in behavior pending D's production
+replacement. Native finality/inspection helpers are shared with the successor;
+`hasBackgroundTaskHistory` validates both legacy and successor sticky markers.
+Do not use both factories as concurrent writers after migration. Read the
+[frozen contract](../../../../docs/P1-006-CONTRACT.md) and the successor handoff
+above before integrating; the historical capacity statements describe only the
+old factory, not the new storage module.

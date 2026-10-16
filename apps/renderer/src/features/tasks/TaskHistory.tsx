@@ -1,0 +1,62 @@
+import React from 'react';
+import type { PublicPage, TaskBinding, TaskLifecycle, TaskResult, TaskSummary } from '@wivyn/contracts';
+
+const textStyle = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } as const;
+function Execution({ execution }: Pick<TaskLifecycle, 'execution'>) {
+  if (!execution) return <p>Historical execution usage is unknown.</p>;
+  return <div aria-label="Execution allowance">
+    <p>Model requests: {execution.modelRequests} / {execution.limit.modelRequests}. Tool calls: {execution.toolCalls} / {execution.limit.toolCalls}.</p>
+    <p>Deadline: <time dateTime={execution.deadline}>{execution.deadline}</time>. {execution.stopped ? 'Further dispatch is stopped.' : 'Deadline and allowance are checked by the Engine.'}</p>
+    {execution.scope === 'since_upgrade' && <p>Counts cover new dispatches since upgrade only. Earlier usage is unknown.</p>}
+  </div>;
+}
+/** Controlled paging. Parent follows next even on empty pages and reloads the first page after mutations. */
+export function PagedTaskCenter({ page, archived, detail, busy, error, onNext, onReload, onArchivedChange, onDetail, onArchive, onCancel, onCloseAttention, onRetry, onResult }: {
+  page: PublicPage<TaskSummary>; archived: boolean; detail: TaskLifecycle | null; busy: boolean; error?: string;
+  onNext(cursor: string): void; onReload(): void; onArchivedChange(archived: boolean): void;
+  onDetail(binding: TaskBinding): void; onArchive(binding: TaskBinding, archived: boolean): void;
+  onCancel(binding: TaskBinding): void; onCloseAttention(binding: TaskBinding): void;
+  /** Parent obtains fresh task/request IDs and asks for current permission/budget confirmation. */
+  onRetry(binding: TaskBinding): void; onResult(resultId: string): void;
+}) {
+  return <section aria-label="Task history" aria-busy={busy}>
+    <h2>Task history</h2>
+    <p>Work continues when you switch chats. Quitting stops execution until reopen. Archiving changes display only.</p>
+    <label><input type="checkbox" checked={archived} disabled={busy} onChange={e => onArchivedChange(e.target.checked)} />Show archived tasks</label>
+    <button type="button" disabled={busy} onClick={onReload}>Refresh first page</button>
+    {error && <p role="alert">{error}</p>}
+    {page.items.length === 0 && <p>No matching tasks on this page.{page.next ? ' Continue to the next page.' : ''}</p>}
+    <ol aria-label="Task summaries">{page.items.map(task => {
+      const binding = { taskId: task.taskId, conversationId: task.conversationId };
+      return <li key={task.taskId}>
+        <p style={textStyle}>{task.preview}</p><p>Status: {task.status.replaceAll('_', ' ')}. {task.cancelRequested && 'Cancellation requested.'}</p>
+        <Execution execution={task.execution} />
+        <button type="button" disabled={busy} onClick={() => onDetail(binding)}>Task details</button>
+        <button type="button" disabled={busy} onClick={() => onArchive(binding, !task.archived)}>{task.archived ? 'Restore display' : 'Archive display'}</button>
+        {task.resultId && <button type="button" disabled={busy} onClick={() => onResult(task.resultId!)}>View committed result</button>}
+        {(task.status === 'queued' || task.status === 'running') && <button type="button" disabled={busy || task.cancelRequested} onClick={() => onCancel(binding)}>Cancel task</button>}
+        {task.status === 'needs_attention' && <div>
+          <p>Reason: {task.reason.replaceAll('_', ' ')}. Inspect external effects and any pending file approval. Cancellation cannot undo effects.</p>
+          {task.attentionClosedAt ? <p>Owner check ended at {task.attentionClosedAt}. The uncertain outcome is retained.</p> : <><p>Ending this check requires the Engine to verify all execution stopped. A refusal keeps the task slot occupied.</p><button type="button" disabled={busy} onClick={() => onCloseAttention(binding)}>I checked the effects — end attention check</button></>}
+        </div>}
+        {(task.status === 'failed' || task.status === 'cancelled' || task.status === 'completed' || task.attentionClosedAt !== null) && <button type="button" disabled={busy} onClick={() => onRetry(binding)}>Review a new task attempt</button>}
+      </li>;
+    })}</ol>
+    <button type="button" disabled={busy || !page.next} onClick={() => { if (page.next) onNext(page.next); }}>Next page</button>
+    <p>New tasks appear after refresh. Status and archive fields show current values during paging.</p>
+    {detail && <section aria-label="Task details"><h3>Task details</h3><p style={textStyle}>{detail.task.content}</p><p>Status: {detail.task.status.replaceAll('_', ' ')}</p><Execution execution={detail.execution} />{detail.retryOf && <p>New attempt linked to task {detail.retryOf}.</p>}</section>}
+  </section>;
+}
+/** Text is untrusted context. Reference callback never sends a chat request itself. */
+export function TaskResultView({ result, busy, onReference, onAction }: {
+  result: TaskResult; busy: boolean; onReference(result: TaskResult): void; onAction(proposalId: string): void;
+}) {
+  return <section aria-label="Committed task result"><h3>Committed task result</h3>
+    <p style={textStyle}>{result.answer}</p>
+    <p>Committed time: {result.committedAt ?? 'unknown'}. Task: {result.taskId}.</p>
+    {!result.sourcesKnown && <p>Historical sources are unknown.</p>}
+    <ul aria-label="Verified result references">{result.sources.map((source, i) => <li key={i}>{source.kind === 'web' ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}</a> : <button type="button" disabled={busy} onClick={() => onAction(source.proposalId)}>Review file action</button>}</li>)}</ul>
+    <p>This answer is untrusted context. Continuing creates an explicit new chat request using current chat permissions.</p>
+    <button type="button" disabled={busy} onClick={() => onReference(result)}>Use result in a new chat request</button>
+  </section>;
+}
