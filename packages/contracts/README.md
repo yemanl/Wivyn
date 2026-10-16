@@ -21,3 +21,15 @@ P1-004D re-exports canonical `actions.ts`, `skills.ts` and `activity.ts` through
 
 
 P1-005D exports pure Web/MCP/Tasks DTOs and strict private v6 `execution.ts` aggregation. Production imports use the compiled package rather than source-relative module paths. ExecutionBridge allowlists owner Web controls, MCP management, task create/list/get/cancel and verified task Activity attachment; it exposes no native/process/SQLite/provider-secret authority. See [private v6](../../docs/CONTRACTS.md#private-execution-v6-p1-005d) for byte bounds and unknown-outcome/restart semantics.
+
+
+P1-006 Stage 0 exports `routines.ts`, `task-lifecycle.ts`, `inbox.ts` and
+`proactive.ts`: strict pure v7 DTOs, safe errors, bounded paging and
+`ProactiveClient`. These are preparation only; D registers production private v7.
+Existing v1-v6 and Task clients/schemas are unchanged. See the
+[frozen contract](../../docs/P1-006-CONTRACT.md) for overflow/legacy behavior.
+
+PR #68 review freezes read-only `routine_proposal_get`/`routine_proposal_page`
+(and `proposal_view`/`proposals` replies), separate Routine/Action Inbox targets,
+and `TaskSummary` pages/admission replies. Full text remains in task_detail and
+result_get. Tests cover worst-case serialized JSON bytes at the maximum page size.

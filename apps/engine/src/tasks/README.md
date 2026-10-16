@@ -1,6 +1,6 @@
 # Durable background task module (#55 / Track C)
 
-Status: connected on the Issue #56 review branch to the existing Engine, private v6 IPC, TaskCenter and independent bounded Activity. See [integration evidence](../../../../docs/evidence/p1-005d/README.md). The handoff sequence below documents the integration contract.
+Status: merged in PR #61 (Issue #56), connected to the existing Engine, private v6 IPC, TaskCenter and independent bounded Activity. See [integration evidence](../../../../docs/evidence/p1-005d/README.md). The handoff sequence below documents the integration contract.
 
 `createBackgroundTaskService(ports)` owns one bounded Session `wivyn.tasks`
 document on the existing Harness/SQLite. It creates a native ownerless, non-fork
@@ -120,3 +120,10 @@ Engine ownership-lock reclamation.
 
 
 Track D correctness fixes: reconcile with no task-history document initializes without creating one; existing empty documents remain sticky private. `resolveNative` refreshes/mutates the actual transaction row and rechecks current configuration. The Engine commits an attention/refusal before denying dispatch. A committed native tool receipt carrying an `isError` transcript result is also conservative attention, including MCP timeout/unavailable responses. Verified observation returns a handle only to Engine code; Renderer receives a public task Activity stream UUID. Shared contracts now import from the compiled package.
+
+
+P1-006 Stage 0 does not change this production service. The
+[frozen successor contract](../../../../docs/P1-006-CONTRACT.md) specifies B's
+native family/index migration, active/history separation and metered dispatch;
+D owns integration. Until those reviewed stages land, the 64 lifetime/four active
+limits above still apply.

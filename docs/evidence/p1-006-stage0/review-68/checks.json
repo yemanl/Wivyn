@@ -1,0 +1,38 @@
+[
+  {
+    "command": "pnpm install --frozen-lockfile",
+    "exitCode": 0
+  },
+  {
+    "command": "pnpm typecheck",
+    "exitCode": 0
+  },
+  {
+    "command": "pnpm exec tsx --conditions=development --test packages/contracts/src/proactive.test.ts apps/engine/src/proactive-contracts/dispatch.test.ts apps/engine/src/proactive-contracts/pagination.test.ts apps/engine/src/proactive-contracts/calendar.test.ts apps/engine/src/proactive-contracts/storage.test.ts apps/engine/src/proactive-contracts/proposal-recovery.test.ts apps/engine/src/tasks/service.test.ts",
+    "exitCode": 0
+  },
+  {
+    "command": "pnpm smoke",
+    "exitCode": 0
+  },
+  {
+    "command": "pnpm build",
+    "exitCode": 0
+  },
+  {
+    "command": "pnpm bundle-check",
+    "exitCode": 0
+  },
+  {
+    "command": "node scripts/check-docs.mjs",
+    "exitCode": 0
+  },
+  {
+    "command": "pnpm test",
+    "exitCode": 0
+  },
+  {
+    "command": "pnpm e2e:isolated",
+    "exitCode": 0
+  }
+]

@@ -1,6 +1,6 @@
 # Actual implementation status
 
-Integration base: latest fetched `origin/main` **050f1fb9fe54b08baa8129efae78eb99193f6a21**, including reviewed Stage 0 #59 and modules #57/#60/#58. Issue #56 connects their production paths on this review branch; parent #52 remains open through owner acceptance. No release or production-security claim.
+Integration base: fetched `origin/main` **c4bb67141a0fa63a432a8c65178af30c0027fc1e**, merged PR #61 (Issue #56); parent #52 is closed. Stage 0 #63 prepares the next contracts without activating production features. No release or production-security claim.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
@@ -94,8 +94,9 @@ Native `watch()` and `viewState()` drive safe activity, provisional text and too
 
 ## P1-005 Stage 0 MCP dependency preflight (merged PR #59)
 
-Engine now pins `@modelcontextprotocol/client` 2.3.1; the SDK is exercised only
-by synthetic compatibility tests. No production MCP capability is registered.
+PR #59 pinned `@modelcontextprotocol/client` 2.3.1 and initially exercised it
+only in synthetic compatibility tests. That stage did not register production
+MCP; merged PR #61 now supplies the opt-in integration described below.
 Node 22.22.3, TypeScript 5.9.3, and installed Pi Durable 1.2.0 coexist without
 upgrades. Actual Electron 44.7.2 / Node 24.21.0 utilityProcess verification and
 all 41 isolated Desktop scenarios pass. Commands, protocol
@@ -104,7 +105,7 @@ negotiation and environment-inheritance caveats are documented in
 The preflight gate is complete. MCP module #60 and sibling Web/Tasks modules are merged; production integration is recorded below.
 
 
-## P1-005D execution integration (Issue #56, owner review pending)
+## P1-005D execution integration (Issue #56, merged PR #61)
 
 The existing **Skills & actions** panel now mounts Web research controls, `McpManager`, and `TaskCenter`. One Engine/Harness/SQLite owns all of them. Shared Web/MCP/Tasks contracts use compiled package exports; default tests discover every module suite. Strict private v6 operations preserve older v1–v5 paths.
 
@@ -121,3 +122,26 @@ PR #61 review correction: running tasks discover only MCP tools inside their per
 
 
 PR #61 second-round correction: MCP discovery now skips a server before any `tools/list` request when none of its current persisted tool grants belongs to the task ceiling. The post-discovery fingerprint filter remains. Connected native healthy/failing-B cases record `tools/list` attempts separately from `tools/call`, prove zero extra B requests and successful A discovery, and verify ordinary chat still sends discovery to both. See [second-round evidence](evidence/p1-005d/review-61-r2/README.md).
+
+
+## P1-006 Stage 0 (#63, proposed for review)
+
+Pure strict private v7 schemas and Engine-only ports are exported but unregistered.
+[ADR-0007](DECISIONS/0007-proactive-task-delivery.md) and the
+[frozen parallel contract](P1-006-CONTRACT.md) define A/B/C/D ownership, time,
+legacy migration, paged history/results, dispatch budgets and delivery semantics.
+Installed Pi Durable/Pi AI/Chord 1.2.0 remain unchanged; Engine pins Temporal
+polyfill 0.5.1. Synthetic native SQLite/dispatch/calendar/cursor proofs are in
+default test discovery. Temporal also runs in actual Electron utilityProcess.
+[Stage 0 evidence](evidence/p1-006-stage0/README.md) records exact checks/limits.
+Production Tasks still have 64 lifetime rows and four active slots: no new
+migration, scheduler, budget gate, Inbox UI, resident mode or notification wiring
+is enabled. A/B/C wait for owner review/merge; #62 remains open until D acceptance.
+
+PR #68 review follow-up adds read-only proposal discovery/lookup and a native
+close/reopen synthetic handoff without Renderer payload; task pages and admission
+handoffs use summaries with full-envelope escaped/UTF-8 byte-budget tests.
+Routine confirmation and Action approval Inbox targets are distinct. The legacy
+provider-failure test now covers a fixed UUID containing `401` without treating
+that UUID as a diagnostic leak. No production service is activated. See
+[review evidence](evidence/p1-006-stage0/review-68/README.md).

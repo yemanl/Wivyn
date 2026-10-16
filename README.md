@@ -2,7 +2,7 @@
 
 > Grows with you.
 
-Wivyn is a **desktop-first**, local-first personal AI agent. The chosen product direction is **Electron + React/TypeScript**, validated through **real Electron Playwright E2E**, with an independent **Node.js/TypeScript + Pi Durable/Pi AI + SQLite** Engine. Issue #21 adds durable multi-conversation management to the merged desktop and read-only-tool foundations; installer/release packaging remains deferred. The durable Engine is already merged via [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4); the existing Vite browser page remains a temporary **development-only connection diagnostic**. See [Desktop](docs/DESKTOP.md), [E2E](docs/E2E.md), and [Status](docs/STATUS.md).
+Wivyn is a **desktop-first**, local-first personal AI agent. The chosen product direction is **Electron + React/TypeScript**, validated through **real Electron Playwright E2E**, with an independent **Node.js/TypeScript + Pi Durable/Pi AI + SQLite** Engine. Merged PR #61 includes private Web, opt-in trusted local MCP and bounded background Tasks alongside conversations, Memory, Skills, Actions and Activity; installer/release packaging remains deferred. The durable Engine is already merged via [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4); the existing Vite browser page remains a temporary **development-only connection diagnostic**. See [Desktop](docs/DESKTOP.md), [E2E](docs/E2E.md), and [Status](docs/STATUS.md).
 
 ## Run the Electron desktop
 
@@ -104,3 +104,8 @@ After building, run `node --env-file-if-exists=.env apps/engine/dist/main.js` fr
 `apps/desktop` contains Electron main/preload; `apps/renderer` contains the local React chat UI; `apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Opt-in read-only workspace tools are implemented for Issue #19; durable multi-conversation management is implemented for Issue #21; write approvals and desktop release packaging remain follow-up work. The private Electron worker port is separate from the HTTP diagnostic adapter.
 
 Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. GitHub Issues define scope. Changes require tests and an owner-reviewed PR; no automatic merge or deployment.
+
+
+P1-006 Stage 0 prepares the [parallel implementation contract](docs/P1-006-CONTRACT.md)
+for Routines, task lifecycle/results and Inbox. These features are not enabled by
+Stage 0; current production behavior and limits remain in [Status](docs/STATUS.md).

@@ -3,15 +3,17 @@ import { build } from 'esbuild';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 
-test('Stage 0 MCP SDK runs inside the actual Electron utilityProcess', async ({ desktop }, info) => {
+test('Stage 0 MCP SDK and Temporal run inside the actual Electron utilityProcess', async ({ desktop }, info) => {
   // Keep bare package imports beside Engine node_modules, like the production worker.
   const directory = await mkdtemp(resolve('apps/engine/.mcp-preflight-'));
   try {
     const entry = join(directory, 'preflight.mjs');
     await build({ stdin: { contents: `
       import { runSdkPreflight } from './apps/engine/src/fixtures/mcp-sdk-preflight.ts';
+      import { runCalendarPreflight } from './apps/engine/src/proactive-contracts/calendar-preflight.ts';
       try {
         await runSdkPreflight();
+        runCalendarPreflight();
         process.parentPort.postMessage({ ok: true, node: process.versions.node, electron: process.versions.electron });
       } catch (error) {
         process.parentPort.postMessage({ ok: false, error: String(error.stack ?? error) });

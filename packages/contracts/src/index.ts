@@ -136,3 +136,8 @@ export interface DesktopBridge {
 export const PendingJournalSchema = z.strictObject({ schemaVersion: z.literal(2), submissions: z.array(SubmissionSchema).max(64) }).superRefine((value, ctx) => {
   if (new Set(value.submissions.map(input => input.conversationId)).size !== value.submissions.length) ctx.addIssue({ code: 'custom', message: 'Duplicate pending conversation' });
 });
+
+export * from './routines.js';
+export * from './task-lifecycle.js';
+export * from './inbox.js';
+export * from './proactive.js';

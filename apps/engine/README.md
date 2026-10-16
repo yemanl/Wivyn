@@ -48,11 +48,11 @@ Issue #36 registers the private task-only automatic extension before Harness ope
 Private startup also wires bounded Actions, Skills and Activity into this same Harness. `WIVYN_SKILLS_DIRECTORY` selects an explicit local Skills root disjoint from Engine data and workspace; discovery/settings work keyless. `propose_text_action` is available only with the existing workspace grant and resolves the verified conversation on every native invocation. Owner decisions arrive only through strict private v5 IPC; Engine executes the reviewed durable-intent service and reconciles pending intents before resume. Activity observes native watch/state through one bounded mailbox attachment. Skills metadata/history has a sticky HTTP privacy marker even after configuration removal. See [lifecycle](../../docs/ARCHITECTURE.md#p1-004d-lifecycle-and-capabilities), [security](../../docs/SECURITY.md#p1-004d-skills-actions-and-activity) and [evidence](../../docs/evidence/p1-004d/README.md).
 
 
-## MCP dependency compatibility only (P1-005 Stage 0)
+## MCP dependency preflight (historical Stage 0, merged PR #59)
 
-`@modelcontextprotocol/client` is pinned to 2.3.1 for the subsequent opt-in
-MCP module. It is not imported by the production Engine or registered as an
-Agent tool. The synthetic `src/mcp-sdk-preflight.test.ts` checks modern stdio,
+`@modelcontextprotocol/client` remains pinned to 2.3.1. Stage 0 initially
+used it only for compatibility tests; merged PR #61 now imports the SDK through
+the opt-in production MCP service described below. The synthetic `src/mcp-sdk-preflight.test.ts` checks modern stdio,
 AJV and coexistence with Pi Durable 1.2.0; a Desktop test repeats it inside
 Electron's utilityProcess. See [preflight evidence and required B/D notes](../../docs/evidence/p1-005-stage0/README.md).
 
@@ -67,4 +67,13 @@ Web defaults off. Trusted startup variables `WIVYN_WEB_ENABLED=1`, `WIVYN_WEB_PR
 
 [Tasks](src/tasks/README.md) are independent hidden native conversations with verified originating chat and immutable capability ceilings. Startup reconciliation/quarantine precedes any global progress, including automatic memory. Task MCP discovery skips servers without any current exact snapshotted tool grant before sending `tools/list`, then filters returned descriptions/schemas against those same identities; ordinary private chat discovery uses current grants. Guarded ordinary chat dispatch validates its registry/ledger before task lookup, preserving absent task history. Task tool dispatch rechecks current permission/status; exact owner Actions approve publication. No second scheduler, daemon or database exists.
 
-Use root verification scripts and [isolated Electron E2E](../../docs/E2E.md); [P1-005D evidence](../../docs/evidence/p1-005d/README.md) records review-branch results and limits. Test-only `fixtures/desktop-execution.ts` compiles separately and is absent from production entrypoint imports.
+Use root verification scripts and [isolated Electron E2E](../../docs/E2E.md); [P1-005D evidence](../../docs/evidence/p1-005d/README.md) records original review-branch results and limits; integration is merged via PR #61. Test-only `fixtures/desktop-execution.ts` compiles separately and is absent from production entrypoint imports.
+
+
+## P1-006 Stage 0
+
+`src/proactive-contracts/` contains Engine-only ports and synthetic compatibility
+proofs, excluded from production entrypoints. Pi packages remain 1.2.0; Temporal
+polyfill 0.5.1 is pinned for A's date calculations and tested inside Electron.
+No production service is activated. See [frozen ports/semantics](../../docs/P1-006-CONTRACT.md)
+and [evidence](../../docs/evidence/p1-006-stage0/README.md).
