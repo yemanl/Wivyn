@@ -1,0 +1,164 @@
+TAP version 13
+# Subtest: DST gaps, folds, half-hour transitions, weekday sets and explicit zone
+ok 1 - DST gaps, folds, half-hour transitions, weekday sets and explicit zone
+  ---
+  duration_ms: 51.733083
+  type: 'test'
+  ...
+# Subtest: arithmetic across centuries, rollback, first/last aggregate boundaries and once UTC key
+ok 2 - arithmetic across centuries, rollback, first/last aggregate boundaries and once UTC key
+  ---
+  duration_ms: 4.559834
+  type: 'test'
+  ...
+# (node:34594) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: actual native proposal tool only; owner confirms; safe replay converges (recover=false)
+ok 3 - actual native proposal tool only; owner confirms; safe replay converges (recover=false)
+  ---
+  duration_ms: 744.513375
+  type: 'test'
+  ...
+# Subtest: actual native proposal tool only; owner confirms; safe replay converges (recover=true)
+ok 4 - actual native proposal tool only; owner confirms; safe replay converges (recover=true)
+  ---
+  duration_ms: 128.694625
+  type: 'test'
+  ...
+# (node:34595) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: empty reads never commit; proposal exact recovery, origin/input/revision/expiry and owner-only confirmation
+ok 5 - empty reads never commit; proposal exact recovery, origin/input/revision/expiry and owner-only confirmation
+  ---
+  duration_ms: 181.047916
+  type: 'test'
+  ...
+# Subtest: durable reservation / B before crash / reopen / duplicate wake preserves one native task identity
+ok 6 - durable reservation / B before crash / reopen / duplicate wake preserves one native task identity
+  ---
+  duration_ms: 130.581334
+  type: 'test'
+  ...
+# Subtest: durable reservation / B inside crash / reopen / duplicate wake preserves one native task identity
+ok 7 - durable reservation / B inside crash / reopen / duplicate wake preserves one native task identity
+  ---
+  duration_ms: 113.008
+  type: 'test'
+  ...
+# Subtest: durable reservation / B after crash / reopen / duplicate wake preserves one native task identity
+ok 8 - durable reservation / B after crash / reopen / duplicate wake preserves one native task identity
+  ---
+  duration_ms: 99.671584
+  type: 'test'
+  ...
+# Subtest: latest only / inclusive grace / expired once / gap missed / unresolved does not build a task backlog
+ok 9 - latest only / inclusive grace / expired once / gap missed / unresolved does not build a task backlog
+  ---
+  duration_ms: 91.339791
+  type: 'test'
+  ...
+# Subtest: bounded 30s retries, provider/connection/permission refusals, no automatic widening, grace release
+ok 10 - bounded 30s retries, provider/connection/permission refusals, no automatic widening, grace release
+  ---
+  duration_ms: 129.1355
+  type: 'test'
+  ...
+# Subtest: pause wins B race; paused run-now retry identity, later pause cancels; resume skips interval; edit invalidates reservation
+ok 11 - pause wins B race; paused run-now retry identity, later pause cancels; resume skips interval; edit invalidates reservation
+  ---
+  duration_ms: 113.2435
+  type: 'test'
+  ...
+# Subtest: admission wins edit race: original payload is immutable, current dispatch ceiling remains B responsibility
+ok 12 - admission wins edit race: original payload is immutable, current dispatch ceiling remains B responsibility
+  ---
+  duration_ms: 56.931375
+  type: 'test'
+  ...
+# Subtest: authenticated paging / empty filtered pages / durable facts / no listener / corrupt store fail closed
+ok 13 - authenticated paging / empty filtered pages / durable facts / no listener / corrupt store fail closed
+  ---
+  duration_ms: 514.127
+  type: 'test'
+  ...
+# Subtest: A reservation rollback is atomic with watermark, catalog, event and privacy state
+ok 14 - A reservation rollback is atomic with watermark, catalog, event and privacy state
+  ---
+  duration_ms: 26.506833
+  type: 'test'
+  ...
+# Subtest: all four real synthetic B slots / fair rotation / attention holds slot / same run-now does not consume once cadence
+ok 15 - all four real synthetic B slots / fair rotation / attention holds slot / same run-now does not consume once cadence
+  ---
+  duration_ms: 326.424208
+  type: 'test'
+  ...
+# Subtest: persisted gap and fold fixtures create no shifted or repeated executions
+ok 16 - persisted gap and fold fixtures create no shifted or repeated executions
+  ---
+  duration_ms: 73.950292
+  type: 'test'
+  ...
+# Subtest: changed payload, cross-origin admission, missing/corrupt mapping and forbidden tools fail closed
+ok 17 - changed payload, cross-origin admission, missing/corrupt mapping and forbidden tools fail closed
+  ---
+  duration_ms: 23.419875
+  type: 'test'
+  ...
+# Subtest: 64 pending/live caps, same-input proposal retries, changed request conflicts, no silent eviction
+ok 18 - 64 pending/live caps, same-input proposal retries, changed request conflicts, no silent eviction
+  ---
+  duration_ms: 1460.24975
+  type: 'test'
+  ...
+# Subtest: once skipped while paused ends on resume; run-now vs due races retain one unresolved identity
+ok 19 - once skipped while paused ends on resume; run-now vs due races retain one unresolved identity
+  ---
+  duration_ms: 35.069625
+  type: 'test'
+  ...
+# Subtest: 121 bounded evaluations include the 60-minute boundary; +1ms releases reservation, never a burst
+ok 20 - 121 bounded evaluations include the 60-minute boundary; +1ms releases reservation, never a burst
+  ---
+  duration_ms: 671.349292
+  type: 'test'
+  ...
+# Subtest: lost ACK past grace reconciles admitted task; missing B mapping never produces replacement; changed reserved time is corrupt
+ok 21 - lost ACK past grace reconciles admitted task; missing B mapping never produces replacement; changed reserved time is corrupt
+  ---
+  duration_ms: 27.035125
+  type: 'test'
+  ...
+# Subtest: rollback after a paused run-now reservation waits instead of expiring or admitting a future slot
+ok 22 - rollback after a paused run-now reservation waits instead of expiring or admitting a future slot
+  ---
+  duration_ms: 24.879041
+  type: 'test'
+  ...
+# Subtest: exact plain-text preview, accessible native controls, time zone/budget/missed/permission disclosure and pending/conflict
+ok 23 - exact plain-text preview, accessible native controls, time zone/budget/missed/permission disclosure and pending/conflict
+  ---
+  duration_ms: 16.162833
+  type: 'test'
+  ...
+# Subtest: callback bindings preserve exact preview and parent identity; stale/expired/busy callbacks are guarded
+ok 24 - callback bindings preserve exact preview and parent identity; stale/expired/busy callbacks are guarded
+  ---
+  duration_ms: 5.313209
+  type: 'test'
+  ...
+# Subtest: controlled editor has labels/weekday keyboard controls, requires new review, never confirms and guards invalid/busy submit
+ok 25 - controlled editor has labels/weekday keyboard controls, requires new review, never confirms and guards invalid/busy submit
+  ---
+  duration_ms: 46.216
+  type: 'test'
+  ...
+1..25
+# tests 25
+# suites 0
+# pass 25
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5651.528417
