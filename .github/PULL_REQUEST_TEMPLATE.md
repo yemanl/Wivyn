@@ -32,4 +32,8 @@ Closes #
 
 State what was not tested, possible regressions, and any work requiring a follow-up Issue.
 
-**Do not auto-merge this PR.**
+**Owner approval is required for governance/high-risk PRs; feature merges may use only the approved local controller gates.**
+
+## Controlled local automation
+
+If this PR is controller-managed, apply [the approved policy](../docs/AUTONOMOUS-DEVELOPMENT.md): independent current-head logical review, required CI and isolated E2E, SHA-bound non-admin merge, and owner-only governance/security changes.

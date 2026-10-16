@@ -1,5 +1,7 @@
 # Task dispatch and review workflow
 
+The [controlled local automation policy](AUTONOMOUS-DEVELOPMENT.md) defines the authorized serial local controller, independent review and narrowly scoped automatic feature merges. The manual workflow below remains the default for owner work and all high-risk operations.
+
 ## Roles
 
 - **Owner:** sets product priorities, approves sensitive operations, reviews/merges PRs.

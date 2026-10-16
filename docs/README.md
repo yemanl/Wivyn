@@ -38,6 +38,8 @@ Use GitHub Issues as the task backlog and GitHub PRs as the implementation recor
 - Keep descriptions candid. No benchmark, feature, or test is "done" without evidence.
 - `node scripts/check-docs.mjs` verifies required files and local Markdown links.
 
+See [controlled local automation](AUTONOMOUS-DEVELOPMENT.md) for the approved serial controller workflow and role/merge exceptions.
+
 ## Workflow roles
 
 - **Product owner:** chooses priorities, approves risky actions, merges accepted PRs.

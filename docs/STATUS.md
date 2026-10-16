@@ -187,3 +187,7 @@ The selected detail precedes history pages and identifies its public source bind
 mounted assertions check that the target text actually enters the viewport.
 [Review regression evidence](evidence/p1-006d/review-72/README.md) separates native
 Engine checks, mounted Electron checks and simulated OS notification behavior.
+
+## Local development automation governance
+
+The [local controller policy](AUTONOMOUS-DEVELOPMENT.md) governs an external, owner-local development tool, separate from the Electron product. This governance PR requires owner review/merge; it does not demonstrate a completed autonomous feature cycle or grant release/deployment authority. Controller runtime, private logs and credentials remain outside this repository.
