@@ -1,0 +1,171 @@
+TAP version 13
+# Subtest: native guard requires exact owner opt-in only on macOS
+ok 1 - native guard requires exact owner opt-in only on macOS
+  ---
+  duration_ms: 0.612375
+  type: 'test'
+  ...
+# Subtest: isolated runner: missing-cli
+ok 2 - isolated runner: missing-cli
+  ---
+  duration_ms: 41.912583
+  type: 'test'
+  ...
+# Subtest: isolated runner: daemon
+ok 3 - isolated runner: daemon
+  ---
+  duration_ms: 686.858583
+  type: 'test'
+  ...
+# Subtest: isolated runner: build
+ok 4 - isolated runner: build
+  ---
+  duration_ms: 348.5465
+  type: 'test'
+  ...
+# Subtest: isolated runner: pass
+ok 5 - isolated runner: pass
+  ---
+  duration_ms: 709.611042
+  type: 'test'
+  ...
+# Subtest: isolated runner: fail
+ok 6 - isolated runner: fail
+  ---
+  duration_ms: 707.758333
+  type: 'test'
+  ...
+# Subtest: isolated runner: artifact-failure
+ok 7 - isolated runner: artifact-failure
+  ---
+  duration_ms: 896.357375
+  type: 'test'
+  ...
+# Subtest: isolated runner: interrupt
+ok 8 - isolated runner: interrupt
+  ---
+  duration_ms: 830.952
+  type: 'test'
+  ...
+# Subtest: isolated runner: remote-context
+ok 9 - isolated runner: remote-context
+  ---
+  duration_ms: 580.040459
+  type: 'test'
+  ...
+# Subtest: isolated runner: remote-host
+ok 10 - isolated runner: remote-host
+  ---
+  duration_ms: 30.340959
+  type: 'test'
+  ...
+# Subtest: isolated runner: tcp-context
+ok 11 - isolated runner: tcp-context
+  ---
+  duration_ms: 547.915833
+  type: 'test'
+  ...
+# Subtest: isolated runner: bad-context
+ok 12 - isolated runner: bad-context
+  ---
+  duration_ms: 233.129584
+  type: 'test'
+  ...
+# Subtest: isolated runner: local-context-overrides-host
+ok 13 - isolated runner: local-context-overrides-host
+  ---
+  duration_ms: 470.285292
+  type: 'test'
+  ...
+# Subtest: concurrent runners isolate failure and cleanup (separate worktree)
+ok 14 - concurrent runners isolate failure and cleanup (separate worktree)
+  ---
+  duration_ms: 906.34075
+  type: 'test'
+  ...
+# Subtest: concurrent runners isolate failure and cleanup (same worktree)
+ok 15 - concurrent runners isolate failure and cleanup (same worktree)
+  ---
+  duration_ms: 706.195834
+  type: 'test'
+  ...
+# Subtest: docs checker ignores generated report Markdown without opening a browser
+ok 16 - docs checker ignores generated report Markdown without opening a browser
+  ---
+  duration_ms: 53.063459
+  type: 'test'
+  ...
+# Subtest: macOS direct Playwright discovery rejects native E2E without launching
+not ok 17 - macOS direct Playwright discovery rejects native E2E without launching
+  ---
+  duration_ms: 1027.145
+  type: 'test'
+  location: '/Users/yem/Developer/personal/side-projects/Wivyn-p1-006c/scripts/e2e-isolated.test.mjs:190:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /Native macOS Electron E2E is blocked/. Input:
+
+    'Listing tests:\n' +
+      'Total: 0 tests in 0 files\n' +
+      '(node:91529) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n' +
+      '(Use `node --trace-warnings ...` to show where the warning was created)\n' +
+      '\n' +
+      "Error: Cannot find module '/Users/yem/Developer/personal/side-projects/Wivyn-p1-006c/node_modules/@wivyn/contracts/dist/index.js' imported from /Users/yem/Developer/personal/side-projects/Wivyn-p1-006c/tests/desktop/desktop.spec.ts\n" +
+      '\n' +
+      'Error: No tests found.\n' +
+      'Make sure that arguments are regular expressions matching test files.\n' +
+      'You may need to escape symbols like "$" or "*" and quote the arguments.\n'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    Listing tests:
+    Total: 0 tests in 0 files
+    (node:91529) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+    (Use `node --trace-warnings ...` to show where the warning was created)
+
+    Error: Cannot find module '/Users/yem/Developer/personal/side-projects/Wivyn-p1-006c/node_modules/@wivyn/contracts/dist/index.js' imported from /Users/yem/Developer/personal/side-projects/Wivyn-p1-006c/tests/desktop/desktop.spec.ts
+
+    Error: No tests found.
+    Make sure that arguments are regular expressions matching test files.
+    You may need to escape symbols like "$" or "*" and quote the arguments.
+
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/yem/Developer/personal/side-projects/Wivyn-p1-006c/scripts/e2e-isolated.test.mjs:200:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: dev signal stops both actual loopback servers
+ok 18 - dev signal stops both actual loopback servers
+  ---
+  duration_ms: 1459.991792
+  type: 'test'
+  ...
+# Subtest: dev startup failure on occupied port 4318 stops its other server
+ok 19 - dev startup failure on occupied port 4318 stops its other server
+  ---
+  duration_ms: 829.396917
+  type: 'test'
+  ...
+# Subtest: dev startup failure on occupied port 5173 stops its other server
+ok 20 - dev startup failure on occupied port 5173 stops its other server
+  ---
+  duration_ms: 261.214083
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 19
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8823.80975
+ ELIFECYCLE  Test failed. See above for more details.
