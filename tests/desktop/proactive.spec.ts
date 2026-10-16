@@ -82,7 +82,7 @@ test('Resident close retains one real Engine and durable delivery; OS tray is a 
   const nextWindow = app.waitForEvent('window');
   await app.evaluate(({ app }) => app.emit('activate'));
   page = await nextWindow;
-  await expect(page.getByRole('heading', { name: 'Wivyn', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Wivyn', exact: true, level: 1 })).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await window.wivyn.proactive.inbox({ hidden: false, limit: 32 })).items.some(i => i.target.kind === 'result'))).toBe(true);
   expect(await app.evaluate(({ app }) => app.getAppMetrics().filter(p => p.name === 'Wivyn Engine').map(p => p.pid))).toEqual(enginePid);
   await desktop.capture('resident-same-engine-delivery');
