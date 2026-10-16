@@ -1,0 +1,2101 @@
+Final module and standalone React tests
+TAP version 13
+# (node:94408) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real Pi 1.2.0 Harness/SQLite ToolTask, durable authorization and unsafe recovery (interrupted=false)
+ok 1 - real Pi 1.2.0 Harness/SQLite ToolTask, durable authorization and unsafe recovery (interrupted=false)
+  ---
+  duration_ms: 1310.881208
+  type: 'test'
+  ...
+# Subtest: real Pi 1.2.0 Harness/SQLite ToolTask, durable authorization and unsafe recovery (interrupted=true)
+ok 2 - real Pi 1.2.0 Harness/SQLite ToolTask, durable authorization and unsafe recovery (interrupted=true)
+  ---
+  duration_ms: 906.703541
+  type: 'test'
+  ...
+# Subtest: native extension is strictly model-only and unsafe; malformed grant arguments never reach ports
+ok 3 - native extension is strictly model-only and unsafe; malformed grant arguments never reach ports
+  ---
+  duration_ms: 0.500916
+  type: 'test'
+  ...
+# Subtest: default disabled; explicit server/tool authorization, schema validation, fresh identity and persistent restart
+ok 4 - default disabled; explicit server/tool authorization, schema validation, fresh identity and persistent restart
+  ---
+  duration_ms: 1764.772
+  type: 'test'
+  ...
+# Subtest: actual child environment is isolated from SDK defaults and provider/runtime variables
+ok 5 - actual child environment is isolated from SDK defaults and provider/runtime variables
+  ---
+  duration_ms: 580.279625
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"huge":true}
+ok 6 - malformed/untrusted server response fails closed: {"huge":true}
+  ---
+  duration_ms: 393.109833
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"malformed":true}
+ok 7 - malformed/untrusted server response fails closed: {"malformed":true}
+  ---
+  duration_ms: 383.753333
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"image":true}
+ok 8 - malformed/untrusted server response fails closed: {"image":true}
+  ---
+  duration_ms: 394.374584
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"exit":true}
+ok 9 - malformed/untrusted server response fails closed: {"exit":true}
+  ---
+  duration_ms: 392.559917
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"badWire":true}
+ok 10 - malformed/untrusted server response fails closed: {"badWire":true}
+  ---
+  duration_ms: 399.462459
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"stderrFlood":true}
+ok 11 - malformed/untrusted server response fails closed: {"stderrFlood":true}
+  ---
+  duration_ms: 392.924333
+  type: 'test'
+  ...
+# Subtest: malformed/untrusted server response fails closed: {"badUtf8":true}
+ok 12 - malformed/untrusted server response fails closed: {"badUtf8":true}
+  ---
+  duration_ms: 387.5305
+  type: 'test'
+  ...
+# Subtest: timeout/cancellation stop child, concurrency is bounded, reconnect requires explicit owner action
+ok 13 - timeout/cancellation stop child, concurrency is bounded, reconnect requires explicit owner action
+  ---
+  duration_ms: 2732.752666
+  type: 'test'
+  ...
+# Subtest: handshake deadline, discovery bounds and unsupported schemas never approve tools
+ok 14 - handshake deadline, discovery bounds and unsupported schemas never approve tools
+  ---
+  duration_ms: 3125.243875
+  type: 'test'
+  ...
+# Subtest: known secrets, paths, control characters and metadata are sanitized; instructions remain untrusted data
+ok 15 - known secrets, paths, control characters and metadata are sanitized; instructions remain untrusted data
+  ---
+  duration_ms: 475.779541
+  type: 'test'
+  ...
+# Subtest: configuration validation denies shells, package launchers, eval and unrestricted env; executable changes revoke prior grants
+ok 16 - configuration validation denies shells, package launchers, eval and unrestricted env; executable changes revoke prior grants
+  ---
+  duration_ms: 430.649458
+  type: 'test'
+  ...
+# Subtest: corrupt settings fail closed; ambiguous persistence failure latches service and stops managed child
+ok 17 - corrupt settings fail closed; ambiguous persistence failure latches service and stops managed child
+  ---
+  duration_ms: 357.268458
+  type: 'test'
+  ...
+# Subtest: input and schema budgets reject before dispatch and strict schema subset rejects recursion/coercion
+ok 18 - input and schema budgets reject before dispatch and strict schema subset rejects recursion/coercion
+  ---
+  duration_ms: 342.349208
+  type: 'test'
+  ...
+# Subtest: owner revocation works disconnected and after tool definition changes; stubborn child escalates to SIGKILL
+ok 19 - owner revocation works disconnected and after tool definition changes; stubborn child escalates to SIGKILL
+  ---
+  duration_ms: 1036.381459
+  type: 'test'
+  ...
+# Subtest: shutdown kills a synthetic same-group descendant and closes an in-flight call without retries
+ok 20 - shutdown kills a synthetic same-group descendant and closes an in-flight call without retries
+  ---
+  duration_ms: 683.346291
+  type: 'test'
+  ...
+# Subtest: changed entry-script bytes invalidate executable consent before any process spawn
+ok 21 - changed entry-script bytes invalidate executable consent before any process spawn
+  ---
+  duration_ms: 317.933083
+  type: 'test'
+  ...
+# Subtest: standalone component renders empty/configured states, explicit trust disclosure, escaped untrusted text and native controls
+ok 22 - standalone component renders empty/configured states, explicit trust disclosure, escaped untrusted text and native controls
+  ---
+  duration_ms: 18.7545
+  type: 'test'
+  ...
+# Subtest: uncertain owner writes are never retried, expose fixed recovery guidance and require successful reload
+ok 23 - uncertain owner writes are never retried, expose fixed recovery guidance and require successful reload
+  ---
+  duration_ms: 1.992875
+  type: 'test'
+  ...
+# Subtest: busy commands serialize; malformed responses fail safely and status errors offer actionable guidance
+ok 24 - busy commands serialize; malformed responses fail safely and status errors offer actionable guidance
+  ---
+  duration_ms: 3.035208
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 15174.385125
+
+
+Final workspace typecheck
+
+> wivyn@0.0.0 typecheck /private/tmp/wivyn-54
+> pnpm -r typecheck && tsc --noEmit -p tests/desktop/tsconfig.json
+
+Scope: 5 of 6 workspace projects
+packages/contracts typecheck$ tsc --noEmit
+packages/contracts typecheck: Done
+apps/engine typecheck$ tsc --noEmit
+apps/renderer typecheck$ tsc --noEmit
+apps/web typecheck$ tsc --noEmit
+apps/web typecheck: Done
+apps/renderer typecheck: Done
+apps/engine typecheck: Done
+apps/desktop typecheck$ tsc --noEmit
+apps/desktop typecheck: Done
+
+
+Standalone compiled module
+
+  apps/engine/src/mcp/.verify-build.mjs  26.5kb
+
+⚡ Done in 10ms
+Standalone ESM bundle imports and exposes two native tools.
+
+
+Repository build
+
+> wivyn@0.0.0 build /private/tmp/wivyn-54
+> pnpm -r build
+
+Scope: 5 of 6 workspace projects
+packages/contracts build$ tsc -p tsconfig.build.json
+packages/contracts build: Done
+apps/engine build$ tsc -p tsconfig.build.json
+apps/renderer build$ vite build
+apps/web build$ vite build
+apps/renderer build: vite v7.3.1 building client environment for production...
+apps/renderer build: transforming...
+apps/web build: vite v7.3.1 building client environment for production...
+apps/web build: transforming...
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/web build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/web build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/web build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/web build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/renderer build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/renderer build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/renderer build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/renderer build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/renderer build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/renderer build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/renderer build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/renderer build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/renderer build: ✓ 138 modules transformed.
+apps/web build: ✓ 129 modules transformed.
+apps/renderer build: rendering chunks...
+apps/renderer build: computing gzip size...
+apps/renderer build: dist/index.html                   0.35 kB │ gzip:   0.26 kB
+apps/renderer build: dist/assets/index-j4Rb7r4U.css   10.57 kB │ gzip:   2.84 kB
+apps/renderer build: dist/assets/index-BK7Xt5Ma.js   359.12 kB │ gzip: 108.39 kB
+apps/renderer build: ✓ built in 1.46s
+apps/renderer build: Done
+apps/web build: rendering chunks...
+apps/web build: computing gzip size...
+apps/web build: dist/index.html                   0.43 kB │ gzip:  0.29 kB
+apps/web build: dist/assets/index-DvKHXR1i.css    1.53 kB │ gzip:  0.72 kB
+apps/web build: dist/assets/index-B9RG4X9A.js   325.27 kB │ gzip: 98.96 kB
+apps/web build: ✓ built in 1.27s
+apps/web build: Done
+apps/engine build: Done
+apps/desktop build$ node build.mjs
+apps/desktop build: Done
+
+
+Repository existing full tests
+
+> wivyn@0.0.0 test /private/tmp/wivyn-54
+> pnpm exec tsx --conditions=development --test packages/contracts/src/*.test.ts apps/engine/src/*.test.ts apps/engine/src/memory/*.test.ts apps/engine/src/actions/*.test.ts apps/engine/src/skills/*.test.ts apps/engine/src/activity/*.test.ts apps/renderer/src/features/actions/*.test.ts apps/renderer/src/features/activity/*.test.ts apps/renderer/src/memory/*.test.ts && node --test scripts/*.test.mjs
+
+TAP version 13
+# (node:88651) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: exact approval, create/replace, Unicode/BOM, immutable retry and restart (native=false)
+ok 1 - exact approval, create/replace, Unicode/BOM, immutable retry and restart (native=false)
+  ---
+  duration_ms: 158.899875
+  type: 'test'
+  ...
+# Subtest: exact approval, create/replace, Unicode/BOM, immutable retry and restart (native=true)
+ok 2 - exact approval, create/replace, Unicode/BOM, immutable retry and restart (native=true)
+  ---
+  duration_ms: 105.150167
+  type: 'test'
+  ...
+# Subtest: denial, expired proposal and expired approval never write
+ok 3 - denial, expired proposal and expired approval never write
+  ---
+  duration_ms: 6.275041
+  type: 'test'
+  ...
+# Subtest: changed baseline rejects create_text, including same-content inode replacement
+ok 4 - changed baseline rejects create_text, including same-content inode replacement
+  ---
+  duration_ms: 13.0445
+  type: 'test'
+  ...
+# Subtest: changed baseline rejects replace_text, including same-content inode replacement
+ok 5 - changed baseline rejects replace_text, including same-content inode replacement
+  ---
+  duration_ms: 15.515917
+  type: 'test'
+  ...
+# Subtest: revoked grant, changed root and changed parent fail closed
+ok 6 - revoked grant, changed root and changed parent fail closed
+  ---
+  duration_ms: 12.726125
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "../escape.txt"
+ok 7 - deny adversarial path "../escape.txt"
+  ---
+  duration_ms: 2.235667
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "/tmp/escape.txt"
+ok 8 - deny adversarial path "/tmp/escape.txt"
+  ---
+  duration_ms: 2.405166
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "."
+ok 9 - deny adversarial path "."
+  ---
+  duration_ms: 4.410208
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a//b"
+ok 10 - deny adversarial path "a//b"
+  ---
+  duration_ms: 3.729334
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a/../b"
+ok 11 - deny adversarial path "a/../b"
+  ---
+  duration_ms: 4.869875
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a\\\\b"
+ok 12 - deny adversarial path "a\\\\b"
+  ---
+  duration_ms: 2.096083
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a:b"
+ok 13 - deny adversarial path "a:b"
+  ---
+  duration_ms: 5.744875
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "%2e%2e/a"
+ok 14 - deny adversarial path "%2e%2e/a"
+  ---
+  duration_ms: 4.700709
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a\\u0000b"
+ok 15 - deny adversarial path "a\\u0000b"
+  ---
+  duration_ms: 3.403916
+  type: 'test'
+  ...
+# Subtest: deny adversarial path ".env"
+ok 16 - deny adversarial path ".env"
+  ---
+  duration_ms: 3.611292
+  type: 'test'
+  ...
+# Subtest: deny adversarial path ".hidden/a"
+ok 17 - deny adversarial path ".hidden/a"
+  ---
+  duration_ms: 4.157875
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "Secrets.txt"
+ok 18 - deny adversarial path "Secrets.txt"
+  ---
+  duration_ms: 3.455167
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "id_rsa"
+ok 19 - deny adversarial path "id_rsa"
+  ---
+  duration_ms: 4.572667
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "safe/passwords.txt"
+ok 20 - deny adversarial path "safe/passwords.txt"
+  ---
+  duration_ms: 2.7335
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "data.sqlite-wal"
+ok 21 - deny adversarial path "data.sqlite-wal"
+  ---
+  duration_ms: 3.819416
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "data.db-journal"
+ok 22 - deny adversarial path "data.db-journal"
+  ---
+  duration_ms: 2.163875
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "private.key"
+ok 23 - deny adversarial path "private.key"
+  ---
+  duration_ms: 3.212209
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a."
+ok 24 - deny adversarial path "a."
+  ---
+  duration_ms: 6.475916
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a "
+ok 25 - deny adversarial path "a "
+  ---
+  duration_ms: 5.455333
+  type: 'test'
+  ...
+# Subtest: deny adversarial path "a/"
+ok 26 - deny adversarial path "a/"
+  ---
+  duration_ms: 2.870417
+  type: 'test'
+  ...
+# Subtest: symlink root, file and directory, hardlink and unauthorized data root are denied
+ok 27 - symlink root, file and directory, hardlink and unauthorized data root are denied
+  ---
+  duration_ms: 13.549417
+  type: 'test'
+  ...
+# Subtest: binary, invalid UTF-8, lone surrogates and size limits reject; exact byte boundary succeeds
+ok 28 - binary, invalid UTF-8, lone surrogates and size limits reject; exact byte boundary succeeds
+  ---
+  duration_ms: 11.397459
+  type: 'test'
+  ...
+# Subtest: deterministic full replacement previews preserve empty files, CRLF, BOM and newline state
+ok 29 - deterministic full replacement previews preserve empty files, CRLF, BOM and newline state
+  ---
+  duration_ms: 0.292334
+  type: 'test'
+  ...
+# Subtest: in-flight execution is claimed once even across service adapters; decisions cannot alter it
+ok 30 - in-flight execution is claimed once even across service adapters; decisions cannot alter it
+  ---
+  duration_ms: 110.9095
+  type: 'test'
+  ...
+# Subtest: real SQLite restart after intent: reconcile without reissuing mutation
+ok 31 - real SQLite restart after intent: reconcile without reissuing mutation
+  ---
+  duration_ms: 40.039458
+  type: 'test'
+  ...
+# Subtest: real SQLite restart after staged: reconcile without reissuing mutation
+ok 32 - real SQLite restart after staged: reconcile without reissuing mutation
+  ---
+  duration_ms: 49.671375
+  type: 'test'
+  ...
+# Subtest: real SQLite restart after published: reconcile without reissuing mutation
+ok 33 - real SQLite restart after published: reconcile without reissuing mutation
+  ---
+  duration_ms: 86.62275
+  type: 'test'
+  ...
+# Subtest: real SQLite restart after foreign-identical: reconcile without reissuing mutation
+ok 34 - real SQLite restart after foreign-identical: reconcile without reissuing mutation
+  ---
+  duration_ms: 28.526334
+  type: 'test'
+  ...
+# Subtest: publication interruption and lost final commit produce durable uncertainty, no duplicate write
+ok 35 - publication interruption and lost final commit produce durable uncertainty, no duplicate write
+  ---
+  duration_ms: 195.547
+  type: 'test'
+  ...
+# Subtest: last pre-publication policy recheck rejects changed target; definite staging failure is redacted
+ok 36 - last pre-publication policy recheck rejects changed target; definite staging failure is redacted
+  ---
+  duration_ms: 26.570625
+  type: 'test'
+  ...
+# Subtest: native document corruption fails closed; transaction rollback prevents authorization
+ok 37 - native document corruption fails closed; transaction rollback prevents authorization
+  ---
+  duration_ms: 11.328042
+  type: 'test'
+  ...
+# Subtest: strict decision schema roundtrips; bounded durable capacity refuses without eviction
+ok 38 - strict decision schema roundtrips; bounded durable capacity refuses without eviction
+  ---
+  duration_ms: 1497.481417
+  type: 'test'
+  ...
+# Subtest: tampered staging bytes cannot publish under an exact approval; expiry is checked at mutation boundary
+ok 39 - tampered staging bytes cannot publish under an exact approval; expiry is checked at mutation boundary
+  ---
+  duration_ms: 58.998208
+  type: 'test'
+  ...
+# Subtest: committed intent with lost ACK causes no mutation; restart requires uncertain manual resolution
+ok 40 - committed intent with lost ACK causes no mutation; restart requires uncertain manual resolution
+  ---
+  duration_ms: 26.336
+  type: 'test'
+  ...
+# Subtest: unsupported Windows platform and fabricated grant identity reject before proposal admission
+ok 41 - unsupported Windows platform and fabricated grant identity reject before proposal admission
+  ---
+  duration_ms: 6.202042
+  type: 'test'
+  ...
+# Subtest: bounded review projection remains conversation-scoped and detached from durable state
+ok 42 - bounded review projection remains conversation-scoped and detached from durable state
+  ---
+  duration_ms: 10.463458
+  type: 'test'
+  ...
+# Subtest: new files are private, replacement preserves normal mode, privileged files and staging symlinks reject
+ok 43 - new files are private, replacement preserves normal mode, privileged files and staging symlinks reject
+  ---
+  duration_ms: 97.301125
+  type: 'test'
+  ...
+# (node:88652) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real native proposal ToolTask, unavailable write tools, unsafe replay (interrupt=false)
+ok 44 - real native proposal ToolTask, unavailable write tools, unsafe replay (interrupt=false)
+  ---
+  duration_ms: 558.215708
+  type: 'test'
+  ...
+# Subtest: real native proposal ToolTask, unavailable write tools, unsafe replay (interrupt=true)
+ok 45 - real native proposal ToolTask, unavailable write tools, unsafe replay (interrupt=true)
+  ---
+  duration_ms: 146.653875
+  type: 'test'
+  ...
+# (node:88653) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real throttled partial -> final native submission commitment; viewState parity and reconnect
+ok 46 - real throttled partial -> final native submission commitment; viewState parity and reconnect
+  ---
+  duration_ms: 540.346833
+  type: 'test'
+  ...
+# Subtest: real ToolTask running/completion records, private fields stripped, independent conversation progresses
+ok 47 - real ToolTask running/completion records, private fields stripped, independent conversation progresses
+  ---
+  duration_ms: 147.249
+  type: 'test'
+  ...
+# Subtest: SQLite restart snapshot keeps partial provisional without starting scheduling; recovery commits real answer
+ok 48 - SQLite restart snapshot keeps partial provisional without starting scheduling; recovery commits real answer
+  ---
+  duration_ms: 114.419
+  type: 'test'
+  ...
+# Subtest: provider failure and cancellation are fixed terminal state; no provider diagnostics
+ok 49 - provider failure and cancellation are fixed terminal state; no provider diagnostics
+  ---
+  duration_ms: 99.80525
+  type: 'test'
+  ...
+# Subtest: buffer is bounded, overflow explicitly requires resync, waiting reader closes cleanly
+ok 50 - buffer is bounded, overflow explicitly requires resync, waiting reader closes cleanly
+  ---
+  duration_ms: 2.158625
+  type: 'test'
+  ...
+# Subtest: text privacy bounds include known credentials, partial echoes, URLs, paths and control characters
+ok 51 - text privacy bounds include known credentials, partial echoes, URLs, paths and control characters
+  ---
+  duration_ms: 0.695708
+  type: 'test'
+  ...
+# Subtest: actual subscriber overflow seals attachment; a fresh snapshot recovers
+ok 52 - actual subscriber overflow seals attachment; a fresh snapshot recovers
+  ---
+  duration_ms: 18.699542
+  type: 'test'
+  ...
+# Subtest: real upstream 100-frame coalescing becomes explicit resync, not synthetic tool events
+ok 53 - real upstream 100-frame coalescing becomes explicit resync, not synthetic tool events
+  ---
+  duration_ms: 114.05675
+  type: 'test'
+  ...
+# Subtest: committed answer survives active-context reset and SQLite reopen
+ok 54 - committed answer survives active-context reset and SQLite reopen
+  ---
+  duration_ms: 31.7565
+  type: 'test'
+  ...
+# Subtest: bounded request window uses recent real submissions and flags omitted history
+ok 55 - bounded request window uses recent real submissions and flags omitted history
+  ---
+  duration_ms: 368.909333
+  type: 'test'
+  ...
+# Subtest: runtime close and projector failure signal safe resync; failed attach releases observer
+ok 56 - runtime close and projector failure signal safe resync; failed attach releases observer
+  ---
+  duration_ms: 9.082625
+  type: 'test'
+  ...
+# Subtest: projection adversarial fields: unknown names, missing tool results and nested diagnostics stay bounded/private
+ok 57 - projection adversarial fields: unknown names, missing tool results and nested diagnostics stay bounded/private
+  ---
+  duration_ms: 5.617291
+  type: 'test'
+  ...
+# (node:88654) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: SQLite commits real Harness answers, stable identity and request deduplication across reopen
+ok 58 - SQLite commits real Harness answers, stable identity and request deduplication across reopen
+  ---
+  duration_ms: 552.04925
+  type: 'test'
+  ...
+# Subtest: interrupted provider call resumes from persisted input checkpoint, with no partial answer committed
+ok 59 - interrupted provider call resumes from persisted input checkpoint, with no partial answer committed
+  ---
+  duration_ms: 245.116
+  type: 'test'
+  ...
+# Subtest: provider failure is terminal and snapshot redacts raw SDK errors
+ok 60 - provider failure is terminal and snapshot redacts raw SDK errors
+  ---
+  duration_ms: 45.985917
+  type: 'test'
+  ...
+# Subtest: configuration is opt-in, explicit, and fails closed
+ok 61 - configuration is opt-in, explicit, and fails closed
+  ---
+  duration_ms: 0.314375
+  type: 'test'
+  ...
+# Subtest: HTTP admission and polling expose app contracts over the actual durable adapter
+ok 62 - HTTP admission and polling expose app contracts over the actual durable adapter
+  ---
+  duration_ms: 182.403542
+  type: 'test'
+  ...
+# (node:88655) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: connected concurrent completions dedupe, bilingual explicit correction, user original identity protection and manual re-add
+ok 63 - connected concurrent completions dedupe, bilingual explicit correction, user original identity protection and manual re-add
+  ---
+  duration_ms: 1271.555583
+  type: 'test'
+  ...
+# Subtest: durable per-request origin rejects supplied-Agent HTTP, survives restart/idempotent private retry and excludes unknown legacy provenance
+ok 64 - durable per-request origin rejects supplied-Agent HTTP, survives restart/idempotent private retry and excludes unknown legacy provenance
+  ---
+  duration_ms: 192.718334
+  type: 'test'
+  ...
+# Subtest: real background first-write shares HTTP privacy coordination at snapshot, sticky after delete/restart
+ok 65 - real background first-write shares HTTP privacy coordination at snapshot, sticky after delete/restart
+  ---
+  duration_ms: 135.449875
+  type: 'test'
+  ...
+# Subtest: real background first-write shares HTTP privacy coordination at submit, sticky after delete/restart
+ok 66 - real background first-write shares HTTP privacy coordination at submit, sticky after delete/restart
+  ---
+  duration_ms: 96.465208
+  type: 'test'
+  ...
+# Subtest: restart after provider dispatch resumes native checkpoint within two attempts, receipt and memory finish once
+ok 67 - restart after provider dispatch resumes native checkpoint within two attempts, receipt and memory finish once
+  ---
+  duration_ms: 1082.177
+  type: 'test'
+  ...
+# Subtest: committed answer before Engine scheduling is reconciled after restart from initialized cursor
+ok 68 - committed answer before Engine scheduling is reconciled after restart from initialized cursor
+  ---
+  duration_ms: 46.309875
+  type: 'test'
+  ...
+# Subtest: HTTP-mode never extracts and rejects automatic policy mutations; unsafe/invalid evidence cannot write
+ok 69 - HTTP-mode never extracts and rejects automatic policy mutations; unsafe/invalid evidence cannot write
+  ---
+  duration_ms: 172.366459
+  type: 'test'
+  ...
+# Subtest: registered request mapping pages matching requests sharing one answer, caps reservations and dedupes receipts across restart
+ok 70 - registered request mapping pages matching requests sharing one answer, caps reservations and dedupes receipts across restart
+  ---
+  duration_ms: 719.270542
+  type: 'test'
+  ...
+# Subtest: rapid OFF/ON fences previously reserved extraction while allowing only later completions
+ok 71 - rapid OFF/ON fences previously reserved extraction while allowing only later completions
+  ---
+  duration_ms: 75.590542
+  type: 'test'
+  ...
+# Subtest: native outcomes and receipts count only real writes for duplicate, user-owned and suppressed requests across restart
+ok 72 - native outcomes and receipts count only real writes for duplicate, user-owned and suppressed requests across restart
+  ---
+  duration_ms: 100.983708
+  type: 'test'
+  ...
+# Subtest: native automatic update reports one applied write and unchanged evidence reports zero
+ok 73 - native automatic update reports one applied write and unchanged evidence reports zero
+  ---
+  duration_ms: 78.561041
+  type: 'test'
+  ...
+# (node:88656) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: integrated registry resolves native action caller to root/new/restored public conversation; exact decisions and replay
+ok 74 - integrated registry resolves native action caller to root/new/restored public conversation; exact decisions and replay
+  ---
+  duration_ms: 1252.571292
+  type: 'test'
+  ...
+# Subtest: Skills native tools, replacement/disable/restart and sticky HTTP rejection after root removal
+ok 75 - Skills native tools, replacement/disable/restart and sticky HTTP rejection after root removal
+  ---
+  duration_ms: 608.442292
+  type: 'test'
+  ...
+# Subtest: Skills-only metadata history blocks HTTP even without workspace, enablement or retained root
+ok 76 - Skills-only metadata history blocks HTTP even without workspace, enablement or retained root
+  ---
+  duration_ms: 42.367375
+  type: 'test'
+  ...
+# Subtest: startup action reconciliation never repeats uncertain mutation; expired proposals and revoked grants fail safely
+ok 77 - startup action reconciliation never repeats uncertain mutation; expired proposals and revoked grants fail safely
+  ---
+  duration_ms: 249.830333
+  type: 'test'
+  ...
+# Subtest: a durable approval whose execution never started requires explicit owner resume and never replays
+ok 78 - a durable approval whose execution never started requires explicit owner resume and never replays
+  ---
+  duration_ms: 199.798583
+  type: 'test'
+  ...
+# Subtest: stranded approvals fail closed when expired or when the workspace grant is revoked
+ok 79 - stranded approvals fail closed when expired or when the workspace grant is revoked
+  ---
+  duration_ms: 204.728333
+  type: 'test'
+  ...
+# Subtest: private v5 rejects arbitrary operations, approval fields and malformed attachments
+ok 80 - private v5 rejects arbitrary operations, approval fields and malformed attachments
+  ---
+  duration_ms: 2.048792
+  type: 'test'
+  ...
+# (node:88657) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: native A/B/C isolation, independent work, scoped retries, archived metadata and all-conversation recovery
+ok 81 - native A/B/C isolation, independent work, scoped retries, archived metadata and all-conversation recovery
+  ---
+  duration_ms: 854.398875
+  type: 'test'
+  ...
+# Subtest: upgrade from pre-change root SQLite + legacy journal preserves exact UUID, order, answers and pending retry idempotently
+ok 82 - upgrade from pre-change root SQLite + legacy journal preserves exact UUID, order, answers and pending retry idempotently
+  ---
+  duration_ms: 293.145375
+  type: 'test'
+  ...
+# Subtest: invalid persisted registry fails closed without replacing history or IDs
+ok 83 - invalid persisted registry fails closed without replacing history or IDs
+  ---
+  duration_ms: 32.961083
+  type: 'test'
+  ...
+# Subtest: two independently pending native tasks recover across reopen, including archived work, without replaying committed C
+ok 84 - two independently pending native tasks recover across reopen, including archived work, without replaying committed C
+  ---
+  duration_ms: 192.841042
+  type: 'test'
+  ...
+# Subtest: strict v1 HTTP stays root-only after native conversations are added privately
+ok 85 - strict v1 HTTP stays root-only after native conversations are added privately
+  ---
+  duration_ms: 82.875209
+  type: 'test'
+  ...
+# Stage 0 runtime: Node 22.22.3; Electron none; darwin/arm64
+# Subtest: MCP 2.3.1: modern stdio discovery, call, reconnect and close with Pi 1.2.0 loaded
+ok 86 - MCP 2.3.1: modern stdio discovery, call, reconnect and close with Pi 1.2.0 loaded
+  ---
+  duration_ms: 328.785958
+  type: 'test'
+  ...
+# (node:88659) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: keyless Engine memory validates registered provenance, retry identity, revisions and sticky privacy after reopen
+ok 87 - keyless Engine memory validates registered provenance, retry identity, revisions and sticky privacy after reopen
+  ---
+  duration_ms: 196.4735
+  type: 'test'
+  ...
+# Subtest: HTTP adapter checks memory gained after startup on every request and after deletion
+ok 88 - HTTP adapter checks memory gained after startup on every request and after deletion
+  ---
+  duration_ms: 140.463084
+  type: 'test'
+  ...
+# Subtest: HTTP-mode Agent cannot gain memory through its management port
+ok 89 - HTTP-mode Agent cannot gain memory through its management port
+  ---
+  duration_ms: 20.421292
+  type: 'test'
+  ...
+# Subtest: corrupt memory blocks both private and HTTP startup without overwriting the native document
+ok 90 - corrupt memory blocks both private and HTTP startup without overwriting the native document
+  ---
+  duration_ms: 69.220167
+  type: 'test'
+  ...
+# Subtest: ever-memory HTTP rejection happens before pending native model work resumes
+ok 91 - ever-memory HTTP rejection happens before pending native model work resumes
+  ---
+  duration_ms: 299.819916
+  type: 'test'
+  ...
+# Subtest: HTTP admission rejects first memory saved during snapshot
+ok 92 - HTTP admission rejects first memory saved during snapshot
+  ---
+  duration_ms: 183.149209
+  type: 'test'
+  ...
+# Subtest: HTTP admission rejects first memory saved during submit
+ok 93 - HTTP admission rejects first memory saved during submit
+  ---
+  duration_ms: 39.471959
+  type: 'test'
+  ...
+# (node:88675) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: strict candidates, exact normalized Chinese evidence, identities, provenance and conservative rejection
+ok 94 - strict candidates, exact normalized Chinese evidence, identities, provenance and conservative rejection
+  ---
+  duration_ms: 45.029709
+  type: 'test'
+  ...
+# Subtest: real native Task + configured Models API: exact user input only, stable registration and atomic apply
+ok 95 - real native Task + configured Models API: exact user input only, stable registration and atomic apply
+  ---
+  duration_ms: 470.795542
+  type: 'test'
+  ...
+# Subtest: background extraction never delays native idle/answer or independent Conversation, with one provider call active
+ok 96 - background extraction never delays native idle/answer or independent Conversation, with one provider call active
+  ---
+  duration_ms: 104.873791
+  type: 'test'
+  ...
+# Subtest: completion gap, concurrent signals, no historic backfill, and bounded native cursor pages
+ok 97 - completion gap, concurrent signals, no historic backfill, and bounded native cursor pages
+  ---
+  duration_ms: 52.636209
+  type: 'test'
+  ...
+# Subtest: restart after provider dispatch consumes attempt; validated batch checkpoint resumes without another inference/apply
+ok 98 - restart after provider dispatch consumes attempt; validated batch checkpoint resumes without another inference/apply
+  ---
+  duration_ms: 1061.911209
+  type: 'test'
+  ...
+# Subtest: absent provider, disabled policy and HTTP/unregistered inputs schedule nothing; failed and pending are ineligible
+ok 99 - absent provider, disabled policy and HTTP/unregistered inputs schedule nothing; failed and pending are ineligible
+  ---
+  duration_ms: 55.130667
+  type: 'test'
+  ...
+# Subtest: provider failures retry at most twice durably; invalid results skip without retry or raw error storage
+ok 100 - provider failures retry at most twice durably; invalid results skip without retry or raw error storage
+  ---
+  duration_ms: 1118.528375
+  type: 'test'
+  ...
+# Subtest: commit observer only signals synchronously; inert factory does not subscribe, install or schedule itself
+ok 101 - commit observer only signals synchronously; inert factory does not subscribe, install or schedule itself
+  ---
+  duration_ms: 20.155417
+  type: 'test'
+  ...
+# Subtest: empty/three candidates and unsafe or oversized current inputs run safely through the native scheduler
+ok 102 - empty/three candidates and unsafe or oversized current inputs run safely through the native scheduler
+  ---
+  duration_ms: 73.150541
+  type: 'test'
+  ...
+# Subtest: cancelled submissions, passive tool writes, task-owned chats and anonymous forks cannot become evidence
+ok 103 - cancelled submissions, passive tool writes, task-owned chats and anonymous forks cannot become evidence
+  ---
+  duration_ms: 27.991292
+  type: 'test'
+  ...
+# Subtest: two interrupted attempts remain two after reopen; no unbounded replay of a provider call
+ok 104 - two interrupted attempts remain two after reopen; no unbounded replay of a provider call
+  ---
+  duration_ms: 3013.754542
+  type: 'test'
+  ...
+# Subtest: native reservation capacity pauses the cursor without spinning, then drains on task completion
+ok 105 - native reservation capacity pauses the cursor without spinning, then drains on task completion
+  ---
+  duration_ms: 270.963375
+  type: 'test'
+  ...
+# Subtest: real provider deadline cancels a held inference; finite retry and safe skip do not block another chat
+ok 106 - real provider deadline cancels a held inference; finite retry and safe skip do not block another chat
+  ---
+  duration_ms: 16031.718833
+  type: 'test'
+  ...
+# Subtest: corrupt versioned cursor fails closed without reset or model work; keyless Models adapter is absent
+ok 107 - corrupt versioned cursor fails closed without reset or model work; keyless Models adapter is absent
+  ---
+  duration_ms: 33.208834
+  type: 'test'
+  ...
+# Subtest: a native answer for more than 32 queued user inputs uses durable request pages without omissions
+ok 108 - a native answer for more than 32 queued user inputs uses durable request pages without omissions
+  ---
+  duration_ms: 164.727333
+  type: 'test'
+  ...
+# Subtest: review P1: exact integrator project fact and planner corrections remain strictly evidence grounded
+ok 109 - review P1: exact integrator project fact and planner corrections remain strictly evidence grounded
+  ---
+  duration_ms: 2.262041
+  type: 'test'
+  ...
+# Subtest: review P1: configured Models and real native background tasks apply project facts and bilingual corrections
+ok 110 - review P1: configured Models and real native background tasks apply project facts and bilingual corrections
+  ---
+  duration_ms: 129.078084
+  type: 'test'
+  ...
+# Subtest: native apply result counts 0 actual writes in a three-candidate batch
+ok 111 - native apply result counts 0 actual writes in a three-candidate batch
+  ---
+  duration_ms: 41.442208
+  type: 'test'
+  ...
+# Subtest: native apply result counts 1 actual writes in a three-candidate batch
+ok 112 - native apply result counts 1 actual writes in a three-candidate batch
+  ---
+  duration_ms: 24.304584
+  type: 'test'
+  ...
+# Subtest: native apply result counts 3 actual writes in a three-candidate batch
+ok 113 - native apply result counts 3 actual writes in a three-candidate batch
+  ---
+  duration_ms: 23.930375
+  type: 'test'
+  ...
+# Subtest: invalid apply count rolls back port writes and receipt completion in the same native commit
+ok 114 - invalid apply count rolls back port writes and receipt completion in the same native commit
+  ---
+  duration_ms: 16.668792
+  type: 'test'
+  ...
+# Subtest: empty input, bounded output and invalid bounds
+ok 115 - empty input, bounded output and invalid bounds
+  ---
+  duration_ms: 4.049667
+  type: 'test'
+  ...
+# Subtest: NFKC, lowercase and Unicode code point identity bounds
+ok 116 - NFKC, lowercase and Unicode code point identity bounds
+  ---
+  duration_ms: 0.327333
+  type: 'test'
+  ...
+# Subtest: global, category and exact project case stay independent
+ok 117 - global, category and exact project case stay independent
+  ---
+  duration_ms: 0.310666
+  type: 'test'
+  ...
+# Subtest: equivalent content ignores case/whitespace/NFKC and provenance
+ok 118 - equivalent content ignores case/whitespace/NFKC and provenance
+  ---
+  duration_ms: 0.064958
+  type: 'test'
+  ...
+# Subtest: agreeing batch identities propose once, including repeated object references
+ok 119 - agreeing batch identities propose once, including repeated object references
+  ---
+  duration_ms: 0.59875
+  type: 'test'
+  ...
+# Subtest: conflicting batch identities all skip, independently of input order
+ok 120 - conflicting batch identities all skip, independently of input order
+  ---
+  duration_ms: 0.101584
+  type: 'test'
+  ...
+# Subtest: manual legacy equivalent and suspected paraphrases never add
+ok 121 - manual legacy equivalent and suspected paraphrases never add
+  ---
+  duration_ms: 3.593
+  type: 'test'
+  ...
+# Subtest: user authority overrides auto source, regardless of correction or record order
+ok 122 - user authority overrides auto source, regardless of correction or record order
+  ---
+  duration_ms: 0.229459
+  type: 'test'
+  ...
+# Subtest: only affirmative supported English/Chinese corrections update exact automatic identity
+ok 123 - only affirmative supported English/Chinese corrections update exact automatic identity
+  ---
+  duration_ms: 0.625917
+  type: 'test'
+  ...
+# Subtest: differing facts, speculative, negated, quoted and unsupported corrections skip
+ok 124 - differing facts, speculative, negated, quoted and unsupported corrections skip
+  ---
+  duration_ms: 0.636
+  type: 'test'
+  ...
+# Subtest: identity and scoped fingerprint suppression survive fresh source IDs and normalization
+ok 125 - identity and scoped fingerprint suppression survive fresh source IDs and normalization
+  ---
+  duration_ms: 0.411083
+  type: 'test'
+  ...
+# Subtest: A-format persisted identity digests block normalized identities with fresh provenance
+ok 126 - A-format persisted identity digests block normalized identities with fresh provenance
+  ---
+  duration_ms: 0.534542
+  type: 'test'
+  ...
+# Subtest: A-format persisted fingerprints block cross-category replay with changed identity and source
+ok 127 - A-format persisted fingerprints block cross-category replay with changed identity and source
+  ---
+  duration_ms: 0.825125
+  type: 'test'
+  ...
+# Subtest: A-format suppressions preserve exact project label case and global/project separation
+ok 128 - A-format suppressions preserve exact project label case and global/project separation
+  ---
+  duration_ms: 0.512583
+  type: 'test'
+  ...
+# Subtest: snapshot replan after user edit skips; target metadata never comes from model fields
+ok 129 - snapshot replan after user edit skips; target metadata never comes from model fields
+  ---
+  duration_ms: 0.426333
+  type: 'test'
+  ...
+# Subtest: capacity skips without eviction and reserves room for earlier planned adds
+ok 130 - capacity skips without eviction and reserves room for earlier planned adds
+  ---
+  duration_ms: 1.765709
+  type: 'test'
+  ...
+# Subtest: uncertain cross-identity batch content skips, never guesses semantic identity
+ok 131 - uncertain cross-identity batch content skips, never guesses semantic identity
+  ---
+  duration_ms: 0.290375
+  type: 'test'
+  ...
+# Subtest: deep-frozen snapshots are unchanged and sorting is stable across permutations
+ok 132 - deep-frozen snapshots are unchanged and sorting is stable across permutations
+  ---
+  duration_ms: 0.598917
+  type: 'test'
+  ...
+# (node:88694) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: native A and independent ownerless B share only injected recall; Unicode, filters and provenance survive ToolTasks
+ok 133 - native A and independent ownerless B share only injected recall; Unicode, filters and provenance survive ToolTasks
+  ---
+  duration_ms: 432.181
+  type: 'test'
+  ...
+# Subtest: native ToolTask rejects malformed/coercible requests and fabricated mutation tools without calling reader
+ok 134 - native ToolTask rejects malformed/coercible requests and fabricated mutation tools without calling reader
+  ---
+  duration_ms: 79.2775
+  type: 'test'
+  ...
+# Subtest: native tools return fixed errors for storage failures and missing IDs; exact Unicode boundaries remain valid
+ok 135 - native tools return fixed errors for storage failures and missing IDs; exact Unicode boundaries remain valid
+  ---
+  duration_ms: 40.384
+  type: 'test'
+  ...
+# Subtest: conversation modelTools restrictions prevent fabricated calls to registered memory tools
+ok 136 - conversation modelTools restrictions prevent fabricated calls to registered memory tools
+  ---
+  duration_ms: 25.013459
+  type: 'test'
+  ...
+# Subtest: memory_search: native replay with updated reader state; committed result is reused
+ok 137 - memory_search: native replay with updated reader state; committed result is reused
+  ---
+  duration_ms: 53.0635
+  type: 'test'
+  ...
+# Subtest: memory_search: native replay with deleted reader state; committed result is reused
+ok 138 - memory_search: native replay with deleted reader state; committed result is reused
+  ---
+  duration_ms: 47.418542
+  type: 'test'
+  ...
+# Subtest: memory_search: native replay with uninstalled reader state; committed result is reused
+ok 139 - memory_search: native replay with uninstalled reader state; committed result is reused
+  ---
+  duration_ms: 32.173583
+  type: 'test'
+  ...
+# Subtest: memory_read: native replay with updated reader state; committed result is reused
+ok 140 - memory_read: native replay with updated reader state; committed result is reused
+  ---
+  duration_ms: 31.270291
+  type: 'test'
+  ...
+# Subtest: memory_read: native replay with deleted reader state; committed result is reused
+ok 141 - memory_read: native replay with deleted reader state; committed result is reused
+  ---
+  duration_ms: 59.454792
+  type: 'test'
+  ...
+# Subtest: memory_read: native replay with uninstalled reader state; committed result is reused
+ok 142 - memory_read: native replay with uninstalled reader state; committed result is reused
+  ---
+  duration_ms: 31.4125
+  type: 'test'
+  ...
+# Subtest: fixed errors, validated reader output, count/character/byte bounds and metadata projection
+ok 143 - fixed errors, validated reader output, count/character/byte bounds and metadata projection
+  ---
+  duration_ms: 31.861083
+  type: 'test'
+  ...
+# Subtest: slow reader and cancellation return bounded errors; late rejection stays handled
+ok 144 - slow reader and cancellation return bounded errors; late rejection stays handled
+  ---
+  duration_ms: 2001.956834
+  type: 'test'
+  ...
+# Subtest: project scope uses canonical trimming before reader delegation and returned-scope comparison
+ok 145 - project scope uses canonical trimming before reader delegation and returned-scope comparison
+  ---
+  duration_ms: 0.497875
+  type: 'test'
+  ...
+# Subtest: native replay reads updated real Session-store state after interruption
+ok 146 - native replay reads updated real Session-store state after interruption
+  ---
+  duration_ms: 33.193166
+  type: 'test'
+  ...
+# Subtest: native replay reads deleted real Session-store state after interruption
+ok 147 - native replay reads deleted real Session-store state after interruption
+  ---
+  duration_ms: 25.406
+  type: 'test'
+  ...
+# (node:88695) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: native SQLite v1 migration preserves edited records, original retries and sticky marker through restart
+ok 148 - native SQLite v1 migration preserves edited records, original retries and sticky marker through restart
+  ---
+  duration_ms: 121.286625
+  type: 'test'
+  ...
+# Subtest: atomic auto identity dedupe, trusted provenance, revision checks, replay and user authority
+ok 149 - atomic auto identity dedupe, trusted provenance, revision checks, replay and user authority
+  ---
+  duration_ms: 48.131334
+  type: 'test'
+  ...
+# Subtest: identity suppression survives deletion, different requests and restart; manual recreation does not clear suppression
+ok 150 - identity suppression survives deletion, different requests and restart; manual recreation does not clear suppression
+  ---
+  duration_ms: 12.5825
+  type: 'test'
+  ...
+# Subtest: legacy manual fingerprint backstop normalizes Unicode/whitespace, preserves exact project labels
+ok 151 - legacy manual fingerprint backstop normalizes Unicode/whitespace, preserves exact project labels
+  ---
+  duration_ms: 9.416708
+  type: 'test'
+  ...
+# Subtest: toggle is durable and final-write authoritative; bounded store never evicts manual rows
+ok 152 - toggle is durable and final-write authoritative; bounded store never evicts manual rows
+  ---
+  duration_ms: 2204.058041
+  type: 'test'
+  ...
+# Subtest: full suppression policy allows atomic manual deletion and permanently latches automatic writes off
+ok 153 - full suppression policy allows atomic manual deletion and permanently latches automatic writes off
+  ---
+  duration_ms: 31.742375
+  type: 'test'
+  ...
+# Subtest: policy corrupt/unsupported documents fail closed without repair or data loss
+ok 154 - policy corrupt/unsupported documents fail closed without repair or data loss
+  ---
+  duration_ms: 25.612375
+  type: 'test'
+  ...
+# Subtest: malformed provenance, evidence mismatch, noop/skip and rolled-back combined commits
+ok 155 - malformed provenance, evidence mismatch, noop/skip and rolled-back combined commits
+  ---
+  duration_ms: 5.922875
+  type: 'test'
+  ...
+# Subtest: v2 corruption rejects missing authority, changed identity, duplicate identities and invalid automatic provenance
+    # Subtest: authority
+    ok 1 - authority
+      ---
+      duration_ms: 7.895209
+      type: 'test'
+      ...
+    # Subtest: identity
+    ok 2 - identity
+      ---
+      duration_ms: 6.424917
+      type: 'test'
+      ...
+    # Subtest: duplicate
+    ok 3 - duplicate
+      ---
+      duration_ms: 6.025958
+      type: 'test'
+      ...
+    # Subtest: original
+    ok 4 - original
+      ---
+      duration_ms: 6.372375
+      type: 'test'
+      ...
+    # Subtest: latest
+    ok 5 - latest
+      ---
+      duration_ms: 6.280792
+      type: 'test'
+      ...
+    # Subtest: normalization
+    ok 6 - normalization
+      ---
+      duration_ms: 7.05575
+      type: 'test'
+      ...
+    1..6
+ok 156 - v2 corruption rejects missing authority, changed identity, duplicate identities and invalid automatic provenance
+  ---
+  duration_ms: 40.956292
+  type: 'test'
+  ...
+# Subtest: deleting a user-edited automatic scope or legacy text also suppresses the original replay identity/content
+ok 157 - deleting a user-edited automatic scope or legacy text also suppresses the original replay identity/content
+  ---
+  duration_ms: 8.531667
+  type: 'test'
+  ...
+# Subtest: a full policy blocks writes before any further delete and leaves existing suppressions intact
+ok 158 - a full policy blocks writes before any further delete and leaves existing suppressions intact
+  ---
+  duration_ms: 24.728584
+  type: 'test'
+  ...
+# Subtest: concurrent auto updates use optimistic revisions; user scope edits cannot introduce duplicate canonical identities
+ok 159 - concurrent auto updates use optimistic revisions; user scope edits cannot introduce duplicate canonical identities
+  ---
+  duration_ms: 7.466709
+  type: 'test'
+  ...
+# Subtest: user edits reserve original automatic identity before deletion across competing commits and restart
+    # Subtest: category: auto-first
+    ok 1 - category: auto-first
+      ---
+      duration_ms: 8.522459
+      type: 'test'
+      ...
+    # Subtest: category: edit-first
+    ok 2 - category: edit-first
+      ---
+      duration_ms: 9.935583
+      type: 'test'
+      ...
+    # Subtest: scope: auto-first
+    ok 3 - scope: auto-first
+      ---
+      duration_ms: 10.351333
+      type: 'test'
+      ...
+    # Subtest: scope: edit-first
+    ok 4 - scope: edit-first
+      ---
+      duration_ms: 7.048208
+      type: 'test'
+      ...
+    # Subtest: both: auto-first
+    ok 5 - both: auto-first
+      ---
+      duration_ms: 6.710542
+      type: 'test'
+      ...
+    # Subtest: both: edit-first
+    ok 6 - both: edit-first
+      ---
+      duration_ms: 8.34
+      type: 'test'
+      ...
+    1..6
+ok 160 - user edits reserve original automatic identity before deletion across competing commits and restart
+  ---
+  duration_ms: 51.753417
+  type: 'test'
+  ...
+# (node:88697) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: session memory is shared by independent native conversations; keyless restart and last deletion persist
+ok 161 - session memory is shared by independent native conversations; keyless restart and last deletion persist
+  ---
+  duration_ms: 74.801542
+  type: 'test'
+  ...
+# Subtest: atomic retries, original create identity, optimistic edits/removals and missing records
+ok 162 - atomic retries, original create identity, optimistic edits/removals and missing records
+  ---
+  duration_ms: 51.259292
+  type: 'test'
+  ...
+# Subtest: normalized multilingual relevance, exact filters, stable UUID ties and bounded top ten
+ok 163 - normalized multilingual relevance, exact filters, stable UUID ties and bounded top ten
+  ---
+  duration_ms: 71.986625
+  type: 'test'
+  ...
+# Subtest: 256 active capacity is atomic; deletion frees space and failed creates roll back
+ok 164 - 256 active capacity is atomic; deletion frees space and failed creates roll back
+  ---
+  duration_ms: 2114.361959
+  type: 'test'
+  ...
+# Subtest: strict validation and Unicode boundaries reject untrusted input before persistence
+ok 165 - strict validation and Unicode boundaries reject untrusted input before persistence
+  ---
+  duration_ms: 8.505375
+  type: 'test'
+  ...
+# Subtest: present corrupt data and unknown native versions fail closed and remain unchanged across restart
+    # Subtest: {"everWritten":false,"entries":[{"record":{},"original":{}}]}
+    ok 1 - {"everWritten":false,"entries":[{"record":{},"original":{}}]}
+      ---
+      duration_ms: 8.251208
+      type: 'test'
+      ...
+    # Subtest: {"everWritten":true,"entries":[],"extra":true}
+    ok 2 - {"everWritten":true,"entries":[],"extra":true}
+      ---
+      duration_ms: 8.418
+      type: 'test'
+      ...
+    # Subtest: {"entries":[]}
+    ok 3 - {"entries":[]}
+      ---
+      duration_ms: 5.796958
+      type: 'test'
+      ...
+    # Subtest: newer native version
+    ok 4 - newer native version
+      ---
+      duration_ms: 10.353417
+      type: 'test'
+      ...
+    1..4
+ok 166 - present corrupt data and unknown native versions fail closed and remain unchanged across restart
+  ---
+  duration_ms: 33.625667
+  type: 'test'
+  ...
+# Subtest: corrupt normalized fields, duplicate IDs, false privacy marker and altered provenance are rejected
+    # Subtest: whitespace
+    ok 1 - whitespace
+      ---
+      duration_ms: 8.464791
+      type: 'test'
+      ...
+    # Subtest: duplicate
+    ok 2 - duplicate
+      ---
+      duration_ms: 9.107417
+      type: 'test'
+      ...
+    # Subtest: marker
+    ok 3 - marker
+      ---
+      duration_ms: 6.730625
+      type: 'test'
+      ...
+    # Subtest: source
+    ok 4 - source
+      ---
+      duration_ms: 8.322083
+      type: 'test'
+      ...
+    # Subtest: revision
+    ok 5 - revision
+      ---
+      duration_ms: 7.165541
+      type: 'test'
+      ...
+    # Subtest: timestamp
+    ok 6 - timestamp
+      ---
+      duration_ms: 6.930125
+      type: 'test'
+      ...
+    1..6
+ok 167 - corrupt normalized fields, duplicate IDs, false privacy marker and altered provenance are rejected
+  ---
+  duration_ms: 47.502334
+  type: 'test'
+  ...
+# (node:88700) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real loopback API handles health, submission and security failures
+ok 168 - real loopback API handles health, submission and security failures
+  ---
+  duration_ms: 138.529083
+  type: 'test'
+  ...
+# (node:88702) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real ToolTasks: enabled metadata first, on-demand untrusted body, disabled denial and no permission escalation
+ok 169 - real ToolTasks: enabled metadata first, on-demand untrusted body, disabled denial and no permission escalation
+  ---
+  duration_ms: 359.526167
+  type: 'test'
+  ...
+# Subtest: native modelTools guard denies even registered tools
+ok 170 - native modelTools guard denies even registered tools
+  ---
+  duration_ms: 76.656166
+  type: 'test'
+  ...
+# Subtest: native Session settings survive close/reopen and corrupt settings are never repaired
+ok 171 - native Session settings survive close/reopen and corrupt settings are never repaired
+  ---
+  duration_ms: 30.839917
+  type: 'test'
+  ...
+# Subtest: interrupted read rechecks persisted disablement on real native recovery; committed result is reused
+ok 172 - interrupted read rechecks persisted disablement on real native recovery; committed result is reused
+  ---
+  duration_ms: 69.3915
+  type: 'test'
+  ...
+# Subtest: extension has no write/task/hooks authority and validates injected port results
+ok 173 - extension has no write/task/hooks authority and validates injected port results
+  ---
+  duration_ms: 1.096666
+  type: 'test'
+  ...
+# Subtest: slow injected reader times out, cancellation stops waiting and late rejection is handled
+ok 174 - slow injected reader times out, cancellation stops waiting and late rejection is handled
+  ---
+  duration_ms: 2001.298916
+  type: 'test'
+  ...
+# Subtest: metadata only, default disabled, explicit opt-in, on-demand body and restart persistence
+ok 175 - metadata only, default disabled, explicit opt-in, on-demand body and restart persistence
+  ---
+  duration_ms: 55.720209
+  type: 'test'
+  ...
+# Subtest: only on-demand loading decodes body; replacement and in-place changes revoke previous identity
+ok 176 - only on-demand loading decodes body; replacement and in-place changes revoke previous identity
+  ---
+  duration_ms: 39.181667
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: missing
+ok 177 - reject malformed/deceptive YAML: missing
+  ---
+  duration_ms: 0.335459
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: bom
+ok 178 - reject malformed/deceptive YAML: bom
+  ---
+  duration_ms: 0.0575
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: name
+ok 179 - reject malformed/deceptive YAML: name
+  ---
+  duration_ms: 0.147333
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: unicodeName
+ok 180 - reject malformed/deceptive YAML: unicodeName
+  ---
+  duration_ms: 0.425708
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: duplicate
+ok 181 - reject malformed/deceptive YAML: duplicate
+  ---
+  duration_ms: 0.101833
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: blank
+ok 182 - reject malformed/deceptive YAML: blank
+  ---
+  duration_ms: 0.041542
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: tooLong
+ok 183 - reject malformed/deceptive YAML: tooLong
+  ---
+  duration_ms: 0.550375
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: malformed
+ok 184 - reject malformed/deceptive YAML: malformed
+  ---
+  duration_ms: 0.591458
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: anchor
+ok 185 - reject malformed/deceptive YAML: anchor
+  ---
+  duration_ms: 0.160084
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: tag
+ok 186 - reject malformed/deceptive YAML: tag
+  ---
+  duration_ms: 0.061791
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: mapping
+ok 187 - reject malformed/deceptive YAML: mapping
+  ---
+  duration_ms: 0.04575
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: boolean
+ok 188 - reject malformed/deceptive YAML: boolean
+  ---
+  duration_ms: 0.041917
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: float
+ok 189 - reject malformed/deceptive YAML: float
+  ---
+  duration_ms: 0.045084
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: infinity
+ok 190 - reject malformed/deceptive YAML: infinity
+  ---
+  duration_ms: 0.039666
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: escapedControl
+ok 191 - reject malformed/deceptive YAML: escapedControl
+  ---
+  duration_ms: 0.084708
+  type: 'test'
+  ...
+# Subtest: reject malformed/deceptive YAML: bidi
+ok 192 - reject malformed/deceptive YAML: bidi
+  ---
+  duration_ms: 0.057667
+  type: 'test'
+  ...
+# Subtest: supported scalar/block YAML, CRLF and optional descriptive fields
+ok 193 - supported scalar/block YAML, CRLF and optional descriptive fields
+  ---
+  duration_ms: 5.671292
+  type: 'test'
+  ...
+# Subtest: unsupported allowed-tools never grants authority
+ok 194 - unsupported allowed-tools never grants authority
+  ---
+  duration_ms: 0.391375
+  type: 'test'
+  ...
+# Subtest: unsupported metadata never grants authority
+ok 195 - unsupported metadata never grants authority
+  ---
+  duration_ms: 0.093166
+  type: 'test'
+  ...
+# Subtest: unsupported unknown never grants authority
+ok 196 - unsupported unknown never grants authority
+  ---
+  duration_ms: 0.056834
+  type: 'test'
+  ...
+# Subtest: invalid, missing and duplicate metadata are isolated from valid skills
+ok 197 - invalid, missing and duplicate metadata are isolated from valid skills
+  ---
+  duration_ms: 13.7175
+  type: 'test'
+  ...
+# Subtest: traversal, symlinks, hardlinks, hidden credential names and nonregular files are denied
+ok 198 - traversal, symlinks, hardlinks, hidden credential names and nonregular files are denied
+  ---
+  duration_ms: 10.649041
+  type: 'test'
+  ...
+# Subtest: root replacement and canonical parent replacement fail closed
+ok 199 - root replacement and canonical parent replacement fail closed
+  ---
+  duration_ms: 12.939875
+  type: 'test'
+  ...
+# Subtest: file/header sizes, enumeration, result count, metadata and errors stay bounded
+ok 200 - file/header sizes, enumeration, result count, metadata and errors stay bounded
+  ---
+  duration_ms: 199.320667
+  type: 'test'
+  ...
+# Subtest: corrupt settings, failed durable saves, concurrent enablement and cancellation
+ok 201 - corrupt settings, failed durable saves, concurrent enablement and cancellation
+  ---
+  duration_ms: 11.644959
+  type: 'test'
+  ...
+# Subtest: skill scripts and prose are inert; only declared SKILL.md is read
+ok 202 - skill scripts and prose are inert; only declared SKILL.md is read
+  ---
+  duration_ms: 17.160958
+  type: 'test'
+  ...
+# Subtest: missing files return fixed errors and stale ids remain revocable after root removal
+ok 203 - missing files return fixed errors and stale ids remain revocable after root removal
+  ---
+  duration_ms: 12.637542
+  type: 'test'
+  ...
+# (node:88707) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real Agent lists, reads and searches; persisted tool results survive restart without reread or duplicate request
+ok 204 - real Agent lists, reads and searches; persisted tool results survive restart without reread or duplicate request
+  ---
+  duration_ms: 363.843791
+  type: 'test'
+  ...
+# Subtest: real Agent refuses adversarial paths, sensitive files, links, binary/oversize and unregistered escalation
+ok 205 - real Agent refuses adversarial paths, sensitive files, links, binary/oversize and unregistered escalation
+  ---
+  duration_ms: 122.796
+  type: 'test'
+  ...
+# Subtest: no grant offers only memory tools and fabricated read calls fail inside actual ToolTask
+ok 206 - no grant offers only memory tools and fabricated read calls fail inside actual ToolTask
+  ---
+  duration_ms: 48.57775
+  type: 'test'
+  ...
+# Subtest: committed tool result is reused after interrupted generation, including revoked grant and same requestId
+ok 207 - committed tool result is reused after interrupted generation, including revoked grant and same requestId
+  ---
+  duration_ms: 72.218333
+  type: 'test'
+  ...
+# Subtest: grant rejects relative roots, symlink roots and overlap with Engine data; replaced root fails closed
+ok 208 - grant rejects relative roots, symlink roots and overlap with Engine data; replaced root fails closed
+  ---
+  duration_ms: 13.29075
+  type: 'test'
+  ...
+# Subtest: real read ToolTask interruption: safe replay
+ok 209 - real read ToolTask interruption: safe replay
+  ---
+  duration_ms: 37.084833
+  type: 'test'
+  ...
+# Subtest: real read ToolTask interruption: revoked grant refuses replay
+ok 210 - real read ToolTask interruption: revoked grant refuses replay
+  ---
+  duration_ms: 37.493208
+  type: 'test'
+  ...
+# Subtest: resource bounds and cancellation fail closed; search caps matches with an explicit marker
+ok 211 - resource bounds and cancellation fail closed; search caps matches with an explicit marker
+  ---
+  duration_ms: 109.787042
+  type: 'test'
+  ...
+# Subtest: actual Engine child processes restart with committed tool history and one idempotent request
+ok 212 - actual Engine child processes restart with committed tool history and one idempotent request
+  ---
+  duration_ms: 1020.659541
+  type: 'test'
+  ...
+# Subtest: HTTP refuses a supplied granted Agent and revoked-grant history; private Engine still executes real tools
+ok 213 - HTTP refuses a supplied granted Agent and revoked-grant history; private Engine still executes real tools
+  ---
+  duration_ms: 82.626875
+  type: 'test'
+  ...
+# Subtest: HTTP and dev supervisor reject workspace startup before resuming work, release locks and exit without listeners
+ok 214 - HTTP and dev supervisor reject workspace startup before resuming work, release locks and exit without listeners
+  ---
+  duration_ms: 1234.396625
+  type: 'test'
+  ...
+# Subtest: new ownerless conversation tools are isolated; revoked grant removes tools and retains HTTP prohibition
+ok 215 - new ownerless conversation tools are isolated; revoked grant removes tools and retains HTTP prohibition
+  ---
+  duration_ms: 55.743916
+  type: 'test'
+  ...
+# Subtest: review renders exact preview as escaped text, names scope, expiry and read/write distinction
+ok 216 - review renders exact preview as escaped text, names scope, expiry and read/write distinction
+  ---
+  duration_ms: 10.786875
+  type: 'test'
+  ...
+# Subtest: approval callbacks retain exact immutable identity and digest; buttons disable during pending or terminal states
+ok 217 - approval callbacks retain exact immutable identity and digest; buttons disable during pending or terminal states
+  ---
+  duration_ms: 2.89825
+  type: 'test'
+  ...
+# Subtest: an approved record offers explicit owner re-confirmation only when the parent wires it
+ok 218 - an approved record offers explicit owner re-confirmation only when the parent wires it
+  ---
+  duration_ms: 6.825791
+  type: 'test'
+  ...
+# Subtest: strict event boundary rejects raw internals, oversized values, invalid counters and duplicate identities
+ok 219 - strict event boundary rejects raw internals, oversized values, invalid counters and duplicate identities
+  ---
+  duration_ms: 12.989583
+  type: 'test'
+  ...
+# Subtest: snapshot and consecutive replacement updates; duplicates and out-of-order frames cannot regress state
+ok 220 - snapshot and consecutive replacement updates; duplicates and out-of-order frames cannot regress state
+  ---
+  duration_ms: 1.140666
+  type: 'test'
+  ...
+# Subtest: sequence gaps, malformed events, wrong generation and missing snapshot require fresh attachment
+ok 221 - sequence gaps, malformed events, wrong generation and missing snapshot require fresh attachment
+  ---
+  duration_ms: 2.498459
+  type: 'test'
+  ...
+# Subtest: old streams and cross-conversation snapshots cannot replace pinned attachment; disconnect clears partial
+ok 222 - old streams and cross-conversation snapshots cannot replace pinned attachment; disconnect clears partial
+  ---
+  duration_ms: 0.512291
+  type: 'test'
+  ...
+# Subtest: React renders provisional and committed states separately, escapes model text and exposes accessible status
+ok 223 - React renders provisional and committed states separately, escapes model text and exposes accessible status
+  ---
+  duration_ms: 13.2725
+  type: 'test'
+  ...
+# Subtest: standalone rendering uses labelled native search controls, status regions and provider notice
+ok 224 - standalone rendering uses labelled native search controls, status regions and provider notice
+  ---
+  duration_ms: 9.3785
+  type: 'test'
+  ...
+# Subtest: list safely renders Chinese/hostile text, categories, scope, provenance, dates and revision
+ok 225 - list safely renders Chinese/hostile text, categories, scope, provenance, dates and revision
+  ---
+  duration_ms: 2.395958
+  type: 'test'
+  ...
+# Subtest: create/edit forms have real labels, native save/cancel and project semantics
+ok 226 - create/edit forms have real labels, native save/cancel and project semantics
+  ---
+  duration_ms: 1.684042
+  type: 'test'
+  ...
+# Subtest: deletion view displays explicit confirmation, safe cancel and truthful deletion notice
+ok 227 - deletion view displays explicit confirmation, safe cancel and truthful deletion notice
+  ---
+  duration_ms: 0.9545
+  type: 'test'
+  ...
+# Subtest: uncertain write renders locked draft, check/retry actions and no saved claim
+ok 228 - uncertain write renders locked draft, check/retry actions and no saved claim
+  ---
+  duration_ms: 2.852666
+  type: 'test'
+  ...
+# Subtest: project and conversation provenance are displayed as text; stale edit shows refreshed record beside draft
+ok 229 - project and conversation provenance are displayed as text; stale edit shows refreshed record beside draft
+  ---
+  duration_ms: 2.709084
+  type: 'test'
+  ...
+# Subtest: validation counts Unicode code points and validates text and project label
+ok 230 - validation counts Unicode code points and validates text and project label
+  ---
+  duration_ms: 1.473458
+  type: 'test'
+  ...
+# Subtest: pure filtering supports Chinese, normalized fullwidth text, category and exact project labels
+ok 231 - pure filtering supports Chinese, normalized fullwidth text, category and exact project labels
+  ---
+  duration_ms: 1.161083
+  type: 'test'
+  ...
+# Subtest: list/search pass explicit category/scope and bounds; invalid filters never call client
+ok 232 - list/search pass explicit category/scope and bounds; invalid filters never call client
+  ---
+  duration_ms: 0.565667
+  type: 'test'
+  ...
+# Subtest: manual create normalizes fields, only binds supplied trusted provenance, and notifies subscribers
+ok 233 - manual create normalizes fields, only binds supplied trusted provenance, and notifies subscribers
+  ---
+  duration_ms: 0.889209
+  type: 'test'
+  ...
+# Subtest: invalid drafts remain editable and do not write
+ok 234 - invalid drafts remain editable and do not write
+  ---
+  duration_ms: 0.174042
+  type: 'test'
+  ...
+# Subtest: uncertain create locks exact UUID/payload across retry and suppresses raw errors
+ok 235 - uncertain create locks exact UUID/payload across retry and suppresses raw errors
+  ---
+  duration_ms: 0.490125
+  type: 'test'
+  ...
+# Subtest: lost create reply with unavailable reads converges on same ID after commit
+ok 236 - lost create reply with unavailable reads converges on same ID after commit
+  ---
+  duration_ms: 0.130375
+  type: 'test'
+  ...
+# Subtest: lost create/update replies reconcile only observed matching records
+ok 237 - lost create/update replies reconcile only observed matching records
+  ---
+  duration_ms: 0.752209
+  type: 'test'
+  ...
+# Subtest: concurrent edit refreshes record, retains draft, and requires explicit latest-version review
+ok 238 - concurrent edit refreshes record, retains draft, and requires explicit latest-version review
+  ---
+  duration_ms: 0.483583
+  type: 'test'
+  ...
+# Subtest: missing update keeps draft and never recreates a deleted memory
+ok 239 - missing update keeps draft and never recreates a deleted memory
+  ---
+  duration_ms: 0.341042
+  type: 'test'
+  ...
+# Subtest: create collision checks source as well as content and never silently overwrites
+ok 240 - create collision checks source as well as content and never silently overwrites
+  ---
+  duration_ms: 0.1085
+  type: 'test'
+  ...
+# Subtest: delete is confirmation-only, removes search/list entry, and absent removal is successful
+ok 241 - delete is confirmation-only, removes search/list entry, and absent removal is successful
+  ---
+  duration_ms: 0.18325
+  type: 'test'
+  ...
+# Subtest: stale delete conflicts; review latest revision before deleting
+ok 242 - stale delete conflicts; review latest revision before deleting
+  ---
+  duration_ms: 0.177917
+  type: 'test'
+  ...
+# Subtest: lost delete reply reconciles absence without claiming secure erasure
+ok 243 - lost delete reply reconciles absence without claiming secure erasure
+  ---
+  duration_ms: 0.204958
+  type: 'test'
+  ...
+# Subtest: failed update preserves draft and revision for retry; reload failures retain marked-stale results
+ok 244 - failed update preserves draft and revision for retry; reload failures retain marked-stale results
+  ---
+  duration_ms: 0.179583
+  type: 'test'
+  ...
+# Subtest: late list response cannot resurrect a confirmed deletion
+ok 245 - late list response cannot resurrect a confirmed deletion
+  ---
+  duration_ms: 0.069834
+  type: 'test'
+  ...
+# Subtest: latest reload wins and concurrent duplicate saves are ignored
+ok 246 - latest reload wins and concurrent duplicate saves are ignored
+  ---
+  duration_ms: 0.086291
+  type: 'test'
+  ...
+# Subtest: saved records respect active text/category/scope filters
+ok 247 - saved records respect active text/category/scope filters
+  ---
+  duration_ms: 0.0565
+  type: 'test'
+  ...
+# Subtest: uncertain delete stays visible until confirmed absent; retries retain revision
+ok 248 - uncertain delete stays visible until confirmed absent; retries retain revision
+  ---
+  duration_ms: 0.080459
+  type: 'test'
+  ...
+# Subtest: submission survives JSON roundtrip and rejects malformed inputs
+ok 249 - submission survives JSON roundtrip and rejects malformed inputs
+  ---
+  duration_ms: 2.150459
+  type: 'test'
+  ...
+# Subtest: snapshot distinguishes committed outcomes and ephemeral observations
+ok 250 - snapshot distinguishes committed outcomes and ephemeral observations
+  ---
+  duration_ms: 2.681875
+  type: 'test'
+  ...
+# Subtest: private desktop IPC rejects arbitrary operations, unknown fields and raw runtime errors
+ok 251 - private desktop IPC rejects arbitrary operations, unknown fields and raw runtime errors
+  ---
+  duration_ms: 1.86625
+  type: 'test'
+  ...
+# Subtest: v2 conversation IPC is scoped and strict while legacy root snapshot stays v1
+ok 252 - v2 conversation IPC is scoped and strict while legacy root snapshot stays v1
+  ---
+  duration_ms: 3.224208
+  type: 'test'
+  ...
+# Subtest: journal capacity and pre-admission rejection are strict and truthful
+ok 253 - journal capacity and pre-admission rejection are strict and truthful
+  ---
+  duration_ms: 1.50975
+  type: 'test'
+  ...
+# Subtest: private memory v3 schemas bound operations, manual provenance and safe replies without changing v1/v2
+ok 254 - private memory v3 schemas bound operations, manual provenance and safe replies without changing v1/v2
+  ---
+  duration_ms: 1.916333
+  type: 'test'
+  ...
+# Subtest: private automatic-learning v4 is strict, bounded policy-only and preserves older envelopes
+ok 255 - private automatic-learning v4 is strict, bounded policy-only and preserves older envelopes
+  ---
+  duration_ms: 0.815042
+  type: 'test'
+  ...
+1..255
+# tests 277
+# suites 0
+# pass 277
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 25433.688542
+TAP version 13
+# Subtest: native guard requires exact owner opt-in only on macOS
+ok 1 - native guard requires exact owner opt-in only on macOS
+  ---
+  duration_ms: 0.621375
+  type: 'test'
+  ...
+# Subtest: isolated runner: missing-cli
+ok 2 - isolated runner: missing-cli
+  ---
+  duration_ms: 57.275375
+  type: 'test'
+  ...
+# Subtest: isolated runner: daemon
+ok 3 - isolated runner: daemon
+  ---
+  duration_ms: 451.4635
+  type: 'test'
+  ...
+# Subtest: isolated runner: build
+ok 4 - isolated runner: build
+  ---
+  duration_ms: 401.359458
+  type: 'test'
+  ...
+# Subtest: isolated runner: pass
+ok 5 - isolated runner: pass
+  ---
+  duration_ms: 572.897
+  type: 'test'
+  ...
+# Subtest: isolated runner: fail
+ok 6 - isolated runner: fail
+  ---
+  duration_ms: 582.255333
+  type: 'test'
+  ...
+# Subtest: isolated runner: artifact-failure
+ok 7 - isolated runner: artifact-failure
+  ---
+  duration_ms: 539.611292
+  type: 'test'
+  ...
+# Subtest: isolated runner: interrupt
+ok 8 - isolated runner: interrupt
+  ---
+  duration_ms: 699.025583
+  type: 'test'
+  ...
+# Subtest: isolated runner: remote-context
+ok 9 - isolated runner: remote-context
+  ---
+  duration_ms: 268.025125
+  type: 'test'
+  ...
+# Subtest: isolated runner: remote-host
+ok 10 - isolated runner: remote-host
+  ---
+  duration_ms: 34.565666
+  type: 'test'
+  ...
+# Subtest: isolated runner: tcp-context
+ok 11 - isolated runner: tcp-context
+  ---
+  duration_ms: 240.868292
+  type: 'test'
+  ...
+# Subtest: isolated runner: bad-context
+ok 12 - isolated runner: bad-context
+  ---
+  duration_ms: 236.605042
+  type: 'test'
+  ...
+# Subtest: isolated runner: local-context-overrides-host
+ok 13 - isolated runner: local-context-overrides-host
+  ---
+  duration_ms: 528.317792
+  type: 'test'
+  ...
+# Subtest: concurrent runners isolate failure and cleanup (separate worktree)
+ok 14 - concurrent runners isolate failure and cleanup (separate worktree)
+  ---
+  duration_ms: 803.062042
+  type: 'test'
+  ...
+# Subtest: concurrent runners isolate failure and cleanup (same worktree)
+ok 15 - concurrent runners isolate failure and cleanup (same worktree)
+  ---
+  duration_ms: 863.254459
+  type: 'test'
+  ...
+# Subtest: docs checker ignores generated report Markdown without opening a browser
+ok 16 - docs checker ignores generated report Markdown without opening a browser
+  ---
+  duration_ms: 61.7585
+  type: 'test'
+  ...
+# Subtest: macOS direct Playwright discovery rejects native E2E without launching
+ok 17 - macOS direct Playwright discovery rejects native E2E without launching
+  ---
+  duration_ms: 2759.327792
+  type: 'test'
+  ...
+# Subtest: dev signal stops both actual loopback servers
+ok 18 - dev signal stops both actual loopback servers
+  ---
+  duration_ms: 1208.916083
+  type: 'test'
+  ...
+# Subtest: dev startup failure on occupied port 4318 stops its other server
+ok 19 - dev startup failure on occupied port 4318 stops its other server
+  ---
+  duration_ms: 515.985417
+  type: 'test'
+  ...
+# Subtest: dev startup failure on occupied port 5173 stops its other server
+ok 20 - dev startup failure on occupied port 5173 stops its other server
+  ---
+  duration_ms: 155.592625
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9154.593083
+
+
+HTTP smoke
+
+> wivyn@0.0.0 smoke /private/tmp/wivyn-54
+> pnpm exec tsx --conditions=development scripts/smoke.ts
+
+(node:89537) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified.
+
+
+Renderer bundle check
+
+> wivyn@0.0.0 bundle-check /private/tmp/wivyn-54
+> node scripts/check-web-bundle.mjs
+
+Both frontend bundles exclude provider secrets/runtime; production host excludes test flags.
+
+
+Documentation check
+Documentation check passed: 62 Markdown files, 245 local links.
