@@ -19,6 +19,9 @@ pnpm exec tsx --conditions=development --test packages/contracts/src/proactive.t
   request and safe tool execute recovery, persistent cap/deadline, compaction decline.
 - `calendar.test.ts`: Temporal gaps/folds/non-hour shifts and inclusive grace,
   latest-only/rollback fixtures; recurrence service remains A's responsibility.
+- `proposal-recovery.test.ts`: synthetic read-only RoutineProposalReadPort over
+  real native family persistence; pending discovery/Inbox ID retrieves original
+  preview after close/reopen, with no writes, expiry extension or activation.
 - `pagination.test.ts`: synthetic authenticated cursor/high-water traversal,
   empty filtered pages, mutable fields and tamper/filter/expiry rejection.
 
@@ -31,3 +34,8 @@ live deadline cancellation and run the complete privacy/recovery sequence.
 
 See [contract](../../../../docs/P1-006-CONTRACT.md) and
 [exact evidence/limits](../../../../docs/evidence/p1-006-stage0/README.md).
+
+The PR #68 review freezes TaskHistoryPort.page, admission/reconcile and delivery
+status reads as summary-only; full TaskLifecycle is the detail port. Proposal
+lookup returns immutable preview plus separate current disposition. See
+[review follow-up](../../../../docs/evidence/p1-006-stage0/review-68/README.md).

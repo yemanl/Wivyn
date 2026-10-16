@@ -28,3 +28,8 @@ P1-006 Stage 0 exports `routines.ts`, `task-lifecycle.ts`, `inbox.ts` and
 `ProactiveClient`. These are preparation only; D registers production private v7.
 Existing v1-v6 and Task clients/schemas are unchanged. See the
 [frozen contract](../../docs/P1-006-CONTRACT.md) for overflow/legacy behavior.
+
+PR #68 review freezes read-only `routine_proposal_get`/`routine_proposal_page`
+(and `proposal_view`/`proposals` replies), separate Routine/Action Inbox targets,
+and `TaskSummary` pages/admission replies. Full text remains in task_detail and
+result_get. Tests cover worst-case serialized JSON bytes at the maximum page size.

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TaskBindingSchema, TaskCreateSchema, TaskViewSchema } from './tasks.js';
+import { TaskBindingSchema, TaskCreateSchema, TaskViewSchema, TaskStatusSchema } from './tasks.js';
 import { ExecutionBudgetSchema, PublicTimeSchema } from './routines.js';
 
 export const PageCursorSchema = z.string().min(1).max(512);
@@ -23,8 +23,8 @@ export const TaskResultSchema = z.strictObject({
   sources: z.array(TaskSourceSchema).max(32), sourcesKnown: z.boolean(),
 }).refine(v => v.sourcesKnown || v.sources.length === 0)
   .refine(v => (v.routineId === null) === (v.occurrenceId === null));
-export const TaskLifecycleSchema = z.strictObject({
-  task: TaskViewSchema, resultId: z.uuid().nullable(), archived: z.boolean(),
+const lifecycleMetadata = {
+  resultId: z.uuid().nullable(), archived: z.boolean(),
   attentionClosedAt: PublicTimeSchema.nullable(), retryOf: z.uuid().nullable(),
   createdAt: PublicTimeSchema.nullable(), settledAt: PublicTimeSchema.nullable(),
   execution: z.strictObject({
@@ -32,8 +32,17 @@ export const TaskLifecycleSchema = z.strictObject({
     limit: ExecutionBudgetSchema, modelRequests: z.number().int().min(0).max(32),
     toolCalls: z.number().int().min(0).max(128), deadline: PublicTimeSchema, stopped: z.boolean(),
   }).refine(v => v.modelRequests <= v.limit.modelRequests && v.toolCalls <= v.limit.toolCalls).nullable(),
-}).refine(v => v.task.status === 'needs_attention' || v.attentionClosedAt === null)
+};
+export const TaskLifecycleSchema = z.strictObject({ task: TaskViewSchema, ...lifecycleMetadata })
+  .refine(v => v.task.status === 'needs_attention' || v.attentionClosedAt === null)
   .refine(v => (v.task.status === 'completed') === (v.resultId !== null));
+/** History pages never carry full instructions or answers; fetch those by public binding/result ID. */
+export const TaskSummarySchema = z.strictObject({
+  taskId: z.uuid(), conversationId: z.uuid(), requestId: z.uuid(),
+  status: TaskStatusSchema, cancelRequested: z.boolean(), reason: TaskViewSchema.shape.reason,
+  preview: z.string().max(240).refine(value => value.length <= 240, 'At most 240 UTF-16 units'), ...lifecycleMetadata,
+}).refine(v => v.status === 'needs_attention' || v.attentionClosedAt === null)
+  .refine(v => (v.status === 'completed') === (v.resultId !== null));
 export const TaskAdmissionSchema = TaskCreateSchema.extend({
   budget: ExecutionBudgetSchema, retryOf: z.uuid().nullable(),
 });
@@ -44,6 +53,8 @@ export function pageSchema<T extends z.ZodType>(item: T) {
   return z.strictObject({ items: z.array(item).max(32), next: PageCursorSchema.nullable() });
 }
 export type PublicPage<T> = { items: T[]; next: string | null };
+export type TaskSummary = z.infer<typeof TaskSummarySchema>;
+export type TaskPageInput = z.input<typeof TaskPageInputSchema>;
 export type TaskLifecycle = z.infer<typeof TaskLifecycleSchema>;
 export type TaskResult = z.infer<typeof TaskResultSchema>;
 export type ProactiveError = z.infer<typeof ProactiveErrorSchema>;

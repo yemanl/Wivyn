@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { RoutineControlSchema, RoutineDecisionSchema, RoutineDefinitionSchema, RoutineProposalSchema, RoutineSchema, OccurrenceSchema } from './routines.js';
-import { PageInputSchema, TaskPageInputSchema, TaskAdmissionSchema, TaskArchiveSchema, TaskAttentionSchema, TaskLifecycleSchema, TaskResultSchema, ResultReferenceSchema, ProactiveErrorSchema, pageSchema } from './task-lifecycle.js';
+import { RoutineControlSchema, RoutineDecisionSchema, RoutineDefinitionSchema, RoutineProposalLookupSchema, RoutineProposalSummarySchema, RoutineProposalViewSchema, RoutineProposalSchema, RoutineSchema, OccurrenceSchema } from './routines.js';
+import { PageInputSchema, TaskPageInputSchema, TaskAdmissionSchema, TaskArchiveSchema, TaskAttentionSchema, TaskSummarySchema, TaskLifecycleSchema, TaskResultSchema, ResultReferenceSchema, ProactiveErrorSchema, pageSchema } from './task-lifecycle.js';
 import { InboxDecisionSchema, InboxItemSchema, ResidentSettingsSchema } from './inbox.js';
 import { TaskBindingSchema } from './tasks.js';
-import type { Routine, RoutineProposal, Occurrence } from './routines.js';
-import type { TaskLifecycle, TaskResult, PublicPage } from './task-lifecycle.js';
+import type { Routine, RoutineProposal, RoutineProposalSummary, RoutineProposalView, Occurrence } from './routines.js';
+import type { TaskLifecycle, TaskSummary, TaskResult, PublicPage } from './task-lifecycle.js';
 import type { InboxItem, ResidentSettings } from './inbox.js';
 
 export const MAX_PROACTIVE_REQUEST_BYTES = 64_000;
@@ -15,6 +15,8 @@ const envelope = { schemaVersion: z.literal(7), id: z.uuid() };
 // New protocol only: D must explicitly register these with the private transport.
 export const ProactiveRequestSchema = z.discriminatedUnion('operation', [
   z.strictObject({ ...envelope, operation: z.literal('routine_propose'), input: RoutineDefinitionSchema.extend({ proposalId: z.uuid(), routineId: z.uuid(), expectedRevision: z.number().int().min(0).safe() }) }),
+  z.strictObject({ ...envelope, operation: z.literal('routine_proposal_get'), input: RoutineProposalLookupSchema }),
+  z.strictObject({ ...envelope, operation: z.literal('routine_proposal_page'), input: PageInputSchema }),
   z.strictObject({ ...envelope, operation: z.literal('routine_confirm'), input: RoutineDecisionSchema }),
   z.strictObject({ ...envelope, operation: z.literal('routine_pause'), input: RoutineControlSchema }),
   z.strictObject({ ...envelope, operation: z.literal('routine_resume'), input: RoutineControlSchema }),
@@ -36,12 +38,15 @@ export const ProactiveRequestSchema = z.discriminatedUnion('operation', [
 ]);
 export const ProactiveReplySchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...envelope, kind: z.literal('proposal'), value: RoutineProposalSchema }),
+  z.strictObject({ ...envelope, kind: z.literal('proposal_view'), value: RoutineProposalViewSchema }),
+  z.strictObject({ ...envelope, kind: z.literal('proposals'), value: pageSchema(RoutineProposalSummarySchema) }),
   z.strictObject({ ...envelope, kind: z.literal('routine'), value: RoutineSchema }),
   z.strictObject({ ...envelope, kind: z.literal('occurrence'), value: OccurrenceSchema }),
   z.strictObject({ ...envelope, kind: z.literal('routines'), value: pageSchema(RoutineSchema) }),
   z.strictObject({ ...envelope, kind: z.literal('occurrences'), value: pageSchema(OccurrenceSchema) }),
+  z.strictObject({ ...envelope, kind: z.literal('task_summary'), value: TaskSummarySchema }),
   z.strictObject({ ...envelope, kind: z.literal('task'), value: TaskLifecycleSchema }),
-  z.strictObject({ ...envelope, kind: z.literal('tasks'), value: pageSchema(TaskLifecycleSchema) }),
+  z.strictObject({ ...envelope, kind: z.literal('tasks'), value: pageSchema(TaskSummarySchema) }),
   z.strictObject({ ...envelope, kind: z.literal('result'), value: TaskResultSchema }),
   z.strictObject({ ...envelope, kind: z.literal('reference'), value: ResultReferenceSchema }),
   z.strictObject({ ...envelope, kind: z.literal('inbox'), value: pageSchema(InboxItemSchema) }),
@@ -54,6 +59,8 @@ export type ProactiveReply = z.infer<typeof ProactiveReplySchema>;
 /** Narrow allowlisted client: no raw IPC, native types, policy IDs or generic execute. */
 export interface ProactiveClient {
   propose(input: Extract<ProactiveRequest, { operation: 'routine_propose' }>['input']): Promise<RoutineProposal>;
+  proposal(input: z.infer<typeof RoutineProposalLookupSchema>): Promise<RoutineProposalView>;
+  pendingProposals(input: z.input<typeof PageInputSchema>): Promise<PublicPage<RoutineProposalSummary>>;
   confirm(input: z.infer<typeof RoutineDecisionSchema>): Promise<Routine>;
   pause(input: z.infer<typeof RoutineControlSchema>): Promise<Routine>;
   resume(input: z.infer<typeof RoutineControlSchema>): Promise<Routine>;
@@ -61,11 +68,11 @@ export interface ProactiveClient {
   runNow(input: z.infer<typeof RoutineControlSchema>): Promise<Occurrence>;
   routines(input: z.input<typeof PageInputSchema>): Promise<PublicPage<Routine>>;
   occurrences(input: Extract<ProactiveRequest, { operation: 'occurrence_page' }>['input']): Promise<PublicPage<Occurrence>>;
-  admit(input: z.infer<typeof TaskAdmissionSchema>): Promise<TaskLifecycle>;
-  tasks(input: z.input<typeof TaskPageInputSchema>): Promise<PublicPage<TaskLifecycle>>;
+  admit(input: z.infer<typeof TaskAdmissionSchema>): Promise<TaskSummary>;
+  tasks(input: z.input<typeof TaskPageInputSchema>): Promise<PublicPage<TaskSummary>>;
   task(input: z.infer<typeof TaskBindingSchema>): Promise<TaskLifecycle>;
-  archive(input: z.infer<typeof TaskArchiveSchema>): Promise<TaskLifecycle>;
-  closeAttention(input: z.infer<typeof TaskAttentionSchema>): Promise<TaskLifecycle>;
+  archive(input: z.infer<typeof TaskArchiveSchema>): Promise<TaskSummary>;
+  closeAttention(input: z.infer<typeof TaskAttentionSchema>): Promise<TaskSummary>;
   result(input: z.infer<typeof resultId>): Promise<TaskResult>;
   reference(input: z.infer<typeof ResultReferenceSchema>): Promise<z.infer<typeof ResultReferenceSchema>>;
   inbox(input: Extract<ProactiveRequest, { operation: 'inbox_page' }>['input']): Promise<PublicPage<InboxItem>>;

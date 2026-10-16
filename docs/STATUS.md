@@ -137,3 +137,11 @@ default test discovery. Temporal also runs in actual Electron utilityProcess.
 Production Tasks still have 64 lifetime rows and four active slots: no new
 migration, scheduler, budget gate, Inbox UI, resident mode or notification wiring
 is enabled. A/B/C wait for owner review/merge; #62 remains open until D acceptance.
+
+PR #68 review follow-up adds read-only proposal discovery/lookup and a native
+close/reopen synthetic handoff without Renderer payload; task pages and admission
+handoffs use summaries with full-envelope escaped/UTF-8 byte-budget tests.
+Routine confirmation and Action approval Inbox targets are distinct. The legacy
+provider-failure test now covers a fixed UUID containing `401` without treating
+that UUID as a diagnostic leak. No production service is activated. See
+[review evidence](evidence/p1-006-stage0/review-68/README.md).

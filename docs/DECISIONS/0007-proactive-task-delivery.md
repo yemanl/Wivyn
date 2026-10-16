@@ -39,7 +39,13 @@ Agent scheduler, daemon or unbounded queue.
 
 The [frozen contract](../P1-006-CONTRACT.md) defines public v7 DTOs, Engine-only
 ports, exact owner confirmation/ceiling semantics, pagination, legacy protocol
-behavior and A/B/C/D ownership. v7 remains unregistered until D. No UI, timer,
+behavior and A/B/C/D ownership. Read-only pending-proposal discovery and exact
+proposal lookup survive lost Renderer payloads without writing, extending expiry
+or activating plans. Routine-proposal and Action-approval Inbox targets have
+separate discriminants. Task pages/admission mutations expose bounded summaries;
+full instructions/answers are fetched only by task_detail/result_get. Worst-case
+32-item UTF-8 JSON encoding is contract-tested without raising IPC limits.
+v7 remains unregistered until D. No UI, timer,
 resident behavior, migration or budget gate is enabled by Stage 0.
 
 ## Alternatives and consequences

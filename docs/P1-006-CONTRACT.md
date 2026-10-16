@@ -27,6 +27,32 @@ Public view omits private fingerprints; digest covers them nonetheless. Expiry i
 pending proposal per Routine; at most 64 non-ended routines and 64 pending
 proposals, no automatic eviction. Pending proposals are private writes too.
 
+`routine_proposal_page` is the read-only discovery route for all currently pending,
+unexpired proposals in the private Session (not merely the selected chat). It
+returns `proposals`, a page of RoutineProposalSummary: proposalId/routineId,
+conversationId, title, expectedRevision and expiresAt, without instruction,
+capability list or digest. A window with no retained payload starts here; Inbox
+may instead supply a `routine_proposal` target containing the proposalId.
+`routine_proposal_get({proposalId})` returns `proposal_view` with the exact original
+RoutineProposal and a separate current state: pending, confirmed, superseded or
+expired. `ProactiveClient.pendingProposals`/`proposal` and Engine-only
+`RoutineProposalReadPort` expose the same discovery/lookup seam. No original
+renderer input, retry of routine_propose or selected conversation is required.
+Unknown/unauthorized IDs return not_found (Engine port null).
+
+These reads never recreate a proposal, refresh expiry/digest, confirm/enable a
+Routine or create a private marker. Confirmed/superseded dispositions take
+precedence over clock-derived expiry; otherwise now >= expiresAt yields expired.
+The original preview stays immutable/addressable after expiry or replacement;
+retained family records/catalog identities grow with history, not the live
+pending cap. Discovery uses the same authenticated membership high-water cursor
+as other pages, with current pending/expiry filtering and bounded scanning;
+expired or concurrently confirmed entries can produce empty pages with next.
+The original 64 pending limit counts only current pending/unexpired entries.
+Routine edits supersede the previous pending proposal in the proposal write
+commit; read-only expiry requires no cleanup write. First proposal persistence
+and its sticky marker are atomic under the private coordinator.
+
 The owner sees instruction, originating chat, precise time/zone, DST/missed-run
 rules, selected capabilities, request/tool limits and duration. Only validated
 private owner IPC confirms. A model may suggest a proposal, never confirm,
@@ -273,6 +299,27 @@ payload conflicts. The owner sees copied result text as untrusted context.
 Ordinary chat current grants apply, never the background ceiling. Background
 answer alone does not supply automatic-memory evidence.
 
+`task_page` returns `tasks` with dedicated **TaskSummary** entries: public
+Task/conversation/request IDs, status/cancel flag/fixed reason, an instruction
+preview <=240 UTF-16 units, lifecycle/result reference metadata and execution
+accounting. It contains neither full content nor answer nor a nested TaskView.
+The preview is the first at most 240 units of normalized instruction; when the
+cut splits a surrogate pair, drop the trailing high surrogate. It is untrusted
+plain text, never a committed answer. `TaskHistoryPort.page` and
+`ProactiveClient.tasks` use this DTO. A's admission/reconcile ports and C's
+DeliverySourcePort.task also return summary only. `task_admit`, `task_archive`
+and `task_close_attention` return `task_summary`, not a full detail reply.
+Only `task_detail` -> `task`/TaskLifecycle and `result_get` -> `result`/TaskResult
+fetch full task instructions/committed answer on demand by public identity.
+These v7 changes do not change existing v6 reply shapes.
+
+Max-page tests parse the complete 32-entry envelope including a 512-character
+cursor before measuring UTF-8 JSON bytes. Control characters/lone surrogates
+(6-byte JSON escapes), quotes/backslashes, CJK and supplementary Unicode are
+covered. The previous full-detail page exceeds 4,000,000 bytes and is rejected
+by the summary schema; the fix does not raise transport limits. D still checks
+actual serialized byte budgets before sending every envelope.
+
 Public pages default 16, maximum 32; opaque cursor <=512 characters. Engine
 encodes format/store identity, filter digest, membership high-water, position
 and expiry (15 minutes), authenticated with HMAC-SHA256 using a durable Engine-only
@@ -300,7 +347,12 @@ consumer crash before commit repeats the page; after commit it cannot duplicate
 the item even with no Renderer/Activity listener. No event retirement in V1;
 journals/indexes/native history grow on disk, never claim infinite storage.
 
-Inbox targets are explicit public result/attention/approval/routine identities;
+Inbox target tags are explicit public `result`, `attention`, `action_approval`,
+`routine_proposal` and `routine` identities. `action_approval.proposalId` resolves
+ONLY through the existing Action preview/decision flow; `routine_proposal.proposalId`
+resolves ONLY through routine_proposal_get and Routine confirmation. The ambiguous
+new-v7 `approval` tag is rejected. Even equal UUIDs cannot cross these navigation
+authorities;
 clicking navigates after Engine authorization, never approves or retries.
 Read/hidden changes are idempotent desired-state writes, affect no lifecycle or
 privacy. First actual Routine/Task/result/Inbox/settings private write and sticky
@@ -348,8 +400,8 @@ progress; D explicitly reconciles and wakes after privacy and policy initializat
 
 | Track | Owned paths / export | Inputs and outputs / synthetic seam |
 | --- | --- | --- |
-| A #64 | `apps/engine/src/routines/**`, `apps/renderer/src/features/routines/**`, `docs/evidence/p1-006a/**`; `createRoutineService(RoutineModulePorts)` | Implements RoutineModule plus owner methods in ProactiveClient and OccurrenceAuthorityPort; calls RoutineTaskPort; deterministic clock passed to reconcile; owns routine events |
-| B #65 | `apps/engine/src/tasks/**`, `apps/renderer/src/features/tasks/**`, `docs/evidence/p1-006b/**`; `createTaskLifecycleService(TaskModulePorts)` | Implements TaskAdmissionPort/RoutineTaskPort, DispatchBudgetPort and task/result methods; TaskPolicyPort is synthetic current grant/provider; supplies task events and result reads |
+| A #64 | `apps/engine/src/routines/**`, `apps/renderer/src/features/routines/**`, `docs/evidence/p1-006a/**`; `createRoutineService(RoutineModulePorts)` | Implements RoutineModule/RoutineProposalReadPort plus owner methods in ProactiveClient and OccurrenceAuthorityPort; calls RoutineTaskPort; deterministic clock passed to reconcile; owns routine events |
+| B #65 | `apps/engine/src/tasks/**`, `apps/renderer/src/features/tasks/**`, `docs/evidence/p1-006b/**`; `createTaskLifecycleService(TaskModulePorts)` | Implements TaskAdmissionPort/RoutineTaskPort, TaskHistoryPort, DispatchBudgetPort and task/result methods; TaskPolicyPort is synthetic current grant/provider; supplies task events and result reads |
 | C #66 | `apps/engine/src/inbox/**`, `apps/renderer/src/features/inbox/**`, `apps/desktop/src/resident/**`, `docs/evidence/p1-006c/**`; `createInboxService(InboxModulePorts)` | Implements InboxModule plus resident settings; consumes synthetic DeliverySourcePort and NotificationAdapter/ResidentAdapter; no Agent/SQL dependency in renderer/Main |
 | Stage 0 #63 | Four shared DTO files + exports, `apps/engine/src/proactive-contracts/**`, ADR/CONTRACT/evidence, necessary dependency pins and test discovery | Owns frozen shared files; module PRs propose changes for review, never edit contracts/lockfile or sibling code unilaterally |
 | D #67 | `agent.ts`, `desktop.ts`, IPC aggregation/Main/Preload, renderer root, provider/tool entrypoints, global scripts/config, `tests/desktop/**`, STATUS/ROADMAP/security/architecture | B migration/budget first; A scheduling second; C delivery/resident third; real v7 registration, owner confirmation, result reference and complete Electron recovery tests |

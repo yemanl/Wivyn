@@ -7,7 +7,8 @@ export const InboxItemSchema = z.strictObject({
   target: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('result'), resultId: z.uuid() }),
     z.strictObject({ kind: z.literal('attention'), taskId: z.uuid() }),
-    z.strictObject({ kind: z.literal('approval'), proposalId: z.uuid() }),
+    z.strictObject({ kind: z.literal('action_approval'), proposalId: z.uuid() }),
+    z.strictObject({ kind: z.literal('routine_proposal'), proposalId: z.uuid() }),
     z.strictObject({ kind: z.literal('routine'), routineId: z.uuid() }),
   ]),
   createdAt: PublicTimeSchema, read: z.boolean(), hidden: z.boolean(),

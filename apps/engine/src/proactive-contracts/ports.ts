@@ -1,5 +1,5 @@
 import type { AgentChange, ConversationId, Harness, TaskId, Tx } from '@earendil-works/pi-durable';
-import type { ExecutionBudget, InboxItem, Occurrence, PublicPage, Routine, RoutineProposal, TaskCreate, TaskLifecycle, TaskResult, ResidentSettings } from '@wivyn/contracts';
+import type { ExecutionBudget, InboxItem, Occurrence, PublicPage, Routine, RoutineProposal, RoutineProposalSummary, RoutineProposalView, TaskCreate, TaskBinding, TaskPageInput, TaskSummary, TaskLifecycle, TaskResult, ResidentSettings } from '@wivyn/contracts';
 
 /** Only Engine may resolve public capability selection IDs into these immutable identities. */
 export type PermissionCeiling = { tools: readonly string[]; identities: readonly string[] };
@@ -14,9 +14,9 @@ export type BudgetReservation = {
 export type BudgetReceipt = { dispatchId: string; ordinal: number; deadline: string };
 export interface TaskAdmissionPort {
   /** Atomic immutable identity/index + active slot + native binding + privacy marker; never enables progress. */
-  reserve(input: OccurrenceAdmission): Promise<TaskLifecycle>;
+  reserve(input: OccurrenceAdmission): Promise<TaskSummary>;
   /** Missing admission retries the SAME input. A changed hash/identity is conflict, never a new task. */
-  reconcile(occurrenceId: string): Promise<TaskLifecycle | null>;
+  reconcile(occurrenceId: string): Promise<TaskSummary | null>;
 }
 export interface DispatchBudgetPort {
   /** One durable charge per dispatchId; a new physical send/execution MUST use a fresh ID, including recovery. */
@@ -33,16 +33,26 @@ export type DurableEvent = {
 export interface DeliverySourcePort {
   /** Persisted append-only event journal. Cursor binds high-water + offset; read does not create state. */
   events(input: { source: 'routines' | 'tasks'; after: number; limit: number }): Promise<{ items: DurableEvent[]; through: number; more: boolean }>;
-  task(taskId: string): Promise<TaskLifecycle | null>;
+  task(taskId: string): Promise<TaskSummary | null>;
   result(resultId: string): Promise<TaskResult | null>;
 }
 export interface RoutineTaskPort extends TaskAdmissionPort {
   capacity(): Promise<{ free: number }>;
 }
-export interface RoutineModule {
+export interface RoutineProposalReadPort {
+  /** Read-only original preview; expired/confirmed/superseded remain addressable. Null maps to not_found. */
+  proposal(id: string): Promise<RoutineProposalView | null>;
+  /** Pending/unexpired only; uses the same bounded high-water cursor contract as other pages. */
+  pendingProposals(input: { cursor?: string | undefined; limit: number }): Promise<PublicPage<RoutineProposalSummary>>;
+}
+export interface TaskHistoryPort {
+  page(input: TaskPageInput): Promise<PublicPage<TaskSummary>>;
+  task(input: TaskBinding): Promise<TaskLifecycle | null>;
+  result(resultId: string): Promise<TaskResult | null>;
+}
+export interface RoutineModule extends RoutineProposalReadPort {
   /** Explicit D wake call only; module must not start a timer in its factory. */
   reconcile(now: string): Promise<void>;
-  proposal(id: string): Promise<RoutineProposal | null>;
   routine(id: string): Promise<Routine | null>;
   occurrences(input: { routineId: string; cursor?: string; limit: number }): Promise<PublicPage<Occurrence>>;
 }

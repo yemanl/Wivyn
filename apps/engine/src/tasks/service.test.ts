@@ -266,10 +266,12 @@ test('rejects inherited tool authority; hidden native binding cannot be retarget
 test('provider failures project fixed status without private diagnostics or provisional answers', async () => {
   const f = await fixture(); const { harness, service } = await f.open();
   try {
-    await service.reconcile(); const input = f.input('FAIL_PROVIDER'); await service.create(input);
+    await service.reconcile(); const input = f.input('FAIL_PROVIDER', '47c56c64-237c-401a-986e-505c1d2eaf8a'); await service.create(input);
     const result = await until(() => service.get({ taskId: input.taskId, conversationId: f.origin }), r => r.status === 'failed');
     assert.equal(result.reason, 'native_failed'); assert.equal(result.answer, null);
-    assert.doesNotMatch(JSON.stringify(result), /private synthetic diagnostic|401/);
+    assert.equal(result.taskId, input.taskId);
+    assert.deepEqual(result, { ...input, schemaVersion: 1, status: 'failed', cancelRequested: false, reason: 'native_failed', answer: null });
+    assert.doesNotMatch(JSON.stringify(result), /private synthetic diagnostic/);
     assert.equal(TaskViewSchema.safeParse({ ...result, status: 'completed' }).success, false);
   } finally { await harness.close(context); await f.close(); }
 });

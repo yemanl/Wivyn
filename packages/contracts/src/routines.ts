@@ -32,6 +32,14 @@ export const RoutineProposalSchema = RoutineDefinitionSchema.extend({
   proposalId: z.uuid(), routineId: z.uuid(), expectedRevision: z.number().int().min(0).safe(),
   digest: z.string().regex(/^[a-f0-9]{64}$/), expiresAt: PublicTimeSchema,
 });
+export const RoutineProposalLookupSchema = z.strictObject({ proposalId: z.uuid() });
+export const RoutineProposalSummarySchema = RoutineProposalSchema.pick({
+  proposalId: true, routineId: true, conversationId: true, title: true, expectedRevision: true, expiresAt: true,
+});
+/** Mutable disposition is separate from the immutable preview/digest/expiry. */
+export const RoutineProposalViewSchema = z.strictObject({
+  proposal: RoutineProposalSchema, state: z.enum(['pending', 'confirmed', 'superseded', 'expired']),
+});
 export const RoutineSchema = RoutineDefinitionSchema.extend({
   routineId: z.uuid(), revision: RevisionSchema, status: z.enum(['active', 'paused', 'ended']),
   confirmedAt: PublicTimeSchema, nextAt: PublicTimeSchema.nullable(),
@@ -45,6 +53,8 @@ export const OccurrenceSchema = z.strictObject({
 export const RoutineDecisionSchema = z.strictObject({ proposalId: z.uuid(), digest: z.string().regex(/^[a-f0-9]{64}$/), expectedRevision: z.number().int().min(0).safe() });
 export const RoutineControlSchema = z.strictObject({ routineId: z.uuid(), expectedRevision: RevisionSchema, requestId: z.uuid() });
 export type Routine = z.infer<typeof RoutineSchema>;
+export type RoutineProposalSummary = z.infer<typeof RoutineProposalSummarySchema>;
+export type RoutineProposalView = z.infer<typeof RoutineProposalViewSchema>;
 export type RoutineProposal = z.infer<typeof RoutineProposalSchema>;
 export type Occurrence = z.infer<typeof OccurrenceSchema>;
 export type ExecutionBudget = z.infer<typeof ExecutionBudgetSchema>;
