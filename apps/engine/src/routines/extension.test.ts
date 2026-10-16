@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { Harness, ToolTask, createRegistry, defineExtension, hook } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { DEFAULT_EXECUTION_BUDGET } from '@wivyn/contracts';
+import { DEFAULT_EXECUTION_BUDGET, TaskSummarySchema } from '@wivyn/contracts';
+import type { TaskSummary } from '@wivyn/contracts';
 import { providerFromEnvironment } from '../provider.js';
 import { createRoutineService } from './service.js';
 import type { RoutineService } from './service.js';
@@ -16,6 +17,8 @@ import { createRoutineExtension } from './extension.js';
 import { RoutineError } from './storage.js';
 for (const recover of [false, true]) test(`actual native proposal tool only; owner confirms; safe replay converges (recover=${recover})`, { timeout: 20000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'wivyn-routine-tool-')); const origin = randomUUID(); let service: RoutineService; let h: Harness; let native: number | undefined; let failure: unknown;
+  let clock = '2026-10-16T08:00:00.000Z';
+  let admitted: { occurrenceId: string; summary: TaskSummary } | null = null;
   let proposalCalls = 0; let releaseHold: (() => void) | undefined; let reached!: () => void;
   const held = new Promise<void>(resolve => { reached = resolve; });
   const args = { title: 'Synthetic schedule', content: 'Read synthetic fixtures', schedule: { kind: 'daily', time: '09:00', zone: 'UTC' }, capabilities: [], budget: DEFAULT_EXECUTION_BUDGET };
@@ -40,8 +43,19 @@ for (const recover of [false, true]) test(`actual native proposal tool only; own
       if (call.name === 'propose_routine' && !releaseHold) { reached(); await new Promise<void>((resolve, reject) => { releaseHold = resolve; ctx.abortSignal!.addEventListener('abort', () => reject(new Error('synthetic shutdown')), { once: true }); }); } return undefined;
     } })] }));
     h = await Harness.open(await openNodeSqliteStorage(join(dir, 'db.sqlite')), { registry, models: provider.models, onReport() {} }, context);
-    service = createRoutineService({ harness: h, coordinate: fn => fn(), tasks: { capacity: async () => ({ free: 4 }), reconcile: async () => null, reserve: async () => { throw new Error('Should not execute without owner confirmation'); } },
-      ceiling: async (_tx, p) => { if (p.conversationId !== origin) throw new RoutineError('not_found'); return { tools: [], identities: [] }; } }, { now: () => '2026-10-16T08:00:00.000Z' });
+    service = createRoutineService({ harness: h, coordinate: fn => fn(), tasks: {
+      capacity: async () => ({ free: 4 }), reconcile: async id => admitted?.occurrenceId === id ? admitted.summary : null,
+      reserve: async input => {
+        const summary = await h.commit(async tx => {
+          await service.verifyAndBind(tx, input); await tx.createConversation({ ownership: { kind: 'ownerless' } });
+          return TaskSummarySchema.parse({ taskId: input.input.taskId, conversationId: input.input.conversationId, requestId: input.input.requestId,
+            preview: input.input.content, status: 'queued', cancelRequested: false, reason: 'none', resultId: null, archived: false,
+            attentionClosedAt: null, retryOf: null, createdAt: clock, settledAt: null, execution: null });
+        }, context);
+        admitted = { occurrenceId: input.occurrence.occurrenceId, summary }; return summary;
+      },
+    },
+      ceiling: async (_tx, p) => { if (p.conversationId !== origin) throw new RoutineError('not_found'); return { tools: [], identities: [] }; } }, { now: () => clock });
   };
   t.after(async () => { releaseHold?.(); await h?.close(context); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await rm(dir, { recursive: true, force: true }); });
   await open(recover); let conversation = await h!.root(context); native = conversation.id;
@@ -57,5 +71,10 @@ for (const recover of [false, true]) test(`actual native proposal tool only; own
   const page = await service!.pendingProposals({ limit: 16 }); assert.equal(page.items.length, 1); assert.equal(proposalCalls, recover ? 2 : 1, 'safe recovery reuses the proposal UUID derived from the native ToolTask');
   assert.deepEqual(await service!.routines({ limit: 16 }), { items: [], next: null });
   const p = (await service!.proposal(page.items[0]!.proposalId))!.proposal;
+  await service!.reconcile('2026-10-16T09:00:00.000Z'); assert.equal(admitted, null);
   const r = await service!.confirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: 0 }); assert.equal(r.status, 'active');
+  clock = '2026-10-16T09:00:00.000Z'; await service!.reconcile(clock);
+  const occurrences = await service!.occurrences({ routineId: r.routineId, limit: 16 });
+  assert.equal(occurrences.items.length, 1); assert.equal(occurrences.items[0]!.status, 'admitted'); assert.ok(admitted);
+  await service!.reconcile(clock); assert.equal((await service!.occurrences({ routineId: r.routineId, limit: 16 })).items.length, 1);
 });

@@ -9,7 +9,7 @@ No sibling branch cherry-picks or production entrypoint/contract/lockfile change
 
 | #64 acceptance | Evidence |
 | --- | --- |
-| Native proposal → owner exact confirmation → reservation → synthetic B admission | `extension.test.ts`: real native ToolTask and loopback SSE provider; only proposal tool available, owner confirms through private service. `service.test.ts`: real SQLite admission adapter calls authority inside the same native Tx as hidden Conversation creation |
+| Native proposal → owner exact confirmation → reservation → synthetic B admission | `extension.test.ts`: real native ToolTask and loopback SSE provider; only proposal tool available, owner confirms through private service, then a synthetic B calls authority and creates a hidden Conversation in one native Tx. `service.test.ts`: real SQLite admission adapter calls authority inside the same native Tx as hidden Conversation creation |
 | No execution from unconfirmed/expired/changed previews | Empty reads/native tool have no Routine/task; expiry boundary, wrong digest/revision, superseded proposal, unknown/cross-origin and strict DTO refusals |
 | Crash identity and concurrency | Reservation commit rolls back watermark/catalog/events together; faults before B commit, inside B after authority and after B commit/before ACK; graceful reopen, parallel wake, rollback and same IDs/hash; native safe ToolTask replay returns original proposal |
 | Time rules | Pure and persisted NY gap/fold, Lord Howe half-hour, Shanghai, weekday sets; arithmetic centuries; 60-minute exact boundary vs +1ms, cross-day sleep aggregate, clock rollback; once terminal miss/settle |
