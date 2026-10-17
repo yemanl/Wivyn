@@ -214,3 +214,11 @@ coding container, eight new pure tests and five existing matcher tests passed;
 React/typecheck/full-suite and Electron execution were unavailable. See the
 [acceptance and command record](../../docs/evidence/issue-85/README.md) for exact
 limits. Full exact-head local gates and independent review remain required.
+
+
+`ResultAnswer.tsx` explicitly imports the React runtime so both the root `tsx`
+test runner's classic JSX calls and the renderer's automatic JSX build can render
+it. Supplied validation found five rendering failures before this correction;
+existing shared-answer and connected Tasks/Inbox tests cover the affected paths.
+Their corrected execution remains unavailable in the coding container; the linked
+acceptance record records the failed run without a passing-suite claim.

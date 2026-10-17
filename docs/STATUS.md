@@ -388,3 +388,15 @@ pnpm, TypeScript, Electron and Docker. No full-suite, desktop acceptance or fres
 independent-review pass is claimed. The [acceptance record](evidence/issue-85/README.md)
 records executed commands and remaining evidence. No dependency, durable format,
 Engine/Main/preload API, scheduling, governance or harness change is included.
+
+
+Supplied controller validation for #85 at
+`71b1978240d0ba17fcd3e2e88ddfc502798110c7` installed frozen dependencies and
+reached the test suite, reporting 473 tests with 468 passed and 5 failed. Rendering
+the shared result component failed with `React is not defined` under the root
+`tsx` invocation. `ResultAnswer.tsx` now explicitly imports React alongside its
+hooks, matching adjacent JSX modules. Existing shared-answer and Tasks/Inbox
+rendering regressions retain their assertions and cover this defect. The corrected
+React suites cannot run in this dependency-free coding container; no corrected
+full-suite or Electron pass is claimed. The linked acceptance record distinguishes
+this supplied failed run from the locally executable pure checks.

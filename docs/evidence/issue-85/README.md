@@ -27,15 +27,15 @@ visible warning; TaskWorkspace retains its existing failed-history-read warning.
 
 | Criterion | Source and regression coverage | Evidence available here |
 | --- | --- | --- |
-| A1: shared Tasks/Inbox Find, answer only | `ResultAnswer`, `TaskHistory`, `Inbox`; answer-only matcher/static tests; first two native journeys | Pure matcher passed; React and Electron execution unavailable |
+| A1: shared Tasks/Inbox Find, answer only | `ResultAnswer`, `TaskHistory`, `Inbox`; answer-only matcher/static tests; first two native journeys | Pure matcher passed; supplied React run failed before correction; corrected React/Electron execution unavailable |
 | A2: literal/offset-safe text and query bounds | `result-find.test.ts`: English-only folding, Chinese, emoji, punctuation, HTML-like text, whitespace/newlines, non-overlap and UTF-16 bounds | 2 matcher tests passed through Node type stripping |
 | A3: wrapped navigation and inner scrolling, inert selectable text | `ResultAnswer`; native report journey checks every occurrence/offset, wrapping, viewport intersection, exact text and inert selection | Electron journey added, not executed |
-| A4: focus, composition, labels/media/compact geometry | `useId`, local keyboard guards, scoped styles; native controls journey in both sizes/light/dark/forced-colors/reduced-motion | Static/component and Electron execution unavailable |
+| A4: focus, composition, labels/media/compact geometry | `useId`, local keyboard guards, scoped styles; native controls journey in both sizes/light/dark/forced-colors/reduced-motion | Supplied React run failed before correction; corrected component/Electron execution unavailable |
 | A5: replacement/unmount reset, stale fences, stable rerenders | Keyed `ResultAnswer`; `result-lookup.test.ts`, `result-selection.test.ts`; DOM first-frame replacement observer and repeated reader/focus samples in Electron | 6 asynchronous lookup/selection tests passed; mounted checks unexecuted |
 | A6: no search effects and preserved ordinary state | Port-free shared component; native comparisons of report, chat, metadata, read/hidden state, provider count and journal; draft/transcript Find/filter/pin preservation; explicit reference stays separate | Source reviewed; native assertions added, unexecuted |
 | A7: native restart/keyless/disconnect | Complete fixture stop/relaunch checks exact result/task/answer; real Engine SIGTERM in Inbox and Skills & actions; retained loaded search | Added with unchanged real Electron fixture; unexecuted |
-| A8: committed-only and binding/error failures | Reader/Inbox reject every mismatched public binding; static loading/unavailable tests; genuine held Activity then committed result and separate failed task journey | Pure failure/binding tests passed; React/native checks unexecuted |
-| A9: focused regressions, actual Electron and exact-head gates/review | Default-discovered tasks/inbox `*.test.ts`, six `result-find.spec.ts` journeys, this record and module docs | Local partial checks only; no full-suite or independent-review pass claimed |
+| A8: committed-only and binding/error failures | Reader/Inbox reject every mismatched public binding; static loading/unavailable tests; genuine held Activity then committed result and separate failed task journey | Pure failure/binding tests passed; supplied React run failed before correction; corrected React/native checks unexecuted |
+| A9: focused regressions, actual Electron and exact-head gates/review | Default-discovered tasks/inbox `*.test.ts`, six `result-find.spec.ts` journeys, this record and module docs | Local partial checks only; supplied suite failed with 5 React errors; no acceptance pass claimed |
 
 ## Executed commands and limitations
 
@@ -71,8 +71,33 @@ were not executable here.
 The controller must supply frozen dependency installation, documentation,
 typecheck, all core/integration/script tests, smoke, build, bundle-check, the
 **complete** existing isolated Electron suite and fresh independent review for
-the exact source identity. No such output/artifact was available in this phase.
+the exact source identity. No complete passing verification output/artifact was available in this phase.
 The unchanged fixture will retain synthetic screenshots, traces and results for
 all six new native journeys; this record claims no generated desktop artifacts.
 There is no native macOS IME/screen-reader, Windows, large-history performance,
 new persistence, transport or model-quality claim.
+
+## Supplied validation and JSX runtime correction
+
+Controller validation at `71b1978240d0ba17fcd3e2e88ddfc502798110c7`
+installed frozen dependencies and reached the core/integration test suite. The
+supplied summary reports **473 tests: 468 passed, 5 failed**. The reported failures
+come from rendering `ResultAnswer` with `React is not defined`, including its own
+static rendering and the connected Tasks/Inbox rendering paths. This is a product
+module import defect; the Docker wrapper's exit code does not indicate a sandbox
+or dependency-installation failure.
+
+`ResultAnswer.tsx` now explicitly imports the React runtime alongside its hooks,
+matching neighboring JSX modules and supporting the root `tsx` test invocation's
+classic JSX calls as well as the renderer's automatic JSX build. The existing
+`ResultAnswer.test.ts`, `TaskHistory.test.ts` and `Inbox.test.ts` rendering
+regressions exercise the affected paths without weakening assertions or changing
+compiler/test configuration. The shared result feature and all six native desktop
+journeys remain in place.
+
+This coding snapshot still has no installed dependencies or pnpm, so the corrected
+React suites cannot run here. On the corrected snapshot, the 8 pure
+matcher/lookup/selection tests and 5 existing transcript/title matcher tests passed
+again; the documentation checker passed with 93 Markdown files and 543 local
+links. Those results do not establish that the five rendering failures are cleared. No passing full-suite or Electron result is inferred from the supplied
+failed run.
