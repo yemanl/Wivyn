@@ -1,12 +1,44 @@
 # Issue #75: selected saved conversation Find
 
-Implementation and regression scenarios are present. The controller's supplied
-review for revision `377b08e0f3af438a78b93b34a9ce44f1e560b469` reports **56 passed,
-3 failed** in the complete isolated Electron suite (11.8 minutes). Three Find
-scenarios failed at test setup/comparison assertions; the keyboard/media,
-retained-admission/failure, and tool/hidden-task scenarios passed. The corrected
-source below still requires a fresh complete controller run. The task snapshot
-has Node 22.22.3 but no pnpm, node_modules, Docker CLI, network or dependency access.
+## Verified source and command results
+
+**Tested SHA: `54647f81e291328ce1ae04ddc833cfb1f26062fa`.** The supplied
+[independent review](controller-review-54647f8.txt) reports successful verification
+and **59/59 isolated Electron tests passed in 11.8 minutes**, including all six
+Find scenarios. It inspected the actual execution logs and the controller's
+`LOOP-REVIEW.json` manifest binding the evidence and diff hash to that SHA. That
+manifest and the full execution logs are not mounted in this task snapshot; the
+linked review preserves the supplied evidence and its provenance.
+
+| Command/check | Result reported for the tested SHA |
+| --- | --- |
+| `pnpm typecheck` | Passed |
+| `pnpm test` | 451 core/integration tests passed; 19 script tests passed, one platform skip |
+| `pnpm smoke` | Passed |
+| `pnpm build` | Passed |
+| `pnpm bundle-check` | Passed |
+| `node scripts/check-docs.mjs` | Passed |
+| `pnpm e2e:isolated` | Complete suite: 59 passed, zero failures; all six Find scenarios passed |
+| Hosted CI | verify, docs and desktop-e2e checks SUCCESS in the supplied head snapshot |
+
+Hosted evidence: [CI run 38992719711](https://github.com/Yeman-sker/Wivyn/actions/runs/38992719711),
+[successful desktop-e2e job](https://github.com/Yeman-sker/Wivyn/actions/runs/38992719711/job/117278396791),
+and the [run's artifact page](https://github.com/Yeman-sker/Wivyn/actions/runs/38992719711#artifacts)
+for the existing `electron-desktop-e2e` upload. These links come from the supplied
+review; this container has no network access for an independent refresh.
+
+The controller manifest records the synthetic isolated-run artifact root as
+`e2e-artifacts/run-CEDuC9/`. Use that run-specific directory for environment/result
+JSON, build/Electron logs, `test-results/desktop-report.json`, screenshots/traces
+and `playwright-report/desktop/index.html` in the existing runner layout. The
+binary artifacts are in owner-local controller storage and were not mounted here;
+this documentation correction does not claim a fresh Electron execution or
+inspection of those binaries.
+
+Runtime and regression-test source are unchanged by this documentation correction.
+Its task-local matcher and documentation checks are recorded separately in
+[documentation-checks.txt](documentation-checks.txt); the tested SHA above remains
+the identity of the full-suite evidence.
 
 The implementation retains Engine SQLite → Pi Durable → validated private snapshot
 → React as the sole history path. `Transcript` filters snapshots by selected UUID;
@@ -25,27 +57,30 @@ real submissions to the deterministic loopback provider. They do not replace
 
 | Acceptance | Observable assertions and connected source | Evidence state |
 | --- | --- | --- |
-| A1 | Saved literal scenario opens the labelled launcher and asserts query focus. Keyboard/media scenario uses Ctrl/Cmd+F and checks hidden transcript cannot open Find from any of the three panels. `main.tsx` supplies explicit conversation visibility. | Desktop execution pending |
-| A2 | Three local matcher tests cover literal English case, Chinese, emoji/source offsets, punctuation/brackets/HTML-like strings, whitespace, non-overlap, boundaries, missing/wrong snapshots and 200/201 limits. Saved literal scenario checks per-message text unchanged and exact mounted counts; keyboard scenario checks empty/no-match and native input limit. | Matcher 3/3 passed; Desktop pending |
-| A3 | Literal scenario walks all 20 actual occurrences in transcript order, alternates Next/Enter, wraps in both directions, and verifies active ID/count. Every target must fit inside both the window and history scroller. Unchanged durable snapshot fields, retained input and provider count prove no submission. | Desktop execution pending |
-| A4 | Keyboard scenario exercises Escape/Close focus, compositionstart/end, isComposing and 229, draft preservation, both 900×700/760×560 windows, forced colors, reduced motion, outline and fully visible controls. | Desktop execution pending; native OS IME/screen-reader certification excluded |
-| A5 | Literal scenario verifies inert selectable HTML-like text. A/B scenario excludes draft, provisional Activity and pending status. Retained/failure scenario checks unadmitted input and failure labels. Tool/hidden-task scenario executes a real read ToolTask and completed hidden task, then proves their internals/instructions/results do not match in ordinary history. | Desktop execution pending |
-| A6 | A/B scenario observes query/highlight counts in the first DOM commit with a changed selected sidebar entry, distinct saved results, fresh search on return and both independent drafts. Retained-admission scenario compares actual journal bytes before/after search and leaves its original draft/identity intact. | Desktop execution pending |
-| A7 | Literal scenario samples selected ID and scrollTop across multiple polling intervals. A/B scenario commits a held native answer, updates count from 1 to 2 and preserves old active ID, focus and scrollTop. Keyboard scenario checks clearing/closing keeps scrollTop, Latest returns to bottom, and a later real answer follows normally. | Desktop execution pending |
-| A8 | Restart scenario fully stops Electron/Engine using fixture PID/lock cleanup assertions, relaunches keyless, compares saved occurrence IDs and navigates after graceful Engine SIGTERM. Both keyless reopens compare all durable snapshot fields and retained input unchanged, with not-configured status asserted separately. Literal scenario compares the same saved projection and provider counts before/after Find. | Desktop execution pending; no extra Find bridge call also follows directly from connected source |
-| A9 | STATUS, renderer README and this acceptance map are updated. Existing harness/discovery remains unchanged. Required controller commands and synthetic artifact destinations appear below. | Mandatory gates blocked locally |
+| A1 | Saved literal scenario opens the labelled launcher and asserts query focus. Keyboard/media scenario uses Ctrl/Cmd+F and checks hidden transcript cannot open Find from any of the three panels. `main.tsx` supplies explicit conversation visibility. | PASS at tested SHA (supplied controller evidence) |
+| A2 | Three local matcher tests cover literal English case, Chinese, emoji/source offsets, punctuation/brackets/HTML-like strings, whitespace, non-overlap, boundaries, missing/wrong snapshots and 200/201 limits. Saved literal scenario checks per-message text unchanged and exact mounted counts; keyboard scenario checks empty/no-match and native input limit. | PASS: matcher 3/3 and mounted scenarios at tested SHA |
+| A3 | Literal scenario walks all 20 actual occurrences in transcript order, alternates Next/Enter, wraps in both directions, and verifies active ID/count. Every target must fit inside both the window and history scroller. Unchanged durable snapshot fields, retained input and provider count prove no submission. | PASS at tested SHA (supplied controller evidence) |
+| A4 | Keyboard scenario exercises Escape/Close focus, compositionstart/end, isComposing and 229, draft preservation, both 900×700/760×560 windows, forced colors, reduced motion, outline and fully visible controls. | PASS at tested SHA; native OS certification excluded |
+| A5 | Literal scenario verifies inert selectable HTML-like text. A/B scenario excludes draft, provisional Activity and pending status. Retained/failure scenario checks unadmitted input and failure labels. Tool/hidden-task scenario executes a real read ToolTask and completed hidden task, then proves their internals/instructions/results do not match in ordinary history. | PASS at tested SHA (supplied controller evidence) |
+| A6 | A/B scenario observes query/highlight counts in the first DOM commit with a changed selected sidebar entry, distinct saved results, fresh search on return and both independent drafts. Retained-admission scenario compares actual journal bytes before/after search and leaves its original draft/identity intact. | PASS at tested SHA (supplied controller evidence) |
+| A7 | Literal scenario samples selected ID and scrollTop across multiple polling intervals. A/B scenario commits a held native answer, updates count from 1 to 2 and preserves old active ID, focus and scrollTop. Keyboard scenario checks clearing/closing keeps scrollTop, Latest returns to bottom, and a later real answer follows normally. | PASS at tested SHA (supplied controller evidence) |
+| A8 | Restart scenario fully stops Electron/Engine using fixture PID/lock cleanup assertions, relaunches keyless, compares saved occurrence IDs and navigates after graceful Engine SIGTERM. Both keyless reopens compare all durable snapshot fields and retained input unchanged, with not-configured status asserted separately. Literal scenario compares the same saved projection and provider counts before/after Find. | PASS at tested SHA; bridge-call exclusion also checked in connected source |
+| A9 | STATUS, renderer README and this acceptance map are updated. Existing harness/discovery remains unchanged. Required controller commands and synthetic artifact destinations appear below. | PASS at tested SHA: required commands and 59/59 Electron tests; documentation aligned here |
 
-Local command output is retained in [local-checks.txt](local-checks.txt). Checks
-actually available here are the three matcher tests, syntax checks of the helper
-and Desktop spec, and `node scripts/check-docs.mjs`. Syntax checks are not
-TypeScript typechecking and matcher tests are not mounted Electron verification.
-Every pnpm gate attempted inside this task container failed to start with `ENOENT` (pnpm absent); none ran here. Historical controller results are recorded separately below.
+## Historical local checks and failed revision
 
+The original task-local [checks](local-checks.txt) and
+[rework checks](rework-local-checks.txt) cover matcher tests, syntax and docs only.
+Their pnpm attempts failed to start because this isolated task container has no
+pnpm, installed dependencies or Docker. Those historical local limitations are
+separate from the successful controller and hosted results above. Syntax checks
+are not TypeScript typechecking, and matcher tests are not mounted verification.
 
-## Rework of the controller's three failures
+### Historical revision 377b08e: three corrected test failures
 
 The [supplied controller failure excerpt](controller-review-377b08e.txt) records
-actual prior results and synthetic screenshot/trace attachment paths. Those
+**56 passed / 3 failed** at `377b08e0f3af438a78b93b34a9ce44f1e560b469`, with
+synthetic screenshot/trace attachment paths. Those
 binary artifacts and the full report are not available inside this task snapshot.
 The supplied review also explicitly reports 451 passing core tests, 19 passing
 script tests with one skipped, API smoke success, a completed build and successful
@@ -77,9 +112,11 @@ code, test retry policy and harness remain unchanged; exact source preservation,
 immediate reset, durable identity and viewport assertions remain required. The
 reworked spec passes the available syntax check; matcher tests and documentation
 validation are recorded in [rework-local-checks.txt](rework-local-checks.txt).
-The complete isolated suite must pass on the new source before A9 can pass.
+The successful 59/59 run at the tested SHA above includes all corrected scenarios.
 
-Controller verification against the exact reviewed source is still required:
+## Reproduction
+
+The existing verification commands are:
 
 ```sh
 node --test apps/renderer/src/transcript-find.test.mjs
@@ -92,17 +129,11 @@ node scripts/check-docs.mjs
 pnpm e2e:isolated
 ```
 
-The existing runner will retain run-specific synthetic artifacts under
-`e2e-artifacts/run-<unique>/`: environment/result JSON, build/Electron logs,
-`test-results/desktop-report.json`, screenshots, traces and
-`playwright-report/desktop/index.html`. The new scenarios request named synthetic
-screenshots including `find-literal-selected`, `find-before-answer-commit`,
-`find-disconnected-keyless`, `find-forced-colors-900`, `find-forced-colors-760` and
-`find-excludes-tools-hidden-tasks`; the unchanged fixture also captures each
-window/trace on shutdown. **No fresh artifacts have been generated in this task container.**
-The supplied failure excerpt identifies prior synthetic attachments; the controller
-must link its fresh run and complete results before A9 can pass. No native
-macOS or browser-only run can substitute for this gate.
+The successful run and hosted CI links above supersede the earlier failed and
+cancelled results. The historical cancelled hosted run is documented separately
+under [Issue #77](../../STATUS.md#electron-ci-job-budget-issue-77); it is not counted
+as passing evidence. No native macOS or browser-only run substitutes for the
+isolated Electron gate.
 
 Selected-conversation full snapshots remain unpaginated. There is no index,
 cross-conversation search, search persistence or new provider/storage capability,
