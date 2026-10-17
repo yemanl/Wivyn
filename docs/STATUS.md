@@ -555,3 +555,16 @@ Electron and Docker. No full-suite, isolated Electron acceptance or independent
 review pass is claimed. [The acceptance record](evidence/issue-93/README.md) maps
 A1–A9, compatibility and exact local checks. No scheduling, native format,
 dependency, harness or policy change is included.
+
+
+Supplied controller validation for #93 at
+`dc89e00b0c78a25b4db1abb14f0b80cb86530db0` completed frozen dependency
+installation and documentation checks, then passed Contracts/Renderer/Web
+package typechecks before Engine typechecking stopped with TS2367 in the native
+routine read-count spy. `Parameters<typeof snapshot>` selected the final
+Task-family overload and made comparison with the Session-family token invalid.
+The spy now captures unknown arguments across all overloads while retaining the
+original public method signature, exact forwarding and every native read-bound
+assertion. No compiler setting, assertion, discovery rule or product behavior
+changed. Local Node syntax stripping and documentation validation pass; a corrected
+TypeScript, runtime-suite or Electron pass is not available in this container.

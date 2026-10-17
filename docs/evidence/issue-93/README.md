@@ -78,7 +78,31 @@ The full frozen install, `pnpm run docs`, `pnpm typecheck`, `pnpm test`,
 `pnpm smoke`, `pnpm build`, `pnpm bundle-check` and complete `pnpm e2e:isolated`
 suite could not run here. The controller owns exact-head evidence and a fresh
 independent review; absence blocks acceptance, not authorization to weaken gates.
-No supplied pass for this feature is available.
+No complete supplied pass for this feature is available.
+
+## Supplied validation and read-spy typing
+
+The controller's run at `dc89e00b0c78a25b4db1abb14f0b80cb86530db0`
+completed frozen dependency installation and passed documentation validation
+(97 Markdown files / 618 local links). Contracts, Renderer and Web package
+typechecks passed. Engine typechecking failed at `src/routines/service.test.ts`
+with TS2367: the read-count spy compared a Task-family token type with the
+Session-family `Documents` token. The run stopped before runtime tests and
+Desktop-spec typechecking; it supplies no smoke/build/bundle/Electron result.
+
+The spy now captures its overload arguments as `unknown[]`, because TypeScript's
+`Parameters` utility extracts only the final overload of `Harness.snapshot`.
+It retains the original overloaded method signature and forwards the exact
+arguments to the real bound snapshot via `Reflect.apply`. Session-family token
+identity still selects the counted reads. All row/catalog limit assertions,
+real native fixture operations, high-water/reopen checks and test discovery are
+preserved. This is a test-typing correction; no runtime or compiler-policy change
+is involved.
+
+For this correction, `node --experimental-strip-types --check apps/engine/src/routines/service.test.ts`
+and `node scripts/check-docs.mjs` pass locally. Syntax stripping does not validate
+overload types or execute the native regression. The corrected dependency-backed
+typecheck, suites and actual Electron journeys cannot run here.
 
 ## Limits
 

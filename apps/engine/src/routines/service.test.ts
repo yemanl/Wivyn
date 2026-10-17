@@ -305,7 +305,9 @@ test('active-only scans >64 retained real routines with exact position bounds, c
       saved.push(r);
     }
     const snapshot = f.h.snapshot.bind(f.h); const reads: string[] = [];
-    const spy = t.mock.method(f.h, 'snapshot', ((...args: Parameters<typeof snapshot>) => {
+    // Capture every overload: Parameters<typeof snapshot> selects only the last
+    // Task-family overload, which cannot describe these Session-family reads.
+    const spy = t.mock.method(f.h, 'snapshot', ((...args: unknown[]) => {
       if (args[0] === Documents) reads.push(String(args[1]));
       return Reflect.apply(snapshot, f.h, args);
     }) as typeof f.h.snapshot);
