@@ -291,7 +291,7 @@ reproduction evidence. No product runtime, dependency or trusted harness changes
 are included in this owner-maintenance PR. Full feature delivery evidence must
 come from the separately retested feature head, not from this policy-only change.
 
-## Issue #83 saved-conversation pins (controller-validated baseline; retry focus correction)
+## Issue #83 saved-conversation pins (controller-validated baseline; reconciliation correction)
 
 This task snapshot adds an explicit selected-conversation Pin/Unpin control,
 accessible Pinned row text and stable pinned-first presentation before the existing
@@ -310,30 +310,38 @@ stale replies; unknown changes retain original target/desired boolean, reconcile
 without replay and offer explicit same-state retry. Disconnection retains the
 last confirmed presentation/history with a warning and disables writes.
 
-The supplied independent review for `4f923dbd5357461d78332b3ba9ec74e2dbbfd609`
+The supplied independent review for `412c8a3cacad778a34992712abf4deeb44dd3624`
 reports successful frozen installation, docs, typecheck, 458 core/integration
 tests, 21 script tests (one additional macOS-only test skipped on Linux), smoke,
-build, bundle-check and 71/71 isolated Electron tests. It passed A1–A7/A9 and
-found an A8 keyboard-focus defect: the focused explicit retry button disappeared
-when saving started. That reviewed source did not receive acceptance.
+build, bundle-check and 72/72 isolated Electron tests. It confirms the earlier
+retry-focus correction and passes A1–A5/A7–A9, but identifies an A6 sequencing
+defect: explicit retry could send another write before reconciliation finished.
+That reviewed source did not receive acceptance.
 
-The production `ConversationPinControls` now retains the retry button while
-saving with guarded `aria-disabled`. Failure keeps retry focus; authoritative
-completion transfers focus to the nearby Pin/Unpin control with `preventScroll`
-only if retry still owns focus. Moving focus elsewhere while waiting is respected.
-A new automatically discovered mounted Electron regression covers retry start,
-duplicate-activation prevention, failure and success using Tab/Enter/Space,
-including completion after the user moves focus. It mounts the production view
-with controlled presentation in a separate test-owned region, leaving the bridge,
-native pin state and trusted fixture intact. It supplements the seven native
-Electron journeys and is not a persistence/IPC substitute.
+The controller now explicitly tracks retry eligibility, clears it before mutations
+and reconciliation reads, and enables it only when a valid, current read shows
+the captured desired state is still unmet. The controller rejects premature,
+retargeted and no-longer-needed retries. An unavailable reconciliation keeps writes
+disabled. The production controls keep retry mounted and focusable with guarded
+`aria-disabled` during saving and reconciliation. Failure retains focus;
+authoritative completion transfers it with `preventScroll` only if retry still
+owns focus. Deliberately moved focus is respected.
 
-Seven dependency-free ordering/filter/Find tests pass locally on Node 22.22.3,
-and the new Desktop spec passes Node's TypeScript syntax check. These are not
-TypeScript typecheck or JSX validation. pnpm, installed dependencies, TypeScript,
-Electron and Docker remain unavailable in this coding container; no runtime or
-full-suite pass is claimed for the revised source. The [focused acceptance
-record](evidence/issue-83/README.md) maps the source, supplied results and limits.
+Two additional connected native/message-port regressions hold the authoritative
+read after a committed lost ACK or an undelivered request. Both assert zero extra
+writes while waiting; only the unmet result permits an explicit original retry.
+The existing unavailable-read test now also asserts retry rejection. The mounted
+Electron focus regression covers the new checking interval with Enter/Space
+activation guards, alongside its saving/failure/completion and moved-focus checks.
+It uses controlled presentation in a separate region of the real window; the
+seven native Electron journeys remain the persistence/IPC evidence.
+
+Seven dependency-free ordering/filter/Find tests pass locally on Node 22.22.3.
+Changed `.ts` files pass Node syntax checks; these are not TypeScript typecheck or
+JSX validation. pnpm, installed dependencies, TypeScript, Electron and Docker are
+unavailable here. No dependency-backed or full-suite pass is claimed for this
+revised source. The [focused acceptance record](evidence/issue-83/README.md) maps
+the source, supplied results and limits.
 
 Supplied controller validation at `d4fcc49a816a8084b5916be1c99e4e29bec145c2`
 installed frozen dependencies, passed documentation and Contracts/Renderer/Web

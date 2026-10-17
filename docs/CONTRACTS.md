@@ -208,7 +208,10 @@ A failed first read reports unavailable and disables pin writes. A later failure
 retains the last confirmed presentation with a warning. An ambiguous write keeps
 the captured original UUID and desired boolean, reconciles without replay, and
 offers only an explicit same-desired-state retry if a subsequent authoritative
-read does not confirm it. The retry identifies its original conversation even
+read does not confirm it. While that read is pending, retry stays mounted and
+focusable with guarded `aria-disabled`; the controller also rejects retry calls.
+Unavailable reconciliation disables writes. A confirming read removes retry
+without replay. The retry identifies its original conversation even
 when selection has changed. Disconnection disables writes and preserves loaded
 history/presentation. Pin management is keyless and never requests a provider.
 Unconfirmed operations live only in-window; after quit, Engine state is read

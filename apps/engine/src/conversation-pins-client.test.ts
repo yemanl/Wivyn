@@ -84,6 +84,76 @@ test('connected native commits over a message port: delayed reads/replies fence 
   } finally { port1.close(); port2.close(); await agent.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
+// Hold the actual native read reply after processing the lost request/ACK. No
+// production fault controls or fixture changes are needed to expose this interval.
+for (const committed of [true, false]) {
+  test(`ambiguous pin ${committed ? 'committed ACK loss' : 'unmet desired state'} blocks retry until the native read settles`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'wivyn-pin-reconcile-'));
+    const agent = await openAgent({ dataDirectory: directory, provider: providerFromEnvironment({}) });
+    const { port1, port2 } = new MessageChannel();
+    const pending = new Map<string, ReturnType<typeof deferred<ConversationPins>>>();
+    const readTaken = deferred<void>(), releaseRead = deferred<void>();
+    let loseSet = true, holdRead = false, writes = 0;
+    port2.on('message', async input => {
+      if (input.operation === 'pins_set' && loseSet) {
+        loseSet = false;
+        if (committed) await conversationPinsRequest(agent.pins, input);
+        // Either the native commit's ACK or the request itself was lost.
+        pending.get(input.id)!.reject(new Error('runtime_unavailable'));
+        pending.delete(input.id); return;
+      }
+      const reply = await conversationPinsRequest(agent.pins, input);
+      if (input.operation === 'pins_read' && holdRead) {
+        holdRead = false; readTaken.resolve(); await releaseRead.promise;
+      }
+      port2.postMessage(reply);
+    });
+    port1.on('message', input => {
+      assert.ok(Buffer.byteLength(JSON.stringify(input)) <= MAX_PIN_BYTES);
+      const reply = ConversationPinsReplySchema.parse(input), waiter = pending.get(reply.id)!;
+      pending.delete(reply.id);
+      if (reply.kind === 'error') waiter.reject(new Error(reply.code)); else waiter.resolve(reply.value);
+    });
+    const call = (operation: 'pins_read' | 'pins_set', input: object) => {
+      if (operation === 'pins_set') writes++;
+      const id = randomUUID(), wait = deferred<ConversationPins>(); pending.set(id, wait);
+      port1.postMessage({ schemaVersion: 8, id, operation, input }); return wait.promise;
+    };
+    const controller = new ConversationPinsController({ read: () => call('pins_read', {}), set: input => call('pins_set', input) }, () => {});
+    try {
+      const conversationId = (await agent.snapshot()).conversationId;
+      const desired = { conversationId, pinned: true };
+      await controller.read();
+      holdRead = true;
+      const original = controller.set(desired);
+      await readTaken.promise;
+      assert.equal(controller.state.saving, false);
+      assert.equal(controller.state.available, true);
+      assert.equal(controller.state.retryEligible, false);
+      assert.deepEqual(controller.state.uncertain, desired);
+      assert.match(controller.state.message, /Checking the original/);
+      await controller.set(desired, true);
+      await controller.set(desired, true);
+      await controller.set({ conversationId, pinned: false }, true);
+      assert.equal(writes, 1); // No extra dispatch while the native reply is held.
+      assert.deepEqual(await agent.pins.read(), { revision: committed ? 1 : 0, conversationIds: committed ? [conversationId] : [] });
+      releaseRead.resolve(); await original;
+      assert.equal(writes, 1); // Reconciliation never replays a mutation.
+      assert.equal(controller.state.retryEligible, !committed);
+      assert.deepEqual(controller.state.uncertain, committed ? undefined : desired);
+      assert.deepEqual(controller.state.confirmed, await agent.pins.read());
+      await controller.set(desired, true);
+      assert.equal(writes, committed ? 1 : 2); // Only an unmet result authorizes the original retry.
+      assert.equal(controller.state.retryEligible, false);
+      assert.equal(controller.state.uncertain, undefined);
+      assert.deepEqual(await agent.pins.read(), { revision: 1, conversationIds: [conversationId] });
+    } finally {
+      releaseRead.resolve(); port1.close(); port2.close();
+      await agent.close(); await rm(directory, { recursive: true, force: true });
+    }
+  });
+}
+
 test('unknown pin mutation reconciles before an explicit same-desired retry; unavailable reads never invent an empty pin set', async () => {
   const a = randomUUID(), b = randomUUID();
   let stored: ConversationPins = { revision: 3, conversationIds: [b] };
@@ -112,6 +182,8 @@ test('unknown pin mutation reconciles before an explicit same-desired retry; una
   await controller.read(); assert.equal(attempts, 1); // No automatic replay.
   failingRead = true; await controller.read();
   assert.deepEqual(controller.state.confirmed, stored); assert.match(controller.state.message, /last confirmed/);
+  assert.equal(controller.state.retryEligible, false);
+  await controller.set({ conversationId: a, pinned: true }, true); assert.equal(attempts, 1);
   failingRead = false; failingWrite = false; await controller.read();
   await controller.set({ conversationId: a, pinned: true }, true);
   assert.equal(attempts, 2); assert.equal(controller.state.uncertain, undefined);

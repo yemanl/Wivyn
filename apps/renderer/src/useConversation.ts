@@ -4,7 +4,7 @@ import { DesktopSubmitResultSchema, DesktopConversationListSchema, ConversationM
 import type { ConversationMetadata, ConversationUpdate, Health, Snapshot, Submission, TaskResult } from '@wivyn/contracts';
 
 export function useConversation() {
-  const [pins, setPins] = useState<import('./conversation-pins').PinPresentation>({ available: false, saving: false, message: 'Loading pin state…' });
+  const [pins, setPins] = useState<import('./conversation-pins').PinPresentation>({ available: false, saving: false, retryEligible: false, message: 'Loading pin state…' });
   const [pinController] = useState(() => new ConversationPinsController(window.wivyn.pins, setPins));
   const [health, setHealth] = useState<Health>();
   const [snapshot, setSnapshot] = useState<Snapshot>();

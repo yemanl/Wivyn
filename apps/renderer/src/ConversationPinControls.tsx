@@ -29,8 +29,8 @@ export function ConversationPinControls({ pins, pinned, disabled, onSet, onRetry
     <button ref={primary} type="button" disabled={unavailable} aria-disabled={pins.saving || !!pins.uncertain} onClick={() => {
       if (!unavailable && !composing.current && !pins.saving && !pins.uncertain) onSet(!pinned);
     }}>{pinned ? 'Unpin conversation' : 'Pin conversation'}</button>
-    {pins.uncertain && <button ref={retryRef} type="button" disabled={unavailable} aria-disabled={pins.saving} onClick={() => {
-      if (!unavailable && !composing.current && !pins.saving) onRetry();
+    {pins.uncertain && <button ref={retryRef} type="button" disabled={unavailable} aria-disabled={pins.saving || !pins.retryEligible} onClick={() => {
+      if (!unavailable && !composing.current && !pins.saving && pins.retryEligible) onRetry();
     }}>Retry original pin change</button>}
   </div>;
 }

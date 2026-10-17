@@ -22,19 +22,20 @@ test('pins: explicit retry retains focus through saving/failure and completes wi
       const root = createRoot(host);
       const id = '00000000-0000-4000-8000-000000000001';
       let attempts = 0;
-      let pins = { confirmed: { revision: 0, conversationIds: [] }, available: true, saving: false,
+      let pins = { confirmed: { revision: 0, conversationIds: [] }, available: true, saving: false, retryEligible: true,
         uncertain: { conversationId: id, pinned: true }, message: 'Pin change not confirmed.' };
       function render() {
         flushSync(() => root.render(createElement(ConversationPinControls, {
           pins, pinned: pins.confirmed.conversationIds.includes(id), disabled: false,
           onSet() { throw new Error('Primary must stay guarded during uncertainty'); },
-          onRetry() { attempts++; host.dataset.attempts = String(attempts); pins = { ...pins, saving: true }; render(); },
+          onRetry() { attempts++; host.dataset.attempts = String(attempts); pins = { ...pins, saving: true, retryEligible: false }; render(); },
         })));
       }
       host.addEventListener('pin-focus-settle', event => {
-        if (event.detail === 'failure') pins = { ...pins, saving: false };
-        else if (event.detail === 'prepare') pins = { ...pins, uncertain: { conversationId: id, pinned: false } };
-        else pins = { ...pins, saving: false, uncertain: undefined,
+        if (event.detail === 'checking') pins = { ...pins, saving: false, retryEligible: false };
+        else if (event.detail === 'failure') pins = { ...pins, saving: false, retryEligible: true };
+        else if (event.detail === 'prepare') pins = { ...pins, retryEligible: true, uncertain: { conversationId: id, pinned: false } };
+        else pins = { ...pins, saving: false, retryEligible: false, uncertain: undefined,
           confirmed: { revision: pins.confirmed.revision + 1, conversationIds: pins.uncertain.pinned ? [id] : [] } };
         render();
       });
@@ -50,7 +51,7 @@ test('pins: explicit retry retains focus through saving/failure and completes wi
   const region = page.getByRole('region', { name: 'Pin retry focus regression', exact: true });
   const retry = region.getByRole('button', { name: 'Retry original pin change', exact: true });
   const filter = page.getByRole('textbox', { name: 'Filter conversations', exact: true });
-  const settle = (outcome: 'failure' | 'success' | 'prepare') => region.evaluate((element, outcome) => {
+  const settle = (outcome: 'failure' | 'success' | 'prepare' | 'checking') => region.evaluate((element, outcome) => {
     element.dispatchEvent(new CustomEvent('pin-focus-settle', { detail: outcome }));
   }, outcome);
   try {
@@ -61,6 +62,10 @@ test('pins: explicit retry retains focus through saving/failure and completes wi
     await expect(region).toHaveAttribute('data-attempts', '1');
     await expect(retry).toBeFocused(); await expect(retry).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Space'); // Guard a second activation while awaiting the reply.
+    await expect(region).toHaveAttribute('data-attempts', '1');
+    await settle('checking'); // The mutation ended, but its authoritative read is pending.
+    await expect(retry).toBeFocused(); await expect(retry).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Enter'); await page.keyboard.press('Space');
     await expect(region).toHaveAttribute('data-attempts', '1');
     await settle('failure');
     await expect(retry).toHaveAttribute('aria-disabled', 'false'); await expect(retry).toBeFocused();

@@ -144,14 +144,19 @@ lifetime. Selection/current metadata still use the complete original list.
 The independent pin controller captures target UUID/desired boolean before awaits
 and fences delayed reads using mutation epochs, read order and native revisions.
 Saving, unknown and unavailable states have explicit status text. Unknown writes
-reconcile without automatic replay; **Retry original pin change** keeps the
-original target even after selection changes. A failed first read disables writes;
+reconcile without automatic replay. Explicit retry eligibility stays false until
+a valid current read shows the original desired state remains unmet; the
+controller rejects retry calls while that read is pending or unavailable, and
+after the change is confirmed. **Retry original pin change** keeps the original
+target even after selection changes. A failed first read disables writes;
 after a successful read, failures retain confirmed ordering/indicators with a
 warning. Capacity explains the 32-pin limit and allows unpinning. Keyless pinning
 uses only the private bridge and sends no provider request.
 
 `ConversationPinControls` keeps the primary and retry buttons mounted during
-saving, using guarded `aria-disabled` so waiting does not drop keyboard focus.
+saving and the post-mutation reconciliation read, using guarded `aria-disabled`
+so waiting does not drop keyboard focus. Retry activates only after reconciliation
+confirms the original desired state is still unmet.
 A failed retry retains its focused button. When authoritative completion removes
 the retry button, focus moves to the adjacent Pin/Unpin button only if the retry
 button still owns focus; completion respects any focus the user moved elsewhere.
@@ -169,7 +174,7 @@ separates local checks from supplied controller evidence. A separate mounted
 focus regression in `tests/desktop/conversation-pin-focus.spec.ts` bundles the
 production controls into an additional test-owned region of the actual Electron
 window, drives controlled saving/failure/success presentation and uses real
-Tab/Enter/Space navigation. It checks duplicate-activation guards, focus retention,
-completion transfer and respect for moved focus, while leaving the actual bridge,
+Tab/Enter/Space navigation. It checks activation guards during saving and
+reconciliation, focus retention, completion transfer and respect for moved focus, while leaving the actual bridge,
 Engine pin state and trusted fixture untouched. This controlled-view regression
 is focus evidence only; the seven original journeys cover real native persistence.
