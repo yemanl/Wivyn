@@ -70,6 +70,24 @@ legacy adapter are reused without test-host changes.
 | A9 private-only, legacy compatibility, isolation, corrupt-store preservation and no provider/tool call | HTTP private-port rejection and route absence; corrupt native document retained while chat/list work; legacy protocol tests preserved; existing Desktop bridge allowlist extended exactly with pins/read/set and foreign-window read rejected; real pin journeys assert provider call counts | Source/syntax only; runtime/bundle checks unavailable |
 | A10 full exact-source verification, complete isolated suite, fresh Reviewer and accurate docs | STATUS, Architecture, Contracts, four package READMEs and this record updated; default test discovery retained | Docs check and local checks below only; full controller evidence/Reviewer unavailable in this coding phase |
 
+## Supplied controller validation
+
+The review payload for `d4fcc49a816a8084b5916be1c99e4e29bec145c2` contains a real
+controller run: frozen dependency installation succeeded; documentation passed
+(92 Markdown files, 538 local links); Contracts, Renderer and Web package
+typechecks passed. Engine typechecking then failed with TS7022 at
+`apps/engine/src/conversation-pins.test.ts:118`: the HTTP `response` variable was
+inferred as implicit `any`. The command exited 2. Desktop-spec typechecking and
+later runtime/build/bundle/Electron gates are not shown as executed in that log.
+
+The regression now annotates the fetch result as `Response`, giving TypeScript an
+explicit type at the reported inference boundary. It still sends real POST
+requests to all three forbidden pin routes and requires each HTTP status to be
+404. No cast, suppression, compiler option, assertion removal or harness change
+is involved. No extra test duplicates this type annotation; the existing native
+HTTP regression remains in default discovery and the normal typecheck covers it.
+The supplied run does not demonstrate a typecheck pass for the revised source.
+
 ## Executed checks
 
 - `node --test scripts/conversation-pins.test.mjs`: **2 passed**, 0 failed.
@@ -82,7 +100,8 @@ legacy adapter are reused without test-host changes.
   build or JSX validation.
 - `node scripts/check-docs.mjs`: passed after the documentation updates.
 
-No dependency-backed command was run or claimed to pass. Mandatory reproduction
+No dependency-backed command was run inside this coding container. The supplied
+controller results above are separate evidence for their recorded source only. Mandatory reproduction
 remains frozen dependency installation, `node scripts/check-docs.mjs`,
 `pnpm typecheck`, `pnpm test`, `pnpm smoke`, `pnpm build`, `pnpm bundle-check`, and
 the **complete `pnpm e2e:isolated` suite** through the existing trusted isolated

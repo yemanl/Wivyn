@@ -320,6 +320,14 @@ and Docker are absent, and network/dependency access is unavailable. No runtime,
 full-suite, bundle or independent-review pass is claimed. The [focused acceptance
 record](evidence/issue-83/README.md) maps A1–A10 and commands to these limits.
 
+Supplied controller validation at `d4fcc49a816a8084b5916be1c99e4e29bec145c2`
+installed frozen dependencies, passed documentation and Contracts/Renderer/Web
+package typechecks, then stopped in the Engine pin regression with TS7022 on its
+HTTP response variable. That variable now has an explicit Fetch `Response` type;
+the real HTTP requests and 404 assertions remain intact. No compiler settings,
+assertions or test discovery changed. The full typecheck, runtime suites and
+Electron acceptance are not demonstrated by that failed run or local syntax checks.
+
 Baseline clarification: the assigned Issue's supplied history records Issue #79
 closed and PR #80 merged. Its earlier implementation-time validation prose above
 is historical; it is not a new claim that #79 is still awaiting merge. No unrelated

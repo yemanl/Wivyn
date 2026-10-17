@@ -115,7 +115,7 @@ test('pin writes reject real hidden task public identities; HTTP has no pin oper
     try {
       const address = server.address(); assert.ok(address && typeof address !== 'string');
       for (const path of ['/pins', '/pins_read', '/pins_set']) {
-        const response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(desired(root, true)) });
+        const response: Response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(desired(root, true)) });
         assert.equal(response.status, 404);
       }
       assert.equal((await fetch(`http://127.0.0.1:${address.port}/conversation`)).status, 200);
