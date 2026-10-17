@@ -3,7 +3,7 @@
 [index.ts](index.ts) exports Inbox, InboxProps and ResidentControls. They use existing
 inherited typography/colors, native buttons/labels/focus styles and plain wrapped
 text; no animation, transport, localStorage, model dispatch, approval or Electron
-import exists. No global CSS/root mount is changed.
+import exists. Shared committed-result Find uses scoped renderer stylesheet rules.
 
 D owns validated private v7 loading, selected item/detail, current page/cursor,
 busy/error state and Back/focus restoration. Follow next even on an empty filtered
@@ -40,3 +40,27 @@ C runs the existing actual Electron baseline separately.
 ## D mounted parent
 
 `../../../ProactivePanel.tsx` now owns v7 page/detail loading, saved-ID reauthorization, read/hide decisions, independent platform/desired settings and explicit Back/focus behavior. Result/task/routine/proposal/Action destinations stay distinct; `TaskWorkspace` and the existing Action review own follow-on decisions. Result references stage a normal draft and wait for owner Send. Default tests include the static suite, while [actual Electron evidence](../../../../../docs/evidence/p1-006d/README.md) separately verifies mounted flows and simulated OS adapters.
+
+## Selected committed-result Find (#85)
+
+The bound committed-result body now mounts the same `ResultAnswer` used by Tasks.
+Its Find query/highlights/navigation are ephemeral, answer-only and keyed by the
+public result ID. The answer scrolls in a bounded labelled keyboard region.
+Search never marks an item read/hidden, navigates an approval or stages/sends a
+request; the existing explicit controls continue to own those effects.
+
+`result-selection.ts` owns only the selected destination's read lifetime. A new
+saved-item request clears the prior selection/answer before awaiting, fences
+obsolete item/result replies and verifies result/task/conversation bindings.
+Absent task bindings, mismatches and failed reads show safe unavailable copy.
+The controlled Inbox additionally suppresses answer content during loading or
+unavailable state. Same-result parent updates retain Find; leaving the Inbox body
+unmounts Find and returning starts closed. A loaded answer remains searchable
+with the parent's visible connection warning after disconnection.
+
+The shared matcher/lookup tests and saved-item selection tests are default
+`pnpm test` inputs. Static React tests cover mismatches/loading/unavailable states;
+actual Electron journeys create native reports, inspect real Inbox items and
+compare read/hidden state before/after searching. Eight pure tests passed locally;
+dependency-backed and Electron checks were unavailable here. See the
+[Issue #85 acceptance record](../../../../../docs/evidence/issue-85/README.md).

@@ -355,3 +355,36 @@ Baseline clarification: the assigned Issue's supplied history records Issue #79
 closed and PR #80 merged. Its earlier implementation-time validation prose above
 is historical; it is not a new claim that #79 is still awaiting merge. No unrelated
 historical acceptance records were changed.
+
+## Issue #85: Find within committed task results (implementation awaiting full validation)
+
+Tasks and Inbox now share an answer-only **Find in result** component over the
+existing validated private result lookup. A labelled multiline query accepts up
+to 200 UTF-16 units; literal non-overlapping matching folds English A–Z only and
+retains exact saved offsets. Polite counts, wrapped keyboard/button navigation,
+inert `mark` highlights and a bounded labelled answer viewport support inspection
+without search-induced bridge/provider calls or durable changes. Explicit query
+and navigation actions move only the answer viewport. Close/Escape clears Find
+and restores launcher focus with `preventScroll`; composition/229, themes,
+forced-colors and reduced-motion have localized handling.
+
+Public result identity keys the ephemeral Find lifetime. Same-result rerenders
+preserve query/occurrence/focus/reading; replacement and unmount reset it. Task
+result reads and saved-Inbox-item reads clear obsolete content before awaits,
+fence late success/failure replies, and reject mismatched result/task/conversation
+bindings. Loading/unavailable copy never substitutes an old or fabricated blank
+answer. Loaded validated results stay searchable after disconnection with visible
+connection/history-read warnings. Existing ordinary chat, source references,
+explicit follow-up, approvals and Inbox read/hidden decisions retain their owners.
+
+Eight new dependency-free matcher/lookup/selection tests and five existing
+transcript/title matcher tests passed on Node 22.22.3. The new desktop spec passes
+Node TypeScript syntax stripping; that is not JSX validation or typecheck. Static
+React regressions and six automatically discovered real-Electron/native-task
+journeys are added for both views, replacement/rerender, complete keyless restart,
+disconnect, compact keyboard/media, retained admission recovery and committed-only
+results. They have not executed in this container, which lacks dependencies,
+pnpm, TypeScript, Electron and Docker. No full-suite, desktop acceptance or fresh
+independent-review pass is claimed. The [acceptance record](evidence/issue-85/README.md)
+records executed commands and remaining evidence. No dependency, durable format,
+Engine/Main/preload API, scheduling, governance or harness change is included.
