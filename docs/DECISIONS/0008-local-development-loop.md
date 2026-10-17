@@ -1,0 +1,19 @@
+# ADR-0008: Controlled local serial development
+
+Status: Proposed until owner merges this governance PR; accepted by that manual merge.
+
+## Context
+
+The owner requested a local pi/gh/Git/launchd development loop. The prior workflow permits only manually dispatched work and manual merges.
+
+## Decision
+
+Adopt the [canonical local automation policy](../AUTONOMOUS-DEVELOPMENT.md). It narrowly supersedes manual-only dispatch and feature-merge rules in ADR-0002/workflow, retaining every product and security invariant. One external Node controller manages one Issue/PR, separate serial Coding/Reviewer pi sessions, isolated tests and SHA-bound non-admin merges. No product runtime changes.
+
+## Consequences
+
+Owner approves this migration and all future policy/security/dependency/harness changes. GitHub rules and distinct-user approvals remain binding. Unavailable protection APIs block automatic merge. Private runtime state stays outside the repository; this ADR does not claim a completed autonomous cycle.
+
+## Review
+
+Review after the first fully verified feature merge, or before changing controller privileges.

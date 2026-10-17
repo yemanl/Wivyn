@@ -12,3 +12,5 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0006: Electron Desktop + Playwright E2E, accepted direction](0006-electron-desktop-e2e.md)
 
 - [ADR-0007: Proactive task delivery contracts and preflight, proposed](0007-proactive-task-delivery.md)
+
+- [ADR-0008: Controlled local serial development](0008-local-development-loop.md)
