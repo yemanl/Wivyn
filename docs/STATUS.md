@@ -568,3 +568,17 @@ original public method signature, exact forwarding and every native read-bound
 assertion. No compiler setting, assertion, discovery rule or product behavior
 changed. Local Node syntax stripping and documentation validation pass; a corrected
 TypeScript, runtime-suite or Electron pass is not available in this container.
+
+
+Supplied controller validation at `339240c5ed9851362404ce5538aa240f6b1dae64`
+passed frozen installation, docs and every workspace package typecheck, including
+Engine/Desktop. Desktop-spec typechecking then failed with TS2304 because the
+active-routine absent-admission journey referenced an undefined snapshot. That
+journey now checks the retained journal/payload, zero admitted turns and zero
+provider calls after filtering, fully stops Electron/Engine, relaunches, restores
+the original message, explicitly retries admission and fetches the authoritative
+snapshot. It asserts the original conversation/request UUID/message, exactly one
+answered turn and one provider call. The unchanged shared fixture owns restart;
+no test-host or product behavior changed. Local syntax stripping and docs checks
+pass; the corrected Desktop-spec typecheck and runtime/Electron results remain
+unavailable here.

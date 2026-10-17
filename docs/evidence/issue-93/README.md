@@ -104,6 +104,32 @@ and `node scripts/check-docs.mjs` pass locally. Syntax stripping does not valida
 overload types or execute the native regression. The corrected dependency-backed
 typecheck, suites and actual Electron journeys cannot run here.
 
+
+## Supplied validation and complete admission-recovery journey
+
+At `339240c5ed9851362404ce5538aa240f6b1dae64`, supplied controller logs show
+successful frozen installation, documentation validation (97 files / 618 links)
+and all workspace package typechecks: Contracts, Engine, Renderer, Web and
+Desktop. Desktop-spec typechecking failed with TS2304 on the undefined `snapshot`
+in `routine-active.spec.ts`; runtime tests and Electron were not reached. The
+previous Engine read-spy typing no longer fails in this supplied run.
+
+The absent-admission regression now obtains each snapshot from the real private
+bridge. After toggling/refreshing the routine filter, it compares journal bytes,
+checks the exact retained payload, zero admitted turns and zero provider calls.
+It then uses the unchanged fixture to fully stop Electron/Engine and relaunch,
+checks the original restored message, explicitly activates **Retry admission**,
+waits for the committed answer and fetches the authoritative snapshot. Assertions
+require the original conversation/request UUID and message, exactly one answered
+turn and exactly one provider call. This supplies the complete intended A8
+recovery regression without changing the harness, discovery or product code.
+
+For this correction,
+`node --experimental-strip-types --check tests/desktop/routine-active.spec.ts`
+and `node scripts/check-docs.mjs` pass locally. These checks do not establish a
+corrected Desktop-spec compiler pass or execute this actual Electron journey;
+dependencies, pnpm, TypeScript, Electron and Docker remain unavailable here.
+
 ## Limits
 
 Native macOS IME/screen-reader/OS integration, Windows, packaged releases,
