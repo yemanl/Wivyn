@@ -6,6 +6,7 @@ import { MemoryManager } from './memory/MemoryManager';
 import { CapabilityManager } from './Capabilities';
 import { ProactivePanel } from './ProactivePanel';
 import { Transcript } from './Transcript';
+import { CONVERSATION_FILTER_LIMIT, filterConversations } from './conversation-filter';
 import './style.css';
 declare global { interface Window { wivyn: DesktopBridge } }
 
@@ -30,6 +31,9 @@ function App() {
   const [memoryClient] = useState(() => window.wivyn.memory);
   const [rename, setRename] = useState<string | null>(null);
   const [title, setTitle] = useState('');
+  const [conversationFilter, setConversationFilter] = useState('');
+  const filterComposing = useRef(false);
+  const visibleConversations = filterConversations(conversations, conversationFilter);
   const current = conversations.find(item => item.conversationId === selected);
   const ready = connected && health?.agent === 'ready' && !current?.archived && snapshot?.conversationId === selected;
   const status = connected && !snapshot ? 'Opening conversation' : !connected ? snapshot ? 'Engine disconnected' : 'Connecting to Engine' : health?.agent === 'ready' ? 'Engine ready' : health?.agent === 'not_configured' ? 'Model not configured' : 'Model unavailable';
@@ -46,8 +50,26 @@ function App() {
       </details>}
     </header>
     <aside className="conversation-sidebar" aria-label="Conversations">
-      <button type="button" onClick={() => void create()} disabled={memoryLocked || !health || health.agent === 'unavailable'}>New conversation</button>
-      <nav aria-label="Saved conversations">{conversations.map(item => <div className="conversation-row" key={item.conversationId}>
+      <button type="button" onClick={() => { setConversationFilter(''); void create(); }} disabled={memoryLocked || !health || health.agent === 'unavailable'}>New conversation</button>
+      <div className="conversation-filter" onCompositionStart={() => { filterComposing.current = true; }} onCompositionEnd={() => { filterComposing.current = false; }} onKeyDown={event => {
+        // Own Escape even during composition so the transcript Find stays intact.
+        if (event.key !== 'Escape' && event.key !== 'Enter') return;
+        event.stopPropagation();
+        if (filterComposing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+          if (event.target instanceof HTMLButtonElement) event.preventDefault();
+          return;
+        }
+        if (event.key === 'Escape') { event.preventDefault(); setConversationFilter(''); }
+        if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+      }}>
+        <label htmlFor="conversation-filter">Filter conversations</label>
+        <input id="conversation-filter" type="text" autoComplete="off" maxLength={CONVERSATION_FILTER_LIMIT} value={conversationFilter} aria-describedby="conversation-filter-count" onChange={event => setConversationFilter(event.target.value)} />
+        <button type="button" onClick={() => { if (!filterComposing.current) setConversationFilter(''); }}>Clear conversation filter</button>
+      </div>
+      <p id="conversation-filter-count" className="conversation-filter-count" role="status" aria-live="polite">{!conversations.length ? 'Conversations loading / unavailable' : `${visibleConversations.length} of ${conversations.length} conversations`}</p>
+      {conversations.length > 0 && !visibleConversations.length && <p>No matching conversations</p>}
+      {current && !visibleConversations.some(item => item.conversationId === selected) && <p className="conversation-filter-outside">Current conversation is outside the filter: {current.title}</p>}
+      <nav aria-label="Saved conversations">{visibleConversations.map(item => <div className="conversation-row" key={item.conversationId}>
         <button type="button" disabled={memoryLocked} aria-current={item.conversationId === selected ? 'page' : undefined} onClick={() => select(item.conversationId)}>{item.title}{item.archived ? ' (archived)' : ''}</button>
       </div>)}</nav>
       {current && <div className="conversation-actions">

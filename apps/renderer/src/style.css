@@ -159,3 +159,12 @@ textarea[readonly] { color: var(--muted); }
 }
 
 .transcript-find textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+/* Title filtering changes only sidebar presentation, never the selected chat. */
+.conversation-filter { display: grid; gap: 6px; margin-top: 12px; }
+.conversation-filter input { min-width: 0; width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--divider); border-radius: 4px; padding: 6px; }
+.conversation-filter-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.conversation-filter-outside { overflow-wrap: anywhere; line-height: 1.5; }
+@media (forced-colors: active) {
+  .conversation-filter :focus-visible { outline-color: Highlight; }
+}

@@ -237,6 +237,39 @@ the earlier cancelled check remains historical evidence.
 See [the CI protocol](E2E.md#ci-and-artifacts) and
 [the failed hosted run](https://github.com/Yeman-sker/Wivyn/actions/runs/38989910485).
 
+## Issue #79 saved-conversation title filter (implementation awaiting desktop validation)
+
+This snapshot adds a labelled sidebar title filter, accessible clear control,
+polite matching/loaded count, no-match state and explicit indication when the
+selected conversation is outside the filter. Matching uses literal stored-title
+substrings, trimmed query edges, English A–Z folding only and a native 100 UTF-16
+unit input limit. Archived entries and duplicate titles retain their order and
+public UUIDs. Selection/current metadata still resolve from the full validated
+list; filtering never selects another chat or clears history/drafts/recovery.
+
+The ephemeral renderer query survives selection and panel navigation, resets on
+New conversation and Renderer recreation, and can filter already loaded metadata
+while disconnected. Escape clears only this field; transcript Find retains its
+own state and Ctrl/Cmd+F ownership. Existing create/update/select operations and
+navigation locks remain in use. No Engine, transport, storage, dependency or
+harness change is part of this feature.
+
+Two new dependency-free matcher tests and the three existing transcript matcher
+tests pass locally. Five new automatically discovered real-Electron journeys
+cover persisted selection/history, literals/duplicates/archive flags, draft/Find/
+reading preservation, metadata refresh, uncertain-write locks, retained admission
+identity, full keyless restart, disconnect, keyboard/media and compact geometry.
+Those Electron tests have not run in this task container: pnpm, dependencies,
+Electron and Docker are unavailable. Supplied controller validation at
+`f0b1118` installed frozen dependencies and passed docs/package typechecks, then
+failed Desktop-spec typechecking: the refresh test supplied a plain string where
+a branded conversation UUID is required. That test now looks up the exact UUID
+in validated metadata and asserts the rename reply's UUID/title. No typecheck
+rerun or Electron pass is claimed. Repository typecheck/test/smoke/build/bundle
+and complete isolated Electron acceptance remain unverified for this source.
+See the [Issue #79 acceptance and command record](evidence/issue-79/README.md) and
+[renderer behavior](../apps/renderer/README.md#issue-79-filter-saved-conversations-by-title).
+
 ## Owner-approved local verification gates (Issue #81)
 
 [ADR-0009](DECISIONS/0009-local-verification-gates.md) and the canonical

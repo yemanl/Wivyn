@@ -89,3 +89,44 @@ links the review and successful hosted CI, records synthetic artifacts at
 `e2e-artifacts/run-CEDuC9/`, and preserves earlier failures as historical evidence.
 This remains selected-conversation Find, with no indexed or large-history
 performance claim and no native OS accessibility certification.
+
+## Issue #79: Filter saved conversations by title
+
+The sidebar's labelled **Filter conversations** field filters the currently loaded,
+validated conversation metadata by literal stored-title substring. Matching trims
+query edges and folds only English A–Z; Chinese, emoji, punctuation and other
+characters remain exact. The native input limit is 100 UTF-16 code units. The
+polite count counts conversations, including archived entries and distinct UUIDs
+with duplicate titles, in their original order. The appended archive label is
+excluded from matching. Empty/whitespace queries show every loaded conversation;
+zero results show **No matching conversations** only after metadata is available.
+
+The query lives only in App memory. Explicit selection and panel navigation keep
+it; activating **New conversation** clears it before the existing creation flow,
+including failed creation. Renderer recreation and full restart start empty.
+Escape in the field clears it and retains focus; Enter in the field has no
+selection/send action. Composition and keyCode 229 cannot trigger clearing or
+submission. Ctrl/Cmd+F keeps its selected-transcript Find behavior.
+
+The full `useConversation` list still owns current metadata and selection.
+Filtering a selected row out displays its title in an outside-filter indication
+and keeps its history, draft, management controls, reading position, Find state
+and retained admission identity. Rows continue selecting their public UUIDs with
+the existing navigation locks. Rename/archive/restore and normal validated polls
+update the filtered view without resetting the query. Loaded metadata can still
+be filtered after Engine disconnection, alongside the existing warning.
+
+Filtering performs no bridge/model request or durable mutation and writes no
+query to storage or logs. It searches titles only; transcript Find remains a
+separate selected-history tool. No index, ranking or list scalability claim is
+made. Focused tests run with
+`node --test apps/renderer/src/conversation-filter.test.mjs`; five actual Electron
+journeys are automatically discovered in `tests/desktop/conversation-filter.spec.ts`.
+Their [acceptance map and local validation limits](../../docs/evidence/issue-79/README.md)
+distinguish executed checks from the required isolated desktop evidence.
+
+The metadata-refresh regression resolves the exact target UUID from the validated
+list inside the Electron page before updating it, retaining the contract's branded
+conversation identity and asserting the reply UUID/title. The acceptance record
+includes the supplied controller typecheck failure and the local rework checks;
+no complete desktop pass is claimed.
