@@ -44,7 +44,7 @@ mode, additional capabilities or `--no-sandbox`.
 
 The script returns the test exit code, stops/removes the container and removes
 its per-run image tag on success, failure, SIGINT or SIGTERM. Build is bounded
-to 15 minutes and test execution to 20 minutes. Unique artifact directories
+to 15 minutes and test execution to 30 minutes. Unique artifact directories
 prevent stale reports from impersonating a new pass:
 
 ```text
