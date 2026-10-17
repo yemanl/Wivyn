@@ -222,3 +222,39 @@ it. Supplied validation found five rendering failures before this correction;
 existing shared-answer and connected Tasks/Inbox tests cover the affected paths.
 Their corrected execution remains unavailable in the coding container; the linked
 acceptance record records the failed run without a passing-suite claim.
+
+## Issue #87: Inspect saved automatic-memory sources
+
+Automatic-origin records in Memories offer **Inspect automatic sources**,
+including records later maintained by the user. One inspector captures the
+memory UUID/revision/authority and displays **Original automatic source** plus
+**Latest automatic correction** when present. Identical provenance shares both
+roles; manual records do not infer a source turn. Messages are selectable,
+wrapped React text with public conversation/request/hash attribution. Copy
+explains that these are saved messages, not reconstructed extraction quotes,
+verified hashes or proof that current memory text is correct.
+
+`main.tsx` injects only the existing explicit `getConversation(UUID)` read into
+`memory/`. Strict shared envelope validation and exact conversation/request
+matching require an answered committed outcome; pending journal payloads, other
+turns and assistant answers are excluded. Each explicit open/retry reads at most
+two distinct conversations and deduplicates shared conversations. List rendering
+does no prefetch; no source cache/index/logging/persistence or new bridge method
+is added. Existing reads can perform their normal exact-match journal cleanup.
+
+Each source loads/fails independently with explicit retry. Generation and
+captured identity/revision/provenance fence delayed replies; close, replacement,
+observed memory change/removal and panel/conversation remount clear obsolete
+excerpts. Reopening reads afresh. Loaded excerpts stay readable after disconnect
+with a freshness warning; new failures stay unavailable. Chat selection, ordinary
+draft, Find/reading state, filter/pins, ongoing work and admission/write recovery
+retain their existing owners and locks.
+
+Keyboard controls, polite statuses, composition/229-safe Escape ownership,
+`preventScroll` focus return, scoped light/dark/forced-color/reduced-motion styles
+and compact wrapping are included. Shared snapshots remain full and unpaginated.
+Default memory test discovery includes the new lookup/controller/static checks;
+five real native Electron journeys are in `tests/desktop/memory-sources.spec.ts`.
+They are authored but unexecuted in this dependency-free coding environment.
+See the [acceptance and actual command record](../../docs/evidence/issue-87/README.md)
+for the A1–A9 map and controller verification requirements.

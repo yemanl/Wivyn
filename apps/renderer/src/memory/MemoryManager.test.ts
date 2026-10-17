@@ -21,12 +21,14 @@ function assertLabels(html: string) {
   for (const match of labels) assert.ok(html.includes(`id="${match[1]}"`), `label ${match[1]} has an input`);
   assert.match(html, /role="status" aria-live="polite"/);
   assert.match(html, /role="alert"/);
-  assert.doesNotMatch(html, /tabindex="-?[1-9]/);
+  // Programmatic heading focus uses -1; native Tab order must have no positive overrides.
+  assert.doesNotMatch(html, /tabindex="[1-9]/);
 }
 
 test('standalone rendering uses labelled native search controls, status regions and provider notice', () => {
   const html = render(setup()); assertLabels(html);
   assert.match(html, /aria-label="Search memories"/);
+  assert.match(html, /<h2 tabindex="-1"[^>]*>Memories<\/h2>/);
   assert.match(html, />Back<\/button>/);
   assert.match(html, />New memory<\/button>/);
   assert.match(html, /configured model provider/);
@@ -99,4 +101,27 @@ test('project and conversation provenance are displayed as text; stale edit show
   assert.match(html, /My retained draft/);
   assert.match(html, /Discard draft and load latest/);
   assert.match(html, /disabled="">Save memory/);
+});
+
+test('only automatic-origin records offer on-demand source inspection including user-maintained records; list does not read sources', async () => {
+  const client = new TestClient([record(), record({ id: '00000000-0000-4000-8000-000000000003', source: { kind: 'auto', conversationId: '00000000-0000-4000-8000-000000000010', requestId: '00000000-0000-4000-8000-000000000020', evidenceHash: 'a'.repeat(64) }, authority: 'user', identity: { subjectKey: 'owner', attributeKey: 'preference' } })]);
+  const model = new MemoryModel(client, () => '00000000-0000-4000-8000-000000000002'); await model.reload();
+  let reads = 0;
+  const html = renderToStaticMarkup(createElement(MemoryPanel, { model, onBack: () => {}, readSource: async () => { reads++; throw Error('No prefetch'); } }));
+  assert.equal((html.match(/>Inspect automatic sources<\/button>/g) ?? []).length, 1);
+  assert.equal(reads, 0);
+  assert.doesNotMatch(html, /Saved automatic sources/);
+});
+
+test('source inspector labels saved text and attribution truthfully, escapes HTML and retains text with disconnect warning', async () => {
+  const { SourceInspector } = await import('./SourceInspector');
+  const { captureInspection } = await import('./source-inspection');
+  const inspection = captureInspection(record({ source: { kind: 'auto', conversationId: '00000000-0000-4000-8000-000000000010', requestId: '00000000-0000-4000-8000-000000000020', evidenceHash: 'a'.repeat(64) }, authority: 'user', identity: { subjectKey: 'owner', attributeKey: 'preference' } }))!;
+  inspection.sources[0]!.result = { status: 'available', message: '中文 😀\n<script>inert</script>' };
+  const html = renderToStaticMarkup(createElement(SourceInspector, { inspection, connected: false, onClose: () => {}, onRetry: () => {} }));
+  for (const phrase of ['User-maintained', 'Original automatic source', 'Evidence hash', 'not reconstructed extraction quotes', 'not verified here', 'Engine disconnected', 'may be stale', 'Close source inspector', 'Retry unavailable sources']) assert.ok(html.includes(phrase), phrase);
+  assert.match(html, /中文 😀\n&lt;script&gt;inert&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /role="region"[^>]+tabindex="0"/);
+  assert.match(html, /aria-disabled="true"/);
 });

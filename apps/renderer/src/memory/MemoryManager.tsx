@@ -1,12 +1,17 @@
 import type { AutomaticMemoryPort } from '@wivyn/contracts';
 import * as React from 'react';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { MemoryCategory, MemoryWritePort } from './client-types';
 import { categories, MemoryModel } from './view-model';
+import { SourceInspection, inspectionKey } from './source-inspection';
+import type { SourceRead } from './source-inspection';
+import { SourceInspector } from './SourceInspector';
 import './memory-ui.css';
 
 export type MemoryManagerProps = {
   client: MemoryWritePort;
+  readSource?: SourceRead;
+  connected?: boolean;
   automaticMemory?: AutomaticMemoryPort;
   /** Integrator must bind this UUID to a registered user conversation. Omit if unverified. */
   selectedConversationId?: string;
@@ -15,18 +20,41 @@ export type MemoryManagerProps = {
 };
 
 /** Keep client/attribution stable for this mounted instance; remount deliberately to switch them. */
-export function MemoryManager({ client, automaticMemory, selectedConversationId, onBack, onLockedChange }: MemoryManagerProps) {
+export function MemoryManager({ client, automaticMemory, selectedConversationId, onBack, onLockedChange, readSource, connected = true }: MemoryManagerProps) {
   const [model] = useState(() => new MemoryModel(client, () => crypto.randomUUID(), selectedConversationId));
   useEffect(() => { void model.reload(); }, [model]);
-  return <MemoryPanel {...(automaticMemory ? { automaticMemory } : {})} model={model} onBack={onBack} {...(onLockedChange ? { onLockedChange } : {})} />;
+  return <MemoryPanel {...(readSource ? { readSource } : {})} connected={connected} {...(automaticMemory ? { automaticMemory } : {})} model={model} onBack={onBack} {...(onLockedChange ? { onLockedChange } : {})} />;
 }
 
 // Exported for standalone rendering tests; production consumers use MemoryManager.
-export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory }: { automaticMemory?: AutomaticMemoryPort; model: MemoryModel; onBack: () => void; onLockedChange?: (locked: boolean) => void }) {
+export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory, readSource, connected = true }: { readSource?: SourceRead; connected?: boolean; automaticMemory?: AutomaticMemoryPort; model: MemoryModel; onBack: () => void; onLockedChange?: (locked: boolean) => void }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const memoryHeading = useRef<HTMLHeadingElement>(null);
+  const composing = useRef(false);
+  const [inspector] = useState(() => new SourceInspection(readSource ?? (() => Promise.reject()), () => model.getSnapshot().records));
+  const inspection = useSyncExternalStore(inspector.subscribe, inspector.getSnapshot, inspector.getSnapshot);
+  // Hide obsolete text during render as well as fencing replies and clearing state before paint.
+  const visibleInspection = inspection && state.records.some(record => inspectionKey(record) === inspection.key) ? inspection : null;
+  useLayoutEffect(() => { inspector.retain(); }, [inspector, state.records]);
+  useLayoutEffect(() => () => inspector.close(), [inspector]);
+  const inspectorRegion = useRef<HTMLDivElement>(null);
+  const inspectionLauncher = useRef<HTMLButtonElement | null>(null);
+  const hadInspection = useRef(false);
+  useLayoutEffect(() => {
+    if (hadInspection.current && !visibleInspection && (document.activeElement === document.body || inspectorRegion.current?.contains(document.activeElement))) {
+      const target = inspectionLauncher.current;
+      (target?.isConnected && !target.disabled ? target : memoryHeading.current)?.focus({ preventScroll: true });
+    }
+    hadInspection.current = !!visibleInspection;
+  }, [visibleInspection]);
+  const closeInspection = () => {
+    inspector.close();
+    const target = inspectionLauncher.current;
+    (target?.isConnected && !target.disabled ? target : memoryHeading.current)?.focus({ preventScroll: true });
+  };
   const id = useId();
   const panel = useRef<HTMLElement>(null);
-  const newButton = useRef<HTMLButtonElement>(null);
   const textInput = useRef<HTMLTextAreaElement>(null);
   const cancelDelete = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -51,12 +79,14 @@ export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory }: 
   const filters = state.filters;
   const fieldId = (name: string) => `${id}-${name}`;
   const categoryOptions = Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>);
-  return <section className="memory-manager" aria-labelledby={fieldId('heading')} ref={panel} onKeyDown={event => {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+  return <section className="memory-manager" aria-labelledby={fieldId('heading')} ref={panel} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
+    if (event.key !== 'Escape') return;
+    if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     event.stopPropagation();
-    if (active) model.cancel(); else if (!state.busy) onBack();
+    event.preventDefault();
+    if (active) model.cancel(); else if (visibleInspection) closeInspection(); else if (!locked) onBack();
   }}>
-    <header className="memory-toolbar"><h2 id={fieldId('heading')}>Memories</h2>
+    <header className="memory-toolbar"><h2 ref={memoryHeading} tabIndex={-1} id={fieldId('heading')}>Memories</h2>
       <button type="button" onClick={onBack} disabled={locked}>Back</button>
       <button type="button" ref={newButton} disabled={active || state.busy} onClick={() => { rememberFocus(); model.create(); }}>New memory</button>
     </header>
@@ -94,12 +124,13 @@ export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory }: 
         <p>Removes it from active memory and recall. This does not securely erase previous conversation transcripts, raw history, SQLite history, or backups.</p>
         <div className="memory-actions"><button ref={cancelDelete} type="button" disabled={locked} onClick={() => model.cancel()}>Cancel deletion</button><button type="button" disabled={locked || state.conflict} onClick={() => void model.confirmDelete()}>Confirm deletion</button></div>
       </section>}
+      <div id={fieldId('sources')} ref={inspectorRegion}>{visibleInspection && <SourceInspector inspection={visibleInspection} connected={connected} onClose={closeInspection} onRetry={() => { void inspector.retry(); }} />}</div>
       <div aria-busy={state.loading} aria-label="Active memories">
         {!state.loading && !state.records.length && <p>No memories to show. Create a memory or adjust your filters and reload.</p>}
         <ul className="memory-list">{state.records.map(record => <li key={record.id}>
           <p className="memory-text">{record.text}</p>
           <dl><dt>Category</dt><dd>{categories[record.category]}</dd><dt>Scope</dt><dd>{record.scope.kind === 'global' ? 'Global' : `Project: ${record.scope.projectKey}`}</dd><dt>Source</dt><dd>{record.source.kind === 'auto' ? 'Automatic' : 'Manual'}{record.source.conversationId ? ` · Conversation ${record.source.conversationId}` : ' · No conversation attached'}{record.source.kind === 'auto' && <> · Request {record.source.requestId} · Evidence {record.source.evidenceHash}</>}</dd><dt>Maintained by</dt><dd>{record.authority === 'automatic' ? 'Automatic learning' : 'User'}</dd><dt>Created</dt><dd><time dateTime={record.createdAt}>{record.createdAt}</time></dd><dt>Updated</dt><dd><time dateTime={record.updatedAt}>{record.updatedAt}</time> · Revision {record.revision}</dd></dl>
-          <div className="memory-actions"><button type="button" aria-label={`Edit memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.edit(record); }}>Edit</button><button type="button" aria-label={`Delete memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.requestDelete(record); }}>Delete</button></div>
+          <div className="memory-actions">{readSource && record.source.kind === 'auto' && <button type="button" aria-label={`Inspect automatic sources: ${record.text} · Memory ${record.id}`} aria-expanded={visibleInspection?.id === record.id} aria-controls={fieldId('sources')} disabled={active || locked} onClick={event => { inspectionLauncher.current = event.currentTarget; inspector.open(record); if (visibleInspection?.key === inspectionKey(record)) inspectorRegion.current?.querySelector<HTMLElement>('h3')?.focus(); }}>Inspect automatic sources</button>}<button type="button" aria-label={`Edit memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.edit(record); }}>Edit</button><button type="button" aria-label={`Delete memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.requestDelete(record); }}>Delete</button></div>
         </li>)}</ul>
       </div>
     </div>
