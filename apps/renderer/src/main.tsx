@@ -93,7 +93,7 @@ function App() {
       onBack={() => { setProactiveOpen(false); requestAnimationFrame(() => proactiveButton.current?.focus()); }}
       onReference={result => { if (stageResult(result)) { setProactiveOpen(false); requestAnimationFrame(() => document.getElementById('message')?.focus()); } }}
       onAction={id => { select(id); setProactiveOpen(false); setCapabilitiesOpen(true); }} /></div>}
-    {capabilitiesOpen && <div className="memory-content"><CapabilityManager key={selected} conversationId={selected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
+    {capabilitiesOpen && <div className="memory-content"><CapabilityManager key={selected} conversationId={selected} connected={connected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
     {memoryOpen ? <div className="memory-content"><MemoryManager readSource={readMemorySource} connected={connected} automaticMemory={window.wivyn.automaticMemory} key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
     <div className="conversation-content" data-hidden={memoryOpen || capabilitiesOpen || proactiveOpen} inert={memoryOpen || capabilitiesOpen || proactiveOpen} aria-hidden={memoryOpen || capabilitiesOpen || proactiveOpen}>
     <Transcript active={!memoryOpen && !capabilitiesOpen && !proactiveOpen} snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />

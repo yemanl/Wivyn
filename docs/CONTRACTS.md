@@ -216,3 +216,48 @@ when selection has changed. Disconnection disables writes and preserves loaded
 history/presentation. Pin management is keyless and never requests a provider.
 Unconfirmed operations live only in-window; after quit, Engine state is read
 again. See the [acceptance record](evidence/issue-83/README.md) for execution limits.
+
+## Private Skill instruction inspection v9 (Issue #89)
+
+`window.wivyn.capabilities.readSkill(id)` is the sole new preload method. It
+requires exactly one SHA-256 Skill ID argument and creates a strict complete
+`{schemaVersion:9,id:UUID,operation:"skill_instructions_get",input:{id:SkillId}}`
+request. Main accepts exactly that one envelope from the owning webContents,
+its top frame and the exact app URL, then forwards it over the existing private
+worker port. V1–v8 retain their existing shapes. HTTP has no Skill endpoint.
+
+Success is `{schemaVersion:9,id,kind:"skill_instructions_get",value}` where value
+is the canonical `SkillInstructionsSchema`: version 1, `untrusted:true`, enabled
+metadata and the existing loader's normalized instruction body. Both transport
+correlation and the returned Skill ID must equal the captured request; disabled,
+malformed, wrong-kind and mismatched replies fail closed. Requests are bounded
+to **4,096 serialized UTF-8 bytes** and replies to **131,072 bytes**, including
+the complete envelopes. Worker/Main check raw bytes, shared strict schemas check
+canonical sizes, and preload validates correlation, kind, identity and reply
+bytes again. Unsolicited worker correlations remain ignored. Existing 64-in-flight
+and five-second transport waits remain unchanged.
+
+Failures are only `invalid_request` (rejected arguments/envelope),
+`skill_unavailable` (loader/read/settings/identity rejection) and
+`runtime_unavailable` (absent Engine, timeout or invalid worker reply). Invalid
+preload/Main arguments reject with fixed `invalid_request`; typed worker failures
+use `{schemaVersion:9,id,kind:"error",code}`. Loader-specific errors, OS paths and
+stacks are not presented. A timeout does not establish missing/disabled status
+and permits only an explicit instruction-read retry.
+
+The private Agent delegates directly to its existing `SkillsLoader.read(id)`;
+no ToolTask, conversation, provider call or enablement mutation participates.
+Current discovery, persisted native enablement, exact identity, canonical path,
+fatal text decoding, the **16,384 physical file-byte** limit and post-read
+checks remain loader-owned. No fallback by name/path/root exists. Existing sticky
+Skills private-history exclusion survives disablement/configuration removal.
+Inspection creates no durable document, source log or renderer persistence.
+
+The ephemeral viewer performs one lookup per explicit open/retry, clearing old
+text before the await. Generation and mounted-lifetime checks fence late replies.
+Observed disappearance/replacement/disablement and initiated disable clear it;
+ordinary same-ID discovery does not reload instructions or move focus/reading.
+Loaded text can survive disconnection with a last-read warning; fresh attempts
+fail honestly and reconnect never automatically reopens a viewer. Instructions
+remain inert text, grant no permissions and do not prove historical model use.
+See the [acceptance record](evidence/issue-89/README.md).

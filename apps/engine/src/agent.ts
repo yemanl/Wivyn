@@ -619,6 +619,11 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
           await lookup(ConversationIdSchema.parse(input.conversationId));
           return actions.resume(input);
         },
+        async readSkill(id: string) {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
+          if (!loader || closing) throw new Error('skill_unavailable');
+          return loader.read(id);
+        },
         async skills() { if (!loader || transport !== 'private') return { schemaVersion: 1 as const, skills: [], errors: [], truncated: false }; return loader.list(); },
         async setSkill(id: string, enabled: boolean) { if (!loader || transport !== 'private') throw new PrivateTransportRequiredError(); await loader.setEnabled(id, enabled); return loader.list(); },
         async attach(conversationId: string) {

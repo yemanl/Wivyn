@@ -1,3 +1,4 @@
+import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '@wivyn/contracts';
 import { ConversationPinsReplySchema } from '@wivyn/contracts';
 import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/contracts';
 import { ExecutionReplySchema } from '@wivyn/contracts';
@@ -73,6 +74,15 @@ const bridge: DesktopBridge = {
     },
   },
   capabilities: {
+    async readSkill(id) {
+      if (arguments.length !== 1) throw new Error('invalid_request');
+      const parsed = SkillInstructionsRequestSchema.safeParse({ schemaVersion: 9, id: globalThis.crypto.randomUUID(), operation: 'skill_instructions_get', input: { id } });
+      if (!parsed.success) throw new Error('invalid_request');
+      const request = parsed.data;
+      const reply = validateSkillInstructionsReply(await ipcRenderer.invoke('wivyn:skill_instructions_get', request), request);
+      if (reply.kind === 'error') throw new Error(reply.code);
+      return reply.value;
+    },
     actions: conversationId => capabilityCall('actions_list', { conversationId }),
     decide: input => capabilityCall('action_decide', input),
     resume: input => capabilityCall('action_resume', input),

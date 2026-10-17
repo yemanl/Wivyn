@@ -1,3 +1,5 @@
+import { skillInstructionsRequest } from './skill-inspection-service.js';
+import { MAX_SKILL_REQUEST_BYTES } from '@wivyn/contracts';
 import { conversationPinsRequest } from './conversation-pins-service.js';
 import { MAX_PIN_BYTES } from '@wivyn/contracts';
 import { randomUUID } from 'node:crypto';
@@ -55,13 +57,14 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
   port.on('message', event => {
     let parsed;
     try {
-      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 8 ? MAX_PIN_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
+      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 9 ? MAX_SKILL_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 8 ? MAX_PIN_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
       parsed = DesktopRequestSchema.safeParse(event.data);
     } catch { return; }
     if (!parsed.success) return;
     const request = parsed.data;
     if (request.operation === 'close') agent?.proactive.seal();
     const run = async () => {
+      if (request.schemaVersion === 9) { port.postMessage(await skillInstructionsRequest(agent?.capabilities, request)); return; }
       if (request.schemaVersion === 8) { port.postMessage(await conversationPinsRequest(agent?.pins, request)); return; }
       if (request.schemaVersion === 7) {
         let reply = agent ? await proactiveRequest(agent, request) : ProactiveReplySchema.parse({ schemaVersion: 7, id: request.id, kind: 'error', code: 'runtime_unavailable' });
@@ -168,7 +171,7 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
       }
     };
     // Memory CRUD never waits for chat admission or model work in the legacy queue.
-    if (request.schemaVersion === 8 || request.schemaVersion === 7 || request.schemaVersion === 6 || request.schemaVersion === 3 || request.schemaVersion === 4 || request.schemaVersion === 5 && !request.operation.startsWith('activity_')) {
+    if (request.schemaVersion === 9 || request.schemaVersion === 8 || request.schemaVersion === 7 || request.schemaVersion === 6 || request.schemaVersion === 3 || request.schemaVersion === 4 || request.schemaVersion === 5 && !request.operation.startsWith('activity_')) {
       const operation = run();
       memoryOperations.add(operation);
       void operation.finally(() => memoryOperations.delete(operation));
