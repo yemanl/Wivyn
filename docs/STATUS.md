@@ -222,3 +222,16 @@ dependencies and Docker are absent. All mandatory controller gates still require
 validation on the reworked source; no full-suite pass is claimed. The
 [exact validation record](evidence/issue-75/README.md) separates prior controller
 results from local checks and the required fresh run.
+
+## Electron CI job budget (Issue #77)
+
+The hosted Linux `desktop-e2e` job has a bounded 30-minute total budget for setup,
+the complete existing Electron suite, cleanup and synthetic artifact export.
+PR #76's earlier run logged 59/59 tests passed (14.1m), but its old 15-minute job
+cap cancelled the job during post-test processing. That cancelled check is not a
+successful CI result. This infrastructure change preserves all cases, assertions,
+commands, permissions, sandbox settings and retries; it makes no speed claim.
+Normal CI must validate this revision, and the paused feature requires validation
+on its resulting current head after the owner-approved baseline is integrated.
+See [the CI protocol](E2E.md#ci-and-artifacts) and
+[the failed hosted run](https://github.com/Yeman-sker/Wivyn/actions/runs/38989910485).
