@@ -236,3 +236,24 @@ The successful Find validation at `54647f8` above includes the resulting baselin
 the earlier cancelled check remains historical evidence.
 See [the CI protocol](E2E.md#ci-and-artifacts) and
 [the failed hosted run](https://github.com/Yeman-sker/Wivyn/actions/runs/38989910485).
+
+## Owner-approved local verification gates (Issue #81)
+
+[ADR-0009](DECISIONS/0009-local-verification-gates.md) and the canonical
+[automation policy](AUTONOMOUS-DEVELOPMENT.md) make full exact-head local
+verification and independent review the automated feature gates. Both hosted
+workflows use manual `workflow_dispatch` only. Frozen dependencies, docs,
+typecheck, core/integration/script tests, smoke, build, bundle-check and the full
+OrbStack/Linux/Xvfb Electron suite remain required; synthetic logs, screenshots,
+traces and JSON/HTML results stay in owner-local storage and are summarized with
+SHA/diff identity in the PR. Remote artifact quota/upload errors are infrastructure
+diagnostics, not product failures or permission to modify product code.
+
+The external controller checks latest main ancestry, current local HEAD and diff
+identity before ordinary SHA-bound merge, then checks merged tree identity and
+Issue closure before releasing the task. Normal server restrictions and distinct
+user approvals remain binding; this change does not edit repository settings.
+The earlier hosted CI records and 30-minute job budget remain historical/optional
+reproduction evidence. No product runtime, dependency or trusted harness changes
+are included in this owner-maintenance PR. Full feature delivery evidence must
+come from the separately retested feature head, not from this policy-only change.

@@ -12,7 +12,7 @@ Adopt the [canonical local automation policy](../AUTONOMOUS-DEVELOPMENT.md). It 
 
 ## Consequences
 
-Owner approves this migration and all future policy/security/dependency/harness changes. GitHub rules and distinct-user approvals remain binding. Unavailable protection APIs block automatic merge. Private runtime state stays outside the repository; this ADR does not claim a completed autonomous cycle.
+Owner approves this migration and all future policy/security/dependency/harness changes. GitHub rules and distinct-user approvals remain binding. Protection API readability is not a prerequisite; normal GitHub server rules remain binding. Validation/Actions policy is superseded by [ADR-0009](0009-local-verification-gates.md). Private runtime state stays outside the repository; this ADR does not claim a completed autonomous cycle.
 
 ## Review
 

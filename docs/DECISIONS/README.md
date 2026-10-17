@@ -14,3 +14,5 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0007: Proactive task delivery contracts and preflight, proposed](0007-proactive-task-delivery.md)
 
 - [ADR-0008: Controlled local serial development](0008-local-development-loop.md)
+
+- [ADR-0009: Exact-head local verification and optional manual Actions](0009-local-verification-gates.md)

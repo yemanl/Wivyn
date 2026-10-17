@@ -36,4 +36,4 @@ State what was not tested, possible regressions, and any work requiring a follow
 
 ## Controlled local automation
 
-If this PR is controller-managed, apply [the approved policy](../docs/AUTONOMOUS-DEVELOPMENT.md): independent current-head logical review, required CI and isolated E2E, SHA-bound non-admin merge, and owner-only governance/security changes.
+If this PR is controller-managed, apply [the approved policy](../docs/AUTONOMOUS-DEVELOPMENT.md): independent current-head logical review, complete exact-head local verification and isolated E2E, SHA-bound non-admin merge, and owner-only governance/security changes.
