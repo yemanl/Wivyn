@@ -150,9 +150,13 @@ after a successful read, failures retain confirmed ordering/indicators with a
 warning. Capacity explains the 32-pin limit and allows unpinning. Keyless pinning
 uses only the private bridge and sends no provider request.
 
-The pin button uses guarded `aria-disabled` while saving/uncertain to retain
-keyboard focus, and native disabled for navigation locks/disconnection/unavailable
-state. Enter/Space, composition/keyCode 229 guards, forced-color focus and existing
+`ConversationPinControls` keeps the primary and retry buttons mounted during
+saving, using guarded `aria-disabled` so waiting does not drop keyboard focus.
+A failed retry retains its focused button. When authoritative completion removes
+the retry button, focus moves to the adjacent Pin/Unpin button only if the retry
+button still owns focus; completion respects any focus the user moved elsewhere.
+The transfer uses `preventScroll`. Navigation locks/disconnection/unavailable
+state still use native disabled. Enter/Space, composition/keyCode 229 guards, forced-color focus and existing
 theme/reduced-motion styles apply. Pinning does not select, modify drafts, clear
 Find, scroll history, change archive restrictions or cancel work. Ordinary Find
 still clears on explicit conversation switches. Pin state is never written to
@@ -161,4 +165,11 @@ localStorage or renderer files.
 Default-discovered regressions include pure ordering/filter checks, connected
 native/message-port/controller tests and seven real-Electron journeys in
 `tests/desktop/conversation-pins.spec.ts`. The [acceptance record](../../docs/evidence/issue-83/README.md)
-separates executed dependency-free checks from unavailable native/Electron checks.
+separates local checks from supplied controller evidence. A separate mounted
+focus regression in `tests/desktop/conversation-pin-focus.spec.ts` bundles the
+production controls into an additional test-owned region of the actual Electron
+window, drives controlled saving/failure/success presentation and uses real
+Tab/Enter/Space navigation. It checks duplicate-activation guards, focus retention,
+completion transfer and respect for moved focus, while leaving the actual bridge,
+Engine pin state and trusted fixture untouched. This controlled-view regression
+is focus evidence only; the seven original journeys cover real native persistence.

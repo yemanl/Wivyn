@@ -291,7 +291,7 @@ reproduction evidence. No product runtime, dependency or trusted harness changes
 are included in this owner-maintenance PR. Full feature delivery evidence must
 come from the separately retested feature head, not from this policy-only change.
 
-## Issue #83 saved-conversation pins (source implemented; runtime validation unavailable here)
+## Issue #83 saved-conversation pins (controller-validated baseline; retry focus correction)
 
 This task snapshot adds an explicit selected-conversation Pin/Unpin control,
 accessible Pinned row text and stable pinned-first presentation before the existing
@@ -310,15 +310,30 @@ stale replies; unknown changes retain original target/desired boolean, reconcile
 without replay and offer explicit same-state retry. Disconnection retains the
 last confirmed presentation/history with a warning and disables writes.
 
-Two new dependency-free ordering/title-filter tests and five existing filter/Find
-matcher tests pass locally on Node 22.22.3. TypeScript syntax checks passed for the
-touched `.ts` sources using Node's transform-types/check mode; this is not a
-TypeScript typecheck. New native/Contracts/controller/message-port tests and seven
-actual Electron scenarios are present in existing default-discovery paths. They
-have not run here: pnpm, installed dependencies, the TypeScript compiler, Electron
-and Docker are absent, and network/dependency access is unavailable. No runtime,
-full-suite, bundle or independent-review pass is claimed. The [focused acceptance
-record](evidence/issue-83/README.md) maps A1–A10 and commands to these limits.
+The supplied independent review for `4f923dbd5357461d78332b3ba9ec74e2dbbfd609`
+reports successful frozen installation, docs, typecheck, 458 core/integration
+tests, 21 script tests (one additional macOS-only test skipped on Linux), smoke,
+build, bundle-check and 71/71 isolated Electron tests. It passed A1–A7/A9 and
+found an A8 keyboard-focus defect: the focused explicit retry button disappeared
+when saving started. That reviewed source did not receive acceptance.
+
+The production `ConversationPinControls` now retains the retry button while
+saving with guarded `aria-disabled`. Failure keeps retry focus; authoritative
+completion transfers focus to the nearby Pin/Unpin control with `preventScroll`
+only if retry still owns focus. Moving focus elsewhere while waiting is respected.
+A new automatically discovered mounted Electron regression covers retry start,
+duplicate-activation prevention, failure and success using Tab/Enter/Space,
+including completion after the user moves focus. It mounts the production view
+with controlled presentation in a separate test-owned region, leaving the bridge,
+native pin state and trusted fixture intact. It supplements the seven native
+Electron journeys and is not a persistence/IPC substitute.
+
+Seven dependency-free ordering/filter/Find tests pass locally on Node 22.22.3,
+and the new Desktop spec passes Node's TypeScript syntax check. These are not
+TypeScript typecheck or JSX validation. pnpm, installed dependencies, TypeScript,
+Electron and Docker remain unavailable in this coding container; no runtime or
+full-suite pass is claimed for the revised source. The [focused acceptance
+record](evidence/issue-83/README.md) maps the source, supplied results and limits.
 
 Supplied controller validation at `d4fcc49a816a8084b5916be1c99e4e29bec145c2`
 installed frozen dependencies, passed documentation and Contracts/Renderer/Web

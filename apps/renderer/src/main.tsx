@@ -1,3 +1,4 @@
+import { ConversationPinControls } from './ConversationPinControls';
 import { orderConversations } from './conversation-pin-order';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -33,7 +34,6 @@ function App() {
   const [rename, setRename] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [conversationFilter, setConversationFilter] = useState('');
-  const pinComposing = useRef(false);
   const filterComposing = useRef(false);
   const visibleConversations = filterConversations(orderConversations(conversations, pins.confirmed), conversationFilter);
   const current = conversations.find(item => item.conversationId === selected);
@@ -77,16 +77,9 @@ function App() {
       {current && <div className="conversation-actions">
         <button type="button" disabled={memoryLocked} onClick={() => { setRename(selected); setTitle(current.title); }}>Rename</button>
         <button type="button" disabled={memoryLocked} onClick={() => void update({ action: 'archive', conversationId: current.conversationId, archived: !current.archived })}>{current.archived ? 'Restore' : 'Archive'}</button>
-        <div className="conversation-pin-actions" onCompositionStart={() => { pinComposing.current = true; }} onCompositionEnd={() => { pinComposing.current = false; }} onKeyDown={event => {
-          if ((event.key === 'Enter' || event.key === ' ') && (pinComposing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) { event.preventDefault(); event.stopPropagation(); }
-        }} onKeyUp={event => {
-          if ((event.key === 'Enter' || event.key === ' ') && (pinComposing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) { event.preventDefault(); event.stopPropagation(); }
-        }}>
-          <button type="button" disabled={memoryLocked || !connected || !pins.available} aria-disabled={pins.saving || !!pins.uncertain} onClick={() => {
-            if (!pinComposing.current && !pins.saving && !pins.uncertain) void setPin({ conversationId: current.conversationId, pinned: !pins.confirmed?.conversationIds.includes(current.conversationId) });
-          }}>{pins.confirmed?.conversationIds.includes(current.conversationId) ? 'Unpin conversation' : 'Pin conversation'}</button>
-          {pins.uncertain && !pins.saving && <button type="button" disabled={memoryLocked || !connected || !pins.available} onClick={() => { if (!pinComposing.current) void retryPin(); }}>Retry original pin change</button>}
-        </div>
+        <ConversationPinControls pins={pins} pinned={pins.confirmed?.conversationIds.includes(current.conversationId) ?? false}
+          disabled={memoryLocked || !connected} onSet={pinned => { void setPin({ conversationId: current.conversationId, pinned }); }}
+          onRetry={() => { void retryPin(); }} />
         {rename === selected && <form onSubmit={event => { event.preventDefault(); if (title.trim()) { void update({ action: 'rename', conversationId: current.conversationId, title }); setRename(null); } }}>
           <label htmlFor="conversation-title">Conversation title</label><input id="conversation-title" maxLength={100} value={title} onChange={event => setTitle(event.target.value)} autoFocus required />
           <button type="submit">Save title</button><button type="button" onClick={() => setRename(null)}>Cancel</button>
