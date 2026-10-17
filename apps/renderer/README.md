@@ -285,3 +285,11 @@ shell still owns selection, ordinary drafts, Find/reader, filter/pins and retain
 admission UUID/message. No renderer storage or Engine/runtime import is added.
 Default-discovered controller/static regressions and five real-Electron journeys
 are mapped with execution limits in the [acceptance record](../../docs/evidence/issue-89/README.md).
+
+Issue #89 Desktop enable/disable regressions activate the controlled Skill
+checkbox once, then await the captured exact ID's persisted Engine state and
+matching UI state. The checkbox follows confirmed settings after an asynchronous
+reply; tests do not require optimistic checked state when the click completes.
+All viewer/body, focus, restart and recovery assertions remain. The
+[acceptance record](../../docs/evidence/issue-89/README.md#supplied-controller-validation-and-asynchronous-toggle-correction)
+distinguishes the supplied failed Desktop run from checks of the corrected spec.

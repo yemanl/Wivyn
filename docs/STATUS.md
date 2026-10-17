@@ -463,12 +463,27 @@ admission identities and running work keep their current owners. Labelled native
 controls, keyboard scrolling, composition-safe Escape, focus return, compact
 wrapping, themes/forced colors/reduced motion are included.
 
-New default-discovered contract, controller, static React and connected native
-service regressions plus five actual Electron journeys are authored. Local Node
-syntax checks and five existing dependency-free Find/title-filter tests pass;
-these do not execute the new feature or prove type safety/JSX/Electron acceptance.
-The container lacks installed dependencies, pnpm, TypeScript, Electron and Docker,
-so no dependency-backed or complete-suite pass is claimed. The
-[focused acceptance record](evidence/issue-89/README.md) maps A1–A9 and exact
-executed checks. Full exact-head controller verification and independent review
-remain required. Existing cooperative filesystem and native-platform limits apply.
+Default-discovered contract, controller, static React and connected native
+service regressions accompany five actual Electron journeys. Supplied controller
+logs for `67bc96194488b5ab0ea6b7aebf12bc097883ee10` show 510 core/integration
+tests and 21 script tests passed (one platform skip), plus successful smoke,
+build and bundle-check commands. The complete isolated Electron suite finished
+83 passed / 5 failed; all five viewer journeys stopped at the shared helper's
+`locator.check()` before the asynchronous Engine enablement reply. This is not
+a Desktop acceptance pass.
+
+The helper now captures the exact Skill ID and initial state, performs one UI
+click, polls read-only discovery for that ID's persisted desired boolean, and
+waits for the checkbox/inspection-action state. Disablement uses the same path.
+All body/identity, counter, replacement, keyboard/media, restart, chat/work and
+retained-admission assertions remain. Product settings authority, mutation and
+reconciliation logic, fixtures and harness remain unchanged.
+
+The revised spec passes local Node syntax stripping and documentation validation
+passes (95 Markdown files / 559 local links). These checks do not execute the
+corrected journeys or prove type safety/JSX/Electron acceptance. This container
+lacks installed dependencies, pnpm, TypeScript, Electron and Docker; no revised
+Desktop/full-suite pass is claimed. The [focused acceptance record](evidence/issue-89/README.md)
+maps A1–A9, supplied results and exact local checks. Full exact-head controller
+verification and independent review remain required. Existing cooperative
+filesystem and native-platform limits apply.

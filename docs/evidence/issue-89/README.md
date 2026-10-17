@@ -2,7 +2,8 @@
 
 This snapshot implements the explicit instruction viewer and one strict private
 v9 read route. It does not claim merged acceptance, full-suite validation or an
-independent review. `LOOP-ISSUE.json` supplies no prior review findings.
+independent review. Controller-supplied validation for the earlier source is
+recorded below, separately from checks executed in this coding snapshot.
 
 ## Connected behavior
 
@@ -33,8 +34,11 @@ remain independent.
 
 ## Acceptance map
 
-All new dependency-backed tests below are **authored, not executed here**. These
-are coverage references, not passing acceptance evidence.
+The dependency-backed tests below were not executed in this coding snapshot.
+The supplied controller run executed the earlier source: core tests passed, but
+all five instruction-viewer journeys stopped at enablement activation. The map
+describes retained coverage; the supplied results and correction are recorded
+below and do not establish acceptance of the revised Desktop tests.
 
 | Criterion | Implementation | Regression source |
 | --- | --- | --- |
@@ -52,7 +56,8 @@ are coverage references, not passing acceptance evidence.
 
 Environment: isolated Linux snapshot, Node **v22.22.3**, no `node_modules`, pnpm,
 TypeScript compiler, Electron or Docker. Network/dependency installation is not
-available. No controller validation output was supplied for this implementation.
+available. These local checks are distinct from the controller-supplied
+validation recorded below.
 
 - `node --test apps/renderer/src/transcript-find.test.mjs apps/renderer/src/conversation-filter.test.mjs`: **5/5 passed**. These are existing adjacent chat regressions, not feature runtime validation.
 - `node --experimental-transform-types --check <file>`: passed for 13 changed/new `.ts` source/test files across contracts, Agent/worker/service, Main/preload, the Renderer controller and static test. Syntax transformation only.
@@ -77,13 +82,50 @@ apps/renderer/src/skill-inspection.ts
 apps/renderer/src/features/actions/skill-instructions.test.ts
 ```
 
-The new contract/controller/service/static tests require the installed packages
-and existing tsx runner, so they could not execute. Syntax checks do not prove
+The contract/controller/service/static tests require the installed packages
+and existing tsx runner, so they could not execute locally. Syntax checks do not prove
 TypeScript safety, JSX rendering or native/Electron behavior. Frozen installation,
 `pnpm run docs`, `pnpm typecheck`, `pnpm test`, `pnpm smoke`, `pnpm build`,
 `pnpm bundle-check`, the complete `pnpm e2e:isolated` suite and a fresh independent
 Reviewer remain mandatory controller gates on the exact final head. No full-suite
 pass, screenshot/trace artifact or independent-review outcome is claimed here.
+
+## Supplied controller validation and asynchronous-toggle correction
+
+The review input supplies logs for source
+`67bc96194488b5ab0ea6b7aebf12bc097883ee10`. Those logs show frozen dependency
+installation, **510 core/integration tests passed**, **21 script tests passed
+and one platform skip**, and successful smoke, build and bundle-check commands.
+The complete isolated Electron suite finished with **83 passed / 5 failed** in
+17.0 minutes. All five failures were the new instruction-viewer journeys,
+stopping in the shared enable helper at `locator.check` with “Clicking the
+checkbox did not change its state.” That run is a failed Desktop result.
+The supplied excerpt does not demonstrate any of the five journeys beyond that
+activation, and it does not validate this revised source. Full logs and synthetic
+screenshots/traces remain in controller storage, outside this task snapshot.
+
+The existing Skill checkbox is controlled by confirmed Engine settings. Its
+change handler waits for `setSkill` before updating `checked`, so the click can
+complete while React still displays the prior committed state. Playwright's
+`check()` requires the desired state at click completion and can fail before the
+asynchronous acknowledgement. Existing native Skill tests already use a click
+followed by retrying state assertions.
+
+The shared instruction-test helper now captures the exact Engine Skill ID and
+initial enabled state, checks the initial UI state, performs **one UI click**,
+then polls read-only discovery for that same ID's persisted desired boolean.
+It separately waits for the checkbox and inspection-action state. Both enable
+and disable use this path. No mutation is retried, no direct settings mutation
+replaces UI interaction, and no wait/timeout, fixture, harness, product logic or
+assertion gate is weakened. Every exact-body/identity, provider-counter,
+replacement/disablement, focus/media, full keyless restart, chat/work and retained
+admission assertion in the five journeys remains in place.
+
+For this correction, `node --experimental-strip-types --check
+tests/desktop/skill-inspection.spec.ts` passes (syntax only), and
+`node scripts/check-docs.mjs` passes (**95 Markdown files / 559 local links**).
+The corrected Electron journeys cannot run in this dependency-free container;
+no corrected Desktop or full-suite pass is claimed.
 
 ## Limits
 

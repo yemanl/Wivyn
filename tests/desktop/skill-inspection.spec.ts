@@ -19,7 +19,20 @@ async function seed(desktop: Desktop) {
   return file;
 }
 async function panel(page: Page) { await page.getByRole('button', { name: 'Skills & actions', exact: true }).click(); await expect(checkbox(page)).toBeVisible(); }
-async function enable(page: Page) { await checkbox(page).check(); await expect(checkbox(page)).toBeChecked(); await expect(launcher(page)).toBeEnabled(); }
+async function setEnabled(page: Page, enabled: boolean) {
+  const skill = await page.evaluate(async name => (await window.wivyn.capabilities.skills()).skills.find(item => item.name === name), NAME);
+  if (!skill) throw new Error('Synthetic inspection Skill is unavailable');
+  expect(skill.enabled).toBe(!enabled);
+  if (enabled) await expect(checkbox(page)).not.toBeChecked();
+  else await expect(checkbox(page)).toBeChecked();
+  // This controlled checkbox reflects committed Engine settings. Its click may
+  // finish before the reply: perform exactly one mutation, then await authority.
+  await checkbox(page).click();
+  await expect.poll(() => page.evaluate(async id => (await window.wivyn.capabilities.skills()).skills.find(item => item.id === id)?.enabled, skill.id)).toBe(enabled);
+  if (enabled) { await expect(checkbox(page)).toBeChecked(); await expect(launcher(page)).toBeEnabled(); }
+  else { await expect(checkbox(page)).not.toBeChecked(); await expect(launcher(page)).toHaveCount(0); }
+}
+async function enable(page: Page) { await setEnabled(page, true); }
 async function inspect(page: Page, expected = BODY) {
   await launcher(page).click(); await expect(body(page)).toBeVisible(); expect(await body(page).textContent()).toBe(expected);
 }
@@ -75,7 +88,7 @@ test('Skill inspection: actual file replacement clears old identity/body and req
   expect(replacement).not.toBe(old);
   await enable(page); await inspect(page, 'Replacement instructions 中文😀');
   await expect(viewer(page)).toContainText(replacement); await expect(viewer(page)).not.toContainText(old);
-  await checkbox(page).uncheck(); await expect(viewer(page)).toHaveCount(0); await expect(checkbox(page)).not.toBeChecked();
+  await setEnabled(page, false); await expect(viewer(page)).toHaveCount(0); await expect(checkbox(page)).not.toBeChecked();
   expect(await page.evaluate(id => window.wivyn.capabilities.readSkill(id).then(() => false, () => true), replacement)).toBe(true);
   await desktop.capture('skill-inspection-replacement-disabled');
 });
