@@ -81,6 +81,9 @@ Dependency-free matcher tests run with
 `node --test apps/renderer/src/transcript-find.test.mjs`. The existing automatic
 Desktop spec discovery includes `tests/desktop/find.spec.ts`, using the actual
 Electron fixture and native durable store. [Issue #75 validation record](../../docs/evidence/issue-75/README.md)
-distinguishes local checks from mandatory controller-run Electron/gate evidence,
-which is pending. This remains selected-conversation Find, with no indexed or
-large-history performance claim.
+distinguishes local checks, the prior controller run (56 passed / 3 failed), and
+mandatory validation of the reworked source. The feature spec now waits for exact
+saved turns, observes immediate reset at the actual selection commit, and compares
+durable history separately from transient progress/readiness across keyless
+restart. The complete controller rerun is pending. This remains
+selected-conversation Find, with no indexed or large-history performance claim.

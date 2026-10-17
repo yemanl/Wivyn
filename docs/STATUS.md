@@ -11,7 +11,7 @@ Integration branch for #67: `integration/p1-006d`, from fetched `origin/main` **
 | Request idempotency | Scoped to conversation; identical normalized retries converge; changed payload conflicts | A/B/C reused UUID, concurrent retry and restart tests |
 | Independent recovery | All user conversations configured before scheduling; interrupted calls can replay; archive never aborts work | A held while B/C answer; archived A recovers after reopen |
 | Desktop admission journal | Version 2, up to 64 unresolved conversations; legacy single payload accepted; only exact matching snapshot clears its entry; short mutations and per-conversation ACK queues | Atomic mode-0600 writes, corrupt/duplicate rejection, real-window ambiguous/restart scenarios |
-| Selected-conversation Find | Issue #75 renderer implementation and regression scenarios present; actual Electron/controller validation pending | [Scope, local checks and acceptance map](evidence/issue-75/README.md) |
+| Selected-conversation Find | Issue #75 renderer implementation present; controller reported 56/59 Electron passes; three spec corrections await rerun | [Scope, local checks and acceptance map](evidence/issue-75/README.md) |
 | Selection / drafts | Main persists selected UUID separately; corrupt preferences warn/fall back without overwriting; in-window drafts and scroll positions belong to each conversation | Real-window switching and restart tests; ordinary drafts are not saved on quit |
 | Read-only workspace tools | Merged PR #20; existing three tools apply to every authorized user conversation | Existing adversarial/replay suite plus new-conversation isolation and revocation tests |
 | HTTP diagnostic | v1 root-only, unauthenticated; current/prior workspace binding or sticky memory history prevents startup before recovery/listening; dynamic supplied-Agent checks | Existing native HTTP / process tests retained |
@@ -209,8 +209,16 @@ Latest messages restores following.
 Three dependency-free matcher regressions pass locally. Six new automatically
 discovered actual-Electron scenarios cover saved literal text/viewport navigation,
 A/B and commit behavior, full keyless restart/disconnection, keyboard/media/size,
-retained admissions/failures, and real tool/hidden-task exclusion. They have **not
-run in this task container**: pnpm, installed dependencies and Docker are absent.
-Typecheck/test/smoke/build/bundle and the complete isolated Electron suite remain
-mandatory controller gates; no mounted acceptance or passing full-suite result is
-claimed. See the [exact validation record](evidence/issue-75/README.md).
+retained admissions/failures, and real tool/hidden-task exclusion. The supplied
+controller review for `377b08e` reports 56 passed / 3 failed in the full isolated
+Electron suite. Rework corrects the three spec defects: waiting for each saved
+turn before capturing text, observing the first actual selection commit after
+asynchronous creation, and comparing saved history independently of ephemeral
+progress/readiness. Exact source, immediate-reset, durable identity and viewport
+assertions remain. No production or harness change was needed.
+
+The reworked suite has **not run in this task container**: pnpm, installed
+dependencies and Docker are absent. All mandatory controller gates still require
+validation on the reworked source; no full-suite pass is claimed. The
+[exact validation record](evidence/issue-75/README.md) separates prior controller
+results from local checks and the required fresh run.

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures.js';
 
 const queryField = (page: Page) => page.getByRole('textbox', { name: 'Find saved text', exact: true });
@@ -11,6 +11,49 @@ const count = (page: Page) => page.getByRole('search', { name: 'Find in conversa
 const active = (page: Page) => transcript(page).locator('mark[data-active="true"]');
 const PHRASE = 'Echo ECHO echo\n中文😀echo [a.*] <img src=x onerror="window.UNTRUSTED=true">\n';
 const ANSWER = 'Start\n' + ('Public filler line for real viewport navigation.\n'.repeat(20) + PHRASE).repeat(2) + 'end';
+
+// Snapshot progress is explicitly non-durable (observation time/readiness).
+// Keep all saved requests, their identities/order/outcomes, and retained input.
+async function savedHistory(page: Page, conversationId: string) {
+  return page.evaluate(async id => {
+    const { snapshot: { progress, ...snapshot }, ...reply } = await window.wivyn.getConversation(id);
+    return { ...reply, snapshot };
+  }, conversationId);
+}
+
+async function switchWithoutStaleFind(page: Page, button: Locator, expectedIndex: number) {
+  // Observe the first DOM commit with a different selected sidebar entry. New
+  // conversation creation is asynchronous; its click is not a selection commit.
+  // This probe only reads real DOM state and does not delay history transport.
+  const observation = await page.evaluateHandle(() => {
+    const navigation = document.querySelector('nav[aria-label="Saved conversations"]')!;
+    const previous = navigation.querySelector('[aria-current="page"]')!;
+    let disconnect = () => {};
+    const frame = new Promise<{ selectedIndex: number; queries: number; marks: number }>(resolve => {
+      const observer = new MutationObserver(() => {
+        const selected = navigation.querySelector('[aria-current="page"]');
+        if (!selected || selected === previous) return;
+        observer.disconnect();
+        resolve({
+          selectedIndex: Array.from(navigation.querySelectorAll('button')).indexOf(selected as HTMLButtonElement),
+          queries: document.querySelectorAll('#transcript-query').length,
+          marks: document.querySelectorAll('.transcript mark[data-find-id]').length,
+        });
+      });
+      disconnect = () => observer.disconnect();
+      observer.observe(navigation, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current'] });
+    });
+    return { frame, disconnect: () => disconnect() };
+  });
+  try {
+    await button.click();
+    const firstSelection = await observation.evaluate(async value => value.frame);
+    expect(firstSelection).toEqual({ selectedIndex: expectedIndex, queries: 0, marks: 0 });
+  } finally {
+    await observation.evaluate(value => value.disconnect());
+    await observation.dispose();
+  }
+}
 
 async function openFind(page: Page) {
   await page.getByRole('button', { name: 'Find in conversation', exact: true }).click();
@@ -38,14 +81,21 @@ async function stableReading(page: Page, expectedId: string | null, expectedTop:
 test('Find: saved literal text, all occurrences visible, wrapping and no provider or data changes', async ({ desktop }) => {
   desktop.answer(ANSWER);
   const { page } = await desktop.launch();
-  for (const name of ['one', 'two']) {
-    await editor(page).fill(`Echo echo user-${name}`);
+  const messages = ['Echo echo user-one', 'Echo echo user-two'];
+  for (const [index, message] of messages.entries()) {
+    await editor(page).fill(message);
     await editor(page).press('Enter');
-    await expect(transcript(page).getByRole('listitem').last()).toContainText(ANSWER);
+    const turns = transcript(page).getByRole('listitem');
+    await expect(turns).toHaveCount(index + 1);
+    await expect(turns.nth(index).locator('.user-message > p')).toHaveText(message);
+    await expect(turns.nth(index).locator('.assistant-message > p')).toHaveText(ANSWER);
+    await expect(editor(page)).toHaveValue('');
   }
   const id = (await page.getByLabel('Conversation ID').textContent())!;
-  const before = await page.evaluate(id => window.wivyn.getConversation(id), id);
+  const before = await savedHistory(page, id);
+  expect(before.snapshot.requests).toHaveLength(2);
   const source = await transcript(page).locator('.message > p').allTextContents();
+  expect(source).toEqual(messages.flatMap(message => [message, ANSWER]));
   const calls = desktop.calls();
   await openFind(page);
   await expect(count(page)).toHaveText('Enter text to find');
@@ -78,7 +128,7 @@ test('Find: saved literal text, all occurrences visible, wrapping and no provide
   expect(await page.evaluate(() => Reflect.get(window, 'UNTRUSTED'))).toBeUndefined();
   expect(await active(page).evaluate(element => { const range = document.createRange(); range.selectNodeContents(element); const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range); return selection.toString(); })).toBe('<img src=x');
   expect(desktop.calls()).toBe(calls);
-  expect(await page.evaluate(id => window.wivyn.getConversation(id), id)).toEqual(before);
+  expect(await savedHistory(page, id)).toEqual(before);
   await desktop.capture('find-literal-selected');
 });
 
@@ -91,10 +141,10 @@ test('Find: independent A/B drafts, immediate reset, provisional exclusion and c
   await openFind(page); await queryField(page).fill('unsent draft needle');
   await expect(count(page)).toHaveText('No matches');
   await queryField(page).fill('echo');
-  await page.getByRole('button', { name: 'New conversation', exact: true }).click();
-  // Assert on the committed selection frame, without waiting for B's snapshot.
-  expect(await queryField(page).count()).toBe(0);
-  expect(await transcript(page).locator('mark').count()).toBe(0);
+  await expect(count(page)).toHaveText('1 of 9');
+  await switchWithoutStaleFind(page, page.getByRole('button', { name: 'New conversation', exact: true }), 1);
+  await expect(queryField(page)).toHaveCount(0);
+  await expect(transcript(page).locator('mark')).toHaveCount(0);
   desktop.answer('B independent only');
   await editor(page).fill('B saved');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
@@ -103,7 +153,7 @@ test('Find: independent A/B drafts, immediate reset, provisional exclusion and c
   await openFind(page); await queryField(page).fill('echo'); await expect(count(page)).toHaveText('No matches');
   await queryField(page).fill('independent'); await expect(count(page)).toHaveText('1 of 1');
   const chats = page.getByRole('navigation', { name: 'Saved conversations' }).getByRole('button');
-  await chats.first().click();
+  await switchWithoutStaleFind(page, chats.first(), 0);
   await expect(queryField(page)).toHaveCount(0);
   await expect(editor(page)).toHaveValue('A unsent draft needle');
   await openFind(page); await queryField(page).fill('echo'); await expect(count(page)).toHaveText('1 of 9');
@@ -129,8 +179,8 @@ test('Find: independent A/B drafts, immediate reset, provisional exclusion and c
   await queryField(page).press('Enter'); await expect(count(page)).toHaveText('2 of 2');
   await visibleMatch(page);
   await editor(page).fill('A second unsent draft');
-  await chats.nth(1).click(); await expect(editor(page)).toHaveValue('B unsent draft');
-  await chats.first().click(); await expect(editor(page)).toHaveValue('A second unsent draft');
+  await switchWithoutStaleFind(page, chats.nth(1), 1); await expect(editor(page)).toHaveValue('B unsent draft');
+  await switchWithoutStaleFind(page, chats.first(), 0); await expect(editor(page)).toHaveValue('A second unsent draft');
   await expect(queryField(page)).toHaveCount(0);
   expect(desktop.calls()).toBe(3);
 });
@@ -141,12 +191,14 @@ test('Find: complete keyless restart and graceful Engine disconnection retain se
   await editor(page).fill('Echo durable restart'); await editor(page).press('Enter');
   await expect(transcript(page)).toContainText(ANSWER);
   const id = await page.getByLabel('Conversation ID').textContent();
-  const before = await page.evaluate(id => window.wivyn.getConversation(id), id!);
+  const before = await savedHistory(page, id!);
   await openFind(page); await queryField(page).fill('echo'); await expect(count(page)).toHaveText('1 of 9');
   const matches = await transcript(page).locator('mark').evaluateAll(elements => elements.map(element => element.getAttribute('data-find-id')));
   await desktop.stop();
   ({ page } = await desktop.launch({ keyless: true }));
   await expect(page.getByLabel('Conversation ID')).toHaveText(id!);
+  await expect(page.locator('.connection[role=status]')).toContainText('Model not configured');
+  expect(await savedHistory(page, id!)).toEqual(before);
   await expect(queryField(page)).toHaveCount(0);
   await editor(page).press('ControlOrMeta+f'); await expect(queryField(page)).toBeFocused();
   await queryField(page).fill('echo'); await expect(count(page)).toHaveText('1 of 9');
@@ -161,7 +213,8 @@ test('Find: complete keyless restart and graceful Engine disconnection retain se
   await desktop.capture('find-disconnected-keyless');
   await desktop.stop();
   ({ page } = await desktop.launch({ keyless: true }));
-  expect(await page.evaluate(id => window.wivyn.getConversation(id), id!)).toEqual(before);
+  await expect(page.locator('.connection[role=status]')).toContainText('Model not configured');
+  expect(await savedHistory(page, id!)).toEqual(before);
 });
 
 test('Find: bounds, composition, focus, overlay shortcut ownership, compact geometry and accessibility media', async ({ desktop }) => {
