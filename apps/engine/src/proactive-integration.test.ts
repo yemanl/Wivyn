@@ -475,3 +475,48 @@ test('connected v10 private read uses native delivered facts, legacy pages, expl
     assert.deepEqual(bad, { schemaVersion: 10, id: request.id, kind: 'error', code: 'cursor_invalid' });
   } finally { port1.close(); port2.close(); await f.close(); }
 });
+
+test('production private v11 message-port read uses real confirmed routine history, lifecycle refresh and keyless reopen without dispatch', async () => {
+  const { MessageChannel } = await import('node:worker_threads');
+  const { routineFilteredRequest } = await import('./routine-filter-service.js');
+  const { RoutineFilteredRequestSchema, validateRoutineFilteredReply } = await import('@wivyn/contracts');
+  const f = await fixture(); const { port1, port2 } = new MessageChannel();
+  port2.on('message', async raw => port2.postMessage(await routineFilteredRequest(f.agent, raw)));
+  async function read(activeOnly = false, cursor?: string) {
+    const request = RoutineFilteredRequestSchema.parse({ schemaVersion: 11, id: randomUUID(), operation: 'routine_page_filtered', input: { activeOnly, limit: 32, ...(cursor ? { cursor } : {}) } });
+    return new Promise<import('@wivyn/contracts').RoutineFilteredReply>((resolve, reject) => {
+      port1.once('message', raw => { try { resolve(validateRoutineFilteredReply(raw, request)); } catch (error) { reject(error); } }); port1.postMessage(request);
+    });
+  }
+  try {
+    const conversationId = (await f.agent.snapshot()).conversationId, before = await f.agent.requiresPrivateTransport();
+    assert.equal((await read(true)).kind, 'routine_page_filtered'); assert.equal(await f.agent.requiresPrivateTransport(), before);
+    const saved = [];
+    for (let i = 0; i < 34; i++) {
+      const service = f.agent.proactive.routines();
+      const p = await service.propose({ proposalId: randomUUID(), routineId: randomUUID(), expectedRevision: 0, conversationId, title: `Private filtered ${i}`, content: 'Future synthetic instructions', capabilities: [], budget,
+        schedule: { kind: 'once', zone: 'UTC', at: '2099-10-17T00:00:00.000Z' } });
+      let r = await service.confirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: 0 });
+      if (i < 32) r = await service.end({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+      else if (i === 32) r = await service.pause({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+      saved.push(r);
+    }
+    const filtered = await read(true); assert.equal(filtered.kind, 'routine_page_filtered');
+    if (filtered.kind !== 'routine_page_filtered') throw new Error();
+    assert.deepEqual(filtered.value.items, []); assert.ok(filtered.value.next);
+    const tail = await read(true, filtered.value.next!); assert.equal(tail.kind, 'routine_page_filtered');
+    if (tail.kind === 'routine_page_filtered') assert.deepEqual(tail.value, { items: [saved[33]], next: null });
+    const request = RoutineFilteredRequestSchema.parse({ schemaVersion: 11, id: randomUUID(), operation: 'routine_page_filtered', input: {} });
+    for (const input of [{ activeOnly: 'true' }, { limit: '16' }, { extra: true }]) await assert.rejects(routineFilteredRequest(f.agent, { ...request, input }));
+    assert.deepEqual(await routineFilteredRequest(f.agent, { ...request, input: { cursor: 'invalid' } }), { schemaVersion: 11, id: request.id, kind: 'error', code: 'cursor_invalid' });
+    const active = saved[33]!;
+    const paused = await f.agent.proactive.routines().pause({ routineId: active.routineId, expectedRevision: active.revision, requestId: randomUUID() });
+    const removed = await read(true, filtered.value.next!); if (removed.kind !== 'routine_page_filtered') throw new Error(); assert.deepEqual(removed.value, { items: [], next: null });
+    await f.reopen(true);
+    const persisted = await read(false, (await f.agent.proactive.routines().routinesFiltered({ limit: 32 })).next!);
+    if (persisted.kind !== 'routine_page_filtered') throw new Error(); assert.deepEqual(persisted.value.items, [saved[32], paused]);
+    assert.equal((await f.agent.proactive.tasks().history.page({ conversationId })).items.length, 0); assert.equal(f.sends(), 0);
+    assert.equal((await f.agent.snapshot()).requests.length, 0);
+    assert.deepEqual(await routineFilteredRequest(undefined, request), { schemaVersion: 11, id: request.id, kind: 'error', code: 'runtime_unavailable' });
+  } finally { port1.close(); port2.close(); await f.close(); }
+});

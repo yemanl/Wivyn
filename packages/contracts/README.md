@@ -77,3 +77,14 @@ Correlation, kind and row filter membership are revalidated at private boundarie
 and v1–v9 envelopes keep their shapes. Default contract tests cover isolation,
 strict/coerced/extra inputs, malformed/correlated replies and escaped/UTF-8 bounds.
 See [protocol](../../docs/CONTRACTS.md#private-filtered-inbox-pages-v10-issue-91).
+
+## Filtered routine pages v11 (Issue #93)
+
+`routine-filter.ts` adds only `routine_page_filtered` and
+`ProactiveClient.routinesFiltered(input)`. Strict input has `activeOnly` default
+false, optional cursor (1–512 units) and limit default 16 / maximum 32. Existing
+`PublicPage<Routine>` replies require request correlation, expected kind, no more
+than the requested number of items and active status when requested. Complete
+UTF-8 envelopes retain 4,096 request / 4,000,000 reply byte caps and fixed proactive
+errors. Desktop unions accept v11 alongside unchanged v1–v10 and legacy v7 pages.
+See [protocol](../../docs/CONTRACTS.md#private-filtered-routine-pages-v11-issue-93).

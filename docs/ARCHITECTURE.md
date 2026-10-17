@@ -256,3 +256,16 @@ live operations; local result Find still works. No new timer, provider call,
 index, native document or persistence mechanism is introduced. See
 [protocol](CONTRACTS.md#private-filtered-inbox-pages-v10-issue-91) and
 [evidence limits](evidence/issue-91/README.md).
+
+## Issue #93: active confirmed-routine projection
+
+Private v11 adds one filtered read over the existing routine service and Harness.
+The scanner separates physical catalog name from signed cursor identity; it
+keeps legacy version-1 traversal while new version-2 cursors bind activeOnly and
+the manifest key/high-water/position/expiry. Storage formats and scheduling are
+unchanged. The Renderer page controller fences bounded page and occurrence reads
+independently of proposal/editor/mutation state. Saved-ID navigation resets the
+filter and validates the direct target; confirmed lifecycle replies refresh the
+current first page. No new document, index, provider call, timer or runtime exists.
+See [protocol](CONTRACTS.md#private-filtered-routine-pages-v11-issue-93) and
+[validation limits](evidence/issue-93/README.md).

@@ -297,3 +297,36 @@ marker or change read, hidden, notification, approval or delivery state.
 Selected details still use the existing saved-ID reauthorization and result
 binding independently of list membership. See [architecture](ARCHITECTURE.md#issue-91-unread-inbox-projection)
 and [acceptance record](evidence/issue-91/README.md).
+
+## Private filtered routine pages v11 (Issue #93)
+
+One additive private `routine_page_filtered` operation is exposed only as
+`proactive.routinesFiltered(input)`. The complete strict request is
+`{schemaVersion:11,id:UUID,operation:"routine_page_filtered",input:{activeOnly?:boolean,cursor?:string,limit?:number}}`.
+ActiveOnly defaults false; limit defaults 16 and accepts integers 1–32; cursor
+accepts 1–512 UTF-16 units. Unknown/coerced fields and extra/missing arguments
+reject. Replies use `{schemaVersion:11,id,kind:"routine_page_filtered",value:PublicPage<Routine>}`
+or the same-version fixed proactive `error` envelope. Main/preload validate
+owning sender/top frame/exact app URL, argument count, full schemas, correlation,
+expected kind, requested item limit and active predicate. Complete serialized
+UTF-8 envelopes are bounded to 4,096 request and 4,000,000 reply bytes. Worker
+reads share the existing private-operation shutdown drain. No HTTP route or
+generic renderer IPC is added; v1–v10 and legacy v7 `routine_page` remain intact.
+
+The existing Engine scanner reads physical `catalog/routines/...` and examines
+at most the requested number of positions, never over 32. It does not scan ahead
+to fill a page. Active-only means `routine.status === 'active'`; mutable status
+is current at read time. New signed version-2 / `routines-filtered` cursors bind
+activeOnly, filter name, native manifest key/store identity, membership high-water,
+position and original 15-minute expiry. Changed-filter, cross-store, tampered,
+expired, out-of-range and legacy/new misuse reject. Legacy proposal/occurrence
+and routine cursors retain their original semantics and paths. No manifest,
+row, catalog, SQL format or privacy marker changes; empty reads do not write.
+
+An empty matching page can have `next`; continuation is explicit. Refresh starts
+at page one to include new membership and changes behind a cursor. Filter state
+is ephemeral within the panel; saved-routine Inbox navigation clears it and uses
+existing exact UUID lookup. Filter/page/occurrence reads never replay mutations,
+change lifecycle or dispatch work. Confirmed exact owner controls refresh current
+filters; their existing input identities and uncertainty handling remain binding.
+See [acceptance/evidence](evidence/issue-93/README.md).

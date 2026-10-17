@@ -523,3 +523,35 @@ lacks installed dependencies, pnpm, TypeScript, Electron and Docker. No full-sui
 Electron acceptance or independent-review pass is claimed. The [acceptance record](evidence/issue-91/README.md)
 maps A1–A9, compatibility, exact local commands and unavailable evidence. No new
 native state, provider/tool call, dependency, timer, harness or policy is added.
+
+## Issue #93: active confirmed-routine pages (awaiting full validation)
+
+Routines & inbox adds **Show only active routines**, initially unchecked, backed
+by a new strict private v11 read over the existing Engine routine catalog. Each
+call examines at most the requested 1–32 positions and returns current active
+matches in catalog order; empty pages keep explicit continuation and truthful
+page-only copy. Signed version-2 cursors bind activeOnly, store key, membership
+high-water, position and 15-minute expiry. V7 routine/proposal/occurrence paging
+and native formats stay compatible; empty reads remain marker-free.
+
+A page-only controller fences routine/occurrence success and failure through
+filter/refresh/navigation/mutation/unmount/disconnect. New filters clear
+incompatible content; unavailable and confirmed-empty states differ; same-view
+read failures may retain confirmed content with a stale warning. Exact saved
+Inbox navigation clears the filter and directly reveals the target UUID/current
+revision, including paused/ended later-page records. Pending previews, modification
+drafts, original uncertain-write closures, chat/draft/Find/reading/filter/pins,
+admission identities and running work retain their existing ownership. Confirmed
+routine controls refresh the current filtered first page. The checkbox keeps
+focus during reads and resets on panel/Renderer recreation, while tabs preserve it.
+
+Default-discovered contract, native (>64 retained real routines with instrumented
+bounds), connected private-service/message-port, asynchronous controller and static
+React regressions accompany six actual Electron journeys using the unchanged
+fixture. These dependency-backed suites have not run here. Five existing pure
+transcript/title matching tests pass; `.ts` syntax stripping passes, which is not
+TypeScript/JSX/runtime proof. This container lacks dependencies, pnpm, TypeScript,
+Electron and Docker. No full-suite, isolated Electron acceptance or independent
+review pass is claimed. [The acceptance record](evidence/issue-93/README.md) maps
+A1–A9, compatibility and exact local checks. No scheduling, native format,
+dependency, harness or policy change is included.

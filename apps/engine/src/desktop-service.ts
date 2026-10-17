@@ -1,3 +1,5 @@
+import { routineFilteredRequest } from './routine-filter-service.js';
+import { MAX_ROUTINE_FILTER_REQUEST_BYTES } from '@wivyn/contracts';
 import { inboxFilteredRequest } from './inbox-filter-service.js';
 import { MAX_INBOX_FILTER_REQUEST_BYTES } from '@wivyn/contracts';
 import { skillInstructionsRequest } from './skill-inspection-service.js';
@@ -59,13 +61,14 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
   port.on('message', event => {
     let parsed;
     try {
-      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 10 ? MAX_INBOX_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 9 ? MAX_SKILL_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 8 ? MAX_PIN_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
+      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 11 ? MAX_ROUTINE_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 10 ? MAX_INBOX_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 9 ? MAX_SKILL_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 8 ? MAX_PIN_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
       parsed = DesktopRequestSchema.safeParse(event.data);
     } catch { return; }
     if (!parsed.success) return;
     const request = parsed.data;
     if (request.operation === 'close') agent?.proactive.seal();
     const run = async () => {
+      if (request.schemaVersion === 11) { port.postMessage(await routineFilteredRequest(agent, request)); return; }
       if (request.schemaVersion === 10) { port.postMessage(await inboxFilteredRequest(agent, request)); return; }
       if (request.schemaVersion === 9) { port.postMessage(await skillInstructionsRequest(agent?.capabilities, request)); return; }
       if (request.schemaVersion === 8) { port.postMessage(await conversationPinsRequest(agent?.pins, request)); return; }
@@ -174,7 +177,7 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
       }
     };
     // Memory CRUD never waits for chat admission or model work in the legacy queue.
-    if (request.schemaVersion === 10 || request.schemaVersion === 9 || request.schemaVersion === 8 || request.schemaVersion === 7 || request.schemaVersion === 6 || request.schemaVersion === 3 || request.schemaVersion === 4 || request.schemaVersion === 5 && !request.operation.startsWith('activity_')) {
+    if (request.schemaVersion === 11 || request.schemaVersion === 10 || request.schemaVersion === 9 || request.schemaVersion === 8 || request.schemaVersion === 7 || request.schemaVersion === 6 || request.schemaVersion === 3 || request.schemaVersion === 4 || request.schemaVersion === 5 && !request.operation.startsWith('activity_')) {
       const operation = run();
       memoryOperations.add(operation);
       void operation.finally(() => memoryOperations.delete(operation));

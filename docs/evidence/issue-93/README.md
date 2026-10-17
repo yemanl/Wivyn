@@ -1,0 +1,89 @@
+# Issue #93: active confirmed-routine history
+
+Implementation snapshot; full runtime/Desktop acceptance is not demonstrated in
+this dependency-free coding environment. No independent-review pass is claimed.
+
+## Delivered behavior and compatibility
+
+The confirmed-routine area adds **Show only active routines**, initially unchecked.
+The Engine filters current lifecycle status over saved catalog positions, preserving
+order, requested read bounds and explicit empty-page continuation. It does not
+fill pages or report a global count. Pending previews and modification drafts are
+independent; confirmed exact lifecycle operations refresh current filters.
+
+Strict private v11 `routine_page_filtered` reaches that reader through one fixed
+`proactive.routinesFiltered` method and existing private worker. Input defaults
+activeOnly=false / limit=16 (maximum 32). Main/preload enforce one argument,
+sender/top-frame/app URL, schemas, correlation/kind, requested count/active
+predicate and full 4,096-byte request / 4,000,000-byte reply UTF-8 envelopes.
+
+The existing physical `catalog/routines/...` path, native manifest/key, rows and
+all storage formats remain authoritative. New signed version-2 /
+`routines-filtered` cursors bind filter/store/high-water/position/original
+15-minute expiry and reject legacy/new misuse. Existing v7 routine pages and
+proposal/occurrence cursor behavior remain supported. Empty reads are marker-free.
+Mutable status and later membership behind a cursor can require first-page refresh.
+Active lifecycle status does not guarantee execution readiness.
+
+The page-only controller fences page/occurrence success and failure, filter
+changes, mutation start/completion, direct saved-ID navigation and mounted
+lifetimes. New filters clear incompatible content; same-view failure may retain
+confirmed content with a stale warning. Saved-routine Inbox navigation clears the
+filter, validates the direct UUID/conversation binding and reveals that target.
+Disconnect retains confirmed content with a warning and disables live operations.
+Filter state survives tabs and resets on remount/Renderer recreation. Original
+mutation inputs, admission recovery, chat state and independent work retain their
+existing ownership.
+
+## A1–A9 source and regression map
+
+All new `.test.ts` and `.spec.ts` files use existing default discovery. Tests
+listed here are authored coverage, not executed runtime evidence.
+
+| Criterion | Connected implementation | Regression source |
+| --- | --- | --- |
+| A1: native labelled default-off checkbox; active/all lifecycle order; independent proposals | [RoutineCenter](../../../apps/renderer/src/features/routines/RoutineCenter.tsx), [panel](../../../apps/renderer/src/ProactivePanel.tsx), [Engine](../../../apps/engine/src/routines/service.ts) | [Static controls](../../../apps/renderer/src/features/routines/RoutineCenter.test.ts); Electron prefix and genuine chat/confirmation journeys |
+| A2: saved-history filter, at most limit catalog positions, explicit empty next and page-only counts | [Scanner](../../../apps/engine/src/routines/storage.ts), [page controller](../../../apps/renderer/src/features/routines/page-controller.ts) | [Native](../../../apps/engine/src/routines/service.test.ts) creates 70 retained real confirmed/controlled records and instruments row/catalog reads at limits 1/16/32; Electron 34-routine prefix |
+| A3: signed filter/store/high-water/position/expiry; legacy isolation; marker-free absence | Scanner and unchanged manifest key/native formats | Native cursor signatures, cross-store/filter/protocol, expiry/out-of-range, proposal/occurrence compatibility, corruption preservation and empty commit subscription |
+| A4: reads only; exact lifecycle and uncertainty; first-page refresh; preview/editor preservation | Private read service, panel retained original closures, page controller | [Connected native production read](../../../apps/engine/src/proactive-integration.test.ts), [safe service](../../../apps/engine/src/routine-filter-service.test.ts), Electron owner Pause/Resume/End with same UUID/current revision and open editor; provider/task counters |
+| A5: stale success/failure fences and direct later-page saved target | Page generation + associated occurrence lifetime, direct lookup + target reveal | [Asynchronous tests](../../../apps/renderer/src/features/routines/page-controller.test.ts): filter/read/navigation/mutation order, occurrence continuation, malformed bindings and disposal; Electron exact paused later-page Inbox target/viewport/selected-chat assertions |
+| A6: loading/unavailable/confirmed empty/stale/disconnected content | Controlled presentation + independent read status | Static/asynchronous failure cases; Electron graceful Engine stop and disabled controls |
+| A7: full Electron+Engine keyless reopen, same UUID/revision/status, default unchecked and fresh subset with no dispatch | Existing native persistence, ephemeral panel filter | Native graceful reopen and connected private keyless reopen; Electron full stop/relaunch of 34 future routines, exact saved records and provider/task counters |
+| A8: keyboard/focus, polite announcements, compact media and retained chat/admission/work | Native checkbox/buttons, existing focus/media/IME guards, independent controllers | Electron keyboard Space/Enter/Refresh/continuation/lifecycle, 760×560/900×700, light/dark/forced colors/reduced motion, draft/Find/reading/title-filter/pins, held work and separate same-ID absent-admission recovery |
+| A9: default-discovered contracts/native/service/controller/Electron plus full exact-head gates and review | Existing discovery and fixture unchanged | [Contracts](../../../packages/contracts/src/routine-filter.test.ts); all linked tests; [six actual Electron journeys](../../../tests/desktop/routine-active.spec.ts); existing [bridge allowlist/untrusted-window regression](../../../tests/desktop/desktop.spec.ts). Mandatory execution and fresh independent review remain unavailable here. |
+
+The native module test's task port is the existing synthetic B adapter; it proves
+routine scanning/storage and does not claim provider execution. The separate
+connected production-Agent/message-port test uses the actual routine reader and
+native stores. Electron journeys use the unchanged shared fixture, actual
+utilityProcess/Pi Durable/SQLite and synthetic offline provider, with routines
+created through existing private proposal/confirm/control services. Future once
+schedules in 2099 cannot fire during these journeys. No Renderer rows or SQL are
+manufactured, and no delayed-reply host fault API is added. Focused controller
+promises exercise response ordering separately.
+
+## Executed local commands
+
+Environment: isolated Linux task snapshot, Node **v22.22.3**, no network,
+node_modules, pnpm, TypeScript compiler, Electron or Docker.
+
+- `node --test apps/renderer/src/transcript-find.test.mjs apps/renderer/src/conversation-filter.test.mjs`: **5 passed, 0 failed**. These existing pure checks protect connected chat matching; they do not run the new feature suites.
+- `node --experimental-strip-types --check <file>`: exit 0 for the changed/new
+  Contracts, Engine, Main/preload, routine page controller/tests and Desktop spec
+  `.ts` files. Syntax stripping is not TypeScript typecheck, JSX validation,
+  dependency-backed test execution or Electron evidence.
+- `node scripts/check-docs.mjs`: **passed**, 97 Markdown files / 618 local links.
+
+The full frozen install, `pnpm run docs`, `pnpm typecheck`, `pnpm test`,
+`pnpm smoke`, `pnpm build`, `pnpm bundle-check` and complete `pnpm e2e:isolated`
+suite could not run here. The controller owns exact-head evidence and a fresh
+independent review; absence blocks acceptance, not authorization to weaken gates.
+No supplied pass for this feature is available.
+
+## Limits
+
+Native macOS IME/screen-reader/OS integration, Windows, packaged releases,
+power-loss durability and large-history performance are not certified. Histories
+retain current mutable lifecycle semantics, not a point-in-time status snapshot.
+No new durable state/index, scheduling behavior, budget/permission authority,
+provider/tool invocation, dependency, harness or policy change is included.

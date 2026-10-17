@@ -142,3 +142,14 @@ new document or HTTP operation is added. Legacy v7 pages/cursors remain supporte
 Connected message-port tests use real native task delivery and keyless reopen;
 [the evidence record](../../docs/evidence/issue-91/README.md) distinguishes authored
 coverage from locally executed checks.
+
+## Filtered confirmed-routine history (Issue #93)
+
+`routine-filter-service.ts` handles private v11 `routine_page_filtered` by checking
+private read access and delegating to the existing routine service's
+`routinesFiltered`. It validates the full reply and maps errors to fixed proactive
+codes. The shared catalog scanner reads at most the requested 1–32 positions;
+filtering never fills from subsequent pages. Native storage, scheduler, proposal
+and lifecycle authority are unchanged. V7 routine/proposal/occurrence pages remain
+compatible; empty reads remain marker-free. See [routine semantics](src/routines/README.md#active-only-history-issue-93)
+and [evidence limits](../../docs/evidence/issue-93/README.md).

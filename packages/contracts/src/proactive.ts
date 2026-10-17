@@ -72,6 +72,7 @@ export interface ProactiveClient {
   end(input: z.infer<typeof RoutineControlSchema>): Promise<Routine>;
   runNow(input: z.infer<typeof RoutineControlSchema>): Promise<Occurrence>;
   routine(input: { routineId: string }): Promise<Routine>;
+  routinesFiltered(input: import('./routine-filter.js').RoutineFilteredInput): Promise<PublicPage<Routine>>;
   routines(input: z.input<typeof PageInputSchema>): Promise<PublicPage<Routine>>;
   occurrences(input: Extract<ProactiveRequest, { operation: 'occurrence_page' }>['input']): Promise<PublicPage<Occurrence>>;
   admit(input: Extract<ProactiveRequest, { operation: 'task_admit' }>['input']): Promise<TaskSummary>;

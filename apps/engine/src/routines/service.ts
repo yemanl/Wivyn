@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import type { Tx } from '@earendil-works/pi-durable';
-import { RoutineDefinitionSchema, RoutineDecisionSchema, RoutineControlSchema, PublicTimeSchema, RoutineSchema, OccurrenceSchema, RoutineProposalSummarySchema, TaskSummarySchema } from '@wivyn/contracts';
+import { RoutineFilteredInputSchema, RoutineDefinitionSchema, RoutineDecisionSchema, RoutineControlSchema, PublicTimeSchema, RoutineSchema, OccurrenceSchema, RoutineProposalSummarySchema, TaskSummarySchema } from '@wivyn/contracts';
 import type { Routine, RoutineProposal, Occurrence, ProactiveClient, ProactiveRequest } from '@wivyn/contracts';
 import type { RoutineModule, RoutineModulePorts, OccurrenceAuthorityPort, OccurrenceAdmission, PermissionCeiling, DurableEvent } from '../proactive-contracts/ports.js';
 import { due, next } from './calendar.js';
@@ -20,7 +20,7 @@ const view = (r: R): Routine => RoutineSchema.parse(r.view);
 const occurrence = (o: O): Occurrence => OccurrenceSchema.parse(o.view);
 const subset = (a: PermissionCeiling, b: PermissionCeiling) => a.tools.every(t => b.tools.includes(t)) && a.identities.every(t => b.identities.includes(t));
 const definition = (p: RoutineProposal | Routine) => RoutineDefinitionSchema.parse(Object.fromEntries(Object.keys(RoutineDefinitionSchema.shape).map(k => [k, p[k as keyof typeof p]])));
-export type RoutineService = RoutineModule & OccurrenceAuthorityPort & Pick<ProactiveClient, 'propose' | 'confirm' | 'pause' | 'resume' | 'end' | 'runNow' | 'routines'> & {
+export type RoutineService = RoutineModule & OccurrenceAuthorityPort & Pick<ProactiveClient, 'propose' | 'confirm' | 'pause' | 'resume' | 'end' | 'runNow' | 'routines' | 'routinesFiltered'> & {
   events(input: { source: 'routines' | 'tasks'; after: number; limit: number }): Promise<{ items: DurableEvent[]; through: number; more: boolean }>;
 };
 /** Owner methods are Engine-private. A tool receives ONLY propose, never this object. */
@@ -199,6 +199,13 @@ export function createRoutineService(ports: RoutineModulePorts, options: { now?:
         const { proposalId, routineId, conversationId, title, expectedRevision, expiresAt } = p.proposal;
         return RoutineProposalSummarySchema.parse({ proposalId, routineId, conversationId, title, expectedRevision, expiresAt });
       });
+    },
+    async routinesFiltered(raw) {
+      const input = parse(RoutineFilteredInputSchema, raw); const m = await manifest();
+      return page(h, 'routines', m?.routines ?? 0, m?.key ?? '', ms(now()), input, async id => {
+        const r = await row(id) ?? fail('corrupt_store');
+        return !input.activeOnly || r.view.status === 'active' ? view(r) : null;
+      }, { activeOnly: input.activeOnly });
     },
     async routines(input) { const m = await manifest(); return page(h, 'routines', m?.routines ?? 0, m?.key ?? '', ms(now()), { ...input, limit: input.limit ?? 16 }, async id => (await row(id))?.view ?? fail('corrupt_store')); },
     async occurrences(input) {

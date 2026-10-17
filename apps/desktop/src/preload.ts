@@ -1,3 +1,4 @@
+import { RoutineFilteredRequestSchema, validateRoutineFilteredReply } from '@wivyn/contracts';
 import { InboxFilteredRequestSchema, validateInboxFilteredReply } from '@wivyn/contracts';
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '@wivyn/contracts';
 import { ConversationPinsReplySchema } from '@wivyn/contracts';
@@ -49,6 +50,15 @@ const bridge: DesktopBridge = {
   pins: { read: () => pinsCall('pins_read', {}), set: input => pinsCall('pins_set', input) },
   desktopStatus: async () => DesktopPlatformSchema.parse(await ipcRenderer.invoke('wivyn:desktop_status')),
   proactive: {
+    routinesFiltered: async (...args: [import('@wivyn/contracts').RoutineFilteredInput]) => {
+      if (args.length !== 1) throw new Error('invalid_input');
+      const parsed = RoutineFilteredRequestSchema.safeParse({ schemaVersion: 11, id: globalThis.crypto.randomUUID(), operation: 'routine_page_filtered', input: args[0] });
+      if (!parsed.success) throw new Error('invalid_input');
+      const request = parsed.data;
+      const reply = validateRoutineFilteredReply(await ipcRenderer.invoke('wivyn:routine_page_filtered', request), request);
+      if (reply.kind === 'error') throw new Error(reply.code);
+      return reply.value;
+    },
     inboxFiltered: async (...args: [import('@wivyn/contracts').InboxFilteredInput]) => {
       if (args.length !== 1) throw new Error('invalid_input');
       const parsed = InboxFilteredRequestSchema.safeParse({ schemaVersion: 10, id: globalThis.crypto.randomUUID(), operation: 'inbox_page_filtered', input: args[0] });

@@ -41,3 +41,21 @@ See [Engine wiring checklist](../../../../engine/src/routines/README.md) and
 ## D mounted parent
 
 `../../../ProactivePanel.tsx` now supplies verified origin, exact revision/digest, current UTC clock, authoritative public capability choices, retained original retry closures, proposal discovery/get and paged occurrences. It strips current-record metadata when creating a revised definition and supports revising pending previews. Default tests include the module suite; [actual Electron flows](../../../../../docs/evidence/p1-006d/README.md) provide mounted production evidence.
+
+## Controlled active-only pages (Issue #93)
+
+`RoutineCenter` receives activeOnly, page status/availability, connection and
+callbacks from `ProactivePanel`. The checkbox and read controls retain native
+focus through asynchronous reads. Empty pages describe this page and retain
+explicit continuation. Safe unavailable/stale warnings never claim empty success.
+No page callback confirms or controls a routine.
+
+`page-controller.ts` owns only bounded routine/associated occurrence reads,
+generation fences, direct saved UUID/conversation lookup and ephemeral filter
+state. It does not own pending proposals, editor drafts or mutation closures.
+Filters clear incompatible content; mutations invalidate old reads and confirmed
+completion refreshes the current first page. Saved navigation clears active-only
+and bypasses page membership. Unmount/disconnect fences old success and failure;
+confirmed disconnected content remains readable. See the
+[panel behavior](../../../README.md#issue-93-show-only-active-confirmed-routines)
+and [acceptance record](../../../../../docs/evidence/issue-93/README.md).
