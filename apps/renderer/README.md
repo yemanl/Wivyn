@@ -130,3 +130,35 @@ list inside the Electron page before updating it, retaining the contract's brand
 conversation identity and asserting the reply UUID/title. The acceptance record
 includes the supplied controller typecheck failure and the local rework checks;
 no complete desktop pass is claimed.
+
+## Saved-conversation pins (Issue #83)
+
+The selected conversation's sidebar management area now offers **Pin conversation**
+or **Unpin conversation**, based on confirmed Engine state. Pinned rows show plain
+text **Pinned**, also associated with their selection button as an accessible
+description. A stable partition puts pinned entries first and retains original
+registry order within both groups; pin time is not a ranking. The title-only
+filter runs afterwards, counting conversations and retaining its existing query
+lifetime. Selection/current metadata still use the complete original list.
+
+The independent pin controller captures target UUID/desired boolean before awaits
+and fences delayed reads using mutation epochs, read order and native revisions.
+Saving, unknown and unavailable states have explicit status text. Unknown writes
+reconcile without automatic replay; **Retry original pin change** keeps the
+original target even after selection changes. A failed first read disables writes;
+after a successful read, failures retain confirmed ordering/indicators with a
+warning. Capacity explains the 32-pin limit and allows unpinning. Keyless pinning
+uses only the private bridge and sends no provider request.
+
+The pin button uses guarded `aria-disabled` while saving/uncertain to retain
+keyboard focus, and native disabled for navigation locks/disconnection/unavailable
+state. Enter/Space, composition/keyCode 229 guards, forced-color focus and existing
+theme/reduced-motion styles apply. Pinning does not select, modify drafts, clear
+Find, scroll history, change archive restrictions or cancel work. Ordinary Find
+still clears on explicit conversation switches. Pin state is never written to
+localStorage or renderer files.
+
+Default-discovered regressions include pure ordering/filter checks, connected
+native/message-port/controller tests and seven real-Electron journeys in
+`tests/desktop/conversation-pins.spec.ts`. The [acceptance record](../../docs/evidence/issue-83/README.md)
+separates executed dependency-free checks from unavailable native/Electron checks.

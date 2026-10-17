@@ -1,8 +1,11 @@
+import { ConversationPinsController } from './conversation-pins';
 import { useEffect, useRef, useState } from 'react';
 import { DesktopSubmitResultSchema, DesktopConversationListSchema, ConversationMetadataSchema, DesktopConversationSchema, HealthSchema, SubmissionSchema } from '@wivyn/contracts';
 import type { ConversationMetadata, ConversationUpdate, Health, Snapshot, Submission, TaskResult } from '@wivyn/contracts';
 
 export function useConversation() {
+  const [pins, setPins] = useState<import('./conversation-pins').PinPresentation>({ available: false, saving: false, message: 'Loading pin state…' });
+  const [pinController] = useState(() => new ConversationPinsController(window.wivyn.pins, setPins));
   const [health, setHealth] = useState<Health>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [conversations, setConversations] = useState<ConversationMetadata[]>([]);
@@ -58,13 +61,15 @@ export function useConversation() {
         if (next.conversationId !== id) throw new Error('Invalid conversation response');
         snapshots.current.set(id, next);
         setHealth(status); setSnapshot(next); setConnected(true);
+        // Pin errors remain independent of valid history/chat connectivity.
+        void pinController.read();
         for (const request of next.requests) admitted.current.add(`${id}:${request.requestId}`);
         if (!retained.current.has(id) && pending) { retained.current.set(id, pending); setDraftState(pending.message); setUnknown(true); }
         const input = retained.current.get(id);
         if (input && next.requests.some(request => request.requestId === input.requestId && request.message === input.message)) {
           retained.current.delete(id); references.current.delete(id); drafts.current.delete(id); setDraftState(''); setUnknown(false); setError('');
         }
-      } catch { if (!stopped) setConnected(false); }
+      } catch { if (!stopped) { setConnected(false); pinController.disconnected(); } }
       finally { if (!stopped) timer = setTimeout(() => { void poll(); }, 300); }
     }
     void poll();
@@ -107,5 +112,5 @@ export function useConversation() {
       setConversations(items => items.map(item => item.conversationId === entry.conversationId ? entry : item));
     } catch { setError('Could not update conversation.'); }
   }
-  return { stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error: error || selectionWarning, submit, conversations, selected, select, create, update };
+  return { pins, setPin: (input: import('@wivyn/contracts').ConversationPinSet) => pinController.set(input), retryPin: () => pins.uncertain ? pinController.set(pins.uncertain, true) : Promise.resolve(), stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error: error || selectionWarning, submit, conversations, selected, select, create, update };
 }

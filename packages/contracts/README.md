@@ -38,3 +38,15 @@ result_get. Tests cover worst-case serialized JSON bytes at the maximum page siz
 ## P1-006D registered v7
 
 Production private unions now include v7 and the fixed `PROACTIVE_REPLY_KINDS` map. Controlled read-only `routine_get`, `routine_capabilities` and `inbox_get` support saved-ID navigation and exact public capability review without list-membership assumptions. `task_admit` requires reviewed public selections; legacy v1–v6 TaskCreate/TaskView shapes remain compatible. `desktop-host.ts` holds separate Main-only host/lifecycle and bounded platform status envelopes; no generic renderer invocation is exposed. [Production protocol](../../docs/CONTRACTS.md#private-proactive-v7-p1-006d) defines bytes, correlation, provenance and retry semantics.
+
+## Conversation pins v8 (Issue #83)
+
+`conversation-pins.ts` adds strict private `pins_read` / desired-state `pins_set`
+envelopes and the narrow `ConversationPinsPort`. Replies contain a safe monotone
+revision and at most 32 unique public UUIDs, or a fixed error code. Both wire
+directions are capped at 4,096 UTF-8 bytes. No native handle, provider field, toggle,
+HTTP extension or model operation is exported. Desktop unions accept v8 alongside
+unchanged v1–v7 schemas. Default-discovered contract tests cover malformed/extra
+fields, duplicates, oversized sets, revision bounds and version isolation.
+See [semantics](../../docs/CONTRACTS.md#private-conversation-pins-v8-issue-83) and
+[validation limits](../../docs/evidence/issue-83/README.md).

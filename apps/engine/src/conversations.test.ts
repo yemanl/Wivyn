@@ -69,6 +69,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     await assert.rejects(agent.updateConversation({ action: 'rename', conversationId: b.conversationId, title: '  ' }));
     const renamed = await agent.updateConversation({ action: 'rename', conversationId: b.conversationId, title: '  B saved  ' });
     assert.equal(renamed.title, 'B saved'); assert.ok(renamed.updatedAt >= renamed.createdAt);
+    await agent.pins.set({ conversationId: a.conversationId, pinned: true });
     await agent.updateConversation({ action: 'archive', conversationId: a.conversationId, archived: true });
     await agent.updateConversation({ action: 'archive', conversationId: b.conversationId, archived: true });
     await assert.rejects(agent.submit(input(b.conversationId, 'new while archived')), /conversation_archived/);
@@ -77,6 +78,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     await agent.close();
     agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
     assert.deepEqual(await agent.listConversations(), list);
+    assert.deepEqual(await agent.pins.read(), { revision: 1, conversationIds: [a.conversationId] });
     assert.deepEqual(await agent.createConversation(creationId), list.conversations.find(item => item.conversationId === creationId));
     assert.deepEqual((await agent.snapshot(b.conversationId)).requests, bs.requests);
     assert.deepEqual((await agent.snapshot(c.conversationId)).requests, cs.requests);
@@ -117,10 +119,19 @@ test('upgrade from pre-change root SQLite + legacy journal preserves exact UUID,
     for (let n = 0; n < 2; n++) {
       agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
       assert.equal((await agent.listConversations()).conversations[0]?.conversationId, root);
+      assert.deepEqual(await agent.pins.read(), { revision: 0, conversationIds: [] });
       assert.deepEqual((await agent.snapshot()).requests, before.requests);
       assert.deepEqual(await readPending(journal), [absent]);
       await agent.close(); agent = undefined;
     }
+    agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
+    await agent.pins.set({ conversationId: root, pinned: true });
+    await agent.close();
+    agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
+    assert.deepEqual(await agent.pins.read(), { revision: 1, conversationIds: [root] });
+    assert.deepEqual((await agent.snapshot()).requests, before.requests);
+    assert.equal(f.calls.length, 2);
+    await agent.close();
     f.release(); agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
     await agent.submit((await readPending(journal))[0]!); await agent.submit(absent);
     const result = await answered(agent, root);

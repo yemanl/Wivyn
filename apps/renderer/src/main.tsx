@@ -1,3 +1,4 @@
+import { orderConversations } from './conversation-pin-order';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { DesktopBridge } from '@wivyn/contracts';
@@ -11,7 +12,7 @@ import './style.css';
 declare global { interface Window { wivyn: DesktopBridge } }
 
 function App() {
-  const { stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
+  const { pins, setPin, retryPin, stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
   const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
   const [proactiveOpen, setProactiveOpen] = useState(false);
   const proactiveButton = useRef<HTMLButtonElement>(null);
@@ -32,8 +33,9 @@ function App() {
   const [rename, setRename] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [conversationFilter, setConversationFilter] = useState('');
+  const pinComposing = useRef(false);
   const filterComposing = useRef(false);
-  const visibleConversations = filterConversations(conversations, conversationFilter);
+  const visibleConversations = filterConversations(orderConversations(conversations, pins.confirmed), conversationFilter);
   const current = conversations.find(item => item.conversationId === selected);
   const ready = connected && health?.agent === 'ready' && !current?.archived && snapshot?.conversationId === selected;
   const status = connected && !snapshot ? 'Opening conversation' : !connected ? snapshot ? 'Engine disconnected' : 'Connecting to Engine' : health?.agent === 'ready' ? 'Engine ready' : health?.agent === 'not_configured' ? 'Model not configured' : 'Model unavailable';
@@ -69,17 +71,28 @@ function App() {
       <p id="conversation-filter-count" className="conversation-filter-count" role="status" aria-live="polite">{!conversations.length ? 'Conversations loading / unavailable' : `${visibleConversations.length} of ${conversations.length} conversations`}</p>
       {conversations.length > 0 && !visibleConversations.length && <p>No matching conversations</p>}
       {current && !visibleConversations.some(item => item.conversationId === selected) && <p className="conversation-filter-outside">Current conversation is outside the filter: {current.title}</p>}
-      <nav aria-label="Saved conversations">{visibleConversations.map(item => <div className="conversation-row" key={item.conversationId}>
-        <button type="button" disabled={memoryLocked} aria-current={item.conversationId === selected ? 'page' : undefined} onClick={() => select(item.conversationId)}>{item.title}{item.archived ? ' (archived)' : ''}</button>
+      <nav aria-label="Saved conversations">{visibleConversations.map(item => <div className="conversation-row" key={item.conversationId} data-conversation-id={item.conversationId}>
+        <button type="button" disabled={memoryLocked} aria-describedby={pins.confirmed?.conversationIds.includes(item.conversationId) ? `pin-${item.conversationId}` : undefined} aria-current={item.conversationId === selected ? 'page' : undefined} onClick={() => select(item.conversationId)}>{item.title}{item.archived ? ' (archived)' : ''}</button>{pins.confirmed?.conversationIds.includes(item.conversationId) && <span id={`pin-${item.conversationId}`} className="conversation-pin-indicator">Pinned</span>}
       </div>)}</nav>
       {current && <div className="conversation-actions">
         <button type="button" disabled={memoryLocked} onClick={() => { setRename(selected); setTitle(current.title); }}>Rename</button>
         <button type="button" disabled={memoryLocked} onClick={() => void update({ action: 'archive', conversationId: current.conversationId, archived: !current.archived })}>{current.archived ? 'Restore' : 'Archive'}</button>
+        <div className="conversation-pin-actions" onCompositionStart={() => { pinComposing.current = true; }} onCompositionEnd={() => { pinComposing.current = false; }} onKeyDown={event => {
+          if ((event.key === 'Enter' || event.key === ' ') && (pinComposing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) { event.preventDefault(); event.stopPropagation(); }
+        }} onKeyUp={event => {
+          if ((event.key === 'Enter' || event.key === ' ') && (pinComposing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) { event.preventDefault(); event.stopPropagation(); }
+        }}>
+          <button type="button" disabled={memoryLocked || !connected || !pins.available} aria-disabled={pins.saving || !!pins.uncertain} onClick={() => {
+            if (!pinComposing.current && !pins.saving && !pins.uncertain) void setPin({ conversationId: current.conversationId, pinned: !pins.confirmed?.conversationIds.includes(current.conversationId) });
+          }}>{pins.confirmed?.conversationIds.includes(current.conversationId) ? 'Unpin conversation' : 'Pin conversation'}</button>
+          {pins.uncertain && !pins.saving && <button type="button" disabled={memoryLocked || !connected || !pins.available} onClick={() => { if (!pinComposing.current) void retryPin(); }}>Retry original pin change</button>}
+        </div>
         {rename === selected && <form onSubmit={event => { event.preventDefault(); if (title.trim()) { void update({ action: 'rename', conversationId: current.conversationId, title }); setRename(null); } }}>
           <label htmlFor="conversation-title">Conversation title</label><input id="conversation-title" maxLength={100} value={title} onChange={event => setTitle(event.target.value)} autoFocus required />
           <button type="submit">Save title</button><button type="button" onClick={() => setRename(null)}>Cancel</button>
         </form>}
       </div>}
+      {(pins.message || pins.saving || pins.uncertain) && <p className="conversation-pin-status" role="status" aria-live="polite">{pins.message}{pins.uncertain && ` Original conversation: ${conversations.find(item => item.conversationId === pins.uncertain!.conversationId)?.title ?? pins.uncertain.conversationId} (${pins.uncertain.conversationId}); desired state: ${pins.uncertain.pinned ? 'pinned' : 'unpinned'}.`}</p>}
     </aside>
     {proactiveOpen && <div className="memory-content"><ProactivePanel key={selected} conversationId={selected} onLocked={setMemoryLocked}
       onBack={() => { setProactiveOpen(false); requestAnimationFrame(() => proactiveButton.current?.focus()); }}

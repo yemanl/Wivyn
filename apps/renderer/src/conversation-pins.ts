@@ -1,0 +1,72 @@
+import { ConversationPinsSchema } from '@wivyn/contracts';
+import type { ConversationPins, ConversationPinSet, ConversationPinsPort } from '@wivyn/contracts';
+
+export interface PinPresentation {
+  confirmed?: ConversationPins | undefined;
+  available: boolean;
+  saving: boolean;
+  uncertain?: ConversationPinSet | undefined;
+  message: string;
+}
+// Independent of selection, drafts, history and Find. Only native confirmations rank rows.
+export class ConversationPinsController {
+  state: PinPresentation = { available: false, saving: false, message: 'Loading pin state…' };
+  private epoch = 0;
+  private reading = 0;
+  private publishedRead = 0;
+  constructor(private port: ConversationPinsPort, private publish: (state: PinPresentation) => void) {}
+  private emit(patch: Partial<PinPresentation>) { this.state = { ...this.state, ...patch }; this.publish(this.state); }
+  private confirm(value: unknown) {
+    const next = ConversationPinsSchema.parse(value);
+    if (this.state.confirmed && next.revision < this.state.confirmed.revision) return false;
+    this.emit({ confirmed: next, available: true });
+    return true;
+  }
+  disconnected() {
+    this.epoch++;
+    this.emit({ available: false, message: this.state.confirmed ? 'Pin state unavailable. Showing last confirmed pins.' : 'Pin state unavailable.' });
+  }
+  async read() {
+    if (this.state.saving) return;
+    const epoch = this.epoch, sequence = ++this.reading;
+    try {
+      const result = await this.port.read();
+      if (epoch !== this.epoch || this.state.saving || sequence < this.publishedRead) return;
+      if (!this.confirm(result)) return;
+      this.publishedRead = sequence;
+      const uncertain = this.state.uncertain;
+      if (uncertain && result.conversationIds.includes(uncertain.conversationId) !== uncertain.pinned) {
+        this.emit({ message: 'Pin change not confirmed. Retry the original desired state explicitly.' });
+      } else this.emit({ uncertain: undefined, message: !uncertain && this.state.message.startsWith('Pin limit reached') ? this.state.message : '' });
+    } catch {
+      if (epoch === this.epoch && !this.state.saving && sequence >= this.publishedRead) {
+        this.publishedRead = sequence;
+        this.emit({ available: false, message: this.state.confirmed ? 'Pin state unavailable. Showing last confirmed pins.' : 'Pin state unavailable.' });
+      }
+    }
+  }
+  async set(input: ConversationPinSet, retry = false) {
+    if (this.state.saving || !this.state.available || !this.state.confirmed) return;
+    if (this.state.uncertain && (!retry || input.conversationId !== this.state.uncertain.conversationId || input.pinned !== this.state.uncertain.pinned)) return;
+    // Copy both fields before the first await. Selection changes cannot retarget this operation.
+    const desired = { conversationId: input.conversationId, pinned: input.pinned };
+    const epoch = ++this.epoch;
+    this.emit({ saving: true, uncertain: desired, message: 'Saving pin change…' });
+    try {
+      const result = await this.port.set(desired);
+      if (epoch !== this.epoch) throw new Error();
+      if (!this.confirm(result) || result.conversationIds.includes(desired.conversationId) !== desired.pinned) throw new Error();
+      this.emit({ uncertain: undefined, message: '' });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (code === 'capacity' || code === 'unknown_conversation' || code === 'invalid_request') {
+        this.emit({ uncertain: undefined, message: code === 'capacity' ? 'Pin limit reached (32). Unpin a conversation before pinning another.' : 'Could not change pins for the original conversation.' });
+        // A definite refusal needs no retry, but still refresh authority.
+      } else this.emit({ message: this.state.available ? 'Pin change unknown. Checking the original conversation…' : 'Pin state unavailable. Showing last confirmed pins; original change remains unknown.' });
+    } finally {
+      this.emit({ saving: false });
+    }
+    await this.read();
+  }
+}
+

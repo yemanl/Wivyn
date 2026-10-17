@@ -93,3 +93,21 @@ readiness: quarantined old work cannot disable future B recovery/C delivery.
 Dispatch captures a seal epoch before awaits and rechecks it after budget commit;
 provider fetch also runs a synchronous final check. Reservations remain charged
 when seal/cancellation prevents invocation. See [regressions](../../docs/evidence/p1-006d/review-72/README.md).
+
+## Conversation pins (Issue #83)
+
+`conversation-pins.ts` stores only revision and up to 32 unique public chat UUIDs
+in the existing Harness's native `wivyn.conversation-pins` v1 Session document.
+Read defaults stay marker-free. Desired-state writes atomically validate ordinary
+registry membership, saved state and capacity; repeats retain their revision.
+Archive and admissions are independent. Read/write serialization makes a read
+after a lost mutation reply authoritative. Corrupt pins remain preserved and
+unavailable while ordinary valid chat opens normally. Shutdown drains admitted
+pin operations before native close.
+
+`conversation-pins-service.ts` supplies bounded strict private v8 read/set replies;
+there is no model tool, HTTP route, provider request or renderer storage. Keyless
+management uses the same native commits. Native regressions are automatically
+discovered in `src/conversation-pins*.test.ts`, with legacy/running-work assertions
+in `src/conversations.test.ts`. See the [contract](../../docs/CONTRACTS.md#private-conversation-pins-v8-issue-83)
+and [actual local checks and unexecuted runtime coverage](../../docs/evidence/issue-83/README.md).

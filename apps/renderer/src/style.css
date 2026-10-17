@@ -168,3 +168,10 @@ textarea[readonly] { color: var(--muted); }
 @media (forced-colors: active) {
   .conversation-filter :focus-visible { outline-color: Highlight; }
 }
+
+.conversation-pin-indicator { display: block; padding-inline: 8px; font-size: 12px; }
+.conversation-pin-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.conversation-pin-status { font-size: 12px; overflow-wrap: anywhere; }
+@media (forced-colors: active) {
+  .conversation-pin-actions :focus-visible { outline-color: Highlight; }
+}

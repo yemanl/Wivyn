@@ -1,3 +1,4 @@
+import { ConversationPinsReplySchema } from '@wivyn/contracts';
 import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/contracts';
 import { ExecutionReplySchema } from '@wivyn/contracts';
 import { contextBridge, ipcRenderer } from 'electron';
@@ -36,7 +37,14 @@ async function proactiveCall<K extends keyof typeof PROACTIVE_REPLY_KINDS>(opera
   if (reply.kind !== PROACTIVE_REPLY_KINDS[operation]) throw new Error('runtime_unavailable');
   return reply.value as ProactiveValues[(typeof PROACTIVE_REPLY_KINDS)[K]];
 }
+async function pinsCall(operation: 'pins_read' | 'pins_set', input: object) {
+  const reply = ConversationPinsReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
+  if (reply.kind === 'error') throw new Error(reply.code);
+  if (reply.kind !== operation) throw new Error('runtime_unavailable');
+  return reply.value;
+}
 const bridge: DesktopBridge = {
+  pins: { read: () => pinsCall('pins_read', {}), set: input => pinsCall('pins_set', input) },
   desktopStatus: async () => DesktopPlatformSchema.parse(await ipcRenderer.invoke('wivyn:desktop_status')),
   proactive: {
     capabilities: () => proactiveCall('routine_capabilities', {}),

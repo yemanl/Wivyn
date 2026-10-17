@@ -186,3 +186,26 @@ A's transaction-only `verifyAndBind` is called inside B reserve/native admission
 `desktop-host.ts` defines a separate validated Main↔Engine host-call/lifecycle envelope. Engine owns desired settings; Main owns actual tray/window/notification availability. `desktopStatus` returns only bounded platform status/navigation facts. Main's single-instance lock and the Engine data lock prevent parallel owners; activation recreates only BrowserWindow. Quit seals first, then joins journals/commands, disposes notification and tray resources, closes MCP/Harness and releases storage ownership.
 
 Renderer `ProactivePanel` composes the existing controlled RoutineEditor/Center and Inbox/ResidentControls. `TaskWorkspace` composes paged TaskHistory/Result components in both existing Tasks and the new panel; no second task implementation exists. Results remain in Engine catalogs. `useConversation.stageResult` stages a quoted untrusted excerpt; private result-reference binding classifies the subsequent ordinary journaled request as `reference`, never automatic-memory evidence. See [protocol](CONTRACTS.md#private-proactive-v7-p1-006d) and [integration evidence](evidence/p1-006d/README.md).
+
+## Issue #83: independent native conversation pins
+
+The existing Harness owns one additional version-1 Session document,
+`wivyn.conversation-pins`, containing a monotone revision and at most 32 unique
+registered public conversation UUIDs. `conversation-pins.ts` uses the same native
+`defineDoc`/`snapshot`/`commit`/`tx.doc` patterns as the existing Session stores;
+reads do not acquire an absent document. Writes validate registry membership and
+the complete saved pin set in one commit, independently of admissions/model work.
+A short read/write queue makes reconciliation follow earlier mutation processing.
+Shutdown drains that queue before closing the existing Harness. Corrupt pins
+remain unavailable without failing otherwise valid chat startup or resetting data.
+
+Private v8 adds two fixed operations through the existing worker/Main/preload
+boundaries. The renderer's independent pin controller fences stale reads by
+mutation epoch, read order and native revision, retains immutable desired-state
+retries, and never owns durable pin authority. Sidebar ordering is a stable
+partition of the full validated list before title filtering; selection and
+reconciliation continue using the original registry order. Per-conversation
+history, drafts, Find, scrolling, running tasks and selection storage retain their
+existing owners. No SQL, sidecar, runtime/tool/provider or registry migration is
+introduced. See [contract](CONTRACTS.md#private-conversation-pins-v8-issue-83) and
+[validation limits](evidence/issue-83/README.md).

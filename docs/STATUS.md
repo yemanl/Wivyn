@@ -290,3 +290,37 @@ The earlier hosted CI records and 30-minute job budget remain historical/optiona
 reproduction evidence. No product runtime, dependency or trusted harness changes
 are included in this owner-maintenance PR. Full feature delivery evidence must
 come from the separately retested feature head, not from this policy-only change.
+
+## Issue #83 saved-conversation pins (source implemented; runtime validation unavailable here)
+
+This task snapshot adds an explicit selected-conversation Pin/Unpin control,
+accessible Pinned row text and stable pinned-first presentation before the existing
+title filter. Pin time never changes order inside either group. The full original
+list still owns current metadata, selection fallback and history navigation.
+Archive, titles/timestamps, messages, drafts, Find, reading positions and retained
+admission identities remain independent.
+
+Strict private v8 read/set operations reach a bounded Engine-owned native Session
+document, `wivyn.conversation-pins` v1. An absent document reads empty without a
+write; atomic desired-state commits validate ordinary registry membership and all
+saved IDs, increment revisions only for real changes and enforce 32 pins.
+Corrupt state stays unavailable/preserved without disabling valid chat. Reads
+serialize after earlier mutation processing. Renderer epochs/revisions fence
+stale replies; unknown changes retain original target/desired boolean, reconcile
+without replay and offer explicit same-state retry. Disconnection retains the
+last confirmed presentation/history with a warning and disables writes.
+
+Two new dependency-free ordering/title-filter tests and five existing filter/Find
+matcher tests pass locally on Node 22.22.3. TypeScript syntax checks passed for the
+touched `.ts` sources using Node's transform-types/check mode; this is not a
+TypeScript typecheck. New native/Contracts/controller/message-port tests and seven
+actual Electron scenarios are present in existing default-discovery paths. They
+have not run here: pnpm, installed dependencies, the TypeScript compiler, Electron
+and Docker are absent, and network/dependency access is unavailable. No runtime,
+full-suite, bundle or independent-review pass is claimed. The [focused acceptance
+record](evidence/issue-83/README.md) maps A1–A10 and commands to these limits.
+
+Baseline clarification: the assigned Issue's supplied history records Issue #79
+closed and PR #80 merged. Its earlier implementation-time validation prose above
+is historical; it is not a new claim that #79 is still awaiting merge. No unrelated
+historical acceptance records were changed.
