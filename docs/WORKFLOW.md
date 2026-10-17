@@ -18,7 +18,7 @@ Idea / request
   -> Owner dispatches Issue to Codex
   -> Codex branch/worktree + code + tests + doc updates
   -> Draft PR (linked to Issue)
-  -> CI + reproducible demo/eval evidence
+  -> Full local verification + isolated Electron evidence (Actions manual/optional)
   -> Review feedback / revisions
   -> Owner-approved merge
   -> Status/documentation aligned
@@ -44,7 +44,7 @@ Do not auto-merge or deploy.
 ## Pull request review gates
 
 1. Issue scope and defined acceptance criteria genuinely met.
-2. Tests and failure-path checks reproducible; required CI green.
+2. Complete exact-head local docs/typecheck/tests/smoke/build/bundle checks and isolated Electron E2E reproducible; independent current-head review passes. GitHub Actions are optional manual diagnostics under ADR-0009.
 3. No credential leak, unsafe tool escalation, or unapproved external effects.
 4. UI states, keyboard paths, and reduced motion considered for GUI changes.
 5. Correctness cannot regress for the sake of a performance number.
