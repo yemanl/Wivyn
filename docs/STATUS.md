@@ -584,6 +584,18 @@ pass; the corrected Desktop-spec typecheck and runtime/Electron results remain
 unavailable here.
 
 
+Latest supplied #93 validation at
+`2658d3ead57d01f83794bfe4bd36f5f203a06686` passed ordinary verification
+and completed 95 of 100 isolated Electron cases before the former 20-minute
+suite watchdog terminated execution. This is incomplete Electron evidence and
+does not demonstrate A9 acceptance or a fresh independent-review pass. The
+current source retains the native snapshot-spy overload correction and the
+complete explicit same-ID admission-recovery journey. No feature or test change
+is justified by the infrastructure timeout. The owner-maintenance budget change
+below is already integrated; this feature preserves that harness and all existing
+assertions. See [the updated feature evidence](evidence/issue-93/README.md).
+
+
 ## Isolated Electron execution budget (owner maintenance #94)
 
 The isolated runner bounds complete container test execution to 30 minutes instead

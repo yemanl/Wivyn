@@ -1,7 +1,7 @@
 # Issue #93: active confirmed-routine history
 
-Implementation snapshot; full runtime/Desktop acceptance is not demonstrated in
-this dependency-free coding environment. No independent-review pass is claimed.
+Implementation snapshot; available evidence does not demonstrate full
+runtime/Desktop acceptance. No independent-review pass is claimed.
 
 ## Delivered behavior and compatibility
 
@@ -37,8 +37,8 @@ existing ownership.
 
 ## A1–A9 source and regression map
 
-All new `.test.ts` and `.spec.ts` files use existing default discovery. Tests
-listed here are authored coverage, not executed runtime evidence.
+All new `.test.ts` and `.spec.ts` files use existing default discovery. This
+table maps regression source; supplied and local execution results appear below.
 
 | Criterion | Connected implementation | Regression source |
 | --- | --- | --- |
@@ -129,6 +129,30 @@ For this correction,
 and `node scripts/check-docs.mjs` pass locally. These checks do not establish a
 corrected Desktop-spec compiler pass or execute this actual Electron journey;
 dependencies, pnpm, TypeScript, Electron and Docker remain unavailable here.
+
+
+## Supplied ordinary verification and interrupted Electron suite
+
+The controller reports that validation at
+`2658d3ead57d01f83794bfe4bd36f5f203a06686` passed ordinary verification
+and completed 95 of the 100 isolated Electron cases before the former 20-minute
+suite watchdog terminated execution. The supplied summary does not identify
+which five cases remained; it cannot establish completion of every feature
+journey or a complete Electron pass. A9 acceptance and fresh independent-review
+evidence are not demonstrated.
+
+Owner maintenance #94 / merged PR #95 has already integrated a 30-minute
+full-suite execution budget into this source. The feature introduces no harness,
+retry, timeout or assertion change in response to the interruption. Source
+inspection confirms that the snapshot spy still captures and forwards all
+native overload arguments, and the admission journey still fully stops/relaunches
+Electron/Engine before explicitly retrying the original UUID/message and reading
+the authoritative snapshot for its one-turn assertions.
+
+Local rechecks pass: the two dependency-free transcript/title matcher files
+(5 tests), syntax stripping of the native routine test and active-routine Desktop
+spec, and documentation validation (97 Markdown files / 620 local links). They
+provide no additional Electron or dependency-backed execution evidence.
 
 ## Limits
 
