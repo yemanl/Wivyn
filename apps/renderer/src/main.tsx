@@ -66,7 +66,7 @@ function App() {
     {capabilitiesOpen && <div className="memory-content"><CapabilityManager key={selected} conversationId={selected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
     {memoryOpen ? <div className="memory-content"><MemoryManager automaticMemory={window.wivyn.automaticMemory} key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
     <div className="conversation-content" data-hidden={memoryOpen || capabilitiesOpen || proactiveOpen} inert={memoryOpen || capabilitiesOpen || proactiveOpen} aria-hidden={memoryOpen || capabilitiesOpen || proactiveOpen}>
-    <Transcript snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />
+    <Transcript active={!memoryOpen && !capabilitiesOpen && !proactiveOpen} snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />
     <footer className="writing-dock">
       <div className="composer-column">
         <div className="connection" role="status" aria-live="polite"><span className={`status-dot ${ready ? 'ready' : ''}`} aria-hidden="true" /><strong>{status}</strong><span className="status-detail">{detail}</span></div>

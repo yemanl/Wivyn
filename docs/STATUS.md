@@ -11,6 +11,7 @@ Integration branch for #67: `integration/p1-006d`, from fetched `origin/main` **
 | Request idempotency | Scoped to conversation; identical normalized retries converge; changed payload conflicts | A/B/C reused UUID, concurrent retry and restart tests |
 | Independent recovery | All user conversations configured before scheduling; interrupted calls can replay; archive never aborts work | A held while B/C answer; archived A recovers after reopen |
 | Desktop admission journal | Version 2, up to 64 unresolved conversations; legacy single payload accepted; only exact matching snapshot clears its entry; short mutations and per-conversation ACK queues | Atomic mode-0600 writes, corrupt/duplicate rejection, real-window ambiguous/restart scenarios |
+| Selected-conversation Find | Issue #75 selected saved-history Find; 59/59 isolated Electron tests and required gates passed at 54647f8 (supplied controller evidence) | [Scope, local checks and acceptance map](evidence/issue-75/README.md) |
 | Selection / drafts | Main persists selected UUID separately; corrupt preferences warn/fall back without overwriting; in-window drafts and scroll positions belong to each conversation | Real-window switching and restart tests; ordinary drafts are not saved on quit |
 | Read-only workspace tools | Merged PR #20; existing three tools apply to every authorized user conversation | Existing adversarial/replay suite plus new-conversation isolation and revocation tests |
 | HTTP diagnostic | v1 root-only, unauthenticated; current/prior workspace binding or sticky memory history prevents startup before recovery/listening; dynamic supplied-Agent checks | Existing native HTTP / process tests retained |
@@ -192,6 +193,37 @@ Engine checks, mounted Electron checks and simulated OS notification behavior.
 
 The [local controller policy](AUTONOMOUS-DEVELOPMENT.md) governs an external, owner-local development tool, separate from the Electron product. This governance PR requires owner review/merge; it does not demonstrate a completed autonomous feature cycle or grant release/deployment authority. Controller runtime, private logs and credentials remain outside this repository.
 
+
+## Issue #75 selected-conversation Find
+
+The renderer adds **Find in conversation**, Ctrl/Cmd+F, a bounded labelled literal
+query, occurrence count, highlights and wrapped previous/next navigation over
+only the selected validated snapshot's saved user messages and answered outcomes.
+Search remains ephemeral and works on loaded history without Engine connectivity.
+Conversation switches discard Find state; queries do not change drafts/admission
+identities or enter transport/storage. Hidden conversation content relinquishes
+shortcut ownership to Memories, Skills & actions and Routines & inbox. Explicit
+navigation scrolls only history; polls/answer completion preserve the reader and
+Latest messages restores following.
+
+At tested SHA **54647f81e291328ce1ae04ddc833cfb1f26062fa**, the supplied
+independent review reports successful typecheck, test, smoke, build, bundle and
+documentation checks: **451 core/integration tests passed; 19 script tests passed,
+one platform skip; 59/59 isolated Electron tests passed** in 11.8 minutes. All six
+Find scenarios passed, covering literal matches/viewport navigation, A/B drafts
+and committed updates, keyless restart/disconnection, keyboard/media/sizes,
+retained admissions/failures and real tool/hidden-task exclusion. Hosted verify,
+docs and desktop-e2e checks report SUCCESS for that head.
+
+The [validation record](evidence/issue-75/README.md#verified-source-and-command-results)
+links the supplied review, [hosted CI](https://github.com/Yeman-sker/Wivyn/actions/runs/38992719711)
+and Desktop job, and records synthetic artifacts at
+`e2e-artifacts/run-CEDuC9/`. Earlier failed/cancelled results remain explicitly
+historical. The full-suite evidence is bound to the tested SHA; this documentation
+correction changes no runtime, tests or harness. Full logs/binary artifacts are
+in controller storage, not this isolated task container. Linux verification does
+not certify native macOS IME/screen readers or large-history performance.
+
 ## Electron CI job budget (Issue #77)
 
 The hosted Linux `desktop-e2e` job has a bounded 30-minute total budget for setup,
@@ -200,7 +232,7 @@ PR #76's earlier run logged 59/59 tests passed (14.1m), but its old 15-minute jo
 cap cancelled the job during post-test processing. That cancelled check is not a
 successful CI result. This infrastructure change preserves all cases, assertions,
 commands, permissions, sandbox settings and retries; it makes no speed claim.
-Normal CI must validate this revision, and the paused feature requires validation
-on its resulting current head after the owner-approved baseline is integrated.
+The successful Find validation at `54647f8` above includes the resulting baseline;
+the earlier cancelled check remains historical evidence.
 See [the CI protocol](E2E.md#ci-and-artifacts) and
 [the failed hosted run](https://github.com/Yeman-sker/Wivyn/actions/runs/38989910485).

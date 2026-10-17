@@ -49,3 +49,43 @@ both public conversation/task IDs into a direct detail read, including archived
 or later-page work, independently of the selected chat. Selected detail precedes
 the history list so the target is visible on navigation. Notification navigation
 uses this same route after Renderer recreation. See [regressions](../../docs/evidence/p1-006d/review-72/README.md).
+
+## Issue #75: Find in the selected saved conversation
+
+**Find in conversation** and Ctrl/Cmd+F open a labelled query field in the visible
+conversation view. Previous/Next and Enter/Shift+Enter in the query wrap through
+individual occurrences in saved request order, user text before committed answer
+text. Escape or Close Find clears the query/highlights and restores launcher
+focus. Buttons retain their ordinary keyboard activation. The field accepts up
+to 200 UTF-16 code units (the native `maxLength` convention), including pasted
+whitespace. Matching uses literal non-overlapping substrings, folds English A–Z
+only, and preserves exact Chinese, punctuation and all source offsets. Highlights
+use React text nodes and `mark`; HTML-like answers remain inert/selectable.
+
+`transcript-find.ts` derives results from the selected UUID's existing validated
+snapshot. Find makes no bridge or model request, stores no index/query, and cannot
+search other conversations, drafts, unadmitted journal inputs, Activity, tools or
+hidden tasks. Switching conversation clears Find before the next frame, including
+while history loads. Missing/mismatched history reports loading/unavailable;
+disconnected history remains locally searchable with its existing status.
+
+Explicit query/navigation actions scroll only the transcript viewport and suspend
+following. Identical polls and new committed answers keep the active occurrence,
+focus and reading position. Clearing/closing Find keeps that reading location;
+Latest messages returns to the bottom and restores following. Existing drafts,
+admission identities and per-conversation reading positions keep their original
+ownership. The hidden conversation view does not handle shortcuts while Memories,
+Skills & actions or Routines & inbox is open.
+
+Dependency-free matcher tests run with
+`node --test apps/renderer/src/transcript-find.test.mjs`. The existing automatic
+Desktop spec discovery includes `tests/desktop/find.spec.ts`, using the actual
+Electron fixture and native durable store. At tested SHA
+`54647f81e291328ce1ae04ddc833cfb1f26062fa`, the supplied controller review reports
+**59/59 isolated Electron tests passed**, including all six Find scenarios, and
+successful verification gates (451 core/integration tests; 19 script tests passed,
+one platform skip). The [Issue #75 validation record](../../docs/evidence/issue-75/README.md#verified-source-and-command-results)
+links the review and successful hosted CI, records synthetic artifacts at
+`e2e-artifacts/run-CEDuC9/`, and preserves earlier failures as historical evidence.
+This remains selected-conversation Find, with no indexed or large-history
+performance claim and no native OS accessibility certification.
