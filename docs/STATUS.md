@@ -400,3 +400,39 @@ rendering regressions retain their assertions and cover this defect. The correct
 React suites cannot run in this dependency-free coding container; no corrected
 full-suite or Electron pass is claimed. The linked acceptance record distinguishes
 this supplied failed run from the locally executable pure checks.
+
+## Issue #87: Saved automatic-memory source inspector (awaiting full validation)
+
+Memories now offers an explicit **Inspect automatic sources** control for
+validated automatic-origin records, including user-maintained ones. One
+inspector captures UUID/revision/authority and resolves original/latest evidence
+through the existing explicit private conversation read. It validates the full
+shared envelope and conversation identity, matches the exact request and requires
+an answered committed outcome before displaying only its saved user message.
+Original/latest roles and public conversation/request/hash attribution are
+labelled separately; identical provenance shares roles. Manual records infer no
+source turn. Text is inert, selectable and wrapped, with copy distinguishing saved
+messages from extraction quotes, hash verification and current-memory accuracy.
+
+Opening/retrying reads at most two distinct conversations, sharing reads within
+a conversation. There is no list prefetch or new cache/index/logging/persistence.
+Source failures are independent and explicitly retryable. Generations and
+captured identity/revision/provenance fence stale results; close, replacement,
+observed record change/removal and panel/conversation-keyed unmount clear excerpts.
+Loaded text remains readable with a freshness warning after disconnect; fresh
+failed reads report unavailability. Existing exact-match journal housekeeping,
+chat selection/drafts/Find/reading/filter/pins, work and write/admission recovery
+retain their original semantics. Keyboard, composition/229-safe Escape ownership,
+focus restoration with `preventScroll`, themes/forced colors/reduced motion and
+compact wrapping are included.
+
+The [focused acceptance record](evidence/issue-87/README.md) maps A1–A9 to the
+connected implementation, new default-discovered asynchronous/static tests and
+five actual Electron journeys using the unchanged shared fixture. Those new
+dependency-backed tests have not run here. Documentation and TypeScript syntax
+checks pass; five existing dependency-free transcript/title-filter tests pass.
+Syntax checks are not typecheck, JSX or runtime evidence. This container lacks
+installed dependencies, pnpm, TypeScript, Electron and Docker. No full-suite,
+Electron acceptance or independent-review pass is claimed. Full exact-head
+controller verification remains required. Reads remain full/unpaginated; no
+extraction, storage, transport, dependency, harness or policy change is included.
