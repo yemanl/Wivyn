@@ -87,7 +87,7 @@ function App() {
       </div>}
       {(pins.message || pins.saving || pins.uncertain) && <p className="conversation-pin-status" role="status" aria-live="polite">{pins.message}{pins.uncertain && ` Original conversation: ${conversations.find(item => item.conversationId === pins.uncertain!.conversationId)?.title ?? pins.uncertain.conversationId} (${pins.uncertain.conversationId}); desired state: ${pins.uncertain.pinned ? 'pinned' : 'unpinned'}.`}</p>}
     </aside>
-    {proactiveOpen && <div className="memory-content"><ProactivePanel key={selected} conversationId={selected} onLocked={setMemoryLocked}
+    {proactiveOpen && <div className="memory-content"><ProactivePanel key={selected} conversationId={selected} connected={connected} onLocked={setMemoryLocked}
       onBack={() => { setProactiveOpen(false); requestAnimationFrame(() => proactiveButton.current?.focus()); }}
       onReference={result => { if (stageResult(result)) { setProactiveOpen(false); requestAnimationFrame(() => document.getElementById('message')?.focus()); } }}
       onAction={id => { select(id); setProactiveOpen(false); setCapabilitiesOpen(true); }} /></div>}

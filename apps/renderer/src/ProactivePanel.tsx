@@ -4,6 +4,8 @@ import { ProactiveErrorSchema } from '@wivyn/contracts';
 import { RoutineCenter } from './features/routines/RoutineCenter';
 import { RoutineEditor } from './features/routines/RoutineEditor';
 import { Inbox, ResidentControls } from './features/inbox/Inbox';
+import { createInboxSelection } from './features/inbox/result-selection';
+import type { ResultLookupState } from './features/tasks/result-lookup';
 import { TaskWorkspace } from './TaskWorkspace';
 
 function definition(value: Routine | RoutineProposalView['proposal']): Definition {
@@ -13,8 +15,8 @@ const pendingWrites = new Map<string, () => Promise<void>>();
 type Editor = { value: Definition; routineId: string; expectedRevision: number; proposalId: string };
 const editors = new Map<string, Editor>();
 type Definition = Pick<Routine, 'conversationId' | 'title' | 'content' | 'schedule' | 'capabilities' | 'budget'>;
-export function ProactivePanel({ conversationId, onBack, onReference, onAction, onLocked }: {
-  conversationId: string; onBack(): void; onReference(result: TaskResult): void; onAction(conversationId: string): void; onLocked(value: boolean): void;
+export function ProactivePanel({ conversationId, onBack, onReference, onAction, onLocked, connected }: {
+  conversationId: string; connected: boolean; onBack(): void; onReference(result: TaskResult): void; onAction(conversationId: string): void; onLocked(value: boolean): void;
 }) {
   const client = window.wivyn.proactive;
   const [taskTarget, setTaskTarget] = useState<TaskBinding>();
@@ -26,7 +28,8 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
   const [occurrenceNext, setOccurrenceNext] = useState<Record<string, string | null>>({});
   const [inbox, setInbox] = useState<PublicPage<InboxItem>>({ items: [], next: null });
   const [selected, setSelected] = useState<InboxItem | null>(null);
-  const [result, setResult] = useState<TaskResult | null>(null);
+  const [resultState, setResultState] = useState<ResultLookupState>({ status: 'idle', result: null });
+  const [inboxSelection] = useState(() => createInboxSelection(client, setSelected, setResultState));
   const [hidden, setHidden] = useState(false);
   const [settings, setSettings] = useState<ResidentSettings>({ enabled: false, notifications: false });
   const [platform, setPlatform] = useState<DesktopPlatform>({ resident: 'disabled', notification: 'disabled', navigation: null });
@@ -55,14 +58,9 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
     const page = await client.inbox({ hidden: filter, limit: 16, ...(cursor ? { cursor } : {}) });
     if (alive.current && version === revision.current) setInbox(page);
   }
-  async function selectItem(itemId: string) {
-    const item = await client.inboxItem({ itemId });
-    const answer = item.target.kind === 'result' ? await client.result({ resultId: item.target.resultId }) : null;
-    if (alive.current) { setSelected(item); setResult(answer); }
-    return item;
-  }
   async function navigate(itemId: string) {
-    const item = await selectItem(itemId);
+    const item = await inboxSelection.select(itemId);
+    if (!item) return;
     switch (item.target.kind) {
       case 'routine_proposal': {
         const value = await client.proposal({ proposalId: item.target.proposalId });
@@ -107,11 +105,12 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
       if (!stopped) timer = setTimeout(() => void poll(), 1000);
     };
     void poll();
-    return () => { stopped = true; alive.current = false; revision.current++; clearTimeout(timer); onLocked(false); };
+    return () => { stopped = true; alive.current = false; revision.current++; inboxSelection.invalidate(); clearTimeout(timer); onLocked(false); };
   }, [conversationId]);
   return <section className="capability-manager" aria-label="Routines and inbox">
     <button type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</button>
     <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} aria-current={value === tab ? 'page' : undefined} onClick={() => setTab(value)}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
+    {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
     {error && <p role="alert">{error}</p>}
     {pending.current && <button disabled={busy} type="button" onClick={() => void run(pending.current!, true)}>Retry original operation</button>}
     {tab === 'routines' && <>
@@ -132,8 +131,8 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
         }} />
       </>}
     </>}
-    {tab === 'inbox' && <Inbox items={inbox.items} selected={selected} result={result} hidden={hidden} next={inbox.next} busy={busy} error={error}
-      onSelect={id => void run(async () => { await selectItem(id); })}
+    {tab === 'inbox' && <Inbox items={inbox.items} selected={selected} result={resultState.result} resultStatus={resultState.status} hidden={hidden} next={inbox.next} busy={busy} error={error}
+      onSelect={id => void run(async () => { await inboxSelection.select(id); })}
       onReload={() => void run(() => loadInbox())} onNext={cursor => void run(() => loadInbox(cursor))}
       onHidden={value => { setHidden(value); void run(() => loadInbox(undefined, value)); }}
       onDecide={input => void run(async () => { const item = await client.decideInbox(input); if (alive.current) setSelected(item); await loadInbox(); }, true)}

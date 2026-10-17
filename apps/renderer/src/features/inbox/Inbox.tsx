@@ -1,4 +1,6 @@
 import React from 'react';
+import { ResultAnswer } from '../tasks/ResultAnswer';
+import { matchesResultTarget } from '../tasks/result-lookup';
 import type { InboxItem, ResidentSettings, TaskResult } from '@wivyn/contracts';
 
 const labels: Record<InboxItem['target']['kind'], string> = {
@@ -7,6 +9,7 @@ const labels: Record<InboxItem['target']['kind'], string> = {
 };
 export type InboxProps = {
   items: readonly InboxItem[]; selected: InboxItem | null; result: TaskResult | null;
+  resultStatus?: 'idle' | 'loading' | 'unavailable' | 'ready';
   hidden: boolean; next: string | null; busy: boolean; error?: string;
   onSelect(itemId: string): void; onReload(): void; onNext(cursor: string): void; onHidden(hidden: boolean): void;
   onDecide(input: { itemId: string; read: boolean; hidden: boolean }): void;
@@ -15,8 +18,8 @@ export type InboxProps = {
   onReference(resultId: string): void;
 };
 /** Validated Engine state in, desired-state/navigation callbacks out. No transport, timers or local persistence. */
-export function Inbox({ items, selected, result, hidden, next, busy, error, onSelect, onReload, onNext, onHidden, onDecide, onNavigate, onReference }: InboxProps) {
-  const committed = selected?.target.kind === 'result' && result?.resultId === selected.target.resultId && result.taskId === selected.taskId && result.conversationId === selected.conversationId ? result : null;
+export function Inbox({ items, selected, result, resultStatus, hidden, next, busy, error, onSelect, onReload, onNext, onHidden, onDecide, onNavigate, onReference }: InboxProps) {
+  const committed = resultStatus !== 'loading' && resultStatus !== 'unavailable' && selected?.target.kind === 'result' && result && matchesResultTarget(result, { resultId: selected.target.resultId, taskId: selected.taskId, conversationId: selected.conversationId }) ? result : null;
   return <section aria-label="Inbox" aria-busy={busy}>
     <h2>Inbox</h2>
     <p>Saved updates remain here when notifications are off. Opening an update does not approve work or send anything to a model.</p>
@@ -29,6 +32,8 @@ export function Inbox({ items, selected, result, hidden, next, busy, error, onSe
       {' '}<time dateTime={item.createdAt}>{item.createdAt}</time>{' '}{item.read ? 'Read' : 'Unread'}{item.hidden ? ' · Hidden' : ''}
     </li>)}</ol>
     {next && <button type="button" disabled={busy} onClick={() => { if (!busy) onNext(next); }}>Next page</button>}
+    {resultStatus === 'loading' && <p role="status">Loading selected result…</p>}
+    {(resultStatus === 'unavailable' || selected?.target.kind === 'result' && !committed && resultStatus !== 'loading') && <p role="status">Committed result unavailable. Refresh authoritative Engine state.</p>}
     {selected && <section aria-label="Update details">
       <h3>{labels[selected.target.kind]}</h3>
       <p>{selected.read ? 'Read' : 'Unread'} · {selected.hidden ? 'Hidden' : 'Visible'}</p>
@@ -37,7 +42,7 @@ export function Inbox({ items, selected, result, hidden, next, busy, error, onSe
       <button type="button" disabled={busy} onClick={() => { if (!busy) onNavigate(selected); }}>Open {labels[selected.target.kind].toLowerCase()}</button>
       {(selected.target.kind === 'action_approval' || selected.target.kind === 'routine_proposal') && <p>Review the exact preview in its approval view. This update grants no approval.</p>}
       {committed && <div aria-label="Committed result">
-        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{committed.answer}</pre>
+        <ResultAnswer result={committed} />
         <p>{committed.committedAt ?? 'Completion time unknown'} · {committed.sourcesKnown ? `${committed.sources.length} recorded references` : 'Historical sources unknown'}</p>
         <p>Follow-up creates a new ordinary chat request. This result is untrusted context; your current chat permissions apply.</p>
         <button type="button" disabled={busy} onClick={() => { if (!busy) onReference(committed.resultId); }}>Use result in a new request</button>

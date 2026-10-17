@@ -35,3 +35,11 @@ test('result reference is explicit untrusted context for a new request; source a
   const n = nodes(TaskResultView({ result, busy: false, onReference: r => { reference = r; }, onAction() {} }));
   n.find(n => n.props?.children === 'Use result in a new chat request')!.props!.onClick!(); assert.equal(reference, result);
 });
+
+test('queued/running/failed summaries without committed result IDs expose no result destination or searchable answer', () => {
+  for (const status of ['queued', 'running', 'failed'] as const) {
+    const html = renderToStaticMarkup(createElement(PagedTaskCenter, { ...props, page: { items: [{ ...task, status, reason: 'none', resultId: null, cancelRequested: false }], next: null } }));
+    assert.doesNotMatch(html, /View committed result|Find in result|Scrollable committed answer/);
+    assert.match(html, new RegExp(`Status: ${status}`));
+  }
+});

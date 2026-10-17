@@ -178,3 +178,47 @@ Tab/Enter/Space navigation. It checks activation guards during saving and
 reconciliation, focus retention, completion transfer and respect for moved focus, while leaving the actual bridge,
 Engine pin state and trusted fixture untouched. This controlled-view regression
 is focus evidence only; the seven original journeys cover real native persistence.
+
+## Issue #85: Find in a committed task result
+
+Tasks → **View committed result** (also in Skills & actions) and Inbox → **Task
+result** share `features/tasks/ResultAnswer`. **Find in result** opens a labelled
+multiline query with a 200 UTF-16-unit limit, polite occurrence count and wrapped
+Previous/Next navigation. Enter/Shift+Enter navigate inside the query; Escape or
+Close Find clears search and restores launcher focus with `preventScroll`.
+Composition/229 guards apply. There is no global shortcut; conversation Find
+keeps its existing ownership and state.
+
+Only the currently loaded validated answer is searched. Literal non-overlapping
+matching folds English A–Z only and preserves saved offsets/text, including
+Chinese, emoji, whitespace, newlines and HTML-like content. React text nodes and
+`mark` keep the answer inert, selectable and wrapped. Query changes select the
+first occurrence; explicit navigation reveals it inside the bounded labelled
+keyboard-scrollable answer region, without scrolling ancestor panels. Same-result
+rerenders/history polls do not move focus or the reader.
+
+The public result ID keys ephemeral search state. Replacement and unmount clear
+it before another result appears; returning/restarting starts closed. Dedicated
+selected-result and saved-Inbox-item lookup fences clear old content before
+awaits and reject obsolete replies and mismatched result/task/conversation IDs.
+Loading/unavailable views never fabricate a report. Loaded results remain locally
+searchable after Engine disconnection, with the existing connection/history-read
+warning visible. Search performs no bridge/model call or durable mutation and
+does not stage a follow-up. Source references and explicit follow-up/approval
+controls retain their existing owners.
+
+The default tasks/inbox test globs include matcher, static React and asynchronous
+lookup regressions. Six actual native-task Electron journeys are discovered in
+`tests/desktop/result-find.spec.ts` using the unchanged fixture. In the isolated
+coding container, eight new pure tests and five existing matcher tests passed;
+React/typecheck/full-suite and Electron execution were unavailable. See the
+[acceptance and command record](../../docs/evidence/issue-85/README.md) for exact
+limits. Full exact-head local gates and independent review remain required.
+
+
+`ResultAnswer.tsx` explicitly imports the React runtime so both the root `tsx`
+test runner's classic JSX calls and the renderer's automatic JSX build can render
+it. Supplied validation found five rendering failures before this correction;
+existing shared-answer and connected Tasks/Inbox tests cover the affected paths.
+Their corrected execution remains unavailable in the coding container; the linked
+acceptance record records the failed run without a passing-suite claim.

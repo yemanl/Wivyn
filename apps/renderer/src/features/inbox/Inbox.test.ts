@@ -44,3 +44,26 @@ test('resident/notification controls default off and display real platform statu
   inputs[0]!.props!.onChange!({ target: { checked: true } }); inputs[1]!.props!.onChange!({ target: { checked: true } });
   assert.deepEqual(changes, [{ enabled: true, notifications: false }, { enabled: false, notifications: true }]);
 });
+
+test('only an exactly bound committed Inbox result mounts shared Find; loading/unavailable never fabricates answer content', () => {
+  for (const mismatch of [{ resultId: 'other' }, { taskId: 'other' }, { conversationId: 'other' }]) {
+    const html = renderToStaticMarkup(createElement(Inbox, { ...props, result: { ...result, ...mismatch } }));
+    assert.doesNotMatch(html, /Find in result|synthetic result/);
+    assert.match(html, /Committed result unavailable/);
+  }
+  const loaded = renderToStaticMarkup(createElement(Inbox, props));
+  assert.match(loaded, /Find in result/); assert.match(loaded, /Scrollable committed answer/);
+  for (const resultStatus of ['loading', 'unavailable'] as const) {
+    for (const supplied of [null, result]) {
+      const html = renderToStaticMarkup(createElement(Inbox, { ...props, result: supplied, resultStatus }));
+      assert.doesNotMatch(html, /Find in result|synthetic result/);
+      assert.match(html, resultStatus === 'loading' ? /Loading selected result/ : /Committed result unavailable/);
+    }
+  }
+});
+
+test('a result update without a saved task binding cannot expose searchable content', () => {
+  const html = renderToStaticMarkup(createElement(Inbox, { ...props, selected: { ...item, taskId: null } }));
+  assert.doesNotMatch(html, /Find in result|synthetic result/);
+  assert.match(html, /Committed result unavailable/);
+});

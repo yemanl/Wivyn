@@ -2,6 +2,8 @@ import { CapabilityActivity } from './Activity';
 import { useEffect, useRef, useState } from 'react';
 import type { PublicPage, TaskSummary, TaskLifecycle, TaskResult, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { DEFAULT_EXECUTION_BUDGET, ProactiveErrorSchema } from '@wivyn/contracts';
+import { createResultLookup } from './features/tasks/result-lookup';
+import type { ResultLookupState } from './features/tasks/result-lookup';
 import { PagedTaskCenter, TaskResultView } from './features/tasks/TaskHistory';
 
 type Attempt = Parameters<ProactiveClient['admit']>[0];
@@ -13,7 +15,9 @@ export function TaskWorkspace({ conversationId, target, onReference, onAction }:
   const client = window.wivyn.proactive;
   const [page, setPage] = useState<PublicPage<TaskSummary>>({ items: [], next: null });
   const [detail, setDetail] = useState<TaskLifecycle | null>(null);
-  const [result, setResult] = useState<TaskResult | null>(null);
+  const [resultState, setResultState] = useState<ResultLookupState>({ status: 'idle', result: null });
+  const [resultLookup] = useState(() => createResultLookup(resultId => client.result({ resultId }), setResultState));
+  const result = resultState.result;
   const [archived, setArchived] = useState(false);
   const [content, setContent] = useState(drafts.get(conversationId) ?? '');
   const [attempt, setAttempt] = useState(attempts.get(conversationId));
@@ -38,7 +42,7 @@ export function TaskWorkspace({ conversationId, target, onReference, onAction }:
       if (alive.current) timer = setTimeout(() => void tick(), 750);
     };
     void tick();
-    return () => { alive.current = false; revision.current++; clearTimeout(timer); };
+    return () => { alive.current = false; revision.current++; resultLookup.invalidate(); clearTimeout(timer); };
   }, [conversationId]);
   useEffect(() => {
     if (!target) return;
@@ -109,7 +113,9 @@ export function TaskWorkspace({ conversationId, target, onReference, onAction }:
       onCancel={binding => void run(() => window.wivyn.execution.tasks.cancel(binding), true)}
       onCloseAttention={binding => { const input = { ...binding, requestId: crypto.randomUUID() }; void run(() => client.closeAttention(input), true); }}
       onRetry={binding => void run(() => reviewRetry(binding))}
-      onResult={resultId => void run(async () => { const value = await client.result({ resultId }); if (alive.current) setResult(value); })} />
+      onResult={(resultId, binding) => void run(() => resultLookup.load({ resultId, ...binding }))} />
+    {resultState.status === 'loading' && <p role="status">Loading selected result…</p>}
+    {resultState.status === 'unavailable' && <p role="alert">Committed result unavailable. Refresh authoritative Engine state.</p>}
     {result && <TaskResultView result={result} busy={busy} onReference={value => { if (onReference) onReference(value); else setError('Open Routines & inbox → Tasks to continue in the current chat.'); }} onAction={() => onAction?.()} />}
   </>;
 }

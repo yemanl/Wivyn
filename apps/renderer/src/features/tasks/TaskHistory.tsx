@@ -1,4 +1,5 @@
 import React from 'react';
+import { ResultAnswer } from './ResultAnswer';
 import type { PublicPage, TaskBinding, TaskLifecycle, TaskResult, TaskSummary } from '@wivyn/contracts';
 
 const textStyle = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } as const;
@@ -17,7 +18,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, error, onNext, o
   onDetail(binding: TaskBinding): void; onArchive(binding: TaskBinding, archived: boolean): void;
   onCancel(binding: TaskBinding): void; onCloseAttention(binding: TaskBinding): void;
   /** Parent obtains fresh task/request IDs and asks for current permission/budget confirmation. */
-  onRetry(binding: TaskBinding): void; onResult(resultId: string): void;
+  onRetry(binding: TaskBinding): void; onResult(resultId: string, binding: TaskBinding): void;
 }) {
   return <section aria-label="Task history" aria-busy={busy}>
     <h2>Task history</h2>
@@ -34,7 +35,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, error, onNext, o
         <Execution execution={task.execution} />
         <button type="button" disabled={busy} onClick={() => onDetail(binding)}>Task details</button>
         <button type="button" disabled={busy} onClick={() => onArchive(binding, !task.archived)}>{task.archived ? 'Restore display' : 'Archive display'}</button>
-        {task.resultId && <button type="button" disabled={busy} onClick={() => onResult(task.resultId!)}>View committed result</button>}
+        {task.resultId && <button type="button" disabled={busy} onClick={() => onResult(task.resultId!, binding)}>View committed result</button>}
         {(task.status === 'queued' || task.status === 'running') && <button type="button" disabled={busy || task.cancelRequested} onClick={() => onCancel(binding)}>Cancel task</button>}
         {task.status === 'needs_attention' && <div>
           <p>Reason: {task.reason.replaceAll('_', ' ')}. Inspect external effects and any pending file approval. Cancellation cannot undo effects.</p>
@@ -52,7 +53,7 @@ export function TaskResultView({ result, busy, onReference, onAction }: {
   result: TaskResult; busy: boolean; onReference(result: TaskResult): void; onAction(proposalId: string): void;
 }) {
   return <section aria-label="Committed task result"><h3>Committed task result</h3>
-    <p style={textStyle}>{result.answer}</p>
+    <ResultAnswer result={result} />
     <p>Committed time: {result.committedAt ?? 'unknown'}. Task: {result.taskId}.</p>
     {!result.sourcesKnown && <p>Historical sources are unknown.</p>}
     <ul aria-label="Verified result references">{result.sources.map((source, i) => <li key={i}>{source.kind === 'web' ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}</a> : <button type="button" disabled={busy} onClick={() => onAction(source.proposalId)}>Review file action</button>}</li>)}</ul>
