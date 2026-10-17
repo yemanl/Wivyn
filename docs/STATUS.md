@@ -191,3 +191,16 @@ Engine checks, mounted Electron checks and simulated OS notification behavior.
 ## Local development automation governance
 
 The [local controller policy](AUTONOMOUS-DEVELOPMENT.md) governs an external, owner-local development tool, separate from the Electron product. This governance PR requires owner review/merge; it does not demonstrate a completed autonomous feature cycle or grant release/deployment authority. Controller runtime, private logs and credentials remain outside this repository.
+
+## Electron CI job budget (Issue #77)
+
+The hosted Linux `desktop-e2e` job has a bounded 30-minute total budget for setup,
+the complete existing Electron suite, cleanup and synthetic artifact export.
+PR #76's earlier run logged 59/59 tests passed (14.1m), but its old 15-minute job
+cap cancelled the job during post-test processing. That cancelled check is not a
+successful CI result. This infrastructure change preserves all cases, assertions,
+commands, permissions, sandbox settings and retries; it makes no speed claim.
+Normal CI must validate this revision, and the paused feature requires validation
+on its resulting current head after the owner-approved baseline is integrated.
+See [the CI protocol](E2E.md#ci-and-artifacts) and
+[the failed hosted run](https://github.com/Yeman-sker/Wivyn/actions/runs/38989910485).
