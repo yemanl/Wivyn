@@ -26,7 +26,7 @@ function run(args, { capture = false, log } = {}) {
       timedOut = true;
       console.error(`Docker ${args[0]} timed out; stopping this operation.`);
       current.kill('SIGTERM');
-    }, args[0] === 'build' ? 900_000 : args[0] === 'start' ? 1_200_000 : 30_000);
+    }, args[0] === 'build' ? 900_000 : args[0] === 'start' ? 1_800_000 : 30_000);
     timer.unref();
     let output = '';
     const stream = log ? createWriteStream(join(artifacts, log)) : undefined;

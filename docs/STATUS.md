@@ -582,3 +582,16 @@ answered turn and one provider call. The unchanged shared fixture owns restart;
 no test-host or product behavior changed. Local syntax stripping and docs checks
 pass; the corrected Desktop-spec typecheck and runtime/Electron results remain
 unavailable here.
+
+
+## Isolated Electron execution budget (owner maintenance #94)
+
+The isolated runner bounds complete container test execution to 30 minutes instead
+of 20. The 100-case #93 attempt reached 95 passing cases before the old deadline
+terminated execution; the preceding 94-case baseline took 19.5 minutes. Neither
+observation establishes a pass for the unfinished #93 suite. Build and Docker
+management deadlines, per-case limits, assertions, retries, sandboxing and artifact
+cleanup retain their behavior. See [the runner protocol](E2E.md). Existing runner
+regressions and documentation checks validate this maintenance change separately
+from the mandatory fresh full feature verification; no new full-suite pass or
+performance improvement is claimed here.
