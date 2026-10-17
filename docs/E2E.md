@@ -109,7 +109,7 @@ pressure. Five runs are a scalability target, not a requirement or a measured
 capacity guarantee. Do not add scheduling/queues or stop unrelated containers.
 See [measured concurrency and resource constraints](evidence/issue-41/concurrency.md).
 
-For hosted Linux CI the existing path is unchanged:
+For optional manually dispatched hosted Linux reproduction, the commands remain:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -164,7 +164,9 @@ For repository documentation validation use `node scripts/check-docs.mjs` or
 in the host browser. Generated E2E report Markdown is excluded from the source
 documentation checker.
 
-The `desktop-e2e` GitHub Actions job installs the pinned Electron binary and runs `xvfb-run -a pnpm e2e:desktop` on `ubuntu-latest` for pushes and pull requests. Its bounded 30-minute job budget includes dependency setup, the complete suite, cleanup and artifact export. A passing Playwright summary alone does not make a cancelled or timed-out job successful. `verify` retains frozen install/typecheck/test/smoke/build/bundle/docs gates. The artifact `electron-desktop-e2e` uploads `test-results/` and `playwright-report/` even on failure, with seven-day retention. Foundation run/job links are in [Issue #13 evidence](evidence/issue-13/README.md); preview evidence and current run/job links are in [Issue #15 evidence](evidence/issue-15/README.md) and its Draft PR.
+Under [ADR-0009](DECISIONS/0009-local-verification-gates.md), complete local verification and `pnpm e2e:isolated` on the exact PR head are mandatory. The controller retains SHA/diff-bound logs, screenshots, traces and reports locally and supplies them to a fresh independent Reviewer. Missing or failed local proof blocks merging. Both GitHub Actions workflows are `workflow_dispatch`-only; missing/pending/failed optional Actions, including artifact-storage/upload failures, do not trigger product-code rework or replace local evidence. Actual GitHub server-required checks or distinct-user approvals still bind ordinary merges.
+
+The manually dispatched `desktop-e2e` job installs the pinned Electron binary and runs `xvfb-run -a pnpm e2e:desktop` on `ubuntu-latest`. It is an optional second environment, not the autonomous feature gate. Its bounded 30-minute job budget includes dependency setup, the complete suite, cleanup and artifact export. A passing Playwright summary alone does not make a cancelled or timed-out job successful. `verify` retains frozen install/typecheck/test/smoke/build/bundle/docs gates. The optional hosted artifact `electron-desktop-e2e` uploads `test-results/` and `playwright-report/` even on failure, with seven-day retention. Foundation run/job links are in [Issue #13 evidence](evidence/issue-13/README.md); preview evidence and current run/job links are in [Issue #15 evidence](evidence/issue-15/README.md) and its Draft PR.
 
 Each fixture captures screenshots and context traces before close, plus runtime and whole process-tree metrics JSON. HTML report: `playwright-report/desktop/index.html`; machine-readable report: `test-results/desktop-report.json`. Inspect with:
 

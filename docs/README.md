@@ -6,7 +6,7 @@ The documentation system is deliberately small, linked, and accountable. The Git
 | --- | --- | --- |
 | [PRODUCT](PRODUCT.md) | Why, whom for, scope and principles | Product decision |
 | [DESKTOP](DESKTOP.md) | Electron product architecture and Pi Durable process isolation | Desktop direction or packaging decision |
-| [E2E](E2E.md) | Real Electron + Playwright verification, test artifacts and CI requirements | Every Desktop UI and test infrastructure change |
+| [E2E](E2E.md) | Real Electron + Playwright local merge gates, artifacts and optional manual Actions | Every Desktop UI and test infrastructure change |
 | [ARCHITECTURE](ARCHITECTURE.md) | Boundaries and technical design | Structural change |
 | [CONTRACTS](CONTRACTS.md) | GUI-engine protocol and deferred extensions | Transport change |
 | [P1-006-CONTRACT](P1-006-CONTRACT.md) | Frozen proactive task delivery DTOs, ports and A/B/C/D handoff | P1-006 shared contract change |
