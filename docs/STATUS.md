@@ -290,3 +290,68 @@ The earlier hosted CI records and 30-minute job budget remain historical/optiona
 reproduction evidence. No product runtime, dependency or trusted harness changes
 are included in this owner-maintenance PR. Full feature delivery evidence must
 come from the separately retested feature head, not from this policy-only change.
+
+## Issue #83 saved-conversation pins (controller-validated baseline; reconciliation correction)
+
+This task snapshot adds an explicit selected-conversation Pin/Unpin control,
+accessible Pinned row text and stable pinned-first presentation before the existing
+title filter. Pin time never changes order inside either group. The full original
+list still owns current metadata, selection fallback and history navigation.
+Archive, titles/timestamps, messages, drafts, Find, reading positions and retained
+admission identities remain independent.
+
+Strict private v8 read/set operations reach a bounded Engine-owned native Session
+document, `wivyn.conversation-pins` v1. An absent document reads empty without a
+write; atomic desired-state commits validate ordinary registry membership and all
+saved IDs, increment revisions only for real changes and enforce 32 pins.
+Corrupt state stays unavailable/preserved without disabling valid chat. Reads
+serialize after earlier mutation processing. Renderer epochs/revisions fence
+stale replies; unknown changes retain original target/desired boolean, reconcile
+without replay and offer explicit same-state retry. Disconnection retains the
+last confirmed presentation/history with a warning and disables writes.
+
+The supplied independent review for `412c8a3cacad778a34992712abf4deeb44dd3624`
+reports successful frozen installation, docs, typecheck, 458 core/integration
+tests, 21 script tests (one additional macOS-only test skipped on Linux), smoke,
+build, bundle-check and 72/72 isolated Electron tests. It confirms the earlier
+retry-focus correction and passes A1–A5/A7–A9, but identifies an A6 sequencing
+defect: explicit retry could send another write before reconciliation finished.
+That reviewed source did not receive acceptance.
+
+The controller now explicitly tracks retry eligibility, clears it before mutations
+and reconciliation reads, and enables it only when a valid, current read shows
+the captured desired state is still unmet. The controller rejects premature,
+retargeted and no-longer-needed retries. An unavailable reconciliation keeps writes
+disabled. The production controls keep retry mounted and focusable with guarded
+`aria-disabled` during saving and reconciliation. Failure retains focus;
+authoritative completion transfers it with `preventScroll` only if retry still
+owns focus. Deliberately moved focus is respected.
+
+Two additional connected native/message-port regressions hold the authoritative
+read after a committed lost ACK or an undelivered request. Both assert zero extra
+writes while waiting; only the unmet result permits an explicit original retry.
+The existing unavailable-read test now also asserts retry rejection. The mounted
+Electron focus regression covers the new checking interval with Enter/Space
+activation guards, alongside its saving/failure/completion and moved-focus checks.
+It uses controlled presentation in a separate region of the real window; the
+seven native Electron journeys remain the persistence/IPC evidence.
+
+Seven dependency-free ordering/filter/Find tests pass locally on Node 22.22.3.
+Changed `.ts` files pass Node syntax checks; these are not TypeScript typecheck or
+JSX validation. pnpm, installed dependencies, TypeScript, Electron and Docker are
+unavailable here. No dependency-backed or full-suite pass is claimed for this
+revised source. The [focused acceptance record](evidence/issue-83/README.md) maps
+the source, supplied results and limits.
+
+Supplied controller validation at `d4fcc49a816a8084b5916be1c99e4e29bec145c2`
+installed frozen dependencies, passed documentation and Contracts/Renderer/Web
+package typechecks, then stopped in the Engine pin regression with TS7022 on its
+HTTP response variable. That variable now has an explicit Fetch `Response` type;
+the real HTTP requests and 404 assertions remain intact. No compiler settings,
+assertions or test discovery changed. The full typecheck, runtime suites and
+Electron acceptance are not demonstrated by that failed run or local syntax checks.
+
+Baseline clarification: the assigned Issue's supplied history records Issue #79
+closed and PR #80 merged. Its earlier implementation-time validation prose above
+is historical; it is not a new claim that #79 is still awaiting merge. No unrelated
+historical acceptance records were changed.

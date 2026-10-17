@@ -47,3 +47,15 @@ ACK and supply synthetic notification handles to the existing notification adapt
 Playwright triggers the synthetic OS click in Main; saved-ID lookup, navigation,
 Renderer recreation and Engine are real. These controls are absent from production,
 covered by bundle checks, and do not certify native OS delivery or permissions.
+
+## Private conversation pins (Issue #83)
+
+The preload's fixed `pins` object exposes only `read()` and desired-state `set()`.
+Two allowlisted private v8 channels use the existing sender/frame/app-URL checks,
+strict schemas, 4,096-byte request/reply bounds and correlation/kind validation.
+Pin authority stays in Engine's native Session document; Main adds no file or
+journal. V1–v7, selection, pending-message recovery and renderer isolation retain
+their existing paths. No pin fault flag or test-host API is added. The ordinary
+Electron specs exercise controls, keyless restart and Engine disconnect through
+the unchanged shared fixture. See [contracts](../../docs/CONTRACTS.md#private-conversation-pins-v8-issue-83)
+and [acceptance/execution limits](../../docs/evidence/issue-83/README.md).

@@ -168,3 +168,51 @@ Production `DesktopRequest`/`DesktopReply` include strict v7 envelopes and a fix
 Main-only `desktopStatus` validates a bounded `DesktopPlatform` object (actual resident/notification state plus nullable itemId navigation). Separate strict host/lifecycle messages allow only settings apply, generic item notification and seal/resume hints; they expose no generic renderer IPC. Clicking a system notification resolves saved itemId through Engine, opens its destination and never marks read, approves, sends a model request or writes files.
 
 An explicit `result_reference` binds resultId/conversationId/new requestId after Engine lookup. Renderer stages untrusted quoted text and waits for owner Send, then uses the unchanged conversation admission journal. The Engine persists `reference` provenance atomically with new admission, including after restart/retry. See [frozen semantics](P1-006-CONTRACT.md), [security](SECURITY.md) and [evidence](evidence/p1-006d/README.md).
+
+## Private conversation pins v8 (Issue #83)
+
+`window.wivyn.pins` exposes only `read()` and `set({conversationId, pinned})`.
+Strict private version-8 requests are `{schemaVersion:8,id:UUID,operation,input}`;
+`pins_read` takes an empty object and `pins_set` requires a public UUID and a
+boolean desired state. There is no toggle command. Both successful replies are
+`{schemaVersion:8,id,kind:operation,value:{revision,conversationIds}}`.
+The revision is a nonnegative safe integer; the UUID array is unique and bounded
+to 32. Failure replies have `kind:error` and only `invalid_request`,
+`unknown_conversation`, `capacity`, `pins_unavailable` or `runtime_unavailable`.
+Main validates owning sender, top frame, exact app URL, argument count, payload,
+reply correlation and expected kind. Engine/Main bound both serialized UTF-8
+requests and replies to 4,096 bytes; preload validates reply shape and kind.
+The existing 64 in-flight/five-second limits apply. V1–v7 envelopes and HTTP v1
+retain their existing formats and behavior; pins have no HTTP or model operation.
+
+The Engine's version-1 native Session document `wivyn.conversation-pins` is the
+only authority. An absent document reads as revision zero and no pins without
+creating a document. A write checks the ordinary conversation registry and
+validates all saved pins in the native transaction. Unknown UUIDs, hidden task
+identities, corrupt/duplicate/unregistered saved pins and extra fields reject;
+corrupt state is preserved and does not disable valid chat. At 32 pins a new pin
+returns `capacity` without changing state; unpin and same-desired-state retries
+remain possible. A real change increments revision once; a repeated desired
+state returns the current revision. Registry/admission documents, timestamps,
+archive flags, messages and native/public mappings keep their existing formats.
+
+Pin reads and writes share a short Engine queue. A reconciliation read issued
+after a mutation reply or timeout waits for earlier mutation processing. Renderer
+mutation epochs, read ordering and revisions fence stale replies. Rendering uses
+only confirmed state: pinned rows first, original registry order inside each
+set, followed by the existing title filter. Current metadata, selection fallback,
+journals and history lookup still use the original full list. Archive is
+independent and Restore remains necessary before new messages.
+
+A failed first read reports unavailable and disables pin writes. A later failure
+retains the last confirmed presentation with a warning. An ambiguous write keeps
+the captured original UUID and desired boolean, reconciles without replay, and
+offers only an explicit same-desired-state retry if a subsequent authoritative
+read does not confirm it. While that read is pending, retry stays mounted and
+focusable with guarded `aria-disabled`; the controller also rejects retry calls.
+Unavailable reconciliation disables writes. A confirming read removes retry
+without replay. The retry identifies its original conversation even
+when selection has changed. Disconnection disables writes and preserves loaded
+history/presentation. Pin management is keyless and never requests a provider.
+Unconfirmed operations live only in-window; after quit, Engine state is read
+again. See the [acceptance record](evidence/issue-83/README.md) for execution limits.

@@ -1,3 +1,4 @@
+import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYTES } from '@wivyn/contracts';
 import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/contracts';
 import { createResidentController, createNotificationAdapter } from './resident/index.js';
 import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/contracts';
@@ -142,7 +143,7 @@ async function start() {
     }
     let parsed;
     try {
-      if ((data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
+      if ((data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
       parsed = DesktopReplySchema.safeParse(data);
     } catch { rejectRequests(); return; }
     if (!parsed.success) { rejectRequests(); return; }
@@ -304,6 +305,20 @@ async function start() {
         if (reply.id !== id || reply.kind !== 'error' && reply.kind !== PROACTIVE_REPLY_KINDS[operation] || Buffer.byteLength(JSON.stringify(reply)) > MAX_PROACTIVE_REPLY_BYTES) throw new Error('runtime_unavailable');
         return reply;
       } catch { return { schemaVersion: 7, id, kind: 'error', code: 'runtime_unavailable' }; }
+    });
+  }
+  for (const operation of ['pins_read', 'pins_set'] as const) {
+    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
+      trusted(event, args, true);
+      const id = randomUUID();
+      try {
+        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_PIN_BYTES) return { schemaVersion: 8, id, kind: 'error', code: 'invalid_request' };
+        const request = ConversationPinsRequestSchema.safeParse({ schemaVersion: 8, id, operation, input: args[0] });
+        if (!request.success) return { schemaVersion: 8, id, kind: 'error', code: 'invalid_request' };
+        const reply = ConversationPinsReplySchema.parse(await call(request.data));
+        if (reply.id !== id || reply.kind !== 'error' && reply.kind !== operation || Buffer.byteLength(JSON.stringify(reply)) > MAX_PIN_BYTES) throw new Error();
+        return reply;
+      } catch { return { schemaVersion: 8, id, kind: 'error', code: 'runtime_unavailable' }; }
     });
   }
   ipcMain.handle('wivyn:health', async (event, ...args: unknown[]) => { trusted(event, args); return privateValue({ schemaVersion: 1, id: randomUUID(), operation: 'health' }); });

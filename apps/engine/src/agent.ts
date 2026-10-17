@@ -1,3 +1,4 @@
+import { createConversationPins } from './conversation-pins.js';
 import { z } from 'zod';
 import { randomUUID, createHash } from 'node:crypto';
 import { mkdir, rmdir, unlink, writeFile, realpath } from 'node:fs/promises';
@@ -297,6 +298,8 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     actions = createActionService(createActionStore(harness), createActionFilesystem({ dataDirectory, currentGrant: async () => grant ? { root: grant.root, identity: grant.identity } : undefined }));
     for (const pending of await actions.pendingRecovery()) await actions.reconcile(pending.proposalId, pending.conversationId);
     const index = async () => RegistrySchema.parse(await harness.snapshot(Conversations, context));
+    const pins = createConversationPins(harness, async tx =>
+      (tx ? RegistrySchema.parse(await tx.doc(Conversations)) : await index()).conversations.map(entry => entry.conversationId));
     const lookup = async (id: string) => {
       const entry = (await index()).conversations.find(item => item.conversationId === id);
       if (!entry) throw new AdmissionError(404, 'unknown_conversation');
@@ -514,6 +517,16 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     const executions = new Set<Promise<unknown>>();
     let creationQueue = Promise.resolve();
     return {
+      pins: {
+        async read() {
+          if (transport !== 'private' || closing) throw new PrivateTransportRequiredError();
+          return pins.read();
+        },
+        async set(input: import('@wivyn/contracts').ConversationPinSet) {
+          if (transport !== 'private' || closing || sealed) throw new PrivateTransportRequiredError();
+          return pins.set(input);
+        },
+      },
       proactive: {
         check(write: boolean) { if (transport !== 'private' || closing || write && sealed) throw new TaskLifecycleError('policy_denied'); },
         async admit(input: Parameters<import('@wivyn/contracts').ProactiveClient['admit']>[0]) {
@@ -755,7 +768,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
         return submissionTransport === 'http' ? serializeHttpAdmission(admit) : admit();
       },
       async close() {
-        closing ??= (async () => { stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await Promise.allSettled([...executions]); await reconcileQueue; await mcp?.close(); await harness.close(context); await release(); })();
+        closing ??= (async () => { stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await Promise.allSettled([...executions]); await reconcileQueue; await pins.drain(); await mcp?.close(); await harness.close(context); await release(); })();
         await closing;
       },
     };

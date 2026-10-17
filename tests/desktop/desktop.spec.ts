@@ -7,7 +7,8 @@ test('real Electron: keyless history, narrow bridge, sandbox and denied boundari
   const { app, page } = await desktop.launch({ keyless: true });
   await expect(page.locator('.connection[role=status]')).toContainText('Model not configured');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
-  expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, bridge: Object.keys(window.wivyn).sort(), origin: location.href }))).toEqual({ node: 'undefined', process: 'undefined', bridge: ['automaticMemory', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation'], origin: 'wivyn://app/index.html' });
+  expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, bridge: Object.keys(window.wivyn).sort(), origin: location.href }))).toEqual({ node: 'undefined', process: 'undefined', bridge: ['automaticMemory', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation'], origin: 'wivyn://app/index.html' });
+  expect(await page.evaluate(() => Object.keys(window.wivyn.pins).sort())).toEqual(['read', 'set']);
   expect(await app.evaluate(({ BrowserWindow }) => {
     const prefs = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
     return { nodeIntegration: prefs.nodeIntegration, contextIsolation: prefs.contextIsolation, sandbox: prefs.sandbox };
@@ -41,6 +42,7 @@ test('real Electron: keyless history, narrow bridge, sandbox and denied boundari
   });
   const untrusted = await extraWindow;
   expect(await untrusted.evaluate(async () => { try { await window.wivyn.getHealth(); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
+  expect(await untrusted.evaluate(async () => { try { await window.wivyn.pins.read(); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   await untrusted.close();
   await desktop.capture('keyless');
   expect(desktop.calls()).toBe(0);
