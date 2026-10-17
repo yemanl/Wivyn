@@ -130,3 +130,15 @@ native/message-port tests cover keyless reopen, read-only chat/settings/task
 semantics, replacement/disabled IDs, actual text/settings failures and HTTP
 exclusion. See [contract](../../docs/CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89)
 and [execution limits](../../docs/evidence/issue-89/README.md).
+
+## Filtered Inbox reads (Issue #91)
+
+`inbox-filter-service.ts` delegates private v10 `inbox_page_filtered` to the existing
+Inbox's bounded `filteredPage`. It checks the private read boundary, validates the
+complete reply and maps failures to existing safe proactive codes. The worker
+uses the existing shutdown drain, 4,096-byte request and 4,000,000-byte reply caps.
+Read/hidden state remains in existing native rows; no write, wake, model/tool call,
+new document or HTTP operation is added. Legacy v7 pages/cursors remain supported.
+Connected message-port tests use real native task delivery and keyless reopen;
+[the evidence record](../../docs/evidence/issue-91/README.md) distinguishes authored
+coverage from locally executed checks.

@@ -487,3 +487,39 @@ Desktop/full-suite pass is claimed. The [focused acceptance record](evidence/iss
 maps A1–A9, supplied results and exact local checks. Full exact-head controller
 verification and independent review remain required. Existing cooperative
 filesystem and native-platform limits apply.
+
+## Issue #91: unread Inbox pages (implementation awaiting full validation)
+
+Inbox now offers **Show only unread updates**, initially unchecked, combining
+current unread state with the existing separate hidden view. One strict private
+v10 read reaches the existing Engine Inbox scanner. Native rows/catalogs/manifest
+and durable decisions keep their formats; legacy v7 pages and v1 cursors retain
+their behavior. New signed v2 cursors bind both filters, store/key, membership
+high-water, position and 15-minute expiry. Every call visits at most 32 positions
+and returns at most the requested limit (maximum 32). Empty continuation pages
+require explicit Next; Refresh starts a fresh traversal. Flags remain current,
+so new events or changed flags behind a cursor may require refresh.
+
+Panel-only filters survive tabs and reset on remount/Renderer recreation. Page
+read generations fence stale success/failure/unmount and pre-decision reads.
+Filter changes clear incompatible content before awaiting; failures differ from
+confirmed empty pages and can retain a same-view confirmed page with a warning.
+Confirmed read/hidden decisions refresh current filters while retaining the exact
+selected detail/result, Find and reading position. Outside-filter selection is
+explained without selecting another item. Disconnect preserves confirmed content
+and local Find with a warning and disables live controls. Existing uncertain
+writes, admission UUIDs, chat/draft/Find/reader, title filter/pins and work keep
+their existing owners.
+
+Default-discovered contract, native scanner/cursor, connected production
+message-port, asynchronous controller and static React regressions are authored.
+Six unchanged-fixture Electron journeys cover 34 real completions/empty prefix,
+explicit decision/detail retention, full keyless restart, keyboard/media/compact
+layouts/disconnect, chat preservation and same-ID absent-admission recovery.
+Those new dependency-backed tests have not run here. Five existing dependency-free
+transcript/title matcher checks pass on Node 22.22.3; changed `.ts` syntax and docs
+checks pass. Syntax checks are not TypeScript/JSX or runtime proof. This container
+lacks installed dependencies, pnpm, TypeScript, Electron and Docker. No full-suite,
+Electron acceptance or independent-review pass is claimed. The [acceptance record](evidence/issue-91/README.md)
+maps A1–A9, compatibility, exact local commands and unavailable evidence. No new
+native state, provider/tool call, dependency, timer, harness or policy is added.

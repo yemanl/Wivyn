@@ -54,19 +54,30 @@ export async function catalogId(h: Harness, position: number, count: number) {
 }
 const CursorSchema = z.strictObject({ v: z.literal(1), store: z.literal('inbox'), filter: z.boolean(), high: integer, position: integer, expires: integer })
   .refine(v => v.position <= v.high);
+const FilteredCursorSchema = z.strictObject({ v: z.literal(2), store: z.literal('inbox-filtered'), filter: z.boolean(), unreadOnly: z.boolean(), high: integer, position: integer, expires: integer })
+  .refine(v => v.position <= v.high);
+export type FilteredCursor = z.infer<typeof FilteredCursorSchema>;
 export type Cursor = z.infer<typeof CursorSchema>;
 const sign = (body: string, key: string) => createHmac('sha256', Buffer.from(key, 'hex')).update(body).digest('base64url');
-export function encodeCursor(value: Cursor, key: string) {
+export function encodeCursor(value: Cursor | FilteredCursor, key: string) {
   const body = Buffer.from(JSON.stringify(value)).toString('base64url');
   return `${body}.${sign(body, key)}`;
 }
 export function decodeCursor(token: string, key: string, hidden: boolean, count: number, now: number): Cursor {
+  return decode(token, key, hidden, count, now, CursorSchema);
+}
+export function decodeFilteredCursor(token: string, key: string, hidden: boolean, unreadOnly: boolean, count: number, now: number): FilteredCursor {
+  const value = decode(token, key, hidden, count, now, FilteredCursorSchema);
+  if (value.unreadOnly !== unreadOnly) throw new InboxError('cursor_invalid');
+  return value;
+}
+function decode<T extends Cursor | FilteredCursor>(token: string, key: string, hidden: boolean, count: number, now: number, schema: z.ZodType<T>): T {
   try {
     const [body, signature, extra] = token.split('.');
     if (!body || !signature || extra || token.length > 512) throw new InboxError('cursor_invalid');
     const expected = sign(body, key);
     if (signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) throw new InboxError('cursor_invalid');
-    const value = parse(CursorSchema, JSON.parse(Buffer.from(body, 'base64url').toString()), 'cursor_invalid');
+    const value = parse(schema, JSON.parse(Buffer.from(body, 'base64url').toString()), 'cursor_invalid');
     if (value.filter !== hidden || value.high > count) throw new InboxError('cursor_invalid');
     if (now >= value.expires) throw new InboxError('cursor_expired');
     return value;

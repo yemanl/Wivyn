@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import type { Tx } from '@earendil-works/pi-durable';
 import { z } from 'zod';
-import { InboxDecisionSchema, InboxItemSchema, ResidentSettingsSchema, TaskResultSchema, TaskSummarySchema, type InboxItem, type PublicPage } from '@wivyn/contracts';
+import { InboxFilteredInputSchema, InboxDecisionSchema, InboxItemSchema, ResidentSettingsSchema, TaskResultSchema, TaskSummarySchema, type InboxItem, type PublicPage } from '@wivyn/contracts';
 import type { InboxModule, InboxModulePorts } from '../proactive-contracts/ports.js';
-import { InboxError, InboxCatalog, InboxManifest, InboxRows, ManifestSchema, catalogId, decodeCursor, encodeCursor, liveRow, manifest, parse, row } from './store.js';
+import { InboxError, InboxCatalog, InboxManifest, InboxRows, ManifestSchema, catalogId, decodeCursor, decodeFilteredCursor, encodeCursor, liveRow, manifest, parse, row } from './store.js';
 
 const EventSchema = z.strictObject({ eventId: z.uuid(), sequence: z.number().int().positive().safe(), conversationId: z.uuid(),
   at: z.iso.datetime({ precision: 3 }), target: InboxItemSchema.shape.target, taskId: z.uuid().nullable(), routineId: z.uuid().nullable() });
@@ -101,28 +101,31 @@ export function createInboxService(ports: InboxModulePorts) {
       await commit<void>(async tx => { (await liveRow(tx, id)).notification = outcome; });
     }
   }
+  async function scan(query: { hidden: boolean; unreadOnly: boolean; cursor?: string | undefined; limit: number }, filtered: boolean): Promise<PublicPage<InboxItem>> {
+    const m = await manifest(ports.harness);
+    if (!m) { if (query.cursor) throw new InboxError('cursor_invalid'); return { items: [], next: null }; }
+    const now = Date.now();
+    const cursor = query.cursor
+      ? filtered ? decodeFilteredCursor(query.cursor, m.key, query.hidden, query.unreadOnly, m.count, now) : decodeCursor(query.cursor, m.key, query.hidden, m.count, now)
+      : filtered ? { v: 2 as const, store: 'inbox-filtered' as const, filter: query.hidden, unreadOnly: query.unreadOnly, high: m.count, position: 0, expires: now + 900_000 }
+      : { v: 1 as const, store: 'inbox' as const, filter: query.hidden, high: m.count, position: 0, expires: now + 900_000 };
+    const items: InboxItem[] = [];
+    for (let scanned = 0; scanned < 32 && cursor.position < cursor.high && items.length < query.limit; scanned++, cursor.position++) {
+      const id = await catalogId(ports.harness, cursor.position, m.count);
+      const value = await row(ports.harness, id);
+      if (!value) throw new InboxError('corrupt_store');
+      if (value.item.hidden === query.hidden && (!query.unreadOnly || !value.item.read)) items.push(value.item);
+    }
+    return { items, next: cursor.position === cursor.high ? null : encodeCursor(cursor, m.key) };
+  }
   const service = {
     /** At most 1024 events/source and 32 notification candidates per call. D schedules bounded follow-up passes. */
     reconcile: () => serial(async () => {
       for (const source of ['tasks', 'routines'] as const) for (let page = 0; page < 32; page++) if (!await consume(source)) break;
       await notify();
     }),
-    page: (input: { hidden: boolean; cursor?: string; limit: number }): Promise<PublicPage<InboxItem>> => serial(async () => {
-      const query = parse(PageSchema, input, 'invalid_input');
-      const m = await manifest(ports.harness);
-      if (!m) { if (query.cursor) throw new InboxError('cursor_invalid'); return { items: [], next: null }; }
-      const now = Date.now();
-      const cursor = query.cursor ? decodeCursor(query.cursor, m.key, query.hidden, m.count, now)
-        : { v: 1 as const, store: 'inbox' as const, filter: query.hidden, high: m.count, position: 0, expires: now + 900_000 };
-      const items: InboxItem[] = [];
-      for (let scanned = 0; scanned < 32 && cursor.position < cursor.high && items.length < query.limit; scanned++, cursor.position++) {
-        const id = await catalogId(ports.harness, cursor.position, m.count);
-        const value = await row(ports.harness, id);
-        if (!value) throw new InboxError('corrupt_store');
-        if (value.item.hidden === query.hidden) items.push(value.item);
-      }
-      return { items, next: cursor.position === cursor.high ? null : encodeCursor(cursor, m.key) };
-    }),
+    page: (input: { hidden: boolean; cursor?: string; limit: number }) => serial(() => scan({ ...parse(PageSchema, input, 'invalid_input'), unreadOnly: false }, false)),
+    filteredPage: (input: import('@wivyn/contracts').InboxFilteredInput) => serial(() => scan(parse(InboxFilteredInputSchema, input, 'invalid_input'), true)),
     get: (input: { itemId: string; conversationId?: string }) => serial(() => get(input)),
     /** Does not mark read or approve anything. D reauthorizes current target in its destination flow. */
     target: (input: { itemId: string; conversationId?: string }) => serial(async () => (await get(input)).target),

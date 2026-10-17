@@ -68,6 +68,7 @@ export interface ResidentAdapter {
 export interface InboxModule {
   reconcile(): Promise<void>;
   page(input: { hidden: boolean; cursor?: string; limit: number }): Promise<PublicPage<InboxItem>>;
+  filteredPage(input: import('@wivyn/contracts').InboxFilteredInput): Promise<PublicPage<InboxItem>>;
   decide(input: { itemId: string; read: boolean; hidden: boolean }): Promise<InboxItem>;
 }
 

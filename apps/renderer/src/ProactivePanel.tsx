@@ -4,6 +4,7 @@ import { ProactiveErrorSchema } from '@wivyn/contracts';
 import { RoutineCenter } from './features/routines/RoutineCenter';
 import { RoutineEditor } from './features/routines/RoutineEditor';
 import { Inbox, ResidentControls } from './features/inbox/Inbox';
+import { createInboxPages, initialInboxPage } from './features/inbox/page-controller';
 import { createInboxSelection } from './features/inbox/result-selection';
 import type { ResultLookupState } from './features/tasks/result-lookup';
 import { TaskWorkspace } from './TaskWorkspace';
@@ -26,11 +27,11 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
   const [proposalNext, setProposalNext] = useState<string | null>(null);
   const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
   const [occurrenceNext, setOccurrenceNext] = useState<Record<string, string | null>>({});
-  const [inbox, setInbox] = useState<PublicPage<InboxItem>>({ items: [], next: null });
+  const [inboxView, setInboxView] = useState(initialInboxPage);
+  const [inboxPages] = useState(() => createInboxPages(input => client.inboxFiltered(input), setInboxView));
   const [selected, setSelected] = useState<InboxItem | null>(null);
   const [resultState, setResultState] = useState<ResultLookupState>({ status: 'idle', result: null });
   const [inboxSelection] = useState(() => createInboxSelection(client, setSelected, setResultState));
-  const [hidden, setHidden] = useState(false);
   const [settings, setSettings] = useState<ResidentSettings>({ enabled: false, notifications: false });
   const [platform, setPlatform] = useState<DesktopPlatform>({ resident: 'disabled', notification: 'disabled', navigation: null });
   const [editor, updateEditor] = useState<Editor | null>(editors.get(conversationId) ?? null);
@@ -42,7 +43,6 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
   const pending = useRef<(() => Promise<void>) | null>(pendingWrites.get(conversationId) ?? null);
   const mutating = useRef(false);
   const lastNavigation = useRef<string | null>(null);
-  const revision = useRef(0);
   async function loadRoutines(cursor?: string) {
     const page = await client.routines({ limit: 16, ...(cursor ? { cursor } : {}) });
     const runs = await Promise.all(page.items.map(r => client.occurrences({ routineId: r.routineId, limit: 32 })));
@@ -52,11 +52,6 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
     const page = await client.pendingProposals({ limit: 16, ...(cursor ? { cursor } : {}) });
     const values = await Promise.all(page.items.map(p => client.proposal({ proposalId: p.proposalId })));
     if (alive.current) { setProposals(values); setProposalNext(page.next); }
-  }
-  async function loadInbox(cursor?: string, filter = hidden) {
-    const version = ++revision.current;
-    const page = await client.inbox({ hidden: filter, limit: 16, ...(cursor ? { cursor } : {}) });
-    if (alive.current && version === revision.current) setInbox(page);
   }
   async function navigate(itemId: string) {
     const item = await inboxSelection.select(itemId);
@@ -92,7 +87,9 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
   }
   useEffect(() => {
     alive.current = true;
-    void run(async () => { await Promise.all([loadRoutines(), loadProposals(), loadInbox()]); setSettings(await client.resident()); setCapabilities(await client.capabilities()); });
+    inboxPages.activate();
+    if (connected) void inboxPages.refresh();
+    void run(async () => { await Promise.all([loadRoutines(), loadProposals()]); setSettings(await client.resident()); setCapabilities(await client.capabilities()); });
     let stopped = false; let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
@@ -105,8 +102,9 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
       if (!stopped) timer = setTimeout(() => void poll(), 1000);
     };
     void poll();
-    return () => { stopped = true; alive.current = false; revision.current++; inboxSelection.invalidate(); clearTimeout(timer); onLocked(false); };
+    return () => { stopped = true; alive.current = false; inboxPages.dispose(); inboxSelection.invalidate(); clearTimeout(timer); onLocked(false); };
   }, [conversationId]);
+  useEffect(() => { if (!connected) inboxPages.invalidateReads(); }, [connected, inboxPages]);
   return <section className="capability-manager" aria-label="Routines and inbox">
     <button type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</button>
     <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} aria-current={value === tab ? 'page' : undefined} onClick={() => setTab(value)}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
@@ -131,13 +129,20 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
         }} />
       </>}
     </>}
-    {tab === 'inbox' && <Inbox items={inbox.items} selected={selected} result={resultState.result} resultStatus={resultState.status} hidden={hidden} next={inbox.next} busy={busy} error={error}
-      onSelect={id => void run(async () => { await inboxSelection.select(id); })}
-      onReload={() => void run(() => loadInbox())} onNext={cursor => void run(() => loadInbox(cursor))}
-      onHidden={value => { setHidden(value); void run(() => loadInbox(undefined, value)); }}
-      onDecide={input => void run(async () => { const item = await client.decideInbox(input); if (alive.current) setSelected(item); await loadInbox(); }, true)}
-      onNavigate={item => void run(() => navigate(item.itemId))}
-      onReference={id => void run(async () => { const value = await client.result({ resultId: id }); if (alive.current) onReference(value); })} />}
+    {tab === 'inbox' && <Inbox items={inboxView.page?.items ?? []} selected={selected} result={resultState.result} resultStatus={resultState.status}
+      hidden={inboxView.hidden} unreadOnly={inboxView.unreadOnly} next={inboxView.page?.next ?? null} pageStatus={inboxView.status} hasPage={inboxView.page !== null}
+      connected={connected} busy={busy} error={error}
+      onSelect={id => { if (connected) void run(async () => { await inboxSelection.select(id); }); }}
+      onReload={() => { if (connected) void inboxPages.refresh(); }} onNext={() => { if (connected) void inboxPages.next(); }}
+      onHidden={value => { if (connected) void inboxPages.filter(value, inboxView.unreadOnly); }}
+      onUnreadOnly={value => { if (connected) void inboxPages.filter(inboxView.hidden, value); }}
+      onDecide={input => { if (connected) void run(async () => {
+        inboxPages.invalidateReads();
+        const item = await client.decideInbox(input);
+        if (alive.current) { setSelected(current => current?.itemId === item.itemId ? item : current); await inboxPages.refresh(); }
+      }, true); }}
+      onNavigate={item => { if (connected) void run(() => navigate(item.itemId)); }}
+      onReference={id => { if (connected) void run(async () => { const value = await client.result({ resultId: id }); if (alive.current) onReference(value); }); }} />}
     {tab === 'tasks' && <TaskWorkspace key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={() => onAction(taskTarget?.conversationId ?? conversationId)} />}
     {tab === 'settings' && <ResidentControls settings={settings} busy={busy} residentStatus={`Tray: ${platform.resident}`} notificationStatus={`Notifications: ${platform.notification}. OS delivery and permission are not guaranteed.`} error={error}
       onChange={value => void run(async () => { await client.setResident(value); if (alive.current) { setSettings(await client.resident()); setPlatform(await window.wivyn.desktopStatus()); } }, true)} />}

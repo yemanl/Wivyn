@@ -1,3 +1,4 @@
+import { InboxFilteredRequestSchema, validateInboxFilteredReply } from '@wivyn/contracts';
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '@wivyn/contracts';
 import { ConversationPinsReplySchema } from '@wivyn/contracts';
 import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/contracts';
@@ -48,6 +49,15 @@ const bridge: DesktopBridge = {
   pins: { read: () => pinsCall('pins_read', {}), set: input => pinsCall('pins_set', input) },
   desktopStatus: async () => DesktopPlatformSchema.parse(await ipcRenderer.invoke('wivyn:desktop_status')),
   proactive: {
+    inboxFiltered: async (...args: [import('@wivyn/contracts').InboxFilteredInput]) => {
+      if (args.length !== 1) throw new Error('invalid_input');
+      const parsed = InboxFilteredRequestSchema.safeParse({ schemaVersion: 10, id: globalThis.crypto.randomUUID(), operation: 'inbox_page_filtered', input: args[0] });
+      if (!parsed.success) throw new Error('invalid_input');
+      const request = parsed.data;
+      const reply = validateInboxFilteredReply(await ipcRenderer.invoke('wivyn:inbox_page_filtered', request), request);
+      if (reply.kind === 'error') throw new Error(reply.code);
+      return reply.value;
+    },
     capabilities: () => proactiveCall('routine_capabilities', {}),
     propose: input => proactiveCall('routine_propose', input), proposal: input => proactiveCall('routine_proposal_get', input),
     pendingProposals: input => proactiveCall('routine_proposal_page', input), confirm: input => proactiveCall('routine_confirm', input),

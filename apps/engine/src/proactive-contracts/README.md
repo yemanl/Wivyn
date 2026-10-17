@@ -39,3 +39,9 @@ The PR #68 review freezes TaskHistoryPort.page, admission/reconcile and delivery
 status reads as summary-only; full TaskLifecycle is the detail port. Proposal
 lookup returns immutable preview plus separate current disposition. See
 [review follow-up](../../../../docs/evidence/p1-006-stage0/review-68/README.md).
+
+Issue #91 adds only `InboxModule.filteredPage` as an Engine-only read port for
+private v10 hidden/unread projection. Existing port inputs, frozen v7 envelopes
+and native formats retain their behavior. It shares the production Inbox scanner
+and uses a distinct signed cursor; see [Inbox](../inbox/README.md) and
+[protocol](../../../../docs/CONTRACTS.md#private-filtered-inbox-pages-v10-issue-91).
