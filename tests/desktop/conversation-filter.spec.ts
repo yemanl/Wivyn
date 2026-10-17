@@ -165,7 +165,14 @@ test('conversation filter: hidden selection keeps draft, Find and reader; explic
   await expect(rows(page)).toHaveText(['Renamed']);
   await expect(count(page)).toHaveText('1 of 2 conversations');
   // Real concurrent metadata mutation, observed through the ordinary validated list poll.
-  await page.evaluate(conversationId => window.wivyn.updateConversation({ action: 'rename', conversationId, title: 'Renamed Beta' }), b);
+  const renamed = await page.evaluate(async conversationId => {
+    const list = await window.wivyn.listConversations();
+    const entry = list.conversations.find(item => item.conversationId === conversationId);
+    if (!entry) throw new Error('Expected saved Beta conversation');
+    return window.wivyn.updateConversation({ action: 'rename', conversationId: entry.conversationId, title: 'Renamed Beta' });
+  }, b);
+  expect(renamed.conversationId).toBe(b);
+  expect(renamed.title).toBe('Renamed Beta');
   await expect(count(page)).toHaveText('2 of 2 conversations');
   await expect(rows(page)).toHaveText(['Renamed', 'Renamed Beta']);
   await expect(page.getByLabel('Conversation ID')).toHaveText(a);

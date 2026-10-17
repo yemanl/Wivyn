@@ -124,3 +124,9 @@ made. Focused tests run with
 journeys are automatically discovered in `tests/desktop/conversation-filter.spec.ts`.
 Their [acceptance map and local validation limits](../../docs/evidence/issue-79/README.md)
 distinguish executed checks from the required isolated desktop evidence.
+
+The metadata-refresh regression resolves the exact target UUID from the validated
+list inside the Electron page before updating it, retaining the contract's branded
+conversation identity and asserting the reply UUID/title. The acceptance record
+includes the supplied controller typecheck failure and the local rework checks;
+no complete desktop pass is claimed.

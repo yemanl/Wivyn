@@ -46,6 +46,22 @@ bridge. Tests never inject metadata/snapshots or replace `window.wivyn`.
 | A7 | Retained journey performs full shutdown/keyless reopen, checks empty filter, durable titles/archive flags/selected UUID, retained payload and one same-ID committed turn; another keyless reopen verifies saved history and repeated title lookup. Disconnected journey filters cached metadata while preserving warning/history/draft. Model-call counts and saved-state comparisons check absence of model/mutation effects. App/matcher inspection confirms no bridge operation was added for filtering. | Electron execution unavailable; no live bridge-traffic measurement claimed. |
 | A8 | STATUS/renderer README document title-only scope and ephemeral query lifetime. Commands below record actual local results. Existing fixture will retain screenshots/traces/runtime/process metrics; the trusted isolated runner exports run-specific environment/logs and JSON/HTML reports. | Full-suite/gate evidence remains blocked by missing tools/dependencies; no artifacts or passes fabricated. |
 
+## Supplied controller validation and UUID typing
+
+The [supplied controller output](controller-validation-f0b1118.txt) for
+`f0b1118702dbe638ac7fd2c0914069fe642c814e` records successful frozen dependency
+installation and documentation validation. Package typechecks completed, but the
+Desktop-spec typecheck failed with TS2322 at `conversation-filter.spec.ts:168`:
+the concurrent rename passed a plain DOM string where `ConversationUpdate`
+requires a branded `ConversationId`. The command exited 2 before later gates;
+this output does not demonstrate Electron execution or a full typecheck pass.
+
+The refresh regression now resolves that exact DOM UUID from the real validated
+conversation list inside the Electron page and uses the returned metadata's
+branded UUID for the rename. Missing metadata throws; the returned UUID/title
+are asserted before checking the unchanged query, selected UUID and refreshed
+rows/count. No cast, contract relaxation, mock or harness change is used.
+
 ## Actual local commands
 
 - `node --version`: `v22.22.3`.
@@ -53,10 +69,11 @@ bridge. Tests never inject metadata/snapshots or replace `window.wivyn`.
 - `node --test apps/renderer/src/conversation-filter.test.mjs`: **2 passed**, exit 0.
 - `node --test apps/renderer/src/conversation-filter.test.mjs apps/renderer/src/transcript-find.test.mjs`: **5 passed**, exit 0.
 - `node --experimental-strip-types --check tests/desktop/conversation-filter.spec.ts`: exit 0 (syntax only, not TypeScript typechecking).
-- `node scripts/check-docs.mjs`: see [local output](local-checks.txt) for the final result against the updated documents.
+- `node scripts/check-docs.mjs`: see [initial local output](local-checks.txt) and [rework output](rework-local-checks.txt) for the results against each document state.
 
 The required frozen installation, `pnpm typecheck`, `pnpm test`, `pnpm smoke`,
-`pnpm build`, `pnpm bundle-check` and complete `pnpm e2e:isolated` were not run;
+`pnpm build`, `pnpm bundle-check` and complete `pnpm e2e:isolated` were not run
+in this task container;
 the required tools/dependencies are absent and cannot be acquired here. Controller
 validation must use the unchanged isolated harness against this exact source and
 retain the actual run's environment/results, logs, screenshots, traces, and JSON/

@@ -260,7 +260,12 @@ cover persisted selection/history, literals/duplicates/archive flags, draft/Find
 reading preservation, metadata refresh, uncertain-write locks, retained admission
 identity, full keyless restart, disconnect, keyboard/media and compact geometry.
 Those Electron tests have not run in this task container: pnpm, dependencies,
-Electron and Docker are unavailable. Repository typecheck/test/smoke/build/bundle
+Electron and Docker are unavailable. Supplied controller validation at
+`f0b1118` installed frozen dependencies and passed docs/package typechecks, then
+failed Desktop-spec typechecking: the refresh test supplied a plain string where
+a branded conversation UUID is required. That test now looks up the exact UUID
+in validated metadata and asserts the rename reply's UUID/title. No typecheck
+rerun or Electron pass is claimed. Repository typecheck/test/smoke/build/bundle
 and complete isolated Electron acceptance remain unverified for this source.
 See the [Issue #79 acceptance and command record](evidence/issue-79/README.md) and
 [renderer behavior](../apps/renderer/README.md#issue-79-filter-saved-conversations-by-title).
