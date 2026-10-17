@@ -1,3 +1,4 @@
+import { SkillInstructionsRequestSchema, validateSkillInstructionsReply, MAX_SKILL_REQUEST_BYTES, MAX_SKILL_REPLY_BYTES } from '@wivyn/contracts';
 import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYTES } from '@wivyn/contracts';
 import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/contracts';
 import { createResidentController, createNotificationAdapter } from './resident/index.js';
@@ -143,7 +144,7 @@ async function start() {
     }
     let parsed;
     try {
-      if ((data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
+      if ((data?.schemaVersion === 9 || data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 9 ? MAX_SKILL_REPLY_BYTES : data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
       parsed = DesktopReplySchema.safeParse(data);
     } catch { rejectRequests(); return; }
     if (!parsed.success) { rejectRequests(); return; }
@@ -307,6 +308,17 @@ async function start() {
       } catch { return { schemaVersion: 7, id, kind: 'error', code: 'runtime_unavailable' }; }
     });
   }
+  ipcMain.handle('wivyn:skill_instructions_get', async (event, ...args: unknown[]) => {
+    // Preload supplies a complete, correlation-bound v9 envelope.
+    let request: import('@wivyn/contracts').SkillInstructionsRequest;
+    try {
+      trusted(event, args, true);
+      if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_SKILL_REQUEST_BYTES) throw new Error();
+      request = SkillInstructionsRequestSchema.parse(args[0]);
+    } catch { throw new Error('invalid_request'); }
+    try { return validateSkillInstructionsReply(await call(request), request); }
+    catch { return { schemaVersion: 9, id: request.id, kind: 'error', code: 'runtime_unavailable' }; }
+  });
   for (const operation of ['pins_read', 'pins_set'] as const) {
     ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
       trusted(event, args, true);

@@ -50,3 +50,17 @@ unchanged v1–v7 schemas. Default-discovered contract tests cover malformed/ext
 fields, duplicates, oversized sets, revision bounds and version isolation.
 See [semantics](../../docs/CONTRACTS.md#private-conversation-pins-v8-issue-83) and
 [validation limits](../../docs/evidence/issue-83/README.md).
+
+## Private instruction inspection v9 (Issue #89)
+
+`skill-inspection.ts` exports strict request/reply schemas and
+`validateSkillInstructionsReply`, additive to Desktop v1–v8. The sole operation
+`skill_instructions_get` takes `{id:SkillId}` and returns the existing canonical
+`SkillInstructionsSchema`, requiring enabled metadata and exact requested ID.
+Correlation, reply kind and complete serialized UTF-8 envelopes are checked;
+requests allow 4,096 bytes and replies 131,072. The fixed public errors are
+`invalid_request`, `skill_unavailable` and `runtime_unavailable`.
+`CapabilityBridge.readSkill(id)` exposes this read only. The existing Skills DTO,
+loader limits, model tools and enablement schemas are unchanged. Contract tests
+cover strictness, legacy envelopes, escaped byte budgets and malformed/mismatched
+replies. See the [v9 protocol](../../docs/CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89).

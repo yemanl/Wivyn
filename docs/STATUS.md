@@ -436,3 +436,39 @@ installed dependencies, pnpm, TypeScript, Electron and Docker. No full-suite,
 Electron acceptance or independent-review pass is claimed. Full exact-head
 controller verification remains required. Reads remain full/unpaginated; no
 extraction, storage, transport, dependency, harness or policy change is included.
+
+## Issue #89: inspect current enabled-Skill instructions (awaiting full validation)
+
+Skills & actions now offers **Inspect instructions** for currently enabled local
+Skills. One ephemeral viewer shows the captured exact Skill identity, name,
+relative path and normalized instruction body as wrapped, selectable inert text.
+Loading, last-read success and unavailable states are distinct; retry is explicit
+and same-ID. Copy identifies current local untrusted instructions, permission
+limits, historical-context limits and the absence of a provider call for inspection.
+
+One strict private v9 operation reaches the existing private Agent and unchanged
+`SkillsLoader.read(id)`. Main/preload/worker enforce schemas, sender/frame/app URL,
+argument count, correlation, kind, enabled Skill identity and complete serialized
+4,096-byte request/131,072-byte reply bounds. Existing native settings, exact-file
+identity/path/text/16,384-byte checks, sticky HTTP privacy and model tools remain
+in force. No new durable state, source logging, renderer persistence, dependency,
+loader or permission change is included.
+
+Generation/lifetime fences clear old body text on new attempts, close, another
+Skill, unmount, observed replacement/removal/disablement and initiated disable.
+Identical discovery polls preserve reading/focus without body-prefetch. Loaded
+text can survive disconnect with a last-read warning; fresh reads fail honestly.
+Existing settings uncertainty, chat selection/drafts/Find/reader/filter/pins,
+admission identities and running work keep their current owners. Labelled native
+controls, keyboard scrolling, composition-safe Escape, focus return, compact
+wrapping, themes/forced colors/reduced motion are included.
+
+New default-discovered contract, controller, static React and connected native
+service regressions plus five actual Electron journeys are authored. Local Node
+syntax checks and five existing dependency-free Find/title-filter tests pass;
+these do not execute the new feature or prove type safety/JSX/Electron acceptance.
+The container lacks installed dependencies, pnpm, TypeScript, Electron and Docker,
+so no dependency-backed or complete-suite pass is claimed. The
+[focused acceptance record](evidence/issue-89/README.md) maps A1–A9 and exact
+executed checks. Full exact-head controller verification and independent review
+remain required. Existing cooperative filesystem and native-platform limits apply.

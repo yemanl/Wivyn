@@ -105,3 +105,17 @@ pnpm e2e:isolated
 Native tests use Pi Durable/Pi AI/Chord **1.2.0**, actual Engine-owned SQLite and a synthetic offline HTTP streaming provider. No real credentials/provider data are used. Tests cover progressive disclosure, strict arguments, modelTools guard, script/permission escalation denial, current disabled state during interrupted ToolTask recovery, committed-result reuse, and durable settings across actual Harness close/reopen. Loader tests cover valid/invalid metadata, unsupported optional fields, duplicate claims/keys, missing files, traversal, symlinks/hardlinks, root replacement, changed files, UTF-8/body isolation, bounds, cancellation, settings failure/corruption and serialized owner updates.
 
 Future extensions: broader YAML/spec syntax after audited parsing support, safe resource reads under the same root policy, explicit private management UI, OS-enforced traversal isolation. Remote installation, marketplace, auto-authoring and script execution require separate scope and policy. See [verification evidence](../../../../docs/evidence/p1-004b/README.md).
+
+## Issue #89: explicit owner inspection through the same loader
+
+The existing private Agent now exposes `capabilities.readSkill(id)` for the
+Desktop instruction viewer. Strict v9 `skill_instructions_get` delegates directly
+to this loader's unchanged `read(id)`; inspection never invokes `skills_read` as a
+ToolTask or changes native settings. The same enabled identity, canonical path,
+fatal UTF-8/control checks, normalization/frontmatter removal, 16,384-byte physical
+file limit and post-read revalidation apply. Disabled/replaced identities have no
+owner bypass. Only the canonical metadata and instruction DTO cross IPC; failures
+collapse to fixed safe codes. One explicit open/retry owns each body read; discovery
+remains metadata-only. Current local instructions do not establish what an earlier
+model saw. See the [v9 contract](../../../../docs/CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89)
+and [acceptance record](../../../../docs/evidence/issue-89/README.md).

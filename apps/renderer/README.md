@@ -258,3 +258,30 @@ five real native Electron journeys are in `tests/desktop/memory-sources.spec.ts`
 They are authored but unexecuted in this dependency-free coding environment.
 See the [acceptance and actual command record](../../docs/evidence/issue-87/README.md)
 for the A1–A9 map and controller verification requirements.
+
+## Issue #89: inspect enabled local Skill instructions
+
+Skills & actions offers **Inspect instructions** only for enabled rows. A single
+labelled viewer captures the exact public Skill ID and displays its name, ID,
+relative path and normalized current local body as selectable, wrapped React
+text. Disabled rows explain the enablement requirement. Inspection itself makes
+no provider request and never enables a Skill; model use remains separately
+disclosed. Text is untrusted, grants no permissions and is not historical model
+context or proof of compliance.
+
+`skill-inspection.ts` supplies an independent read-only generation controller;
+`SkillInstructions.tsx` renders loading, last-read success and truthful unavailable
+states, explicit same-ID retry and close. Each attempt clears old text and does
+one lookup. Same-ID metadata polls preserve focus/reading without body-prefetch.
+Close, another inspection, unmount, observed removal/replacement/disablement and
+initiated disable invalidate old work. The existing settings mutation epochs and
+uncertainty handling remain authoritative. Disconnect retains loaded text with a
+freshness warning; retry/open clears it and can fail honestly.
+
+Keyboard scrolling, announced status/errors, composition/229-safe local Escape,
+labelled controls, `preventScroll` launcher/fallback focus, theme tokens, forced
+colors, reduced motion and compact wrapping are scoped to the viewer. The chat
+shell still owns selection, ordinary drafts, Find/reader, filter/pins and retained
+admission UUID/message. No renderer storage or Engine/runtime import is added.
+Default-discovered controller/static regressions and five real-Electron journeys
+are mapped with execution limits in the [acceptance record](../../docs/evidence/issue-89/README.md).

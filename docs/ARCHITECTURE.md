@@ -209,3 +209,23 @@ history, drafts, Find, scrolling, running tasks and selection storage retain the
 existing owners. No SQL, sidecar, runtime/tool/provider or registry migration is
 introduced. See [contract](CONTRACTS.md#private-conversation-pins-v8-issue-83) and
 [validation limits](evidence/issue-83/README.md).
+
+## Issue #89: explicit enabled-Skill instruction inspection
+
+The existing Skills & actions panel composes one ephemeral instruction viewer.
+Its only read path is `capabilities.readSkill(id)` → strict private v9 Main
+allowlist → existing worker service → private Agent → the same
+`SkillsLoader.read(id)` used by the native model read tool. Main/preload validate
+correlation, complete-envelope byte budgets and the exact enabled identity.
+No filesystem API or Engine import enters the Renderer; no model call, native
+task, new durable state or additional loader is introduced.
+
+`SkillInspectionController` captures the Engine-derived identity and advances a
+generation on each explicit attempt, close, invalidation or disposal. Metadata
+polling observes availability without prefetching bodies. Initiated disable
+invalidates before the existing settings mutation; unknown settings replies do
+not restore old text. Identical metadata refreshes preserve the viewer, focus and
+reading position. The shell's existing conversation key/panel unmount owns its
+lifetime; chat, draft, Find, pins, admission and mutation recovery retain their
+existing controllers. See the [v9 contract](CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89)
+and [validation limits](evidence/issue-89/README.md).

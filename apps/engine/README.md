@@ -111,3 +111,22 @@ management uses the same native commits. Native regressions are automatically
 discovered in `src/conversation-pins*.test.ts`, with legacy/running-work assertions
 in `src/conversations.test.ts`. See the [contract](../../docs/CONTRACTS.md#private-conversation-pins-v8-issue-83)
 and [actual local checks and unexecuted runtime coverage](../../docs/evidence/issue-83/README.md).
+
+## Issue #89: owner instruction inspection
+
+The private worker handles strict v9 `skill_instructions_get` through
+`skill-inspection-service.ts`. `agent.capabilities.readSkill(id)` requires private
+transport and delegates directly to the existing configured loader. Native
+Session settings continue to own enablement; the loader owns current identity,
+path, text and size checks. Worker replies use the canonical instruction DTO,
+validate enabled/exact ID and the complete envelope budget, and collapse loader
+failures to fixed `skill_unavailable` without OS diagnostics. Missing runtime
+uses `runtime_unavailable`. Reads run independently of chat admission/model work
+and participate in the existing shutdown drain.
+
+There is no new model tool, loader, SQL/document/runtime or HTTP endpoint. Sticky
+Skills history remains private after disablement/configuration removal. Connected
+native/message-port tests cover keyless reopen, read-only chat/settings/task
+semantics, replacement/disabled IDs, actual text/settings failures and HTTP
+exclusion. See [contract](../../docs/CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89)
+and [execution limits](../../docs/evidence/issue-89/README.md).

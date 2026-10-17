@@ -59,3 +59,17 @@ their existing paths. No pin fault flag or test-host API is added. The ordinary
 Electron specs exercise controls, keyless restart and Engine disconnect through
 the unchanged shared fixture. See [contracts](../../docs/CONTRACTS.md#private-conversation-pins-v8-issue-83)
 and [acceptance/execution limits](../../docs/evidence/issue-83/README.md).
+
+## Issue #89: narrow private instruction read
+
+Preload adds only `capabilities.readSkill(id)` and generates a correlation UUID
+for a strict private v9 `skill_instructions_get` envelope. It checks exact method
+argument count and Skill ID; Main validates its owning sender, top frame, app URL,
+exact one-envelope argument count and full request bytes before forwarding. Main
+and preload bind correlation, expected reply kind and exact enabled Skill identity.
+The fixed error allowlist and complete 4,096-byte request/131,072-byte reply limits
+are documented in the [v9 contract](../../docs/CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89).
+Existing transport timeout/in-flight limits and v1–v8 operations remain intact.
+No generic IPC or filesystem bridge is added. Actual-window regressions use the
+unchanged shared fixture; their [evidence record](../../docs/evidence/issue-89/README.md)
+distinguishes source coverage from executed acceptance.
