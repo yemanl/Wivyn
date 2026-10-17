@@ -9,6 +9,7 @@ test('real Electron: keyless history, narrow bridge, sandbox and denied boundari
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, bridge: Object.keys(window.wivyn).sort(), origin: location.href }))).toEqual({ node: 'undefined', process: 'undefined', bridge: ['automaticMemory', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation'], origin: 'wivyn://app/index.html' });
   expect(await page.evaluate(() => Object.keys(window.wivyn.pins).sort())).toEqual(['read', 'set']);
+  expect(await page.evaluate(() => Object.keys(window.wivyn.proactive).sort())).toEqual(['admit', 'archive', 'capabilities', 'closeAttention', 'confirm', 'decideInbox', 'end', 'inbox', 'inboxFiltered', 'inboxItem', 'occurrences', 'pause', 'pendingProposals', 'proposal', 'propose', 'reference', 'resident', 'result', 'resume', 'routine', 'routines', 'runNow', 'setResident', 'task', 'tasks']);
   expect(await page.evaluate(async () => {
     const read = window.wivyn.capabilities.readSkill as unknown as (...args: unknown[]) => Promise<unknown>;
     const attempts = [[], ['../arbitrary'], ['a'.repeat(64), true], ['中'.repeat(4096)]];
@@ -50,6 +51,7 @@ test('real Electron: keyless history, narrow bridge, sandbox and denied boundari
   expect(await untrusted.evaluate(async () => { try { await window.wivyn.getHealth(); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   expect(await untrusted.evaluate(async () => { try { await window.wivyn.pins.read(); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   expect(await untrusted.evaluate(async () => { try { await window.wivyn.capabilities.readSkill('a'.repeat(64)); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
+  expect(await untrusted.evaluate(async () => { try { await window.wivyn.proactive.inboxFiltered({}); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   await untrusted.close();
   await desktop.capture('keyless');
   expect(desktop.calls()).toBe(0);

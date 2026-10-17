@@ -261,3 +261,39 @@ Loaded text can survive disconnection with a last-read warning; fresh attempts
 fail honestly and reconnect never automatically reopens a viewer. Instructions
 remain inert text, grant no permissions and do not prove historical model use.
 See the [acceptance record](evidence/issue-89/README.md).
+
+## Private filtered Inbox pages v10 (Issue #91)
+
+`proactive.inboxFiltered({hidden?, unreadOnly?, cursor?, limit?})` is one fixed
+read method. Both booleans default false; limit defaults to 16 and is bounded to
+1–32. Its strict envelope is
+`{schemaVersion:10,id:UUID,operation:"inbox_page_filtered",input}`. Success has
+`kind:"inbox_page_filtered"` and the existing `PublicPage<InboxItem>` value;
+errors use only the existing proactive error codes. V1–v9, including v7
+`inbox_page` and its v1 cursor, keep their formats and behavior.
+
+Preload requires exactly one input, creates the correlation UUID, and validates
+the complete request. Main requires exactly one envelope, checks its owning
+sender/top frame/exact app URL, validates bytes and schemas, and forwards over
+the existing worker port. Worker/Main/preload validate the reply; correlation,
+kind and returned filter membership must match. Complete serialized UTF-8
+requests are capped at 4,096 bytes and replies at the existing 4,000,000 bytes.
+Existing in-flight/timeouts and safe failures apply. There is no HTTP route.
+
+The read predicate is `item.hidden === hidden && (!unreadOnly || !item.read)`.
+A distinct signed v2 cursor binds `store:"inbox-filtered"`, the manifest's
+existing secret key, both filter values, membership high-water, position and
+15-minute expiry. Legacy/new and cross-filter/store cursors reject. Each call
+visits at most 32 catalog positions and returns at most the requested limit;
+it does not continue scanning to fill a page. Empty pages with `next` require
+explicit Next page. Invalid/expired cursors report failure; Refresh inbox
+explicitly starts again without the cursor.
+
+Membership is fixed for a traversal; read/hidden flags are current at each read,
+not an MVCC snapshot. Later deliveries require a fresh traversal. An item whose
+flags change behind the cursor can also require refresh from the beginning.
+There is no global unread count. Reads never create a native document/privacy
+marker or change read, hidden, notification, approval or delivery state.
+Selected details still use the existing saved-ID reauthorization and result
+binding independently of list membership. See [architecture](ARCHITECTURE.md#issue-91-unread-inbox-projection)
+and [acceptance record](evidence/issue-91/README.md).

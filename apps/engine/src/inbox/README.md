@@ -92,3 +92,22 @@ pnpm exec tsx --conditions=development --test apps/engine/src/inbox/*.test.ts ap
 Production `agent.ts` binds this service to the same Harness and coordinator. `delivery.ts` merges real B task/result events and existing committed Action proposal facts into paged native journal records; A supplies its existing event port directly. A bounded Engine wake reconciles C at startup and while no Renderer exists. The source cursors/dedupe remain recoverable after missed hints or restart.
 
 Private v7 `inbox_get` re-fetches saved itemId and reauthorizes current result/task/routine/proposal/Action targets. Opening never marks read or approves. Main binds generic notifications and desired settings to existing adapters; claim semantics remain unchanged. Inbox/delivery/settings markers join startup/dynamic HTTP exclusion. All module suites now run in default `pnpm test`; [production and mounted Electron evidence](../../../../docs/evidence/p1-006d/README.md) distinguishes native integration from OS simulations.
+
+## Unread projection (Issue #91)
+
+`filteredPage({hidden?,unreadOnly?,cursor?,limit?})` uses the same scanner and native
+rows as `page`. Defaults are false/false/16. It selects exact hidden state and,
+when requested, current unread state. Both paths visit at most 32 catalog positions
+per call and return at most the limit (maximum 32), keeping catalog order and
+allowing empty continuation pages. The new signed v2 `inbox-filtered` cursor binds
+both filters, store/key, high-water, position and the existing 15-minute expiry;
+it cannot be exchanged with legacy v1 cursors. Native formats are unchanged.
+
+Membership stays fixed while flags remain current: refresh from the beginning
+for new events or changed flags behind the cursor. Reads create no documents or
+privacy markers and do not consume notifications or change decisions. Default
+native tests instrument actual catalog snapshot calls over 101 mixed-state facts,
+exercise all four filter pairs, empty 32-position prefixes, append/high-water,
+mutable-state refresh, close/reopen, signature/filter/store/protocol/expiry failures
+and legacy traversal. Production private v10 delegates only to this read through
+`../inbox-filter-service.ts`. [Acceptance and execution limits](../../../../docs/evidence/issue-91/README.md).

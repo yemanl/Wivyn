@@ -64,3 +64,21 @@ actual Electron journeys create native reports, inspect real Inbox items and
 compare read/hidden state before/after searching. Eight pure tests passed locally;
 dependency-backed and Electron checks were unavailable here. See the
 [Issue #85 acceptance record](../../../../../docs/evidence/issue-85/README.md).
+
+## Unread pages (Issue #91)
+
+The controlled Inbox accepts unreadOnly, pageStatus/hasPage, connected and an
+explicit onUnreadOnly callback. `page-controller.ts`, composed by ProactivePanel,
+owns only page/filter generations. Changing a filter clears incompatible content;
+loading, unavailable, confirmed empty and retained stale pages remain distinct.
+Checkboxes stay mounted/focusable during page reads. Refresh retries first page;
+Next is explicit even after an empty 32-position scan. Disconnect retains content
+and local Find while disabling live controls. Detail buttons use guarded
+aria-disabled during mutations to retain keyboard focus.
+
+Selection/result lookup is independent: row removal never chooses a replacement,
+and an out-of-filter selection is explained. A confirmed decision refreshes the
+current first page while retaining the same result component/Find/reader. Tabs
+keep the ephemeral filters; panel/conversation remount resets them. Existing
+uncertain-write closures remain authoritative and filtering cannot replay them.
+[Protocol and evidence](../../../../../docs/evidence/issue-91/README.md).

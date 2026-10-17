@@ -64,3 +64,16 @@ requests allow 4,096 bytes and replies 131,072. The fixed public errors are
 loader limits, model tools and enablement schemas are unchanged. Contract tests
 cover strictness, legacy envelopes, escaped byte budgets and malformed/mismatched
 replies. See the [v9 protocol](../../docs/CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89).
+
+## Filtered Inbox pages v10 (Issue #91)
+
+`inbox-filter.ts` exports strict additive request/reply/page schemas, the input
+type and `validateInboxFilteredReply`. Only `inbox_page_filtered` is accepted;
+both booleans default false, limit defaults 16 with maximum 32, and cursors remain
+bounded to 512 units. Full requests are capped at 4,096 serialized UTF-8 bytes;
+replies retain the proactive 4,000,000-byte ceiling and fixed safe errors.
+Correlation, kind and row filter membership are revalidated at private boundaries.
+`ProactiveClient.inboxFiltered` is the only added client method. Legacy v7 DTOs
+and v1–v9 envelopes keep their shapes. Default contract tests cover isolation,
+strict/coerced/extra inputs, malformed/correlated replies and escaped/UTF-8 bounds.
+See [protocol](../../docs/CONTRACTS.md#private-filtered-inbox-pages-v10-issue-91).

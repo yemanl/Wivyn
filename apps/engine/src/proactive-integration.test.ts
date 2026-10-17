@@ -432,3 +432,46 @@ for (const resume of [false, true]) test(`physical fetch checks lifecycle after 
     assert.equal((await f.agent.proactive.tasks().history.task({ taskId: task.taskId, conversationId }))!.execution!.modelRequests, 1);
   } finally { await f.close(); }
 });
+
+test('connected v10 private read uses native delivered facts, legacy pages, explicit decisions and keyless reopen without provider work', async () => {
+  const { MessageChannel } = await import('node:worker_threads');
+  const { inboxFilteredRequest } = await import('./inbox-filter-service.js');
+  const { InboxFilteredRequestSchema, validateInboxFilteredReply } = await import('@wivyn/contracts');
+  const f = await fixture(); const { port1, port2 } = new MessageChannel();
+  port2.on('message', async raw => port2.postMessage(await inboxFilteredRequest(f.agent, raw)));
+  const read = (hidden = false, unreadOnly = false) => {
+    const request = InboxFilteredRequestSchema.parse({ schemaVersion: 10, id: randomUUID(), operation: 'inbox_page_filtered', input: { hidden, unreadOnly } });
+    return new Promise<import('@wivyn/contracts').InboxFilteredReply>((resolve, reject) => {
+      port1.once('message', raw => { try { resolve(validateInboxFilteredReply(raw, request)); } catch (error) { reject(error); } }); port1.postMessage(request);
+    });
+  };
+  try {
+    const before = await f.agent.requiresPrivateTransport();
+    assert.equal((await read()).kind, 'inbox_page_filtered'); assert.equal(await f.agent.requiresPrivateTransport(), before);
+    const conversationId = (await f.agent.snapshot()).conversationId;
+    const task = await f.agent.proactive.admit({ taskId: randomUUID(), requestId: randomUUID(), conversationId, content: 'Filtered native completion', capabilities: [], retryOf: null, budget });
+    await until(() => f.agent.proactive.tasks().history.task({ taskId: task.taskId, conversationId }), value => value?.task.status === 'completed');
+    const page = await until(() => f.agent.proactive.inbox().page({ hidden: false, limit: 32 }), value => value.items.some(i => i.taskId === task.taskId));
+    const item = page.items.find(i => i.taskId === task.taskId)!;
+    const calls = f.sends(), chat = await f.agent.snapshot();
+    const filtered = await read(false, true); assert.equal(filtered.kind, 'inbox_page_filtered');
+    if (filtered.kind !== 'inbox_page_filtered') throw new Error();
+    assert.deepEqual(filtered.value.items, page.items);
+    await f.agent.proactive.inbox().decide({ itemId: item.itemId, read: true, hidden: false });
+    const unread = await read(false, true); assert.equal(unread.kind, 'inbox_page_filtered');
+    if (unread.kind === 'inbox_page_filtered') assert.deepEqual(unread.value, { items: [], next: null });
+    const legacy = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'inbox_page', input: { hidden: false, limit: 16 } });
+    assert.equal(legacy.kind, 'inbox'); if (legacy.kind === 'inbox') assert.equal(legacy.value.items[0]!.read, true);
+    await f.agent.proactive.inbox().decide({ itemId: item.itemId, read: false, hidden: true });
+    await f.reopen(true);
+    const hidden = await read(true, true); assert.equal(hidden.kind, 'inbox_page_filtered');
+    if (hidden.kind === 'inbox_page_filtered') assert.deepEqual(hidden.value.items.map(i => [i.itemId, i.read, i.hidden]), [[item.itemId, false, true]]);
+    assert.deepEqual((await f.agent.snapshot()).requests, chat.requests); assert.equal(f.sends(), calls);
+    const request = InboxFilteredRequestSchema.parse({ schemaVersion: 10, id: randomUUID(), operation: 'inbox_page_filtered', input: {} });
+    assert.deepEqual(await inboxFilteredRequest(undefined, request), { schemaVersion: 10, id: request.id, kind: 'error', code: 'runtime_unavailable' });
+    await assert.rejects(inboxFilteredRequest(f.agent, { ...request, input: { limit: '16' } }));
+    // The real service rejects bad cursors with a fixed code and never exposes diagnostics.
+    const bad = await inboxFilteredRequest(f.agent, { ...request, input: { cursor: 'invalid' } });
+    assert.deepEqual(bad, { schemaVersion: 10, id: request.id, kind: 'error', code: 'cursor_invalid' });
+  } finally { port1.close(); port2.close(); await f.close(); }
+});

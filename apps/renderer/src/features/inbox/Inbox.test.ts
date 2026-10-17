@@ -67,3 +67,23 @@ test('a result update without a saved task binding cannot expose searchable cont
   assert.doesNotMatch(html, /Find in result|synthetic result/);
   assert.match(html, /Committed result unavailable/);
 });
+
+test('unread filter, loading/unavailable/empty continuation and outside-filter detail remain controlled and truthful', () => {
+  const changes: boolean[] = [];
+  const checked = { ...props, items: [], selected: { ...item, read: true }, unreadOnly: true, onUnreadOnly: (value: boolean) => changes.push(value) };
+  const html = renderToStaticMarkup(createElement(Inbox, checked));
+  assert.match(html, /Show only unread updates/); assert.match(html, /outside the current filter/); assert.match(html, /Find in result/); assert.match(html, /Continue to the next page/);
+  const inputs = nodes(Inbox(checked)).filter(node => node.type === 'input');
+  inputs[1]!.props!.onChange!({ target: { checked: false } }); assert.deepEqual(changes, [false]);
+  for (const pageStatus of ['loading', 'unavailable'] as const) {
+    const markup = renderToStaticMarkup(createElement(Inbox, { ...checked, pageStatus, hasPage: false }));
+    assert.doesNotMatch(markup, /No matching updates on this page|No saved updates/);
+    assert.match(markup, pageStatus === 'loading' ? /Loading Inbox page/ : /Could not read Inbox page/);
+    assert.match(markup, /Find in result/);
+  }
+  const stale = renderToStaticMarkup(createElement(Inbox, { ...props, pageStatus: 'unavailable', hasPage: true }));
+  assert.match(stale, /last confirmed page/);
+  const disconnected = Inbox({ ...checked, connected: false });
+  nodes(disconnected).filter(node => node.type === 'input')[1]!.props!.onChange!({ target: { checked: false } });
+  click(disconnected, 'Mark unread'); assert.deepEqual(changes, [false]);
+});

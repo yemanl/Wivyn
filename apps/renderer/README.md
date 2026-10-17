@@ -293,3 +293,30 @@ reply; tests do not require optimistic checked state when the click completes.
 All viewer/body, focus, restart and recovery assertions remain. The
 [acceptance record](../../docs/evidence/issue-89/README.md#supplied-controller-validation-and-asynchronous-toggle-correction)
 distinguishes the supplied failed Desktop run from checks of the corrected spec.
+
+## Unread Inbox filter (Issue #91)
+
+Routines & inbox → Inbox offers a native **Show only unread updates** checkbox,
+initially unchecked. It combines with the separate hidden view and requests
+bounded Engine pages through `proactive.inboxFiltered`. Changing either filter
+clears old rows/cursor before loading. An empty page with a cursor explicitly
+offers Next page; there is no automatic traversal or global unread count.
+Refresh inbox explicitly retries from the beginning, including after cursor
+failure. Membership high-water is fixed per traversal while read/hidden flags
+remain current; new events and flag changes behind a cursor may need refresh.
+
+The page controller fences late replies and unmounts independently of saved-ID
+selection and mutation recovery. Confirmed Mark read/hidden decisions refresh
+current filters without replacing selection/result; an excluded selection stays
+open with an explanation and preserves result Find/reading. Filtering and
+inspection never mark read or approve/stage/send work. Uncertain writes retain
+the original explicit recovery path. Same-view read failure can retain confirmed
+rows with a stale warning; a failed new filter cannot show old rows as matches.
+Disconnected confirmed content/Find remains usable while live controls disable.
+
+Filters survive tab switches only within the same panel; remount/Renderer
+recreation resets them and stores no preference. Checkbox and detail-control
+focus survive asynchronous reads/decisions. Existing native keyboard/media/theme
+styles apply. Default Inbox tests cover controller races and presentation; six
+real-Electron journeys use unchanged fixtures and native tasks, including a
+34-completion prefix and full keyless restart. See [acceptance and local checks](../../docs/evidence/issue-91/README.md).

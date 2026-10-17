@@ -73,3 +73,15 @@ Existing transport timeout/in-flight limits and v1–v8 operations remain intact
 No generic IPC or filesystem bridge is added. Actual-window regressions use the
 unchanged shared fixture; their [evidence record](../../docs/evidence/issue-89/README.md)
 distinguishes source coverage from executed acceptance.
+
+## Filtered Inbox read v10 (Issue #91)
+
+The fixed `proactive.inboxFiltered(input)` method requires exactly one strict
+hidden/unread/cursor/limit input and generates a correlation UUID. One new Main
+channel accepts exactly one complete v10 envelope from the owning sender/top
+frame/app URL. Main/preload validate correlation, expected kind, matching rows
+and complete serialized UTF-8 bounds (4,096 request / 4,000,000 reply bytes).
+Existing timeout/in-flight limits and all v1–v9 channels remain unchanged. There
+is no generic IPC, HTTP route, journal, new host state or test-host fault API.
+[Protocol](../../docs/CONTRACTS.md#private-filtered-inbox-pages-v10-issue-91) and
+[actual validation limits](../../docs/evidence/issue-91/README.md).

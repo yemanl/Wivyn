@@ -165,6 +165,7 @@ test('cursor expiration, store binding, invalid page limits and corrupt manifest
     await assert.rejects(service.page({ hidden: false, cursor: first.next!, limit: 1 }), { message: 'cursor_expired' });
     await f.h.commit(async tx => { (await tx.doc(InboxManifest)).count = -1; }, context);
     await assert.rejects(hasInboxHistory(f.h), { message: 'corrupt_store' });
+    await assert.rejects(service.filteredPage({ unreadOnly: true }), { message: 'corrupt_store' });
   } finally { await f.close(); await other.close(); }
 });
 
@@ -219,4 +220,76 @@ test('present null family member is corruption, never silently repaired during e
     assert.equal((await manifest(f.h))!.consumed.routines, 0);
     assert.equal((await manifest(f.h))!.count, 0);
   } finally { await f.close(); }
+});
+
+test('filtered native traversal bounds catalog reads, preserves order/high-water and uses current flags across reopen', async () => {
+  const f = await fixture();
+  try {
+    let service = createInboxService(f.ports());
+    assert.deepEqual(await service.filteredPage({}), { items: [], next: null });
+    assert.equal(await hasInboxHistory(f.h), false);
+    assert.equal(await f.h.snapshot(InboxManifest, context), undefined);
+    const events = Array.from({ length: 101 }, (_, i) => event(i + 1));
+    await f.append('routines', events); await service.reconcile();
+    for (let i = 0; i < events.length; i++) await service.decide({ itemId: events[i]!.eventId, read: i < 32 || i % 3 === 0, hidden: i >= 32 && i % 2 === 0 });
+    const { InboxCatalog } = await import('./store.js');
+    let reads = 0;
+    const observed = new Proxy(f.h, { get(target, key) {
+      if (key === 'snapshot') return (...args: unknown[]) => { if (args[0] === InboxCatalog) reads++; return Reflect.apply(target.snapshot, target, args); };
+      const value: unknown = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value;
+    } });
+    service = createInboxService({ ...f.ports(), harness: observed });
+    const first = await service.filteredPage({ unreadOnly: true, limit: 16 });
+    assert.deepEqual(first.items, []); assert.ok(first.next); assert.equal(reads, 32);
+    // New membership is excluded from the existing traversal, not from a fresh one.
+    const later = event(102); await f.append('routines', [later]); await service.reconcile();
+    for (const hidden of [false, true]) for (const unreadOnly of [false, true]) {
+      const ids: string[] = []; let cursor: string | null = null;
+      do {
+        reads = 0;
+        const page = await service.filteredPage({ hidden, unreadOnly, limit: 7, ...(cursor ? { cursor } : {}) });
+        assert.ok(reads <= 32); assert.ok(page.items.length <= 7);
+        ids.push(...page.items.map(item => item.itemId)); cursor = page.next;
+      } while (cursor);
+      const expected = [...events, later].filter((_, i) => (i >= 32 && i < 101 && i % 2 === 0) === hidden && (!unreadOnly || !(i < 32 || i < 101 && i % 3 === 0))).map(e => e.eventId);
+      assert.deepEqual(ids, expected); assert.equal(new Set(ids).size, ids.length);
+    }
+    const old: string[] = []; let cursor: string | null = first.next;
+    while (cursor) { const page = await service.filteredPage({ unreadOnly: true, cursor, limit: 32 }); old.push(...page.items.map(i => i.itemId)); cursor = page.next; }
+    assert.equal(old.includes(later.eventId), false);
+    await service.decide({ itemId: events[0]!.eventId, read: false, hidden: false });
+    // A cursor already past this position does not revisit it; a refresh sees it.
+    assert.equal((await service.filteredPage({ unreadOnly: true, limit: 1 })).items[0]!.itemId, events[0]!.eventId);
+    assert.equal((await service.filteredPage({ unreadOnly: true, cursor: first.next!, limit: 32 })).items.some(item => item.itemId === events[0]!.eventId), false);
+    const before = await row(f.h, events[0]!.eventId);
+    await service.filteredPage({ hidden: true, unreadOnly: true }); await service.get({ itemId: events[0]!.eventId });
+    assert.deepEqual(await row(f.h, events[0]!.eventId), before); assert.equal(f.sent.length, 0);
+    await f.reopen(); service = createInboxService(f.ports());
+    assert.deepEqual(await service.get({ itemId: events[0]!.eventId }), before!.item);
+    assert.equal((await service.filteredPage({ unreadOnly: true, limit: 1 })).items[0]!.itemId, events[0]!.eventId);
+    assert.deepEqual((await service.page({ hidden: false, limit: 1 })).items, (await service.filteredPage({ limit: 1 })).items);
+  } finally { await f.close(); }
+});
+
+test('filtered cursors reject both filter changes, tampering, foreign stores, expiry and legacy protocol reuse', async t => {
+  const f = await fixture(), other = await fixture();
+  try {
+    const service = createInboxService(f.ports()), second = createInboxService(other.ports());
+    for (const [store, inbox] of [[f, service], [other, second]] as const) { await store.append('routines', [event(1), event(2), event(3)]); await inbox.reconcile(); }
+    const fresh = await service.filteredPage({ unreadOnly: true, limit: 1 }), legacy = await service.page({ hidden: false, limit: 1 });
+    assert.ok(fresh.next); assert.ok(legacy.next);
+    const [body, signature] = fresh.next.split('.');
+    const payload: Record<string, unknown> = JSON.parse(Buffer.from(body!, 'base64url').toString());
+    for (const patch of [{ high: 2 }, { position: 0 }, { expires: Date.now() + 1_800_000 }, { store: 'inbox' }, { filter: true }, { unreadOnly: false }]) {
+      const token = Buffer.from(JSON.stringify({ ...payload, ...patch })).toString('base64url') + '.' + signature;
+      await assert.rejects(service.filteredPage({ unreadOnly: true, cursor: token }), { message: 'cursor_invalid' });
+    }
+    for (const input of [{ hidden: true, unreadOnly: true, cursor: fresh.next }, { unreadOnly: false, cursor: fresh.next }, { unreadOnly: true, cursor: fresh.next + 'x' }, { unreadOnly: true, cursor: legacy.next }])
+      await assert.rejects(service.filteredPage(input), { message: 'cursor_invalid' });
+    await assert.rejects(second.filteredPage({ unreadOnly: true, cursor: fresh.next }), { message: 'cursor_invalid' });
+    await assert.rejects(service.page({ hidden: false, limit: 1, cursor: fresh.next }), { message: 'cursor_invalid' });
+    assert.equal((await service.page({ hidden: false, limit: 1, cursor: legacy.next })).items.length, 1);
+    const now = Date.now(); t.mock.method(Date, 'now', () => now + 900_000);
+    await assert.rejects(service.filteredPage({ unreadOnly: true, cursor: fresh.next }), { message: 'cursor_expired' });
+  } finally { await f.close(); await other.close(); }
 });

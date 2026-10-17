@@ -229,3 +229,30 @@ reading position. The shell's existing conversation key/panel unmount owns its
 lifetime; chat, draft, Find, pins, admission and mutation recovery retain their
 existing controllers. See the [v9 contract](CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89)
 and [validation limits](evidence/issue-89/README.md).
+
+## Issue #91: unread Inbox projection
+
+The existing Inbox service shares one bounded catalog scanner between legacy
+hidden-only pages and new hidden/unread pages. The manifest, rows, catalogs,
+read/hidden decisions and notification state retain their native formats. New
+v2 cursor signatures reuse the existing manifest key with a distinct protocol
+and store discriminator. The additive private v10 read reaches the same Agent
+and Harness through one allowlisted Main/preload method; SQLite stays Engine-only.
+
+`ProactivePanel` composes a page-only generation controller alongside its existing
+saved-item/result selection controller and retained mutation closures. A filter
+change clears incompatible rows/cursor before awaiting. Reads fence stale success,
+failure and unmounted lifetimes; beginning a decision invalidates earlier page
+reads, and a confirmed decision refreshes the first page with current filters.
+Page reads do not lock chat navigation or replay decisions. Selection/result state
+is independent, preserving an open result's Find and reader when a row leaves the
+filter. The controlled Inbox explains outside-filter selection without replacing it.
+
+Filter booleans live only in the panel instance. Tabs preserve them; panel or
+conversation remount and Renderer recreation reset them. Loading, unavailable,
+confirmed empty and stale confirmed pages have distinct presentation. Disconnect
+fences pending reads, preserves confirmed content with a warning and disables
+live operations; local result Find still works. No new timer, provider call,
+index, native document or persistence mechanism is introduced. See
+[protocol](CONTRACTS.md#private-filtered-inbox-pages-v10-issue-91) and
+[evidence limits](evidence/issue-91/README.md).

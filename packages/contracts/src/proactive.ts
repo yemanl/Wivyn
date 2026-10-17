@@ -81,6 +81,7 @@ export interface ProactiveClient {
   closeAttention(input: z.infer<typeof TaskAttentionSchema>): Promise<TaskSummary>;
   result(input: z.infer<typeof resultId>): Promise<TaskResult>;
   reference(input: z.infer<typeof ResultReferenceSchema>): Promise<z.infer<typeof ResultReferenceSchema>>;
+  inboxFiltered(input: import('./inbox-filter.js').InboxFilteredInput): Promise<PublicPage<InboxItem>>;
   inbox(input: Extract<ProactiveRequest, { operation: 'inbox_page' }>['input']): Promise<PublicPage<InboxItem>>;
   inboxItem(input: { itemId: string; conversationId?: string }): Promise<InboxItem>;
   decideInbox(input: z.infer<typeof InboxDecisionSchema>): Promise<InboxItem>;
