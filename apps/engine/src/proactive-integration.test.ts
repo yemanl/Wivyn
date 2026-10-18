@@ -12,6 +12,8 @@ import { openAgent } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
 import { startEngine } from './server.js';
 import { proactiveRequest } from './proactive.js';
+import type { ProactiveClient } from '@wivyn/contracts';
+import { createAttentionSession, createTaskDetail } from '../../renderer/src/features/tasks/attention-controller.js';
 
 async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
   for (let i = 0; i < 1000; i++) { const value = await read(); if (done(value)) return value; await pause(10); }
@@ -231,10 +233,44 @@ test('real task ToolTask Action → durable Inbox → fresh ID lookup; attention
     const reply = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'inbox_get', input: { itemId: item.itemId, conversationId } });
     assert.equal(reply.kind, 'inbox_item');
     await assert.rejects(readFile(join(workspace, 'requires-owner.txt')));
+    assert.equal((await f.agent.proactive.tasks().admission.capacity()).free, 3);
     await assert.rejects(f.agent.proactive.tasks().closeAttention({ taskId: input.taskId, conversationId, requestId: randomUUID() }), /not_stopped/);
+    assert.equal((await f.agent.proactive.tasks().admission.capacity()).free, 3);
+    assert.equal((await f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }))!.attentionClosedAt, null);
     const [action] = await f.agent.capabilities.actions(conversationId);
     await f.agent.capabilities.decide({ schemaVersion: 1, conversationId, proposalId: action!.proposal.proposalId, proposalDigest: action!.proposal.proposalDigest, decision: 'deny' });
-    await f.agent.proactive.tasks().closeAttention({ taskId: input.taskId, conversationId, requestId: randomUUID() });
+    let closureWrites = 0;
+    const privateClient: Pick<ProactiveClient, 'task' | 'closeAttention'> = {
+      async task(binding) {
+        const reply = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'task_detail', input: binding });
+        if (reply.kind !== 'task') throw new Error(reply.kind === 'error' ? reply.code : 'runtime_unavailable');
+        return reply.value;
+      },
+      async closeAttention(value) {
+        closureWrites++;
+        const reply = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'task_close_attention', input: value });
+        if (reply.kind === 'error') throw new Error(reply.code);
+        assert.equal(reply.kind, 'task_summary');
+        throw new Error('runtime_unavailable'); // Commit succeeded; the Renderer does not receive the mutation reply.
+      },
+    };
+    const session = createAttentionSession(privateClient);
+    let inspector = createTaskDetail(privateClient, session, () => {});
+    const capturedBinding = { taskId: input.taskId, conversationId };
+    await inspector.select(capturedBinding); await inspector.close(capturedBinding);
+    await until(async () => inspector.state(), state => state.status === 'ready' && !!state.detail?.attentionClosedAt);
+    assert.equal(session.get(conversationId)!.status, 'confirmed'); assert.equal(closureWrites, 1);
+    inspector.dispose(); inspector = createTaskDetail(privateClient, session, () => {}); await inspector.select(capturedBinding);
+    assert.ok(inspector.state().detail!.attentionClosedAt); await inspector.retry(); assert.equal(closureWrites, 1); inspector.dispose();
+    const closed = (await f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }))!;
+    assert.equal(closed.task.reason, task!.task.reason); assert.equal(closed.task.requestId, input.requestId);
+    assert.equal((await f.agent.proactive.tasks().admission.capacity()).free, 4);
+    const repeated = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'task_close_attention', input: { taskId: input.taskId, conversationId, requestId: randomUUID() } });
+    assert.notEqual(repeated.kind, 'error');
+    assert.equal((await f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }))!.attentionClosedAt, closed.attentionClosedAt);
+    const unauthorized = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'task_detail', input: { taskId: input.taskId, conversationId: randomUUID() } });
+    assert.equal(unauthorized.kind, 'error');
+    if (unauthorized.kind === 'error') assert.equal(unauthorized.code, 'not_found');
     const sends = f.sends();
     await f.reopen(); await f.agent.proactive.wake();
     assert.ok((await f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }))!.attentionClosedAt);

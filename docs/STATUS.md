@@ -648,3 +648,47 @@ and complete isolated Electron validation, followed by a new independent Review.
 The earlier 100/100 result is historical, not proof for the corrected source. No
 retry limit, harness, permission, schedule, durable format or dependency changes
 are part of this correction.
+
+## Issue #97: resolve attention at an exact saved task detail (awaiting full validation)
+
+Saved Inbox attention destinations now expose exact instructions, public
+conversation/task/request identity, authoritative reason, archive/status/allowance
+and open/closed owner-check state before the task composer/history. Shared
+presentation supplies the same closure/continuation semantics on history rows.
+Archived later-page tasks from B remain actionable while ordinary chat A stays
+selected. Unknown/unauthorized detail stays unavailable without fallback.
+
+Explicit closure reuses Engine stopped-proof/Action guards and then rereads the
+exact full detail. Fixed safe refusal explains retained occupancy and uncertainty;
+closure never approves/resumes an Action or undoes effects. Summary replies never
+fabricate a timestamp or lifecycle. A failed post-commit detail refresh leaves
+last-confirmed content visibly stale with lifecycle decisions disabled. Captured
+binding/generation/lifetime/connection fences prevent obsolete reads or mutation
+completion from replacing another destination. Window-only closure identity and
+saved destinations survive panel remount, reconcile read-only, and allow explicit
+same-request retry only after a current matching unclosed read. Reconnect and
+navigation never resend mutations.
+
+Verified closure offers separate current-capability/new-allowance review with
+exact instructions, original source, fresh task/request UUIDs and visible `retryOf`.
+Cancel creates nothing. Confirmed admission identity remains immutable through
+unknown replies/remount; an in-flight guard prevents overlapping confirmations.
+Existing Engine lifecycle, slot limit, durable history, scheduling, IPC, result
+Find, discovery filters, chat/admission recovery and permissions retain their
+owners. No dependency, native format, tool authority, harness or policy change is
+included. Ordinary window-only recovery is not a new durable admission journal.
+
+Six new dependency-free controller regressions pass locally; five existing
+transcript/title matcher checks also pass. Changed non-JSX TypeScript files pass
+Node syntax stripping, and documentation checks pass. These are not TypeScript,
+JSX, React/native-suite or Electron acceptance evidence. Default-discovered
+admission/static/native/private-service tests and actual Electron journeys are
+authored for races, Action refusal, exact capacity, archived/cross-conversation
+closure, cancel/fresh confirmation, full keyless restart and compact keyboard/media.
+A separate mounted Electron test uses held synthetic ports only for Renderer
+ordering; real proactive journeys keep the existing native fixture unchanged.
+
+This container lacks pnpm, installed dependencies, TypeScript, Electron and Docker;
+no dependency-backed suite, full isolated Desktop run or independent-review pass
+is claimed. The [A1–A10 evidence map and commands](evidence/issue-97/README.md)
+record delivered behavior, executed results and unavailable mandatory proof.

@@ -184,3 +184,22 @@ not that any old scope has runnable authority. Known per-task policy failures
 remain frozen/abort-marked; subsequent safe admissions/recover and Inbox delivery
 remain available. Process lifecycle checks at production implementation/fetch
 boundaries follow asynchronous budget commits and retain conservative charges.
+
+## Issue #97: exact-detail owner closure and separate continuation
+
+The Renderer now reaches the existing closure/admission operations directly from
+an independent saved Inbox task detail, without finding a history row. Engine
+lifecycle semantics are unchanged: closure stops dispatch, requires bounded native
+stopped proof and resolved related Actions, retains reason/uncertainty/archive and
+all original identities, records one convergent timestamp and releases only that
+slot. New-attempt review uses current authority, fresh task/request IDs, original
+origin and `retryOf`; it never resumes old uncertain execution.
+
+Native regressions now retain an unrelated occupied task through closure, compare
+historical evidence and repeated timestamps, and inspect saved linkage across
+reopen. Production private-service regressions exercise real Action refusal,
+occupied capacity, wrong-binding rejection and Renderer read-only reconciliation
+when a real committed closure's reply is lost in a test adapter. No Engine runtime,
+private protocol, storage or safety-policy change is required. [Authored coverage
+and local execution limits](../../../../docs/evidence/issue-97/README.md) distinguish
+these unexecuted dependency-backed tests from the available pure controller checks.

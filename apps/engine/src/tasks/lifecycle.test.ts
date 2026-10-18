@@ -24,10 +24,10 @@ async function until<T>(op: () => Promise<T>, done: (v: T) => boolean) {
 }
 async function fixture(nativeTools = false) {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-lifecycle-'));
-  const origin = randomUUID(); let ready = true; let allowed = true; let calls = 0; let clock = Date.now(); let actionSafe = false;
+  const origin = randomUUID(); let ready = true; let allowed = true; let calls = 0; let clock = Date.now(); let actionSafe = false; const received: string[] = [];
   const server = createServer(async (req, res) => {
     let body = ''; for await (const c of req) body += c;
-    calls++; const text = JSON.parse(body).messages.findLast((m: { role: string }) => m.role === 'user').content;
+    calls++; const text = JSON.parse(body).messages.findLast((m: { role: string }) => m.role === 'user').content; received.push(text);
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     if (nativeTools) {
       res.end(`data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'read1', type: 'function', function: { name: 'synthetic_read', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`); return;
@@ -49,7 +49,7 @@ async function fixture(nativeTools = false) {
     const service = createTaskLifecycleService({ harness, policy: { registered, configuration }, authority: { async verifyAndBind() {} }, coordinate: async op => op() }, { now: () => clock, admissionCeiling: async () => ({ tools: nativeTools ? ['synthetic_read'] : [], identities: [] }), attentionSafe: async () => actionSafe });
     return { harness, service };
   };
-  return { directory, origin, provider, registered, open, input: (content = 'synthetic'): TaskCreate => ({ taskId: randomUUID(), conversationId: origin, requestId: randomUUID(), content }), calls: () => calls,
+  return { directory, origin, provider, registered, open, input: (content = 'synthetic'): TaskCreate => ({ taskId: randomUUID(), conversationId: origin, requestId: randomUUID(), content }), calls: () => calls, callsFor: (content: string) => received.filter(text => text === content).length,
     keyless() { ready = false; }, revoke() { allowed = false; }, actionSafe() { actionSafe = true; }, now: () => clock, advance(ms: number) { clock += ms; },
     async close() { server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); await rm(directory, { recursive: true, force: true }); },
   };
@@ -155,20 +155,31 @@ test('attention closure holds slot until stopped proof, archive does not release
   try {
     await service.reconcile(); const a = f.input('HOLD attention'); await service.create(a); await until(async () => f.calls(), n => n === 1);
     await harness.commit(async tx => { const r = (await tx.doc(TaskRecords, a.taskId, null)).value!; r.row.status = 'needs_attention'; r.row.reason = 'uncertain_effect'; }, context);
+    const unrelated = f.input('HOLD unrelated occupied task'); await service.create(unrelated); await until(async () => f.calls(), n => n === 2);
     const close = { ...binding(a), requestId: randomUUID() };
-    await service.archive({ ...binding(a), archived: true }); assert.equal((await service.admission.capacity()).free, 3);
+    await service.archive({ ...binding(a), archived: true }); assert.equal((await service.admission.capacity()).free, 2);
+    const historical = (await service.history.task(binding(a)))!;
     await assert.rejects(service.closeAttention(close), /not_stopped/);
-    assert.equal((await service.admission.capacity()).free, 3);
+    assert.equal((await service.admission.capacity()).free, 2);
     const fresh = f.input('new attempt'); await assert.rejects(service.admit({ ...fresh, budget: DEFAULT_EXECUTION_BUDGET, retryOf: a.taskId }), /not_stopped/);
     service.dispose(); await harness.close(context); ({ harness, service } = await f.open());
     await service.reconcile();
     const closed = await until(() => service.closeAttention(close).catch(e => { if (e.message === 'not_stopped') return null; throw e; }), t => t !== null);
     assert.equal(closed!.status, 'needs_attention'); assert.equal(closed!.reason, 'uncertain_effect'); assert.equal(closed!.archived, true);
-    assert.deepEqual(await service.closeAttention(close), closed); assert.equal((await service.admission.capacity()).free, 4);
+    assert.deepEqual(await service.closeAttention(close), closed); assert.equal((await service.admission.capacity()).free, 3);
     assert.deepEqual(await service.closeAttention({ ...close, requestId: randomUUID() }), closed, 'a reopened owner UI can continue the same check with a new request identity');
     const retried = await service.admit({ ...fresh, budget: DEFAULT_EXECUTION_BUDGET, retryOf: a.taskId });
-    assert.notEqual(retried.taskId, a.taskId); assert.equal(retried.retryOf, a.taskId); assert.equal(f.calls(), 1);
-    assert.equal((await service.get(binding(a))).status, 'needs_attention');
+    assert.notEqual(retried.taskId, a.taskId); assert.equal(retried.retryOf, a.taskId); assert.equal(f.callsFor('HOLD attention'), 1);
+    const after = (await service.history.task(binding(a)))!;
+    assert.deepEqual(after.task, historical.task); assert.equal(after.archived, historical.archived);
+    assert.equal((await service.history.task(binding(unrelated)))!.attentionClosedAt, null);
+    assert.ok((await harness.snapshot(TaskManifestDoc, context))!.active.includes(unrelated.taskId));
+    assert.ok(!(await harness.snapshot(TaskManifestDoc, context))!.active.includes(a.taskId));
+    const sends = f.calls();
+    service.dispose(); await harness.close(context); f.keyless(); ({ harness, service } = await f.open()); await service.reconcile();
+    assert.deepEqual(await service.history.task(binding(a)), after);
+    assert.equal((await service.history.task(binding(fresh)))!.retryOf, a.taskId);
+    assert.equal(f.calls(), sends, 'keyless reopen never reruns old uncertain work');
   } finally { service.dispose(); await harness.close(context); await f.close(); }
 });
 

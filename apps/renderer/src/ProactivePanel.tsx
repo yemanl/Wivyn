@@ -13,6 +13,7 @@ import { TaskWorkspace } from './TaskWorkspace';
 function definition(value: Routine | RoutineProposalView['proposal']): Definition {
   const { conversationId, title, content, schedule, capabilities, budget } = value; return { conversationId, title, content, schedule, capabilities, budget };
 }
+const taskTargets = new Map<string, TaskBinding>();
 const routineWrites = new Set<() => Promise<void>>();
 const pendingWrites = new Map<string, () => Promise<void>>();
 type Editor = { value: Definition; routineId: string; expectedRevision: number; proposalId: string };
@@ -22,7 +23,7 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
   conversationId: string; connected: boolean; onBack(): void; onReference(result: TaskResult): void; onAction(conversationId: string): void; onLocked(value: boolean): void;
 }) {
   const client = window.wivyn.proactive;
-  const [taskTarget, setTaskTarget] = useState<TaskBinding>();
+  const [taskTarget, setTaskTarget] = useState<TaskBinding>(taskTargets.get(conversationId));
   const [tab, setTab] = useState<'routines' | 'inbox' | 'tasks' | 'settings'>('inbox');
   const [routineView, setRoutineView] = useState(initialRoutinePage);
   const [routinePages] = useState(() => createRoutinePages(client, setRoutineView));
@@ -64,7 +65,7 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
         if (alive.current) { setTab('routines'); await routinePages.navigate(item.target.routineId, item.conversationId); } break;
       }
       case 'action_approval': onAction(item.conversationId); break;
-      case 'attention': if (alive.current) { setTaskTarget({ conversationId: item.conversationId, taskId: item.target.taskId }); setTab('tasks'); } break;
+      case 'attention': if (alive.current) { const binding = { conversationId: item.conversationId, taskId: item.target.taskId }; taskTargets.set(conversationId, binding); setTaskTarget(binding); setTab('tasks'); } break;
       case 'result': if (alive.current) setTab('inbox'); break;
     }
   }
@@ -158,7 +159,7 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
       }, true); }}
       onNavigate={item => { if (connected) void run(() => navigate(item.itemId)); }}
       onReference={id => { if (connected) void run(async () => { const value = await client.result({ resultId: id }); if (alive.current) onReference(value); }); }} />}
-    {tab === 'tasks' && <TaskWorkspace key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={() => onAction(taskTarget?.conversationId ?? conversationId)} />}
+    {tab === 'tasks' && <TaskWorkspace connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={() => onAction(taskTarget?.conversationId ?? conversationId)} />}
     {tab === 'settings' && <ResidentControls settings={settings} busy={busy} residentStatus={`Tray: ${platform.resident}`} notificationStatus={`Notifications: ${platform.notification}. OS delivery and permission are not guaranteed.`} error={error}
       onChange={value => void run(async () => { await client.setResident(value); if (alive.current) { setSettings(await client.resident()); setPlatform(await window.wivyn.desktopStatus()); } }, true)} />}
   </section>;

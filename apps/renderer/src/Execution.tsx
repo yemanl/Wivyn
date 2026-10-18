@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { McpManager } from './features/mcp/McpManager';
 import { TaskWorkspace } from './TaskWorkspace';
 
-export function ExecutionManager({ conversationId }: { conversationId: string }) {
+export function ExecutionManager({ conversationId, connected }: { conversationId: string; connected: boolean }) {
   const client = window.wivyn.execution;
   const [web, setWeb] = useState<Awaited<ReturnType<typeof client.webStatus>>>();
   const [busy, setBusy] = useState(false);
@@ -17,6 +17,6 @@ export function ExecutionManager({ conversationId }: { conversationId: string })
     </section>
     <McpManager client={client.mcp} />
     {error && <p role="alert">{error}</p>}
-    <TaskWorkspace key={conversationId} conversationId={conversationId} />
+    <TaskWorkspace connected={connected} key={conversationId} conversationId={conversationId} />
   </>;
 }

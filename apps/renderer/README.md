@@ -348,3 +348,37 @@ Chat selection/drafts/Find/reading, title filter/pins, admission journal and run
 work retain their existing owners. No filter preference, index or new timer is
 stored. [Acceptance and local validation](../../docs/evidence/issue-93/README.md)
 map default-discovered tests and actual Electron journeys to A1–A9.
+
+## Issue #97: resolve attention from its exact saved detail
+
+An Inbox attention target opens independent task detail before the composer/history,
+including archived/later-page work from another conversation. Saved instructions,
+public conversation/task/request IDs, original reason, archive/status/allowance and
+open/closed check state remain visible without selecting its ordinary chat. Detail
+and history share attention presentation; older page metadata cannot restore an
+open control over a newer selected lifecycle.
+
+Explicit closure uses the existing private Engine operation and separately refreshes
+full authoritative detail. Refusal explains stopped-proof/Action prerequisites and
+occupied capacity; unknown reply retains its original binding/request UUID. No
+read, refresh, remount or reconnect repeats a mutation. A window-only closure
+session and saved destination preserve reconciliation through panel navigation.
+Pending, disconnected or unavailable detail disables lifecycle decisions. Loaded
+content can remain with a freshness warning, including when closure committed but
+the follow-up read failed. The Engine alone decides closure and its timestamp.
+
+Verified closed attention offers **Review a new task attempt**. Review shows exact
+instructions, original source conversation, fresh task/request IDs, current tools,
+new allowance and original `retryOf`; Cancel creates nothing. Confirm uses the
+existing admission. Immutable confirmed attempts survive unknown replies and panel
+remount, with an in-flight guard across instances; same-operation retry retains
+identity. Unconfirmed operations are not durable across complete Renderer loss.
+Closure does not undo effects, approve/resume an Action or replay old work.
+
+The detail has inert selectable wrapped instructions, a labelled keyboard-scrollable
+viewport, native controls/status, visible focus and composition/229 handling with
+existing theme/media styles. Connection state now reaches Tasks in both proactive
+and Skills & actions entry points. Existing chat, Find/results, Inbox/routine
+filters and admission recovery keep their owners. See the [A1–A10 regression map
+and actual local checks](../../docs/evidence/issue-97/README.md); dependency-backed
+and actual Electron execution remain unavailable in the coding container.

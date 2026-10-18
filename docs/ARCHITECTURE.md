@@ -269,3 +269,21 @@ filter and validates the direct target; confirmed lifecycle replies refresh the
 current first page. No new document, index, provider call, timer or runtime exists.
 See [protocol](CONTRACTS.md#private-filtered-routine-pages-v11-issue-93) and
 [validation limits](evidence/issue-93/README.md).
+
+## Issue #97: exact task-detail lifecycle ownership
+
+The existing Renderer task workspace composes a generation-fenced detail reader
+and a window-only closure session. The session retains the original public
+conversation/task/request binding through panel remount; saved Inbox destinations
+remain separate from ordinary-chat selection. Closure replies are summaries, so
+only a subsequent exact private detail read supplies the lifecycle/timestamp.
+Selected lifecycle metadata takes precedence over an older page for that task.
+Mutation outcome and refresh outcome have separate presentation and retry rules.
+A narrowly scoped admission session preserves existing immutable reviewed payloads
+and prevents overlapping confirmations across panel instances. None of these
+controllers owns durable authority or automatically replays a mutation.
+
+One Engine/Harness/SQLite and existing private v7 operations remain unchanged.
+Stopped proof, related Actions, current grant review, fresh retry identities and
+native capacity/accounting stay Engine-owned. [Acceptance and validation limits](evidence/issue-97/README.md)
+include connected native, asynchronous Renderer and actual Electron source coverage.

@@ -205,3 +205,16 @@ textarea[readonly] { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .skill-inspector, .skill-inspector * { scroll-behavior: auto; animation: none; transition: none; }
 }
+
+/* Exact saved task lifecycle, independent of its history page. */
+.task-exact-detail { min-width: 0; overflow-wrap: anywhere; }
+.task-exact-detail button { max-width: 100%; white-space: normal; }
+.task-detail-instructions { max-height: min(180px, 30dvh); overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: 6px; border: 1px solid var(--divider); scroll-behavior: auto; }
+.task-exact-detail :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .task-exact-detail :focus-visible { outline-color: Highlight; }
+  .task-detail-instructions { border-color: CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-exact-detail, .task-exact-detail * { scroll-behavior: auto; animation: none; transition: none; }
+}
