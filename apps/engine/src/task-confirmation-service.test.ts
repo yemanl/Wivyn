@@ -42,9 +42,14 @@ test('production source registration refuses owned/forked native chats despite e
   const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-source-provenance-'));
   let calls = 0;
+  let ownerDispatched!: () => void; let ownerFailed!: (error: Error) => void;
+  const ownerRequest = new Promise<void>((resolve, reject) => { ownerDispatched = resolve; ownerFailed = reject; });
   const server = createServer(async (req, res) => {
-    for await (const _chunk of req) { /* synthetic request */ } calls++;
+    let body = ''; for await (const chunk of req) body += chunk; calls++;
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (JSON.parse(body).messages.some((message: { role: string; content: unknown }) => message.role === 'user' && message.content === 'HOLD native source owner')) {
+      res.write(': synthetic owner held\n\n'); ownerDispatched(); return;
+    }
     res.end(`data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: 'Native provenance answer' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -60,14 +65,21 @@ test('production source registration refuses owned/forked native chats despite e
   try {
     const root = await harness.root(context); await root.configure({ model: provider.model! }, context);
     const requestId = randomUUID(); await root.submit({ type: 'input', content: 'Synthetic native metadata seed', requestId }, context); await root.waitForIdle(context);
-    const seed = await harness.commit(async tx => ({ submission: await tx.submissionByRequest(root.id, requestId), tasks: await tx.scanTasks({ conversationId: root.id }, 32) }), context);
+    const seed = await harness.commit(async tx => ({ submission: await tx.submissionByRequest(root.id, requestId) }), context);
     assert.ok(seed.submission?.type === 'input' && seed.submission.status === 'done');
-    const answer = seed.submission.answer; const owner = seed.tasks.items[0]; assert.ok(owner);
-    const child = await harness.createConversation({ ownership: { kind: 'task', taskId: owner.id }, init: async (tx, nativeId) => { (await tx.doc(Ledger, nativeId)).conversationId = source; } }, context);
+    const answer = seed.submission.answer;
     const fork = await harness.commit(async tx => {
       const result = await tx.forkConversation(root.id, answer, { ownership: { kind: 'ownerless' } });
       (await tx.doc(Ledger, result.id)).conversationId = source; return result;
     }, context);
+    const deadline = setTimeout(() => ownerFailed(new Error('Synthetic native owner did not dispatch')), 5000);
+    try {
+      await root.submit({ type: 'input', content: 'HOLD native source owner', requestId: randomUUID() }, context);
+      await ownerRequest;
+    } finally { clearTimeout(deadline); }
+    const activeTasks = await harness.commit(tx => tx.scanTasks({ conversationId: root.id }, 32), context);
+    const owner = activeTasks.items.find(task => task.state.status !== 'terminal'); assert.ok(owner);
+    const child = await harness.createConversation({ ownership: { kind: 'task', taskId: owner.id }, init: async (tx, nativeId) => { (await tx.doc(Ledger, nativeId)).conversationId = source; } }, context);
     for (const target of [child, fork]) {
       await harness.commit(async tx => { (await tx.doc(Index)).conversations.find(e => e.conversationId === source)!.nativeId = target.id; }, context);
       await harness.close(context);

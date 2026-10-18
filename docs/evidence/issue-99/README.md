@@ -267,7 +267,7 @@ artifacts are not available in this coding snapshot.
 | R1: cleanup completion lost across panel lifetime | A session callback delivers exact successful cleanup independently of React subscriptions/generations. `createTaskAdmissions.resolve` checks the whole captured review before retiring an old attempt. View updates remain fenced, and stale settlement presentation no longer clears newer errors. Controller tests hold acknowledgement/release through disconnect/remount and preserve unrelated/replacement attempts. New mounted TaskWorkspace journeys hold real cleanup across unmount, verify actual file removal, preserve B and enable fresh review. |
 | R2: definite bound rejection becomes unknown | An additive Main-only v12 custody `confirm` result carries an exact reviewed preflight proof (`confirmation_full`, `not_attempted`, `persisted: false`). Only a typed exception raised by custody before file mutation/forwarding can produce it. Preload validates correlation/kind/review and exposes the fixed rejection; the admission session retires only that rejected attempt, retaining editable text and truthful capacity/size guidance. Legacy v7 shapes remain unchanged. Contract and connected custody/result/controller tests cover size/capacity, unchanged disk/counters, uncertainty and a same-text forward error that must not claim preflight. Mounted regressions exercise size and the 65th origin through the actual bridge. |
 | R3: active manifest ignored by absent branch | Comparison rejects an active reference to the requested task even if both indexes and its record are missing. A real Harness fixture seeds exactly that schema-valid contradiction and checks private error mapping, Main release/retry refusal, retained file, zero comparison commits/extra forwards/provider calls and unchanged manifest. |
-| R4: native handles mistaken for provenance | Both production source registration and hidden task comparison validate native ID plus explicitly null owner/parent metadata through supported disposable `viewState` mounts. Missing metadata fails closed. No entries are traversed. The conservative bound remains 14 application document/view snapshot reads and two native handle lookups, including production source validation. Native fixtures cover owned/forked source registrations with exact ledgers and owned/forked hidden task mappings with exact public binding/reverse identity; comparison commits and provider calls are measured separately from fixture creation. |
+| R4: native handles mistaken for provenance | Both production source registration and hidden task comparison validate native ID plus absent owner/parent metadata (omitted/undefined or null) through supported disposable `viewState` mounts. Missing conversation identity fails closed. No entries are traversed. The conservative bound remains 14 application document/view snapshot reads and two native handle lookups, including production source validation. Native fixtures cover owned/forked source registrations with exact ledgers and owned/forked hidden task mappings with exact public binding/reverse identity; comparison commits and provider calls are measured separately from fixture creation. |
 | R5: cleanup uncertainty loses admitted status | Verified-admitted review is separate from transient messages. The uncertainty latch blocks decisions and dependent reviews through discovery/read failures and connection changes. The final announcement retains admitted work versus unresolved local removal. The new controller and static-rendering regressions model Main's latch: acknowledgement and subsequent summaries/reads fail, then disconnect/reconnect occurs. |
 
 Two new production-controller regressions were executed before the recovery
@@ -306,6 +306,73 @@ Corrected exact-head typechecking, dependency-backed unit/integration/static Rea
 checks, the complete isolated Electron suite and fresh independent Review remain
 **pending_host/unrun**. They remain mandatory acceptance gates; authored coverage
 and local pure tests do not replace them.
+
+## Native optional metadata and live-owner fixtures
+
+Supplied controller validation at
+`018d16ab39f25da37ec4acceed433a4ff80f0539` completed frozen installation,
+docs (99 Markdown files / 658 links) and full package/Desktop-spec typechecking.
+The core/integration run finished **603 passed / 4 failed / 607 total**. Its
+failure stopped the command before script tests, smoke, build, bundle-check and
+Electron; no later gate result is supplied for that head. The prior-failing
+Electron list is empty. The failure is in product/tests, despite the outer report
+saying `docker exited 1`; the Docker image build itself succeeded.
+
+Three failures exposed the provenance predicate requiring explicit null for both
+owner and parent. The ordinary native root was rejected, the valid private
+absent/admitted roundtrip returned error, and matched lifecycle comparison returned
+corrupt_store. Pi's native view omits absent optional fields. The predicate now
+accepts only undefined/null absence for those fields, while retaining the matching
+native ID check and rejecting present ownership/fork data, including malformed
+falsy values. A missing conversation object or identity is still failure. Context
+is passed explicitly from the existing callers, preserving the same background
+context and allowing dependency-free mock-view testing without a Chord runtime.
+The helper still performs one handle lookup, one view read and disposal, with no
+commit, entry traversal, history refresh, wake, allowance change or dispatch.
+
+The new default-discovered `apps/engine/src/tasks/native-provenance.test.ts`
+reproduced the ordinary-view rejection with the original null-only predicate:
+**1 passed / 1 failed**. Both tests pass after correction. They cover omitted,
+explicit undefined, null and mixed absent fields; owned/forked and malformed
+values; missing/mismatched identity and missing handle; exact context forwarding
+and disposal. These are mock-port unit results, not native Harness evidence.
+The temporary loader maps relative `.js` imports to existing `.ts` source only;
+no dependency or native runtime is simulated in the final executed checks.
+
+The fourth supplied failure occurred before the source corruption assertions:
+the fixture selected an already-terminal native owner, and pinned Pi rejected
+child creation with `Conversation owner task 22 is terminal`. Both source and
+hidden-task corruption fixtures now first commit an answer for a real fork, then
+hold a separate real generation and observe its dispatch. They select and assert
+a nonterminal owner before creating the owned child through the supported API.
+The source fixture bounds dispatch observation with a five-second deadline; the
+hidden fixture uses its existing bounded condition polling. Neither relaxes native
+owner validation or fabricates native state. Comparison/provider baselines are
+established after the seeding work; all owned/forked rejection, unchanged records,
+zero comparison commits/provider calls, immutable mismatch, read-bound and private
+roundtrip/reopen assertions remain.
+
+Actual local checks (isolated Linux, Node 22.22.3, no dependencies/TypeScript,
+Electron, pnpm or Docker):
+
+- `node --experimental-strip-types --import /tmp/resolve-local-ts.mjs --test apps/engine/src/tasks/native-provenance.test.ts`: **2 passed** after the reproduced predicate failure.
+- Node syntax checks passed for `native-provenance.ts`, its new test, `agent.ts`,
+  `compare-admission.ts`, `tasks/lifecycle.test.ts` and
+  `task-confirmation-service.test.ts`. Syntax is not typechecking or native execution.
+- `node scripts/check-docs.mjs`: passed; final counts are in command output.
+
+Relevant host diagnostics are the two failed core files:
+`apps/engine/src/task-confirmation-service.test.ts` and
+`apps/engine/src/tasks/lifecycle.test.ts`, plus the new provenance unit file.
+Related actual Electron coverage is `task-confirmations.spec.ts`,
+`task-confirmation-lifetimes.spec.ts`, `task-confirmation-focus.spec.ts` and the
+linked continuation/private recovery journeys in `proactive.spec.ts`.
+Corrected native/TypeScript execution, subsequent ordinary gates, complete isolated
+Electron and fresh independent Review are **pending_host/unrun**. The previous
+R1–R5 corrections remain part of the source; the supplied failed run passed their
+connected custody/session/latched-error tests and the active-manifest contradiction
+regression, but establishes no complete acceptance. No dependency, fixture harness,
+manifest, Docker, governance, security-policy or `.github` change is included.
 
 ## Coding handoff and mandatory host evidence
 

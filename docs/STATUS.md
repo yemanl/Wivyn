@@ -993,3 +993,27 @@ static React and real mounted bridge/file regressions are authored for R1–R5.
 Revised typecheck/dependency-backed execution, complete exact-head isolated Electron
 and fresh independent Review remain pending_host/unrun. No acceptance or corrected
 full-suite pass is claimed. See the [independent Review corrections and evidence](evidence/issue-99/README.md#independent-review-r1r5-corrections).
+
+
+Supplied #99 validation at `018d16ab39f25da37ec4acceed433a4ff80f0539`
+passed frozen installation, docs and full typechecking, then reported **603/607
+core/integration tests passed, four failed**. Script tests, smoke, build,
+bundle-check and Electron were not reached. Ordinary native views omit absent
+optional owner/parent fields; the explicit-null-only predicate rejected valid
+source and hidden task conversations. It now recognizes undefined/null absence
+while rejecting present owned/forked or malformed values and missing/mismatched
+conversation identity. Context forwarding and disposable read-only view behavior
+remain intact.
+
+The new default-discovered mock-view unit regression reproduced that rejection
+and now passes both cases. Owned/forked native fixtures also use a separately
+held, observed nonterminal generation owner when creating task-owned children;
+the completed answer is used only to create the fork. This addresses the supplied
+terminal-owner creation error without weakening native validation or the original
+corruption/read-bound/zero-commit/private roundtrip assertions.
+
+Both unit tests, changed non-JSX syntax checks and docs validation pass locally.
+Corrected TypeScript/native execution, all remaining exact-head gates, complete
+isolated Electron and fresh independent Review remain pending_host/unrun. The
+[R1–R5 implementation and current validation correction](evidence/issue-99/README.md#native-optional-metadata-and-live-owner-fixtures)
+remain ready for host execution; no complete acceptance pass is claimed.

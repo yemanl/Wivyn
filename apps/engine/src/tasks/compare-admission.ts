@@ -31,7 +31,7 @@ export async function compareAdmission(harness: Harness, raw: unknown, registere
   if (!task || !request || !m || !stored?.value) refuse('corrupt_store');
   const r = validate(RecordSchema, stored.value);
   validate(TaskLifecycleSchema, { task: publicView(r.row), ...r.lifecycle });
-  if (r.row.taskId !== input.taskId || !await ordinaryNativeConversation(harness, r.row.nativeId as ConversationId)) refuse('corrupt_store');
+  if (r.row.taskId !== input.taskId || !await ordinaryNativeConversation(harness, r.row.nativeId as ConversationId, context)) refuse('corrupt_store');
   const b = await harness.snapshot(BindingDoc, r.row.nativeId as ConversationId, context);
   const original = { taskId: r.row.taskId, conversationId: r.row.conversationId, requestId: r.row.requestId, content: r.row.content };
   if (!isDeepStrictEqual(b?.binding, original) || await identity(`native/${r.row.nativeId}`) !== input.taskId) refuse('corrupt_store');

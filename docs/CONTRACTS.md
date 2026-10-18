@@ -350,9 +350,11 @@ conversation reads: no commit, history refresh, scan, wake or execution. Its fix
 bound is 14 application document/view snapshot reads plus two native conversation
 handle lookups, including registered source validation. Each of the two native
 handles is checked through a disposable supported `viewState` mount: the native
-conversation ID must match and both owner and parent must be explicitly null.
+conversation ID must match and both owner and parent must be absent (omitted/
+undefined in the pinned native view, or explicitly null). Present ownership/fork
+metadata, including malformed falsy values, is rejected.
 Comparison examines only that metadata and never traverses the mounted entries.
-Missing metadata, owned/forked sources or hidden task conversations, missing proof
+Missing conversation metadata, owned/forked sources or hidden task conversations, missing proof
 and inconsistent bindings fail closed. A manifest active reference contradicts
 absence even when both public indexes and the task record are missing.
 Old v1-v11 clients/formats and legacy task records remain compatible.

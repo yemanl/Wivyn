@@ -386,7 +386,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       }, { registeredRead: async id => {
         const entry = (await index()).conversations.find(e => e.conversationId === id);
         if (!entry) return false;
-        const native = await ordinaryNativeConversation(harness, entry.nativeId as ConversationId);
+        const native = await ordinaryNativeConversation(harness, entry.nativeId as ConversationId, context);
         const stored = await harness.snapshot(Admissions, entry.nativeId as ConversationId, context);
         return !!native && stored !== undefined && LedgerSchema.parse(stored).conversationId === id;
       }, admissionCeiling: async tx => ({ tools: taskTools.map(t => t.name), identities: await permissions(tx) }),

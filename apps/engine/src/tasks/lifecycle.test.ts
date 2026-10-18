@@ -447,14 +447,18 @@ test('review comparison rejects owned and forked hidden native mappings with oth
   const { ordinaryNativeConversation } = await import('./native-provenance.js');
   const f = await fixture(); const { harness, service } = await f.open();
   try {
-    const root = await harness.root(context); assert.equal(await ordinaryNativeConversation(harness, root.id), true); await root.configure({ model: f.provider.model! }, context);
+    const root = await harness.root(context); assert.equal(await ordinaryNativeConversation(harness, root.id, context), true); await root.configure({ model: f.provider.model! }, context);
     const requestId = randomUUID(); await root.submit({ type: 'input', content: 'Native provenance fixture', requestId }, context); await root.waitForIdle(context);
-    const native = await harness.commit(async tx => ({ submission: await tx.submissionByRequest(root.id, requestId), tasks: await tx.scanTasks({ conversationId: root.id }, 32) }), context);
+    const native = await harness.commit(async tx => ({ submission: await tx.submissionByRequest(root.id, requestId) }), context);
     assert.ok(native.submission?.type === 'input' && native.submission.status === 'done');
     const answer = native.submission.answer;
-    const owner = native.tasks.items[0]; assert.ok(owner);
-    const owned = await harness.createConversation({ ownership: { kind: 'task', taskId: owner.id } }, context);
     const fork = await harness.commit(tx => tx.forkConversation(root.id, answer, { ownership: { kind: 'ownerless' } }), context);
+    const heldContent = 'HOLD native provenance owner';
+    await root.submit({ type: 'input', content: heldContent, requestId: randomUUID() }, context);
+    await until(async () => f.callsFor(heldContent), count => count === 1);
+    const activeTasks = await harness.commit(tx => tx.scanTasks({ conversationId: root.id }, 32), context);
+    const owner = activeTasks.items.find(task => task.state.status !== 'terminal'); assert.ok(owner);
+    const owned = await harness.createConversation({ ownership: { kind: 'task', taskId: owner.id } }, context);
     // Admit providerless work so this fixture measures only the comparison.
     const keylessService = createTaskLifecycleService({ harness, policy: { registered: f.registered, configuration: async () => null }, authority: { async verifyAndBind() {} }, coordinate: async op => op() }, { registeredRead: async id => id === f.origin });
     try {
