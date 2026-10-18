@@ -461,3 +461,9 @@ keyboard inspection. No read automatically confirms, retries, enables capabiliti
 approves Actions, closes attention or changes selected chat/drafts/Find/reading.
 [Evidence and A1–A12 map](../../docs/evidence/issue-99/README.md) distinguish executed
 pure tests from authored disk/native/React/Electron coverage.
+
+
+The task instruction field uses a unique explicit label association; its saved
+or edited value never becomes part of the label text when a review is cancelled
+and reopened. The recovery Electron journey asserts the same exact labelled
+field retains its editable draft before creating any confirmation.

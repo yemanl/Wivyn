@@ -7,8 +7,9 @@ native durable format, permission, automatic retry, expiry or eviction.
 
 ## Reported gap and connected implementation
 
-The supplied validation reports a Desktop custody-test typecheck failure; no
-failed Electron files are supplied. Initial source inspection found `createTaskAdmissions` storing only a Renderer Map and
+Supplied validation first reported a Desktop custody-test typecheck failure, then
+three failures in `tests/desktop/task-confirmations.spec.ts`; the records below
+separate those source heads and their results. Initial source inspection found `createTaskAdmissions` storing only a Renderer Map and
 TaskWorkspace retaining that controller in a WeakMap. Main's v7 handler forwarded
 `task_admit` without a saved reviewed envelope. Public task detail could not prove
 the original ordered public capability review. This establishes the process-loss
@@ -46,6 +47,7 @@ file changed.
 | Suite | Meaningful observations |
 | --- | --- |
 | `packages/contracts/src/task-confirmations.test.ts` | Complete normalized review; strict/version/duplicate checks; escaped UTF-8 limits; correlation, kind and ordered returned review |
+| `scripts/task-confirmation-transport.test.mjs` | ESM callback installation/serialization without ambient require, exact withheld count, live unrelated traffic and observer/post restoration |
 | `apps/desktop/src/resident/task-confirmations.test.ts` | Actual disk capture before forward; new controller rereads same file; private mode; independent A/B; capacity/changed reuse; malformed/unsupported/oversized journals; actual temporary-write/cleanup-rename failures; uncertainty; conditional cleanup and seal/drain |
 | `apps/engine/src/tasks/lifecycle.test.ts` | Real native keyless absence without manifest; instrumented keyed read bound/zero commit and provider work; full immutable mismatch matrix; null proof/missing index; reopen |
 | `apps/engine/src/task-confirmation-service.test.ts` | Production private-service strict request/reply roundtrip; real admission; immutable proof; same lifecycle/deadline/budget across keyless reopen |
@@ -55,13 +57,16 @@ file changed.
 | `tests/desktop/task-confirmations.spec.ts` | Actual mounted lost-ACK → full quit/keyless reopen → exact admitted proof/cleanup; Skills confirmation saved while one real worker post is withheld → full reopen/no auto-send → explicit original retry; independent A/B plus ordinary B chat; keyboard/composition/compact/media/disconnect |
 | `tests/desktop/proactive.spec.ts` | Existing genuine archived cross-conversation attention stopped-proof/closure, cancelled new review and separately confirmed linked attempt now includes lost ACK/full keyless restart/exact recovery without resubmit; existing remount test uses matched acknowledgement |
 
-The undelivered Electron seam lives only in its spec: it temporarily observes
+The undelivered Electron seam lives only in its spec and test-only callback module:
+it uses `process.getBuiltinModule('events')` in ESM and temporarily observes
 Main's EventEmitter to capture the existing utilityProcess on a genuine health
 reply, restores that observation, then suppresses only the bounded selected
-`task_admit` post(s). The real mounted review, Main validation/capture and private
+`task_admit` post(s), restoring the original post method after the bound or an
+explicit restore. Three local Node regressions exercise the serialized callback,
+its ESM environment, forwarding and restoration. The real mounted review, Main validation/capture and private
 file stay live; all other worker traffic passes through. No task fault flag,
-production fault API or shared-fixture change is added. This seam is authored,
-not executed evidence; its compatibility with the pinned actual Electron must be
+production fault API or shared-fixture change is added. The corrected seam has
+local Node evidence, but its compatibility with the pinned actual Electron must be
 established by controller execution. A seeded journal is not claimed as proof of
 the mounted undelivered journey.
 
@@ -98,9 +103,9 @@ is complete regression/acceptance evidence.
 Related controller checks: new `task-confirmations.spec.ts`, changed
 `proactive.spec.ts`, `inbox-unread.spec.ts`, `routine-active.spec.ts` and
 `desktop.spec.ts`, plus existing task workspace/attention races, execution,
-conversation/chat recovery, pins/filter/Find, results, Inbox and routines. The
-assigned prior-failure list is empty. Relevant diagnostics never replace the full
-mandatory final suite.
+conversation/chat recovery, pins/filter/Find, results, Inbox and routines. The assigned prior-failed-Electron file is
+`tests/desktop/task-confirmations.spec.ts`; the host reruns it first. Relevant
+diagnostics never replace the full mandatory final suite.
 
 ## Supplied validation and custody fixture origin type
 
@@ -136,6 +141,50 @@ Relevant first checks are Desktop typechecking and the default-discovered
 `apps/desktop/src/resident/task-confirmations.test.ts` suite, followed by the
 mandatory complete exact-head gates. The supplied prior-failed-Electron list is
 empty; no focused Electron pass is claimed or substituted for the complete suite.
+
+## Supplied Electron failures and ESM/label corrections
+
+At supplied head `035fa23f963af5e866b70045ceaee2b63b15b445`, documentation,
+complete typechecking, **597 core/integration tests**, **21 script tests** (one
+platform skip), smoke, build and bundle checks passed. The complete isolated
+Electron suite finished **104 passed / 3 failed** in 20.9 minutes. All failures
+were in `tests/desktop/task-confirmations.spec.ts`. The linked native continuation,
+ordinary chat preservation and mounted attention/workspace journeys passed in
+that historical run. This is not a complete Electron or acceptance pass.
+
+The committed lost-ACK journey failed on its second exact-label fill after
+cancelling an unconfirmed review. The instructions label wrapped the controlled
+textarea, whose changing default text can enter the label's text content. It now
+uses a unique React ID and separate explicit label. The journey retains its
+exact-label queries and now asserts the original draft is editable and unchanged
+immediately after cancellation before repeating review. No waits, retries,
+restart, identity, deadline, counter or provider assertions were removed.
+Actual corrected DOM behavior remains pending host Electron execution.
+
+Both undelivered journeys failed before capture with `require is not defined`
+in the ESM Main evaluation. A regression using the original callback reproduced
+that exact error locally (one failed test). The callback now uses the builtin
+lookup supported by the pinned Node runtimes. A spec-only shared module lets
+three default-discovered native Node script regressions exercise the same callback, including
+its serialized function in a context without runner imports or require. Tests
+check ordinary chat/comparison/close traffic, exact one/two-admission withholding,
+worker receiver binding, automatic restoration after the bound and explicit early
+restoration. The native journeys still require real mounted confirmation, actual
+custody bytes, zero Engine admission/provider calls before full shutdown and only
+explicit original retry afterward. No production fault API, shared fixture,
+runner, manifest or permission changed.
+
+Local commands/results for this correction:
+
+- `node --test scripts/task-confirmation-transport.test.mjs`: **3 passed** after the reproduced require failure.
+- `node --experimental-strip-types --check tests/desktop/task-confirmation-transport.ts` and `node --experimental-strip-types --check tests/desktop/task-confirmations.spec.ts`: syntax checks passed.
+- `node scripts/check-docs.mjs`: passed; current counts are in the command output.
+
+These Node checks are not TypeScript/JSX validation or actual Electron evidence.
+The focused failed file, complete exact-head final gates and fresh independent
+Review remain **pending_host/unrun** for the corrected source. The existing local
+container still lacks installed dependencies, TypeScript, Electron and Docker;
+no repeated unavailable suite command or corrected Electron pass is claimed.
 
 ## Coding handoff and mandatory host evidence
 

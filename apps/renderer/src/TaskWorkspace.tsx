@@ -1,7 +1,7 @@
 import { createConfirmationRecovery } from './features/tasks/confirmation-recovery';
 import { TaskConfirmationRecovery } from './features/tasks/TaskConfirmationRecovery';
 import { CapabilityActivity } from './Activity';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useId } from 'react';
 import type { PublicPage, TaskSummary, TaskResult, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { DEFAULT_EXECUTION_BUDGET } from '@wivyn/contracts';
 import { createResultLookup } from './features/tasks/result-lookup';
@@ -19,6 +19,7 @@ const drafts = new Map<string, string>();
 export function TaskWorkspace({ conversationId, target, connected = true, client = window.wivyn.proactive, onReference, onAction }: {
   conversationId: string; target?: TaskBinding; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onAction?(): void;
 }) {
+  const instructionsId = useId();
   const [admissions] = useState(() => {
     let value = admissionSessions.get(client);
     if (!value) { value = createTaskAdmissions(client); admissionSessions.set(client, value); }
@@ -175,7 +176,7 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
     <section aria-label="Background tasks"><h2>Background tasks</h2>
       {target && <p>Task source conversation: {target.conversationId}. Task: {target.taskId}.</p>}
       <p>Review instructions and allowance before creating a hidden task. Current owner grants apply; file publication still needs exact approval.</p>
-      <label>Task instructions<textarea value={content} maxLength={8000} disabled={!!attempt || locked} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); }} /></label>
+      <label htmlFor={instructionsId}>Task instructions</label><textarea id={instructionsId} value={content} maxLength={8000} disabled={!!attempt || locked} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); }} />
       <button type="button" disabled={locked || !!attempt || !content.trim() || !!recovery?.blocked(conversationId)} onClick={() => void run(async () => { const capabilities = await client.capabilities(); if (alive.current) setAttempt({ capabilities, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: content.trim(), budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: null }); })}>Review task</button>
       {admissionBusy && <p role="status">Confirming the retained task admission…</p>}
       {attempt && <section aria-label="Confirm task allowance"><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>

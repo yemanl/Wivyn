@@ -1,3 +1,4 @@
+import { withholdTaskAdmissionsInMain } from './task-confirmation-transport.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -22,21 +23,7 @@ async function review(page: Page, text: string) {
 // a genuine health reply, then suppress exactly one task admission post. Main's
 // real mounted confirmation, private file and all other worker traffic remain live.
 async function withholdOneAdmission(app: ElectronApplication, page: Page, maximum = 1) {
-  await app.evaluate((_electron, maximum) => {
-    const { EventEmitter } = require('node:events');
-    const emit = EventEmitter.prototype.emit;
-    const state = { installed: false, dropped: 0 };
-    (globalThis as any).__confirmationSeam = state;
-    EventEmitter.prototype.emit = function(this: any, name: string, ...args: any[]) {
-      if (name === 'message' && args[0]?.schemaVersion === 1 && args[0]?.kind === 'health' && typeof this.postMessage === 'function') {
-        EventEmitter.prototype.emit = emit;
-        const post = this.postMessage.bind(this);
-        this.postMessage = (request: any) => { if (request?.schemaVersion === 7 && request.operation === 'task_admit' && state.dropped < maximum) { state.dropped++; return; } return post(request); };
-        state.installed = true;
-      }
-      return Reflect.apply(emit, this, [name, ...args]);
-    };
-  }, maximum);
+  await app.evaluate(withholdTaskAdmissionsInMain, maximum);
   await page.evaluate(() => window.wivyn.getHealth());
   await expect.poll(() => app.evaluate(() => (globalThis as any).__confirmationSeam.installed)).toBe(true);
 }
@@ -49,6 +36,8 @@ test('mounted lost committed ACK: full Engine/Electron restart restores exact re
   expect(await page.evaluate(() => window.wivyn.proactive.confirmations!.summaries())).toEqual([]);
   await page.getByRole('button', { name: 'Cancel review', exact: true }).click();
   expect(await page.evaluate(() => window.wivyn.proactive.confirmations!.summaries())).toEqual([]);
+  await expect(page.getByLabel('Task instructions', { exact: true })).toBeEditable();
+  await expect(page.getByLabel('Task instructions', { exact: true })).toHaveValue('Saved committed confirmation 中文 <b>inert</b>');
   await review(page, 'Saved committed confirmation 中文 <b>inert</b>');
   await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Reply unavailable');
@@ -93,6 +82,7 @@ test('mounted Skills confirmation saved but withheld before worker: full restart
   const saved = (await journal(desktop))[0]!;
   expect(await app.evaluate(() => (globalThis as any).__confirmationSeam.dropped)).toBe(1);
   expect((await page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }), origin)).items).toEqual([]); expect(desktop.calls()).toBe(0);
+  await app.evaluate(() => (globalThis as unknown as { __confirmationSeam: { restore(): void } }).__confirmationSeam.restore());
   await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await tasks(page, true);
   await page.getByRole('button', { name: `Inspect saved confirmation ${saved.taskId}`, exact: true }).click();
   await expect(page.getByRole('region', { name: 'Retained task confirmations', exact: true })).toContainText('Verified absent');
@@ -145,6 +135,8 @@ test('independent A/B confirmations and ordinary chat survive A unknown forward;
   await tasks(page); await review(page, 'Independent retained B'); await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Reply unavailable');
   const saved = await journal(desktop); expect(saved.map(e => e.conversationId)).toEqual([a, b]); expect(desktop.calls()).toBe(1);
+  expect(await app.evaluate(() => (globalThis as unknown as { __confirmationSeam: { dropped: number } }).__confirmationSeam.dropped)).toBe(2);
+  await app.evaluate(() => (globalThis as unknown as { __confirmationSeam: { restore(): void } }).__confirmationSeam.restore());
   await desktop.stop(); ({ page } = await desktop.launch({ keyless: true })); await tasks(page);
   for (const original of saved) {
     await page.getByRole('button', { name: `Inspect saved confirmation ${original.taskId}`, exact: true }).click();

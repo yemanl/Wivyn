@@ -912,3 +912,26 @@ Local Node syntax checks and docs pass; corrected typechecking, filesystem/runti
 execution, complete Electron validation and independent Review are pending_host/unrun.
 The supplied failed run establishes no later test or Electron pass. See the
 [fixture correction record](evidence/issue-99/README.md#supplied-validation-and-custody-fixture-origin-type).
+
+
+Supplied #99 validation at `035fa23f963af5e866b70045ceaee2b63b15b445`
+passed docs, complete typechecking, **597 core/integration tests**, 21 script tests
+with one platform skip, smoke, build and bundle checks. The isolated Electron
+suite completed **104 passed / 3 failed**; all failures were in
+`tests/desktop/task-confirmations.spec.ts`. This supersedes the earlier
+Desktop-only typecheck failure for that historical head, without establishing
+full acceptance.
+
+Task instructions now use a separate, uniquely associated label so the exact
+label remains independent of textarea content through review cancellation. The
+failed journey retains exact-label queries and additionally checks the editable,
+unchanged draft before a second review. The spec-local undelivered-admission
+callback now uses the pinned Node builtin lookup in ESM instead of ambient
+`require`. Three default-discovered Node regressions reproduce the original
+failure and verify callback serialization, bounded withholding, ordinary traffic
+and restoration. They pass locally; affected specs pass Node syntax checks and
+docs validation passes. JSX/typechecking and corrected Electron execution remain
+pending_host/unrun. The host first reruns the failed file, then all mandatory
+exact-head gates and fresh independent Review. No dependency, production fault
+API, fixture, runner or policy changes are included. See the
+[Electron failure and correction record](evidence/issue-99/README.md#supplied-electron-failures-and-esmlabel-corrections).
