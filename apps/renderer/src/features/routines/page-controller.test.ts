@@ -93,3 +93,45 @@ test('malformed pages and unknown/mismatched saved destinations cannot restore o
   await pages.filter(true); await pages.navigate(other); assert.equal(pages.getSnapshot().activeOnly, false); assert.equal(pages.getSnapshot().page, null); assert.equal(pages.getSnapshot().status, 'unavailable');
   const mismatch = createRoutinePages(client(), () => {}); await mismatch.navigate(id, other); assert.equal(mismatch.getSnapshot().status, 'unavailable'); assert.equal(mismatch.getSnapshot().page, null);
 });
+
+
+for (const fail of [false, true]) test(`older same-cursor occurrence ${fail ? 'failure' : 'success'} cannot overwrite a newer successful continuation`, async () => {
+  const older = held<{ items: Occurrence[]; next: string | null }>(); let reads = 0;
+  const pages = createRoutinePages(client({ async occurrences(input) {
+    if (!input.cursor) return { items: [occurrence], next: 'runs' };
+    return ++reads === 1 ? older.promise : { items: [{ ...occurrence, occurrenceId: other }], next: null };
+  } }), () => {});
+  await pages.refresh(); const pending = pages.moreOccurrences(id); await pages.moreOccurrences(id);
+  const confirmed = pages.getSnapshot(); assert.equal(confirmed.occurrencesUnavailable, false); assert.equal(confirmed.occurrenceNext[id], null);
+  assert.deepEqual(confirmed.occurrences.map(o => o.occurrenceId), [id, other]);
+  if (fail) older.reject(new Error('obsolete read')); else older.resolve({ items: [occurrence], next: 'obsolete' });
+  await pending; assert.equal(pages.getSnapshot(), confirmed);
+});
+test('successful same-cursor occurrence retries clear only their own failure', async () => {
+  const failed = new Set([id, other]);
+  const pages = createRoutinePages(client({ async routinesFiltered() { return { items: [routine, { ...routine, routineId: other }], next: null }; }, async occurrences(input) {
+    if (!input.cursor) return { items: [], next: 'runs' };
+    if (failed.has(input.routineId)) throw new Error('read failed');
+    return { items: [{ ...occurrence, routineId: input.routineId }], next: null };
+  } }), () => {});
+  await pages.refresh(); await pages.moreOccurrences(id); await pages.moreOccurrences(other);
+  assert.equal(pages.getSnapshot().occurrencesUnavailable, true);
+  failed.delete(id); await pages.moreOccurrences(id);
+  assert.equal(pages.getSnapshot().occurrencesUnavailable, true); assert.equal(pages.getSnapshot().occurrenceNext[id], null);
+  assert.equal(pages.getSnapshot().occurrenceNext[other], 'runs');
+  failed.delete(other); await pages.moreOccurrences(other);
+  assert.equal(pages.getSnapshot().occurrencesUnavailable, false); assert.equal(pages.getSnapshot().occurrenceNext[other], null);
+  assert.deepEqual(pages.getSnapshot().occurrences.map(o => o.routineId), [id, other]);
+});
+test('older occurrence success cannot replace a newer failed read with the same cursor', async () => {
+  const older = held<{ items: Occurrence[]; next: string | null }>(); let reads = 0;
+  const pages = createRoutinePages(client({ async occurrences(input) {
+    if (!input.cursor) return { items: [occurrence], next: 'runs' };
+    if (++reads === 1) return older.promise;
+    throw new Error('newer read failed');
+  } }), () => {});
+  await pages.refresh(); const pending = pages.moreOccurrences(id); await pages.moreOccurrences(id);
+  const failed = pages.getSnapshot(); assert.equal(failed.occurrencesUnavailable, true);
+  older.resolve({ items: [{ ...occurrence, occurrenceId: other }], next: null }); await pending;
+  assert.equal(pages.getSnapshot(), failed); assert.equal(failed.occurrenceNext[id], 'runs');
+});

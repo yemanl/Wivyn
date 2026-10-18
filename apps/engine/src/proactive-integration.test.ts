@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { mkdtemp, rm, readFile, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -519,4 +519,31 @@ test('production private v11 message-port read uses real confirmed routine histo
     assert.equal((await f.agent.snapshot()).requests.length, 0);
     assert.deepEqual(await routineFilteredRequest(undefined, request), { schemaVersion: 11, id: request.id, kind: 'error', code: 'runtime_unavailable' });
   } finally { port1.close(); port2.close(); await f.close(); }
+});
+
+
+test('private v11 fresh-store reads reject empty-key forged cursors without native commits or routine history', async t => {
+  const { routineFilteredRequest } = await import('./routine-filter-service.js');
+  const { RoutineFilteredRequestSchema } = await import('@wivyn/contracts');
+  const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
+  const { Manifest } = await import('./routines/storage.js');
+  const harnesses: Harness[] = []; const open = Harness.open.bind(Harness);
+  t.mock.method(Harness, 'open', async (...args: Parameters<typeof Harness.open>) => { const h = await open(...args); harnesses.push(h); return h; });
+  const stores = [await fixture(), await fixture()];
+  try {
+    for (const [index, f] of stores.entries()) {
+      const h = harnesses[index]!; let commits = 0; const unsubscribe = h.subscribeCommits(() => { commits++; });
+      try {
+        for (const activeOnly of [false, true]) {
+          const body = Buffer.from(JSON.stringify({ version: 2, store: 'routines-filtered', filter: 'routines', activeOnly, high: 0, position: 0, expires: Date.parse('2099-10-17T00:00:00.000Z') })).toString('base64url');
+          const cursor = `${body}.${createHmac('sha256', '').update(body).digest('base64url')}`;
+          const input = RoutineFilteredRequestSchema.parse({ schemaVersion: 11, id: randomUUID(), operation: 'routine_page_filtered', input: { activeOnly, cursor } });
+          assert.deepEqual(await routineFilteredRequest(f.agent, input), { schemaVersion: 11, id: input.id, kind: 'error', code: 'cursor_invalid' });
+          const first = { ...input, input: { activeOnly, limit: 16 } };
+          assert.deepEqual(await routineFilteredRequest(f.agent, first), { schemaVersion: 11, id: input.id, kind: 'routine_page_filtered', value: { items: [], next: null } });
+        }
+        assert.equal(commits, 0); assert.equal(await h.snapshot(Manifest, context), undefined); assert.equal(f.sends(), 0);
+      } finally { unsubscribe(); }
+    }
+  } finally { for (const f of stores) await f.close(); }
 });

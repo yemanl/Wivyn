@@ -202,6 +202,7 @@ export function createRoutineService(ports: RoutineModulePorts, options: { now?:
     },
     async routinesFiltered(raw) {
       const input = parse(RoutineFilteredInputSchema, raw); const m = await manifest();
+      if (!m && input.cursor !== undefined) fail('cursor_invalid');
       return page(h, 'routines', m?.routines ?? 0, m?.key ?? '', ms(now()), input, async id => {
         const r = await row(id) ?? fail('corrupt_store');
         return !input.activeOnly || r.view.status === 'active' ? view(r) : null;

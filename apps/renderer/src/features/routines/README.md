@@ -59,3 +59,9 @@ and bypasses page membership. Unmount/disconnect fences old success and failure;
 confirmed disconnected content remains readable. See the
 [panel behavior](../../../README.md#issue-93-show-only-active-confirmed-routines)
 and [acceptance record](../../../../../docs/evidence/issue-93/README.md).
+
+
+Occurrence continuations fence both outcomes by the latest request identity for
+each routine, the captured cursor and the page generation. A successful retry
+clears that routine's failure while preserving failures for other routines.
+Overlapping old results cannot replace newer confirmed state or warnings.

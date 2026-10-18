@@ -12,6 +12,7 @@ export const initialRoutinePage: RoutinePageState = {
 /** Read lifetime only. Proposals, modification drafts and retained mutations belong to the panel. */
 export function createRoutinePages(client: Pick<ProactiveClient, 'routinesFiltered' | 'routine' | 'occurrences'>, publish: (state: RoutinePageState) => void) {
   let state = initialRoutinePage, generation = 0, alive = true, connected = true;
+  const occurrenceRequests = new Map<string, symbol>(), occurrenceFailures = new Set<string>();
   const current = (version: number) => alive && connected && version === generation;
   function update(value: RoutinePageState) { state = value; if (alive) publish(state); }
   function invalidate() { generation++; update({ ...state, status: state.page ? 'ready' : 'idle' }); }
@@ -24,7 +25,10 @@ export function createRoutinePages(client: Pick<ProactiveClient, 'routinesFilter
   async function occurrences(version: number, page: PublicPage<Routine>) {
     try {
       const runs = await Promise.all(page.items.map(async r => checkedRuns(await client.occurrences({ routineId: r.routineId, limit: 32 }), r.routineId)));
-      if (current(version)) update({ ...state, occurrences: runs.flatMap(p => p.items), occurrenceNext: Object.fromEntries(page.items.map((r, i) => [r.routineId, runs[i]!.next])), occurrencesUnavailable: false });
+      if (current(version)) {
+        occurrenceFailures.clear();
+        update({ ...state, occurrences: runs.flatMap(p => p.items), occurrenceNext: Object.fromEntries(page.items.map((r, i) => [r.routineId, runs[i]!.next])), occurrencesUnavailable: false });
+      }
     } catch { if (current(version)) update({ ...state, occurrencesUnavailable: true }); }
   }
   async function load(cursor?: string) {
@@ -63,11 +67,18 @@ export function createRoutinePages(client: Pick<ProactiveClient, 'routinesFilter
     async moreOccurrences(routineId: string) {
       const cursor = state.occurrenceNext[routineId];
       if (!alive || !connected || state.status !== 'ready' || !cursor) return;
-      const version = generation;
+      const version = generation, request = Symbol();
+      occurrenceRequests.set(routineId, request);
+      const latest = () => current(version) && occurrenceRequests.get(routineId) === request && state.occurrenceNext[routineId] === cursor;
       try {
         const page = checkedRuns(await client.occurrences({ routineId, limit: 32, cursor }), routineId);
-        if (current(version) && state.occurrenceNext[routineId] === cursor) update({ ...state, occurrences: [...state.occurrences, ...page.items], occurrenceNext: { ...state.occurrenceNext, [routineId]: page.next } });
-      } catch { if (current(version)) update({ ...state, occurrencesUnavailable: true }); }
+        if (latest()) {
+          occurrenceFailures.delete(routineId);
+          update({ ...state, occurrences: [...state.occurrences, ...page.items], occurrenceNext: { ...state.occurrenceNext, [routineId]: page.next }, occurrencesUnavailable: occurrenceFailures.size > 0 });
+        }
+      } catch {
+        if (latest()) { occurrenceFailures.add(routineId); update({ ...state, occurrencesUnavailable: true }); }
+      } finally { if (occurrenceRequests.get(routineId) === request) occurrenceRequests.delete(routineId); }
     },
   };
 }

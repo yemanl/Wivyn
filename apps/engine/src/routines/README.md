@@ -172,3 +172,11 @@ proposal/confirm/control operations, instrument row/catalog reads, and cover
 current lifecycle, high-water, reopen and cursor compatibility. Production
 message-port and actual-window journeys are mapped in
 [Issue #93 evidence](../../../../docs/evidence/issue-93/README.md).
+
+
+Without a native manifest/signing key, filtered reads reject every supplied cursor
+with `cursor_invalid`; cursorless reads still return an empty marker-free page.
+No empty-key cursor is accepted across fresh stores, and legacy readers retain
+their existing behavior. Native and production private-service regressions use
+correctly shaped empty-key HMAC tokens against two fresh stores and assert zero
+commits and no routine manifest.

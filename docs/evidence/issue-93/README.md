@@ -196,3 +196,27 @@ power-loss durability and large-history performance are not certified. Histories
 retain current mutable lifecycle semantics, not a point-in-time status snapshot.
 No new durable state/index, scheduling behavior, budget/permission authority,
 provider/tool invocation, dependency, harness or policy change is included.
+
+
+## PR #96 independent-review corrections (Issue #93)
+
+The reviewed head `cd80f74bf50803f77ef708bc4fb720b4ecab2f92` passed
+549 core/integration tests, 21 script tests with one platform skip, ordinary
+verification and 100/100 isolated Electron cases. Fresh independent Review still
+found A3/A5 defects; that source did not receive acceptance.
+
+Occurrence continuations now compare per-routine request identity, captured
+cursor and page generation for both success and failure. Successful retries clear
+only the relevant routine's failure, retaining unrelated warnings. Regressions
+reorder same-cursor requests in both directions and verify independent failure
+recovery for two routines. Filtered reads now reject a supplied cursor before
+scanning when no native manifest/signing key exists. Correctly shaped empty-key
+HMAC tokens are rejected against two fresh native stores and through production
+private dispatch, with zero commits and no routine manifest. Cursorless empty
+reads and legacy traversal remain unchanged.
+
+These corrections require fresh exact-head docs/typecheck/test/smoke/build/bundle
+and complete isolated Electron validation, followed by a new independent Review.
+The earlier 100/100 result is historical, not proof for the corrected source. No
+retry limit, harness, permission, schedule, durable format or dependency changes
+are part of this correction.

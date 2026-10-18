@@ -394,3 +394,23 @@ test('filtered routine cursor binds filter/store/protocol/signature/expiry and p
     await assert.rejects(f.service.routinesFiltered({}), { code: 'corrupt_store' });
   } finally { await f.close(); await other.close(); }
 });
+
+
+test('fresh stores reject known-empty-key filtered cursors without commits or private markers', async () => {
+  const stores = [await fixture(), await fixture()];
+  try {
+    for (const f of stores) {
+      let commits = 0; const unsubscribe = f.h.subscribeCommits(() => { commits++; });
+      try {
+        for (const activeOnly of [false, true]) {
+          const body = Buffer.from(JSON.stringify({ version: 2, store: 'routines-filtered', filter: 'routines', activeOnly, high: 0, position: 0, expires: Date.parse('2099-10-17T00:00:00.000Z') })).toString('base64url');
+          const cursor = `${body}.${createHmac('sha256', '').update(body).digest('base64url')}`;
+          await assert.rejects(f.service.routinesFiltered({ activeOnly, cursor }), { code: 'cursor_invalid' });
+          assert.deepEqual(await f.service.routinesFiltered({ activeOnly }), { items: [], next: null });
+        }
+        assert.equal(commits, 0); assert.equal(await hasRoutineHistory(f.h), false);
+        assert.equal(await f.h.snapshot(Manifest, context), undefined);
+      } finally { unsubscribe(); }
+    }
+  } finally { for (const f of stores) await f.close(); }
+});
