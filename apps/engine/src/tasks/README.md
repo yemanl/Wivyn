@@ -212,3 +212,13 @@ original request UUID. Genuine refusal retains occupancy until authorized Action
 denial and Engine stopped proof; a lost successful ACK still reconciles by reading.
 The [strict-binding correction record](../../../../docs/evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation)
 separates current local controller execution from this unexecuted updated native test.
+
+
+The attention lifecycle regression observes the unrelated held task's configured
+recovery request before measuring no-replay behavior. It checks exact request
+counts independently for the uncertain original, unrelated task and admitted but
+unstarted new attempt, and samples the keyless baseline only after full configured
+Harness shutdown. Closure still releases exactly its slot while preserving
+unrelated occupancy and all original evidence. The [recovery observation record](../../../../docs/evidence/issue-97/README.md#configured-recovery-observation-and-keyless-reopen-baseline)
+documents the supplied failed native assertion and locally unavailable corrected
+native execution; it grants no runtime or stopped-proof change.

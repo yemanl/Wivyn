@@ -3,11 +3,13 @@
 Implementation snapshot; full acceptance is not yet demonstrated. The assigned
 [Issue #97](https://github.com/Yeman-sker/Wivyn/issues/97) supplies A1–A10.
 The latest supplied controller validation at
-`f5a824e35f5d8b0fd514eb3a27aff4dc661f900b` passed the ordinary gates and
-101 of 102 isolated Electron cases. The remaining Action journey exposed a strict
-read-input defect in closure reconciliation. The correction and locally executed
-regressions are recorded [below](#strict-reconciliation-binding-and-supplied-101102-validation).
-There is no complete exact-head suite or independent-review acceptance result.
+`cd00cf4b166080fc3df9dec93df62a4c3add4376` passed docs and complete
+typecheck, then stopped with **567/568 core/integration tests passing**. Its
+lifecycle regression sampled provider counts before configured shutdown had
+completed. The [recovery observation correction](#configured-recovery-observation-and-keyless-reopen-baseline)
+preserves strict no-replay assertions and distinguishes local checks from supplied
+results. There is no complete exact-head suite or independent-review acceptance
+result.
 
 ## Delivered path
 
@@ -255,3 +257,59 @@ links passed**). pnpm, installed dependencies, TypeScript, Electron and Docker r
 unavailable in this container. Complete exact-head validation and fresh independent
 Review are undemonstrated; **A10 remains unmet**. No timeout, test retry, fixture,
 harness, dependency, protocol or Engine runtime change is part of this correction.
+
+
+## Configured recovery observation and keyless reopen baseline
+
+The latest supplied validation at
+`cd00cf4b166080fc3df9dec93df62a4c3add4376` completed frozen installation,
+passed docs (**98 Markdown files / 630 local links**) and all workspace/Desktop
+typechecks. The core/integration test process reported **568 tests: 567 passed,
+1 failed**. All nine detail-controller tests, the admission-recovery tests and the
+strict private-service Action/refusal/reconciliation/lost-ACK integration passed
+in that supplied run. The lifecycle test failed at the keyless-reopen assertion:
+total provider requests were **3**, versus its earlier snapshot of **2**.
+The output stops at that test command. It establishes no script-test, smoke,
+build, bundle-check or Electron result for that head; the enclosing Docker exit
+reflects the test failure, not an infrastructure failure or permission to change
+the harness.
+
+The lifecycle test deliberately retains an unrelated held generation to prove
+that closing attention releases exactly one slot. Its intermediate configured
+restart resumes that unrelated work through existing native recovery. Reconcile
+and native resume can return before the synthetic provider receives that send.
+The old test checked a global request total before shutting down the configured
+Harness, then compared it after keyless reopen. That measurement interval included
+configured recovery and shutdown, so the global increment did not identify which
+task sent or establish that keyless reopen caused a send. The closed attention
+task's bounded stopped proof and the separately admitted new attempt's lack of
+start remain separate facts.
+
+The existing native regression now waits for the unrelated task's exact second
+provider request during configured recovery, then establishes its baseline. It
+asserts the uncertain original still has exactly one request, the unrelated held
+task has exactly two and the unstarted new attempt has zero. Closure, repeated
+closure and admission must leave the global total unchanged. It fully closes the
+configured Harness before sampling the keyless-reopen baseline, also asserting
+shutdown added no send. After keyless reopen it rechecks each task's exact request
+count and the unchanged global total, original lifecycle evidence and queued new
+attempt with the same retryOf relation. Original slot retention/release, unrelated
+occupancy and timestamp convergence assertions remain. A duplicate original send,
+a third unrelated send or any new-attempt send fails the test; no counter allowance,
+fixed sleep, runtime change, fixture change or harness change is introduced.
+
+Local checks on this correction: `node --test /tmp/issue97-attention-controller.test.mjs`
+after Node type stripping of current production/test sources: **9 passed**;
+`node --test apps/renderer/src/transcript-find.test.mjs apps/renderer/src/conversation-filter.test.mjs`:
+**5 passed**. Node syntax stripping accepted `apps/engine/src/tasks/lifecycle.test.ts`;
+this is not typecheck or native execution. `node scripts/check-docs.mjs` passed:
+**98 Markdown files / 632 local links**. The corrected lifecycle regression cannot execute in this
+container because pnpm and installed dependencies are absent. Its targeted command
+with dependencies is:
+
+`pnpm exec tsx --conditions=development --test --test-name-pattern='attention closure holds slot' apps/engine/src/tasks/lifecycle.test.ts`.
+
+The full exact-head gates, actual isolated Electron suite and fresh independent
+Review remain undemonstrated; **A10 remains unmet**. Earlier 101/102 Electron
+results remain historical and cannot establish the corrected Action journey's
+success.

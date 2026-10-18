@@ -164,6 +164,11 @@ test('attention closure holds slot until stopped proof, archive does not release
     const fresh = f.input('new attempt'); await assert.rejects(service.admit({ ...fresh, budget: DEFAULT_EXECUTION_BUDGET, retryOf: a.taskId }), /not_stopped/);
     service.dispose(); await harness.close(context); ({ harness, service } = await f.open());
     await service.reconcile();
+    // Configured recovery may return before this unrelated held generation reaches the provider.
+    // Observe that recovery send before measuring closure and the later keyless reopen.
+    await until(async () => f.callsFor(unrelated.content), n => n === 2);
+    assert.equal(f.callsFor(a.content), 1, 'configured recovery never replays the uncertain target');
+    const recoveredSends = f.calls();
     const closed = await until(() => service.closeAttention(close).catch(e => { if (e.message === 'not_stopped') return null; throw e; }), t => t !== null);
     assert.equal(closed!.status, 'needs_attention'); assert.equal(closed!.reason, 'uncertain_effect'); assert.equal(closed!.archived, true);
     assert.deepEqual(await service.closeAttention(close), closed); assert.equal((await service.admission.capacity()).free, 3);
@@ -175,11 +180,20 @@ test('attention closure holds slot until stopped proof, archive does not release
     assert.equal((await service.history.task(binding(unrelated)))!.attentionClosedAt, null);
     assert.ok((await harness.snapshot(TaskManifestDoc, context))!.active.includes(unrelated.taskId));
     assert.ok(!(await harness.snapshot(TaskManifestDoc, context))!.active.includes(a.taskId));
-    const sends = f.calls();
-    service.dispose(); await harness.close(context); f.keyless(); ({ harness, service } = await f.open()); await service.reconcile();
+    assert.equal(f.callsFor(unrelated.content), 2, 'only the unrelated held generation recovers once');
+    assert.equal(f.callsFor(fresh.content), 0, 'admission alone never starts the new attempt');
+    assert.equal(f.calls(), recoveredSends, 'closure, repeated closure and admission never dispatch work');
+    service.dispose(); await harness.close(context);
+    const sends = f.calls(); // The configured Harness has fully stopped before the keyless baseline.
+    assert.equal(sends, recoveredSends, 'configured shutdown adds no dispatch after observed recovery');
+    f.keyless(); ({ harness, service } = await f.open()); await service.reconcile();
     assert.deepEqual(await service.history.task(binding(a)), after);
-    assert.equal((await service.history.task(binding(fresh)))!.retryOf, a.taskId);
-    assert.equal(f.calls(), sends, 'keyless reopen never reruns old uncertain work');
+    const restoredAttempt = (await service.history.task(binding(fresh)))!;
+    assert.equal(restoredAttempt.retryOf, a.taskId); assert.equal(restoredAttempt.task.status, 'queued');
+    assert.equal(f.callsFor(a.content), 1, 'keyless reopen never reruns old uncertain work');
+    assert.equal(f.callsFor(unrelated.content), 2, 'keyless reopen never resumes unrelated held work');
+    assert.equal(f.callsFor(fresh.content), 0, 'keyless reopen never starts the admitted new attempt');
+    assert.equal(f.calls(), sends, 'keyless reopen performs no provider dispatch');
   } finally { service.dispose(); await harness.close(context); await f.close(); }
 });
 

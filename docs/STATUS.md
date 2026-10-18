@@ -752,3 +752,24 @@ read-only open state and the authoritative closure timestamp. Updated native and
 Electron execution remain unavailable here, as do full corrected-head gates and
 fresh independent Review. A10 remains unmet. See the [strict binding correction
 and supplied validation](evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation).
+
+
+Supplied #97 validation at `cd00cf4b166080fc3df9dec93df62a4c3add4376`
+passed frozen installation, docs (98 files / 630 links) and complete typecheck,
+then failed one core/integration test: **567 passed / 568 total**. The strict
+private-service Action reconciliation regression and all nine controller tests
+passed in that supplied run. No later script-test, smoke, build, bundle-check or
+Electron result is present for that source.
+
+The lifecycle regression now observes the unrelated held task's expected recovery
+request during the intermediate configured restart before establishing a provider
+baseline. It retains exact per-task counts for the uncertain original, unrelated
+work and unstarted new attempt, checks closure/admission add no sends, fully stops
+the configured Harness and then measures keyless reopen separately. It still
+requires exactly one released slot, unchanged unrelated occupancy, preserved
+evidence/timestamp/linkage and zero keyless dispatch. This corrects a measurement
+interval that included configured recovery/shutdown; Engine and fixture behavior
+are unchanged. Nine controller and five matcher tests pass locally, and the changed
+native test passes Node syntax stripping only. Corrected dependency-backed/native
+and Electron execution remain unavailable; A10 is unmet. See the [supplied failure
+and recovery observation record](evidence/issue-97/README.md#configured-recovery-observation-and-keyless-reopen-baseline).
