@@ -584,7 +584,7 @@ pass; the corrected Desktop-spec typecheck and runtime/Electron results remain
 unavailable here.
 
 
-Latest supplied #93 validation at
+Earlier supplied #93 validation at
 `2658d3ead57d01f83794bfe4bd36f5f203a06686` passed ordinary verification
 and completed 95 of 100 isolated Electron cases before the former 20-minute
 suite watchdog terminated execution. This is incomplete Electron evidence and
@@ -594,6 +594,23 @@ complete explicit same-ID admission-recovery journey. No feature or test change
 is justified by the infrastructure timeout. The owner-maintenance budget change
 below is already integrated; this feature preserves that harness and all existing
 assertions. See [the updated feature evidence](evidence/issue-93/README.md).
+
+
+Latest supplied #93 validation at
+`4ac2082ef0fab437e7a31e02bfba8f9727026df1` completed the isolated suite:
+**99 passed / 1 failed** (19.4 minutes). The failure was a scalar text assertion
+against 16 confirmed-routine rows in the empty-prefix journey, which Playwright
+rejected under strict mode. Its final two-row page had the same assertion issue.
+The journey now uses ordered list expectations for all 16 ended rows on each
+prefix page and for the final paused/active pair. Exact UUID/order checks,
+explicit empty-page traversal, keyboard/focus, bridge rejection and unchanged
+provider/task counters remain. All other five active-routine journeys passed in
+that supplied run, including full keyless restart and explicit same-ID recovery.
+The supplied ordinary logs show 549 core/integration tests passed, 21 script
+tests passed with one platform skip, and successful smoke, build and bundle
+checks. This is not a complete Electron acceptance or independent-review pass.
+The corrected spec passes local syntax stripping and documentation validation;
+actual Electron and dependency-backed checks cannot run in this container.
 
 
 ## Isolated Electron execution budget (owner maintenance #94)

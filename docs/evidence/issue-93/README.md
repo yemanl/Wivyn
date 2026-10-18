@@ -154,6 +154,41 @@ Local rechecks pass: the two dependency-free transcript/title matcher files
 spec, and documentation validation (97 Markdown files / 620 local links). They
 provide no additional Electron or dependency-backed execution evidence.
 
+
+## Supplied complete Electron run and ordered lifecycle assertions
+
+The supplied validation excerpt for
+`4ac2082ef0fab437e7a31e02bfba8f9727026df1` shows successful frozen
+installation, **549 core/integration tests passed**, **21 script tests passed /
+1 platform skip**, and successful smoke, production build and bundle checks.
+The actual isolated Electron suite completed in 19.4 minutes with **99 passed /
+1 failed**. All five other active-routine journeys passed: exact owner lifecycle
+and retained editor, saved later-page Inbox target, full keyless restart,
+keyboard/media/chat/running work/disconnect, and explicit same-ID admission
+recovery. This run supplies no complete Electron acceptance or independent-review
+pass.
+
+The empty-prefix journey failed when `toContainText('ended; revision 2')`
+received the 16-row locator, which requires an array expectation for list
+matching. The final paused/active two-row page had the same latent problem.
+The corrected journey uses ordered array expectations on both 16-ended-row
+pages and the final paused/active pair, retaining the exact UUID/order checks
+for each page. It checks every ended row, rather than narrowing to a single
+representative. The explicit empty-page continuation, default-off checkbox,
+keyboard/focus, malformed bridge inputs and provider/task counter assertions
+remain. Product code, shared fixture, discovery, retries and timeouts are
+unchanged.
+
+Local validation of this correction:
+
+- `node --experimental-strip-types --check tests/desktop/routine-active.spec.ts`:
+  passed; syntax only, not TypeScript or Electron execution.
+- `node scripts/check-docs.mjs`: passed, 97 Markdown files / 620 local links.
+
+The corrected Electron journey cannot run here because dependencies, pnpm,
+TypeScript, Electron and Docker are unavailable. The supplied 99/100 result
+belongs to the earlier source and does not establish a pass for this correction.
+
 ## Limits
 
 Native macOS IME/screen-reader/OS integration, Windows, packaged releases,

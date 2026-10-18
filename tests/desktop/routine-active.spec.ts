@@ -50,9 +50,13 @@ test('Active routines traverse a 32-ended prefix through explicit empty pages an
   await expect(center(page)).toContainText('No matching routines were found on this page. Continue to the next page.'); await expect(more(page)).toBeEnabled();
   await more(page).focus(); await page.keyboard.press('Enter'); await settled(page); await expect(rows(page)).toHaveCount(0); await expect(more(page)).toBeEnabled();
   await more(page).click(); await settled(page); await expect(rows(page)).toHaveCount(1); await expectIds(page, [saved[33]!]); await expect(rows(page)).toContainText('active; revision 1');
-  await active(page).uncheck(); await settled(page); await expectIds(page, saved.slice(0, 16)); await expect(rows(page)).toContainText('ended; revision 2');
+  await active(page).uncheck(); await settled(page); await expectIds(page, saved.slice(0, 16));
+  // List expectations check every retained row in order, alongside its exact UUID.
+  await expect(rows(page)).toContainText(Array.from({ length: 16 }, () => 'ended; revision 2'));
   await more(page).click(); await settled(page); await expectIds(page, saved.slice(16, 32));
-  await more(page).click(); await settled(page); await expectIds(page, saved.slice(32)); await expect(rows(page)).toContainText('paused; revision 2'); await expect(rows(page)).toContainText('active; revision 1');
+  await expect(rows(page)).toContainText(Array.from({ length: 16 }, () => 'ended; revision 2'));
+  await more(page).click(); await settled(page); await expectIds(page, saved.slice(32));
+  await expect(rows(page)).toContainText(['paused; revision 2', 'active; revision 1']);
   expect(await counters(page)).toEqual(tasks); expect(desktop.calls()).toBe(calls);
   expect(await page.evaluate(async () => {
     const call = window.wivyn.proactive.routinesFiltered;
