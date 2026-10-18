@@ -97,3 +97,32 @@ Worker dispatch uses the existing private-operation drain and timeout/in-flight
 limits. No host state, generic IPC, HTTP route or test-host fault API is added.
 See [protocol](../../docs/CONTRACTS.md#private-filtered-routine-pages-v11-issue-93)
 and [validation record](../../docs/evidence/issue-93/README.md).
+
+## Confirmed manual-task custody (Issue #99)
+
+Main saves complete confirmed v7 task admissions in the separate private
+`desktop-task-confirmations.json` before worker forwarding. Version 1 holds at
+most one unresolved confirmation per origin and 64 total, with a 4 MiB file cap
+and unchanged 64,000-byte complete admit/compare request ceiling. Short atomic
+mode-0600 file writes are separate from per-origin ordering/IPC waits. Corruption
+and uncertain filesystem outcomes preserve the file and fail task custody closed;
+ordinary chat uses its existing separate journal. Quit seals and drains custody.
+
+`proactive.confirmations` exposes only bounded summary discovery, exact read,
+reconcile, original retry, matched acknowledgement and absent release. No read
+forwards work. Main repeats exact comparison before retry/removal; worker arrival
+ordering keeps that comparison behind older received admissions after timeout.
+The Renderer must accept complete matched proof before acknowledging cleanup.
+See the [contract](../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
+and [execution limits](../../docs/evidence/issue-99/README.md). This is unencrypted
+transport custody, without an execution queue or power-loss guarantee.
+
+
+Production `proactive.admit` now uses the Main-only v12 custody `confirm` request.
+A strict correlation/review-bound result distinguishes a summary from a definite
+`confirmation_full` preflight proof (`not_attempted`, `persisted: false`). Only
+the typed exception raised before capture/forward can produce that proof; an
+uncertain file operation or forwarded failure cannot. Preload validates it before
+reporting `confirmation_not_attempted`, allowing the exact rejected draft to stay
+editable. The legacy v7 protocol and its error set retain their shapes. See
+[review regressions and pending host checks](../../docs/evidence/issue-99/README.md#independent-review-r1r5-corrections).

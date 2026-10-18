@@ -17,7 +17,7 @@ export function validate<T>(schema: z.ZodType<T>, value: unknown, code: Proactiv
   const result = schema.safeParse(value); if (!result.success) refuse(code); return result.data;
 }
 const integer = z.number().int().nonnegative().safe();
-const ManifestSchema = z.strictObject({ version: z.literal(2), key: z.string().regex(/^[a-f0-9]{64}$/), store: z.uuid(), count: integer, events: integer, active: z.array(z.uuid()).max(4).refine(v => new Set(v).size === v.length) });
+export const ManifestSchema = z.strictObject({ version: z.literal(2), key: z.string().regex(/^[a-f0-9]{64}$/), store: z.uuid(), count: integer, events: integer, active: z.array(z.uuid()).max(4).refine(v => new Set(v).size === v.length) });
 export type Manifest = z.infer<typeof ManifestSchema>;
 export const TaskManifestDoc = defineDoc<Manifest>({ kind: 'wivyn.tasks.manifest', version: 2, scope: 'session', initial: () => ({ version: 2, key: randomBytes(32).toString('hex'), store: randomUUID(), count: 0, events: 0, active: [] }) });
 const ReceiptSchema = z.strictObject({ dispatchId: z.uuid(), payloadHash: z.string().regex(/^[a-f0-9]{64}$/), nativeTaskId: z.number().int().positive().safe(), kind: z.enum(['model_request', 'tool_call']), ordinal: z.number().int().positive().max(128) });

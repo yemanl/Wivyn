@@ -142,7 +142,13 @@ test('Active routine keyboard/media/compact reads preserve chat and running work
   await page.getByRole('button', { name: 'Find in conversation', exact: true }).click(); await page.getByRole('textbox', { name: 'Find saved text', exact: true }).fill('Needle');
   const reading = await page.getByRole('region', { name: 'Scrollable conversation', exact: true }).evaluate(e => e.scrollTop);
   const saved = await seed(page, 0), baseline = desktop.calls(); desktop.mode('partial');
-  const task = await page.evaluate(async () => window.wivyn.proactive.admit({ taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId: (await window.wivyn.getConversation()).snapshot.conversationId,
+  const task = await page.evaluate(async () => (async (input: Parameters<typeof window.wivyn.proactive.admit>[0]) => {
+      const result = await window.wivyn.proactive.admit(input);
+      const custody = window.wivyn.proactive.confirmations!;
+      const proof = await custody.reconcile(input);
+      if (proof.disposition !== 'matched') throw new Error('Admission proof unavailable');
+      await custody.acknowledge(proof); return result;
+    })({ taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId: (await window.wivyn.getConversation()).snapshot.conversationId,
     content: 'Held independent native work', capabilities: [], retryOf: null, budget: { modelRequests: 2, toolCalls: 0, durationMs: 60000 } }));
   const binding = { conversationId: task.conversationId, taskId: task.taskId }; await expect.poll(() => desktop.calls()).toBe(baseline + 1);
   await open(page);

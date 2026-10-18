@@ -62,6 +62,8 @@ export type ProactiveRequest = z.infer<typeof ProactiveRequestSchema>;
 export type ProactiveReply = z.infer<typeof ProactiveReplySchema>;
 /** Narrow allowlisted client: no raw IPC, native types, policy IDs or generic execute. */
 export interface ProactiveClient {
+  /** Optional for legacy private clients; production Desktop always supplies custody. */
+  confirmations?: import('./task-confirmations.js').TaskConfirmationClient;
   capabilities(): Promise<z.infer<typeof CapabilitySelectionSchema>[]>;
   propose(input: Extract<ProactiveRequest, { operation: 'routine_propose' }>['input']): Promise<RoutineProposal>;
   proposal(input: z.infer<typeof RoutineProposalLookupSchema>): Promise<RoutineProposalView>;

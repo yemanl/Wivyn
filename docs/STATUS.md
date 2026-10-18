@@ -844,3 +844,203 @@ Electron. No runtime/IPC/storage authority, dependency, fixture, harness or gate
 change is included. Corrected-head full validation and independent Review remain
 undemonstrated, so A10 is unmet. See the [review findings, reproductions and
 workspace correction](evidence/issue-97/README.md#independent-review-workspace-freshness-and-closure-fences).
+
+## Issue #99: durable custody of confirmed manual tasks (ready for host validation)
+
+Main now captures complete confirmed v7 manual admissions before forwarding in a
+separate bounded private version-1 file. Per-origin ordering and short shared
+file mutations preserve independent progress; corruption/uncertain persistence
+fails custody closed without resetting records or replacing the ordinary chat
+journal. Quit seals forwarding and drains custody. Only Engine owns SQLite and
+execution authority.
+
+An additive strict private v12 comparison checks both permanent public identities,
+the saved native/public binding and complete immutable review including ordered
+capability digest. Direct keyed snapshots/handle lookup run on admission ordering
+without task-detail refresh, commit, wake or dispatch. Legacy/null review proof
+cannot match. Main independently rechecks exact retry/acknowledgement/release;
+unknown outcomes never permit replacement or automatic submission.
+
+Both task entry points discover retained bindings after Renderer/app loss and
+inspect exact instructions, original identities/source, ordered capabilities,
+allowance and continuation link independently of selected chat/history pages.
+Matched proof enables acknowledged cleanup without resend; verified absence
+permits explicit original retry or guarded release. Failed/mismatched reads and
+disconnect disable decisions; persistence uncertainty blocks new reviews until
+relaunch. Saved text is inert with keyboard/media/compact-layout handling.
+
+Eight new dependency-free recovery-controller tests pass on Node 22.22.3; the
+15 existing attention-controller and five Find/title-filter tests also pass.
+Non-JSX TypeScript syntax stripping and documentation checks pass; syntax is not
+TypeScript/JSX/runtime proof. Contract, real disk custody, connected native/private
+service, admission-controller and static React tests are authored/default-discovered.
+Actual Electron specs cover mounted committed lost-ACK/full keyless restart,
+mounted saved-but-withheld admission/full restart/explicit original retry and the
+existing genuine attention closure followed by a separately confirmed linked
+attempt with lost ACK/full restart. Direct bridge test setup now explicitly
+accepts matching proof and acknowledges custody before another confirmation.
+The trusted fixture, harness, dependencies, policies and gates are unchanged.
+
+These dependency-backed suites and Electron journeys have not run here: the
+container has no dependencies, pnpm, TypeScript, Electron or Docker. No full-suite
+or fresh independent-review pass is claimed. Implementation and authored
+regressions are ready_for_validation; A12 is pending_host/unrun, owned by the
+host validation and independent Review phases. Those gates remain mandatory
+before acceptance and are not coding implementation blockers. The
+[Issue #99 acceptance/command record](evidence/issue-99/README.md) records exact
+limits. This file is unencrypted transport custody, not a scheduler, power-loss
+or exactly-once-effect guarantee. Capability/allowance editors remain separate.
+
+The assigned #99 history records #97 closed and PR #98 merged at
+`26a074f6cbbfbbc383f14f32f170f03bc82fc24f`, with a supplied 104-case Electron
+summary at `428d5d52796ac67b9d26a98b82fc5a046dc439c2`. Earlier #97 validation
+prose above is historical. This phase has not independently inspected those full
+logs and does not use them as current-head evidence.
+
+
+Supplied #99 controller validation at
+`3591fe417551cad473466fd18cd7430d12e8eafa` completed frozen dependency
+installation with `--ignore-scripts`, docs and Contracts/Renderer/Web/Engine
+package typechecks, then stopped at Desktop TS2345 in the custody regression.
+Its fixture helper's default `randomUUID()` parameter inferred a narrower UUID
+template type than the public saved origin string. The helper now explicitly
+accepts `ReviewedTaskAdmission['conversationId']`. The strengthened regression
+creates a distinct replacement from the reconciled origin, rejects the old proof
+and checks that both B and the replacement remain on disk. Product behavior,
+compiler settings, manifests, test discovery and the harness retain their paths.
+Local Node syntax checks and docs pass; corrected typechecking, filesystem/runtime
+execution, complete Electron validation and independent Review are pending_host/unrun.
+The supplied failed run establishes no later test or Electron pass. See the
+[fixture correction record](evidence/issue-99/README.md#supplied-validation-and-custody-fixture-origin-type).
+
+
+Supplied #99 validation at `035fa23f963af5e866b70045ceaee2b63b15b445`
+passed docs, complete typechecking, **597 core/integration tests**, 21 script tests
+with one platform skip, smoke, build and bundle checks. The isolated Electron
+suite completed **104 passed / 3 failed**; all failures were in
+`tests/desktop/task-confirmations.spec.ts`. This supersedes the earlier
+Desktop-only typecheck failure for that historical head, without establishing
+full acceptance.
+
+Task instructions now use a separate, uniquely associated label so the exact
+label remains independent of textarea content through review cancellation. The
+failed journey retains exact-label queries and additionally checks the editable,
+unchanged draft before a second review. The spec-local undelivered-admission
+callback now uses the pinned Node builtin lookup in ESM instead of ambient
+`require`. Three default-discovered Node regressions reproduce the original
+failure and verify callback serialization, bounded withholding, ordinary traffic
+and restoration. They pass locally; affected specs pass Node syntax checks and
+docs validation passes. JSX/typechecking and corrected Electron execution remain
+pending_host/unrun. The host first reruns the failed file, then all mandatory
+exact-head gates and fresh independent Review. No dependency, production fault
+API, fixture, runner or policy changes are included. See the
+[Electron failure and correction record](evidence/issue-99/README.md#supplied-electron-failures-and-esmlabel-corrections).
+
+
+Supplied #99 validation at `c3e72808c20222a9a84d2096f55bfca6157a72b1`
+passed docs, complete typechecking, **597 core/integration tests**, 24 script tests
+with one additional platform skip, smoke, build and bundle checks. The focused
+`task-confirmations.spec.ts` rerun reported **1 passed / 2 failed**: committed
+lost-ACK recovery passed; undelivered recovery failed cleanup focus, and A/B
+polled the legacy root snapshot while expecting B's answer. The complete Electron
+suite was not run by that focused attempt.
+
+Recovery now restores focus at React control detachment, only if those controls
+still own it, independently of action-promise/discovery timing. Failed cleanup
+retains focus; deliberately moved focus is respected. A new supplemental mounted
+Electron regression holds cleanup/discovery for both acknowledgement and absent
+release, covering failure, Enter/Space guards, transfer and moved focus. The real
+A/B journey explicitly reads B's UUID and asserts its exact answered request
+survives keyless restart while A remains empty. Native restart, identity, allowance,
+provider-count and independent-custody assertions remain intact.
+
+Nine recovery and 15 attention controller tests pass locally, including a new
+held-discovery cleanup regression; three spec-local transport tests also pass.
+Both affected Electron specs pass syntax checks and docs validation passes.
+Revised JSX/typecheck/Electron execution, complete exact-head gates and fresh
+independent Review remain pending_host/unrun. The host reruns the prior-failing
+file before complete validation; focused results never replace final evidence.
+See [focus and explicit source binding evidence](evidence/issue-99/README.md#supplied-focused-failures-and-cleanup-focussource-binding-corrections).
+
+
+Supplied independent #99 Review at
+`8b5eb065a7d0884badcd2f3af234aa7f0c0beaf6` reports all ordinary gates,
+598 core/integration tests, 24 script tests with one platform skip and **108/108**
+isolated Electron cases passed. It nevertheless returned **REWORK** for five
+uncovered defects; that head did not receive acceptance.
+
+Successful cleanup now retires its exact shared in-window admission independently
+of panel subscriptions/lifetimes, without settling unrelated/replacement attempts.
+The production bridge uses an additive Main-only v12 confirm result to distinguish
+definite custody capacity/size preflight rejection from filesystem/forward
+uncertainty. Only a typed exception before capture/forward can produce a strict
+not-attempted/unsaved proof. Its validated rejection leaves the draft editable and
+announces the actual bound. Legacy v7 formats and errors retain their shapes.
+
+Engine comparison rejects active-manifest evidence contradicting absence and
+validates native ID/owner/fork metadata for both ordinary source and hidden task.
+Disposable read-only views use no commit, entry traversal, history refresh or wake;
+the bound is 14 application document/view reads plus two native handle lookups.
+Verified-admitted status remains separate from transient errors, preserving the
+admitted-versus-uncertain-local-cleanup distinction through latched discovery/read
+failures and disconnect/reconnect.
+
+Two new controller regressions reproduced the lifetime settlement and admitted-copy
+failures before correction. All 11 confirmation recovery and 15 attention controller
+tests now pass locally; three transport callback tests and non-JSX syntax checks
+also pass. Default-discovered contract, connected custody/session, native corruption,
+static React and real mounted bridge/file regressions are authored for R1–R5.
+Revised typecheck/dependency-backed execution, complete exact-head isolated Electron
+and fresh independent Review remain pending_host/unrun. No acceptance or corrected
+full-suite pass is claimed. See the [independent Review corrections and evidence](evidence/issue-99/README.md#independent-review-r1r5-corrections).
+
+
+Supplied #99 validation at `018d16ab39f25da37ec4acceed433a4ff80f0539`
+passed frozen installation, docs and full typechecking, then reported **603/607
+core/integration tests passed, four failed**. Script tests, smoke, build,
+bundle-check and Electron were not reached. Ordinary native views omit absent
+optional owner/parent fields; the explicit-null-only predicate rejected valid
+source and hidden task conversations. It now recognizes undefined/null absence
+while rejecting present owned/forked or malformed values and missing/mismatched
+conversation identity. Context forwarding and disposable read-only view behavior
+remain intact.
+
+The new default-discovered mock-view unit regression reproduced that rejection
+and now passes both cases. Owned/forked native fixtures also use a separately
+held, observed nonterminal generation owner when creating task-owned children;
+the completed answer is used only to create the fork. This addresses the supplied
+terminal-owner creation error without weakening native validation or the original
+corruption/read-bound/zero-commit/private roundtrip assertions.
+
+Both unit tests, changed non-JSX syntax checks and docs validation pass locally.
+Corrected TypeScript/native execution, all remaining exact-head gates, complete
+isolated Electron and fresh independent Review remain pending_host/unrun. The
+[R1–R5 implementation and current validation correction](evidence/issue-99/README.md#native-optional-metadata-and-live-owner-fixtures)
+remain ready for host execution; no complete acceptance pass is claimed.
+
+
+Supplied independent #99 Review at
+`ee4f0e692fb6be507d8aab4d2bf2ddc5d78e7246` reports successful ordinary
+gates, **609 core/integration tests**, 24 script tests with one platform skip and
+**112/112 isolated Electron cases**. It nevertheless returns REWORK for a missing
+normal-confirmation failure path: exact matched proof was not retained before
+automatic local acknowledgement, so cleanup failure lost the admitted-status
+announcement and TaskWorkspace incorrectly said `Reply unavailable`.
+
+Normal confirmation now records its exact verified-admitted fact before cleanup
+and shares it with recovery independently of panel subscriptions. Cleanup failure
+keeps that fact, identifies the task/source and distinguishes unresolved local
+removal. The retained session rejects another admission send. Existing envelope,
+origin and connection guards remain, and another inspected envelope cannot be
+retargeted by this event. Remounted workspace errors use the same retained fact.
+
+A connected controller regression reproduced the missing fact before correction.
+Nine admission and 12 recovery controller tests pass locally using production
+controllers, synthetic ports and a temporary adapter for the production error-enum
+values; this is not dependency-backed Contracts/native proof. A new mounted
+real-bridge/file regression causes automatic cleanup write failure after normal
+successful admission and checks truthful final/remounted alerts, preserved bytes,
+disabled admission controls and one native task. Syntax and docs checks pass;
+revised typecheck, dependency-backed suites, complete exact-head Electron and fresh
+independent Review remain pending_host/unrun. See the [normal-confirmation proof
+and validation record](evidence/issue-99/README.md#normal-confirmation-proof-before-automatic-cleanup).

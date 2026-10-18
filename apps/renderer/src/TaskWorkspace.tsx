@@ -1,5 +1,7 @@
+import { createConfirmationRecovery } from './features/tasks/confirmation-recovery';
+import { TaskConfirmationRecovery } from './features/tasks/TaskConfirmationRecovery';
 import { CapabilityActivity } from './Activity';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useId } from 'react';
 import type { PublicPage, TaskSummary, TaskResult, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { DEFAULT_EXECUTION_BUDGET } from '@wivyn/contracts';
 import { createResultLookup } from './features/tasks/result-lookup';
@@ -9,6 +11,7 @@ import { PagedTaskCenter, TaskResultView, TaskDetails } from './features/tasks/T
 import { createTaskAdmissions } from './features/tasks/admission-recovery';
 import { createAttentionSession, createTaskDetail, initialTaskDetail } from './features/tasks/attention-controller';
 
+const recoverySessions = new WeakMap<ProactiveClient, ReturnType<typeof createConfirmationRecovery>>();
 const attentionSessions = new WeakMap<ProactiveClient, ReturnType<typeof createAttentionSession>>();
 const admissionSessions = new WeakMap<ProactiveClient, ReturnType<typeof createTaskAdmissions>>();
 type Attempt = Parameters<ProactiveClient['admit']>[0];
@@ -16,11 +19,34 @@ const drafts = new Map<string, string>();
 export function TaskWorkspace({ conversationId, target, connected = true, client = window.wivyn.proactive, onReference, onAction }: {
   conversationId: string; target?: TaskBinding; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onAction?(): void;
 }) {
+  const instructionsId = useId();
   const [admissions] = useState(() => {
     let value = admissionSessions.get(client);
-    if (!value) { value = createTaskAdmissions(client); admissionSessions.set(client, value); }
+    if (!value) { value = createTaskAdmissions(client, (proof, cleanupError) => recoverySessions.get(client)?.recordAdmitted(proof, cleanupError)); admissionSessions.set(client, value); }
     return value;
   });
+  function retainedAdmissionMessage(origin: string) {
+    const retained = admissions.get(origin);
+    return retained && admissions.verified(retained)
+      ? `The exact task was admitted. Task: ${retained.taskId}. Source conversation: ${retained.conversationId}. Local confirmation cleanup is unresolved. Inspect retained confirmations for cleanup status; do not submit this admission again.`
+      : 'Reply unavailable. The original confirmed admission is retained; inspect saved confirmations and reconcile the exact review before any retry.';
+  }
+  const [recovery] = useState(() => {
+    if (!client.confirmations) return null;
+    let value = recoverySessions.get(client);
+    if (!value) { value = createConfirmationRecovery(client.confirmations, outcome => admissions.resolve(outcome.input, outcome.admitted)); recoverySessions.set(client, value); }
+    return value;
+  });
+  const [, updateRecovery] = useState(0);
+  useEffect(() => {
+    admissions.connection(connected);
+    if (!recovery) return;
+    const unsubscribe = recovery.subscribe(() => {
+      updateRecovery(n => n + 1);
+    });
+    recovery.connection(connected); if (connected) void recovery.refresh();
+    return () => { unsubscribe(); recovery.connection(false); admissions.connection(false); };
+  }, [recovery, connected]);
   const [page, setPage] = useState<PublicPage<TaskSummary>>({ items: [], next: null });
   const [session] = useState(() => {
     let value = attentionSessions.get(client);
@@ -38,8 +64,9 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
   const [archived, setArchived] = useState(false);
   const [content, setContent] = useState(drafts.get(conversationId) ?? '');
   const [attempt, setAttempt] = useState(admissions.get(conversationId));
+  const currentAttempt = useRef(attempt); currentAttempt.current = attempt;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(admissions.get(conversationId) ? 'Reply unavailable. The original confirmed admission is retained in this window; reconcile history or explicitly retry the same confirmation.' : '');
+  const [error, setError] = useState(admissions.get(conversationId) ? retainedAdmissionMessage(conversationId) : '');
   const query = useRef<{ cursor?: string; archived: boolean }>({ archived: false });
   const mutating = useRef(false);
   const connection = useRef(connected); connection.current = connected;
@@ -84,8 +111,12 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
     const unsubscribeAdmission = admissions.subscribe(() => {
       if (!alive.current) return;
       setAdmissionBusy(admissions.busy(conversationId));
-      const retained = admissions.get(conversationId);
-      setAttempt(current => retained ?? (current && admissions.accepted(current) ? undefined : current));
+      if (recovery) void recovery.refresh();
+      const original = currentAttempt.current;
+      const retained = admissions.get(original?.conversationId ?? conversationId);
+      const resolved = original && (admissions.accepted(original) || admissions.released(original));
+      setAttempt(retained ?? (resolved ? undefined : original));
+      if (resolved) setError('');
     });
     return () => { unsubscribe(); unsubscribeAdmission(); detailController.dispose(); };
   }, [detailController, session, admissions, conversationId]);
@@ -99,7 +130,7 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
   }
   async function confirm(value: Attempt) {
     try { await admissions.confirm(value); }
-    catch (error) { if (!admissions.get(value.conversationId)) retry.current = null; throw error; }
+    catch (error) { if (recovery || !admissions.get(value.conversationId)) retry.current = null; throw error; }
     drafts.delete(value.conversationId);
     if (alive.current) { setAttempt(undefined); setContent(''); }
   }
@@ -108,13 +139,14 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
     mutating.current = true; revision.current++;
     setBusy(true); setError(''); retry.current = operation;
     try { await operation(); retry.current = null; if (alive.current && refresh) await reload(); }
-    catch {
-      if (alive.current) setError(retry.current ? 'Reply unavailable. Refresh authoritative state or retry the original operation with the same identity.' : 'The Engine did not accept this task. Cancel review to edit the retained draft and review current permissions.');
+    catch (failure) {
+      if (alive.current && failure instanceof Error && failure.message === 'confirmation_not_attempted') setError('Task confirmation was not sent or saved: the retained-confirmation capacity or request-size limit was reached. Your draft remains editable. Resolve another retained confirmation or shorten the review before trying again.');
+      else if (alive.current) setError(admissions.get(attempt?.conversationId ?? conversationId) ? retainedAdmissionMessage(attempt?.conversationId ?? conversationId) : retry.current ? 'Reply unavailable. Refresh authoritative state or retry the original operation with the same identity.' : 'The Engine did not accept this task. Cancel review to edit the retained draft and review current permissions.');
     }
     finally { mutating.current = false; if (alive.current) setBusy(false); }
   }
   async function reviewRetry(binding: { taskId: string; conversationId: string }) {
-    if (admissions.get(conversationId)) { setError('Resolve the retained task admission before reviewing another attempt.'); return; }
+    if (admissions.get(binding.conversationId) || recovery?.blocked(binding.conversationId)) { setError('Resolve the retained task admission before reviewing another attempt.'); return; }
     const selection = detailController.state();
     const original = await client.task(binding);
     if (!alive.current || !connection.current || detailController.state() !== selection) return;
@@ -146,17 +178,18 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
         <button type="button" disabled={locked || detailState.status !== 'ready' || detail?.task.taskId !== operation.input.taskId || !!detail?.attentionClosedAt} onClick={() => void detailController.retry()}>Retry original attention closure</button>
       </>}
     </section>}
+    {recovery && <TaskConfirmationRecovery controller={recovery} connected={connected} />}
     <section aria-label="Background tasks"><h2>Background tasks</h2>
       {target && <p>Task source conversation: {target.conversationId}. Task: {target.taskId}.</p>}
       <p>Review instructions and allowance before creating a hidden task. Current owner grants apply; file publication still needs exact approval.</p>
-      <label>Task instructions<textarea value={content} maxLength={8000} disabled={!!attempt || locked} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); }} /></label>
-      <button type="button" disabled={locked || !!attempt || !content.trim()} onClick={() => void run(async () => { const capabilities = await client.capabilities(); if (alive.current) setAttempt({ capabilities, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: content.trim(), budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: null }); })}>Review task</button>
+      <label htmlFor={instructionsId}>Task instructions</label><textarea id={instructionsId} value={content} maxLength={8000} disabled={!!attempt || locked} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); }} />
+      <button type="button" disabled={locked || !!attempt || !content.trim() || !!recovery?.blocked(conversationId)} onClick={() => void run(async () => { const capabilities = await client.capabilities(); if (alive.current) setAttempt({ capabilities, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: content.trim(), budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: null }); })}>Review task</button>
       {admissionBusy && <p role="status">Confirming the retained task admission…</p>}
       {attempt && <section aria-label="Confirm task allowance"><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
         <p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs / 1000} seconds. Counters survive restart.</p>
         <p>Tools: {attempt.capabilities.map(c => c.label).join(', ') || 'None'}. New grants are not inherited.</p>
         {attempt.retryOf && <p>A new identity is linked to the earlier attempt {attempt.retryOf}. Uncertain operations are not replayed.</p>}
-        <button type="button" disabled={locked} onClick={() => {
+        <button type="button" disabled={locked || !!(recovery && admissions.get(attempt.conversationId))} onClick={() => {
           void run(() => confirm(attempt), true);
         }}>Confirm and create task</button>
         <button type="button" disabled={locked || !!admissions.get(conversationId)} onClick={() => setAttempt(undefined)}>Cancel review</button>

@@ -153,3 +153,21 @@ filtering never fills from subsequent pages. Native storage, scheduler, proposal
 and lifecycle authority are unchanged. V7 routine/proposal/occurrence pages remain
 compatible; empty reads remain marker-free. See [routine semantics](src/routines/README.md#active-only-history-issue-93)
 and [evidence limits](../../docs/evidence/issue-93/README.md).
+
+Issue #99 adds strict private v12 `task_admission_compare`, dispatched through
+`task-confirmation-service.ts` under the same worker arrival ordering as v7 manual
+admissions. Comparison is a direct read-only immutable review check on the task
+lifecycle queue; it does not use task-detail refresh or wake execution. All old
+versions retain their formats. Main's separate transport file never owns native
+execution or SQLite. [Contract and bounds](../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
+and [authored/actually executed coverage](../../docs/evidence/issue-99/README.md).
+
+
+Native provenance accepts the pinned view's omitted optional owner/parent fields
+as absence, as well as explicit null, while rejecting present ownership/fork data
+and mismatched or missing conversation identity. A default-discovered mock-view
+unit test exercises interpretation, context forwarding and disposal. Connected
+native corruption fixtures create task-owned conversations while a separate real
+generation is held active; completed native output supplies the fork fixture.
+[Validation correction and limits](../../docs/evidence/issue-99/README.md#native-optional-metadata-and-live-owner-fixtures)
+distinguish these authored native tests from locally executed mock-view coverage.

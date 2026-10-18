@@ -23,7 +23,13 @@ async function settled(page: Page) {
 async function refresh(page: Page) { await inbox(page).getByRole('button', { name: 'Refresh inbox', exact: true }).click(); await settled(page); }
 async function completed(page: Page, count = 1) {
   for (let i = 0; i < count; i++) {
-    const task = await page.evaluate(async index => window.wivyn.proactive.admit({
+    const task = await page.evaluate(async index => (async (input: Parameters<typeof window.wivyn.proactive.admit>[0]) => {
+      const result = await window.wivyn.proactive.admit(input);
+      const custody = window.wivyn.proactive.confirmations!;
+      const proof = await custody.reconcile(input);
+      if (proof.disposition !== 'matched') throw new Error('Admission proof unavailable');
+      await custody.acknowledge(proof); return result;
+    })({
       taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId: (await window.wivyn.getConversation()).snapshot.conversationId,
       content: `Unread filter synthetic task ${index}`, capabilities: [], retryOf: null, budget: { modelRequests: 2, toolCalls: 0, durationMs: 60000 },
     }), i);
@@ -157,7 +163,13 @@ test('Unread Inbox filtering preserves ordinary draft, transcript Find/reader, t
   const before = await page.evaluate(async () => { const { progress, ...saved } = (await window.wivyn.getConversation()).snapshot; return saved; });
   await completed(page);
   const baselineCalls = desktop.calls(); desktop.mode('partial');
-  const held = await page.evaluate(async () => window.wivyn.proactive.admit({
+  const held = await page.evaluate(async () => (async (input: Parameters<typeof window.wivyn.proactive.admit>[0]) => {
+      const result = await window.wivyn.proactive.admit(input);
+      const custody = window.wivyn.proactive.confirmations!;
+      const proof = await custody.reconcile(input);
+      if (proof.disposition !== 'matched') throw new Error('Admission proof unavailable');
+      await custody.acknowledge(proof); return result;
+    })({
     taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId: (await window.wivyn.getConversation()).snapshot.conversationId,
     content: 'Independent work held while Inbox filters change', capabilities: [], retryOf: null, budget: { modelRequests: 2, toolCalls: 0, durationMs: 60000 },
   }));

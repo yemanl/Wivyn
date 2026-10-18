@@ -330,3 +330,83 @@ existing exact UUID lookup. Filter/page/occurrence reads never replay mutations,
 change lifecycle or dispatch work. Confirmed exact owner controls refresh current
 filters; their existing input identities and uncertainty handling remain binding.
 See [acceptance/evidence](evidence/issue-93/README.md).
+
+## Private task confirmation custody v12 (Issue #99)
+
+Main owns a separate version-1 desktop-task-confirmations.json transport journal.
+It contains only explicitly confirmed normalized v7 task_admit inputs, including
+ordered public capability UUID/label selections, all budgets and nullable retryOf.
+Limits: one entry per origin, 64 total, 4,194,304 UTF-8 serialized file bytes;
+every admit/compare request must fit the existing 64,000-byte complete envelope.
+Private mode-0600 temporary write/chmod/atomic rename precedes forwarding. Uncertain
+filesystem outcomes latch this journal closed until disk is reread on relaunch.
+The file is unencrypted private local text, with no power-loss guarantee.
+
+Additive v12 task_admission_compare accepts the complete immutable review and
+returns the same input with matched or absent disposition. Both permanent indexes,
+record, public/native binding and persisted ordered review digest must agree.
+Comparison shares admission serialization but uses only native snapshots and direct
+conversation reads: no commit, history refresh, scan, wake or execution. Its fixed
+bound is 14 application document/view snapshot reads plus two native conversation
+handle lookups, including registered source validation. Each of the two native
+handles is checked through a disposable supported `viewState` mount: the native
+conversation ID must match and both owner and parent must be absent (omitted/
+undefined in the pinned native view, or explicitly null). Present ownership/fork
+metadata, including malformed falsy values, is rejected.
+Comparison examines only that metadata and never traverses the mounted entries.
+Missing conversation metadata, owned/forked sources or hidden task conversations, missing proof
+and inconsistent bindings fail closed. A manifest active reference contradicts
+absence even when both public indexes and the task record are missing.
+Old v1-v11 clients/formats and legacy task records remain compatible.
+
+Main exposes fixed summary discovery (at most 64 public origin/task/request
+bindings), exact read/reconciliation, same-envelope retry, matched acknowledgement
+and absent release methods. Acknowledgement requires the Renderer to return its
+accepted matching proof; Main rechecks authority before conditional removal.
+Release and recovered retry require a fresh ordered absent comparison. Per-origin
+operations stay ordered independently of the short shared file queue. Worker
+admissions and comparisons share arrival ordering; a timeout never cancels the
+original request. Quit seals forwarding and drains custody operations before close.
+
+States are checking, matched, absent, retrying, refused/unavailable and persistence
+uncertain. Reads/reconnect never forward. Matched proof permits cleanup only;
+absence permits explicit original retry or guarded owner release only. Failures
+retain custody and block replacement. Cleanup failure distinguishes admitted work
+from uncertain local removal and never offers admission retry. No automatic expiry,
+eviction, permission restoration, Action resume or new identity is added.
+
+
+The production `proactive.admit` bridge uses the additive Main-only v12 custody
+`confirm` operation. Its correlation-bound reply carries a strict task summary
+or `{ input, code: "confirmation_full", admission: "not_attempted", persisted:
+false }`. The latter is created only from a typed custody preflight exception,
+before any file mutation or worker forward; forwarded errors with the same text
+cannot create that proof. Preload validates the complete result, original review,
+correlation and kind before exposing the fixed `confirmation_not_attempted` error.
+The Renderer retires only that exact rejected in-window attempt and keeps the
+draft editable with capacity/request-size guidance. Filesystem uncertainty and
+post-forward failure never take this path. Existing v7 request/reply/error shapes
+and legacy clients remain unchanged; Main still applies custody to legacy v7
+admission forwards. V12 custody envelopes retain their 131,072-byte limit; every
+actual admit/compare forwarded to Engine retains the 64,000-byte ceiling.
+
+A successful explicit cleanup reports its captured exact envelope to the shared
+in-window admission session independently of mounted/connection generations.
+That identity check can retire only the matching old attempt; obsolete completions
+cannot remove a replacement or update another destination. View publications
+remain generation-fenced. A verified-admitted fact is retained separately from
+transient errors. A cleanup persistence failure latches decisions closed and
+continues announcing admitted work versus unresolved local removal through failed
+discovery, reads, disconnect and reconnect; relaunch owns rereading disk.
+
+The normal confirmation path also records complete verified-admitted identity
+before attempting automatic acknowledgement. Its shared admission session retains
+that fact and forwards it to recovery independently of mounted subscriptions.
+Only exact, current matched proof can establish the fact; an admission ACK alone
+cannot. Cleanup failure never turns that fact back into unknown admission or
+enables another admission send. Both the workspace error and recovery announcement
+identify the admitted task/source and distinguish unresolved local removal,
+including when the uncertainty latch denies subsequent discovery/reads or the
+panel is recreated. A proof for another inspected envelope cannot retarget that
+view. Normal cleanup success still requires persisted removal before retiring
+its matching in-window attempt.

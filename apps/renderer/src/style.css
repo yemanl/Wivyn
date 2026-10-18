@@ -218,3 +218,16 @@ textarea[readonly] { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .task-exact-detail, .task-exact-detail * { scroll-behavior: auto; animation: none; transition: none; }
 }
+
+.task-confirmation-recovery { min-width: 0; overflow-wrap: anywhere; }
+.task-confirmation-recovery button { max-width: 100%; white-space: normal; }
+.task-confirmation-recovery button[aria-disabled="true"] { opacity: .7; cursor: default; }
+.task-confirmation-body { user-select: text; overscroll-behavior: contain; overflow-anchor: none; scroll-behavior: auto; border: 1px solid var(--divider); padding: 6px; }
+.task-confirmation-recovery :is(button, .task-confirmation-body):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .task-confirmation-recovery :is(button, .task-confirmation-body):focus-visible { outline-color: Highlight; }
+  .task-confirmation-body { border-color: CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-confirmation-recovery * { scroll-behavior: auto; }
+}

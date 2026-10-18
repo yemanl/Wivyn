@@ -434,3 +434,66 @@ History never receives a blanket overlay from old selected detail. Changed
 summaries mark full detail stale and reread it; identical polls do not repeat
 failed detail reads. See the [independent Review and workspace regressions](../../docs/evidence/issue-97/README.md#independent-review-workspace-freshness-and-closure-fences)
 for the passing historical suite, uncovered A6/A9 defects and local execution limits.
+
+## Issue #99: restore confirmed task admissions after full restart
+
+Both mounted task workspaces use Main custody when available. Explicit Confirm
+saves the exact reviewed payload before forwarding; successful replies still
+require matching read-only proof before acknowledged cleanup. Unknown replies
+retain recovery independently of Renderer Maps, history pages or ordinary chat
+selection. Unconfirmed reviews/drafts remain ephemeral.
+
+**Retained task confirmations** discovers at most 64 public bindings and explicitly
+opens one exact saved review: original origin/task/request IDs, normalized
+instructions, ordered capability UUIDs/labels, all allowance values and retryOf.
+Reconcile is read-only. Verified admitted permits acknowledgement without resend;
+verified absence permits only **Retry original confirmation** or **Cancel retained
+confirmation**. Main rechecks authority/order for either. Failed/mismatched reads,
+disconnect and corruption keep decisions disabled. Persistence uncertainty blocks
+new reviews until relaunch rereads disk. A current-policy refusal never replaces
+saved grants, allowance or IDs. Another origin can proceed independently.
+
+The independent controller fences generations, destinations and connection/panel
+lifetimes. Saved text is inert/selectable/wrapped. Native labelled controls,
+polite status/alerts, composition/229 handling, guarded aria-disabled during waits,
+focus return, compact wrapping, theme/forced-color/reduced-motion styles preserve
+keyboard inspection. No read automatically confirms, retries, enables capabilities,
+approves Actions, closes attention or changes selected chat/drafts/Find/reading.
+[Evidence and A1–A12 map](../../docs/evidence/issue-99/README.md) distinguish executed
+pure tests from authored disk/native/React/Electron coverage.
+
+
+The task instruction field uses a unique explicit label association; its saved
+or edited value never becomes part of the label text when a review is cancelled
+and reopened. The recovery Electron journey asserts the same exact labelled
+field retains its editable draft before creating any confirmation.
+
+
+Retained-confirmation cleanup transfers focus to **Refresh retained confirmations**
+when React detaches the decision controls, only while focus is still inside those
+controls. The transfer uses `preventScroll` and does not depend on the action
+promise or later discovery finishing. Failure keeps the controls mounted and
+preserves focus; a deliberate move elsewhere is respected. The supplemental
+mounted production view/controller regression holds public cleanup/discovery
+ports for both acknowledgement and absent release. Actual native restart journeys
+remain separate evidence. See the [focused failure/correction record](../../docs/evidence/issue-99/README.md#supplied-focused-failures-and-cleanup-focussource-binding-corrections).
+
+
+Successful acknowledgement/release retires the exact shared admission attempt even
+if the workspace unmounts before the reply. This settlement uses a session callback
+separate from view subscriptions; stale completion cannot retire a newer or unrelated
+attempt. Definite Main preflight rejection removes only the rejected attempt,
+keeps its draft editable and reports the capacity/request-size bound. Unknown
+forward or filesystem outcomes stay unresolved. Verified admission is retained
+independently of transient status copy, so a latched cleanup/discovery failure and
+disconnect still distinguish admitted work from uncertain local removal. See the
+[review regression record](../../docs/evidence/issue-99/README.md#independent-review-r1r5-corrections).
+
+Normal confirmation shares its exact matched proof with recovery before automatic
+local acknowledgement, independently of panel subscriptions. A failed cleanup
+therefore identifies the admitted task and source rather than reporting a missing
+admission reply. The retained admission session rejects another admission send
+while only cleanup remains unresolved; failure or panel loss does not erase the
+proof. Another inspected envelope retains its own identity. Connected controller
+and mounted real-file cleanup-failure coverage is recorded in the
+[normal-confirmation correction](../../docs/evidence/issue-99/README.md#normal-confirmation-proof-before-automatic-cleanup).

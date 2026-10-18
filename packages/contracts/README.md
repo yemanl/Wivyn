@@ -88,3 +88,23 @@ than the requested number of items and active status when requested. Complete
 UTF-8 envelopes retain 4,096 request / 4,000,000 reply byte caps and fixed proactive
 errors. Desktop unions accept v11 alongside unchanged v1–v10 and legacy v7 pages.
 See [protocol](../../docs/CONTRACTS.md#private-filtered-routine-pages-v11-issue-93).
+
+## Task confirmation custody v12 (Issue #99)
+
+`task-confirmations.ts` exports the complete reviewed v7 admission, strict
+version-1 custody journal, public summary binding, additive v12 comparison and
+fixed Main custody request/reply schemas. Complete UTF-8 bounds, correlation and
+exact returned review checks apply; no native handle or permission fingerprint
+crosses the boundary. Production supplies the optional additive
+`ProactiveClient.confirmations` object; old private client implementations retain
+compatibility. V1–v11 and old task records keep their shapes. See the
+[v12 semantics](../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
+and [validation limits](../../docs/evidence/issue-99/README.md).
+
+
+The additive Main-only v12 custody `confirm` operation returns a strict summary or
+an exact-review-bound preflight result proving `admission: "not_attempted"` and
+`persisted: false` for `confirmation_full`. Preload validates correlation/kind and
+the original complete review before reporting the fixed rejection. V7's existing
+schemas/error set and the public `ProactiveClient.admit` summary return type are
+unchanged; persistence/forward uncertainty remains an error without that proof.

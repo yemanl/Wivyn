@@ -1,3 +1,4 @@
+import { compareAdmission } from './compare-admission.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
@@ -16,7 +17,7 @@ const admissionSchema = z.strictObject({ input: TaskCreateSchema, occurrence: Oc
 // A binds taskId in verifyAndBind; status/reason are mutable ACK and retry state.
 const occurrenceIdentity = (value: OccurrenceAdmission['occurrence'] | null) => value && { ...value, taskId: null, status: 'reserved', reason: 'none' };
 /** Construction is inert. D must reconcile on a paused Harness after installing all global guards. */
-export function createTaskLifecycleService(ports: TaskModulePorts, options: { now?: () => number; admissionCeiling?: (tx: Tx, input: TaskCreate) => Promise<PermissionCeiling>; attentionSafe?: (tx: Tx, binding: TaskBinding, nativeScope: readonly ConversationId[]) => Promise<boolean> } = {}) {
+export function createTaskLifecycleService(ports: TaskModulePorts, options: { now?: () => number; registeredRead?: (id: string) => Promise<boolean>; admissionCeiling?: (tx: Tx, input: TaskCreate) => Promise<PermissionCeiling>; attentionSafe?: (tx: Tx, binding: TaskBinding, nativeScope: readonly ConversationId[]) => Promise<boolean> } = {}) {
   const { harness } = ports;
   const wall = options.now ?? Date.now;
   const bootWall = wall(); const bootMono = performance.now();
@@ -210,6 +211,7 @@ export function createTaskLifecycleService(ports: TaskModulePorts, options: { no
   };
   return {
     admission, history, delivery, budget,
+    compare(value: unknown) { return serial(() => compareAdmission(harness, value, options.registeredRead ?? (async () => refuse('runtime_unavailable')))); },
     async initialize() { return serial(async () => {
       if (initialized) return;
       const priorStore = await exists();
