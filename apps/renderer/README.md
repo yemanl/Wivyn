@@ -467,3 +467,13 @@ The task instruction field uses a unique explicit label association; its saved
 or edited value never becomes part of the label text when a review is cancelled
 and reopened. The recovery Electron journey asserts the same exact labelled
 field retains its editable draft before creating any confirmation.
+
+
+Retained-confirmation cleanup transfers focus to **Refresh retained confirmations**
+when React detaches the decision controls, only while focus is still inside those
+controls. The transfer uses `preventScroll` and does not depend on the action
+promise or later discovery finishing. Failure keeps the controls mounted and
+preserves focus; a deliberate move elsewhere is respected. The supplemental
+mounted production view/controller regression holds public cleanup/discovery
+ports for both acknowledgement and absent release. Actual native restart journeys
+remain separate evidence. See the [focused failure/correction record](../../docs/evidence/issue-99/README.md#supplied-focused-failures-and-cleanup-focussource-binding-corrections).

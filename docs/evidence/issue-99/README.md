@@ -8,8 +8,8 @@ native durable format, permission, automatic retry, expiry or eviction.
 ## Reported gap and connected implementation
 
 Supplied validation first reported a Desktop custody-test typecheck failure, then
-three failures in `tests/desktop/task-confirmations.spec.ts`; the records below
-separate those source heads and their results. Initial source inspection found `createTaskAdmissions` storing only a Renderer Map and
+three failures and later two focused failures in `tests/desktop/task-confirmations.spec.ts`;
+the records below separate those source heads and their results. Initial source inspection found `createTaskAdmissions` storing only a Renderer Map and
 TaskWorkspace retaining that controller in a WeakMap. Main's v7 handler forwarded
 `task_admit` without a saved reviewed envelope. Public task detail could not prove
 the original ordered public capability review. This establishes the process-loss
@@ -55,6 +55,7 @@ file changed.
 | `apps/renderer/src/features/tasks/confirmation-recovery.test.ts` | Destroyed controller hydration, full exact review, absent/matched decisions, no automatic sends, A/B isolation, stale/disconnected/mismatched replies, repeated activation, refusal, cleanup uncertainty, discovery/compare reordering and property-key-order normalization |
 | `apps/renderer/src/features/tasks/TaskConfirmationRecovery.test.ts` | Inert escaped exact review, original capability/linkage/budget and accessible state/action distinction |
 | `tests/desktop/task-confirmations.spec.ts` | Actual mounted lost-ACK → full quit/keyless reopen → exact admitted proof/cleanup; Skills confirmation saved while one real worker post is withheld → full reopen/no auto-send → explicit original retry; independent A/B plus ordinary B chat; keyboard/composition/compact/media/disconnect |
+| `tests/desktop/task-confirmation-focus.spec.ts` | Supplemental mounted production view/controller: held cleanup and discovery, failure/reconciliation, Enter/Space guards, focus transfer before action completion and respect for moved focus; actual bridge/native custody unchanged |
 | `tests/desktop/proactive.spec.ts` | Existing genuine archived cross-conversation attention stopped-proof/closure, cancelled new review and separately confirmed linked attempt now includes lost ACK/full keyless restart/exact recovery without resubmit; existing remount test uses matched acknowledgement |
 
 The undelivered Electron seam lives only in its spec and test-only callback module:
@@ -185,6 +186,68 @@ The focused failed file, complete exact-head final gates and fresh independent
 Review remain **pending_host/unrun** for the corrected source. The existing local
 container still lacks installed dependencies, TypeScript, Electron and Docker;
 no repeated unavailable suite command or corrected Electron pass is claimed.
+
+## Supplied focused failures and cleanup focus/source binding corrections
+
+At supplied head `c3e72808c20222a9a84d2096f55bfca6157a72b1`, docs,
+complete typechecking, **597 core/integration tests**, **24 script tests** (one
+additional platform skip), smoke, build and bundle checks passed. The host then
+reran only `tests/desktop/task-confirmations.spec.ts`: **1 passed / 2 failed**.
+The mounted committed lost-ACK/full-restart journey passed. The undelivered
+journey reached admitted original retry and disk cleanup, then failed its Refresh
+focus assertion. Independent A/B stopped while polling ordinary B's answer using
+a no-argument snapshot read. This focused run did not execute the complete
+Electron suite and establishes no acceptance pass.
+
+The recovery view previously awaited the entire action and tested whether its
+button was disconnected and the document body focused. React's control removal
+can commit after that check, or before a later discovery read finishes. Source
+inspection identifies this timing dependency; actual Electron reproduction cannot
+run in the dependency-free coding snapshot. Focus now follows ref detachment at
+the controls' removal, before DOM deletion, using `preventScroll` and only while
+those controls still contain the active element. Failed cleanup keeps its controls
+and focus; deliberate focus elsewhere stays there, including when discovery later
+finishes. Existing authority/operation guards remain in the controller.
+
+The new default-discovered `task-confirmation-focus.spec.ts` mounts the production
+view and recovery controller with held synthetic custody ports in a separate real
+Electron region. It covers both matched acknowledgement and absent release:
+Enter/Space activation, repeated activation guards, failed cleanup, explicit
+reconciliation, removal while discovery is held, focus transfer, and completion
+after the owner deliberately moved focus. It checks the real bridge's summaries
+and provider count are unchanged. This is supplemental focus coverage, authored
+but **pending_host/unrun**, separate from the real native restart journeys. Its
+held-discovery assertion detects the previous promise-dependent focus code.
+A new default-discovered controller regression executes locally and confirms
+that successful acknowledgement/release publishes exact removal before later
+discovery completes, preserves B and never forwards an admission.
+
+Connected Main/preload source confirms `getConversation()` remains the v1 root
+snapshot regardless of selected conversation. The A/B journey now reads B by its
+captured public UUID before sending, while waiting for its answer and after full
+keyless restart. It verifies exactly one answered B request with the original
+message/request identity, preserves that entire committed request across restart,
+and separately verifies A's ordinary history stays empty. The Back navigation
+also awaits its existing scheduled launcher-focus return before using the sidebar.
+No selected-snapshot API, chat behavior, provider count, A/B custody assertion or
+transport seam was changed.
+
+Actual local checks on Node 22.22.3:
+
+- `node --experimental-strip-types --import /tmp/resolve-local-ts.mjs --test apps/renderer/src/features/tasks/confirmation-recovery.test.ts apps/renderer/src/features/tasks/attention-controller.test.ts`: **24 passed** (nine recovery and 15 attention tests). The temporary loader only resolves source `.js` imports to existing `.ts` files.
+- `node --test scripts/task-confirmation-transport.test.mjs`: **3 passed**.
+- `node --experimental-strip-types --check tests/desktop/task-confirmations.spec.ts` and `node --experimental-strip-types --check tests/desktop/task-confirmation-focus.spec.ts`: syntax checks passed.
+- `node scripts/check-docs.mjs`: passed; current counts are in the command output.
+
+These checks do not execute JSX, typecheck the revised source or run Electron.
+Corrected static rendering, typecheck and the two affected Electron files remain
+**pending_host/unrun**, as do mandatory complete exact-head verification and fresh
+independent Review. The host first reruns its supplied prior-failing file
+`tests/desktop/task-confirmations.spec.ts`; related diagnostics include the new
+focus spec, existing conversation-pin focus, task workspace/attention races,
+proactive continuation and ordinary conversation/chat recovery. Final evidence
+still requires the complete suite. No dependency, fixture, harness, manifest,
+policy or permission change is included.
 
 ## Coding handoff and mandatory host evidence
 

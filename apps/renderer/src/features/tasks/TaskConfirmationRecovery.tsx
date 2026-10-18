@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import type { createConfirmationRecovery } from './confirmation-recovery';
 export function TaskConfirmationRecovery({ controller, connected }: { controller: ReturnType<typeof createConfirmationRecovery>; connected: boolean }) {
   const [state, setState] = useState(controller.state());
@@ -6,10 +6,17 @@ export function TaskConfirmationRecovery({ controller, connected }: { controller
   const waiting = state.phase === 'checking' || state.phase === 'retrying';
   const input = state.input;
   const refresh = useRef<HTMLButtonElement>(null);
-  async function action(button: HTMLButtonElement, run: () => Promise<unknown>) {
-    await run();
-    if (!button.isConnected && document.activeElement === document.body) refresh.current?.focus({ preventScroll: true });
-  }
+  const controls = useRef<HTMLDivElement | null>(null);
+  // Ref detachment runs before React removes the controls. The controller's
+  // promise can settle before that commit or wait on subsequent discovery reads.
+  // Transfer only focus still owned by these controls at their actual removal.
+  const controlsRef = useCallback((node: HTMLDivElement | null) => {
+    const previous = controls.current;
+    controls.current = node;
+    if (!node && previous?.contains(previous.ownerDocument.activeElement)) {
+      refresh.current?.focus({ preventScroll: true });
+    }
+  }, []);
   const guard = (e: React.KeyboardEvent) => { if (e.nativeEvent.isComposing || e.keyCode === 229) { e.preventDefault(); e.stopPropagation(); } };
   return <section className="task-confirmation-recovery" aria-label="Retained task confirmations" style={{ overflowWrap: 'anywhere' }} onKeyDown={guard}>
     <h2>Retained task confirmations</h2>
@@ -32,11 +39,11 @@ export function TaskConfirmationRecovery({ controller, connected }: { controller
       {!input.capabilities.length && <p>Reviewed capabilities: None.</p>}
       <p>These are the original reviewed selections, separate from current availability. New grants cannot widen this review.</p>
     </section>}
-    {input && <div>
+    {input && <div ref={controlsRef}>
       <button type="button" disabled={!connected} aria-disabled={waiting || state.phase === 'uncertain'} onClick={() => { if (!waiting && state.phase !== 'uncertain') void controller.reconcile(); }}>Reconcile saved confirmation</button>
-      <button type="button" disabled={!connected} aria-disabled={state.phase !== 'absent'} onClick={e => { if (state.phase === 'absent') void action(e.currentTarget, () => controller.retry()); }}>Retry original confirmation</button>
-      <button type="button" disabled={!connected} aria-disabled={state.phase !== 'matched'} onClick={e => { if (state.phase === 'matched') void action(e.currentTarget, () => controller.acknowledge()); }}>Acknowledge admitted confirmation</button>
-      <button type="button" disabled={!connected} aria-disabled={state.phase !== 'absent'} onClick={e => { if (state.phase === 'absent') void action(e.currentTarget, () => controller.release()); }}>Cancel retained confirmation</button>
+      <button type="button" disabled={!connected} aria-disabled={state.phase !== 'absent'} onClick={() => { if (state.phase === 'absent') void controller.retry(); }}>Retry original confirmation</button>
+      <button type="button" disabled={!connected} aria-disabled={state.phase !== 'matched'} onClick={() => { if (state.phase === 'matched') void controller.acknowledge(); }}>Acknowledge admitted confirmation</button>
+      <button type="button" disabled={!connected} aria-disabled={state.phase !== 'absent'} onClick={() => { if (state.phase === 'absent') void controller.release(); }}>Cancel retained confirmation</button>
     </div>}
   </section>;
 }

@@ -70,3 +70,22 @@ test('object key order changes across strict private parsing preserve proof; cap
   f.client.read = async () => two; f.client.reconcile = async input => ({ input: { ...input, capabilities: [...input.capabilities].reverse() }, disposition: 'matched' });
   await c.inspect(binding(a)); assert.equal(c.state().phase, 'unavailable'); await c.acknowledge(); assert.equal(f.acks(), 0);
 });
+test('successful acknowledgement/release publishes exact removal while later discovery is still pending', async () => {
+  for (const kind of ['acknowledge', 'release'] as const) {
+    const f = fixture(); if (kind === 'acknowledge') f.matched();
+    const c = createConfirmationRecovery(f.client); await c.refresh(); await c.inspect(binding(a));
+    const removed = deferred<void>(); const discovery = deferred<ReturnType<typeof binding>[]>();
+    f.client.summaries = async () => discovery.promise;
+    const unsubscribe = c.subscribe(() => { if (!c.state().input) removed.resolve(); });
+    let finished = false;
+    const pending = c[kind]().then(() => { finished = true; });
+    await removed.promise;
+    assert.equal(finished, false);
+    assert.equal(c.state().phase, 'idle'); assert.equal(c.state().input, null);
+    assert.deepEqual(c.state().summaries, [binding(b)]);
+    assert.deepEqual(c.state().settled, { input: a, admitted: kind === 'acknowledge' });
+    await c.retry(); assert.equal(f.forwards(), 0);
+    discovery.resolve([binding(b)]); await pending; unsubscribe();
+    assert.equal(finished, true); assert.deepEqual(c.state().summaries, [binding(b)]);
+  }
+});

@@ -935,3 +935,29 @@ pending_host/unrun. The host first reruns the failed file, then all mandatory
 exact-head gates and fresh independent Review. No dependency, production fault
 API, fixture, runner or policy changes are included. See the
 [Electron failure and correction record](evidence/issue-99/README.md#supplied-electron-failures-and-esmlabel-corrections).
+
+
+Supplied #99 validation at `c3e72808c20222a9a84d2096f55bfca6157a72b1`
+passed docs, complete typechecking, **597 core/integration tests**, 24 script tests
+with one additional platform skip, smoke, build and bundle checks. The focused
+`task-confirmations.spec.ts` rerun reported **1 passed / 2 failed**: committed
+lost-ACK recovery passed; undelivered recovery failed cleanup focus, and A/B
+polled the legacy root snapshot while expecting B's answer. The complete Electron
+suite was not run by that focused attempt.
+
+Recovery now restores focus at React control detachment, only if those controls
+still own it, independently of action-promise/discovery timing. Failed cleanup
+retains focus; deliberately moved focus is respected. A new supplemental mounted
+Electron regression holds cleanup/discovery for both acknowledgement and absent
+release, covering failure, Enter/Space guards, transfer and moved focus. The real
+A/B journey explicitly reads B's UUID and asserts its exact answered request
+survives keyless restart while A remains empty. Native restart, identity, allowance,
+provider-count and independent-custody assertions remain intact.
+
+Nine recovery and 15 attention controller tests pass locally, including a new
+held-discovery cleanup regression; three spec-local transport tests also pass.
+Both affected Electron specs pass syntax checks and docs validation passes.
+Revised JSX/typecheck/Electron execution, complete exact-head gates and fresh
+independent Review remain pending_host/unrun. The host reruns the prior-failing
+file before complete validation; focused results never replace final evidence.
+See [focus and explicit source binding evidence](evidence/issue-99/README.md#supplied-focused-failures-and-cleanup-focussource-binding-corrections).
