@@ -795,3 +795,25 @@ continued local search with no provider dispatch. Nine controller and five match
 tests pass locally; the updated non-JSX spec passes syntax stripping. Corrected
 JSX/typecheck/native/Electron execution and independent Review are unavailable
 here; A10 remains unmet. See the [workspace disconnection evidence](evidence/issue-97/README.md#workspace-disconnection-warning-without-selected-detail).
+
+
+Supplied #97 validation at `420d562ce078a01e94d489c49c6b4bebe5ee0121`
+passed all ordinary gates (568 core/integration tests; 21 script tests with one
+platform skip). Actual isolated Electron reported **100/102 passed**. Attention,
+Action refusal/closure and mounted race journeys passed. Two existing preservation
+journeys failed: Result Find compared an innerText baseline with default
+textContent, and Skill inspection did not observe its held-work provisional text.
+
+The Result Find assertion now compares innerText on both sides, preserving the
+entire summary check and both disconnect warnings. The affected Skill journey
+waits for the shell's scheduled launcher-focus return before typing, then checks
+one provider request and the exact conversation's pending admission before the
+unchanged provisional assertion. It verifies the same request ID's committed
+answer afterward. Source establishes a possible focus/keyboard race; unavailable
+local traces and Electron prevent a definitive runtime diagnosis or passing claim.
+Only specs/docs changed in this correction. Both failed files are identified for
+focused validation, with related Activity and attention coverage documented;
+focused results cannot replace the full final suite. Nine controller and five
+matcher tests pass locally; both specs pass syntax stripping. Full corrected-head
+verification and independent Review remain undemonstrated, so A10 is unmet. See
+the [supplied failures and scoped corrections](evidence/issue-97/README.md#summary-text-comparison-and-skill-return-focus-boundary).

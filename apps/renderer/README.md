@@ -411,3 +411,12 @@ mutation errors, loaded summaries/report and local Find stay in place, while
 Engine controls disable. The [supplied validation and disconnection regression](../../docs/evidence/issue-97/README.md#workspace-disconnection-warning-without-selected-detail)
 record passing attention/native journeys, the remaining Result Find warning
 failure and locally unavailable corrected Electron execution.
+
+
+The preservation regressions compare saved task summaries using the same innerText
+mode before/after disconnect. The Skill/chat journey waits for the existing
+scheduled launcher-focus return before typing and checks the original
+conversation's pending admission and same-request completion around inspection.
+The [latest supplied failures and test boundaries](../../docs/evidence/issue-97/README.md#summary-text-comparison-and-skill-return-focus-boundary)
+record exact validation limits. These spec corrections change no product runtime,
+Activity semantics, fixture, harness or test gate.

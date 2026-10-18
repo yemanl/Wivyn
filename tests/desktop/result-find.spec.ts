@@ -260,7 +260,7 @@ test('Result Find: controls, composition, bounds, close focus, themes and compac
   process.kill(owner, 'SIGTERM');
   await expect(page.getByText('Could not read task history.', { exact: true })).toBeVisible();
   await expect(page.getByText('Engine connection unavailable. Loaded task history and results may be stale. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.', { exact: true })).toBeVisible();
-  await expect(summaries).toHaveText(savedSummaries);
+  await expect(summaries).toHaveText(savedSummaries, { useInnerText: true });
   await expect(answer(page)).toHaveText(REPORT);
   await expect(page.getByRole('region', { name: 'Task history', exact: true }).getByRole('button', { name: 'Refresh first page', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'View committed result', exact: true })).toBeDisabled();

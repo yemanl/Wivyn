@@ -126,8 +126,14 @@ test('Skill inspection: keyboard, composition, focus, compact themes and disconn
 });
 
 test('Skill inspection: chat draft, Find/reader, filter/pins and running native work keep their existing owners', async ({ desktop }) => {
+  async function backToChat() {
+    await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+    // The shell returns launcher focus in requestAnimationFrame. Let it settle before typing.
+    await expect(page.getByRole('button', { name: 'Skills & actions', exact: true })).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Skills and file actions', exact: true })).toHaveCount(0);
+  }
   await seed(desktop); const { page } = await desktop.launch({ skills: true });
-  await panel(page); await enable(page); await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await panel(page); await enable(page); await backToChat();
   desktop.answer('Saved reading answer\n' + 'reader line\n'.repeat(100));
   await editor(page).fill('Synthetic reading question'); await editor(page).press('Enter');
   await expect(page.getByRole('list', { name: 'Conversation history' })).toContainText('Saved reading answer');
@@ -138,16 +144,27 @@ test('Skill inspection: chat draft, Find/reader, filter/pins and running native 
   const history = page.locator('.history-scroll'); await history.evaluate(element => { element.scrollTop = 45; }); const top = await history.evaluate(element => element.scrollTop);
   await editor(page).fill('Unsent draft 中文🙂'); const counts = [desktop.calls(), desktop.extractionCalls()];
   await panel(page); await inspect(page); await quiet(page, desktop, counts);
-  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await backToChat();
   await expect(editor(page)).toHaveValue('Unsent draft 中文🙂'); await expect(page.getByLabel('Find saved text', { exact: true })).toHaveValue('reader');
   expect(await history.evaluate(element => element.scrollTop)).toBe(top); expect(await selected(page)).toBe(id);
   await expect(page.getByLabel('Filter conversations', { exact: true })).toHaveValue('Conversation'); await expect(page.getByRole('button', { name: 'Unpin conversation', exact: true })).toBeEnabled();
-  await panel(page); await expect(viewer(page)).toHaveCount(0); await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
-  desktop.mode('partial'); await editor(page).fill('Independent held work'); await editor(page).press('Enter');
+  await panel(page); await expect(viewer(page)).toHaveCount(0); await backToChat();
+  const heldMessage = 'Independent held work';
+  const heldRequests = () => desktop.requests().filter(request => request.messages.filter(message => message.role === 'user').at(-1)?.content === heldMessage);
+  expect(heldRequests()).toHaveLength(0);
+  desktop.mode('partial'); await editor(page).fill(heldMessage); await editor(page).press('Enter');
+  await expect.poll(() => heldRequests().length).toBe(1);
+  await expect.poll(() => page.evaluate(async ({ id, message }) => (await window.wivyn.getConversation(id)).snapshot.requests.find(request => request.message === message)?.outcome.status, { id, message: heldMessage })).toBe('pending');
+  const pending = (await page.evaluate(id => window.wivyn.getConversation(id), id)).snapshot.requests.find(request => request.message === heldMessage)!;
   await expect(page.getByLabel('Provisional assistant output')).toContainText('Provisional fixture text');
   const heldCounts = [desktop.calls(), desktop.extractionCalls()]; await panel(page); await inspect(page); await quiet(page, desktop, heldCounts);
-  desktop.releaseGeneration(); await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  expect(await selected(page)).toBe(id); expect(heldRequests()).toHaveLength(1);
+  desktop.releaseGeneration(); await backToChat();
   await expect(page.getByRole('list', { name: 'Conversation history' })).toContainText('Provisional fixture text — committed.');
+  const completed = (await page.evaluate(id => window.wivyn.getConversation(id), id)).snapshot.requests.filter(request => request.message === heldMessage);
+  expect(completed).toHaveLength(1); expect(completed[0]!.requestId).toBe(pending.requestId);
+  expect(completed[0]!.outcome).toEqual({ status: 'answered', answer: 'Provisional fixture text — committed.' });
+  expect(heldRequests()).toHaveLength(1);
   await desktop.capture('skill-inspection-keeps-chat-and-work');
 });
 

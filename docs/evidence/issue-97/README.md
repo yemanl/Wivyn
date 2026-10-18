@@ -3,13 +3,13 @@
 Implementation snapshot; full acceptance is not yet demonstrated. The assigned
 [Issue #97](https://github.com/Yeman-sker/Wivyn/issues/97) supplies A1–A10.
 The latest supplied controller validation at
-`515a36fae6d2e74ad7fa4fc968fcb223414e6d3a` passed all ordinary gates,
-including **568 core/integration tests** and the corrected lifecycle regression.
-Actual isolated Electron ran **102 cases: 101 passed, 1 failed**. Both native
-attention journeys and the mounted race journey passed; the remaining failure
-exposed a missing Tasks disconnection warning without selected exact detail.
-The [disconnection correction](#workspace-disconnection-warning-without-selected-detail)
-records the scoped change and local checks. There is no complete corrected-head
+`420d562ce078a01e94d489c49c6b4bebe5ee0121` passed all ordinary gates,
+including **568 core/integration tests**. Actual isolated Electron ran **102
+cases: 100 passed, 2 failed**. The attention journeys and mounted race journey
+passed. The remaining failures were the Result Find summary text comparison and
+the Skill inspection held-work journey. The [text comparison and focus-boundary
+corrections](#summary-text-comparison-and-skill-return-focus-boundary) preserve
+those assertions and add admission evidence. There is no complete corrected-head
 suite or independent-review acceptance result.
 
 ## Delivered path
@@ -364,3 +364,63 @@ It does not validate JSX, TypeScript types, React rendering or actual Electron.
 pnpm, installed dependencies, TypeScript, Electron and Docker remain unavailable in this task
 container. Complete corrected-head gates and fresh independent Review are
 undemonstrated; **A10 remains unmet**.
+
+
+## Summary text comparison and Skill return-focus boundary
+
+Supplied validation at `420d562ce078a01e94d489c49c6b4bebe5ee0121`
+passed frozen installation, docs (**98 Markdown files / 634 local links**), complete
+workspace/Desktop typecheck, **568 core/integration tests**, **21 script tests**
+with one platform skip, smoke, build and bundle-check. The full actual isolated
+Linux Electron suite reported **102 cases: 100 passed, 2 failed**, exit 1. The
+archived attention/full-restart journey, genuine Action refusal/denial/closure and
+mounted attention reply-race journey passed. Results belong to that supplied head,
+not this correction; no local Electron reproduction or corrected pass is claimed.
+
+The Result Find journey now reaches and displays both disconnection warnings. Its
+subsequent preserved-summary assertion failed because the baseline used
+`Locator.innerText()`, which inserts layout line breaks, while `toHaveText`
+read textContent by default, concatenating adjacent block nodes without those
+breaks. The supplied diff shows identical summary values with those differing
+separators. The assertion now uses `{ useInnerText: true }` so both observations
+use the same DOM text mode. It still compares the full summary, including status,
+allowance, deadline and controls; no content assertion or warning is removed.
+
+The Skill inspection journey failed while expecting provisional output after
+returning to chat and sending held work. Connected source shows that the shell's
+Back handler returns focus to **Skills & actions** in requestAnimationFrame, while
+the test immediately fills the composer and presses Enter. That permits the
+scheduled focus return to race the keyboard action. The output alone does not
+prove this was the only cause of absent provisional text, and the failure trace
+is not available inside this task container. No Activity/runtime defect or
+successful correction is inferred from the missing element alone.
+
+The affected journey now waits for the actual launcher to own focus and the panel
+to be unmounted after each Back action before typing. It additionally verifies
+exactly one provider request for the held message and a pending durable admission
+in the original selected conversation before checking the unchanged provisional
+text. After inspection/release it requires the same request UUID to produce one
+exact committed answer, with no second provider request. Existing draft, Find,
+reader position, filter/pin, selected-chat and quiet-inspection assertions remain.
+This adds observable diagnostic boundaries without fixed sleeps, longer timeouts,
+repeat submissions, synthetic live frames or fixture changes. This correction
+changes only the two Desktop specs and documentation, not product runtime.
+
+The supplied testing metadata identifies these prior failing files for focused
+execution: `tests/desktop/result-find.spec.ts` and
+`tests/desktop/skill-inspection.spec.ts`. Related coverage is in
+`tests/desktop/proactive.spec.ts`, `tests/desktop/task-attention-races.spec.ts`,
+`tests/desktop/capabilities.spec.ts` (real Activity),
+`apps/engine/src/activity/activity.test.ts`, and the default task controller,
+admission and lifecycle tests. A focused pass is diagnostic only; it cannot
+replace complete exact-head verification and independent Review.
+
+Executed locally: Node syntax stripping accepted both changed Desktop specs;
+`node --test /tmp/issue97-attention-controller.test.mjs` after type stripping
+current production/test sources: **9 passed**;
+`node --test apps/renderer/src/transcript-find.test.mjs apps/renderer/src/conversation-filter.test.mjs`:
+**5 passed**. `node scripts/check-docs.mjs` passed for **98 Markdown files / 636
+local links**. Syntax stripping is not typecheck or Playwright execution. pnpm, installed dependencies,
+TypeScript, Electron and Docker remain absent here, so the two authored corrected
+journeys cannot be run locally. Complete corrected-head gates, the full isolated
+Electron suite and fresh independent Review are undemonstrated; **A10 is unmet**.
