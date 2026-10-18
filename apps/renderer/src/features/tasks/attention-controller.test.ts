@@ -119,3 +119,47 @@ test('stopped-proof refusal explains reopen recovery and explicit retry retains 
   assert.equal(reader.state().detail!.attentionClosedAt, detail(a, true).attentionClosedAt);
   reader.dispose();
 });
+
+for (const failure of ['not_stopped', 'runtime_unavailable']) test(`retained ${failure} closure reconciles with binding-only reads and retries the original request after remount`, async () => {
+  const inputs: { taskId: string; conversationId: string; requestId: string }[] = [];
+  const reads: TaskBinding[] = [];
+  let closed = false;
+  let next: Promise<TaskLifecycle> | undefined;
+  const client = {
+    async task(binding: TaskBinding) {
+      reads.push({ ...binding });
+      // Model the strict private task_detail boundary: mutation requestId is not a read field.
+      assert.deepEqual(binding, a);
+      return next ?? detail(a, closed);
+    },
+    async closeAttention(input: { taskId: string; conversationId: string; requestId: string }) {
+      inputs.push({ ...input });
+      if (inputs.length === 1) throw new Error(failure);
+      closed = true; return {} as TaskSummary;
+    },
+  };
+  const session = createAttentionSession(client); let reader = createTaskDetail(client, session, () => {});
+  await reader.select(a); await reader.close(a); await flush();
+  const captured = session.get(a.conversationId)!.input;
+  assert.equal(session.get(a.conversationId)!.status, failure === 'not_stopped' ? 'refused' : 'unknown');
+  reader.dispose(); reader = createTaskDetail(client, session, () => {});
+  const held = deferred<TaskLifecycle>(); next = held.promise;
+  // The mounted Reconcile button passes this retained mutation input to select.
+  const reconciliation = reader.select(captured);
+  await reader.retry(); assert.equal(inputs.length, 1, 'pending reconciliation cannot resend closure');
+  held.resolve(detail()); await reconciliation; next = undefined;
+  assert.equal(reader.state().status, 'ready');
+  assert.deepEqual(reader.state().binding, a);
+  assert.equal(reader.state().detail!.attentionClosedAt, null);
+  await reader.refresh(); assert.equal(reader.state().status, 'ready');
+  assert.equal(inputs.length, 1, 'reconciliation and refresh perform reads only');
+  assert.equal(session.get(a.conversationId)!.input, captured, 'read projection preserves retained mutation identity');
+  assert.ok(captured.requestId);
+  await reader.retry(); await flush();
+  assert.deepEqual(inputs, [captured, captured]);
+  assert.equal(session.get(a.conversationId)!.status, 'confirmed');
+  assert.equal(reader.state().status, 'ready');
+  assert.equal(reader.state().detail!.attentionClosedAt, detail(a, true).attentionClosedAt);
+  assert.ok(reads.length >= 5); assert.ok(reads.every(binding => Object.keys(binding).length === 2));
+  reader.dispose();
+});

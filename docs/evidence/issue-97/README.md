@@ -2,10 +2,12 @@
 
 Implementation snapshot; full acceptance is not yet demonstrated. The assigned
 [Issue #97](https://github.com/Yeman-sker/Wivyn/issues/97) supplies A1–A10.
-The latest supplied controller validation passed the ordinary gates and 100 of
-102 isolated Electron cases; two proactive journeys failed. Corrections and their
-local checks are recorded below. There is no full-suite or independent-review
-acceptance result.
+The latest supplied controller validation at
+`f5a824e35f5d8b0fd514eb3a27aff4dc661f900b` passed the ordinary gates and
+101 of 102 isolated Electron cases. The remaining Action journey exposed a strict
+read-input defect in closure reconciliation. The correction and locally executed
+regressions are recorded [below](#strict-reconciliation-binding-and-supplied-101102-validation).
+There is no complete exact-head suite or independent-review acceptance result.
 
 ## Delivered path
 
@@ -63,7 +65,7 @@ tool authority, provider, policy or harness change.
 | A3 | Existing Engine operation and fixed `not_stopped` explanation; no Action mutation in closure | New actual Electron unresolved-Action/refusal/explicit-denial journey; existing production Action integration now also checks occupancy/unclosed state |
 | A4 | Summary ACK is separate from exact lifecycle refresh; no inferred timestamp; row/detail share lifecycle presentation | Native lifecycle test retains unrelated occupancy, releases only original slot, checks repeated timestamp convergence and old evidence; connected native/private-service lost-reply reconciliation |
 | A5 | Verified closure and fresh current review precede separate immutable admission | Extended mounted native journey cancels review, then confirms one fresh origin/retryOf-bound task; original remains intact; default-discovered admission recovery tests |
-| A6 | Captured binding/generation, mounted lifetime, connection fence, independent history, pending/unavailable guards | Seven controller regressions; `task-attention-races.spec.ts` mounts real production controller/presentation with held/reordered synthetic port replies in a separate actual Electron region |
+| A6 | Captured binding/generation, mounted lifetime, connection fence, independent history, pending/unavailable guards | Nine controller regressions; `task-attention-races.spec.ts` mounts real production controller/presentation with held/reordered synthetic port replies in a separate actual Electron region |
 | A7 | Window-only retained closure request and immutable admission; explicit current-state retry and read-only reconciliation | Controller unknown/remount/retry tests, admission recovery tests, mounted delayed reply/remount test and connected real native committed-closure/lost-ACK adapter; original real admission-lost-ACK journey remains |
 | A8 | Committed lifecycle/admission storage is unchanged and read afresh | Extended actual Electron journey fully stops/relaunches keyless, reopens saved Inbox target and checks old identities/reason/archive/timestamp plus fresh task's origin/request/retryOf; native reopen assertions |
 | A9 | Labelled native controls/status, exact-target copy, wrapping/scrolling/focus, composition handling and inherited media styles | New Action-refusal journey exercises 760×560/900×700, light/dark, forced colors/reduced motion, keyboard and composition; actual journeys retain existing notification/navigation, chat and history assertions |
@@ -85,8 +87,9 @@ network access is possible. No PR or commit was created.
 - Node's `stripTypeScriptTypes` removed types from the production
   `attention-controller.ts` and its `.test.ts` into `/tmp/issue97-*.mjs`, changing
   only the test's relative module specifier to that temporary production module;
-  `node --test /tmp/issue97-attention-controller.test.mjs`: **6 passed, 0 failed**.
-  These tests execute the actual dependency-free controller, without substituted
+  `node --test /tmp/issue97-attention-controller.test.mjs`: **9 passed, 0 failed** on the current correction.
+  Two new strict-input regressions failed before the binding correction and passed
+  afterward. These tests execute the actual dependency-free controller, without substituted
   runtime behavior. Temporary files are outside the repository.
 - Node syntax stripping of changed non-JSX `.ts` modules/tests and both Desktop
   specs passed. This is **not** TypeScript typecheck, JSX validation, React runtime
@@ -190,3 +193,65 @@ Docker remain unavailable here. Corrected dependency-backed and isolated Electro
 execution, plus fresh independent Review, have not been demonstrated. Neither
 failure is hidden with retries, longer waits, weakened stopped-proof checks,
 fixture changes or harness changes.
+
+
+## Strict reconciliation binding and supplied 101/102 validation
+
+Supplied controller validation at
+`f5a824e35f5d8b0fd514eb3a27aff4dc661f900b` passed frozen installation,
+docs (**98 Markdown files / 627 local links**), all workspace/Desktop typechecks,
+**566 core/integration tests**, **21 script tests** with one platform skip, smoke,
+build and bundle-check. Actual isolated Linux Electron ran **102 cases: 101
+passed, 1 failed**, exit 1. The archived cross-conversation recovery and mounted
+race journeys passed in that run. The Action journey reached authoritative denial
+but its **Retry original attention closure** remained disabled after reconciliation.
+These are historical supplied results; they do not validate the corrected source.
+
+Connected source establishes the cause: the mounted Reconcile control supplies
+its retained closure input (taskId, conversationId, requestId) to detail selection.
+The old selection spread copied all three fields into state and each subsequent
+`task_detail` read. Main's existing strict `ProactiveRequestSchema` permits only
+taskId and conversationId for that operation; it rejects the extra requestId and
+returns a fixed unavailable reply. Permissive controller/native test adapters had
+accepted the extra field, missing the mounted failure.
+
+Detail selection now captures exactly taskId and conversationId. That binding
+owns initial lookup, explicit refresh and post-mutation refresh. The closure
+session retains the complete original operation and request UUID unchanged; only
+an explicit eligible retry sends it. Strict bridge schemas, stopped proof, Action
+requirements and request identity semantics remain in force.
+
+Two new default-discovered controller regressions exercise refused and unknown
+closure inputs after panel remount, reject extra read fields, hold reconciliation,
+and assert ready/open state, no automatic mutation, retained request identity and
+a same-request explicit retry followed by authoritative closure. Executed before
+the correction, both failed with `unavailable` instead of `ready` (**7 passed,
+2 failed**). After the correction, **all 9 controller tests passed**. The existing
+5 Find/title matcher tests also passed. Node syntax stripping accepted the
+controller/test, connected integration test and proactive Desktop spec; it is not
+typecheck or Electron evidence.
+
+The connected native Action test now applies the actual shared strict request
+schema before private reads and closure, observes genuine refusal and occupancy,
+denies the Action through existing authority, remounts/reconciles from the retained
+closure input without sending, and retries the identical request. It still drops
+the successful closure ACK and establishes closure by a separate native read,
+retaining wrong-binding, historical evidence, timestamp, capacity and restart
+assertions. This updated dependency-backed test is authored but unexecuted here.
+
+The actual Electron Action journey retains the enabled-Retry assertion that
+failed. It additionally compares the visible original task/conversation/request
+identity through panel navigation, reconciliation, explicit refresh and closure;
+checks reconciliation/refresh leave attention open with no provider dispatch;
+and compares the displayed closure time with the fresh Engine detail. It retains
+all refusal, Action denial, no-publication and accessibility assertions. Its
+corrected execution is unavailable here.
+
+Current local commands: `node --test /tmp/issue97-attention-controller.test.mjs`
+(**9 passed** after Node type stripping of production/test source),
+`node --test apps/renderer/src/transcript-find.test.mjs apps/renderer/src/conversation-filter.test.mjs`
+(**5 passed**), and `node scripts/check-docs.mjs` (**98 Markdown files / 630 local
+links passed**). pnpm, installed dependencies, TypeScript, Electron and Docker remain
+unavailable in this container. Complete exact-head validation and fresh independent
+Review are undemonstrated; **A10 remains unmet**. No timeout, test retry, fixture,
+harness, dependency, protocol or Engine runtime change is part of this correction.

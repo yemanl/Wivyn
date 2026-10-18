@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { Harness } from '@earendil-works/pi-durable';
 import { createServer } from 'node:http';
 import { setTimeout as pause } from 'node:timers/promises';
-import { SubmissionSchema, DEFAULT_EXECUTION_BUDGET } from '@wivyn/contracts';
+import { SubmissionSchema, DEFAULT_EXECUTION_BUDGET, ProactiveRequestSchema } from '@wivyn/contracts';
 import { openAgent } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
 import { startEngine } from './server.js';
@@ -237,18 +237,19 @@ test('real task ToolTask Action → durable Inbox → fresh ID lookup; attention
     await assert.rejects(f.agent.proactive.tasks().closeAttention({ taskId: input.taskId, conversationId, requestId: randomUUID() }), /not_stopped/);
     assert.equal((await f.agent.proactive.tasks().admission.capacity()).free, 3);
     assert.equal((await f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }))!.attentionClosedAt, null);
-    const [action] = await f.agent.capabilities.actions(conversationId);
-    await f.agent.capabilities.decide({ schemaVersion: 1, conversationId, proposalId: action!.proposal.proposalId, proposalDigest: action!.proposal.proposalDigest, decision: 'deny' });
-    let closureWrites = 0;
+    const closureInputs: Parameters<ProactiveClient['closeAttention']>[0][] = [];
     const privateClient: Pick<ProactiveClient, 'task' | 'closeAttention'> = {
       async task(binding) {
-        const reply = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'task_detail', input: binding });
+        // Apply Main's actual strict schema before reaching the private service.
+        const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id: randomUUID(), operation: 'task_detail', input: binding });
+        const reply = await proactiveRequest(f.agent, request);
         if (reply.kind !== 'task') throw new Error(reply.kind === 'error' ? reply.code : 'runtime_unavailable');
         return reply.value;
       },
       async closeAttention(value) {
-        closureWrites++;
-        const reply = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'task_close_attention', input: value });
+        closureInputs.push({ ...value });
+        const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id: randomUUID(), operation: 'task_close_attention', input: value });
+        const reply = await proactiveRequest(f.agent, request);
         if (reply.kind === 'error') throw new Error(reply.code);
         assert.equal(reply.kind, 'task_summary');
         throw new Error('runtime_unavailable'); // Commit succeeded; the Renderer does not receive the mutation reply.
@@ -258,10 +259,26 @@ test('real task ToolTask Action → durable Inbox → fresh ID lookup; attention
     let inspector = createTaskDetail(privateClient, session, () => {});
     const capturedBinding = { taskId: input.taskId, conversationId };
     await inspector.select(capturedBinding); await inspector.close(capturedBinding);
+    await until(async () => inspector.state(), state => state.status === 'ready');
+    assert.equal(session.get(conversationId)!.status, 'refused');
+    assert.equal(inspector.state().detail!.attentionClosedAt, null);
+    assert.equal((await f.agent.proactive.tasks().admission.capacity()).free, 3);
+    const capturedClosure = session.get(conversationId)!.input;
+    const [action] = await f.agent.capabilities.actions(conversationId);
+    assert.equal(action!.status, 'proposed');
+    await f.agent.capabilities.decide({ schemaVersion: 1, conversationId, proposalId: action!.proposal.proposalId, proposalDigest: action!.proposal.proposalDigest, decision: 'deny' });
+    inspector.dispose(); inspector = createTaskDetail(privateClient, session, () => {});
+    // The mounted Reconcile control supplies the retained closure input after panel navigation.
+    await inspector.select(capturedClosure); await inspector.refresh();
+    assert.equal(inspector.state().status, 'ready'); assert.deepEqual(inspector.state().binding, capturedBinding);
+    assert.equal(inspector.state().detail!.attentionClosedAt, null);
+    assert.deepEqual(closureInputs, [capturedClosure], 'read-only reconciliation never retries closure');
+    await inspector.retry();
     await until(async () => inspector.state(), state => state.status === 'ready' && !!state.detail?.attentionClosedAt);
-    assert.equal(session.get(conversationId)!.status, 'confirmed'); assert.equal(closureWrites, 1);
-    inspector.dispose(); inspector = createTaskDetail(privateClient, session, () => {}); await inspector.select(capturedBinding);
-    assert.ok(inspector.state().detail!.attentionClosedAt); await inspector.retry(); assert.equal(closureWrites, 1); inspector.dispose();
+    assert.equal(session.get(conversationId)!.status, 'confirmed');
+    assert.deepEqual(closureInputs, [capturedClosure, capturedClosure], 'explicit retry preserves the original request');
+    inspector.dispose(); inspector = createTaskDetail(privateClient, session, () => {}); await inspector.select(capturedClosure);
+    assert.ok(inspector.state().detail!.attentionClosedAt); await inspector.retry(); assert.equal(closureInputs.length, 2); inspector.dispose();
     const closed = (await f.agent.proactive.tasks().history.task({ taskId: input.taskId, conversationId }))!;
     assert.equal(closed.task.reason, task!.task.reason); assert.equal(closed.task.requestId, input.requestId);
     assert.equal((await f.agent.proactive.tasks().admission.capacity()).free, 4);

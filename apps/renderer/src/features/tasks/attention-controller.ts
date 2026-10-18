@@ -69,7 +69,12 @@ export function createTaskDetail(client: Pick<ProactiveClient, 'task'>, session:
   });
   return {
     state: () => state,
-    async select(binding: TaskBinding) { generation++; emit({ binding: { ...binding }, detail: null, status: 'idle' }); await refresh(); },
+    async select(binding: TaskBinding) {
+      generation++;
+      // Reconciliation may supply a retained closure input. task_detail accepts only this public binding.
+      emit({ binding: { taskId: binding.taskId, conversationId: binding.conversationId }, detail: null, status: 'idle' });
+      await refresh();
+    },
     refresh,
     connection(connected: boolean) { if (state.connected === connected) return; generation++; emit({ connected, status: state.detail ? 'unavailable' : 'idle' }); },
     async close(expected: TaskBinding) {

@@ -391,3 +391,13 @@ native abort completion; closure never enables global scheduling or waives
 stopped proof. A related unresolved Action still requires its separate authorized
 review. The [supplied validation and correction record](../../docs/evidence/issue-97/README.md#supplied-isolated-electron-failures-and-stopped-proof-recovery)
 records the 100/102 historical Electron result and unexecuted corrected journeys.
+
+
+Reconciliation projects a retained closure input onto exactly taskId and
+conversationId when capturing detail selection. The mutation's requestId stays
+in the window-only closure session and is reused only for explicit closure retry;
+it never enters a strict task-detail read. Refused and unknown reply regressions
+reject extra read fields after remount, covering the same boundary as Main's
+validated private bridge. The [latest supplied 101/102 result and correction](../../docs/evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation)
+distinguish passing local controller checks from unavailable corrected native and
+Electron execution; full acceptance is undemonstrated.

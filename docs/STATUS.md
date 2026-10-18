@@ -729,3 +729,26 @@ after panel remount. Seven controller and five existing matcher tests pass local
 as does documentation validation. Corrected full validation and actual Electron
 execution are unavailable in this container. See the [supplied Electron failure
 and recovery record](evidence/issue-97/README.md#supplied-isolated-electron-failures-and-stopped-proof-recovery).
+
+
+Supplied #97 validation at `f5a824e35f5d8b0fd514eb3a27aff4dc661f900b`
+passed docs, all workspace/Desktop typechecks, 566 core/integration tests,
+21 script tests with one platform skip, smoke, build and bundle-check. Actual
+isolated Electron ran 102 cases: **101 passed, 1 failed**. Archived cross-conversation
+recovery passed; the Action journey failed because Retry stayed disabled after
+reconciliation. This is historical evidence, not a corrected-source pass.
+
+The retained closure input includes a request UUID, but strict task-detail reads
+accept only the public conversation/task binding. Detail selection now captures
+exactly those two read fields, so reconciliation and subsequent refreshes can
+succeed without altering the retained mutation request. Two strict-input controller
+regressions reproduced unavailable reconciliation before the correction and pass
+afterward; **all 9 controller tests and 5 existing matcher tests pass locally**.
+The native/private-service Action test now validates actual strict request schemas
+and checks refusal → authorized denial → remount/read-only reconciliation → explicit
+same-request retry with a lost successful ACK. The Electron Action journey retains
+its enabled-Retry assertion and additionally checks unchanged operation identity,
+read-only open state and the authoritative closure timestamp. Updated native and
+Electron execution remain unavailable here, as do full corrected-head gates and
+fresh independent Review. A10 remains unmet. See the [strict binding correction
+and supplied validation](evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation).

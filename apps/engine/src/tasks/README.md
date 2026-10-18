@@ -203,3 +203,12 @@ when a real committed closure's reply is lost in a test adapter. No Engine runti
 private protocol, storage or safety-policy change is required. [Authored coverage
 and local execution limits](../../../../docs/evidence/issue-97/README.md) distinguish
 these unexecuted dependency-backed tests from the available pure controller checks.
+
+
+The connected Action regression also validates the shared strict private request
+schema before delegation: reconciliation after panel remount must send only the
+conversation/task binding to task_detail, while explicit closure retry keeps its
+original request UUID. Genuine refusal retains occupancy until authorized Action
+denial and Engine stopped proof; a lost successful ACK still reconciles by reading.
+The [strict-binding correction record](../../../../docs/evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation)
+separates current local controller execution from this unexecuted updated native test.
