@@ -23,7 +23,7 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
   conversationId: string; connected: boolean; onBack(): void; onReference(result: TaskResult): void; onAction(conversationId: string): void; onLocked(value: boolean): void;
 }) {
   const client = window.wivyn.proactive;
-  const [taskTarget, setTaskTarget] = useState<TaskBinding>(taskTargets.get(conversationId));
+  const [taskTarget, setTaskTarget] = useState<TaskBinding | undefined>(taskTargets.get(conversationId));
   const [tab, setTab] = useState<'routines' | 'inbox' | 'tasks' | 'settings'>('inbox');
   const [routineView, setRoutineView] = useState(initialRoutinePage);
   const [routinePages] = useState(() => createRoutinePages(client, setRoutineView));

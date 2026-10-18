@@ -692,3 +692,17 @@ This container lacks pnpm, installed dependencies, TypeScript, Electron and Dock
 no dependency-backed suite, full isolated Desktop run or independent-review pass
 is claimed. The [A1–A10 evidence map and commands](evidence/issue-97/README.md)
 record delivered behavior, executed results and unavailable mandatory proof.
+
+
+Supplied #97 controller validation at
+`3393fb8c5ad58fb2a5ced0704af3844254ba5dd7` installed frozen dependencies,
+passed documentation checks and Contracts/Web typechecks, then stopped with
+Renderer TS2345: a fresh panel's optional saved task lookup was assigned to state
+typed as a required binding. The destination state now explicitly accepts
+`TaskBinding | undefined`, preserving fresh-panel ordinary-chat fallback and
+exact saved-target restoration on remount. Existing typecheck and native Electron
+journeys cover these paths; no runtime behavior, assertion, compiler setting or
+harness was changed. Six controller and five existing Find/title matcher tests
+pass locally, along with docs. A corrected dependency-backed typecheck, runtime
+suite and Electron pass are unavailable here; the failed supplied run establishes
+none of those results. See the [supplied validation record](evidence/issue-97/README.md#supplied-controller-validation-and-optional-task-destination).

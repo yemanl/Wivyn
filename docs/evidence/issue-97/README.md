@@ -2,7 +2,8 @@
 
 Implementation snapshot; full acceptance is not yet demonstrated. The assigned
 [Issue #97](https://github.com/Yeman-sker/Wivyn/issues/97) supplies A1–A10.
-There is no supplied review or validation result for this implementation.
+The supplied controller validation below stopped during Renderer typechecking;
+there is no full-suite or independent-review acceptance result.
 
 ## Delivered path
 
@@ -109,3 +110,27 @@ only in the current Renderer/window. General durable ambiguous-admission recover
 across Renderer loss is excluded; any already admitted native task remains saved.
 No native macOS accessibility/IME/notification certification, power-loss durability,
 unsafe-effect replay, restored permissions or performance improvement is claimed.
+
+## Supplied controller validation and optional task destination
+
+Controller validation at `3393fb8c5ad58fb2a5ced0704af3844254ba5dd7`
+installed frozen dependencies and passed documentation validation (98 Markdown
+files / 624 local links). Contracts and Web package typechecks completed. Renderer
+typechecking then failed with TS2345 in `ProactivePanel.tsx`: a fresh panel's
+`taskTargets.get(conversationId)` can be undefined, while its explicit state type
+required a `TaskBinding`. The supplied output does not establish completed Engine
+or Desktop typechecks, runtime tests, smoke, build, bundle or Electron execution.
+The reported exit 2 reflects this compiler error, not an Electron test result.
+
+The saved destination state now explicitly accepts `TaskBinding | undefined`.
+A fresh panel still uses the selected ordinary conversation until an exact saved
+attention target is opened; a retained target still restores its original binding
+on panel remount. Existing typed navigation, conditional target forwarding and
+fresh-panel/saved-target Electron journeys cover both cases through the normal
+workspace typecheck and test discovery. No additional runtime test is introduced
+for a type-only correction.
+
+The six production controller regressions and five existing Find/title matcher
+tests were rerun locally and passed. Documentation validation passed. TypeScript,
+React and actual Electron remain unavailable in this dependency-free task
+container, so no corrected typecheck or full-suite pass is claimed.
