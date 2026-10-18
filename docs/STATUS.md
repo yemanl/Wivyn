@@ -706,3 +706,26 @@ harness was changed. Six controller and five existing Find/title matcher tests
 pass locally, along with docs. A corrected dependency-backed typecheck, runtime
 suite and Electron pass are unavailable here; the failed supplied run establishes
 none of those results. See the [supplied validation record](evidence/issue-97/README.md#supplied-controller-validation-and-optional-task-destination).
+
+
+Supplied #97 validation at `bbfd8aff1e43240785a6b6cd3a3790052c5a0228`
+passed docs, complete typecheck, 565 core/integration tests, 21 script tests with
+one platform skip, smoke, build and bundle-check. Actual isolated Electron ran
+102 cases: 100 passed and two proactive journeys failed. This supersedes the
+previous typecheck-only evidence limit for that historical source; full acceptance
+was not established.
+
+The archived native-error journey now checks the existing stopped-proof refusal,
+retained uncertainty and unchanged A draft/transcript, then performs configured
+full Quit/reopen reconciliation before explicitly requesting closure at the same
+saved Inbox destination. Reopen itself must leave the check unclosed and perform
+no provider dispatch. New-attempt cancellation/admission and the final keyless
+restart assertions remain. Fixed refusal copy explains quit/reopen and explicit
+exact-target refresh/retry when native work has not finished stopping. The Action
+journey asserts the existing `denied: user_denied` text plus authoritative Engine
+denial before retrying closure; no Action behavior changed. The seventh pure
+controller regression covers refusal guidance and same-operation explicit retry
+after panel remount. Seven controller and five existing matcher tests pass locally,
+as does documentation validation. Corrected full validation and actual Electron
+execution are unavailable in this container. See the [supplied Electron failure
+and recovery record](evidence/issue-97/README.md#supplied-isolated-electron-failures-and-stopped-proof-recovery).

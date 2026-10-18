@@ -2,8 +2,10 @@
 
 Implementation snapshot; full acceptance is not yet demonstrated. The assigned
 [Issue #97](https://github.com/Yeman-sker/Wivyn/issues/97) supplies A1–A10.
-The supplied controller validation below stopped during Renderer typechecking;
-there is no full-suite or independent-review acceptance result.
+The latest supplied controller validation passed the ordinary gates and 100 of
+102 isolated Electron cases; two proactive journeys failed. Corrections and their
+local checks are recorded below. There is no full-suite or independent-review
+acceptance result.
 
 ## Delivered path
 
@@ -61,7 +63,7 @@ tool authority, provider, policy or harness change.
 | A3 | Existing Engine operation and fixed `not_stopped` explanation; no Action mutation in closure | New actual Electron unresolved-Action/refusal/explicit-denial journey; existing production Action integration now also checks occupancy/unclosed state |
 | A4 | Summary ACK is separate from exact lifecycle refresh; no inferred timestamp; row/detail share lifecycle presentation | Native lifecycle test retains unrelated occupancy, releases only original slot, checks repeated timestamp convergence and old evidence; connected native/private-service lost-reply reconciliation |
 | A5 | Verified closure and fresh current review precede separate immutable admission | Extended mounted native journey cancels review, then confirms one fresh origin/retryOf-bound task; original remains intact; default-discovered admission recovery tests |
-| A6 | Captured binding/generation, mounted lifetime, connection fence, independent history, pending/unavailable guards | Six controller regressions; `task-attention-races.spec.ts` mounts real production controller/presentation with held/reordered synthetic port replies in a separate actual Electron region |
+| A6 | Captured binding/generation, mounted lifetime, connection fence, independent history, pending/unavailable guards | Seven controller regressions; `task-attention-races.spec.ts` mounts real production controller/presentation with held/reordered synthetic port replies in a separate actual Electron region |
 | A7 | Window-only retained closure request and immutable admission; explicit current-state retry and read-only reconciliation | Controller unknown/remount/retry tests, admission recovery tests, mounted delayed reply/remount test and connected real native committed-closure/lost-ACK adapter; original real admission-lost-ACK journey remains |
 | A8 | Committed lifecycle/admission storage is unchanged and read afresh | Extended actual Electron journey fully stops/relaunches keyless, reopens saved Inbox target and checks old identities/reason/archive/timestamp plus fresh task's origin/request/retryOf; native reopen assertions |
 | A9 | Labelled native controls/status, exact-target copy, wrapping/scrolling/focus, composition handling and inherited media styles | New Action-refusal journey exercises 760×560/900×700, light/dark, forced colors/reduced motion, keyboard and composition; actual journeys retain existing notification/navigation, chat and history assertions |
@@ -134,3 +136,57 @@ The six production controller regressions and five existing Find/title matcher
 tests were rerun locally and passed. Documentation validation passed. TypeScript,
 React and actual Electron remain unavailable in this dependency-free task
 container, so no corrected typecheck or full-suite pass is claimed.
+
+
+## Supplied isolated Electron failures and stopped-proof recovery
+
+Controller validation at `bbfd8aff1e43240785a6b6cd3a3790052c5a0228`
+passed frozen installation, docs (98 Markdown files / 625 local links), all
+workspace/Desktop typechecks, **565 core/integration tests**, **21 script tests**
+with one platform skip, smoke, build and bundle-check. The full isolated Linux
+Electron suite ran **102 cases: 100 passed, 2 failed**, returning exit 1. These
+are supplied historical results for that source, not execution of this correction.
+
+The archived cross-conversation journey failed while expecting a closure timestamp
+after the first request; the detail remained open. The existing Engine operation
+persists dispatch-stop/abort marks, then refuses `not_stopped` when native tasks
+are still nonterminal. It deliberately does not resume global scheduling in the
+closure operation. Existing startup reconciliation handles the marked scope on
+configured reopen. The previous success assertion assumed stopped proof was
+already available; the supplied detail alone did not establish that prerequisite.
+
+The journey now explicitly requires the safe refusal and open state, checks no
+continuation/provider dispatch, and verifies A's unsent draft/transcript before
+full Quit. It follows the existing configured Electron+Engine restart path,
+checks the original archived task is still unclosed with unchanged evidence and
+no provider dispatch, reopens its exact saved Inbox target without changing the
+archive filter or selected chat, then requests closure explicitly. Reopening must
+not create a closure operation. A new ordinary draft is established after Quit,
+since ordinary unsent drafts have always been window-only. The original success,
+cancel/fresh admission, identity/linkage and final full keyless restart assertions
+remain. No stopped proof, native record or dispatch permission is fabricated.
+
+The fixed refusal message now tells the owner to quit/reopen, refresh this exact
+task and explicitly retry if native work has not finished stopping. This is
+conditional recovery guidance, never automatic retry or evidence that effects
+were undone. A seventh controller regression verifies refusal guidance, unclosed
+state, read-only remount/refresh, and successful explicit retry with the original
+captured target/request after stopped proof becomes available in its test port.
+This pure regression models panel loss; actual full-process restart is covered
+separately by the native Electron journey.
+
+The Action journey failed because its exact text assertion expected `denied`
+while the existing Action review correctly displayed `denied: user_denied`.
+It now asserts the full canonical visible status and separately verifies the
+Engine's Action status is `denied` before attempting closure again. The Action
+presentation, approval rules, no-publication assertion and same-request closure
+retry are unchanged.
+
+Local correction checks: **7 controller regressions passed**, **5 existing
+Find/title matcher tests passed**, and documentation validation passed. Node
+syntax stripping accepted the changed controller/test and proactive Desktop spec;
+this is not typecheck or Electron evidence. pnpm/dependencies/TypeScript/Electron/
+Docker remain unavailable here. Corrected dependency-backed and isolated Electron
+execution, plus fresh independent Review, have not been demonstrated. Neither
+failure is hidden with retries, longer waits, weakened stopped-proof checks,
+fixture changes or harness changes.

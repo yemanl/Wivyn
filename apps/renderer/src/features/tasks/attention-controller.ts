@@ -29,7 +29,7 @@ export function createAttentionSession(client: Pick<ProactiveClient, 'closeAtten
         const code = error instanceof Error ? error.message : '';
         const refused = ['not_stopped', 'not_found', 'conflict', 'policy_denied', 'invalid_input'].includes(code);
         operations.set(input.conversationId, { input: { ...input }, status: refused ? 'refused' : 'unknown', message: code === 'not_stopped'
-          ? 'The Engine could not verify stopped execution or resolved related Actions. The check remains unclosed and its slot occupied. Inspect effects and resolve Actions through their existing review; closure never approves or resumes an Action.'
+          ? 'The Engine could not verify stopped execution or resolved related Actions. The check remains unclosed and its slot occupied. Inspect effects and resolve Actions through their existing review. If native work has not finished stopping, quit and reopen Wivyn, refresh this exact task, then explicitly retry closure. Closure never approves or resumes an Action.'
           : refused ? 'The Engine refused this attention closure. Refresh the exact target; closure has not been established.'
           : 'Closure reply unknown. The original target and request identity are retained in this window. Read authoritative state before explicitly retrying the same operation.' });
       }

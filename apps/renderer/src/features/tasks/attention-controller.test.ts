@@ -92,3 +92,30 @@ test('same-binding refresh ordering cannot restore open controls or failures ove
   next = Promise.resolve(detail(a, true)); await reader.refresh(); failure.reject(new Error('late private failure')); await failing;
   assert.equal(reader.state().status, 'ready'); assert.equal(reader.state().detail!.attentionClosedAt, detail(a, true).attentionClosedAt); reader.dispose();
 });
+
+
+test('stopped-proof refusal explains reopen recovery and explicit retry retains the original target/request after panel remount', async () => {
+  const inputs: { taskId: string; conversationId: string; requestId: string }[] = [];
+  let stopped = false; let closed = false;
+  const client = {
+    task: async (binding: TaskBinding) => detail(binding, closed),
+    closeAttention: async (input: { taskId: string; conversationId: string; requestId: string }) => {
+      inputs.push(input);
+      if (!stopped) throw new Error('not_stopped');
+      closed = true; return {} as TaskSummary;
+    },
+  };
+  const session = createAttentionSession(client); let reader = createTaskDetail(client, session, () => {});
+  await reader.select(a); await reader.close(a); await flush();
+  const original = session.get(a.conversationId)!.input;
+  assert.equal(session.get(a.conversationId)!.status, 'refused');
+  assert.match(session.get(a.conversationId)!.message, /quit and reopen Wivyn, refresh this exact task, then explicitly retry/);
+  assert.equal(reader.state().detail!.attentionClosedAt, null);
+  reader.dispose(); stopped = true;
+  reader = createTaskDetail(client, session, () => {}); await reader.select(a); await reader.refresh();
+  assert.deepEqual(inputs, [original], 'remount and reads do not retry closure');
+  await reader.retry(); await flush();
+  assert.deepEqual(inputs, [original, original]); assert.equal(session.get(a.conversationId)!.status, 'confirmed');
+  assert.equal(reader.state().detail!.attentionClosedAt, detail(a, true).attentionClosedAt);
+  reader.dispose();
+});

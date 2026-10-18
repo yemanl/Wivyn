@@ -382,3 +382,12 @@ and Skills & actions entry points. Existing chat, Find/results, Inbox/routine
 filters and admission recovery keep their owners. See the [A1–A10 regression map
 and actual local checks](../../docs/evidence/issue-97/README.md); dependency-backed
 and actual Electron execution remain unavailable in the coding container.
+
+
+When closure refuses because native execution has not finished stopping, the
+fixed explanation gives the existing recovery path: quit/reopen Wivyn, refresh
+the exact task and explicitly request closure again. Startup reconciliation owns
+native abort completion; closure never enables global scheduling or waives
+stopped proof. A related unresolved Action still requires its separate authorized
+review. The [supplied validation and correction record](../../docs/evidence/issue-97/README.md#supplied-isolated-electron-failures-and-stopped-proof-recovery)
+records the 100/102 historical Electron result and unexecuted corrected journeys.

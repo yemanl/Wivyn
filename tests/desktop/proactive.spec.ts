@@ -241,9 +241,42 @@ test('Cross-conversation archived attention opens exact task outside first page;
   await page.getByLabel('Message', { exact: true }).fill('A draft while resolving B');
   await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
   await page.getByRole('button', { name: 'Tasks', exact: true }).click();
-  const detail = page.getByRole('region', { name: 'Task details', exact: true });
+  let detail = page.getByRole('region', { name: 'Task details', exact: true });
   await expect(detail).toContainText(target.taskId);
   await expect(page.getByLabel('Show archived tasks')).not.toBeChecked();
+  await detail.getByRole('button', { name: 'I checked the effects — end attention check', exact: true }).click();
+  // This failed Web scope has unfinished native tasks. Abort marks alone do not
+  // prove termination; the existing Engine deliberately refuses to resume here.
+  const operation = page.getByRole('region', { name: 'Attention closure operation', exact: true });
+  await expect(operation).toContainText('slot occupied');
+  await expect(operation).toContainText('quit and reopen Wivyn');
+  await expect(detail).toContainText('Attention check: open');
+  await expect(detail.getByRole('button', { name: 'Review a new task attempt', exact: true })).toHaveCount(0);
+  expect((await page.evaluate(value => window.wivyn.proactive.task(value), binding)).attentionClosedAt).toBeNull();
+  expect(desktop.calls()).toBe(before);
+  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('A draft while resolving B');
+  await expect(page.getByRole('list', { name: 'Conversation history' })).toContainText('Ordinary A saved history');
+  await desktop.capture('attention-native-stop-refusal');
+  // Complete Engine restart uses its existing safe startup reconciliation. No
+  // test hook fabricates stopped proof, and reopening sends no closure mutation.
+  await desktop.stop(); ({ app, page } = await desktop.launch({ execution: true, resident: true, notifications: true }));
+  const reopened = await page.evaluate(value => window.wivyn.proactive.task(value), binding);
+  expect(reopened.task).toEqual(initial.task); expect(reopened.archived).toBe(true); expect(reopened.attentionClosedAt).toBeNull();
+  expect(desktop.calls()).toBe(before);
+  // Ordinary unsent drafts are window-only; establish a new one after full Quit.
+  await page.getByLabel('Message', { exact: true }).fill('A draft while resolving B');
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
+  await page.getByRole('region', { name: 'Inbox', exact: true }).getByRole('button', { name: 'Next page', exact: true }).click();
+  await page.getByRole('list', { name: 'Saved updates' }).getByRole('button', { name: 'Task needs attention', exact: true }).click();
+  await page.getByRole('button', { name: 'Open task needs attention', exact: true }).click();
+  detail = page.getByRole('region', { name: 'Task details', exact: true });
+  await expect(detail).toContainText(target.taskId); await expect(detail).toContainText('Attention check: open');
+  await expect(page.getByLabel('Show archived tasks')).not.toBeChecked();
+  await expect(page.getByRole('region', { name: 'Attention closure operation', exact: true })).toHaveCount(0);
+  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(source.a);
+  expect(desktop.calls()).toBe(before);
   await detail.getByRole('button', { name: 'I checked the effects — end attention check', exact: true }).click();
   await expect(detail).toContainText('Owner check ended at');
   const closed = await page.evaluate(value => window.wivyn.proactive.task(value), binding);
@@ -334,7 +367,8 @@ test('Exact attention detail: unresolved native Action refuses closure, stays un
   await page.getByRole('button', { name: 'Skills & actions', exact: true }).click();
   const action = page.getByRole('region', { name: 'Review file action', exact: true });
   await action.getByRole('button', { name: 'Deny', exact: true }).click();
-  await expect(action.getByRole('status')).toHaveText('denied');
+  await expect(action.getByRole('status')).toHaveText('denied: user_denied');
+  expect((await page.evaluate(id => window.wivyn.capabilities.actions(id), target.conversationId))[0]!.status).toBe('denied');
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
   await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
   await page.getByRole('button', { name: 'Tasks', exact: true }).click();
