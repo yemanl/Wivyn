@@ -37,3 +37,20 @@ test('controlled editor has labels/weekday keyboard controls, requires new revie
   for (const node of [component(), component({ busy: true }), component({ value: { ...value, title: '' } })]) nodes(node).find(n => n.type === 'form')!.props!.onSubmit!({ preventDefault() {} });
   assert.equal(count, 1);
 });
+
+test('active filter has native label and distinct loading/unavailable/empty continuation presentation independent of proposals', () => {
+  for (const pageStatus of ['idle', 'loading', 'unavailable', 'ready'] as const) {
+    const html = renderToStaticMarkup(createElement(RoutineCenter, { ...props, routines: [], activeOnly: true, pageStatus, hasPage: false, onMore() {} }));
+    assert.match(html, /type="checkbox"[^>]*checked=""/); assert.match(html, /Show only active routines/);
+    assert.match(html, /Plans awaiting confirmation/); assert.match(html, /Confirm this exact plan/);
+    assert.equal(html.includes('No matching routines were found on this page.'), pageStatus === 'ready');
+    assert.equal(html.includes('Could not read routine page.'), pageStatus === 'unavailable');
+    assert.equal(html.includes('Loading routine page…'), pageStatus === 'loading');
+    assert.doesNotMatch(html, /No confirmed routines/);
+    if (pageStatus === 'ready') assert.match(html, /Continue to the next page/);
+  }
+  const stale = renderToStaticMarkup(createElement(RoutineCenter, { ...props, pageStatus: 'unavailable', hasPage: true }));
+  assert.match(stale, /last confirmed page; it may be out of date/);
+  const disconnected = renderToStaticMarkup(createElement(RoutineCenter, { ...props, connected: false }));
+  assert.match(disconnected, /disabled=""[^>]*>Pause/); assert.match(disconnected, /disabled=""[^>]*>Refresh routines/);
+});

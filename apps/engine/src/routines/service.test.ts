@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -288,4 +288,129 @@ test('rollback after a paused run-now reservation waits instead of expiring or a
     await f.restart(); await f.tick('2026-10-13T08:30:00.000Z'); assert.equal((await f.occurrences(r.routineId))[0]!.status, 'reserved'); assert.equal((await f.rows()).length, 0);
     await f.tick('2026-10-13T09:00:00.000Z'); assert.equal((await f.rows()).length, 1);
   } finally { await f.close(); }
+});
+
+test('active-only scans >64 retained real routines with exact position bounds, current lifecycle, high-water and reopen', async t => {
+  const f = await fixture();
+  try {
+    let commits = 0; const unsubscribe = f.h.subscribeCommits(() => { commits++; });
+    assert.deepEqual(await f.service.routinesFiltered({}), { items: [], next: null });
+    assert.deepEqual(await f.service.routinesFiltered({ activeOnly: true }), { items: [], next: null });
+    assert.equal(commits, 0); assert.equal(await hasRoutineHistory(f.h), false); unsubscribe();
+    const saved = [];
+    for (let i = 0; i < 70; i++) {
+      let r = await f.confirm(await f.propose({ title: `Retained ${i}`, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-17T09:00:00.000Z' } }));
+      if (i < 66) r = await f.service.end({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+      else if (i === 66) r = await f.service.pause({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+      saved.push(r);
+    }
+    const snapshot = f.h.snapshot.bind(f.h); const reads: string[] = [];
+    // Capture every overload: Parameters<typeof snapshot> selects only the last
+    // Task-family overload, which cannot describe these Session-family reads.
+    const spy = t.mock.method(f.h, 'snapshot', ((...args: unknown[]) => {
+      if (args[0] === Documents) reads.push(String(args[1]));
+      return Reflect.apply(snapshot, f.h, args);
+    }) as typeof f.h.snapshot);
+    for (const limit of [1, 16, 32]) {
+      reads.length = 0;
+      const p = await f.service.routinesFiltered({ activeOnly: true, limit });
+      assert.deepEqual(p.items, []); assert.ok(p.next);
+      assert.equal(reads.filter(k => k.startsWith('routine/')).length, limit);
+      assert.equal(reads.filter(k => k.startsWith('catalog/routines/')).length, 1);
+      assert.ok(reads.every(k => k.startsWith('routine/') || k.startsWith('catalog/routines/')));
+    }
+    const first = await f.service.routinesFiltered({ activeOnly: true, limit: 32 });
+    const second = await f.service.routinesFiltered({ activeOnly: true, limit: 32, cursor: first.next! });
+    assert.deepEqual(second.items, []); assert.ok(second.next);
+    const legacy = await f.service.routines({ limit: 32 }); assert.deepEqual(legacy.items, saved.slice(0, 32));
+    const appended = await f.confirm(await f.propose({ title: 'After traversal high-water' }));
+    const paused = await f.service.pause({ routineId: saved[67]!.routineId, expectedRevision: 1, requestId: randomUUID() });
+    reads.length = 0;
+    const tail = await f.service.routinesFiltered({ activeOnly: true, limit: 32, cursor: second.next! });
+    assert.deepEqual(tail.items.map(r => r.routineId), saved.slice(68).map(r => r.routineId)); assert.equal(tail.next, null);
+    assert.equal(reads.filter(k => k.startsWith('routine/')).length, 6);
+    assert.equal(tail.items.some(r => r.routineId === appended.routineId), false);
+    // A fresh traversal reads current status while an existing cursor keeps its membership high-water.
+    await f.service.resume({ routineId: paused.routineId, expectedRevision: paused.revision, requestId: randomUUID() });
+    const all = []; let cursor: string | undefined;
+    do { const p: import('@wivyn/contracts').PublicPage<import('@wivyn/contracts').Routine> = await f.service.routinesFiltered({ limit: 32, ...(cursor ? { cursor } : {}) }); all.push(...p.items); cursor = p.next ?? undefined; } while (cursor);
+    assert.equal(all.length, 71); assert.deepEqual(all.map(r => r.routineId), [...saved.map(r => r.routineId), appended.routineId]);
+    const before = await f.service.routine(saved[67]!.routineId); assert.equal(before!.revision, 3);
+    spy.mock.restore(); await f.restart();
+    assert.deepEqual(await f.service.routine(saved[67]!.routineId), before);
+    const recovered = await f.service.routinesFiltered({ activeOnly: true, limit: 32, cursor: second.next! });
+    assert.deepEqual(recovered.items.map(r => r.routineId), saved.slice(67).map(r => r.routineId)); assert.equal(recovered.next, null);
+    const fresh = []; let refreshedCursor: string | undefined;
+    do {
+      const p: import('@wivyn/contracts').PublicPage<import('@wivyn/contracts').Routine> = await f.service.routinesFiltered({ activeOnly: true, limit: 16, ...(refreshedCursor ? { cursor: refreshedCursor } : {}) });
+      fresh.push(...p.items); refreshedCursor = p.next ?? undefined;
+    } while (refreshedCursor);
+    assert.deepEqual(fresh.map(r => r.routineId), [...saved.slice(67).map(r => r.routineId), appended.routineId]);
+
+    assert.equal(f.admissions.length, 0); assert.equal((await f.rows()).length, 0);
+  } finally { await f.close(); }
+});
+
+test('filtered routine cursor binds filter/store/protocol/signature/expiry and preserves proposal/occurrence cursors', async () => {
+  const f = await fixture(), other = await fixture();
+  try {
+    for (const store of [f, other]) for (let i = 0; i < 3; i++) await store.confirm(await store.propose());
+    const filtered = await f.service.routinesFiltered({ limit: 1, activeOnly: true });
+    const unfiltered = await f.service.routinesFiltered({ limit: 1 });
+    const legacy = await f.service.routines({ limit: 1 });
+    const proposals = await f.service.pendingProposals({ limit: 1 }); assert.deepEqual(proposals.items, []); assert.ok(proposals.next);
+    for (const cursor of [legacy.next!, proposals.next!, filtered.next! + 'x', unfiltered.next!]) await assert.rejects(f.service.routinesFiltered({ activeOnly: true, cursor }), { code: 'cursor_invalid' });
+    await assert.rejects(other.service.routinesFiltered({ activeOnly: true, cursor: filtered.next! }), { code: 'cursor_invalid' });
+    const key = (await f.h.snapshot(Manifest, context))!.key;
+    const original = JSON.parse(Buffer.from(filtered.next!.split('.')[0]!, 'base64url').toString());
+    for (const change of [{ high: 999 }, { position: 999 }, { position: -1 }, { store: 'other' }, { version: 1 }]) {
+      const body = Buffer.from(JSON.stringify({ ...original, ...change })).toString('base64url');
+      const token = `${body}.${createHmac('sha256', key).update(body).digest('base64url')}`;
+      await assert.rejects(f.service.routinesFiltered({ activeOnly: true, cursor: token }), { code: 'cursor_invalid' });
+    }
+
+    for (const cursor of [filtered.next!, unfiltered.next!]) {
+      await assert.rejects(f.service.routines({ cursor }), { code: 'cursor_invalid' });
+      await assert.rejects(f.service.pendingProposals({ limit: 1, cursor }), { code: 'cursor_invalid' });
+    }
+    assert.equal((await f.service.routines({ cursor: legacy.next! })).items.length, 2);
+    assert.equal((await f.service.pendingProposals({ limit: 1, cursor: proposals.next! })).items.length, 0);
+    const r = filtered.items[0]!;
+    await f.service.runNow({ routineId: r.routineId, expectedRevision: 1, requestId: randomUUID() });
+    await f.service.pause({ routineId: r.routineId, expectedRevision: 1, requestId: randomUUID() });
+    await f.service.runNow({ routineId: r.routineId, expectedRevision: 2, requestId: randomUUID() });
+    const runs = await f.service.occurrences({ routineId: r.routineId, limit: 1 }); assert.ok(runs.next);
+    await assert.rejects(f.service.routinesFiltered({ cursor: runs.next! }), { code: 'cursor_invalid' });
+    await assert.rejects(f.service.occurrences({ routineId: r.routineId, limit: 1, cursor: filtered.next! }), { code: 'cursor_invalid' });
+    assert.equal((await f.service.occurrences({ routineId: r.routineId, limit: 1, cursor: runs.next! })).items.length, 1);
+    f.time = '2026-10-13T08:15:00.000Z';
+    await assert.rejects(f.service.routinesFiltered({ activeOnly: true, cursor: filtered.next! }), { code: 'cursor_expired' });
+    await assert.rejects(f.service.routines({ cursor: legacy.next! }), { code: 'cursor_expired' });
+    // Persisted corruption is preserved, never fabricated as an empty filtered success.
+    await f.h.commit(tx => put(tx, `routine/${r.routineId}`, { invalid: true }), context);
+    await assert.rejects(f.service.routinesFiltered({ activeOnly: true }), { code: 'corrupt_store' });
+    assert.equal((await f.h.snapshot(Documents, `routine/${r.routineId}`, context))!.json, '{"invalid":true}');
+    await f.h.commit(async tx => { (await tx.doc(Manifest)).version = 2 as 1; }, context);
+    await assert.rejects(f.service.routinesFiltered({}), { code: 'corrupt_store' });
+  } finally { await f.close(); await other.close(); }
+});
+
+
+test('fresh stores reject known-empty-key filtered cursors without commits or private markers', async () => {
+  const stores = [await fixture(), await fixture()];
+  try {
+    for (const f of stores) {
+      let commits = 0; const unsubscribe = f.h.subscribeCommits(() => { commits++; });
+      try {
+        for (const activeOnly of [false, true]) {
+          const body = Buffer.from(JSON.stringify({ version: 2, store: 'routines-filtered', filter: 'routines', activeOnly, high: 0, position: 0, expires: Date.parse('2099-10-17T00:00:00.000Z') })).toString('base64url');
+          const cursor = `${body}.${createHmac('sha256', '').update(body).digest('base64url')}`;
+          await assert.rejects(f.service.routinesFiltered({ activeOnly, cursor }), { code: 'cursor_invalid' });
+          assert.deepEqual(await f.service.routinesFiltered({ activeOnly }), { items: [], next: null });
+        }
+        assert.equal(commits, 0); assert.equal(await hasRoutineHistory(f.h), false);
+        assert.equal(await f.h.snapshot(Manifest, context), undefined);
+      } finally { unsubscribe(); }
+    }
+  } finally { for (const f of stores) await f.close(); }
 });

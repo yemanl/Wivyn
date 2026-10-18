@@ -85,3 +85,15 @@ Existing timeout/in-flight limits and all v1–v9 channels remain unchanged. The
 is no generic IPC, HTTP route, journal, new host state or test-host fault API.
 [Protocol](../../docs/CONTRACTS.md#private-filtered-inbox-pages-v10-issue-91) and
 [actual validation limits](../../docs/evidence/issue-91/README.md).
+
+## Filtered routine read v11 (Issue #93)
+
+The sole additional preload method `proactive.routinesFiltered(input)` requires
+one strict input and generates a correlation UUID. Its fixed Main channel accepts
+exactly one full v11 envelope after the existing owning sender/top-frame/app-URL
+checks. Main/preload enforce schemas, expected kind, correlation, requested limit,
+active predicate and complete UTF-8 byte bounds (4,096 request / 4,000,000 reply).
+Worker dispatch uses the existing private-operation drain and timeout/in-flight
+limits. No host state, generic IPC, HTTP route or test-host fault API is added.
+See [protocol](../../docs/CONTRACTS.md#private-filtered-routine-pages-v11-issue-93)
+and [validation record](../../docs/evidence/issue-93/README.md).

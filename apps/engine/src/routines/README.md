@@ -149,3 +149,34 @@ Actual command logs, acceptance mapping and limitations:
 Production `agent.ts` now imports this service on the existing Harness. B reserve calls `verifyAndBind` inside the native admission transaction; commit precedes safe start. The shared first-private-write coordinator protects proposal/settings/task writes from unauthenticated HTTP races. The Engine wake supplies real elapsed UTC instants, deadlines and capacity recovery; module date/DST/watermark logic is unchanged. Exact capability UUID/label mappings come from current Engine permissions and freeze fingerprints in each reviewed revision. HTTP/hidden/reference/unknown origins cannot invoke the private proposal tool.
 
 The mounted Electron panel composes existing controlled components and can revise a pending or confirmed definition through a fresh preview. All routine/component suites are in default `pnpm test`. [Real A+B and Electron evidence](../../../../docs/evidence/p1-006d/README.md) supersedes the standalone-only activation status above.
+
+## Active-only history (Issue #93)
+
+`routinesFiltered({activeOnly?, cursor?, limit?})` shares the existing `page`
+scanner and reads physical `catalog/routines/<page>` entries, returning only
+current `status === 'active'` rows when requested. It examines at most `limit`
+positions (default 16, maximum 32) and never scans ahead to fill matches. Empty
+continuation pages are valid. Status changes behind a cursor and new membership
+may require an explicit first-page refresh; active does not promise dispatch.
+
+The new signed cursor is version 2 / store `routines-filtered`, with a distinct
+filter identity, activeOnly, membership high-water, position and original
+15-minute expiry. It reuses the native manifest signing key, binding the store
+without adding state. Changed filters, cross-store signatures, expired/tampered
+cursors and legacy/new misuse reject. Legacy version-1 routine/proposal/occurrence
+cursors and physical catalog paths retain their behavior. Empty reads create no
+document or privacy marker; corruption remains preserved/unavailable.
+
+Default native tests create over 64 retained routines through real exact
+proposal/confirm/control operations, instrument row/catalog reads, and cover
+current lifecycle, high-water, reopen and cursor compatibility. Production
+message-port and actual-window journeys are mapped in
+[Issue #93 evidence](../../../../docs/evidence/issue-93/README.md).
+
+
+Without a native manifest/signing key, filtered reads reject every supplied cursor
+with `cursor_invalid`; cursorless reads still return an empty marker-free page.
+No empty-key cursor is accepted across fresh stores, and legacy readers retain
+their existing behavior. Native and production private-service regressions use
+correctly shaped empty-key HMAC tokens against two fresh stores and assert zero
+commits and no routine manifest.

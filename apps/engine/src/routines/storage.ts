@@ -84,16 +84,19 @@ export async function append(tx: Tx, name: string, count: number, id: string) {
   if (page.length !== count % 32) fail('corrupt_store'); page.push(id); await put(tx, key, page);
 }
 const cursorSchema = z.strictObject({ version: z.literal(1), store: z.literal('routines'), filter: z.string(), high: integer, position: integer, expires: integer });
-export async function page<T>(h: Harness, name: string, count: number, key: string, now: number, input: { limit: number; cursor?: string | undefined }, load: (id: string) => Promise<T | null>) {
+const filteredCursorSchema = z.strictObject({ version: z.literal(2), store: z.literal('routines-filtered'), filter: z.literal('routines'), activeOnly: z.boolean(), high: integer, position: integer, expires: integer });
+export async function page<T>(h: Harness, name: string, count: number, key: string, now: number, input: { limit: number; cursor?: string | undefined }, load: (id: string) => Promise<T | null>, filtered?: { activeOnly: boolean }) {
   if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 32) fail('invalid_input');
   const sign = (s: string) => createHmac('sha256', key).update(s).digest('base64url');
-  let c = { version: 1 as const, store: 'routines' as const, filter: name, high: count, position: 0, expires: now + 900_000 };
+  let c: z.infer<typeof cursorSchema> | z.infer<typeof filteredCursorSchema> = filtered
+    ? { version: 2, store: 'routines-filtered', filter: 'routines', activeOnly: filtered.activeOnly, high: count, position: 0, expires: now + 900_000 }
+    : { version: 1, store: 'routines', filter: name, high: count, position: 0, expires: now + 900_000 };
   if (input.cursor !== undefined) {
     if (input.cursor.length > 512) fail('cursor_invalid');
     const [body, sig, extra] = input.cursor.split('.');
-    if (!body || !sig || extra || sig.length !== sign(body).length || !timingSafeEqual(Buffer.from(sig), Buffer.from(sign(body)))) fail('cursor_invalid');
-    try { c = parse(cursorSchema, JSON.parse(Buffer.from(body, 'base64url').toString()), 'cursor_invalid'); } catch { fail('cursor_invalid'); }
-    if (c.filter !== name || c.high > count || c.position > c.high) fail('cursor_invalid');
+    if (!body || !sig || extra || sig.length !== sign(body).length || Buffer.byteLength(sig) !== Buffer.byteLength(sign(body)) || !timingSafeEqual(Buffer.from(sig), Buffer.from(sign(body)))) fail('cursor_invalid');
+    try { c = parse<z.infer<typeof cursorSchema> | z.infer<typeof filteredCursorSchema>>(filtered ? filteredCursorSchema : cursorSchema, JSON.parse(Buffer.from(body, 'base64url').toString()), 'cursor_invalid'); } catch { fail('cursor_invalid'); }
+    if (c.filter !== name || ('activeOnly' in c && c.activeOnly !== filtered?.activeOnly) || c.high > count || c.position > c.high) fail('cursor_invalid');
     if (now >= c.expires) fail('cursor_expired');
   }
   const items: T[] = []; const end = Math.min(c.high, c.position + input.limit);

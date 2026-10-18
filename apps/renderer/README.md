@@ -320,3 +320,31 @@ focus survive asynchronous reads/decisions. Existing native keyboard/media/theme
 styles apply. Default Inbox tests cover controller races and presentation; six
 real-Electron journeys use unchanged fixtures and native tasks, including a
 34-completion prefix and full keyless restart. See [acceptance and local checks](../../docs/evidence/issue-91/README.md).
+
+## Issue #93: show only active confirmed routines
+
+Routines & inbox → Routines adds a labelled native **Show only active routines**
+checkbox, initially unchecked. It asks the Engine for bounded saved-history pages,
+keeping catalog order and explicit **Load more routines** even for an empty
+matching page. Counts describe only the current page. Refresh starts at the
+beginning; later additions or lifecycle changes behind a cursor may require it.
+Active describes saved lifecycle state and does not promise execution readiness.
+
+The panel's routine-page controller fences page/occurrence success and failure
+by generation and mounted lifetime. Filter changes clear incompatible rows,
+occurrences and cursor before awaiting. Loading, unavailable, confirmed empty and
+stale confirmed content have distinct copy; disconnect retains confirmed content
+with a warning and disables Engine operations. Checkbox/Refresh focus stays on
+its native control during reads. Existing focus, theme, compact layout,
+forced-color/reduced-motion and composition guards remain in use.
+
+Filter state survives tabs in one panel and resets on panel/conversation remount
+or Renderer recreation. Saved-routine Inbox navigation clears it and fetches the
+exact UUID/conversation binding directly, including paused/ended later-page
+records, scrolling that target into view. Proposals and modification drafts stay
+independent. Confirmed lifecycle operations refresh the current filtered first
+page; unknown mutations retain their captured original inputs and recovery path.
+Chat selection/drafts/Find/reading, title filter/pins, admission journal and running
+work retain their existing owners. No filter preference, index or new timer is
+stored. [Acceptance and local validation](../../docs/evidence/issue-93/README.md)
+map default-discovered tests and actual Electron journeys to A1–A9.

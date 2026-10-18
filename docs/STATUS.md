@@ -524,6 +524,94 @@ Electron acceptance or independent-review pass is claimed. The [acceptance recor
 maps A1–A9, compatibility, exact local commands and unavailable evidence. No new
 native state, provider/tool call, dependency, timer, harness or policy is added.
 
+## Issue #93: active confirmed-routine pages (awaiting full validation)
+
+Routines & inbox adds **Show only active routines**, initially unchecked, backed
+by a new strict private v11 read over the existing Engine routine catalog. Each
+call examines at most the requested 1–32 positions and returns current active
+matches in catalog order; empty pages keep explicit continuation and truthful
+page-only copy. Signed version-2 cursors bind activeOnly, store key, membership
+high-water, position and 15-minute expiry. V7 routine/proposal/occurrence paging
+and native formats stay compatible; empty reads remain marker-free.
+
+A page-only controller fences routine/occurrence success and failure through
+filter/refresh/navigation/mutation/unmount/disconnect. New filters clear
+incompatible content; unavailable and confirmed-empty states differ; same-view
+read failures may retain confirmed content with a stale warning. Exact saved
+Inbox navigation clears the filter and directly reveals the target UUID/current
+revision, including paused/ended later-page records. Pending previews, modification
+drafts, original uncertain-write closures, chat/draft/Find/reading/filter/pins,
+admission identities and running work retain their existing ownership. Confirmed
+routine controls refresh the current filtered first page. The checkbox keeps
+focus during reads and resets on panel/Renderer recreation, while tabs preserve it.
+
+Default-discovered contract, native (>64 retained real routines with instrumented
+bounds), connected private-service/message-port, asynchronous controller and static
+React regressions accompany six actual Electron journeys using the unchanged
+fixture. These dependency-backed suites have not run here. Five existing pure
+transcript/title matching tests pass; `.ts` syntax stripping passes, which is not
+TypeScript/JSX/runtime proof. This container lacks dependencies, pnpm, TypeScript,
+Electron and Docker. No full-suite, isolated Electron acceptance or independent
+review pass is claimed. [The acceptance record](evidence/issue-93/README.md) maps
+A1–A9, compatibility and exact local checks. No scheduling, native format,
+dependency, harness or policy change is included.
+
+
+Supplied controller validation for #93 at
+`dc89e00b0c78a25b4db1abb14f0b80cb86530db0` completed frozen dependency
+installation and documentation checks, then passed Contracts/Renderer/Web
+package typechecks before Engine typechecking stopped with TS2367 in the native
+routine read-count spy. `Parameters<typeof snapshot>` selected the final
+Task-family overload and made comparison with the Session-family token invalid.
+The spy now captures unknown arguments across all overloads while retaining the
+original public method signature, exact forwarding and every native read-bound
+assertion. No compiler setting, assertion, discovery rule or product behavior
+changed. Local Node syntax stripping and documentation validation pass; a corrected
+TypeScript, runtime-suite or Electron pass is not available in this container.
+
+
+Supplied controller validation at `339240c5ed9851362404ce5538aa240f6b1dae64`
+passed frozen installation, docs and every workspace package typecheck, including
+Engine/Desktop. Desktop-spec typechecking then failed with TS2304 because the
+active-routine absent-admission journey referenced an undefined snapshot. That
+journey now checks the retained journal/payload, zero admitted turns and zero
+provider calls after filtering, fully stops Electron/Engine, relaunches, restores
+the original message, explicitly retries admission and fetches the authoritative
+snapshot. It asserts the original conversation/request UUID/message, exactly one
+answered turn and one provider call. The unchanged shared fixture owns restart;
+no test-host or product behavior changed. Local syntax stripping and docs checks
+pass; the corrected Desktop-spec typecheck and runtime/Electron results remain
+unavailable here.
+
+
+Earlier supplied #93 validation at
+`2658d3ead57d01f83794bfe4bd36f5f203a06686` passed ordinary verification
+and completed 95 of 100 isolated Electron cases before the former 20-minute
+suite watchdog terminated execution. This is incomplete Electron evidence and
+does not demonstrate A9 acceptance or a fresh independent-review pass. The
+current source retains the native snapshot-spy overload correction and the
+complete explicit same-ID admission-recovery journey. No feature or test change
+is justified by the infrastructure timeout. The owner-maintenance budget change
+below is already integrated; this feature preserves that harness and all existing
+assertions. See [the updated feature evidence](evidence/issue-93/README.md).
+
+
+Latest supplied #93 validation at
+`4ac2082ef0fab437e7a31e02bfba8f9727026df1` completed the isolated suite:
+**99 passed / 1 failed** (19.4 minutes). The failure was a scalar text assertion
+against 16 confirmed-routine rows in the empty-prefix journey, which Playwright
+rejected under strict mode. Its final two-row page had the same assertion issue.
+The journey now uses ordered list expectations for all 16 ended rows on each
+prefix page and for the final paused/active pair. Exact UUID/order checks,
+explicit empty-page traversal, keyboard/focus, bridge rejection and unchanged
+provider/task counters remain. All other five active-routine journeys passed in
+that supplied run, including full keyless restart and explicit same-ID recovery.
+The supplied ordinary logs show 549 core/integration tests passed, 21 script
+tests passed with one platform skip, and successful smoke, build and bundle
+checks. This is not a complete Electron acceptance or independent-review pass.
+The corrected spec passes local syntax stripping and documentation validation;
+actual Electron and dependency-backed checks cannot run in this container.
+
 
 ## Isolated Electron execution budget (owner maintenance #94)
 
@@ -536,3 +624,27 @@ cleanup retain their behavior. See [the runner protocol](E2E.md). Existing runne
 regressions and documentation checks validate this maintenance change separately
 from the mandatory fresh full feature verification; no new full-suite pass or
 performance improvement is claimed here.
+
+
+## PR #96 independent-review corrections (Issue #93)
+
+The reviewed head `cd80f74bf50803f77ef708bc4fb720b4ecab2f92` passed
+549 core/integration tests, 21 script tests with one platform skip, ordinary
+verification and 100/100 isolated Electron cases. Fresh independent Review still
+found A3/A5 defects; that source did not receive acceptance.
+
+Occurrence continuations now compare per-routine request identity, captured
+cursor and page generation for both success and failure. Successful retries clear
+only the relevant routine's failure, retaining unrelated warnings. Regressions
+reorder same-cursor requests in both directions and verify independent failure
+recovery for two routines. Filtered reads now reject a supplied cursor before
+scanning when no native manifest/signing key exists. Correctly shaped empty-key
+HMAC tokens are rejected against two fresh native stores and through production
+private dispatch, with zero commits and no routine manifest. Cursorless empty
+reads and legacy traversal remain unchanged.
+
+These corrections require fresh exact-head docs/typecheck/test/smoke/build/bundle
+and complete isolated Electron validation, followed by a new independent Review.
+The earlier 100/100 result is historical, not proof for the corrected source. No
+retry limit, harness, permission, schedule, durable format or dependency changes
+are part of this correction.
