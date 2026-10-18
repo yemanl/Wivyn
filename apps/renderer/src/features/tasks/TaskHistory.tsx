@@ -33,8 +33,8 @@ export function TaskDetails({ detail, busy, onCloseAttention, onRetry }: { detai
   </section>;
 }
 /** Controlled paging. Parent follows next even on empty pages and reloads the first page after mutations. */
-export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskId, error, onNext, onReload, onArchivedChange, onDetail, onArchive, onCancel, onCloseAttention, onRetry, onResult }: {
-  page: PublicPage<TaskSummary>; archived: boolean; detail: TaskLifecycle | null; busy: boolean; unavailableTaskId?: string | undefined; error?: string;
+export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskIds, error, onNext, onReload, onArchivedChange, onDetail, onArchive, onCancel, onCloseAttention, onRetry, onResult }: {
+  page: PublicPage<TaskSummary>; archived: boolean; detail: TaskLifecycle | null; busy: boolean; unavailableTaskIds?: readonly string[]; error?: string;
   onNext(cursor: string): void; onReload(): void; onArchivedChange(archived: boolean): void;
   onDetail(binding: TaskBinding): void; onArchive(binding: TaskBinding, archived: boolean): void;
   onCancel(binding: TaskBinding): void; onCloseAttention(binding: TaskBinding): void;
@@ -58,7 +58,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
         <button type="button" disabled={busy} onClick={() => onArchive(binding, !task.archived)}>{task.archived ? 'Restore display' : 'Archive display'}</button>
         {task.resultId && <button type="button" disabled={busy} onClick={() => onResult(task.resultId!, binding)}>View committed result</button>}
         {(task.status === 'queued' || task.status === 'running') && <button type="button" disabled={busy || task.cancelRequested} onClick={() => onCancel(binding)}>Cancel task</button>}
-        <Attention task={task} busy={busy || task.taskId === unavailableTaskId} onCloseAttention={onCloseAttention} onRetry={onRetry} />
+        <Attention task={task} busy={busy || !!unavailableTaskIds?.includes(task.taskId)} onCloseAttention={onCloseAttention} onRetry={onRetry} />
       </li>;
     })}</ol>
     <button type="button" disabled={busy || !page.next} onClick={() => { if (page.next) onNext(page.next); }}>Next page</button>

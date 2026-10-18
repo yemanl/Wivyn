@@ -355,8 +355,10 @@ An Inbox attention target opens independent task detail before the composer/hist
 including archived/later-page work from another conversation. Saved instructions,
 public conversation/task/request IDs, original reason, archive/status/allowance and
 open/closed check state remain visible without selecting its ordinary chat. Detail
-and history share attention presentation; older page metadata cannot restore an
-open control over a newer selected lifecycle.
+and history share attention presentation. Accepted history rows retain mutable
+status/counters/result state; a changed selected summary refreshes full detail
+without discarding instructions. Verified closure facts survive older page reads
+and destination changes.
 
 Explicit closure uses the existing private Engine operation and separately refreshes
 full authoritative detail. Refusal explains stopped-proof/Action prerequisites and
@@ -420,3 +422,15 @@ conversation's pending admission and same-request completion around inspection.
 The [latest supplied failures and test boundaries](../../docs/evidence/issue-97/README.md#summary-text-comparison-and-skill-return-focus-boundary)
 record exact validation limits. These spec corrections change no product runtime,
 Activity semantics, fixture, harness or test gate.
+
+
+The task workspace fences history by page generation and the retained attention
+session's mutation version. Closure start/outcome invalidates in-flight pages;
+post-operation history refresh remains independent of selected detail. Confirmed
+closed-attention status, reason and timestamp are retained by public binding in
+this window, so selection/remount cannot restore an old open control. Until full
+proof or a fresh closed summary is available, an affected open row stays disabled.
+History never receives a blanket overlay from old selected detail. Changed
+summaries mark full detail stale and reread it; identical polls do not repeat
+failed detail reads. See the [independent Review and workspace regressions](../../docs/evidence/issue-97/README.md#independent-review-workspace-freshness-and-closure-fences)
+for the passing historical suite, uncovered A6/A9 defects and local execution limits.

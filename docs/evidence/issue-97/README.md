@@ -2,15 +2,15 @@
 
 Implementation snapshot; full acceptance is not yet demonstrated. The assigned
 [Issue #97](https://github.com/Yeman-sker/Wivyn/issues/97) supplies A1–A10.
-The latest supplied controller validation at
-`420d562ce078a01e94d489c49c6b4bebe5ee0121` passed all ordinary gates,
-including **568 core/integration tests**. Actual isolated Electron ran **102
-cases: 100 passed, 2 failed**. The attention journeys and mounted race journey
-passed. The remaining failures were the Result Find summary text comparison and
-the Skill inspection held-work journey. The [text comparison and focus-boundary
-corrections](#summary-text-comparison-and-skill-return-focus-boundary) preserve
-those assertions and add admission evidence. There is no complete corrected-head
-suite or independent-review acceptance result.
+The supplied independent Review at
+`ab38fff32cfb8c27225910e1c56d336ec8cf0351` reports all mandatory local
+execution gates passed, including **568 core/integration tests**, **21 script
+tests** with one platform skip and **102/102 isolated Electron cases**. Review
+nevertheless found two workspace history/detail synchronization defects under A6
+and A9, so its verdict was **REWORK** and A10 was unmet. The [workspace freshness
+correction](#independent-review-workspace-freshness-and-closure-fences) records both
+local reproductions, source changes and newly authored mounted coverage. Historical
+passing execution does not validate the corrected source or establish acceptance.
 
 ## Delivered path
 
@@ -19,8 +19,10 @@ conversation/task binding. The independent detail precedes the task composer and
 history and shows full saved instructions in a labelled keyboard-scrollable region,
 public conversation/task/request IDs, status/archive metadata, allowance, original
 reason and open/closed check state. Narrow shared presentation keeps history-row
-and detail semantics together. A selected detail overrides older page metadata for
-that same task. A page failure does not erase independent detail.
+and detail semantics together. Accepted history pages own mutable row metadata;
+a changed selected summary invalidates older detail reads and refreshes full detail
+while preserving instructions with a stale warning. Only verified immutable closure
+facts project across older rows. A page failure does not erase independent detail.
 
 Closure calls the existing private `task_close_attention`, then separately obtains
 full authoritative `task_detail`; a summary is never fabricated into a lifecycle.
@@ -68,7 +70,7 @@ tool authority, provider, policy or harness change.
 | A3 | Existing Engine operation and fixed `not_stopped` explanation; no Action mutation in closure | New actual Electron unresolved-Action/refusal/explicit-denial journey; existing production Action integration now also checks occupancy/unclosed state |
 | A4 | Summary ACK is separate from exact lifecycle refresh; no inferred timestamp; row/detail share lifecycle presentation | Native lifecycle test retains unrelated occupancy, releases only original slot, checks repeated timestamp convergence and old evidence; connected native/private-service lost-reply reconciliation |
 | A5 | Verified closure and fresh current review precede separate immutable admission | Extended mounted native journey cancels review, then confirms one fresh origin/retryOf-bound task; original remains intact; default-discovered admission recovery tests |
-| A6 | Captured binding/generation, mounted lifetime, connection fence, independent history, pending/unavailable guards | Nine controller regressions; `task-attention-races.spec.ts` mounts real production controller/presentation with held/reordered synthetic port replies in a separate actual Electron region |
+| A6 | Captured binding/generation, mounted lifetime, connection fence, independent history, pending/unavailable guards | Fifteen controller regressions; `task-workspace-races.spec.ts` mounts the actual TaskWorkspace with held public ports for completion/history and closure/navigation races; existing controller-only mounted coverage remains |
 | A7 | Window-only retained closure request and immutable admission; explicit current-state retry and read-only reconciliation | Controller unknown/remount/retry tests, admission recovery tests, mounted delayed reply/remount test and connected real native committed-closure/lost-ACK adapter; original real admission-lost-ACK journey remains |
 | A8 | Committed lifecycle/admission storage is unchanged and read afresh | Extended actual Electron journey fully stops/relaunches keyless, reopens saved Inbox target and checks old identities/reason/archive/timestamp plus fresh task's origin/request/retryOf; native reopen assertions |
 | A9 | Labelled native controls/status, exact-target copy, wrapping/scrolling/focus, composition handling and inherited media styles | Action-refusal journey exercises 760×560/900×700, light/dark, forced colors/reduced motion, keyboard and composition; result-find journey checks disconnected history/result preservation, disabled Engine controls and usable local Find without selected task detail |
@@ -424,3 +426,95 @@ local links**. Syntax stripping is not typecheck or Playwright execution. pnpm, 
 TypeScript, Electron and Docker remain absent here, so the two authored corrected
 journeys cannot be run locally. Complete corrected-head gates, the full isolated
 Electron suite and fresh independent Review are undemonstrated; **A10 is unmet**.
+
+
+## Independent Review: workspace freshness and closure fences
+
+The supplied independent Review for `ab38fff32cfb8c27225910e1c56d336ec8cf0351`
+checked the full diff and matching validation evidence. It reports frozen
+installation, docs, complete typecheck, **568 core/integration tests**, **21 script
+tests** with one platform skip, smoke, build, bundle-check, 11 focused Electron
+cases and the complete **102/102 isolated Electron suite** passing. It passes
+A1–A5, A7 and A8, but returns **REWORK** for A6/A9 and therefore A10. The focused
+pass is diagnostic only; the complete execution pass still did not demonstrate
+the two scenarios Review reproduced. No exact corrected-head execution or fresh
+independent Review pass is claimed here.
+
+Both findings were reproduced locally before editing using the current production
+TaskWorkspace projection/reload function and the actual type-stripped detail
+controller. An older selected running detail overwrote a newer completed row,
+changing status back to running and resultId to null. Separately, a held
+pre-closure page was accepted after verified closure and navigation to B; its
+original A row became open again because the history generation never changed.
+These Node reproductions exercised production logic without React or Electron;
+they are distinct from mounted acceptance evidence.
+
+TaskWorkspace no longer spreads the whole selected detail over history rows.
+Accepted pages own mutable status, counters, archive and result identity. A
+changed summary for the selected binding invalidates older detail reads, retains
+saved instructions/identity with an explicit stale warning, and rereads exact full
+detail. Identical summaries do not repeat a failed detail read; explicit Refresh
+still retries and can advance beyond the last summary. Current completed rows
+retain their result and new-attempt controls while detail reconciliation is
+pending. The result and new-attempt operations keep their existing exact private
+lookup/review requirements.
+
+The window-only attention session now advances a per-origin history version on
+closure start, outcome and first observed full closure proof. History reads
+capture that version plus the existing page generation and connection/lifetime;
+obsolete successes and failures cannot publish. Closure notifications invalidate
+workspace page reads and request a fresh read when the mutation has settled.
+History polling does not read during closure submission. Successful full detail
+reads retain immutable closed-attention status, reason and timestamp by exact
+conversation/task binding independently of selection. Those confirmed facts
+protect older rows across navigation and panel remount; counters, archive and
+results are not copied from an arbitrary old selected detail. An ACK with no
+verified timestamp keeps an affected open row's lifecycle controls unavailable
+until a fresh row/detail establishes closure. Reconciliation sends reads only,
+keeps the original mutation request UUID and never grants Engine authority.
+
+Six added default-discovered controller regressions cover newer completion over
+an older detail/read, unavailable reconciliation with retained instructions and
+no identical-poll loop, mutation history-version fences plus B navigation/remount,
+explicit detail advancement, protection against a page from the original
+running state, and retained unavailable-row guards when another task operation
+replaces the acknowledged operation presentation. The first three failed before the new synchronization methods
+were implemented; **all 15 controller tests pass** on corrected source. An
+additional local execution of the corrected production reload confirms that a
+held pre-closure page is discarded after B selection and retained proof still
+protects A. Five existing Find/title matcher tests pass.
+
+`tests/desktop/task-workspace-races.spec.ts` adds two actual Electron mounted
+regressions using production TaskWorkspace, history, detail and retained sessions:
+
+- Open running A, hold its refreshed full detail, complete its public history and
+  refresh. Require completed row/result/continuation controls, retained stale
+  instructions, then fresh detail, usable result viewing and cancel-only review.
+- Hold an automatic pre-closure page through closure and B navigation, fail newer
+  history reads, then release the old page. Require A's verified timestamp with no
+  open-check button, unchanged B, and the same protection after panel remount even
+  if the controlled page remains old. Require exactly one closure with unchanged
+  request identity and no admission/provider dispatch.
+
+TaskWorkspace's optional typed client dependency defaults to the existing private
+preload client. Only the extra mounted test supplies controlled public ports;
+window.wivyn, the actual Engine and native stores remain untouched. The independent
+Activity observer is omitted only from that test bundle so synthetic task IDs do
+not reach the real bridge. There is no production fault operation, dependency,
+protocol, Engine/storage, trusted fixture or E2E harness change. Existing real
+native proactive journeys remain the durable/authority evidence.
+
+Related validation covers the new workspace spec, `task-attention-races.spec.ts`,
+`proactive.spec.ts`, `result-find.spec.ts` and `execution.spec.ts`; default task
+controller/presentation/admission tests and connected native lifecycle/Action tests
+remain relevant. No previous failing Electron file was supplied for this review;
+the new workspace scenarios address the coverage gap directly.
+
+Executed locally: Node type stripping plus
+`node --test /tmp/issue97-attention-controller.test.mjs`: **15 passed**;
+`node --test apps/renderer/src/transcript-find.test.mjs apps/renderer/src/conversation-filter.test.mjs`:
+**5 passed**. Node syntax stripping accepts the changed non-JSX controller/test and
+new Desktop spec; this is not JSX/typecheck, mounted React or Electron evidence.
+`node scripts/check-docs.mjs` passes: **98 Markdown files / 638 local links**. pnpm, installed
+dependencies, TypeScript, Electron and Docker remain unavailable. Corrected-head
+full validation and independent acceptance are undemonstrated; **A10 is unmet**.

@@ -163,3 +163,91 @@ for (const failure of ['not_stopped', 'runtime_unavailable']) test(`retained ${f
   assert.ok(reads.length >= 5); assert.ok(reads.every(binding => Object.keys(binding).length === 2));
   reader.dispose();
 });
+
+function summary(value: TaskLifecycle): TaskSummary {
+  const { task, ...lifecycle } = value;
+  const { schemaVersion: _schemaVersion, content, answer: _answer, ...fields } = task;
+  return { ...lifecycle, ...fields, preview: content.slice(0, 240) };
+}
+test('newer history completion invalidates older detail reads without hiding result controls or discarding instructions', async () => {
+  const running: TaskLifecycle = { ...detail(), task: { ...detail().task, status: 'running', reason: 'none' } };
+  const completed: TaskLifecycle = { ...running, task: { ...running.task, status: 'completed', answer: 'Committed answer' }, resultId: 'result-a' };
+  let next = Promise.resolve(running);
+  const client = { task: async () => next, closeAttention: async () => ({} as TaskSummary) };
+  const session = createAttentionSession(client), reader = createTaskDetail(client, session, () => {});
+  await reader.select(a);
+  const old = deferred<TaskLifecycle>(); next = old.promise; const older = reader.refresh();
+  const current = deferred<TaskLifecycle>(); next = current.promise;
+  const reconciliation = reader.observeSummary(summary(completed));
+  assert.notEqual(reader.state().status, 'ready'); assert.equal(reader.state().detail!.task.content, running.task.content);
+  const page = session.protectPage({ items: [summary(completed)], next: null });
+  assert.equal(page.items[0]!.status, 'completed'); assert.equal(page.items[0]!.resultId, 'result-a');
+  old.resolve(running); await older; assert.notEqual(reader.state().status, 'ready');
+  current.resolve(completed); await reconciliation;
+  assert.equal(reader.state().status, 'ready'); assert.deepEqual(reader.state().detail, completed);
+  reader.dispose();
+});
+
+test('closure invalidates history tickets and retained closed state protects A after navigating to B and panel loss', async () => {
+  let closed = false; let writes = 0;
+  const client = { task: async (binding: TaskBinding) => detail(binding, closed && binding.taskId === a.taskId), closeAttention: async () => { writes++; closed = true; return {} as TaskSummary; } };
+  const session = createAttentionSession(client); let reader = createTaskDetail(client, session, () => {});
+  await reader.select(a);
+  const ticket = session.historyVersion(a.conversationId);
+  const sending = reader.close(a); assert.notEqual(session.historyVersion(a.conversationId), ticket);
+  const during = session.historyVersion(a.conversationId); await sending; await flush();
+  assert.notEqual(session.historyVersion(a.conversationId), during);
+  await reader.select(b);
+  const oldPage = { items: [summary(detail(a)), summary(detail(b))], next: null };
+  const protectedPage = session.protectPage(oldPage);
+  assert.equal(protectedPage.items[0]!.attentionClosedAt, detail(a, true).attentionClosedAt);
+  assert.equal(protectedPage.items[1]!.attentionClosedAt, null);
+  assert.equal(oldPage.items[0]!.attentionClosedAt, null, 'projection never mutates captured pages');
+  reader.dispose(); reader = createTaskDetail(client, session, () => {}); await reader.select(b);
+  assert.equal(session.protectPage(oldPage).items[0]!.attentionClosedAt, detail(a, true).attentionClosedAt);
+  assert.equal(writes, 1, 'history and remount cannot repeat the mutation'); reader.dispose();
+});
+
+test('newer summary with unavailable detail preserves instructions as stale; identical polls do not repeat failed reads', async () => {
+  let reads = 0; let available = true;
+  const client = { task: async () => { reads++; if (!available) throw new Error('PRIVATE_FAILURE'); return detail(); }, closeAttention: async () => ({} as TaskSummary) };
+  const session = createAttentionSession(client), reader = createTaskDetail(client, session, () => {});
+  await reader.select(a); available = false;
+  const changed = { ...summary(detail()), archived: false };
+  await reader.observeSummary(changed);
+  assert.equal(reader.state().status, 'unavailable'); assert.equal(reader.state().detail!.task.content, detail().task.content);
+  await reader.observeSummary(changed); assert.equal(reads, 2);
+  reader.connection(false); await reader.observeSummary({ ...changed, archived: true }); assert.equal(reads, 2); reader.dispose();
+});
+
+test('an explicit detail refresh may advance beyond its last history summary', async () => {
+  let value = detail();
+  const client = { task: async () => value, closeAttention: async () => ({} as TaskSummary) };
+  const session = createAttentionSession(client), reader = createTaskDetail(client, session, () => {});
+  await reader.select(a); await reader.observeSummary(summary(value));
+  value = { ...value, archived: false };
+  await reader.refresh(); assert.equal(reader.state().status, 'ready'); assert.equal(reader.state().detail!.archived, false);
+  reader.dispose();
+});
+
+test('verified attention closure also protects against a page captured while that task was still running', () => {
+  const session = createAttentionSession({ closeAttention: async () => ({} as TaskSummary) });
+  session.observe(detail(a, true));
+  const old = { ...summary(detail()), status: 'running' as const, reason: 'none' as const };
+  const projected = session.protectPage({ items: [old], next: null }).items[0]!;
+  assert.equal(projected.status, 'needs_attention'); assert.equal(projected.reason, 'uncertain_effect');
+  assert.equal(projected.attentionClosedAt, detail(a, true).attentionClosedAt); assert.equal(projected.resultId, null);
+  assert.equal(old.status, 'running');
+});
+
+test('acknowledged closure without a readable timestamp stays guarded after another task operation', async () => {
+  const inputs: unknown[] = [];
+  const session = createAttentionSession({ closeAttention: async input => { inputs.push(input); return {} as TaskSummary; } });
+  await session.send({ ...a, requestId: 'close-a' });
+  assert.equal(session.awaitingProof(a), true); assert.equal(session.closedAt(a), undefined);
+  await session.send({ ...b, requestId: 'close-b' });
+  assert.equal(session.awaitingProof(a), true); assert.equal(session.awaitingProof(b), true);
+  session.observe(detail(a, true));
+  assert.equal(session.awaitingProof(a), false); assert.equal(session.awaitingProof(b), true);
+  assert.equal(inputs.length, 2, 'observing proof does not repeat either mutation');
+});

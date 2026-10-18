@@ -277,7 +277,12 @@ and a window-only closure session. The session retains the original public
 conversation/task/request binding through panel remount; saved Inbox destinations
 remain separate from ordinary-chat selection. Closure replies are summaries, so
 only a subsequent exact private detail read supplies the lifecycle/timestamp.
-Selected lifecycle metadata takes precedence over an older page for that task.
+Accepted history pages own mutable summary metadata. A changed selected summary
+invalidates older detail reads and refreshes full detail with retained stale
+instructions. Page generations and per-origin closure versions fence history
+replies; verified immutable attention status/reason/timestamp remain bound to the
+original task across selection and panel remount. Open row lifecycle controls stay
+unavailable after a closure ACK until authoritative state confirms closure.
 Mutation outcome and refresh outcome have separate presentation and retry rules.
 A narrowly scoped admission session preserves existing immutable reviewed payloads
 and prevents overlapping confirmations across panel instances. None of these

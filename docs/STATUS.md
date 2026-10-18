@@ -817,3 +817,30 @@ focused results cannot replace the full final suite. Nine controller and five
 matcher tests pass locally; both specs pass syntax stripping. Full corrected-head
 verification and independent Review remain undemonstrated, so A10 is unmet. See
 the [supplied failures and scoped corrections](evidence/issue-97/README.md#summary-text-comparison-and-skill-return-focus-boundary).
+
+
+Supplied independent #97 Review at `ab38fff32cfb8c27225910e1c56d336ec8cf0351`
+reports all ordinary gates and **102/102 isolated Electron cases passed** (568
+core/integration tests; 21 script tests with one skip), but returns **REWORK** for
+two TaskWorkspace synchronization gaps: an older selected running detail hides
+newer completed-row controls, and delayed pre-closure history restores an open
+row after closure and selection changes. Both were reproduced locally using the
+production projection/reload and detail controller.
+
+History rows now retain their accepted mutable summary state. A superseding
+selected summary invalidates older detail reads and refreshes full detail, keeping
+instructions/identity readable with a stale warning. Completed result/continuation
+controls remain available. Closure start/outcome and full closure observation
+advance a history version, invalidate old page replies and refresh history
+independently of selection. Window-only verified closure facts protect the exact
+original row across navigation/remount; unverified open rows keep lifecycle
+controls unavailable. No mutation is automatically resent.
+
+Fifteen controller tests and five matcher tests pass locally. Two new Electron
+regressions mount the actual TaskWorkspace with held public ports for running →
+completed history and delayed history through closure → B → remount. They are
+authored but unexecuted here; syntax stripping does not validate JSX/types or
+Electron. No runtime/IPC/storage authority, dependency, fixture, harness or gate
+change is included. Corrected-head full validation and independent Review remain
+undemonstrated, so A10 is unmet. See the [review findings, reproductions and
+workspace correction](evidence/issue-97/README.md#independent-review-workspace-freshness-and-closure-fences).
