@@ -11,9 +11,30 @@ function Execution({ execution }: Pick<TaskLifecycle, 'execution'>) {
     {execution.scope === 'since_upgrade' && <p>Counts cover new dispatches since upgrade only. Earlier usage is unknown.</p>}
   </div>;
 }
+type LifecycleControls = { busy: boolean; onCloseAttention(binding: TaskBinding): void; onRetry(binding: TaskBinding): void };
+function Attention({ task, busy, onCloseAttention, onRetry }: { task: TaskSummary } & LifecycleControls) {
+  const binding = { taskId: task.taskId, conversationId: task.conversationId };
+  return <>
+    {task.status === 'needs_attention' && <div>
+      <p>Reason: {task.reason.replaceAll('_', ' ')}. Inspect external effects and any pending file approval. Cancellation cannot undo effects.</p>
+      {task.attentionClosedAt ? <p>Owner check ended at <time dateTime={task.attentionClosedAt}>{task.attentionClosedAt}</time>. The uncertain outcome is retained. Closure does not mean success or rollback.</p> : <><p>Attention check: open. Ending this check requires the Engine to verify all execution stopped. A refusal keeps the task slot occupied.</p><button type="button" disabled={busy} onClick={() => onCloseAttention(binding)}>I checked the effects — end attention check</button></>}
+    </div>}
+    {(task.status === 'failed' || task.status === 'cancelled' || task.status === 'completed' || task.attentionClosedAt !== null) && <button type="button" disabled={busy} onClick={() => onRetry(binding)}>Review a new task attempt</button>}
+  </>;
+}
+export function TaskDetails({ detail, busy, onCloseAttention, onRetry }: { detail: TaskLifecycle } & LifecycleControls) {
+  const summary: TaskSummary = { ...detail, ...detail.task, preview: detail.task.content.slice(0, 240) };
+  return <section aria-label="Task details" className="task-exact-detail" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }}><h3>Task details</h3>
+    <p style={textStyle}>Task: {detail.task.taskId}. Source conversation: {detail.task.conversationId}. Request: {detail.task.requestId}.</p>
+    <div role="region" aria-label="Saved task instructions" tabIndex={0} className="task-detail-instructions">{detail.task.content}</div><p>Status: {detail.task.status.replaceAll('_', ' ')}. {detail.archived ? 'Archived display.' : 'Unarchived display.'}</p>
+    <Execution execution={detail.execution} />
+    {detail.retryOf && <p style={textStyle}>New attempt linked to task {detail.retryOf}.</p>}
+    <Attention task={summary} busy={busy} onCloseAttention={onCloseAttention} onRetry={onRetry} />
+  </section>;
+}
 /** Controlled paging. Parent follows next even on empty pages and reloads the first page after mutations. */
-export function PagedTaskCenter({ page, archived, detail, busy, error, onNext, onReload, onArchivedChange, onDetail, onArchive, onCancel, onCloseAttention, onRetry, onResult }: {
-  page: PublicPage<TaskSummary>; archived: boolean; detail: TaskLifecycle | null; busy: boolean; error?: string;
+export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskIds, error, onNext, onReload, onArchivedChange, onDetail, onArchive, onCancel, onCloseAttention, onRetry, onResult }: {
+  page: PublicPage<TaskSummary>; archived: boolean; detail: TaskLifecycle | null; busy: boolean; unavailableTaskIds?: readonly string[]; error?: string;
   onNext(cursor: string): void; onReload(): void; onArchivedChange(archived: boolean): void;
   onDetail(binding: TaskBinding): void; onArchive(binding: TaskBinding, archived: boolean): void;
   onCancel(binding: TaskBinding): void; onCloseAttention(binding: TaskBinding): void;
@@ -22,7 +43,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, error, onNext, o
 }) {
   return <section aria-label="Task history" aria-busy={busy}>
     <h2>Task history</h2>
-    {detail && <section aria-label="Task details"><h3>Task details</h3><p style={textStyle}>{detail.task.content}</p><p>Status: {detail.task.status.replaceAll('_', ' ')}</p><Execution execution={detail.execution} />{detail.retryOf && <p>New attempt linked to task {detail.retryOf}.</p>}</section>}
+    {detail && <TaskDetails detail={detail} busy={busy} onCloseAttention={onCloseAttention} onRetry={onRetry} />}
     <p>Work continues when you switch chats. Quitting stops execution until reopen. Archiving changes display only.</p>
     <label><input type="checkbox" checked={archived} disabled={busy} onChange={e => onArchivedChange(e.target.checked)} />Show archived tasks</label>
     <button type="button" disabled={busy} onClick={onReload}>Refresh first page</button>
@@ -37,11 +58,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, error, onNext, o
         <button type="button" disabled={busy} onClick={() => onArchive(binding, !task.archived)}>{task.archived ? 'Restore display' : 'Archive display'}</button>
         {task.resultId && <button type="button" disabled={busy} onClick={() => onResult(task.resultId!, binding)}>View committed result</button>}
         {(task.status === 'queued' || task.status === 'running') && <button type="button" disabled={busy || task.cancelRequested} onClick={() => onCancel(binding)}>Cancel task</button>}
-        {task.status === 'needs_attention' && <div>
-          <p>Reason: {task.reason.replaceAll('_', ' ')}. Inspect external effects and any pending file approval. Cancellation cannot undo effects.</p>
-          {task.attentionClosedAt ? <p>Owner check ended at {task.attentionClosedAt}. The uncertain outcome is retained.</p> : <><p>Ending this check requires the Engine to verify all execution stopped. A refusal keeps the task slot occupied.</p><button type="button" disabled={busy} onClick={() => onCloseAttention(binding)}>I checked the effects — end attention check</button></>}
-        </div>}
-        {(task.status === 'failed' || task.status === 'cancelled' || task.status === 'completed' || task.attentionClosedAt !== null) && <button type="button" disabled={busy} onClick={() => onRetry(binding)}>Review a new task attempt</button>}
+        <Attention task={task} busy={busy || !!unavailableTaskIds?.includes(task.taskId)} onCloseAttention={onCloseAttention} onRetry={onRetry} />
       </li>;
     })}</ol>
     <button type="button" disabled={busy || !page.next} onClick={() => { if (page.next) onNext(page.next); }}>Next page</button>

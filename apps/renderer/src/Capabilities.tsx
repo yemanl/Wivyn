@@ -59,7 +59,7 @@ export function CapabilityManager({ conversationId, connected, onBack }: { conve
   }
   return <section className="capability-manager" aria-label="Skills and file actions">
     <button ref={back} type="button" autoFocus onClick={onBack}>Back to conversation</button>
-    <ExecutionManager key={conversationId} conversationId={conversationId} />
+    <ExecutionManager connected={connected} key={conversationId} conversationId={conversationId} />
     <h2>Local Skills</h2>
     <p>Installed Skills start disabled. Enabled instructions can reach your configured provider. Skills are untrusted and grant no permissions; scripts never run automatically.</p>
     <div ref={viewer}>{inspection && <SkillInstructions inspection={inspection} connected={connected} onClose={closeInspector} onRetry={() => { void inspector.retry(); }} />}</div>

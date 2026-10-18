@@ -1,75 +1,110 @@
 import { CapabilityActivity } from './Activity';
-import { useEffect, useRef, useState } from 'react';
-import type { PublicPage, TaskSummary, TaskLifecycle, TaskResult, TaskBinding, ProactiveClient } from '@wivyn/contracts';
-import { DEFAULT_EXECUTION_BUDGET, ProactiveErrorSchema } from '@wivyn/contracts';
+import React, { useEffect, useRef, useState } from 'react';
+import type { PublicPage, TaskSummary, TaskResult, TaskBinding, ProactiveClient } from '@wivyn/contracts';
+import { DEFAULT_EXECUTION_BUDGET } from '@wivyn/contracts';
 import { createResultLookup } from './features/tasks/result-lookup';
 import type { ResultLookupState } from './features/tasks/result-lookup';
-import { PagedTaskCenter, TaskResultView } from './features/tasks/TaskHistory';
+import { PagedTaskCenter, TaskResultView, TaskDetails } from './features/tasks/TaskHistory';
 
+import { createTaskAdmissions } from './features/tasks/admission-recovery';
+import { createAttentionSession, createTaskDetail, initialTaskDetail } from './features/tasks/attention-controller';
+
+const attentionSessions = new WeakMap<ProactiveClient, ReturnType<typeof createAttentionSession>>();
+const admissionSessions = new WeakMap<ProactiveClient, ReturnType<typeof createTaskAdmissions>>();
 type Attempt = Parameters<ProactiveClient['admit']>[0];
-const attempts = new Map<string, Attempt>();
 const drafts = new Map<string, string>();
-export function TaskWorkspace({ conversationId, target, onReference, onAction }: {
-  conversationId: string; target?: TaskBinding; onReference?(result: TaskResult): void; onAction?(): void;
+export function TaskWorkspace({ conversationId, target, connected = true, client = window.wivyn.proactive, onReference, onAction }: {
+  conversationId: string; target?: TaskBinding; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onAction?(): void;
 }) {
-  const client = window.wivyn.proactive;
+  const [admissions] = useState(() => {
+    let value = admissionSessions.get(client);
+    if (!value) { value = createTaskAdmissions(client); admissionSessions.set(client, value); }
+    return value;
+  });
   const [page, setPage] = useState<PublicPage<TaskSummary>>({ items: [], next: null });
-  const [detail, setDetail] = useState<TaskLifecycle | null>(null);
+  const [session] = useState(() => {
+    let value = attentionSessions.get(client);
+    if (!value) { value = createAttentionSession(client); attentionSessions.set(client, value); }
+    return value;
+  });
+  const [detailState, setDetailState] = useState(initialTaskDetail);
+  const [detailController] = useState(() => createTaskDetail(client, session, setDetailState));
+  const [operation, setOperation] = useState(session.get(conversationId));
+  const [admissionBusy, setAdmissionBusy] = useState(admissions.busy(conversationId));
+  const detail = detailState.detail;
   const [resultState, setResultState] = useState<ResultLookupState>({ status: 'idle', result: null });
   const [resultLookup] = useState(() => createResultLookup(resultId => client.result({ resultId }), setResultState));
   const result = resultState.result;
   const [archived, setArchived] = useState(false);
   const [content, setContent] = useState(drafts.get(conversationId) ?? '');
-  const [attempt, setAttempt] = useState(attempts.get(conversationId));
+  const [attempt, setAttempt] = useState(admissions.get(conversationId));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(admissions.get(conversationId) ? 'Reply unavailable. The original confirmed admission is retained in this window; reconcile history or explicitly retry the same confirmation.' : '');
   const query = useRef<{ cursor?: string; archived: boolean }>({ archived: false });
   const mutating = useRef(false);
+  const connection = useRef(connected); connection.current = connected;
+  const previousConnection = useRef(connected);
   const alive = useRef(true);
   const revision = useRef(0);
   const retry = useRef<(() => Promise<unknown>) | null>(null);
   async function reload(cursor?: string, filter = archived) {
+    if (!connection.current || session.get(conversationId)?.status === 'saving') return;
     query.current = { archived: filter, ...(cursor ? { cursor } : {}) };
-    const version = ++revision.current;
-    const value = await client.tasks({ conversationId, archived: filter, limit: 16, ...(cursor ? { cursor } : {}) });
-    if (alive.current && version === revision.current) setPage(value);
+    const version = ++revision.current; const epoch = session.historyVersion(conversationId);
+    const current = () => alive.current && connection.current && version === revision.current && epoch === session.historyVersion(conversationId);
+    try {
+      const value = await client.tasks({ conversationId, archived: filter, limit: 16, ...(cursor ? { cursor } : {}) });
+      if (!current()) return;
+      const next = session.protectPage(value);
+      const binding = detailController.state().binding;
+      const selected = next.items.find(row => binding && row.taskId === binding.taskId && row.conversationId === binding.conversationId);
+      if (selected) void detailController.observeSummary(selected);
+      setPage(next);
+    } catch (failure) { if (current()) throw failure; }
   }
   useEffect(() => {
     alive.current = true;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
-      try { if (!mutating.current) await reload(query.current.cursor, query.current.archived); } catch { if (alive.current) setError('Could not read task history.'); }
+      try { if (connection.current && !mutating.current) await reload(query.current.cursor, query.current.archived); } catch { if (alive.current) setError('Could not read task history.'); }
       if (alive.current) timer = setTimeout(() => void tick(), 750);
     };
     void tick();
     return () => { alive.current = false; revision.current++; resultLookup.invalidate(); clearTimeout(timer); };
   }, [conversationId]);
   useEffect(() => {
-    if (!target) return;
-    setDetail(null);
-    let stopped = false;
-    void client.task(target).then(value => { if (!stopped) setDetail(value); }).catch(() => { if (!stopped) setError('Could not read the selected task.'); });
-    return () => { stopped = true; };
-  }, [target?.conversationId, target?.taskId]);
-  async function confirm(value: Attempt) {
-    try { await client.admit(value); }
-    catch (error) {
-      const failure = ProactiveErrorSchema.safeParse(error instanceof Error ? error.message : '');
-      if (failure.success && !['runtime_unavailable', 'corrupt_store'].includes(failure.data)) {
-        try { await client.task({ taskId: value.taskId, conversationId: value.conversationId }); }
-        catch (lookupError) {
-          if (lookupError instanceof Error && lookupError.message === 'not_found') {
-            attempts.delete(conversationId); retry.current = null;
-          }
-        }
+    const unsubscribe = session.subscribe(() => {
+      if (!alive.current) return;
+      revision.current++;
+      const op = session.get(conversationId); setOperation(op);
+      if (connection.current && !mutating.current && op?.status !== 'saving') {
+        void reload(query.current.cursor, query.current.archived).catch(() => { if (alive.current) setError('Could not read task history.'); });
       }
-      throw error;
-    }
-    attempts.delete(conversationId); drafts.delete(conversationId);
+    });
+    const unsubscribeAdmission = admissions.subscribe(() => {
+      if (!alive.current) return;
+      setAdmissionBusy(admissions.busy(conversationId));
+      const retained = admissions.get(conversationId);
+      setAttempt(current => retained ?? (current && admissions.accepted(current) ? undefined : current));
+    });
+    return () => { unsubscribe(); unsubscribeAdmission(); detailController.dispose(); };
+  }, [detailController, session, admissions, conversationId]);
+  useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); }, [connected, detailController]);
+  useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, detailController]);
+  const locked = busy || admissionBusy || !connected || operation?.status === 'saving';
+  function closeAttention(binding: TaskBinding) {
+    if (locked) return;
+    if (detailState.binding?.taskId === binding.taskId && detailState.binding.conversationId === binding.conversationId) void detailController.close(binding);
+    else void detailController.select(binding).then(() => detailController.close(binding));
+  }
+  async function confirm(value: Attempt) {
+    try { await admissions.confirm(value); }
+    catch (error) { if (!admissions.get(value.conversationId)) retry.current = null; throw error; }
+    drafts.delete(value.conversationId);
     if (alive.current) { setAttempt(undefined); setContent(''); }
   }
   async function run(operation: () => Promise<unknown>, refresh = false) {
-    if (mutating.current) return;
+    if (mutating.current || !connection.current || admissions.busy(conversationId)) return;
     mutating.current = true; revision.current++;
     setBusy(true); setError(''); retry.current = operation;
     try { await operation(); retry.current = null; if (alive.current && refresh) await reload(); }
@@ -79,43 +114,67 @@ export function TaskWorkspace({ conversationId, target, onReference, onAction }:
     finally { mutating.current = false; if (alive.current) setBusy(false); }
   }
   async function reviewRetry(binding: { taskId: string; conversationId: string }) {
-    if (attempts.has(conversationId)) { setError('Resolve the retained task admission before reviewing another attempt.'); return; }
+    if (admissions.get(conversationId)) { setError('Resolve the retained task admission before reviewing another attempt.'); return; }
+    const selection = detailController.state();
     const original = await client.task(binding);
-    if (!alive.current) return;
+    if (!alive.current || !connection.current || detailController.state() !== selection) return;
+    if (original.task.taskId !== binding.taskId || original.task.conversationId !== binding.conversationId) throw new Error('not_found');
+    if (original.task.status === 'needs_attention' && !original.attentionClosedAt) throw new Error('not_stopped');
     const capabilities = await client.capabilities();
-    if (!alive.current) return;
-    setAttempt({ capabilities, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: original.task.content, budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: original.task.taskId });
+    if (!alive.current || !connection.current || detailController.state() !== selection) return;
+    setAttempt({ capabilities, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId: binding.conversationId, content: original.task.content, budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: original.task.taskId });
   }
+  const displayedPage = session.protectPage(page);
+  const unavailableTaskIds = [
+    ...(detailState.status !== 'ready' && detailState.binding ? displayedPage.items.filter(row => row.taskId === detailState.binding!.taskId && row.status === 'needs_attention' && !row.attentionClosedAt).map(row => row.taskId) : []),
+    ...displayedPage.items.filter(row => session.awaitingProof(row) && !row.attentionClosedAt).map(row => row.taskId),
+  ];
   return <>
+    {!connected && <p role="status">Engine connection unavailable. Loaded task history and results may be stale. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
+    {detailState.binding && <section aria-label="Selected task state" style={{ overflowWrap: 'anywhere' }}>
+      <p>Selected task: {detailState.binding.taskId}. Source conversation: {detailState.binding.conversationId}.</p>
+      {detailState.status === 'loading' && <p role="status">Reading authoritative task detail…</p>}
+      {(detailState.status === 'unavailable' || (detail && detailState.status !== 'ready') || !connected) && <p role="status">Current task detail unavailable. Loaded content is last confirmed and may be stale. Refresh the exact detail before another lifecycle decision.</p>}
+      <button type="button" disabled={locked || detailState.status === 'loading'} onClick={() => void detailController.refresh()}>Refresh selected task detail</button>
+      {detail && <TaskDetails detail={detail} busy={locked || detailState.status !== 'ready' || (!!operation && operation.status !== 'confirmed')} onCloseAttention={closeAttention} onRetry={binding => void run(() => reviewRetry(binding))} />}
+    </section>}
+    {operation && <section aria-label="Attention closure operation" style={{ overflowWrap: 'anywhere' }}>
+      <p>Closure target: {operation.input.taskId}. Source conversation: {operation.input.conversationId}. Request: {operation.input.requestId}.</p>
+      <p role={operation.status === 'unknown' || operation.status === 'refused' ? 'alert' : 'status'}>{operation.message}</p>
+      {['unknown', 'refused'].includes(operation.status) && <>
+        <button type="button" disabled={locked} onClick={() => void detailController.select(operation.input)}>Reconcile original attention closure</button>
+        <button type="button" disabled={locked || detailState.status !== 'ready' || detail?.task.taskId !== operation.input.taskId || !!detail?.attentionClosedAt} onClick={() => void detailController.retry()}>Retry original attention closure</button>
+      </>}
+    </section>}
     <section aria-label="Background tasks"><h2>Background tasks</h2>
       {target && <p>Task source conversation: {target.conversationId}. Task: {target.taskId}.</p>}
       <p>Review instructions and allowance before creating a hidden task. Current owner grants apply; file publication still needs exact approval.</p>
-      <label>Task instructions<textarea value={content} maxLength={8000} disabled={!!attempt || busy} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); }} /></label>
-      <button type="button" disabled={busy || !!attempt || !content.trim()} onClick={() => void run(async () => { const capabilities = await client.capabilities(); if (alive.current) setAttempt({ capabilities, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: content.trim(), budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: null }); })}>Review task</button>
-      {attempt && <section aria-label="Confirm task allowance"><h3>Confirm new task</h3><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
+      <label>Task instructions<textarea value={content} maxLength={8000} disabled={!!attempt || locked} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); }} /></label>
+      <button type="button" disabled={locked || !!attempt || !content.trim()} onClick={() => void run(async () => { const capabilities = await client.capabilities(); if (alive.current) setAttempt({ capabilities, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: content.trim(), budget: { ...DEFAULT_EXECUTION_BUDGET }, retryOf: null }); })}>Review task</button>
+      {admissionBusy && <p role="status">Confirming the retained task admission…</p>}
+      {attempt && <section aria-label="Confirm task allowance"><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
         <p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs / 1000} seconds. Counters survive restart.</p>
         <p>Tools: {attempt.capabilities.map(c => c.label).join(', ') || 'None'}. New grants are not inherited.</p>
-        {attempt.retryOf && <p>A new identity is linked to the earlier attempt. Uncertain operations are not replayed.</p>}
-        <button type="button" disabled={busy} onClick={() => {
-          attempts.set(conversationId, attempt);
+        {attempt.retryOf && <p>A new identity is linked to the earlier attempt {attempt.retryOf}. Uncertain operations are not replayed.</p>}
+        <button type="button" disabled={locked} onClick={() => {
           void run(() => confirm(attempt), true);
         }}>Confirm and create task</button>
-        <button type="button" disabled={busy || attempts.has(conversationId)} onClick={() => setAttempt(undefined)}>Cancel review</button>
+        <button type="button" disabled={locked || !!admissions.get(conversationId)} onClick={() => setAttempt(undefined)}>Cancel review</button>
       </section>}
     </section>
-    {retry.current && error && <button type="button" disabled={busy} onClick={() => void run(retry.current!)}>Retry original task operation</button>}
+    {retry.current && error && <button type="button" disabled={locked} onClick={() => void run(retry.current!)}>Retry original task operation</button>}
     {page.items.filter(t => t.status === 'running' || t.status === 'queued').slice(0, 4).map(t => <section key={t.taskId} aria-label="Task activity"><CapabilityActivity conversationId={conversationId} taskId={t.taskId} /></section>)}
-    <PagedTaskCenter page={page} archived={archived} detail={detail} busy={busy} error={error}
+    <PagedTaskCenter unavailableTaskIds={unavailableTaskIds} page={displayedPage} archived={archived} detail={null} busy={locked || operation?.status === 'unknown' || operation?.status === 'refused'} error={error || (!connected ? 'Could not read task history.' : '')}
       onNext={cursor => void run(() => reload(cursor))} onReload={() => void run(() => reload())}
       onArchivedChange={value => { setArchived(value); void run(() => reload(undefined, value)); }}
-      onDetail={binding => void run(async () => { const value = await client.task(binding); if (alive.current) setDetail(value); })}
-      onArchive={(binding, value) => void run(() => client.archive({ ...binding, archived: value }), true)}
+      onDetail={binding => { if (!locked) void detailController.select(binding); }}
+      onArchive={(binding, value) => void run(async () => { await client.archive({ ...binding, archived: value }); if (detailController.state().binding?.taskId === binding.taskId) await detailController.refresh(); }, true)}
       onCancel={binding => void run(() => window.wivyn.execution.tasks.cancel(binding), true)}
-      onCloseAttention={binding => { const input = { ...binding, requestId: crypto.randomUUID() }; void run(() => client.closeAttention(input), true); }}
+      onCloseAttention={closeAttention}
       onRetry={binding => void run(() => reviewRetry(binding))}
       onResult={(resultId, binding) => void run(() => resultLookup.load({ resultId, ...binding }))} />
     {resultState.status === 'loading' && <p role="status">Loading selected result…</p>}
     {resultState.status === 'unavailable' && <p role="alert">Committed result unavailable. Refresh authoritative Engine state.</p>}
-    {result && <TaskResultView result={result} busy={busy} onReference={value => { if (onReference) onReference(value); else setError('Open Routines & inbox → Tasks to continue in the current chat.'); }} onAction={() => onAction?.()} />}
+    {result && <TaskResultView result={result} busy={locked} onReference={value => { if (onReference) onReference(value); else setError('Open Routines & inbox → Tasks to continue in the current chat.'); }} onAction={() => onAction?.()} />}
   </>;
 }

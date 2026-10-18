@@ -648,3 +648,199 @@ and complete isolated Electron validation, followed by a new independent Review.
 The earlier 100/100 result is historical, not proof for the corrected source. No
 retry limit, harness, permission, schedule, durable format or dependency changes
 are part of this correction.
+
+## Issue #97: resolve attention at an exact saved task detail (awaiting full validation)
+
+Saved Inbox attention destinations now expose exact instructions, public
+conversation/task/request identity, authoritative reason, archive/status/allowance
+and open/closed owner-check state before the task composer/history. Shared
+presentation supplies the same closure/continuation semantics on history rows.
+Archived later-page tasks from B remain actionable while ordinary chat A stays
+selected. Unknown/unauthorized detail stays unavailable without fallback.
+
+Explicit closure reuses Engine stopped-proof/Action guards and then rereads the
+exact full detail. Fixed safe refusal explains retained occupancy and uncertainty;
+closure never approves/resumes an Action or undoes effects. Summary replies never
+fabricate a timestamp or lifecycle. A failed post-commit detail refresh leaves
+last-confirmed content visibly stale with lifecycle decisions disabled. Captured
+binding/generation/lifetime/connection fences prevent obsolete reads or mutation
+completion from replacing another destination. Window-only closure identity and
+saved destinations survive panel remount, reconcile read-only, and allow explicit
+same-request retry only after a current matching unclosed read. Reconnect and
+navigation never resend mutations.
+
+Verified closure offers separate current-capability/new-allowance review with
+exact instructions, original source, fresh task/request UUIDs and visible `retryOf`.
+Cancel creates nothing. Confirmed admission identity remains immutable through
+unknown replies/remount; an in-flight guard prevents overlapping confirmations.
+Existing Engine lifecycle, slot limit, durable history, scheduling, IPC, result
+Find, discovery filters, chat/admission recovery and permissions retain their
+owners. No dependency, native format, tool authority, harness or policy change is
+included. Ordinary window-only recovery is not a new durable admission journal.
+
+Six new dependency-free controller regressions pass locally; five existing
+transcript/title matcher checks also pass. Changed non-JSX TypeScript files pass
+Node syntax stripping, and documentation checks pass. These are not TypeScript,
+JSX, React/native-suite or Electron acceptance evidence. Default-discovered
+admission/static/native/private-service tests and actual Electron journeys are
+authored for races, Action refusal, exact capacity, archived/cross-conversation
+closure, cancel/fresh confirmation, full keyless restart and compact keyboard/media.
+A separate mounted Electron test uses held synthetic ports only for Renderer
+ordering; real proactive journeys keep the existing native fixture unchanged.
+
+This container lacks pnpm, installed dependencies, TypeScript, Electron and Docker;
+no dependency-backed suite, full isolated Desktop run or independent-review pass
+is claimed. The [A1–A10 evidence map and commands](evidence/issue-97/README.md)
+record delivered behavior, executed results and unavailable mandatory proof.
+
+
+Supplied #97 controller validation at
+`3393fb8c5ad58fb2a5ced0704af3844254ba5dd7` installed frozen dependencies,
+passed documentation checks and Contracts/Web typechecks, then stopped with
+Renderer TS2345: a fresh panel's optional saved task lookup was assigned to state
+typed as a required binding. The destination state now explicitly accepts
+`TaskBinding | undefined`, preserving fresh-panel ordinary-chat fallback and
+exact saved-target restoration on remount. Existing typecheck and native Electron
+journeys cover these paths; no runtime behavior, assertion, compiler setting or
+harness was changed. Six controller and five existing Find/title matcher tests
+pass locally, along with docs. A corrected dependency-backed typecheck, runtime
+suite and Electron pass are unavailable here; the failed supplied run establishes
+none of those results. See the [supplied validation record](evidence/issue-97/README.md#supplied-controller-validation-and-optional-task-destination).
+
+
+Supplied #97 validation at `bbfd8aff1e43240785a6b6cd3a3790052c5a0228`
+passed docs, complete typecheck, 565 core/integration tests, 21 script tests with
+one platform skip, smoke, build and bundle-check. Actual isolated Electron ran
+102 cases: 100 passed and two proactive journeys failed. This supersedes the
+previous typecheck-only evidence limit for that historical source; full acceptance
+was not established.
+
+The archived native-error journey now checks the existing stopped-proof refusal,
+retained uncertainty and unchanged A draft/transcript, then performs configured
+full Quit/reopen reconciliation before explicitly requesting closure at the same
+saved Inbox destination. Reopen itself must leave the check unclosed and perform
+no provider dispatch. New-attempt cancellation/admission and the final keyless
+restart assertions remain. Fixed refusal copy explains quit/reopen and explicit
+exact-target refresh/retry when native work has not finished stopping. The Action
+journey asserts the existing `denied: user_denied` text plus authoritative Engine
+denial before retrying closure; no Action behavior changed. The seventh pure
+controller regression covers refusal guidance and same-operation explicit retry
+after panel remount. Seven controller and five existing matcher tests pass locally,
+as does documentation validation. Corrected full validation and actual Electron
+execution are unavailable in this container. See the [supplied Electron failure
+and recovery record](evidence/issue-97/README.md#supplied-isolated-electron-failures-and-stopped-proof-recovery).
+
+
+Supplied #97 validation at `f5a824e35f5d8b0fd514eb3a27aff4dc661f900b`
+passed docs, all workspace/Desktop typechecks, 566 core/integration tests,
+21 script tests with one platform skip, smoke, build and bundle-check. Actual
+isolated Electron ran 102 cases: **101 passed, 1 failed**. Archived cross-conversation
+recovery passed; the Action journey failed because Retry stayed disabled after
+reconciliation. This is historical evidence, not a corrected-source pass.
+
+The retained closure input includes a request UUID, but strict task-detail reads
+accept only the public conversation/task binding. Detail selection now captures
+exactly those two read fields, so reconciliation and subsequent refreshes can
+succeed without altering the retained mutation request. Two strict-input controller
+regressions reproduced unavailable reconciliation before the correction and pass
+afterward; **all 9 controller tests and 5 existing matcher tests pass locally**.
+The native/private-service Action test now validates actual strict request schemas
+and checks refusal → authorized denial → remount/read-only reconciliation → explicit
+same-request retry with a lost successful ACK. The Electron Action journey retains
+its enabled-Retry assertion and additionally checks unchanged operation identity,
+read-only open state and the authoritative closure timestamp. Updated native and
+Electron execution remain unavailable here, as do full corrected-head gates and
+fresh independent Review. A10 remains unmet. See the [strict binding correction
+and supplied validation](evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation).
+
+
+Supplied #97 validation at `cd00cf4b166080fc3df9dec93df62a4c3add4376`
+passed frozen installation, docs (98 files / 630 links) and complete typecheck,
+then failed one core/integration test: **567 passed / 568 total**. The strict
+private-service Action reconciliation regression and all nine controller tests
+passed in that supplied run. No later script-test, smoke, build, bundle-check or
+Electron result is present for that source.
+
+The lifecycle regression now observes the unrelated held task's expected recovery
+request during the intermediate configured restart before establishing a provider
+baseline. It retains exact per-task counts for the uncertain original, unrelated
+work and unstarted new attempt, checks closure/admission add no sends, fully stops
+the configured Harness and then measures keyless reopen separately. It still
+requires exactly one released slot, unchanged unrelated occupancy, preserved
+evidence/timestamp/linkage and zero keyless dispatch. This corrects a measurement
+interval that included configured recovery/shutdown; Engine and fixture behavior
+are unchanged. Nine controller and five matcher tests pass locally, and the changed
+native test passes Node syntax stripping only. Corrected dependency-backed/native
+and Electron execution remain unavailable; A10 is unmet. See the [supplied failure
+and recovery observation record](evidence/issue-97/README.md#configured-recovery-observation-and-keyless-reopen-baseline).
+
+
+Supplied #97 validation at `515a36fae6d2e74ad7fa4fc968fcb223414e6d3a`
+passed documentation, complete typecheck, **568 core/integration tests**, 21 script
+tests with one platform skip, smoke, build and bundle-check. Actual isolated
+Electron ran **102 cases: 101 passed, 1 failed**. The archived cross-conversation
+attention/continuation/restart journey, Action refusal/denial/closure journey,
+mounted reply races and corrected native lifecycle regression passed. The remaining
+failure was the existing Result Find compact/media journey's missing task-history
+warning after Engine termination.
+
+Tasks now announces disconnected history/result freshness directly from connection
+state, even when no exact task detail is selected. The canonical history-read
+warning appears unless an existing operation error is already displayed. This
+avoids relying on a failed poll when disconnected polling is suspended. Loaded
+content and local result Find remain available while Engine controls disable.
+The unchanged failing Electron assertion now also checks the no-selected-detail
+route, retained summaries/report, disabled refresh/result/follow-up controls and
+continued local search with no provider dispatch. Nine controller and five matcher
+tests pass locally; the updated non-JSX spec passes syntax stripping. Corrected
+JSX/typecheck/native/Electron execution and independent Review are unavailable
+here; A10 remains unmet. See the [workspace disconnection evidence](evidence/issue-97/README.md#workspace-disconnection-warning-without-selected-detail).
+
+
+Supplied #97 validation at `420d562ce078a01e94d489c49c6b4bebe5ee0121`
+passed all ordinary gates (568 core/integration tests; 21 script tests with one
+platform skip). Actual isolated Electron reported **100/102 passed**. Attention,
+Action refusal/closure and mounted race journeys passed. Two existing preservation
+journeys failed: Result Find compared an innerText baseline with default
+textContent, and Skill inspection did not observe its held-work provisional text.
+
+The Result Find assertion now compares innerText on both sides, preserving the
+entire summary check and both disconnect warnings. The affected Skill journey
+waits for the shell's scheduled launcher-focus return before typing, then checks
+one provider request and the exact conversation's pending admission before the
+unchanged provisional assertion. It verifies the same request ID's committed
+answer afterward. Source establishes a possible focus/keyboard race; unavailable
+local traces and Electron prevent a definitive runtime diagnosis or passing claim.
+Only specs/docs changed in this correction. Both failed files are identified for
+focused validation, with related Activity and attention coverage documented;
+focused results cannot replace the full final suite. Nine controller and five
+matcher tests pass locally; both specs pass syntax stripping. Full corrected-head
+verification and independent Review remain undemonstrated, so A10 is unmet. See
+the [supplied failures and scoped corrections](evidence/issue-97/README.md#summary-text-comparison-and-skill-return-focus-boundary).
+
+
+Supplied independent #97 Review at `ab38fff32cfb8c27225910e1c56d336ec8cf0351`
+reports all ordinary gates and **102/102 isolated Electron cases passed** (568
+core/integration tests; 21 script tests with one skip), but returns **REWORK** for
+two TaskWorkspace synchronization gaps: an older selected running detail hides
+newer completed-row controls, and delayed pre-closure history restores an open
+row after closure and selection changes. Both were reproduced locally using the
+production projection/reload and detail controller.
+
+History rows now retain their accepted mutable summary state. A superseding
+selected summary invalidates older detail reads and refreshes full detail, keeping
+instructions/identity readable with a stale warning. Completed result/continuation
+controls remain available. Closure start/outcome and full closure observation
+advance a history version, invalidate old page replies and refresh history
+independently of selection. Window-only verified closure facts protect the exact
+original row across navigation/remount; unverified open rows keep lifecycle
+controls unavailable. No mutation is automatically resent.
+
+Fifteen controller tests and five matcher tests pass locally. Two new Electron
+regressions mount the actual TaskWorkspace with held public ports for running →
+completed history and delayed history through closure → B → remount. They are
+authored but unexecuted here; syntax stripping does not validate JSX/types or
+Electron. No runtime/IPC/storage authority, dependency, fixture, harness or gate
+change is included. Corrected-head full validation and independent Review remain
+undemonstrated, so A10 is unmet. See the [review findings, reproductions and
+workspace correction](evidence/issue-97/README.md#independent-review-workspace-freshness-and-closure-fences).

@@ -348,3 +348,89 @@ Chat selection/drafts/Find/reading, title filter/pins, admission journal and run
 work retain their existing owners. No filter preference, index or new timer is
 stored. [Acceptance and local validation](../../docs/evidence/issue-93/README.md)
 map default-discovered tests and actual Electron journeys to A1–A9.
+
+## Issue #97: resolve attention from its exact saved detail
+
+An Inbox attention target opens independent task detail before the composer/history,
+including archived/later-page work from another conversation. Saved instructions,
+public conversation/task/request IDs, original reason, archive/status/allowance and
+open/closed check state remain visible without selecting its ordinary chat. Detail
+and history share attention presentation. Accepted history rows retain mutable
+status/counters/result state; a changed selected summary refreshes full detail
+without discarding instructions. Verified closure facts survive older page reads
+and destination changes.
+
+Explicit closure uses the existing private Engine operation and separately refreshes
+full authoritative detail. Refusal explains stopped-proof/Action prerequisites and
+occupied capacity; unknown reply retains its original binding/request UUID. No
+read, refresh, remount or reconnect repeats a mutation. A window-only closure
+session and saved destination preserve reconciliation through panel navigation.
+Pending, disconnected or unavailable detail disables lifecycle decisions. Loaded
+content can remain with a freshness warning, including when closure committed but
+the follow-up read failed. The Engine alone decides closure and its timestamp.
+
+Verified closed attention offers **Review a new task attempt**. Review shows exact
+instructions, original source conversation, fresh task/request IDs, current tools,
+new allowance and original `retryOf`; Cancel creates nothing. Confirm uses the
+existing admission. Immutable confirmed attempts survive unknown replies and panel
+remount, with an in-flight guard across instances; same-operation retry retains
+identity. Unconfirmed operations are not durable across complete Renderer loss.
+Closure does not undo effects, approve/resume an Action or replay old work.
+
+The detail has inert selectable wrapped instructions, a labelled keyboard-scrollable
+viewport, native controls/status, visible focus and composition/229 handling with
+existing theme/media styles. Connection state now reaches Tasks in both proactive
+and Skills & actions entry points. Existing chat, Find/results, Inbox/routine
+filters and admission recovery keep their owners. See the [A1–A10 regression map
+and actual local checks](../../docs/evidence/issue-97/README.md); dependency-backed
+and actual Electron execution remain unavailable in the coding container.
+
+
+When closure refuses because native execution has not finished stopping, the
+fixed explanation gives the existing recovery path: quit/reopen Wivyn, refresh
+the exact task and explicitly request closure again. Startup reconciliation owns
+native abort completion; closure never enables global scheduling or waives
+stopped proof. A related unresolved Action still requires its separate authorized
+review. The [supplied validation and correction record](../../docs/evidence/issue-97/README.md#supplied-isolated-electron-failures-and-stopped-proof-recovery)
+records the 100/102 historical Electron result and unexecuted corrected journeys.
+
+
+Reconciliation projects a retained closure input onto exactly taskId and
+conversationId when capturing detail selection. The mutation's requestId stays
+in the window-only closure session and is reused only for explicit closure retry;
+it never enters a strict task-detail read. Refused and unknown reply regressions
+reject extra read fields after remount, covering the same boundary as Main's
+validated private bridge. The [historical strict-input validation and correction](../../docs/evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation)
+distinguish passing local controller checks from unavailable corrected native and
+Electron execution; full acceptance is undemonstrated.
+
+
+TaskWorkspace announces disconnected history/result freshness even when the owner
+opened only a committed result and no exact task detail. Connection state directly
+supplies a status and the canonical history-read warning when no other operation
+error exists. Suspended polling need not fail to display the warning; existing
+mutation errors, loaded summaries/report and local Find stay in place, while
+Engine controls disable. The [supplied validation and disconnection regression](../../docs/evidence/issue-97/README.md#workspace-disconnection-warning-without-selected-detail)
+record passing attention/native journeys, the remaining Result Find warning
+failure and locally unavailable corrected Electron execution.
+
+
+The preservation regressions compare saved task summaries using the same innerText
+mode before/after disconnect. The Skill/chat journey waits for the existing
+scheduled launcher-focus return before typing and checks the original
+conversation's pending admission and same-request completion around inspection.
+The [latest supplied failures and test boundaries](../../docs/evidence/issue-97/README.md#summary-text-comparison-and-skill-return-focus-boundary)
+record exact validation limits. These spec corrections change no product runtime,
+Activity semantics, fixture, harness or test gate.
+
+
+The task workspace fences history by page generation and the retained attention
+session's mutation version. Closure start/outcome invalidates in-flight pages;
+post-operation history refresh remains independent of selected detail. Confirmed
+closed-attention status, reason and timestamp are retained by public binding in
+this window, so selection/remount cannot restore an old open control. Until full
+proof or a fresh closed summary is available, an affected open row stays disabled.
+History never receives a blanket overlay from old selected detail. Changed
+summaries mark full detail stale and reread it; identical polls do not repeat
+failed detail reads. See the [independent Review and workspace regressions](../../docs/evidence/issue-97/README.md#independent-review-workspace-freshness-and-closure-fences)
+for the passing historical suite, uncovered A6/A9 defects and local execution limits.

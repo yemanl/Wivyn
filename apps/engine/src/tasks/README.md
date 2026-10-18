@@ -184,3 +184,41 @@ not that any old scope has runnable authority. Known per-task policy failures
 remain frozen/abort-marked; subsequent safe admissions/recover and Inbox delivery
 remain available. Process lifecycle checks at production implementation/fetch
 boundaries follow asynchronous budget commits and retain conservative charges.
+
+## Issue #97: exact-detail owner closure and separate continuation
+
+The Renderer now reaches the existing closure/admission operations directly from
+an independent saved Inbox task detail, without finding a history row. Engine
+lifecycle semantics are unchanged: closure stops dispatch, requires bounded native
+stopped proof and resolved related Actions, retains reason/uncertainty/archive and
+all original identities, records one convergent timestamp and releases only that
+slot. New-attempt review uses current authority, fresh task/request IDs, original
+origin and `retryOf`; it never resumes old uncertain execution.
+
+Native regressions now retain an unrelated occupied task through closure, compare
+historical evidence and repeated timestamps, and inspect saved linkage across
+reopen. Production private-service regressions exercise real Action refusal,
+occupied capacity, wrong-binding rejection and Renderer read-only reconciliation
+when a real committed closure's reply is lost in a test adapter. No Engine runtime,
+private protocol, storage or safety-policy change is required. [Authored coverage
+and local execution limits](../../../../docs/evidence/issue-97/README.md) distinguish
+these unexecuted dependency-backed tests from the available pure controller checks.
+
+
+The connected Action regression also validates the shared strict private request
+schema before delegation: reconciliation after panel remount must send only the
+conversation/task binding to task_detail, while explicit closure retry keeps its
+original request UUID. Genuine refusal retains occupancy until authorized Action
+denial and Engine stopped proof; a lost successful ACK still reconciles by reading.
+The [strict-binding correction record](../../../../docs/evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation)
+separates current local controller execution from this unexecuted updated native test.
+
+
+The attention lifecycle regression observes the unrelated held task's configured
+recovery request before measuring no-replay behavior. It checks exact request
+counts independently for the uncertain original, unrelated task and admitted but
+unstarted new attempt, and samples the keyless baseline only after full configured
+Harness shutdown. Closure still releases exactly its slot while preserving
+unrelated occupancy and all original evidence. The [recovery observation record](../../../../docs/evidence/issue-97/README.md#configured-recovery-observation-and-keyless-reopen-baseline)
+documents the supplied failed native assertion and locally unavailable corrected
+native execution; it grants no runtime or stopped-proof change.
