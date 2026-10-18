@@ -1,4 +1,5 @@
 import { TaskAdmissionCompareRequestSchema, validateTaskAdmissionCompareReply, TaskCustodyRequestSchema, TaskCustodyReplySchema, TaskCustodyErrorSchema, ProactiveErrorSchema } from '@wivyn/contracts';
+import { captureTaskConfirmation } from './task-confirmation-admission.js';
 import { createTaskCustody } from './task-confirmations.js';
 import { RoutineFilteredRequestSchema, validateRoutineFilteredReply, MAX_ROUTINE_FILTER_REQUEST_BYTES } from '@wivyn/contracts';
 import { InboxFilteredRequestSchema, validateInboxFilteredReply, MAX_INBOX_FILTER_REQUEST_BYTES } from '@wivyn/contracts';
@@ -322,6 +323,7 @@ async function start() {
     try {
       let value: unknown = null;
       switch (request.operation) {
+        case 'confirm': value = await captureTaskConfirmation(request.input, input => taskCustody.confirm(input)); break;
         case 'summaries': value = await taskCustody.summaries(); break;
         case 'read': value = await taskCustody.read(request.input); break;
         case 'reconcile': value = await taskCustody.reconcile(request.input); break;

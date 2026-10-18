@@ -42,6 +42,10 @@ export function createTaskAdmissions(client: Pick<ProactiveClient, 'admit' | 'ta
         }
         retained.delete(origin); accepted.add(value);
       } catch (error) {
+        if (client.confirmations && error instanceof Error && error.message === 'confirmation_not_attempted') {
+          if (retained.get(origin) === value) { retained.delete(origin); released.add(value); }
+          throw error;
+        }
         const failure = ProactiveErrorSchema.safeParse(error instanceof Error ? error.message : '');
         if (failure.success && !['runtime_unavailable', 'corrupt_store'].includes(failure.data)) {
           try {

@@ -477,3 +477,14 @@ preserves focus; a deliberate move elsewhere is respected. The supplemental
 mounted production view/controller regression holds public cleanup/discovery
 ports for both acknowledgement and absent release. Actual native restart journeys
 remain separate evidence. See the [focused failure/correction record](../../docs/evidence/issue-99/README.md#supplied-focused-failures-and-cleanup-focussource-binding-corrections).
+
+
+Successful acknowledgement/release retires the exact shared admission attempt even
+if the workspace unmounts before the reply. This settlement uses a session callback
+separate from view subscriptions; stale completion cannot retire a newer or unrelated
+attempt. Definite Main preflight rejection removes only the rejected attempt,
+keeps its draft editable and reports the capacity/request-size bound. Unknown
+forward or filesystem outcomes stay unresolved. Verified admission is retained
+independently of transient status copy, so a latched cleanup/discovery failure and
+disconnect still distinguish admitted work from uncertain local removal. See the
+[review regression record](../../docs/evidence/issue-99/README.md#independent-review-r1r5-corrections).

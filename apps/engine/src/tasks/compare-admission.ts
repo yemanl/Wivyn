@@ -1,3 +1,4 @@
+import { ordinaryNativeConversation } from './native-provenance.js';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
@@ -24,13 +25,13 @@ export async function compareAdmission(harness: Harness, raw: unknown, registere
   const m = await harness.snapshot(TaskManifestDoc, context);
   if (m !== undefined) validate(ManifestSchema, m);
   if (!task && !request) {
-    if (stored !== undefined) refuse('corrupt_store');
+    if (stored !== undefined || m?.active.includes(input.taskId)) refuse('corrupt_store');
     return { input, disposition: 'absent' };
   }
   if (!task || !request || !m || !stored?.value) refuse('corrupt_store');
   const r = validate(RecordSchema, stored.value);
   validate(TaskLifecycleSchema, { task: publicView(r.row), ...r.lifecycle });
-  if (r.row.taskId !== input.taskId || !await harness.conversation(r.row.nativeId as ConversationId, context)) refuse('corrupt_store');
+  if (r.row.taskId !== input.taskId || !await ordinaryNativeConversation(harness, r.row.nativeId as ConversationId)) refuse('corrupt_store');
   const b = await harness.snapshot(BindingDoc, r.row.nativeId as ConversationId, context);
   const original = { taskId: r.row.taskId, conversationId: r.row.conversationId, requestId: r.row.requestId, content: r.row.content };
   if (!isDeepStrictEqual(b?.binding, original) || await identity(`native/${r.row.nativeId}`) !== input.taskId) refuse('corrupt_store');

@@ -347,8 +347,14 @@ returns the same input with matched or absent disposition. Both permanent indexe
 record, public/native binding and persisted ordered review digest must agree.
 Comparison shares admission serialization but uses only native snapshots and direct
 conversation reads: no commit, history refresh, scan, wake or execution. Its fixed
-bound is 14 document snapshots plus two native conversation lookups (including
-registered source validation); missing proof/inconsistent bindings fail closed.
+bound is 14 application document/view snapshot reads plus two native conversation
+handle lookups, including registered source validation. Each of the two native
+handles is checked through a disposable supported `viewState` mount: the native
+conversation ID must match and both owner and parent must be explicitly null.
+Comparison examines only that metadata and never traverses the mounted entries.
+Missing metadata, owned/forked sources or hidden task conversations, missing proof
+and inconsistent bindings fail closed. A manifest active reference contradicts
+absence even when both public indexes and the task record are missing.
 Old v1-v11 clients/formats and legacy task records remain compatible.
 
 Main exposes fixed summary discovery (at most 64 public origin/task/request
@@ -366,3 +372,27 @@ absence permits explicit original retry or guarded owner release only. Failures
 retain custody and block replacement. Cleanup failure distinguishes admitted work
 from uncertain local removal and never offers admission retry. No automatic expiry,
 eviction, permission restoration, Action resume or new identity is added.
+
+
+The production `proactive.admit` bridge uses the additive Main-only v12 custody
+`confirm` operation. Its correlation-bound reply carries a strict task summary
+or `{ input, code: "confirmation_full", admission: "not_attempted", persisted:
+false }`. The latter is created only from a typed custody preflight exception,
+before any file mutation or worker forward; forwarded errors with the same text
+cannot create that proof. Preload validates the complete result, original review,
+correlation and kind before exposing the fixed `confirmation_not_attempted` error.
+The Renderer retires only that exact rejected in-window attempt and keeps the
+draft editable with capacity/request-size guidance. Filesystem uncertainty and
+post-forward failure never take this path. Existing v7 request/reply/error shapes
+and legacy clients remain unchanged; Main still applies custody to legacy v7
+admission forwards. V12 custody envelopes retain their 131,072-byte limit; every
+actual admit/compare forwarded to Engine retains the 64,000-byte ceiling.
+
+A successful explicit cleanup reports its captured exact envelope to the shared
+in-window admission session independently of mounted/connection generations.
+That identity check can retire only the matching old attempt; obsolete completions
+cannot remove a replacement or update another destination. View publications
+remain generation-fenced. A verified-admitted fact is retained separately from
+transient errors. A cleanup persistence failure latches decisions closed and
+continues announcing admitted work versus unresolved local removal through failed
+discovery, reads, disconnect and reconnect; relaunch owns rereading disk.

@@ -1,3 +1,4 @@
+import { ordinaryNativeConversation } from './tasks/native-provenance.js';
 import { createConversationPins } from './conversation-pins.js';
 import { z } from 'zod';
 import { randomUUID, createHash } from 'node:crypto';
@@ -385,7 +386,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       }, { registeredRead: async id => {
         const entry = (await index()).conversations.find(e => e.conversationId === id);
         if (!entry) return false;
-        const native = await harness.conversation(entry.nativeId as ConversationId, context);
+        const native = await ordinaryNativeConversation(harness, entry.nativeId as ConversationId);
         const stored = await harness.snapshot(Admissions, entry.nativeId as ConversationId, context);
         return !!native && stored !== undefined && LedgerSchema.parse(stored).conversationId === id;
       }, admissionCeiling: async tx => ({ tools: taskTools.map(t => t.name), identities: await permissions(tx) }),

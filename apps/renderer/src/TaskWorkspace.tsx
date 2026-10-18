@@ -28,7 +28,7 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
   const [recovery] = useState(() => {
     if (!client.confirmations) return null;
     let value = recoverySessions.get(client);
-    if (!value) { value = createConfirmationRecovery(client.confirmations); recoverySessions.set(client, value); }
+    if (!value) { value = createConfirmationRecovery(client.confirmations, outcome => admissions.resolve(outcome.input, outcome.admitted)); recoverySessions.set(client, value); }
     return value;
   });
   const [, updateRecovery] = useState(0);
@@ -36,11 +36,6 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
     admissions.connection(connected);
     if (!recovery) return;
     const unsubscribe = recovery.subscribe(() => {
-      const settled = recovery.state().settled;
-      if (settled) {
-        if (admissions.get(settled.input.conversationId)) setError('');
-        admissions.resolve(settled.input, settled.admitted);
-      }
       updateRecovery(n => n + 1);
     });
     recovery.connection(connected); if (connected) void recovery.refresh();
@@ -63,6 +58,7 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
   const [archived, setArchived] = useState(false);
   const [content, setContent] = useState(drafts.get(conversationId) ?? '');
   const [attempt, setAttempt] = useState(admissions.get(conversationId));
+  const currentAttempt = useRef(attempt); currentAttempt.current = attempt;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(admissions.get(conversationId) ? 'Reply unavailable. The original confirmed admission is retained; inspect saved confirmations and reconcile the exact review before any retry.' : '');
   const query = useRef<{ cursor?: string; archived: boolean }>({ archived: false });
@@ -110,8 +106,11 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
       if (!alive.current) return;
       setAdmissionBusy(admissions.busy(conversationId));
       if (recovery) void recovery.refresh();
-      const retained = admissions.get(conversationId);
-      setAttempt(current => retained ?? (current && (admissions.accepted(current) || admissions.released(current)) ? undefined : current));
+      const original = currentAttempt.current;
+      const retained = admissions.get(original?.conversationId ?? conversationId);
+      const resolved = original && (admissions.accepted(original) || admissions.released(original));
+      setAttempt(retained ?? (resolved ? undefined : original));
+      if (resolved) setError('');
     });
     return () => { unsubscribe(); unsubscribeAdmission(); detailController.dispose(); };
   }, [detailController, session, admissions, conversationId]);
@@ -134,8 +133,9 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
     mutating.current = true; revision.current++;
     setBusy(true); setError(''); retry.current = operation;
     try { await operation(); retry.current = null; if (alive.current && refresh) await reload(); }
-    catch {
-      if (alive.current) setError(admissions.get(attempt?.conversationId ?? conversationId) ? 'Reply unavailable. Inspect retained confirmations and reconcile the exact saved review before retrying.' : retry.current ? 'Reply unavailable. Refresh authoritative state or retry the original operation with the same identity.' : 'The Engine did not accept this task. Cancel review to edit the retained draft and review current permissions.');
+    catch (failure) {
+      if (alive.current && failure instanceof Error && failure.message === 'confirmation_not_attempted') setError('Task confirmation was not sent or saved: the retained-confirmation capacity or request-size limit was reached. Your draft remains editable. Resolve another retained confirmation or shorten the review before trying again.');
+      else if (alive.current) setError(admissions.get(attempt?.conversationId ?? conversationId) ? 'Reply unavailable. Inspect retained confirmations and reconcile the exact saved review before retrying.' : retry.current ? 'Reply unavailable. Refresh authoritative state or retry the original operation with the same identity.' : 'The Engine did not accept this task. Cancel review to edit the retained draft and review current permissions.');
     }
     finally { mutating.current = false; if (alive.current) setBusy(false); }
   }

@@ -383,11 +383,17 @@ test('exact reviewed admission comparison: marker-free absence, immutable mismat
     const { capabilities, ...definition } = input;
     await service.admit(definition, { digest: createHash('sha256').update(JSON.stringify(capabilities)).digest('hex'), ceiling: async () => ({ tools: [], identities: [] }) });
     const before = await harness.snapshot(TaskRecords, input.taskId, context);
-    let commits = 0, reads = 0;
+    let commits = 0, reads = 0, views = 0;
+    const conversation = harness.conversation.bind(harness);
+    harness.conversation = async (...args: Parameters<typeof conversation>) => {
+      const handle = await conversation(...args);
+      if (handle) { const viewState = handle.viewState.bind(handle); handle.viewState = async ctx => { views++; return viewState(ctx); }; }
+      return handle;
+    };
     const commit = harness.commit.bind(harness); const snapshot = harness.snapshot.bind(harness);
     harness.commit = ((...args: Parameters<typeof commit>) => { commits++; return commit(...args); }) as typeof harness.commit;
     harness.snapshot = ((...args: unknown[]) => { reads++; return Reflect.apply(snapshot, harness, args); }) as typeof harness.snapshot;
-    const proof = await service.compare(input); assert.equal(proof.disposition, 'matched'); assert.ok(reads <= 14); assert.equal(commits, 0); assert.equal(f.calls(), 0);
+    const proof = await service.compare(input); assert.equal(proof.disposition, 'matched'); assert.ok(reads + views <= 14); assert.equal(views, 1); assert.equal(commits, 0); assert.equal(f.calls(), 0);
     assert.deepEqual(await harness.snapshot(TaskRecords, input.taskId, context), before);
     for (const changed of [
       { ...input, content: 'edited' }, { ...input, taskId: randomUUID() }, { ...input, requestId: randomUUID() }, { ...input, conversationId: randomUUID() },
@@ -397,7 +403,7 @@ test('exact reviewed admission comparison: marker-free absence, immutable mismat
       { ...input, capabilities: [{ ...input.capabilities[0]!, label: 'changed' }, input.capabilities[1]!] },
     ]) await assert.rejects(service.compare(changed));
     assert.equal(commits, 0); assert.equal(f.calls(), 0);
-    harness.commit = commit; harness.snapshot = snapshot;
+    harness.commit = commit; harness.snapshot = snapshot; harness.conversation = conversation;
     await harness.commit(async tx => { (await tx.doc(TaskRecords, input.taskId, null)).value!.reviewDigest = null; }, context);
     await assert.rejects(service.compare(input), /conflict/);
     await harness.commit(async tx => { (await tx.doc(TaskIdentities, `request/${input.conversationId}/${input.requestId}`, null)).taskId = null; }, context);
@@ -405,5 +411,77 @@ test('exact reviewed admission comparison: marker-free absence, immutable mismat
     service.dispose(); await harness.close(context); ({ harness, service } = await f.open());
     await assert.rejects(service.initialize(), /corrupt_store/);
     await assert.rejects(service.compare(input), /corrupt_store/); assert.equal(f.calls(), 0);
+  } finally { service.dispose(); await harness.close(context); await f.close(); }
+});
+
+test('active manifest contradicting absent identities fails private comparison and Main release/retry without commits or forwards', async () => {
+  const { createTaskCustody, readTaskConfirmations } = await import('../../../desktop/src/task-confirmations.js');
+  const { taskAdmissionCompareRequest } = await import('../task-confirmation-service.js');
+  const { TaskAdmissionCompareRequestSchema } = await import('@wivyn/contracts');
+  const f = await fixture(); f.keyless(); const { harness, service } = await f.open();
+  const input = { ...f.input('Contradictory active authority'), budget: DEFAULT_EXECUTION_BUDGET, retryOf: null, capabilities: [] };
+  let forwards = 0;
+  const path = join(f.directory, 'confirmation.json');
+  const custody = await createTaskCustody(path, { compare: value => service.compare(value), forward: async () => { forwards++; throw new Error('runtime_unavailable'); } });
+  const commit = harness.commit.bind(harness);
+  try {
+    await service.initialize(); await assert.rejects(custody.confirm(input), /runtime_unavailable/);
+    await harness.commit(async tx => { const m = await tx.doc(TaskManifestDoc); m.count = 1; m.active.push(input.taskId); }, context);
+    assert.equal(await harness.snapshot(TaskRecords, input.taskId, context), undefined);
+    assert.equal(await harness.snapshot(TaskIdentities, `task/${input.taskId}`, context), undefined);
+    assert.equal(await harness.snapshot(TaskIdentities, `request/${input.conversationId}/${input.requestId}`, context), undefined);
+    const manifest = await harness.snapshot(TaskManifestDoc, context); let commits = 0;
+    harness.commit = ((...args: Parameters<typeof commit>) => { commits++; return commit(...args); }) as typeof harness.commit;
+    await assert.rejects(service.compare(input), /corrupt_store/);
+    const req = TaskAdmissionCompareRequestSchema.parse({ schemaVersion: 12, id: randomUUID(), operation: 'task_admission_compare', input });
+    const reply = await taskAdmissionCompareRequest({ proactive: { check() {}, tasks: () => service } }, req);
+    assert.equal(reply.kind, 'error'); if (reply.kind === 'error') assert.equal(reply.code, 'corrupt_store');
+    await assert.rejects(custody.release(input), /corrupt_store/); await assert.rejects(custody.retry(input), /corrupt_store/);
+    assert.deepEqual(await readTaskConfirmations(path), [input]); assert.equal(forwards, 1); assert.equal(commits, 0); assert.equal(f.calls(), 0);
+    assert.deepEqual(await harness.snapshot(TaskManifestDoc, context), manifest);
+  } finally { harness.commit = commit; service.dispose(); await harness.close(context); await f.close(); }
+});
+
+test('review comparison rejects owned and forked hidden native mappings with otherwise exact bindings', async () => {
+  const { BindingDoc } = await import('./service.js');
+  const { ordinaryNativeConversation } = await import('./native-provenance.js');
+  const f = await fixture(); const { harness, service } = await f.open();
+  try {
+    const root = await harness.root(context); assert.equal(await ordinaryNativeConversation(harness, root.id), true); await root.configure({ model: f.provider.model! }, context);
+    const requestId = randomUUID(); await root.submit({ type: 'input', content: 'Native provenance fixture', requestId }, context); await root.waitForIdle(context);
+    const native = await harness.commit(async tx => ({ submission: await tx.submissionByRequest(root.id, requestId), tasks: await tx.scanTasks({ conversationId: root.id }, 32) }), context);
+    assert.ok(native.submission?.type === 'input' && native.submission.status === 'done');
+    const answer = native.submission.answer;
+    const owner = native.tasks.items[0]; assert.ok(owner);
+    const owned = await harness.createConversation({ ownership: { kind: 'task', taskId: owner.id } }, context);
+    const fork = await harness.commit(tx => tx.forkConversation(root.id, answer, { ownership: { kind: 'ownerless' } }), context);
+    // Admit providerless work so this fixture measures only the comparison.
+    const keylessService = createTaskLifecycleService({ harness, policy: { registered: f.registered, configuration: async () => null }, authority: { async verifyAndBind() {} }, coordinate: async op => op() }, { registeredRead: async id => id === f.origin });
+    try {
+      await keylessService.initialize();
+      for (const target of [owned, fork]) {
+        const input = { ...f.input('Exact review with corrupt native mapping'), budget: DEFAULT_EXECUTION_BUDGET, capabilities: [], retryOf: null };
+        const { capabilities, ...definition } = input;
+        await keylessService.admit(definition, { digest: createHash('sha256').update(JSON.stringify(capabilities)).digest('hex'), ceiling: async () => ({ tools: [], identities: [] }) });
+        const originalRecord = await harness.snapshot(TaskRecords, input.taskId, context); assert.ok(originalRecord?.value);
+        await harness.commit(async tx => {
+          const r = (await tx.doc(TaskRecords, input.taskId, null)).value!;
+          r.row.nativeId = target.id;
+          (await tx.doc(BindingDoc, target.id)).binding = { taskId: input.taskId, conversationId: input.conversationId, requestId: input.requestId, content: input.content };
+          (await tx.doc(TaskIdentities, `native/${target.id}`, null)).taskId = input.taskId;
+        }, context);
+        const before = await harness.snapshot(TaskRecords, input.taskId, context); const calls = f.calls();
+        const commit = harness.commit.bind(harness); let commits = 0;
+        harness.commit = ((...args: Parameters<typeof commit>) => { commits++; return commit(...args); }) as typeof harness.commit;
+        try { await assert.rejects(keylessService.compare(input), /corrupt_store/); assert.equal(commits, 0); assert.equal(f.calls(), calls); }
+        finally { harness.commit = commit; }
+        assert.deepEqual(await harness.snapshot(TaskRecords, input.taskId, context), before);
+        await harness.commit(async tx => {
+          (await tx.doc(TaskRecords, input.taskId, null)).value = structuredClone(originalRecord.value);
+          (await tx.doc(BindingDoc, target.id)).binding = null;
+          (await tx.doc(TaskIdentities, `native/${target.id}`, null)).taskId = null;
+        }, context);
+      }
+    } finally { keylessService.dispose(); }
   } finally { service.dispose(); await harness.close(context); await f.close(); }
 });

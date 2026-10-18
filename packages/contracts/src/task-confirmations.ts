@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TaskAdmissionSchema, ProactiveErrorSchema } from './task-lifecycle.js';
+import { TaskAdmissionSchema, ProactiveErrorSchema, TaskSummarySchema } from './task-lifecycle.js';
 import { CapabilitySelectionSchema } from './routines.js';
 export const MAX_TASK_CONFIRMATION_FILE_BYTES = 4_194_304;
 export const MAX_TASK_CONFIRMATION_REQUEST_BYTES = 64_000;
@@ -37,7 +37,20 @@ export interface TaskConfirmationClient {
   release(input: ReviewedTaskAdmission): Promise<void>;
 }
 const base = { schemaVersion: z.literal(12), id: z.uuid() };
+// Main-only proof: this confirmation hit a definite bound before any save/forward.
+export const TaskConfirmationPreflightSchema = z.strictObject({
+  input: ReviewedTaskAdmissionSchema, code: z.literal('confirmation_full'),
+  admission: z.literal('not_attempted'), persisted: z.literal(false),
+});
+export const TaskConfirmationAdmissionResultSchema = z.union([TaskSummarySchema, TaskConfirmationPreflightSchema]);
+export function validateTaskConfirmationAdmissionResult(raw: unknown, input: ReviewedTaskAdmission) {
+  const result = TaskConfirmationAdmissionResultSchema.parse(raw);
+  if ('admission' in result ? JSON.stringify(result.input) !== JSON.stringify(ReviewedTaskAdmissionSchema.parse(input))
+    : result.taskId !== input.taskId || result.conversationId !== input.conversationId || result.requestId !== input.requestId) throw new Error('runtime_unavailable');
+  return result;
+}
 export const TaskCustodyRequestSchema = z.discriminatedUnion('operation', [
+  z.strictObject({ ...base, operation: z.literal('confirm'), input: ReviewedTaskAdmissionSchema }),
   z.strictObject({ ...base, operation: z.literal('summaries'), input: z.strictObject({}) }),
   z.strictObject({ ...base, operation: z.literal('read'), input: TaskConfirmationBindingSchema }),
   z.strictObject({ ...base, operation: z.literal('reconcile'), input: ReviewedTaskAdmissionSchema }),
@@ -47,6 +60,7 @@ export const TaskCustodyRequestSchema = z.discriminatedUnion('operation', [
 ]).refine(v => serializedBytes(v) <= 131_072);
 export const TaskCustodyErrorSchema = z.enum(['confirmation_full', 'confirmation_conflict', 'confirmation_unavailable', 'confirmation_uncertain', 'runtime_unavailable', 'policy_denied', 'capacity', 'not_found', 'conflict', 'corrupt_store', 'provider_unavailable', 'connection_required', 'deadline_exceeded', 'budget_exhausted', 'not_stopped']);
 export const TaskCustodyReplySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ ...base, kind: z.literal('confirm'), value: TaskConfirmationAdmissionResultSchema }),
   z.strictObject({ ...base, kind: z.literal('summaries'), value: TaskConfirmationSummariesSchema }),
   z.strictObject({ ...base, kind: z.literal('read'), value: ReviewedTaskAdmissionSchema }),
   z.strictObject({ ...base, kind: z.literal('reconcile'), value: TaskAdmissionComparisonSchema }),

@@ -1,4 +1,4 @@
-import { TaskCustodyRequestSchema, TaskCustodyReplySchema } from '@wivyn/contracts';
+import { TaskCustodyRequestSchema, TaskCustodyReplySchema, validateTaskConfirmationAdmissionResult } from '@wivyn/contracts';
 import { RoutineFilteredRequestSchema, validateRoutineFilteredReply } from '@wivyn/contracts';
 import { InboxFilteredRequestSchema, validateInboxFilteredReply } from '@wivyn/contracts';
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '@wivyn/contracts';
@@ -93,7 +93,13 @@ const bridge: DesktopBridge = {
     pause: input => proactiveCall('routine_pause', input), resume: input => proactiveCall('routine_resume', input),
     end: input => proactiveCall('routine_end', input), runNow: input => proactiveCall('routine_run_now', input),
     routine: input => proactiveCall('routine_get', input), routines: input => proactiveCall('routine_page', input), occurrences: input => proactiveCall('occurrence_page', input),
-    admit: input => proactiveCall('task_admit', input), tasks: input => proactiveCall('task_page', input), task: input => proactiveCall('task_detail', input),
+    admit: async (...args) => {
+      if (args.length !== 1) throw new Error('invalid_input');
+      const input = args[0];
+      const result = validateTaskConfirmationAdmissionResult(await custodyCall('confirm', input), input);
+      if ('admission' in result) throw new Error('confirmation_not_attempted');
+      return result;
+    }, tasks: input => proactiveCall('task_page', input), task: input => proactiveCall('task_detail', input),
     archive: input => proactiveCall('task_archive', input), closeAttention: input => proactiveCall('task_close_attention', input),
     result: input => proactiveCall('result_get', input), reference: input => proactiveCall('result_reference', input),
     inbox: input => proactiveCall('inbox_page', input), inboxItem: input => proactiveCall('inbox_get', input), decideInbox: input => proactiveCall('inbox_decide', input),

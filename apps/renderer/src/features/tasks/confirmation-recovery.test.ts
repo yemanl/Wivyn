@@ -89,3 +89,34 @@ test('successful acknowledgement/release publishes exact removal while later dis
     assert.equal(finished, true); assert.deepEqual(c.state().summaries, [binding(b)]);
   }
 });
+test('verified admitted survives latched cleanup/discovery/read failure and disconnect', async () => {
+  const f = fixture(); f.matched(); const c = createConfirmationRecovery(f.client);
+  await c.refresh(); await c.inspect(binding(a));
+  const uncertain = async () => { throw new Error('confirmation_uncertain'); };
+  f.client.acknowledge = uncertain; f.client.summaries = uncertain; f.client.read = uncertain;
+  await c.acknowledge();
+  assert.equal(c.state().phase, 'uncertain'); assert.match(c.state().message, /exact task was admitted/);
+  c.connection(false); assert.match(c.state().message, /exact task was admitted/);
+  c.connection(true); await c.refresh(); await c.inspect(binding(a));
+  assert.match(c.state().message, /exact task was admitted/);
+  assert.equal(c.state().phase, 'uncertain'); await c.retry(); assert.equal(f.forwards(), 0);
+  assert.equal(c.blocked('unrelated'), true);
+});
+test('exact cleanup outcome survives panel lifetime invalidation without overwriting a newer destination', async () => {
+  for (const kind of ['acknowledge', 'release'] as const) {
+    const f = fixture(); if (kind === 'acknowledge') f.matched();
+    const outcomes: { input: ReviewedTaskAdmission; admitted: boolean }[] = [];
+    const c = createConfirmationRecovery(f.client, outcome => { outcomes.push(outcome); });
+    await c.refresh(); await c.inspect(binding(a));
+    const held = deferred<void>();
+    if (kind === 'acknowledge') { const original = f.client.acknowledge; f.client.acknowledge = async value => { await held.promise; await original(value); }; }
+    else { const original = f.client.release; f.client.release = async value => { await held.promise; await original(value); }; }
+    const pending = c[kind](); c.connection(false); c.connection(true);
+    held.resolve(); await pending;
+    assert.deepEqual(outcomes, [{ input: a, admitted: kind === 'acknowledge' }]);
+    assert.equal(c.state().input, null); assert.deepEqual(c.state().summaries, [binding(b)]);
+    await c.inspect(binding(b));
+    assert.deepEqual(c.state().input, b); assert.deepEqual(c.state().summaries, [binding(b)]);
+    assert.equal(f.forwards(), 0);
+  }
+});

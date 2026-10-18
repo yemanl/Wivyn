@@ -1,6 +1,6 @@
 import { TaskAdmissionCompareRequestSchema, validateTaskAdmissionCompareReply, ProactiveErrorSchema } from '@wivyn/contracts';
 import type { Agent } from './agent.js';
-export async function taskAdmissionCompareRequest(agent: Agent | undefined, raw: unknown) {
+export async function taskAdmissionCompareRequest(agent: { proactive: Pick<Agent['proactive'], 'check' | 'tasks'> } | undefined, raw: unknown) {
   const request = TaskAdmissionCompareRequestSchema.parse(raw);
   const base = { schemaVersion: 12 as const, id: request.id };
   try {

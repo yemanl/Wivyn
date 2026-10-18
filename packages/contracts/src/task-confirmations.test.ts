@@ -25,3 +25,18 @@ test('comparison replies bind correlation, expected kind and full ordered review
   assert.equal(TaskCustodyRequestSchema.safeParse({ schemaVersion: 12, id: randomUUID(), operation: 'execute', input: {} }).success, false);
   assert.equal(TaskCustodyRequestSchema.safeParse({ schemaVersion: 12, id: randomUUID(), operation: 'summaries', input: { extra: 1 } }).success, false);
 });
+test('Main-only confirmation preflight proof is strict, request-bound and separate from legacy v7 errors', async () => {
+  const { TaskCustodyReplySchema, validateTaskConfirmationAdmissionResult } = await import('./task-confirmations.js');
+  const a = ReviewedTaskAdmissionSchema.parse(input());
+  const value = { input: a, code: 'confirmation_full', admission: 'not_attempted', persisted: false };
+  const request = TaskCustodyRequestSchema.parse({ schemaVersion: 12, id: randomUUID(), operation: 'confirm', input: a });
+  const reply = TaskCustodyReplySchema.parse({ schemaVersion: 12, id: request.id, kind: 'confirm', value });
+  assert.equal(reply.kind, 'confirm'); if (reply.kind === 'confirm') assert.deepEqual(reply.value, value);
+  assert.deepEqual(validateTaskConfirmationAdmissionResult(value, a), value);
+  const summary = { taskId: a.taskId, conversationId: a.conversationId, requestId: a.requestId, status: 'queued', cancelRequested: false, reason: 'provider_unavailable', preview: a.content, resultId: null, archived: false, attentionClosedAt: null, retryOf: null, createdAt: null, settledAt: null, execution: null };
+  assert.deepEqual(validateTaskConfirmationAdmissionResult(summary, a), summary);
+  assert.throws(() => validateTaskConfirmationAdmissionResult({ ...summary, requestId: randomUUID() }, a));
+  for (const changed of [{ ...value, persisted: true }, { ...value, admission: 'unknown' }, { ...value, extra: true }, { ...value, code: 'confirmation_uncertain' }, { ...value, input: { ...a, taskId: randomUUID() } }]) {
+    assert.throws(() => validateTaskConfirmationAdmissionResult(changed, a));
+  }
+});

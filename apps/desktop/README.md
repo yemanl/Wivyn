@@ -116,3 +116,13 @@ The Renderer must accept complete matched proof before acknowledging cleanup.
 See the [contract](../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
 and [execution limits](../../docs/evidence/issue-99/README.md). This is unencrypted
 transport custody, without an execution queue or power-loss guarantee.
+
+
+Production `proactive.admit` now uses the Main-only v12 custody `confirm` request.
+A strict correlation/review-bound result distinguishes a summary from a definite
+`confirmation_full` preflight proof (`not_attempted`, `persisted: false`). Only
+the typed exception raised before capture/forward can produce that proof; an
+uncertain file operation or forwarded failure cannot. Preload validates it before
+reporting `confirmation_not_attempted`, allowing the exact rejected draft to stay
+editable. The legacy v7 protocol and its error set retain their shapes. See
+[review regressions and pending host checks](../../docs/evidence/issue-99/README.md#independent-review-r1r5-corrections).

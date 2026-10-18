@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { TaskConfirmationJournalSchema, ReviewedTaskAdmissionSchema, fitsTaskConfirmation, MAX_TASK_CONFIRMATION_FILE_BYTES } from '@wivyn/contracts';
 import type { ReviewedTaskAdmission, TaskAdmissionComparison, TaskSummary } from '@wivyn/contracts';
 
+export class TaskConfirmationPreflightError extends Error { constructor() { super('confirmation_full'); } }
+
 export async function readTaskConfirmations(path: string): Promise<ReviewedTaskAdmission[]> {
   let file;
   try { file = await open(path, 'r'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
@@ -41,13 +43,13 @@ export async function createTaskCustody(path: string, ports: {
   }
   async function persist(next: ReviewedTaskAdmission[]) {
     // Size/schema preflight is definite, before any filesystem mutation.
-    if (!TaskConfirmationJournalSchema.safeParse({ schemaVersion: 1, entries: next }).success) throw new Error('confirmation_full');
+    if (!TaskConfirmationJournalSchema.safeParse({ schemaVersion: 1, entries: next }).success) throw new TaskConfirmationPreflightError();
     try { await writeTaskConfirmations(path, next); entries = next; }
     catch { broken = 'confirmation_uncertain'; throw new Error(broken); }
   }
   function parsed(raw: ReviewedTaskAdmission) {
     const input = ReviewedTaskAdmissionSchema.parse(raw);
-    if (!fitsTaskConfirmation(input)) throw new Error('confirmation_full'); return input;
+    if (!fitsTaskConfirmation(input)) throw new TaskConfirmationPreflightError(); return input;
   }
   function exact(input: ReviewedTaskAdmission) {
     check(); const saved = entries.find(e => e.conversationId === input.conversationId);

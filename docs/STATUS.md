@@ -961,3 +961,35 @@ Revised JSX/typecheck/Electron execution, complete exact-head gates and fresh
 independent Review remain pending_host/unrun. The host reruns the prior-failing
 file before complete validation; focused results never replace final evidence.
 See [focus and explicit source binding evidence](evidence/issue-99/README.md#supplied-focused-failures-and-cleanup-focussource-binding-corrections).
+
+
+Supplied independent #99 Review at
+`8b5eb065a7d0884badcd2f3af234aa7f0c0beaf6` reports all ordinary gates,
+598 core/integration tests, 24 script tests with one platform skip and **108/108**
+isolated Electron cases passed. It nevertheless returned **REWORK** for five
+uncovered defects; that head did not receive acceptance.
+
+Successful cleanup now retires its exact shared in-window admission independently
+of panel subscriptions/lifetimes, without settling unrelated/replacement attempts.
+The production bridge uses an additive Main-only v12 confirm result to distinguish
+definite custody capacity/size preflight rejection from filesystem/forward
+uncertainty. Only a typed exception before capture/forward can produce a strict
+not-attempted/unsaved proof. Its validated rejection leaves the draft editable and
+announces the actual bound. Legacy v7 formats and errors retain their shapes.
+
+Engine comparison rejects active-manifest evidence contradicting absence and
+validates native ID/owner/fork metadata for both ordinary source and hidden task.
+Disposable read-only views use no commit, entry traversal, history refresh or wake;
+the bound is 14 application document/view reads plus two native handle lookups.
+Verified-admitted status remains separate from transient errors, preserving the
+admitted-versus-uncertain-local-cleanup distinction through latched discovery/read
+failures and disconnect/reconnect.
+
+Two new controller regressions reproduced the lifetime settlement and admitted-copy
+failures before correction. All 11 confirmation recovery and 15 attention controller
+tests now pass locally; three transport callback tests and non-JSX syntax checks
+also pass. Default-discovered contract, connected custody/session, native corruption,
+static React and real mounted bridge/file regressions are authored for R1–R5.
+Revised typecheck/dependency-backed execution, complete exact-head isolated Electron
+and fresh independent Review remain pending_host/unrun. No acceptance or corrected
+full-suite pass is claimed. See the [independent Review corrections and evidence](evidence/issue-99/README.md#independent-review-r1r5-corrections).

@@ -55,6 +55,7 @@ file changed.
 | `apps/renderer/src/features/tasks/confirmation-recovery.test.ts` | Destroyed controller hydration, full exact review, absent/matched decisions, no automatic sends, A/B isolation, stale/disconnected/mismatched replies, repeated activation, refusal, cleanup uncertainty, discovery/compare reordering and property-key-order normalization |
 | `apps/renderer/src/features/tasks/TaskConfirmationRecovery.test.ts` | Inert escaped exact review, original capability/linkage/budget and accessible state/action distinction |
 | `tests/desktop/task-confirmations.spec.ts` | Actual mounted lost-ACK → full quit/keyless reopen → exact admitted proof/cleanup; Skills confirmation saved while one real worker post is withheld → full reopen/no auto-send → explicit original retry; independent A/B plus ordinary B chat; keyboard/composition/compact/media/disconnect |
+| `tests/desktop/task-confirmation-lifetimes.spec.ts` | Actual Main file/bridge and production workspace: held cleanup across unmount/remount, B preservation/fresh review, mounted size/capacity rejection; synthetic timing/discovery/capacity seeding disclosed below |
 | `tests/desktop/task-confirmation-focus.spec.ts` | Supplemental mounted production view/controller: held cleanup and discovery, failure/reconciliation, Enter/Space guards, focus transfer before action completion and respect for moved focus; actual bridge/native custody unchanged |
 | `tests/desktop/proactive.spec.ts` | Existing genuine archived cross-conversation attention stopped-proof/closure, cancelled new review and separately confirmed linked attempt now includes lost ACK/full keyless restart/exact recovery without resubmit; existing remount test uses matched acknowledgement |
 
@@ -248,6 +249,63 @@ focus spec, existing conversation-pin focus, task workspace/attention races,
 proactive continuation and ordinary conversation/chat recovery. Final evidence
 still requires the complete suite. No dependency, fixture, harness, manifest,
 policy or permission change is included.
+
+## Independent Review R1–R5 corrections
+
+The supplied independent Review of head
+`8b5eb065a7d0884badcd2f3af234aa7f0c0beaf6` examined the full 42-file diff
+and matching SHA/diff-bound controller logs. It reports successful frozen install,
+docs, complete typecheck, **598 core/integration tests**, **24 script tests** with
+one additional platform skip, smoke, build, bundle-check, focused **3/3** Electron
+and complete **108/108** isolated Electron tests. Review nevertheless returned
+**REWORK** for R1–R5, failing A3/A6/A7/A8/A11 and therefore A12. That historical
+suite pass does not establish acceptance or corrected-source evidence. Its binary
+artifacts are not available in this coding snapshot.
+
+| Finding | Correction and regression |
+| --- | --- |
+| R1: cleanup completion lost across panel lifetime | A session callback delivers exact successful cleanup independently of React subscriptions/generations. `createTaskAdmissions.resolve` checks the whole captured review before retiring an old attempt. View updates remain fenced, and stale settlement presentation no longer clears newer errors. Controller tests hold acknowledgement/release through disconnect/remount and preserve unrelated/replacement attempts. New mounted TaskWorkspace journeys hold real cleanup across unmount, verify actual file removal, preserve B and enable fresh review. |
+| R2: definite bound rejection becomes unknown | An additive Main-only v12 custody `confirm` result carries an exact reviewed preflight proof (`confirmation_full`, `not_attempted`, `persisted: false`). Only a typed exception raised by custody before file mutation/forwarding can produce it. Preload validates correlation/kind/review and exposes the fixed rejection; the admission session retires only that rejected attempt, retaining editable text and truthful capacity/size guidance. Legacy v7 shapes remain unchanged. Contract and connected custody/result/controller tests cover size/capacity, unchanged disk/counters, uncertainty and a same-text forward error that must not claim preflight. Mounted regressions exercise size and the 65th origin through the actual bridge. |
+| R3: active manifest ignored by absent branch | Comparison rejects an active reference to the requested task even if both indexes and its record are missing. A real Harness fixture seeds exactly that schema-valid contradiction and checks private error mapping, Main release/retry refusal, retained file, zero comparison commits/extra forwards/provider calls and unchanged manifest. |
+| R4: native handles mistaken for provenance | Both production source registration and hidden task comparison validate native ID plus explicitly null owner/parent metadata through supported disposable `viewState` mounts. Missing metadata fails closed. No entries are traversed. The conservative bound remains 14 application document/view snapshot reads and two native handle lookups, including production source validation. Native fixtures cover owned/forked source registrations with exact ledgers and owned/forked hidden task mappings with exact public binding/reverse identity; comparison commits and provider calls are measured separately from fixture creation. |
+| R5: cleanup uncertainty loses admitted status | Verified-admitted review is separate from transient messages. The uncertainty latch blocks decisions and dependent reviews through discovery/read failures and connection changes. The final announcement retains admitted work versus unresolved local removal. The new controller and static-rendering regressions model Main's latch: acknowledgement and subsequent summaries/reads fail, then disconnect/reconnect occurs. |
+
+Two new production-controller regressions were executed before the recovery
+correction. They reproduced the missing admitted prefix after latched summary
+failure and the missing cleanup outcome after lifetime invalidation: **9 passed /
+2 failed**. After correction, **all 11 confirmation recovery tests pass**. The
+additional connected admission-session, custody, native and mounted regressions
+are authored but cannot run without installed dependencies here. No unavailable
+native/Electron baseline reproduction is claimed.
+
+Actual local checks on Node 22.22.3:
+
+- `node --experimental-strip-types --import /tmp/resolve-local-ts.mjs --test apps/renderer/src/features/tasks/confirmation-recovery.test.ts apps/renderer/src/features/tasks/attention-controller.test.ts`: **26 passed** (11 confirmation recovery and 15 attention tests). The temporary loader only maps relative source `.js` imports to existing `.ts` files.
+- `node --test scripts/task-confirmation-transport.test.mjs`: **3 passed**.
+- Node TypeScript syntax stripping passed for the changed non-JSX Contracts,
+  Desktop, Engine, controller and Electron `.ts` sources. These checks are not
+  TypeScript typechecking, JSX validation or native execution.
+- `node scripts/check-docs.mjs`: passed; current counts appear in command output.
+
+Affected default-discovered checks: `task-confirmations.test.ts` in Contracts and
+Desktop resident tests; `confirmation-recovery.test.ts`, `admission-recovery.test.ts`
+and `TaskConfirmationRecovery.test.ts`; Engine `tasks/lifecycle.test.ts` and
+`task-confirmation-service.test.ts`. Actual Electron diagnostics include the new
+`task-confirmation-lifetimes.spec.ts`, existing `task-confirmations.spec.ts`,
+`task-confirmation-focus.spec.ts`, workspace/attention races, proactive continuation
+and ordinary chat preservation. The supplied prior-failing Electron list is empty:
+the preceding complete suite passed and these are independent Review findings.
+The new size case controls capability discovery only; capture, preflight and the
+bridge are real. The capacity case seeds synthetic valid custody while Electron
+is stopped; it tests rejection, not the mounted capture-to-restart claim already
+covered by the original journeys. Cleanup cases use actual native admission,
+existing lost-ACK/withheld-post seams, real journal writes and held client cleanup
+timing. No shared fixture, harness, dependency, policy or manifest is changed.
+
+Corrected exact-head typechecking, dependency-backed unit/integration/static React
+checks, the complete isolated Electron suite and fresh independent Review remain
+**pending_host/unrun**. They remain mandatory acceptance gates; authored coverage
+and local pure tests do not replace them.
 
 ## Coding handoff and mandatory host evidence
 

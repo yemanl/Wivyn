@@ -232,8 +232,12 @@ manual provenance, exact normalized instructions/budget/retryOf and the persiste
 ordered public capability-review digest. It never calls `refresh`, `start`,
 `publish`, allowance reservation, scheduling or current discovery. Missing proof
 cannot match; missing required records/indexes fail closed. The conservative
-bound is 14 document snapshots and two native handle lookups including production
-source validation; no catalog traversal or new manifest is needed. Legacy/null
+bound is 14 application document/view snapshot reads and two native handle lookups
+including production source validation; no catalog traversal or new manifest is
+needed. Disposable `viewState` mounts validate matching native IDs and explicitly
+null owner/parent metadata for both source and hidden task, without traversing
+entries. An active manifest reference prevents absent success even when public
+indexes and the task record are missing. Legacy/null
 proof remains readable by older clients but cannot prove a reviewed confirmation.
 See [v12](../../../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
 and [coverage/execution limits](../../../../docs/evidence/issue-99/README.md).

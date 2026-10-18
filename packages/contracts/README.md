@@ -100,3 +100,11 @@ crosses the boundary. Production supplies the optional additive
 compatibility. V1–v11 and old task records keep their shapes. See the
 [v12 semantics](../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
 and [validation limits](../../docs/evidence/issue-99/README.md).
+
+
+The additive Main-only v12 custody `confirm` operation returns a strict summary or
+an exact-review-bound preflight result proving `admission: "not_attempted"` and
+`persisted: false` for `confirmation_full`. Preload validates correlation/kind and
+the original complete review before reporting the fixed rejection. V7's existing
+schemas/error set and the public `ProactiveClient.admit` summary return type are
+unchanged; persistence/forward uncertainty remains an error without that proof.

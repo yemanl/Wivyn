@@ -302,3 +302,14 @@ Read-only immutable comparison uses existing permanent identities and native
 snapshots under task admission serialization. Main independently guards retry,
 acknowledgement and release; Renderer hydrates summaries/exact reviews without
 history membership or changing ordinary selection. See the [v12 contract](CONTRACTS.md#private-task-confirmation-custody-v12-issue-99).
+
+
+Explicit cleanup completion reaches the shared admission session through an
+identity-fenced callback, independently of React subscriptions and panel lifetimes.
+Only current view generations publish presentation state. Verified admission
+remains a separate fact when local cleanup/discovery fails. A Main-only additive
+v12 confirm reply distinguishes definite custody preflight refusal from uncertain
+persistence/forwarding without changing the frozen v7 error set. Engine comparison
+checks the bounded active manifest against absence and validates native owner/fork
+metadata for both source and hidden task through disposable read-only views;
+handles alone do not prove provenance.

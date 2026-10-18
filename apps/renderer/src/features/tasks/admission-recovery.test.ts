@@ -48,3 +48,32 @@ test('guarded owner release retires the old in-window confirmation so another re
   await assert.rejects(session.confirm(attempt)); session.resolve({ ...attempt, capabilities: [...attempt.capabilities] }, false);
   assert.equal(session.get(attempt.conversationId), undefined); assert.equal(session.released(attempt), true); assert.equal(session.accepted(attempt), false);
 });
+
+test('shared admission session retires exact cleanup across panel loss while preserving unrelated and newer attempts', async () => {
+  const { createConfirmationRecovery } = await import('./confirmation-recovery.js');
+  for (const kind of ['acknowledge', 'release'] as const) for (const replaced of [false, true]) {
+    const other = { ...attempt, conversationId: 'other', taskId: 'other-task', requestId: 'other-request' };
+    const newer = { ...attempt, taskId: 'newer-task', requestId: 'newer-request' };
+    let entries = [attempt, other]; let finish!: () => void;
+    const confirmations = {
+      summaries: async () => entries.map(({ conversationId, taskId, requestId }) => ({ conversationId, taskId, requestId })),
+      read: async () => attempt, reconcile: async (input: typeof attempt) => ({ input, disposition: kind === 'acknowledge' ? 'matched' as const : 'absent' as const }),
+      async acknowledge() { await new Promise<void>(resolve => { finish = resolve; }); entries = entries.filter(e => e !== attempt); },
+      async release() { await new Promise<void>(resolve => { finish = resolve; }); entries = entries.filter(e => e !== attempt); }, retry: async () => {},
+    };
+    const admissions = createTaskAdmissions({ confirmations, admit: async () => { throw new Error('runtime_unavailable'); }, task: async () => { throw new Error(); } });
+    await assert.rejects(admissions.confirm(attempt)); await assert.rejects(admissions.confirm(other));
+    const recovery = createConfirmationRecovery(confirmations, outcome => admissions.resolve(outcome.input, outcome.admitted));
+    await recovery.refresh(); await recovery.inspect(recovery.state().summaries[0]!); const pending = recovery[kind]();
+    recovery.connection(false); admissions.connection(false);
+    if (replaced) {
+      admissions.resolve(attempt, false); await assert.rejects(admissions.confirm(newer)); entries.push(newer);
+    }
+    recovery.connection(true); admissions.connection(true); await recovery.refresh();
+    finish(); await pending; await recovery.refresh();
+    assert.equal(admissions.get(attempt.conversationId), replaced ? newer : undefined);
+    assert.equal(admissions.get(other.conversationId), other);
+    assert.equal(entries.includes(attempt), false); assert.equal(entries.includes(other), true);
+    if (!replaced) assert.equal(kind === 'acknowledge' ? admissions.accepted(attempt) : admissions.released(attempt), true);
+  }
+});
