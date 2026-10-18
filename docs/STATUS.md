@@ -773,3 +773,25 @@ are unchanged. Nine controller and five matcher tests pass locally, and the chan
 native test passes Node syntax stripping only. Corrected dependency-backed/native
 and Electron execution remain unavailable; A10 is unmet. See the [supplied failure
 and recovery observation record](evidence/issue-97/README.md#configured-recovery-observation-and-keyless-reopen-baseline).
+
+
+Supplied #97 validation at `515a36fae6d2e74ad7fa4fc968fcb223414e6d3a`
+passed documentation, complete typecheck, **568 core/integration tests**, 21 script
+tests with one platform skip, smoke, build and bundle-check. Actual isolated
+Electron ran **102 cases: 101 passed, 1 failed**. The archived cross-conversation
+attention/continuation/restart journey, Action refusal/denial/closure journey,
+mounted reply races and corrected native lifecycle regression passed. The remaining
+failure was the existing Result Find compact/media journey's missing task-history
+warning after Engine termination.
+
+Tasks now announces disconnected history/result freshness directly from connection
+state, even when no exact task detail is selected. The canonical history-read
+warning appears unless an existing operation error is already displayed. This
+avoids relying on a failed poll when disconnected polling is suspended. Loaded
+content and local result Find remain available while Engine controls disable.
+The unchanged failing Electron assertion now also checks the no-selected-detail
+route, retained summaries/report, disabled refresh/result/follow-up controls and
+continued local search with no provider dispatch. Nine controller and five matcher
+tests pass locally; the updated non-JSX spec passes syntax stripping. Corrected
+JSX/typecheck/native/Electron execution and independent Review are unavailable
+here; A10 remains unmet. See the [workspace disconnection evidence](evidence/issue-97/README.md#workspace-disconnection-warning-without-selected-detail).

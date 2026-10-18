@@ -398,6 +398,16 @@ conversationId when capturing detail selection. The mutation's requestId stays
 in the window-only closure session and is reused only for explicit closure retry;
 it never enters a strict task-detail read. Refused and unknown reply regressions
 reject extra read fields after remount, covering the same boundary as Main's
-validated private bridge. The [latest supplied 101/102 result and correction](../../docs/evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation)
+validated private bridge. The [historical strict-input validation and correction](../../docs/evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation)
 distinguish passing local controller checks from unavailable corrected native and
 Electron execution; full acceptance is undemonstrated.
+
+
+TaskWorkspace announces disconnected history/result freshness even when the owner
+opened only a committed result and no exact task detail. Connection state directly
+supplies a status and the canonical history-read warning when no other operation
+error exists. Suspended polling need not fail to display the warning; existing
+mutation errors, loaded summaries/report and local Find stay in place, while
+Engine controls disable. The [supplied validation and disconnection regression](../../docs/evidence/issue-97/README.md#workspace-disconnection-warning-without-selected-detail)
+record passing attention/native journeys, the remaining Result Find warning
+failure and locally unavailable corrected Electron execution.

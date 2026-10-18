@@ -111,6 +111,7 @@ export function TaskWorkspace({ conversationId, target, connected = true, onRefe
   // The independently read lifecycle wins over a page captured before its mutation.
   const displayedPage = detail ? { ...page, items: page.items.map(row => row.taskId === detail.task.taskId ? { ...row, ...detail, ...detail.task, preview: row.preview } : row) } : page;
   return <>
+    {!connected && <p role="status">Engine connection unavailable. Loaded task history and results may be stale. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
     {detailState.binding && <section aria-label="Selected task state" style={{ overflowWrap: 'anywhere' }}>
       <p>Selected task: {detailState.binding.taskId}. Source conversation: {detailState.binding.conversationId}.</p>
       {detailState.status === 'loading' && <p role="status">Reading authoritative task detail…</p>}
@@ -144,7 +145,7 @@ export function TaskWorkspace({ conversationId, target, connected = true, onRefe
     </section>
     {retry.current && error && <button type="button" disabled={locked} onClick={() => void run(retry.current!)}>Retry original task operation</button>}
     {page.items.filter(t => t.status === 'running' || t.status === 'queued').slice(0, 4).map(t => <section key={t.taskId} aria-label="Task activity"><CapabilityActivity conversationId={conversationId} taskId={t.taskId} /></section>)}
-    <PagedTaskCenter unavailableTaskId={detailState.status !== 'ready' ? detailState.binding?.taskId : undefined} page={displayedPage} archived={archived} detail={null} busy={locked || operation?.status === 'unknown' || operation?.status === 'refused'} error={error}
+    <PagedTaskCenter unavailableTaskId={detailState.status !== 'ready' ? detailState.binding?.taskId : undefined} page={displayedPage} archived={archived} detail={null} busy={locked || operation?.status === 'unknown' || operation?.status === 'refused'} error={error || (!connected ? 'Could not read task history.' : '')}
       onNext={cursor => void run(() => reload(cursor))} onReload={() => void run(() => reload())}
       onArchivedChange={value => { setArchived(value); void run(() => reload(undefined, value)); }}
       onDetail={binding => { if (!locked) void detailController.select(binding); }}

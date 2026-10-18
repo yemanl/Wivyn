@@ -252,9 +252,19 @@ test('Result Find: controls, composition, bounds, close focus, themes and compac
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await desktop.capture(`result-find-forced-colors-${width}`);
   }
+  // A result can be open without selecting exact task detail. Its workspace must still announce disconnect.
+  await expect(page.getByRole('region', { name: 'Selected task state', exact: true })).toHaveCount(0);
+  const summaries = page.getByRole('list', { name: 'Task summaries', exact: true });
+  const savedSummaries = await summaries.innerText();
   const owner = Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8'));
   process.kill(owner, 'SIGTERM');
   await expect(page.getByText('Could not read task history.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Engine connection unavailable. Loaded task history and results may be stale. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.', { exact: true })).toBeVisible();
+  await expect(summaries).toHaveText(savedSummaries);
+  await expect(answer(page)).toHaveText(REPORT);
+  await expect(page.getByRole('region', { name: 'Task history', exact: true }).getByRole('button', { name: 'Refresh first page', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'View committed result', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Use result in a new chat request', exact: true })).toBeDisabled();
   await find(page, 'echo'); await expect(count(page)).toHaveText('1 of 8');
   await query(page).press('Shift+Enter'); await expect(count(page)).toHaveText('8 of 8'); await visibleMatch(page);
   expect(desktop.calls()).toBe(1);

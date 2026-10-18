@@ -3,13 +3,14 @@
 Implementation snapshot; full acceptance is not yet demonstrated. The assigned
 [Issue #97](https://github.com/Yeman-sker/Wivyn/issues/97) supplies A1–A10.
 The latest supplied controller validation at
-`cd00cf4b166080fc3df9dec93df62a4c3add4376` passed docs and complete
-typecheck, then stopped with **567/568 core/integration tests passing**. Its
-lifecycle regression sampled provider counts before configured shutdown had
-completed. The [recovery observation correction](#configured-recovery-observation-and-keyless-reopen-baseline)
-preserves strict no-replay assertions and distinguishes local checks from supplied
-results. There is no complete exact-head suite or independent-review acceptance
-result.
+`515a36fae6d2e74ad7fa4fc968fcb223414e6d3a` passed all ordinary gates,
+including **568 core/integration tests** and the corrected lifecycle regression.
+Actual isolated Electron ran **102 cases: 101 passed, 1 failed**. Both native
+attention journeys and the mounted race journey passed; the remaining failure
+exposed a missing Tasks disconnection warning without selected exact detail.
+The [disconnection correction](#workspace-disconnection-warning-without-selected-detail)
+records the scoped change and local checks. There is no complete corrected-head
+suite or independent-review acceptance result.
 
 ## Delivered path
 
@@ -70,7 +71,7 @@ tool authority, provider, policy or harness change.
 | A6 | Captured binding/generation, mounted lifetime, connection fence, independent history, pending/unavailable guards | Nine controller regressions; `task-attention-races.spec.ts` mounts real production controller/presentation with held/reordered synthetic port replies in a separate actual Electron region |
 | A7 | Window-only retained closure request and immutable admission; explicit current-state retry and read-only reconciliation | Controller unknown/remount/retry tests, admission recovery tests, mounted delayed reply/remount test and connected real native committed-closure/lost-ACK adapter; original real admission-lost-ACK journey remains |
 | A8 | Committed lifecycle/admission storage is unchanged and read afresh | Extended actual Electron journey fully stops/relaunches keyless, reopens saved Inbox target and checks old identities/reason/archive/timestamp plus fresh task's origin/request/retryOf; native reopen assertions |
-| A9 | Labelled native controls/status, exact-target copy, wrapping/scrolling/focus, composition handling and inherited media styles | New Action-refusal journey exercises 760×560/900×700, light/dark, forced colors/reduced motion, keyboard and composition; actual journeys retain existing notification/navigation, chat and history assertions |
+| A9 | Labelled native controls/status, exact-target copy, wrapping/scrolling/focus, composition handling and inherited media styles | Action-refusal journey exercises 760×560/900×700, light/dark, forced colors/reduced motion, keyboard and composition; result-find journey checks disconnected history/result preservation, disabled Engine controls and usable local Find without selected task detail |
 | A10 | Default globs discover new `.test.ts` and `.spec.ts`; trusted full gates unchanged | Only local checks below executed. Full dependency-backed verification, full isolated Electron and fresh independent Review are unavailable here and remain mandatory |
 
 The controlled asynchronous mounted test does not replace `window.wivyn` or the
@@ -313,3 +314,53 @@ The full exact-head gates, actual isolated Electron suite and fresh independent
 Review remain undemonstrated; **A10 remains unmet**. Earlier 101/102 Electron
 results remain historical and cannot establish the corrected Action journey's
 success.
+
+
+## Workspace disconnection warning without selected detail
+
+Supplied validation at `515a36fae6d2e74ad7fa4fc968fcb223414e6d3a`
+passed frozen installation, documentation (**98 Markdown files / 632 local links**),
+all workspace/Desktop typechecks, **568 core/integration tests**, **21 script tests**
+with one platform skip, smoke, build and bundle-check. The full actual isolated
+Linux Electron suite ran **102 cases: 101 passed, 1 failed**, exit 1. Archived
+later-page cross-conversation attention closure/continuation/full restart, genuine
+Action refusal/denial/closure, mounted reply races, and the corrected native
+lifecycle exact-capacity/restart regression passed in that supplied run. These
+results belong to that historical source, not the current correction.
+
+The failure was in the existing Result Find compact keyboard/media journey through
+Skills & actions. After graceful Engine termination, it expected the canonical
+`Could not read task history.` warning, which never appeared. TaskWorkspace now
+receives connection state and deliberately skips history polling while disconnected.
+If that state changes before the next poll fails, the poll's catch never sets its
+error. The selected-detail warning does not cover opening a committed result
+directly from a history row, since no exact task detail is selected on that route.
+The supplied output establishes a warning failure, not lost committed content.
+
+TaskWorkspace now derives a workspace-level freshness/reconnect status directly
+from disconnected connection state, independent of exact-detail selection. Its
+history error uses the canonical unavailable message when no other operation
+error exists. Existing mutation/admission errors remain visible; a transient
+connection warning is not stored as a mutation failure. History polling stays
+suspended while disconnected, Engine controls stay disabled and loaded result
+content/Find remain in place. No Engine, contract, fixture or harness changes are
+needed.
+
+The existing actual Electron regression retains its failing warning assertion
+and all keyboard/media/size checks. It now explicitly verifies no selected exact
+detail, snapshots the confirmed task summaries before terminating the Engine,
+and checks the workspace freshness status, unchanged summaries and exact report,
+disabled history refresh/result fetch/follow-up controls, and usable local Find
+with wrapped Shift+Enter navigation and unchanged provider count. This authored
+updated journey is unexecuted here; its warning failure is not hidden by changing
+expected text, extending waits, retrying the test or resuming failed reads.
+
+Current local checks: `node --test /tmp/issue97-attention-controller.test.mjs`
+after stripping current production/test TypeScript sources: **9 passed**;
+`node --test apps/renderer/src/transcript-find.test.mjs apps/renderer/src/conversation-filter.test.mjs`:
+**5 passed**. Node syntax stripping accepted `tests/desktop/result-find.spec.ts`.
+It does not validate JSX, TypeScript types, React rendering or actual Electron.
+`node scripts/check-docs.mjs` passed for **98 Markdown files / 634 local links**.
+pnpm, installed dependencies, TypeScript, Electron and Docker remain unavailable in this task
+container. Complete corrected-head gates and fresh independent Review are
+undemonstrated; **A10 remains unmet**.
