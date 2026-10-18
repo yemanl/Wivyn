@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { randomUUID } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Desktop } from './fixtures.js';
 import { test, expect } from './fixtures.js';
@@ -127,5 +127,41 @@ test('mounted 65th-origin rejection preserves the full journal and restores draf
     await expect(region.getByRole('button', { name: 'Review task', exact: true })).toBeEnabled();
     expect(await readFile(path)).toEqual(before);
     expect(await page.evaluate(async () => (await window.wivyn.proactive.tasks({ conversationId: (await window.wivyn.getConversation()).snapshot.conversationId })).items)).toEqual([]); expect(desktop.calls()).toBe(0);
+  } finally { await dispose(); }
+});
+
+test('normal successful confirmation announces verified admission when automatic cleanup persistence fails, including panel remount', async ({ desktop }) => {
+  const { page, region, control, dispose } = await mountWorkspace(desktop);
+  try {
+    await region.getByLabel('Task instructions', { exact: true }).fill('Admitted task with unresolved local cleanup');
+    await region.getByRole('button', { name: 'Review task', exact: true }).click();
+    await region.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+    // This is the initial admission's automatic acknowledgement, with its real
+    // admission ACK and exact matched proof already accepted by the controller.
+    await expect(region).toHaveAttribute('data-cleanup', 'pending');
+    const saved = (await journal(desktop))[0]!;
+    const path = join(desktop.directory, 'desktop-task-confirmations.json'); const before = await readFile(path);
+    await mkdir(path + '.tmp'); // Real Main cleanup write failure; no production fault API.
+    await control('complete');
+    const recovery = region.getByRole('region', { name: 'Retained task confirmations', exact: true });
+    await expect(recovery.getByRole('alert')).toContainText('The exact task was admitted.');
+    await expect(recovery.getByRole('alert')).toContainText(saved.taskId);
+    await expect(recovery.getByRole('alert')).toContainText('Local cleanup is unresolved');
+    await expect(region.getByText(/Reply unavailable/)).toHaveCount(0);
+    await expect(region.getByRole('button', { name: 'Retry original confirmation', exact: true })).toBeDisabled();
+    await expect(region.getByRole('button', { name: 'Confirm and create task', exact: true })).toBeDisabled();
+    await expect(region.getByRole('button', { name: 'Cancel review', exact: true })).toBeDisabled();
+    await expect(region.getByRole('button', { name: 'Review task', exact: true })).toBeDisabled();
+    expect(await page.evaluate(() => window.wivyn.proactive.confirmations!.summaries().then(() => 'unexpected success', error => error.message))).toContain('confirmation_uncertain');
+    expect(await page.evaluate(binding => window.wivyn.proactive.confirmations!.read(binding).then(() => 'unexpected success', error => error.message), { conversationId: saved.conversationId, taskId: saved.taskId, requestId: saved.requestId })).toContain('confirmation_uncertain');
+    await control('hide'); await control('show');
+    await expect(recovery.getByRole('alert')).toContainText('The exact task was admitted.');
+    await expect(recovery.getByRole('alert')).toContainText(saved.taskId);
+    await expect(recovery.getByRole('alert')).toContainText('Local cleanup is unresolved');
+    await expect(region.getByText(/Reply unavailable/)).toHaveCount(0);
+    expect(await readFile(path)).toEqual(before); expect(await journal(desktop)).toEqual([saved]);
+    expect((await page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }), saved.conversationId)).items.map(task => task.taskId)).toEqual([saved.taskId]);
+    expect(desktop.calls()).toBe(0);
+    await desktop.capture('normal-task-confirmation-admitted-cleanup-uncertain');
   } finally { await dispose(); }
 });

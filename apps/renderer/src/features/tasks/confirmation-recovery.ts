@@ -1,5 +1,5 @@
 import { sameTaskConfirmation } from './confirmation-identity.js';
-import type { TaskConfirmationClient, ReviewedTaskAdmission } from '@wivyn/contracts';
+import type { TaskConfirmationClient, ReviewedTaskAdmission, TaskAdmissionComparison } from '@wivyn/contracts';
 export type ConfirmationSettlement = { input: ReviewedTaskAdmission; admitted: boolean };
 type Binding = Pick<ReviewedTaskAdmission, 'conversationId' | 'taskId' | 'requestId'>;
 export type ConfirmationState = {
@@ -11,14 +11,16 @@ export type ConfirmationState = {
 export function createConfirmationRecovery(client: TaskConfirmationClient, onSettled: (outcome: ConfirmationSettlement) => void = () => {}) {
   let value: ConfirmationState = { ready: false, summaries: [], input: null, phase: 'idle', message: '', verifiedAdmitted: null };
   let generation = 0; let discovery = 0; let connected = true; let busy = false; let uncertain = false;
+  let inspecting: Binding | null = null;
   const listeners = new Set<() => void>();
   const set = (patch: Partial<ConfirmationState>) => { value = { ...value, ...patch }; for (const l of listeners) l(); };
-  const admittedNotice = () => value.verifiedAdmitted ? 'The exact task was admitted. ' : '';
+  const admittedNotice = () => value.verifiedAdmitted ? `The exact task was admitted. Task: ${value.verifiedAdmitted.taskId}. Source conversation: ${value.verifiedAdmitted.conversationId}. ` : '';
   const uncertaintyNotice = () => admittedNotice() + 'Confirmation persistence is uncertain. Local cleanup is unresolved. New task confirmation is blocked; quit and reopen Wivyn to reread local custody. No power-loss survival is promised.';
   function failure(error: unknown) {
     uncertain ||= error instanceof Error && error.message === 'confirmation_uncertain';
     set({ phase: uncertain ? 'uncertain' : 'unavailable', message: uncertain ? uncertaintyNotice()
-      : admittedNotice() + 'Confirmation recovery is unavailable. The original confirmation remains unresolved; refresh before retry, cleanup or replacement.' });
+      : value.verifiedAdmitted ? admittedNotice() + 'Local confirmation cleanup is unresolved. Recovery is unavailable; refresh before cleanup and do not submit this admission again.'
+      : 'Confirmation recovery is unavailable. The original confirmation remains unresolved; refresh before retry, cleanup or replacement.' });
   }
   async function refresh() {
     const token = ++discovery;
@@ -46,6 +48,7 @@ export function createConfirmationRecovery(client: TaskConfirmationClient, onSet
   }
   async function inspect(binding: Binding) {
     if (!connected || busy || uncertain) return;
+    inspecting = { conversationId: binding.conversationId, taskId: binding.taskId, requestId: binding.requestId };
     if (value.verifiedAdmitted && (value.verifiedAdmitted.taskId !== binding.taskId || value.verifiedAdmitted.conversationId !== binding.conversationId || value.verifiedAdmitted.requestId !== binding.requestId)) set({ verifiedAdmitted: null });
     const token = ++generation; set({ input: null, phase: 'checking', message: 'Reading saved confirmation…' });
     try {
@@ -85,6 +88,18 @@ export function createConfirmationRecovery(client: TaskConfirmationClient, onSet
   return {
     state: () => value, subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
     blocked(origin: string) { return !value.ready || uncertain || value.summaries.some(e => e.conversationId === origin); },
+    recordAdmitted(proof: TaskAdmissionComparison, cleanupError?: unknown) {
+      // This internal session event comes only after the admission controller
+      // accepts exact matched proof. It never retargets an inspected envelope.
+      if (proof.disposition !== 'matched' || value.input && !sameTaskConfirmation(value.input, proof.input)) return;
+      if (!value.input && value.phase === 'checking' && inspecting && (inspecting.conversationId !== proof.input.conversationId || inspecting.taskId !== proof.input.taskId || inspecting.requestId !== proof.input.requestId)) return;
+      generation++; // Fence an older read of the same envelope before adopting exact proof.
+      const input = structuredClone(proof.input);
+      discovery++; // An older discovery reply cannot discard newly accepted proof.
+      set({ input, verifiedAdmitted: input, phase: uncertain ? 'uncertain' : connected ? 'checking' : 'unavailable' });
+      set({ message: uncertain ? uncertaintyNotice() : admittedNotice() + 'Local confirmation cleanup is pending.' + (connected ? '' : ' Engine disconnected.') });
+      if (cleanupError !== undefined) failure(cleanupError);
+    },
     refresh, inspect, reconcile, retry: () => act('retry'), acknowledge: () => act('acknowledge'), release: () => act('release'),
     connection(next: boolean) { connected = next; generation++; discovery++; if (uncertain) { set({ phase: 'uncertain', message: uncertaintyNotice() + (next ? '' : ' Engine disconnected.') }); return; } if (next && value.phase === 'unavailable') set(value.input ? { phase: 'unavailable', message: admittedNotice() + 'Reconnected. Reconcile the exact saved confirmation before another decision.' } : { phase: 'idle', message: '' }); if (!next) set({ phase: 'unavailable', message: admittedNotice() + 'Engine disconnected. Saved review remains readable; reconciliation and decisions are disabled.' }); },
   };

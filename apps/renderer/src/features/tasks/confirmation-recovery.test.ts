@@ -120,3 +120,18 @@ test('exact cleanup outcome survives panel lifetime invalidation without overwri
     assert.equal(f.forwards(), 0);
   }
 });
+test('normal-admission proof cannot retarget a pending inspection, and supersedes an older read of its own envelope', async () => {
+  const f = fixture(); let finish!: (input: ReviewedTaskAdmission) => void;
+  f.client.read = async () => new Promise<ReviewedTaskAdmission>(resolve => { finish = resolve; });
+  const c = createConfirmationRecovery(f.client); await c.refresh();
+  const pendingB = c.inspect(binding(b));
+  c.recordAdmitted({ input: a, disposition: 'matched' });
+  assert.equal(c.state().input, null); assert.equal(c.state().verifiedAdmitted, null);
+  finish(b); await pendingB; assert.deepEqual(c.state().input, b); assert.equal(c.state().phase, 'absent');
+  const pendingA = c.inspect(binding(a));
+  c.recordAdmitted({ input: a, disposition: 'matched' });
+  finish(a); await pendingA;
+  assert.deepEqual(c.state().verifiedAdmitted, a); assert.equal(c.state().phase, 'checking');
+  assert.match(c.state().message, /exact task was admitted/);
+  assert.equal(f.forwards(), 0);
+});

@@ -22,9 +22,15 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
   const instructionsId = useId();
   const [admissions] = useState(() => {
     let value = admissionSessions.get(client);
-    if (!value) { value = createTaskAdmissions(client); admissionSessions.set(client, value); }
+    if (!value) { value = createTaskAdmissions(client, (proof, cleanupError) => recoverySessions.get(client)?.recordAdmitted(proof, cleanupError)); admissionSessions.set(client, value); }
     return value;
   });
+  function retainedAdmissionMessage(origin: string) {
+    const retained = admissions.get(origin);
+    return retained && admissions.verified(retained)
+      ? `The exact task was admitted. Task: ${retained.taskId}. Source conversation: ${retained.conversationId}. Local confirmation cleanup is unresolved. Inspect retained confirmations for cleanup status; do not submit this admission again.`
+      : 'Reply unavailable. The original confirmed admission is retained; inspect saved confirmations and reconcile the exact review before any retry.';
+  }
   const [recovery] = useState(() => {
     if (!client.confirmations) return null;
     let value = recoverySessions.get(client);
@@ -60,7 +66,7 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
   const [attempt, setAttempt] = useState(admissions.get(conversationId));
   const currentAttempt = useRef(attempt); currentAttempt.current = attempt;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(admissions.get(conversationId) ? 'Reply unavailable. The original confirmed admission is retained; inspect saved confirmations and reconcile the exact review before any retry.' : '');
+  const [error, setError] = useState(admissions.get(conversationId) ? retainedAdmissionMessage(conversationId) : '');
   const query = useRef<{ cursor?: string; archived: boolean }>({ archived: false });
   const mutating = useRef(false);
   const connection = useRef(connected); connection.current = connected;
@@ -135,7 +141,7 @@ export function TaskWorkspace({ conversationId, target, connected = true, client
     try { await operation(); retry.current = null; if (alive.current && refresh) await reload(); }
     catch (failure) {
       if (alive.current && failure instanceof Error && failure.message === 'confirmation_not_attempted') setError('Task confirmation was not sent or saved: the retained-confirmation capacity or request-size limit was reached. Your draft remains editable. Resolve another retained confirmation or shorten the review before trying again.');
-      else if (alive.current) setError(admissions.get(attempt?.conversationId ?? conversationId) ? 'Reply unavailable. Inspect retained confirmations and reconcile the exact saved review before retrying.' : retry.current ? 'Reply unavailable. Refresh authoritative state or retry the original operation with the same identity.' : 'The Engine did not accept this task. Cancel review to edit the retained draft and review current permissions.');
+      else if (alive.current) setError(admissions.get(attempt?.conversationId ?? conversationId) ? retainedAdmissionMessage(attempt?.conversationId ?? conversationId) : retry.current ? 'Reply unavailable. Refresh authoritative state or retry the original operation with the same identity.' : 'The Engine did not accept this task. Cancel review to edit the retained draft and review current permissions.');
     }
     finally { mutating.current = false; if (alive.current) setBusy(false); }
   }

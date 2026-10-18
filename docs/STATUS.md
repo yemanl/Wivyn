@@ -1017,3 +1017,30 @@ Corrected TypeScript/native execution, all remaining exact-head gates, complete
 isolated Electron and fresh independent Review remain pending_host/unrun. The
 [R1–R5 implementation and current validation correction](evidence/issue-99/README.md#native-optional-metadata-and-live-owner-fixtures)
 remain ready for host execution; no complete acceptance pass is claimed.
+
+
+Supplied independent #99 Review at
+`ee4f0e692fb6be507d8aab4d2bf2ddc5d78e7246` reports successful ordinary
+gates, **609 core/integration tests**, 24 script tests with one platform skip and
+**112/112 isolated Electron cases**. It nevertheless returns REWORK for a missing
+normal-confirmation failure path: exact matched proof was not retained before
+automatic local acknowledgement, so cleanup failure lost the admitted-status
+announcement and TaskWorkspace incorrectly said `Reply unavailable`.
+
+Normal confirmation now records its exact verified-admitted fact before cleanup
+and shares it with recovery independently of panel subscriptions. Cleanup failure
+keeps that fact, identifies the task/source and distinguishes unresolved local
+removal. The retained session rejects another admission send. Existing envelope,
+origin and connection guards remain, and another inspected envelope cannot be
+retargeted by this event. Remounted workspace errors use the same retained fact.
+
+A connected controller regression reproduced the missing fact before correction.
+Nine admission and 12 recovery controller tests pass locally using production
+controllers, synthetic ports and a temporary adapter for the production error-enum
+values; this is not dependency-backed Contracts/native proof. A new mounted
+real-bridge/file regression causes automatic cleanup write failure after normal
+successful admission and checks truthful final/remounted alerts, preserved bytes,
+disabled admission controls and one native task. Syntax and docs checks pass;
+revised typecheck, dependency-backed suites, complete exact-head Electron and fresh
+independent Review remain pending_host/unrun. See the [normal-confirmation proof
+and validation record](evidence/issue-99/README.md#normal-confirmation-proof-before-automatic-cleanup).

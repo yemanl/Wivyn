@@ -398,3 +398,15 @@ remain generation-fenced. A verified-admitted fact is retained separately from
 transient errors. A cleanup persistence failure latches decisions closed and
 continues announcing admitted work versus unresolved local removal through failed
 discovery, reads, disconnect and reconnect; relaunch owns rereading disk.
+
+The normal confirmation path also records complete verified-admitted identity
+before attempting automatic acknowledgement. Its shared admission session retains
+that fact and forwards it to recovery independently of mounted subscriptions.
+Only exact, current matched proof can establish the fact; an admission ACK alone
+cannot. Cleanup failure never turns that fact back into unknown admission or
+enables another admission send. Both the workspace error and recovery announcement
+identify the admitted task/source and distinguish unresolved local removal,
+including when the uncertainty latch denies subsequent discovery/reads or the
+panel is recreated. A proof for another inspected envelope cannot retarget that
+view. Normal cleanup success still requires persisted removal before retiring
+its matching in-window attempt.

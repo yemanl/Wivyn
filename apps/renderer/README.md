@@ -488,3 +488,12 @@ forward or filesystem outcomes stay unresolved. Verified admission is retained
 independently of transient status copy, so a latched cleanup/discovery failure and
 disconnect still distinguish admitted work from uncertain local removal. See the
 [review regression record](../../docs/evidence/issue-99/README.md#independent-review-r1r5-corrections).
+
+Normal confirmation shares its exact matched proof with recovery before automatic
+local acknowledgement, independently of panel subscriptions. A failed cleanup
+therefore identifies the admitted task and source rather than reporting a missing
+admission reply. The retained admission session rejects another admission send
+while only cleanup remains unresolved; failure or panel loss does not erase the
+proof. Another inspected envelope retains its own identity. Connected controller
+and mounted real-file cleanup-failure coverage is recorded in the
+[normal-confirmation correction](../../docs/evidence/issue-99/README.md#normal-confirmation-proof-before-automatic-cleanup).

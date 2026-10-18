@@ -374,6 +374,79 @@ connected custody/session/latched-error tests and the active-manifest contradict
 regression, but establishes no complete acceptance. No dependency, fixture harness,
 manifest, Docker, governance, security-policy or `.github` change is included.
 
+## Normal confirmation proof before automatic cleanup
+
+Supplied independent Review at
+`ee4f0e692fb6be507d8aab4d2bf2ddc5d78e7246` reports successful frozen
+installation, docs, complete typechecking, **609 core/integration tests**, **24
+script tests** with one additional platform skip, smoke, build, bundle-check and
+**112/112 isolated Electron cases**. It reviewed the full 46-file diff and matching
+digest/postimages, but returned **REWORK** for A8/A11 and therefore A12. Earlier
+R1–R5 corrections and native provenance fixtures passed that run. The remaining
+finding is a separate normal-confirmation path; the historical suite pass is not
+corrected-head acceptance.
+
+`createTaskAdmissions.confirm` previously accepted a successful admission reply and
+exact matched comparison, then attempted automatic acknowledgement without storing
+or sharing the admitted fact. A Main cleanup persistence failure latched subsequent
+summary/read operations closed. Recovery had never inspected the envelope, so it
+announced generic uncertainty, while TaskWorkspace reported `Reply unavailable`.
+The new default-discovered connected controller regression reproduced this with
+**7 passed / 1 failed**, ending with `verifiedAdmitted: null` despite matched proof.
+
+The admission session now records exact proof before the cleanup await and sends
+an internal event to the shared recovery controller independently of React
+subscriptions. It retains verified status for the matching unresolved attempt,
+rejects another admission send and keeps the original envelope. Cleanup errors
+are published separately from admission results; they cannot trigger absence-based
+release. Recovery identifies the admitted task/source and unresolved local cleanup
+through latched discovery/read failure, disconnect and panel recreation. Existing
+current-proof guards remain, and proof for a different inspected envelope cannot
+retarget its presentation. TaskWorkspace uses the same exact retained fact for
+its initial/remounted and operation-failure announcements. A successful cleanup
+still retires only its matching attempt after persistence.
+
+The connected regression covers normal admission ACK → matched proof → held
+automatic acknowledgement → cleanup failure → latched discovery/read refusal,
+with and without removal of the panel subscription. It asserts the retained
+verified envelope, uncertainty announcement, blocked replacement/retry and one
+admission. A second regression covers transient cleanup failure with successful
+discovery, explicit read-only reconciliation and rejection of unrelated proof.
+A recovery regression also holds another destination's inspection and confirms
+that the event cannot retarget it, while an older read of the same envelope is
+fenced before proof is adopted. Existing ACK-only coverage now also checks that no verified event is published
+until complete matching proof is accepted.
+
+A new case in `tests/desktop/task-confirmation-lifetimes.spec.ts` mounts production
+TaskWorkspace against the real bridge/Main/Engine. After the normal admission ACK
+and matched proof, its existing client timing seam holds automatic cleanup. The
+spec creates a directory at the synthetic journal's temporary-write path, then
+releases cleanup to cause a real Main write failure. Assertions require an alert
+identifying the admitted task, unresolved local removal, no `Reply unavailable`
+copy, disabled retry/replacement controls, preserved file bytes, exactly one native
+task, zero keyless provider calls and unchanged truthful reporting after panel
+remount. This is authored actual-Electron coverage, **pending_host/unrun** here;
+no production fault API, shared fixture or runner change is included.
+
+Actual local checks in the isolated Node 22.22.3 snapshot:
+
+- `node --experimental-strip-types --import /tmp/issue99-admission-loader.mjs --test apps/renderer/src/features/tasks/admission-recovery.test.ts apps/renderer/src/features/tasks/confirmation-recovery.test.ts`: **21 passed** after the reproduced failure (nine admission and 12 recovery tests). The temporary loader maps source `.js` imports to existing `.ts` files and supplies only `ProactiveErrorSchema.safeParse` using values extracted from the production enum. This executes production controllers with synthetic ports; it does **not** execute Zod/Contracts, native persistence or Electron.
+- Node syntax checks passed for both changed controller modules, the connected
+  controller test and the changed Electron spec. Syntax is not typecheck or JSX
+  validation.
+- `node scripts/check-docs.mjs`: passed; current counts appear in command output.
+
+Related host checks are the default-discovered admission/recovery controller and
+static recovery rendering suites, `task-confirmation-lifetimes.spec.ts`,
+`task-confirmations.spec.ts` and `task-confirmation-focus.spec.ts`, plus existing
+workspace/attention races and proactive continuation. The supplied prior-failing
+Electron list is empty: the complete preceding suite passed, and this is an
+independent Review finding. Revised dependency-backed typecheck/tests, complete
+exact-head ordinary gates and isolated Electron, followed by fresh independent
+Review, remain **pending_host/unrun**. The container has no installed dependencies,
+TypeScript, Electron, pnpm or Docker. No repeated unavailable command, corrected
+full-suite pass or new permission is claimed.
+
 ## Coding handoff and mandatory host evidence
 
 Implementation and authored regressions are **ready_for_validation**. A12 remains
