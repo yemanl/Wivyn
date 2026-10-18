@@ -222,3 +222,18 @@ Harness shutdown. Closure still releases exactly its slot while preserving
 unrelated occupancy and all original evidence. The [recovery observation record](../../../../docs/evidence/issue-97/README.md#configured-recovery-observation-and-keyless-reopen-baseline)
 documents the supplied failed native assertion and locally unavailable corrected
 native execution; it grants no runtime or stopped-proof change.
+
+## Read-only reviewed-admission comparison (Issue #99)
+
+`compare` shares the lifecycle admission queue but calls only keyed native
+snapshots and conversation lookup. It checks source registration, both permanent
+public indexes, record/native binding/reverse index, fixed catalog positions,
+manual provenance, exact normalized instructions/budget/retryOf and the persisted
+ordered public capability-review digest. It never calls `refresh`, `start`,
+`publish`, allowance reservation, scheduling or current discovery. Missing proof
+cannot match; missing required records/indexes fail closed. The conservative
+bound is 14 document snapshots and two native handle lookups including production
+source validation; no catalog traversal or new manifest is needed. Legacy/null
+proof remains readable by older clients but cannot prove a reviewed confirmation.
+See [v12](../../../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
+and [coverage/execution limits](../../../../docs/evidence/issue-99/README.md).

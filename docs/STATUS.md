@@ -844,3 +844,55 @@ Electron. No runtime/IPC/storage authority, dependency, fixture, harness or gate
 change is included. Corrected-head full validation and independent Review remain
 undemonstrated, so A10 is unmet. See the [review findings, reproductions and
 workspace correction](evidence/issue-97/README.md#independent-review-workspace-freshness-and-closure-fences).
+
+## Issue #99: durable custody of confirmed manual tasks (ready for host validation)
+
+Main now captures complete confirmed v7 manual admissions before forwarding in a
+separate bounded private version-1 file. Per-origin ordering and short shared
+file mutations preserve independent progress; corruption/uncertain persistence
+fails custody closed without resetting records or replacing the ordinary chat
+journal. Quit seals forwarding and drains custody. Only Engine owns SQLite and
+execution authority.
+
+An additive strict private v12 comparison checks both permanent public identities,
+the saved native/public binding and complete immutable review including ordered
+capability digest. Direct keyed snapshots/handle lookup run on admission ordering
+without task-detail refresh, commit, wake or dispatch. Legacy/null review proof
+cannot match. Main independently rechecks exact retry/acknowledgement/release;
+unknown outcomes never permit replacement or automatic submission.
+
+Both task entry points discover retained bindings after Renderer/app loss and
+inspect exact instructions, original identities/source, ordered capabilities,
+allowance and continuation link independently of selected chat/history pages.
+Matched proof enables acknowledged cleanup without resend; verified absence
+permits explicit original retry or guarded release. Failed/mismatched reads and
+disconnect disable decisions; persistence uncertainty blocks new reviews until
+relaunch. Saved text is inert with keyboard/media/compact-layout handling.
+
+Eight new dependency-free recovery-controller tests pass on Node 22.22.3; the
+15 existing attention-controller and five Find/title-filter tests also pass.
+Non-JSX TypeScript syntax stripping and documentation checks pass; syntax is not
+TypeScript/JSX/runtime proof. Contract, real disk custody, connected native/private
+service, admission-controller and static React tests are authored/default-discovered.
+Actual Electron specs cover mounted committed lost-ACK/full keyless restart,
+mounted saved-but-withheld admission/full restart/explicit original retry and the
+existing genuine attention closure followed by a separately confirmed linked
+attempt with lost ACK/full restart. Direct bridge test setup now explicitly
+accepts matching proof and acknowledges custody before another confirmation.
+The trusted fixture, harness, dependencies, policies and gates are unchanged.
+
+These dependency-backed suites and Electron journeys have not run here: the
+container has no dependencies, pnpm, TypeScript, Electron or Docker. No full-suite
+or fresh independent-review pass is claimed. Implementation and authored
+regressions are ready_for_validation; A12 is pending_host/unrun, owned by the
+host validation and independent Review phases. Those gates remain mandatory
+before acceptance and are not coding implementation blockers. The
+[Issue #99 acceptance/command record](evidence/issue-99/README.md) records exact
+limits. This file is unencrypted transport custody, not a scheduler, power-loss
+or exactly-once-effect guarantee. Capability/allowance editors remain separate.
+
+The assigned #99 history records #97 closed and PR #98 merged at
+`26a074f6cbbfbbc383f14f32f170f03bc82fc24f`, with a supplied 104-case Electron
+summary at `428d5d52796ac67b9d26a98b82fc5a046dc439c2`. Earlier #97 validation
+prose above is historical. This phase has not independently inspected those full
+logs and does not use them as current-head evidence.

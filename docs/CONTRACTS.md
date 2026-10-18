@@ -330,3 +330,39 @@ existing exact UUID lookup. Filter/page/occurrence reads never replay mutations,
 change lifecycle or dispatch work. Confirmed exact owner controls refresh current
 filters; their existing input identities and uncertainty handling remain binding.
 See [acceptance/evidence](evidence/issue-93/README.md).
+
+## Private task confirmation custody v12 (Issue #99)
+
+Main owns a separate version-1 desktop-task-confirmations.json transport journal.
+It contains only explicitly confirmed normalized v7 task_admit inputs, including
+ordered public capability UUID/label selections, all budgets and nullable retryOf.
+Limits: one entry per origin, 64 total, 4,194,304 UTF-8 serialized file bytes;
+every admit/compare request must fit the existing 64,000-byte complete envelope.
+Private mode-0600 temporary write/chmod/atomic rename precedes forwarding. Uncertain
+filesystem outcomes latch this journal closed until disk is reread on relaunch.
+The file is unencrypted private local text, with no power-loss guarantee.
+
+Additive v12 task_admission_compare accepts the complete immutable review and
+returns the same input with matched or absent disposition. Both permanent indexes,
+record, public/native binding and persisted ordered review digest must agree.
+Comparison shares admission serialization but uses only native snapshots and direct
+conversation reads: no commit, history refresh, scan, wake or execution. Its fixed
+bound is 14 document snapshots plus two native conversation lookups (including
+registered source validation); missing proof/inconsistent bindings fail closed.
+Old v1-v11 clients/formats and legacy task records remain compatible.
+
+Main exposes fixed summary discovery (at most 64 public origin/task/request
+bindings), exact read/reconciliation, same-envelope retry, matched acknowledgement
+and absent release methods. Acknowledgement requires the Renderer to return its
+accepted matching proof; Main rechecks authority before conditional removal.
+Release and recovered retry require a fresh ordered absent comparison. Per-origin
+operations stay ordered independently of the short shared file queue. Worker
+admissions and comparisons share arrival ordering; a timeout never cancels the
+original request. Quit seals forwarding and drains custody operations before close.
+
+States are checking, matched, absent, retrying, refused/unavailable and persistence
+uncertain. Reads/reconnect never forward. Matched proof permits cleanup only;
+absence permits explicit original retry or guarded owner release only. Failures
+retain custody and block replacement. Cleanup failure distinguishes admitted work
+from uncertain local removal and never offers admission retry. No automatic expiry,
+eviction, permission restoration, Action resume or new identity is added.

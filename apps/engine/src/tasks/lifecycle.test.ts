@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,7 +46,7 @@ async function fixture(nativeTools = false) {
   const open = async () => {
     const registry = createRegistry(); if (nativeTools) registry.install(extension);
     const harness = await Harness.open(await openNodeSqliteStorage(join(directory, 'session.sqlite')), { registry, models: ready ? provider.models : providerFromEnvironment({}).models, onReport() {} }, context);
-    const service = createTaskLifecycleService({ harness, policy: { registered, configuration }, authority: { async verifyAndBind() {} }, coordinate: async op => op() }, { now: () => clock, admissionCeiling: async () => ({ tools: nativeTools ? ['synthetic_read'] : [], identities: [] }), attentionSafe: async () => actionSafe });
+    const service = createTaskLifecycleService({ harness, policy: { registered, configuration }, authority: { async verifyAndBind() {} }, coordinate: async op => op() }, { now: () => clock, registeredRead: async id => id === origin, admissionCeiling: async () => ({ tools: nativeTools ? ['synthetic_read'] : [], identities: [] }), attentionSafe: async () => actionSafe });
     return { harness, service };
   };
   return { directory, origin, provider, registered, open, input: (content = 'synthetic'): TaskCreate => ({ taskId: randomUUID(), conversationId: origin, requestId: randomUUID(), content }), calls: () => calls, callsFor: (content: string) => received.filter(text => text === content).length,
@@ -371,4 +371,39 @@ test('fresh migration time after factory construction is not mistaken for a back
     await pause(5); await moving.initialize();
     const task = await moving.history.task(binding(a)); assert.equal(task!.task.status, 'queued'); assert.equal(task!.execution!.stopped, false); assert.equal(task!.execution!.scope, 'since_upgrade');
   } finally { moving.dispose(); unused.dispose(); await harness.close(context); await f.close(); }
+});
+
+test('exact reviewed admission comparison: marker-free absence, immutable mismatch matrix, fixed bound and zero commits/execution', async () => {
+  const f = await fixture(); f.keyless(); let { harness, service } = await f.open();
+  const input = { ...f.input('Exact review 中文'), budget: { modelRequests: 3, toolCalls: 2, durationMs: 12000 }, retryOf: null, capabilities: [{ id: randomUUID(), label: 'First' }, { id: randomUUID(), label: 'Second' }] };
+  try {
+    await service.initialize();
+    assert.deepEqual(await service.compare(input), { input, disposition: 'absent' });
+    assert.equal(await harness.snapshot(TaskManifestDoc, context), undefined);
+    const { capabilities, ...definition } = input;
+    await service.admit(definition, { digest: createHash('sha256').update(JSON.stringify(capabilities)).digest('hex'), ceiling: async () => ({ tools: [], identities: [] }) });
+    const before = await harness.snapshot(TaskRecords, input.taskId, context);
+    let commits = 0, reads = 0;
+    const commit = harness.commit.bind(harness); const snapshot = harness.snapshot.bind(harness);
+    harness.commit = ((...args: Parameters<typeof commit>) => { commits++; return commit(...args); }) as typeof harness.commit;
+    harness.snapshot = ((...args: unknown[]) => { reads++; return Reflect.apply(snapshot, harness, args); }) as typeof harness.snapshot;
+    const proof = await service.compare(input); assert.equal(proof.disposition, 'matched'); assert.ok(reads <= 14); assert.equal(commits, 0); assert.equal(f.calls(), 0);
+    assert.deepEqual(await harness.snapshot(TaskRecords, input.taskId, context), before);
+    for (const changed of [
+      { ...input, content: 'edited' }, { ...input, taskId: randomUUID() }, { ...input, requestId: randomUUID() }, { ...input, conversationId: randomUUID() },
+      { ...input, retryOf: randomUUID() },
+      ...(['modelRequests', 'toolCalls', 'durationMs'] as const).map(key => ({ ...input, budget: { ...input.budget, [key]: input.budget[key] + 1 } })),
+      { ...input, capabilities: [...input.capabilities].reverse() }, { ...input, capabilities: [{ ...input.capabilities[0]!, id: randomUUID() }, input.capabilities[1]!] },
+      { ...input, capabilities: [{ ...input.capabilities[0]!, label: 'changed' }, input.capabilities[1]!] },
+    ]) await assert.rejects(service.compare(changed));
+    assert.equal(commits, 0); assert.equal(f.calls(), 0);
+    harness.commit = commit; harness.snapshot = snapshot;
+    await harness.commit(async tx => { (await tx.doc(TaskRecords, input.taskId, null)).value!.reviewDigest = null; }, context);
+    await assert.rejects(service.compare(input), /conflict/);
+    await harness.commit(async tx => { (await tx.doc(TaskIdentities, `request/${input.conversationId}/${input.requestId}`, null)).taskId = null; }, context);
+    await assert.rejects(service.compare(input), /corrupt_store/);
+    service.dispose(); await harness.close(context); ({ harness, service } = await f.open());
+    await assert.rejects(service.initialize(), /corrupt_store/);
+    await assert.rejects(service.compare(input), /corrupt_store/); assert.equal(f.calls(), 0);
+  } finally { service.dispose(); await harness.close(context); await f.close(); }
 });

@@ -292,3 +292,13 @@ One Engine/Harness/SQLite and existing private v7 operations remain unchanged.
 Stopped proof, related Actions, current grant review, fresh retry identities and
 native capacity/accounting stay Engine-owned. [Acceptance and validation limits](evidence/issue-97/README.md)
 include connected native, asynchronous Renderer and actual Electron source coverage.
+
+## Issue #99: Main custody of confirmed manual admissions
+
+A separate bounded private file retains confirmed manual-task review envelopes
+before worker forwarding. It is transport custody alongside the chat journal,
+not a scheduler or execution authority. Engine remains the sole SQLite owner.
+Read-only immutable comparison uses existing permanent identities and native
+snapshots under task admission serialization. Main independently guards retry,
+acknowledgement and release; Renderer hydrates summaries/exact reviews without
+history membership or changing ordinary selection. See the [v12 contract](CONTRACTS.md#private-task-confirmation-custody-v12-issue-99).

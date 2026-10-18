@@ -1,3 +1,5 @@
+import { TaskAdmissionCompareRequestSchema, validateTaskAdmissionCompareReply, TaskCustodyRequestSchema, TaskCustodyReplySchema, TaskCustodyErrorSchema, ProactiveErrorSchema } from '@wivyn/contracts';
+import { createTaskCustody } from './task-confirmations.js';
 import { RoutineFilteredRequestSchema, validateRoutineFilteredReply, MAX_ROUTINE_FILTER_REQUEST_BYTES } from '@wivyn/contracts';
 import { InboxFilteredRequestSchema, validateInboxFilteredReply, MAX_INBOX_FILTER_REQUEST_BYTES } from '@wivyn/contracts';
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply, MAX_SKILL_REQUEST_BYTES, MAX_SKILL_REPLY_BYTES } from '@wivyn/contracts';
@@ -32,6 +34,7 @@ let window: BrowserWindow;
 let worker: Electron.UtilityProcess | undefined;
 let exited: Promise<void> = Promise.resolve();
 let closing = false;
+let taskCustody: Awaited<ReturnType<typeof createTaskCustody>>;
 let resident: ReturnType<typeof createResidentController>;
 let notifications: ReturnType<typeof createNotificationAdapter>;
 let platform: import('@wivyn/contracts').DesktopPlatform = { resident: 'disabled', notification: 'disabled', navigation: null };
@@ -128,6 +131,22 @@ async function start() {
   } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') selectionWarning = 'selection_unavailable'; }
   try { pending = await readPending(pendingPath); }
   catch { pendingBroken = true; }
+  taskCustody = await createTaskCustody(resolve(directory, 'desktop-task-confirmations.json'), {
+    async compare(input) {
+      const request = TaskAdmissionCompareRequestSchema.parse({ schemaVersion: 12, id: randomUUID(), operation: 'task_admission_compare', input });
+      const reply = validateTaskAdmissionCompareReply(await call(request), request);
+      if (reply.kind === 'error') throw new Error(reply.code); return reply.value;
+    },
+    async forward(input) {
+      const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id: randomUUID(), operation: 'task_admit', input });
+      const reply = ProactiveReplySchema.parse(await call(request));
+      if (reply.id !== request.id || Buffer.byteLength(JSON.stringify(reply)) > MAX_PROACTIVE_REPLY_BYTES) throw new Error('runtime_unavailable');
+      if (reply.kind === 'error') throw new Error(reply.code);
+      if (reply.kind !== 'task_summary' || reply.value.taskId !== input.taskId || reply.value.conversationId !== input.conversationId || reply.value.requestId !== input.requestId) throw new Error('runtime_unavailable');
+      if (__WIVYN_TEST__ && taskLostAck) { taskLostAck = false; throw new Error('runtime_unavailable'); }
+      return reply.value;
+    },
+  });
   worker = utilityProcess.fork(workerPath, [], { env: { ...workerEnv, WIVYN_DATA_DIRECTORY: directory }, stdio: 'ignore', serviceName: 'Wivyn Engine' });
   exited = new Promise(resolveExit => worker!.once('exit', () => { worker = undefined; rejectRequests(); resolveExit(); }));
   worker.on('message', data => {
@@ -146,7 +165,7 @@ async function start() {
     }
     let parsed;
     try {
-      if ((data?.schemaVersion === 11 || data?.schemaVersion === 10 || data?.schemaVersion === 9 || data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 11 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 10 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 9 ? MAX_SKILL_REPLY_BYTES : data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
+      if ((data?.schemaVersion === 12 || data?.schemaVersion === 11 || data?.schemaVersion === 10 || data?.schemaVersion === 9 || data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 12 ? 131_072 : data.schemaVersion === 11 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 10 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 9 ? MAX_SKILL_REPLY_BYTES : data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
       parsed = DesktopReplySchema.safeParse(data);
     } catch { rejectRequests(); return; }
     if (!parsed.success) { rejectRequests(); return; }
@@ -220,9 +239,9 @@ async function start() {
     suspendEngine() { worker?.postMessage({ channel: 'desktop-lifecycle', suspended: true }); },
     wakeEngine() { worker?.postMessage({ channel: 'desktop-lifecycle', suspended: false }); },
     async shutdownEngine() {
-      closing = true;
+      closing = true; taskCustody.seal();
       worker?.postMessage({ channel: 'desktop-lifecycle', suspended: true });
-      await Promise.all([...submissionQueues.values(), selectionQueue]); await journalQueue;
+      await Promise.all([...submissionQueues.values(), selectionQueue]); await journalQueue; await taskCustody.drain();
       if (worker) {
         const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'close' });
         if (reply.kind !== 'close') throw new Error('runtime_unavailable');
@@ -296,6 +315,26 @@ async function start() {
       } catch { return { schemaVersion: 5, id, kind: 'error', code: 'capability_unavailable' }; }
     });
   }
+  ipcMain.handle('wivyn:task_confirmation', async (event, ...args: unknown[]) => {
+    trusted(event, args, true);
+    if (Buffer.byteLength(JSON.stringify(args[0])) > 131_072) throw new Error('invalid_input');
+    const request = TaskCustodyRequestSchema.parse(args[0]);
+    try {
+      let value: unknown = null;
+      switch (request.operation) {
+        case 'summaries': value = await taskCustody.summaries(); break;
+        case 'read': value = await taskCustody.read(request.input); break;
+        case 'reconcile': value = await taskCustody.reconcile(request.input); break;
+        case 'retry': await taskCustody.retry(request.input); break;
+        case 'acknowledge': await taskCustody.acknowledge(request.input); break;
+        case 'release': await taskCustody.release(request.input); break;
+      }
+      return TaskCustodyReplySchema.parse({ schemaVersion: 12, id: request.id, kind: request.operation, value });
+    } catch (error) {
+      const code = TaskCustodyErrorSchema.safeParse(error instanceof Error ? error.message : '');
+      return { schemaVersion: 12, id: request.id, kind: 'error', code: code.success ? code.data : 'confirmation_unavailable' };
+    }
+  });
   for (const operation of Object.keys(PROACTIVE_REPLY_KINDS) as import('@wivyn/contracts').ProactiveRequest['operation'][]) {
     ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
       const id = randomUUID();
@@ -303,11 +342,15 @@ async function start() {
         trusted(event, args, true);
         if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_PROACTIVE_REQUEST_BYTES) throw new Error('invalid_input');
         const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id, operation, input: args[0] });
-        const reply = ProactiveReplySchema.parse(await call(request));
-        if (__WIVYN_TEST__ && operation === 'task_admit' && reply.kind !== 'error' && taskLostAck) { taskLostAck = false; throw new Error(); }
+        const reply = request.operation === 'task_admit'
+          ? ProactiveReplySchema.parse({ schemaVersion: 7, id, kind: 'task_summary', value: await taskCustody.confirm(request.input) })
+          : ProactiveReplySchema.parse(await call(request));
         if (reply.id !== id || reply.kind !== 'error' && reply.kind !== PROACTIVE_REPLY_KINDS[operation] || Buffer.byteLength(JSON.stringify(reply)) > MAX_PROACTIVE_REPLY_BYTES) throw new Error('runtime_unavailable');
         return reply;
-      } catch { return { schemaVersion: 7, id, kind: 'error', code: 'runtime_unavailable' }; }
+       } catch (error) {
+        const code = ProactiveErrorSchema.safeParse(error instanceof Error ? error.message : '');
+        return { schemaVersion: 7, id, kind: 'error', code: code.success ? code.data : 'runtime_unavailable' };
+      }
     });
   }
   ipcMain.handle('wivyn:routine_page_filtered', async (event, ...args: unknown[]) => {

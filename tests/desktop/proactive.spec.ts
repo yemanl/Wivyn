@@ -144,7 +144,7 @@ test('Mounted manual admission refusal unlocks retained draft for fresh review a
   await desktop.capture('manual-refusal-fresh-review');
 });
 
-test('Mounted real committed task ACK loss retains immutable identity across panel remount and same-ID retry executes once', async ({ desktop }) => {
+test('Mounted real committed task ACK loss retains immutable identity across panel remount and reconciles without resubmission', async ({ desktop }) => {
   const { page } = await desktop.launch({ fault: 'task-lost-ack' });
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
   await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
@@ -164,7 +164,9 @@ test('Mounted real committed task ACK loss retains immutable identity across pan
   await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
   await page.getByRole('button', { name: 'Tasks', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Cancel review', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+  await page.getByRole('button', { name: `Inspect saved confirmation ${tasks.items[0]!.taskId}`, exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Retained task confirmations', exact: true })).toContainText('Verified admitted');
+  await page.getByRole('button', { name: 'Acknowledge admitted confirmation', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Confirm task allowance' })).toHaveCount(0);
   await expect.poll(() => page.evaluate(async () => (await window.wivyn.proactive.tasks({ conversationId: (await window.wivyn.getConversation()).snapshot.conversationId })).items.map(t => [t.taskId, t.status]))).toEqual([[tasks.items[0]!.taskId, 'completed']]);
   expect(desktop.calls()).toBe(1);
@@ -187,7 +189,13 @@ test('Cross-conversation archived attention opens exact task outside first page;
   await page.getByLabel('Message', { exact: true }).fill('Ordinary A unsent draft');
   // Fill the first page with real committed native work, leaving the destination on a later page.
   for (let i = 0; i < 17; i++) {
-    const task = await page.evaluate(async ({ b, i }) => window.wivyn.proactive.admit({ taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId: b, content: `Earlier synthetic task ${i}`, budget: { modelRequests: 2, toolCalls: 0, durationMs: 60000 }, capabilities: [], retryOf: null }), { b: source.b, i });
+    const task = await page.evaluate(async ({ b, i }) => (async (input: Parameters<typeof window.wivyn.proactive.admit>[0]) => {
+      const result = await window.wivyn.proactive.admit(input);
+      const custody = window.wivyn.proactive.confirmations!;
+      const proof = await custody.reconcile(input);
+      if (proof.disposition !== 'matched') throw new Error('Admission proof unavailable');
+      await custody.acknowledge(proof); return result;
+    })({ taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId: b, content: `Earlier synthetic task ${i}`, budget: { modelRequests: 2, toolCalls: 0, durationMs: 60000 }, capabilities: [], retryOf: null }), { b: source.b, i });
     await expect.poll(() => page.evaluate(binding => window.wivyn.proactive.task(binding).then(d => d.task.status), { conversationId: source.b, taskId: task.taskId })).toBe('completed');
   }
   desktop.mode('execution');
@@ -197,7 +205,13 @@ test('Cross-conversation archived attention opens exact task outside first page;
   await expect(page.getByLabel('Keep Wivyn running after closing the window')).toBeChecked();
   await page.getByLabel('Show generic system notifications').click();
   await expect(page.getByLabel('Show generic system notifications')).toBeChecked();
-  const target = await page.evaluate(async conversationId => window.wivyn.proactive.admit({ taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: 'Fetch http://127.0.0.1/secret', budget: { modelRequests: 3, toolCalls: 1, durationMs: 60000 }, capabilities: await window.wivyn.proactive.capabilities(), retryOf: null }), source.b);
+  const target = await page.evaluate(async conversationId => (async (input: Parameters<typeof window.wivyn.proactive.admit>[0]) => {
+      const result = await window.wivyn.proactive.admit(input);
+      const custody = window.wivyn.proactive.confirmations!;
+      const proof = await custody.reconcile(input);
+      if (proof.disposition !== 'matched') throw new Error('Admission proof unavailable');
+      await custody.acknowledge(proof); return result;
+    })({ taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId, content: 'Fetch http://127.0.0.1/secret', budget: { modelRequests: 3, toolCalls: 1, durationMs: 60000 }, capabilities: await window.wivyn.proactive.capabilities(), retryOf: null }), source.b);
   const binding = { taskId: target.taskId, conversationId: source.b };
   await expect.poll(() => page.evaluate(value => window.wivyn.proactive.task(value).then(d => d.task.status), binding)).toBe('needs_attention');
   const first = await page.evaluate(conversationId => window.wivyn.proactive.tasks({ conversationId, limit: 16 }), source.b);
@@ -260,7 +274,7 @@ test('Cross-conversation archived attention opens exact task outside first page;
   await desktop.capture('attention-native-stop-refusal');
   // Complete Engine restart uses its existing safe startup reconciliation. No
   // test hook fabricates stopped proof, and reopening sends no closure mutation.
-  await desktop.stop(); ({ app, page } = await desktop.launch({ execution: true, resident: true, notifications: true }));
+  await desktop.stop(); ({ app, page } = await desktop.launch({ execution: true, resident: true, notifications: true, fault: 'task-lost-ack' }));
   const reopened = await page.evaluate(value => window.wivyn.proactive.task(value), binding);
   expect(reopened.task).toEqual(initial.task); expect(reopened.archived).toBe(true); expect(reopened.attentionClosedAt).toBeNull();
   expect(desktop.calls()).toBe(before);
@@ -293,7 +307,31 @@ test('Cross-conversation archived attention opens exact task outside first page;
   await detail.getByRole('button', { name: 'Review a new task attempt', exact: true }).click();
   desktop.mode('answer');
   await review.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
-  await expect(review).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Reply unavailable');
+  const savedContinuation = await page.evaluate(async () => {
+    const custody = window.wivyn.proactive.confirmations!;
+    const bindings = await custody.summaries(); if (bindings.length !== 1) throw new Error('Missing saved continuation');
+    return custody.read(bindings[0]!);
+  });
+  expect(savedContinuation.retryOf).toBe(target.taskId); expect(savedContinuation.conversationId).toBe(source.b);
+  expect(savedContinuation.content).toBe(initial.task.content); expect(savedContinuation.taskId).not.toBe(target.taskId);
+  await expect.poll(() => page.evaluate(v => window.wivyn.proactive.task({ taskId: v.taskId, conversationId: v.conversationId }).then(d => d.task.status), savedContinuation)).toBe('completed');
+  const continuedBeforeRestart = await page.evaluate(v => window.wivyn.proactive.task({ taskId: v.taskId, conversationId: v.conversationId }), savedContinuation);
+  await desktop.stop(); ({ page } = await desktop.launch({ keyless: true, execution: true }));
+  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(source.a);
+  await page.getByLabel('Message', { exact: true }).fill('A draft while resolving B');
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  await page.getByRole('button', { name: 'Tasks', exact: true }).click();
+  await page.getByRole('button', { name: `Inspect saved confirmation ${savedContinuation.taskId}`, exact: true }).click();
+  const recoveredConfirmation = page.getByRole('region', { name: 'Exact saved task confirmation', exact: true });
+  await expect(recoveredConfirmation).toContainText(savedContinuation.content); await expect(recoveredConfirmation).toContainText(savedContinuation.retryOf!);
+  await expect(page.getByRole('region', { name: 'Retained task confirmations', exact: true })).toContainText('Verified admitted');
+  expect(await page.evaluate(v => window.wivyn.proactive.task({ taskId: v.taskId, conversationId: v.conversationId }), savedContinuation)).toEqual(continuedBeforeRestart);
+  expect(await page.evaluate(v => window.wivyn.proactive.task(v), binding)).toEqual(closed);
+  expect(desktop.calls()).toBe(before + 1);
+  await page.getByRole('button', { name: 'Acknowledge admitted confirmation', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.wivyn.proactive.confirmations!.summaries())).toEqual([]);
+  await expect(page.getByRole('region', { name: 'Confirm task allowance', exact: true })).toHaveCount(0);
   const fresh = await page.evaluate(async id => (await window.wivyn.proactive.tasks({ conversationId: id, limit: 32 })).items.find(t => t.retryOf !== null)!, source.b);
   expect(fresh.retryOf).toBe(target.taskId); expect(fresh.taskId).not.toBe(target.taskId); expect(fresh.requestId).not.toBe(initial.task.requestId);
   await expect.poll(() => page.evaluate(value => window.wivyn.proactive.task(value).then(d => d.task.status), { taskId: fresh.taskId, conversationId: source.b })).toBe('completed');
@@ -326,7 +364,13 @@ test('Exact attention detail: unresolved native Action refuses closure, stays un
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
   const target = await page.evaluate(async () => {
     const conversationId = (await window.wivyn.getConversation()).snapshot.conversationId;
-    return window.wivyn.proactive.admit({ conversationId, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), content: JSON.stringify({ name: 'propose_text_action', arguments: { operation: 'create_text', path: 'attention-unapproved.txt', content: 'Never publish from closure' } }), budget: { modelRequests: 1, toolCalls: 1, durationMs: 60000 }, capabilities: await window.wivyn.proactive.capabilities(), retryOf: null });
+    return (async (input: Parameters<typeof window.wivyn.proactive.admit>[0]) => {
+      const result = await window.wivyn.proactive.admit(input);
+      const custody = window.wivyn.proactive.confirmations!;
+      const proof = await custody.reconcile(input);
+      if (proof.disposition !== 'matched') throw new Error('Admission proof unavailable');
+      await custody.acknowledge(proof); return result;
+    })({ conversationId, taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), content: JSON.stringify({ name: 'propose_text_action', arguments: { operation: 'create_text', path: 'attention-unapproved.txt', content: 'Never publish from closure' } }), budget: { modelRequests: 1, toolCalls: 1, durationMs: 60000 }, capabilities: await window.wivyn.proactive.capabilities(), retryOf: null });
   });
   const binding = { taskId: target.taskId, conversationId: target.conversationId };
   await expect.poll(() => page.evaluate(value => window.wivyn.proactive.task(value).then(d => d.task.status), binding)).toBe('needs_attention');

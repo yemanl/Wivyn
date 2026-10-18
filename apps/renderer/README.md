@@ -434,3 +434,30 @@ History never receives a blanket overlay from old selected detail. Changed
 summaries mark full detail stale and reread it; identical polls do not repeat
 failed detail reads. See the [independent Review and workspace regressions](../../docs/evidence/issue-97/README.md#independent-review-workspace-freshness-and-closure-fences)
 for the passing historical suite, uncovered A6/A9 defects and local execution limits.
+
+## Issue #99: restore confirmed task admissions after full restart
+
+Both mounted task workspaces use Main custody when available. Explicit Confirm
+saves the exact reviewed payload before forwarding; successful replies still
+require matching read-only proof before acknowledged cleanup. Unknown replies
+retain recovery independently of Renderer Maps, history pages or ordinary chat
+selection. Unconfirmed reviews/drafts remain ephemeral.
+
+**Retained task confirmations** discovers at most 64 public bindings and explicitly
+opens one exact saved review: original origin/task/request IDs, normalized
+instructions, ordered capability UUIDs/labels, all allowance values and retryOf.
+Reconcile is read-only. Verified admitted permits acknowledgement without resend;
+verified absence permits only **Retry original confirmation** or **Cancel retained
+confirmation**. Main rechecks authority/order for either. Failed/mismatched reads,
+disconnect and corruption keep decisions disabled. Persistence uncertainty blocks
+new reviews until relaunch rereads disk. A current-policy refusal never replaces
+saved grants, allowance or IDs. Another origin can proceed independently.
+
+The independent controller fences generations, destinations and connection/panel
+lifetimes. Saved text is inert/selectable/wrapped. Native labelled controls,
+polite status/alerts, composition/229 handling, guarded aria-disabled during waits,
+focus return, compact wrapping, theme/forced-color/reduced-motion styles preserve
+keyboard inspection. No read automatically confirms, retries, enables capabilities,
+approves Actions, closes attention or changes selected chat/drafts/Find/reading.
+[Evidence and A1–A12 map](../../docs/evidence/issue-99/README.md) distinguish executed
+pure tests from authored disk/native/React/Electron coverage.
