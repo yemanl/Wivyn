@@ -896,3 +896,19 @@ The assigned #99 history records #97 closed and PR #98 merged at
 summary at `428d5d52796ac67b9d26a98b82fc5a046dc439c2`. Earlier #97 validation
 prose above is historical. This phase has not independently inspected those full
 logs and does not use them as current-head evidence.
+
+
+Supplied #99 controller validation at
+`3591fe417551cad473466fd18cd7430d12e8eafa` completed frozen dependency
+installation with `--ignore-scripts`, docs and Contracts/Renderer/Web/Engine
+package typechecks, then stopped at Desktop TS2345 in the custody regression.
+Its fixture helper's default `randomUUID()` parameter inferred a narrower UUID
+template type than the public saved origin string. The helper now explicitly
+accepts `ReviewedTaskAdmission['conversationId']`. The strengthened regression
+creates a distinct replacement from the reconciled origin, rejects the old proof
+and checks that both B and the replacement remain on disk. Product behavior,
+compiler settings, manifests, test discovery and the harness retain their paths.
+Local Node syntax checks and docs pass; corrected typechecking, filesystem/runtime
+execution, complete Electron validation and independent Review are pending_host/unrun.
+The supplied failed run establishes no later test or Electron pass. See the
+[fixture correction record](evidence/issue-99/README.md#supplied-validation-and-custody-fixture-origin-type).

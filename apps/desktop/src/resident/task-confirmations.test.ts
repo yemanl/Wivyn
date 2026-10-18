@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTaskCustody, readTaskConfirmations } from '../task-confirmations.js';
 import type { ReviewedTaskAdmission, TaskSummary } from '@wivyn/contracts';
-const input = (conversationId = randomUUID()): ReviewedTaskAdmission => ({ conversationId, taskId: randomUUID(), requestId: randomUUID(), content: 'Saved exact 中文 <b>instructions</b>', capabilities: [{ id: randomUUID(), label: 'Original review label' }], budget: { modelRequests: 2, toolCalls: 0, durationMs: 5000 }, retryOf: null });
+const input = (conversationId: ReviewedTaskAdmission['conversationId'] = randomUUID()): ReviewedTaskAdmission => ({ conversationId, taskId: randomUUID(), requestId: randomUUID(), content: 'Saved exact 中文 <b>instructions</b>', capabilities: [{ id: randomUUID(), label: 'Original review label' }], budget: { modelRequests: 2, toolCalls: 0, durationMs: 5000 }, retryOf: null });
 const binding = ({ conversationId, taskId, requestId }: ReviewedTaskAdmission) => ({ conversationId, taskId, requestId });
 async function fixture() { const directory = await mkdtemp(join(tmpdir(), 'wivyn-custody-')); return { directory, path: join(directory, 'desktop-task-confirmations.json'), close: () => rm(directory, { recursive: true, force: true }) }; }
 
@@ -35,9 +35,15 @@ test('A held forward does not block B capture; exact matched acceptance cleans o
     await custody.confirm(b); assert.equal((await custody.summaries()).length, 2);
     release(); await first;
     const proof = await custody.reconcile(a); await custody.acknowledge(proof); assert.deepEqual(await custody.summaries(), [binding(b)]);
-    const newer = input(a.conversationId); await custody.confirm(newer);
+    // Reconciled DTOs expose a string, rather than randomUUID's narrower return type.
+    const retainedOrigin: ReviewedTaskAdmission['conversationId'] = proof.input.conversationId;
+    const newer = input(retainedOrigin);
+    assert.equal(newer.conversationId, a.conversationId);
+    assert.notEqual(newer.taskId, a.taskId); assert.notEqual(newer.requestId, a.requestId);
+    await custody.confirm(newer);
     await assert.rejects(custody.acknowledge(proof), /confirmation_conflict/); assert.deepEqual(await custody.read(binding(newer)), newer);
     await assert.rejects(custody.release(b), /confirmation_conflict/);
+    assert.deepEqual(await readTaskConfirmations(f.path), [b, newer]);
   } finally { await f.close(); }
 });
 test('capture persistence failure performs zero forward, latches uncertainty and preserves earlier custody after restart', async () => {

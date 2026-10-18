@@ -7,8 +7,8 @@ native durable format, permission, automatic retry, expiry or eviction.
 
 ## Reported gap and connected implementation
 
-No product defect findings or prior failed Electron files are supplied. Initial
-source inspection found `createTaskAdmissions` storing only a Renderer Map and
+The supplied validation reports a Desktop custody-test typecheck failure; no
+failed Electron files are supplied. Initial source inspection found `createTaskAdmissions` storing only a Renderer Map and
 TaskWorkspace retaining that controller in a WeakMap. Main's v7 handler forwarded
 `task_admit` without a saved reviewed envelope. Public task detail could not prove
 the original ordered public capability review. This establishes the process-loss
@@ -101,6 +101,41 @@ Related controller checks: new `task-confirmations.spec.ts`, changed
 conversation/chat recovery, pins/filter/Find, results, Inbox and routines. The
 assigned prior-failure list is empty. Relevant diagnostics never replace the full
 mandatory final suite.
+
+## Supplied validation and custody fixture origin type
+
+The supplied controller log for head
+`3591fe417551cad473466fd18cd7430d12e8eafa` completed frozen dependency
+installation with `--ignore-scripts` and documentation validation (99 Markdown
+files / 651 local links). Contracts, Renderer, Web and Engine package typechecks
+passed. Desktop typechecking then stopped with TS2345 at
+`src/resident/task-confirmations.test.ts:38`: a plain string was passed to a
+parameter inferred as `randomUUID()`'s UUID template type. Desktop-spec
+typechecking and subsequent runtime, smoke, build, bundle and Electron checks
+have no results in that supplied run. This is not a full validation pass.
+
+Source inspection confirmed the failing default-inferred helper and its same-origin
+replacement call. The helper now explicitly accepts
+`ReviewedTaskAdmission['conversationId']`, the existing public DTO string type.
+The regression obtains the origin from the reconciled proof, creates distinct
+new task/request IDs for that same origin, rejects the old acknowledgement, and
+checks the real file still contains B plus the new confirmation. All earlier
+ordering, capacity, corruption and filesystem assertions remain. No cast, compiler
+setting, product behavior, manifest, discovery path or harness changed.
+
+Local commands:
+
+- `node --experimental-strip-types --check apps/desktop/src/resident/task-confirmations.test.ts`: passed syntax stripping.
+- `node --experimental-strip-types --check apps/desktop/src/task-confirmations.ts`: passed syntax stripping.
+- `node scripts/check-docs.mjs`: passed; final counts are in the command output.
+
+Syntax stripping does not typecheck or execute the real filesystem test. The
+corrected Desktop compiler check and custody regression are **pending_host/unrun**
+because this container still has no installed dependencies or TypeScript compiler.
+Relevant first checks are Desktop typechecking and the default-discovered
+`apps/desktop/src/resident/task-confirmations.test.ts` suite, followed by the
+mandatory complete exact-head gates. The supplied prior-failed-Electron list is
+empty; no focused Electron pass is claimed or substituted for the complete suite.
 
 ## Coding handoff and mandatory host evidence
 
