@@ -1865,3 +1865,31 @@ updated supplemental JSX variants compile without DOM/Electron execution.
 Documentation validation and input hashes are recorded in viewport-validation.json.
 The prior failed Electron file, COMPLETE corrected-head isolated suite and fresh
 independent Review remain pending_host/unrun; no corrected Electron pass is claimed.
+
+
+## Issue #107 repeated controller evidence finding
+
+Review at `9fab928b004c7cb837c4f1869cba2b06635166d5` finds no
+substantiated production-code defect, including in the viewport correction, but
+repeats the P2/A6 controller-status conflict: exitCode 1 at offline_checks versus
+a log described as successful through all mandatory commands. All 18 viewport
+record hashes match this snapshot. The original controller evidence and process
+result are absent from Coding, so this phase preserves implementation/tests and
+records fresh direct check outcomes in the subsequentReview section of the
+[Review evidence record](evidence/issue-107/review-validation.json).
+
+The finding remains pending_host reconciliation of the retained process outcome,
+recorded status/stage and exact head/diff. Repository Coding passes cannot resolve
+or replace that controller-owned evidence. No new product regression is justified
+by this finding, and no assertions, discovery, fixture, runner or governance
+changes are made. The supplied routine-runs.spec.ts focused plan, COMPLETE
+same-head Electron suite, final verification and fresh independent Review remain
+host responsibilities; implementation remains ready_for_validation.
+
+The latest evidence-only Coding revalidation passed complete typecheck,
+**745 core/integration tests and 24 script tests, with one platform skip**,
+build, smoke and bundle-check. Each direct subprocess returned status 0 with no
+signal or spawn error. Final documentation results are captured in the
+subsequentReview command record. These measured results preserve the product and
+test inputs and do not mark the controller evidence finding resolved. No actual
+Electron or original controller-process result is newly demonstrated here.

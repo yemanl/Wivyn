@@ -253,3 +253,40 @@ updated supplemental JSX variants compile without DOM/Electron execution.
 Documentation validation and input hashes are recorded in viewport-validation.json.
 The prior failed Electron file, COMPLETE corrected-head isolated suite and fresh
 independent Review remain pending_host/unrun; no corrected Electron pass is claimed.
+
+
+## Repeated controller evidence finding at the viewport-corrected head
+
+Supplied Review at `9fab928b004c7cb837c4f1869cba2b06635166d5` assesses
+A1–A5 positively and substantiates no production-code defect, including in the
+viewport correction. It repeats the sole P2/A6 finding: the controller records
+exitCode 1 at offline_checks while Review describes its current-head log as
+successful through all mandatory commands (745 core/integration passes, 24 script
+passes/one skip, docs, typecheck, smoke, build and bundle-check). The concurrent
+Electron run is explicitly not a finding; no final result for it is supplied.
+
+All 18 hashes in viewport-validation.json match the fresh Coding snapshot before
+rework. LOOP-REVIEW.json and the original controller process result/logs remain
+absent. The evidence conflict cannot be reproduced or reconciled here, and it
+provides no basis for changing product code or tests. This phase updates only
+STATUS and evidence documentation. Existing regression assertions, discovery,
+fixtures and runner inputs remain unchanged; no controller test or policy change
+is introduced. The subsequentReview section of review-validation.json records
+fresh direct process outcomes separately from the earlier Coding records.
+
+The required correction remains with the controller: reconcile its retained
+process outcome and exitCode/stage for the exact reviewed head and diff, identify
+any actual failed required step, and provide consistent successful mandatory
+validation. Coding checks cannot overwrite that status or establish acceptance.
+This is pending_host/unrun validation work, with implementation ready for normal
+host verification. The supplied testing plan still retains routine-runs.spec.ts
+as the focused host target before the COMPLETE same-head suite. Actual Electron
+and fresh independent Review remain pending_host/unrun in Coding.
+
+The latest evidence-only Coding revalidation passed complete typecheck,
+**745 core/integration tests and 24 script tests, with one platform skip**,
+build, smoke and bundle-check. Each direct subprocess returned status 0 with no
+signal or spawn error. Final documentation results are captured in the
+subsequentReview command record. These measured results preserve the product and
+test inputs and do not mark the controller evidence finding resolved. No actual
+Electron or original controller-process result is newly demonstrated here.
