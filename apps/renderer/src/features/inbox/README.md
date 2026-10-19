@@ -82,3 +82,11 @@ current first page while retaining the same result component/Find/reader. Tabs
 keep the ephemeral filters; panel/conversation remount resets them. Existing
 uncertain-write closures remain authoritative and filtering cannot replay them.
 [Protocol and evidence](../../../../../docs/evidence/issue-91/README.md).
+
+Issue #103 carries a reauthorized action_approval's complete public
+conversation/proposal binding into the shared exact Action destination. A saved
+result's explicit Open also carries its exact task binding to Tasks; the existing
+private full detail supplies its result ID. Neither route selects the originating
+ordinary chat, marks an update, supplies consent or dispatches work. Action and
+routine-proposal discriminants remain distinct. See the
+[exact destination evidence](../../../../../docs/evidence/issue-103/README.md).

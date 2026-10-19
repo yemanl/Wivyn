@@ -273,3 +273,18 @@ the same task without approval/execution. Both navigation paths assert that the
 selected task text is in the actual viewport, ahead of history pages. Tray and notification handles in that
 journey are explicitly simulated; OS permission/delivery remain uncertified.
 [Exact commands and artifacts](evidence/p1-006d/review-72/README.md).
+
+## Issue #103 exact Action destinations
+
+`tests/desktop/action-destinations.spec.ts` authors four genuine native journeys:
+saved Inbox → exact B proposal with A selected, both task-entry-point recorded
+references, and approved-but-unstarted recovery using the existing stopped-Engine
+checkpoint. They assert explicit exact decisions, durable previews/outcomes after
+complete Electron/Engine restart, unrelated files, provider/Inbox-state invariants,
+ordinary chat/Find/filter/pin/reader preservation, keyboard/media and disconnect.
+`action-destination-races.spec.ts` separately mounts production components with
+held public ports for generation/uncertainty/focus ordering; that supplemental
+journey does not prove native persistence. Both use unchanged default discovery
+and the existing shared fixture. These five cases are authored but unrun in the
+coding container; complete isolated exact-head execution and fresh independent
+Review remain mandatory. See [the A1–A6 map](evidence/issue-103/README.md).

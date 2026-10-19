@@ -546,3 +546,30 @@ continues resolving exact current pairs, enforcing current policy, physical send
 tool executions and the original persistent deadline/counters. No bridge, schema,
 custody format or execution policy changes. [Acceptance map and local checks](../../docs/evidence/issue-101/README.md)
 separate pure controller execution from pending host React/native/Electron gates.
+
+## Issue #103: exact delivered file-action review
+
+Inbox **Open review file action** reauthorizes only its saved item ID before
+opening the named public conversation/proposal pair. Both task views forward
+each clicked recorded Action reference using its committed result's own origin.
+One shared exact destination reads the existing bounded conversation Action list,
+validates its exact member and immutable preview, and shows public attribution,
+current status and existing ActionReview. It keeps ordinary chat selection and
+the source panel's drafts/Find/reading state; Back/Escape returns to the source.
+
+**Open task result** retains the saved exact task binding, loads authorized detail
+and its committed result in Tasks, and lets Skills & actions revisit that same
+window-only context. Its explicit return control restores the task workspace for
+the selected ordinary chat. A full restart requires reopening the saved item or
+result; no navigation preference or new durable state is written.
+
+Explicit approve/deny/resume captures the displayed conversation/proposal/digest.
+An independent window-only operation session is shared with general Action review
+and fences stale reads, destination changes, disconnect and unmount. Unknown
+replies reconcile read-only without replay; ACK consent/outcome remains distinct
+from a failed freshness read. Missing/malformed targets fail without substitution.
+Retained disconnected content has last-confirmed warnings and guarded controls.
+Heading/Back/owned Resume-removal focus, composition-safe keyboard controls,
+wrapped inert previews and existing compact/theme/media styles apply. Engine
+expiry/current-grant/changed-target/single-claim safeguards retain authority.
+[Acceptance map and executed versus pending checks](../../docs/evidence/issue-103/README.md).

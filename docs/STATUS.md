@@ -1271,3 +1271,58 @@ trusted harness changes are included.
 Failed-lookup correction documentation validation passed: **100 Markdown files /
 672 local links**. Focused diagnostics and syntax/docs results do not replace
 mounted tests, complete final validation or independent Review.
+
+## Issue #103: exact delivered file-action destinations (ready for host validation)
+
+Saved Inbox approvals and recorded result Action references in both task entry
+points now carry the complete public conversation/proposal binding into one
+shared exact ActionReview destination. The existing bounded private read validates
+and reveals only the named immutable preview/current status, including source
+attribution. Ordinary chat stays selected. The source panel remains mounted,
+hidden and inert, preserving drafts, results/Find and reading on Back. Explicit
+saved-result Open retains authorized task context for Tasks and Skills & actions;
+its return control restores the ordinary selected-chat task workspace.
+
+Only explicit approve/deny/resume sends the displayed immutable tuple through
+existing Engine operations. Window-only sessions shared with general Action
+review retain pending/unknown identity and validated ACKs independently of view
+subscriptions. Read/destination/mutation/connection/lifetime fences reject stale
+replies; failed reconciliation remains guarded without replay. Disconnected
+previews stay labelled last-confirmed. Mounted heading/Back/Resume-removal focus,
+guarded keyboard activation, composition/229 handling, inert wrapped text and
+compact/theme/media styles accompany authored actual Electron journeys.
+
+Fourteen asynchronous production-controller tests and two source-routing checks
+pass locally on Node 22.22.3. The routing regression failed on the dropped Inbox
+proposal binding before implementation. Controller source execution uses temporary
+copies with only a local .js import suffix rewritten to .ts, with already validated
+DTO fixtures; it does not execute Zod, React or native Engine. Default-discovered
+strict-validator, static React/callback, real native task/result/Inbox/decision and
+five actual Electron scenarios are authored. Genuine journeys cover multiple B
+proposals with A selected, exact denial/publication, full process restart, lost
+ACK, stranded-approved explicit resume and disconnect; the supplemental mounted
+held-port journey separately covers races and focus.
+
+pnpm, dependencies, TypeScript, Electron and Docker are absent in this container.
+Dependency-backed checks, full exact-head docs/typecheck/test/smoke/build/bundle,
+complete isolated Electron and fresh independent Review are pending_host/unrun.
+No full-suite or acceptance pass is claimed. Implementation and authored
+regressions are ready_for_validation; host verification remains mandatory.
+No product Engine, protocol/storage format, dependency, manifest, authority,
+harness or governance changes are included. The
+[A1–A6 evidence map](evidence/issue-103/README.md) records reproduction, tests and
+remaining limits.
+
+The assigned #103 Issue records #101 closed and PR #102 merged at
+`1451af8289eda63ff7799d88405e84d8f2e5b656`, with a historical supplied 139-case
+Electron summary at `ecc0fc427f89f7750d79fa3d914d9b5f4550372e`. Earlier #101
+implementation-time pending-validation prose above is historical. That summary
+was not independently verified here and is not evidence for this diff.
+
+Issue #103 final local checks: **16 new controller/routing checks and 5 existing
+transcript/title matching checks passed**. Ten changed/new non-JSX TypeScript
+files pass Node syntax stripping, including both Desktop specs; embedded JSX
+bundles are not compiled by that check. Documentation validation passed for
+**101 Markdown files / 679 local links**. These are not TypeScript, React, native
+Engine or Electron evidence. All dependency-backed, complete exact-head gates
+and independent Review remain pending_host/unrun.

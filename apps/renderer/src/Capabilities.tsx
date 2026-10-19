@@ -1,3 +1,6 @@
+import type { TaskBinding } from '@wivyn/contracts';
+import { actionSession } from './features/actions/destination-validation';
+import type { ActionTarget } from './features/actions/destination-controller';
 import * as React from 'react';
 import { SkillInspectionController } from './skill-inspection';
 import { SkillInstructions } from './SkillInstructions';
@@ -6,7 +9,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ActionDecision, ActionResult, ActionResume, SkillDiscovery } from '@wivyn/contracts';
 import { ActionReview } from './features/actions/ActionReview';
 
-export function CapabilityManager({ conversationId, connected, onBack }: { conversationId: string; connected: boolean; onBack(): void }) {
+export function CapabilityManager({ conversationId, connected, onBack, onAction, taskTarget, onClearTaskTarget }: { conversationId: string; connected: boolean; onBack(): void; taskTarget?: TaskBinding | undefined; onClearTaskTarget?: (() => void) | undefined; onAction?: ((target: ActionTarget) => void) | undefined }) {
   const [skills, setSkills] = useState<SkillDiscovery>();
   const [actions, setActions] = useState<ActionResult[]>([]);
   const [busy, setBusy] = useState(false);
@@ -31,35 +34,39 @@ export function CapabilityManager({ conversationId, connected, onBack }: { conve
   const mutation = useRef(0);
   const mutating = useRef(false);
   const client = window.wivyn.capabilities;
+  const [actionOps] = useState(() => actionSession(client));
+  const [, updateOperations] = useState(0);
+  useEffect(() => actionOps.subscribe(() => updateOperations(n => n + 1)), [actionOps]);
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
-      const revision = mutation.current;
+      const revision = mutation.current; const actionVersion = actionOps.version();
       try {
         const [found, proposals] = await Promise.all([client.skills(), client.actions(conversationId)]);
-        if (!cancelled && !mutating.current && revision === mutation.current) { observe(found); setActions(proposals); }
+        if (!cancelled && !mutating.current && revision === mutation.current && actionVersion === actionOps.version()) {
+          observe(found);
+          for (const proposal of proposals) if (!actionOps.operation(proposal.proposal)?.running) actionOps.observe(proposal);
+          setActions(proposals);
+        }
       } catch { if (!cancelled) setError('Could not refresh capabilities. Reopen this panel to reconcile with Engine state.'); }
       if (!cancelled) timer = setTimeout(() => void refresh(), 500);
     };
     void refresh();
     return () => { cancelled = true; clearTimeout(timer); };
   }, [client, conversationId]);
-  async function decide(input: ActionDecision) {
+  async function act(input: ActionDecision | ActionResume, operation: 'approve' | 'deny' | 'resume') {
+    const result = actions.find(r => r.proposal.proposalId === input.proposalId && r.proposal.conversationId === input.conversationId && r.proposal.proposalDigest === input.proposalDigest);
+    if (!connected || busy || !result || actionOps.operation(result.proposal)) return;
     mutating.current = true; mutation.current++; setBusy(true); setError('');
-    try { const result = await client.decide(input); setActions(current => current.map(item => item.proposal.proposalId === input.proposalId ? result : item)); }
-    catch { setError('Decision reply is unknown. Refreshing authoritative Engine state; no operation is automatically retried.'); }
-    finally { mutating.current = false; mutation.current++; setBusy(false); }
-  }
-  async function resume(input: ActionResume) {
-    mutating.current = true; mutation.current++; setBusy(true); setError('');
-    try { const result = await client.resume(input); setActions(current => current.map(item => item.proposal.proposalId === input.proposalId ? result : item)); }
-    catch { setError('Resume reply is unknown. Refreshing authoritative Engine state; the same proposal is never executed twice.'); }
-    finally { mutating.current = false; mutation.current++; setBusy(false); }
+    try {
+      await actionOps.mutate(result, operation);
+      if (actionOps.operation(result.proposal)?.uncertain) setError('Decision reply is unknown. Refreshing authoritative Engine state; no operation is automatically retried.');
+    } finally { mutating.current = false; mutation.current++; setBusy(false); }
   }
   return <section className="capability-manager" aria-label="Skills and file actions">
     <button ref={back} type="button" autoFocus onClick={onBack}>Back to conversation</button>
-    <ExecutionManager connected={connected} key={conversationId} conversationId={conversationId} />
+    <ExecutionManager onClearTaskTarget={() => { onClearTaskTarget?.(); back.current?.focus({ preventScroll: true }); }} taskTarget={taskTarget} onAction={onAction} connected={connected} key={conversationId} conversationId={conversationId} />
     <h2>Local Skills</h2>
     <p>Installed Skills start disabled. Enabled instructions can reach your configured provider. Skills are untrusted and grant no permissions; scripts never run automatically.</p>
     <div ref={viewer}>{inspection && <SkillInstructions inspection={inspection} connected={connected} onClose={closeInspector} onRetry={() => { void inspector.retry(); }} />}</div>
@@ -79,7 +86,7 @@ export function CapabilityManager({ conversationId, connected, onBack }: { conve
     <h2>File actions</h2><p>Approval records consent. Only “applied” confirms the durable result. An uncertain action requires manual inspection.</p>
     {!actions.length && <p>No proposed file actions in this conversation.</p>}
     {error && <p role="alert">{error}</p>}
-    {actions.map(result => <ActionReview key={result.proposal.proposalId} result={result} busy={busy} onDecision={input => void decide(input)}
-      onResume={() => void resume({ schemaVersion: 1, proposalId: result.proposal.proposalId, conversationId: result.proposal.conversationId, proposalDigest: result.proposal.proposalDigest })} />)}
+    {actions.map(result => <ActionReview key={result.proposal.proposalId} result={result} busy={busy || !connected || actionOps.guarded(result)} onDecision={input => void act(input, input.decision)}
+      onResume={() => void act({ schemaVersion: 1, proposalId: result.proposal.proposalId, conversationId: result.proposal.conversationId, proposalDigest: result.proposal.proposalDigest }, 'resume')} />)}
   </section>;
 }

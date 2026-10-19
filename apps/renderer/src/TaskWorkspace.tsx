@@ -1,3 +1,4 @@
+import type { ActionTarget } from './features/actions/destination-controller';
 import { createConfirmationRecovery } from './features/tasks/confirmation-recovery';
 import { TaskConfirmationRecovery } from './features/tasks/TaskConfirmationRecovery';
 import { CapabilityActivity } from './Activity';
@@ -22,7 +23,7 @@ type ContinuationFocus = { version: number; binding: TaskBinding; initiator: HTM
 const drafts = new Map<string, string>();
 const configurations = new WeakMap<ProactiveClient, Map<string, ManualConfigurationState>>();
 function TaskWorkspaceView({ conversationId, target, connected = true, client = window.wivyn.proactive, onReference, onAction }: {
-  conversationId: string; target?: TaskBinding; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onAction?(): void;
+  conversationId: string; target?: TaskBinding; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
   const instructionsId = useId();
   const [admissions] = useState(() => {
@@ -187,6 +188,17 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
   }, [detailController, session, admissions, conversationId]);
   useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); }, [connected, detailController]);
   useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, detailController]);
+  const openedTargetResult = useRef<string | null>(null);
+  useEffect(() => { openedTargetResult.current = null; resultLookup.invalidate(); }, [target?.conversationId, target?.taskId, resultLookup]);
+  useEffect(() => {
+    // Explicit saved destination, independently authorized full detail. Never infer
+    // an Action's origin from this binding: each clicked result keeps its own origin.
+    if (!connected || !target || detailState.status !== 'ready' || !detail || detail.task.taskId !== target.taskId || detail.task.conversationId !== target.conversationId || !detail.resultId) return;
+    const identity = `${target.conversationId}/${target.taskId}/${detail.resultId}`;
+    if (openedTargetResult.current === identity) return;
+    openedTargetResult.current = identity;
+    void resultLookup.load({ ...target, resultId: detail.resultId });
+  }, [connected, target?.conversationId, target?.taskId, detailState.status, detail, resultLookup]);
   const locked = busy || admissionBusy || !connected || operation?.status === 'saving';
   const configurationDisabled = locked || !!admissions.get(configurationState.source.conversationId) || !!recovery?.blocked(configurationState.source.conversationId);
   // Retiring controls request focus at detachment. Wait for discovery/guards,
@@ -335,7 +347,7 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
       onResult={(resultId, binding) => void run(() => resultLookup.load({ resultId, ...binding }))} />
     {resultState.status === 'loading' && <p role="status">Loading selected result…</p>}
     {resultState.status === 'unavailable' && <p role="alert">Committed result unavailable. Refresh authoritative Engine state.</p>}
-    {result && <TaskResultView result={result} busy={locked} onReference={value => { if (onReference) onReference(value); else setError('Open Routines & inbox → Tasks to continue in the current chat.'); }} onAction={() => onAction?.()} />}
+    {result && <TaskResultView result={result} busy={locked} onReference={value => { if (onReference) onReference(value); else setError('Open Routines & inbox → Tasks to continue in the current chat.'); }} onAction={onAction} />}
   </>;
 }
 

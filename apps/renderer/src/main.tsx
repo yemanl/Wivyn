@@ -1,8 +1,10 @@
+import { ActionDestination } from './features/actions/ActionDestination';
+import type { ActionTarget } from './features/actions/destination-controller';
 import { ConversationPinControls } from './ConversationPinControls';
 import { orderConversations } from './conversation-pin-order';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { DesktopBridge } from '@wivyn/contracts';
+import type { DesktopBridge, TaskBinding } from '@wivyn/contracts';
 import { useConversation } from './useConversation';
 import { MemoryManager } from './memory/MemoryManager';
 import { CapabilityManager } from './Capabilities';
@@ -16,6 +18,23 @@ const readMemorySource = (conversationId: string) => window.wivyn.getConversatio
 
 function App() {
   const { pins, setPin, retryPin, stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
+  const [actionTarget, setActionTarget] = useState<ActionTarget | null>(null);
+  const [savedTaskTargets, setSavedTaskTargets] = useState<Record<string, TaskBinding>>({});
+  const actionLauncher = useRef<HTMLElement | null>(null);
+  function openAction(target: ActionTarget) {
+    actionLauncher.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setActionTarget({ conversationId: target.conversationId, proposalId: target.proposalId });
+  }
+  function closeAction() {
+    setActionTarget(null);
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const launcher = actionLauncher.current;
+      const fallback = proactiveOpen ? proactiveButton.current : capabilitiesButton.current;
+      if (launcher?.isConnected && !launcher.closest('[inert]') && !launcher.matches(':disabled')) launcher.focus({ preventScroll: true });
+      else (document.querySelector<HTMLElement>('.memory-content:not([hidden]) button:not(:disabled)') ?? fallback)?.focus({ preventScroll: true });
+    });
+  }
   const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
   const [proactiveOpen, setProactiveOpen] = useState(false);
   const proactiveButton = useRef<HTMLButtonElement>(null);
@@ -45,16 +64,16 @@ function App() {
   return <main className="workspace">
     <header className="context-bar">
       <h1>Wivyn</h1>
-      <button ref={capabilitiesButton} type="button" onClick={() => setCapabilitiesOpen(true)} disabled={memoryOpen || capabilitiesOpen || proactiveOpen}>Skills & actions</button>
-      <button ref={memoryButton} type="button" onClick={() => setMemoryOpen(true)} disabled={memoryOpen || capabilitiesOpen || proactiveOpen}>Memories</button>
-      <button ref={proactiveButton} type="button" disabled={memoryOpen || capabilitiesOpen || proactiveOpen || !selected} onClick={() => setProactiveOpen(true)}>Routines & inbox</button>
+      <button ref={capabilitiesButton} type="button" onClick={() => setCapabilitiesOpen(true)} disabled={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget}>Skills & actions</button>
+      <button ref={memoryButton} type="button" onClick={() => setMemoryOpen(true)} disabled={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget}>Memories</button>
+      <button ref={proactiveButton} type="button" disabled={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget || !selected} onClick={() => setProactiveOpen(true)}>Routines & inbox</button>
       {snapshot && <span className="active-context" aria-label="Current conversation">{current?.title ?? 'Conversation'}</span>}
       {snapshot && <details className="conversation-info"><summary aria-label="Conversation information">Info</summary>
         <div className="info-panel"><strong>Saved conversation</strong><p>Conversation ID</p><span aria-label="Conversation ID">{snapshot.conversationId}</span><p>History is stored locally and restored when you reopen Wivyn.</p><p>When you send a message using an online model, your message and conversation context may be sent to your configured model provider.</p></div>
       </details>}
     </header>
     <aside className="conversation-sidebar" aria-label="Conversations">
-      <button type="button" onClick={() => { setConversationFilter(''); void create(); }} disabled={memoryLocked || !health || health.agent === 'unavailable'}>New conversation</button>
+      <button type="button" onClick={() => { setConversationFilter(''); void create(); }} disabled={!!actionTarget || memoryLocked || !health || health.agent === 'unavailable'}>New conversation</button>
       <div className="conversation-filter" onCompositionStart={() => { filterComposing.current = true; }} onCompositionEnd={() => { filterComposing.current = false; }} onKeyDown={event => {
         // Own Escape even during composition so the transcript Find stays intact.
         if (event.key !== 'Escape' && event.key !== 'Enter') return;
@@ -74,13 +93,13 @@ function App() {
       {conversations.length > 0 && !visibleConversations.length && <p>No matching conversations</p>}
       {current && !visibleConversations.some(item => item.conversationId === selected) && <p className="conversation-filter-outside">Current conversation is outside the filter: {current.title}</p>}
       <nav aria-label="Saved conversations">{visibleConversations.map(item => <div className="conversation-row" key={item.conversationId} data-conversation-id={item.conversationId}>
-        <button type="button" disabled={memoryLocked} aria-describedby={pins.confirmed?.conversationIds.includes(item.conversationId) ? `pin-${item.conversationId}` : undefined} aria-current={item.conversationId === selected ? 'page' : undefined} onClick={() => select(item.conversationId)}>{item.title}{item.archived ? ' (archived)' : ''}</button>{pins.confirmed?.conversationIds.includes(item.conversationId) && <span id={`pin-${item.conversationId}`} className="conversation-pin-indicator">Pinned</span>}
+        <button type="button" disabled={!!actionTarget || memoryLocked} aria-describedby={pins.confirmed?.conversationIds.includes(item.conversationId) ? `pin-${item.conversationId}` : undefined} aria-current={item.conversationId === selected ? 'page' : undefined} onClick={() => select(item.conversationId)}>{item.title}{item.archived ? ' (archived)' : ''}</button>{pins.confirmed?.conversationIds.includes(item.conversationId) && <span id={`pin-${item.conversationId}`} className="conversation-pin-indicator">Pinned</span>}
       </div>)}</nav>
       {current && <div className="conversation-actions">
-        <button type="button" disabled={memoryLocked} onClick={() => { setRename(selected); setTitle(current.title); }}>Rename</button>
-        <button type="button" disabled={memoryLocked} onClick={() => void update({ action: 'archive', conversationId: current.conversationId, archived: !current.archived })}>{current.archived ? 'Restore' : 'Archive'}</button>
+        <button type="button" disabled={!!actionTarget || memoryLocked} onClick={() => { setRename(selected); setTitle(current.title); }}>Rename</button>
+        <button type="button" disabled={!!actionTarget || memoryLocked} onClick={() => void update({ action: 'archive', conversationId: current.conversationId, archived: !current.archived })}>{current.archived ? 'Restore' : 'Archive'}</button>
         <ConversationPinControls pins={pins} pinned={pins.confirmed?.conversationIds.includes(current.conversationId) ?? false}
-          disabled={memoryLocked || !connected} onSet={pinned => { void setPin({ conversationId: current.conversationId, pinned }); }}
+          disabled={!!actionTarget || memoryLocked || !connected} onSet={pinned => { void setPin({ conversationId: current.conversationId, pinned }); }}
           onRetry={() => { void retryPin(); }} />
         {rename === selected && <form onSubmit={event => { event.preventDefault(); if (title.trim()) { void update({ action: 'rename', conversationId: current.conversationId, title }); setRename(null); } }}>
           <label htmlFor="conversation-title">Conversation title</label><input id="conversation-title" maxLength={100} value={title} onChange={event => setTitle(event.target.value)} autoFocus required />
@@ -89,14 +108,15 @@ function App() {
       </div>}
       {(pins.message || pins.saving || pins.uncertain) && <p className="conversation-pin-status" role="status" aria-live="polite">{pins.message}{pins.uncertain && ` Original conversation: ${conversations.find(item => item.conversationId === pins.uncertain!.conversationId)?.title ?? pins.uncertain.conversationId} (${pins.uncertain.conversationId}); desired state: ${pins.uncertain.pinned ? 'pinned' : 'unpinned'}.`}</p>}
     </aside>
-    {proactiveOpen && <div className="memory-content"><ProactivePanel key={selected} conversationId={selected} connected={connected} onLocked={setMemoryLocked}
+    {proactiveOpen && <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><ProactivePanel onTaskTarget={target => setSavedTaskTargets(current => ({ ...current, [selected]: target }))} key={selected} conversationId={selected} connected={connected} onLocked={setMemoryLocked}
       onBack={() => { setProactiveOpen(false); requestAnimationFrame(() => proactiveButton.current?.focus()); }}
       onReference={result => { if (stageResult(result)) { setProactiveOpen(false); requestAnimationFrame(() => document.getElementById('message')?.focus()); } }}
-      onAction={id => { select(id); setProactiveOpen(false); setCapabilitiesOpen(true); }} /></div>}
-    {capabilitiesOpen && <div className="memory-content"><CapabilityManager key={selected} conversationId={selected} connected={connected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
-    {memoryOpen ? <div className="memory-content"><MemoryManager readSource={readMemorySource} connected={connected} automaticMemory={window.wivyn.automaticMemory} key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
-    <div className="conversation-content" data-hidden={memoryOpen || capabilitiesOpen || proactiveOpen} inert={memoryOpen || capabilitiesOpen || proactiveOpen} aria-hidden={memoryOpen || capabilitiesOpen || proactiveOpen}>
-    <Transcript active={!memoryOpen && !capabilitiesOpen && !proactiveOpen} snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />
+      onAction={openAction} /></div>}
+    {capabilitiesOpen && <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><CapabilityManager onClearTaskTarget={() => setSavedTaskTargets(current => { const next = { ...current }; delete next[selected]; return next; })} taskTarget={savedTaskTargets[selected]} onAction={openAction} key={selected} conversationId={selected} connected={connected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
+    {memoryOpen ? <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><MemoryManager readSource={readMemorySource} connected={connected} automaticMemory={window.wivyn.automaticMemory} key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
+    {actionTarget && <div className="memory-content"><ActionDestination target={actionTarget} connected={connected} onBack={closeAction} /></div>}
+    <div className="conversation-content" data-hidden={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget} inert={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget} aria-hidden={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget}>
+    <Transcript active={!memoryOpen && !capabilitiesOpen && !proactiveOpen && !actionTarget} snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />
     <footer className="writing-dock">
       <div className="composer-column">
         <div className="connection" role="status" aria-live="polite"><span className={`status-dot ${ready ? 'ready' : ''}`} aria-hidden="true" /><strong>{status}</strong><span className="status-detail">{detail}</span></div>

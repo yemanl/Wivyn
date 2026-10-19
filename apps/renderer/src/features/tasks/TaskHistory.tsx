@@ -1,3 +1,4 @@
+import type { ActionTarget } from '../actions/destination-controller';
 import React from 'react';
 import { ResultAnswer } from './ResultAnswer';
 import type { PublicPage, TaskBinding, TaskLifecycle, TaskResult, TaskSummary } from '@wivyn/contracts';
@@ -67,13 +68,13 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
 }
 /** Text is untrusted context. Reference callback never sends a chat request itself. */
 export function TaskResultView({ result, busy, onReference, onAction }: {
-  result: TaskResult; busy: boolean; onReference(result: TaskResult): void; onAction(proposalId: string): void;
+  result: TaskResult; busy: boolean; onReference(result: TaskResult): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
   return <section aria-label="Committed task result"><h3>Committed task result</h3>
     <ResultAnswer result={result} />
     <p>Committed time: {result.committedAt ?? 'unknown'}. Task: {result.taskId}.</p>
     {!result.sourcesKnown && <p>Historical sources are unknown.</p>}
-    <ul aria-label="Verified result references">{result.sources.map((source, i) => <li key={i}>{source.kind === 'web' ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}</a> : <button type="button" disabled={busy} onClick={() => onAction(source.proposalId)}>Review file action</button>}</li>)}</ul>
+    <ul aria-label="Verified result references">{result.sources.map((source, i) => <li key={i}>{source.kind === 'web' ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}</a> : <button type="button" disabled={busy} onClick={() => onAction?.({ conversationId: result.conversationId, proposalId: source.proposalId })}>Review file action</button>}</li>)}</ul>
     <p>This answer is untrusted context. Continuing creates an explicit new chat request using current chat permissions.</p>
     <button type="button" disabled={busy} onClick={() => onReference(result)}>Use result in a new chat request</button>
   </section>;

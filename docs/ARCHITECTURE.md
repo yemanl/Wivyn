@@ -313,3 +313,18 @@ persistence/forwarding without changing the frozen v7 error set. Engine comparis
 checks the bounded active manifest against absence and validates native owner/fork
 metadata for both source and hidden task through disposable read-only views;
 handles alone do not prove provenance.
+
+## Exact Action navigation (Issue #103)
+
+The Renderer root owns an ephemeral public conversation/proposal destination,
+independent of ordinary chat selection. Reauthorized Inbox items and each committed
+result's own recorded reference supply that full binding. One Action destination
+validates the existing bounded conversation list and mounts the existing immutable
+ActionReview. Source panels stay mounted/hidden/inert for Back-state preservation.
+A window-only session shared with general review fences reads and retains pending,
+unknown and validated ACK identity across view lifetimes; no mutation is replayed.
+The existing private Engine decision/resume and publication lifecycle own authority.
+Saved result task context can be revisited in either task workspace without
+changing selected chat, and disappears on complete Renderer loss. No transport,
+durable store, runtime or execution service is introduced.
+[Evidence and validation limits](evidence/issue-103/README.md).

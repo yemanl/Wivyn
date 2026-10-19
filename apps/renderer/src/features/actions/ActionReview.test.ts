@@ -56,3 +56,18 @@ test('an approved record offers explicit owner re-confirmation only when the par
     assert.doesNotMatch(renderToStaticMarkup(createElement(ActionReview, { result: { ...result, status }, busy: false, onResume: () => {}, onDecision: () => {} })), /Resume approved change/);
   }
 });
+
+test('exact destination controls retain focusability but reject guarded callbacks and terminal decisions', () => {
+  let writes = 0;
+  for (const busy of [false, true]) {
+    const element = ActionReview({ result, busy, preserveFocus: true, onDecision: () => writes++ });
+    for (const button of buttons(element)) button.props!.onClick!();
+  }
+  assert.equal(writes, 2, 'only the two explicit unguarded proposed decisions');
+  writes = 0;
+  const ended = ActionReview({ result: { ...result, status: 'applied' }, busy: false, preserveFocus: true, onDecision: () => writes++ });
+  for (const button of buttons(ended)) button.props!.onClick!(); assert.equal(writes, 0);
+  const html = renderToStaticMarkup(createElement(ActionReview, { result, busy: true, preserveFocus: true, onDecision() {} }));
+  assert.equal((html.match(/aria-disabled="true"/g) ?? []).length, 2); assert.doesNotMatch(html, / disabled=""/);
+  assert.match(html, new RegExp(result.proposal.conversationId)); assert.match(html, new RegExp(result.proposal.proposalId));
+});

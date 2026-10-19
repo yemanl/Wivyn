@@ -231,3 +231,14 @@ textarea[readonly] { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .task-confirmation-recovery * { scroll-behavior: auto; }
 }
+
+/* Exact navigation keeps its source mounted, so Find/drafts/reader state survive Back. */
+.memory-content[hidden] { display: none; }
+.action-destination { overflow-wrap: anywhere; min-width: 0; }
+.action-destination pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.action-destination h2[tabindex]:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.action-destination button[aria-disabled="true"] { opacity: .65; cursor: default; }
+@media (forced-colors: active) {
+  .action-destination :focus-visible { outline: 2px solid Highlight; }
+  .action-destination button[aria-disabled="true"] { color: GrayText; opacity: 1; }
+}
