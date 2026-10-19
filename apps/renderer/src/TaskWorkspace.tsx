@@ -22,8 +22,8 @@ type Attempt = Parameters<ProactiveClient['admit']>[0];
 type ContinuationFocus = { version: number; binding: TaskBinding; initiator: HTMLElement | null; outcome: 'pending' | 'configuration' | 'lookup_failed' };
 const drafts = new Map<string, string>();
 const configurations = new WeakMap<ProactiveClient, Map<string, ManualConfigurationState>>();
-function TaskWorkspaceView({ conversationId, target, connected = true, client = window.wivyn.proactive, onReference, onAction }: {
-  conversationId: string; target?: TaskBinding; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onAction?: ((target: ActionTarget) => void) | undefined;
+function TaskWorkspaceView({ conversationId, target, connected = true, client = window.wivyn.proactive, onReference, onAction, onNavigate }: {
+  conversationId: string; target?: TaskBinding; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onNavigate?(): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
   const instructionsId = useId();
   const [admissions] = useState(() => {
@@ -338,12 +338,12 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
     <PagedTaskCenter unavailableTaskIds={unavailableTaskIds} page={displayedPage} archived={archived} detail={null} busy={locked || operation?.status === 'unknown' || operation?.status === 'refused'} error={error || (!connected ? 'Could not read task history.' : '')}
       onNext={cursor => void run(() => reload(cursor))} onReload={() => void run(() => reload())}
       onArchivedChange={value => { setArchived(value); void run(() => reload(undefined, value)); }}
-      onDetail={binding => { if (!locked) void detailController.select(binding); }}
+      onDetail={binding => { if (!locked) { onNavigate?.(); void detailController.select(binding); } }}
       onArchive={(binding, value) => void run(async () => { await client.archive({ ...binding, archived: value }); if (detailController.state().binding?.taskId === binding.taskId) await detailController.refresh(); }, true)}
       onCancel={binding => void run(() => window.wivyn.execution.tasks.cancel(binding), true)}
       onCloseAttention={closeAttention}
       onRetry={binding => void run(() => reviewRetry(binding))}
-      onResult={(resultId, binding) => void run(() => resultLookup.load({ resultId, ...binding }))} />
+      onResult={(resultId, binding) => void run(() => { onNavigate?.(); return resultLookup.load({ resultId, ...binding }); })} />
     {resultState.status === 'loading' && <p role="status">Loading selected result…</p>}
     {resultState.status === 'unavailable' && <p role="alert">Committed result unavailable. Refresh authoritative Engine state.</p>}
     {result && <TaskResultView result={result} busy={locked} onReference={value => { if (onReference) onReference(value); else setError('Open Routines & inbox → Tasks to continue in the current chat.'); }} onAction={onAction} />}

@@ -312,3 +312,14 @@ plus zero effects and intentional new saved-target navigation. These supplement
 the genuine native/restart cases; ten feature cases are authored and remain
 pending_host/unrun in Coding. See the
 [result-lifetime correction](evidence/issue-103/README.md#independent-review-saved-task-result-opening-lifetime).
+
+
+Issue #103 adds two supplemental cases in
+`tests/desktop/saved-result-notification.spec.ts`. Each holds old saved-result
+notification authorization at item and final-result lookup while T2 is explicitly
+selected/searched/scrolled, then offers successful or failing downstream T1 reads.
+Assertions require no superseded target or source read, preserved T2 report/Find/
+reader/launcher/focus before its Action, exact T2 review/Back, zero effects and
+later genuine saved navigation. Twelve feature Electron cases are authored;
+corrected-source execution and fresh Review remain pending_host/unrun in Coding.
+See the [parent handoff record](evidence/issue-103/README.md#independent-review-parent-saved-result-authorization-lifetime).

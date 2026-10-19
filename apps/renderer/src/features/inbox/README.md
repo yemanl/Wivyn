@@ -100,3 +100,11 @@ success and failure relinquish obsolete destinations. Focus restoration waits fo
 enabled rendered controls and respects deliberate movement during authorization.
 The held-port panel/root Electron regressions are separate from native restart
 and authorization evidence in the Issue #103 record.
+
+
+Explicit task navigation shares the parent saved-navigation fence. Starting a
+new detail/result read retires older item/result authorization before it can apply
+a saved task target. The pending version is cleared only by that request's own
+completion or explicit retirement; later navigation remains valid. Idle confirmed
+Inbox content is retained when there is no pending handoff. This changes Renderer
+ordering only and introduces no read/hidden decision or execution authority.

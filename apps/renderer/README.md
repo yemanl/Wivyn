@@ -593,3 +593,12 @@ Action launcher behind exact review. An intentional new saved task establishes a
 fresh opening; existing result identity and stale-reply validation remain. Default
 ordering regressions and supplemental mounted held-detail success/failure cases
 cover this handoff without changing task or Action execution authority.
+
+
+Explicit task detail/result selection also retires pending saved-item/notification
+navigation in ProactivePanel before starting the child read. The same fence covers
+direct references, explicit Inbox selection and tab changes, while its final check
+prevents an old authorization reply from installing a fresh task target. Retirement
+preserves idle confirmed Inbox content, and a genuinely later saved navigation can
+still open its destination. Connected regressions and supplemental mounted held-
+notification cases cover T2's report/Find/reader/focus before and after its Action.

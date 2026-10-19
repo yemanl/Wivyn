@@ -341,3 +341,10 @@ generation. A newer explicit selection or invalidation expires that deferred
 opening before it can start a read; intentional new saved-target navigation
 captures a fresh lifetime. This preserves the source report behind exact Action
 review and adds no transport, durable state or Engine authority.
+
+
+TaskWorkspace reports explicit detail/result navigation to the parent saved-item
+fence before reading. Pending notification authorization and child selection thus
+share retirement ordering before any saved task target can create a new result
+lifetime. Pending-version tracking preserves idle confirmed Inbox state and permits
+genuinely later saved navigation. No new process, protocol or durable state is added.

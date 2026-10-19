@@ -1437,3 +1437,41 @@ records the reproduction, focused checks, current passes and remaining limits.
 
 Saved-result correction documentation validation passed via `pnpm run docs`: **101
 Markdown files / 684 local links**.
+
+
+## Issue #103 parent notification/result navigation correction
+
+Supplied Review at `42819968ded99dee48b3d7c2ace27455af4b4691` confirms the
+previous fixes but identifies an earlier ordering gap: held saved-result notification
+authorization could set T1 as a fresh task target after explicit T2 selection,
+resetting T2's report/Find/reading/focus before its Action opened. Its reported
+successful offline logs and concurrently running Electron suite are historical;
+no final Electron result is supplied for this phase.
+
+Eight new connected production-handler/effect/controller cases reproduced six
+failures before correction. Explicit task result/detail navigation now retires
+pending parent saved navigation synchronously before its read. The shared parent
+fence also covers direct references, tab changes and explicit Inbox selection,
+retaining the final generation check before saved taskTarget application. Tracking
+the pending version preserves confirmed Inbox content when idle; genuinely later
+saved navigation remains supported. Obsolete focus requests are disposed without
+changing mutation, Engine, transport, scheduling or authority behavior.
+
+All nine new regressions pass, including later saved navigation, idle Inbox
+preservation and task-detail selection. Two authored mounted Electron cases hold
+item/final-result authorization with successful/failing downstream backends, then
+assert no superseded target/read, unchanged T2 report/Find/reader/launcher/focus,
+exact T2 Action and Back preservation, zero effects and later T3 navigation.
+Twelve feature Electron cases are now authored and remain pending_host/unrun here.
+
+Current **pnpm typecheck, pnpm test (675 core/integration tests; 24 script passes,
+one platform skip), pnpm build, pnpm smoke and pnpm bundle-check passed** with
+preinstalled frozen dependencies. All four embedded mounted JSX bundles compile;
+none executed in Electron. Documentation results follow. Fresh installation,
+final exact-head host verification, COMPLETE isolated Electron and fresh independent
+Review remain pending_host/unrun; implementation and authored regressions are
+ready_for_validation. The [parent notification/result evidence](evidence/issue-103/README.md#independent-review-parent-saved-result-authorization-lifetime)
+records the reproduction, current results and limits.
+
+Parent-notification correction documentation validation passed via `pnpm run docs`:
+**101 Markdown files / 686 local links**.
