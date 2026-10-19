@@ -110,3 +110,31 @@ test('production saved-target effect consumes restoration once, then fences genu
   run('same saved destination'); assert.equal(resets, 0); assert.equal(deferrals, 0); assert.equal(openedTargetResult.current, null);
   run('genuinely later saved destination'); assert.equal(resets, 1); assert.equal(deferrals, 1); assert.equal(openedTargetResult.current, 'fresh deferred opening');
 });
+
+test('confirming a distinct task preserves the restored completed report and Find while its failed row has no result', async () => {
+  const memory = createTaskReportMemory(); memory.scope = 'ordinary-task-tab';
+  const resultLookup = createResultLookup(async () => report, value => { memory.lookup = value; });
+  await resultLookup.load({ resultId: report.resultId });
+  memory.reading.current = { resultId: report.resultId, open: true, query: 'needle', occurrence: 1, top: 72, left: 0 };
+  cleanup('TaskWorkspace.tsx', 'clearTimeout(timer)', { alive: { current: true }, revision: { current: 0 }, resultLookup, timer: undefined, clearTimeout });
+  restoreTaskReport(memory, memory.scope, report.conversationId);
+  const source = readFileSync(new URL('../../TaskWorkspace.tsx', import.meta.url), 'utf8');
+  const tree = ts.createSourceFile('TaskWorkspace.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); let code = '';
+  function visit(node: ts.Node) { if (ts.isFunctionDeclaration(node) && node.name?.text === 'confirm') code = node.getText(tree); ts.forEachChild(node, visit); }
+  visit(tree); assert.ok(code);
+  const failedId = '00000000-0000-4000-8000-000000000002';
+  let confirmations = 0;
+  const ports = { admissions: { async confirm(value: { taskId: string }) { assert.equal(value.taskId, failedId); confirmations++; } }, recovery: null, retry: { current: null }, drafts: new Map(), alive: { current: true }, conversationId: id, setAttempt() {}, setContent() {}, configuration: { begin() {}, async refresh() {} } };
+  const confirm = new Function(...Object.keys(ports), ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText + ';return confirm;')(...Object.values(ports));
+  await confirm({ taskId: failedId, conversationId: id, content: 'Distinct task that subsequently fails' });
+  assert.equal(confirmations, 1); assert.equal(memory.lookup.result, report); assert.equal(memory.reading.current?.query, 'needle');
+  // Synthetic failed projection tests presentation only. The Electron case
+  // independently asserts the real Engine task has resultId=null and answer=null.
+  const failed: import('@wivyn/contracts').TaskSummary = { taskId: failedId, conversationId: id, requestId: failedId, preview: 'Distinct failed task', status: 'failed', reason: 'provider_unavailable', cancelRequested: false, resultId: null, archived: false, attentionClosedAt: null, retryOf: null, createdAt: null, settledAt: null, execution: null };
+  const { PagedTaskCenter, TaskResultView } = await import('./TaskHistory.js');
+  const history = renderToStaticMarkup(createElement(PagedTaskCenter, { page: { items: [failed], next: null }, archived: false, detail: null, busy: false, onNext() {}, onReload() {}, onArchivedChange() {}, onDetail() {}, onArchive() {}, onCancel() {}, onCloseAttention() {}, onRetry() {}, onResult() {} }));
+  assert.match(history, /Status: failed/); assert.doesNotMatch(history, /View committed result|Find in result|Scrollable committed answer/);
+  const html = renderToStaticMarkup(createElement(TaskResultView, { result: memory.lookup.result!, reading: memory.reading, busy: false, onReference() {} }));
+  assert.match(html, new RegExp(`data-result-id="${report.resultId}"`)); assert.match(html, /2 of 2/); assert.match(html, />needle<\/textarea>/);
+  assert.ok(!html.includes(failedId), 'the displayed report remains bound to the completed task');
+});

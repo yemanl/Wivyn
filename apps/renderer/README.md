@@ -678,3 +678,9 @@ cached report. Ordinary Back without a new accepted handoff preserves the exact
 report/Find/reader as above. This is local presentation invalidation and allocates
 no request identity, binding or execution authority. See the
 [repeated Skills destination correction](../../docs/evidence/issue-105/README.md#independent-review-repeated-saved-target-handoff-into-skills).
+
+Creating a distinct task does not replace an already selected committed report.
+If that new task fails, its row has no committed-result destination and its detail
+has no committed answer/result ID; the prior report and its Find remain associated
+with the original completed task. The Result Find Electron regression checks both
+facts together after tab restoration, preserving held/provisional exclusion.

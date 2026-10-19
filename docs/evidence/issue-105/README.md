@@ -250,3 +250,62 @@ and `pnpm run docs` (**102 Markdown files / 703 local links**). The command reco
 contains 23 current source/test hashes, including the new root/restoration tests.
 The authored native success/failure cases are typechecked but pending_host/unrun;
 no actual Electron, final Git-SHA-bound verification or fresh Review is claimed.
+
+## Independent Review: retained completed report and distinct failed task
+
+Supplied Review at `830fb4672f5441bf6a0d419b164123702de566e4` reports A1–A5
+implemented and returns REWORK for A6's contradictory existing Electron assertion
+in `result-find.spec.ts`. After a completed report is loaded/searched, the case
+switches Tasks → Inbox → Tasks, creates a distinct failed task, and incorrectly
+expects no report/Find. Production now retains the original report across that
+remount and confirmation does not replace the selected result. Review supplies
+successful historical offline logs for 722 core/integration tests, 24 script
+passes/one skip, typecheck/docs/smoke/build/bundle and 23 matching input hashes;
+its concurrently running Electron suite has no supplied final result.
+
+Before editing the native case, Coding ran a synthetic diagnostic using the actual
+result lookup/disposal, restoreTaskReport and extracted production confirm function.
+It retained status=ready and the original public result identity with the open
+`committed.` query. Applying the old absence assertion failed as expected. The
+command was `pnpm exec tsx --conditions=development /tmp/105-failed-report-diagnostic.ts`;
+its temporary log is `/tmp/105-failed-report-before.log`. This models presentation
+and confirmation with synthetic ports, not React DOM, native admission or Electron.
+No actual Electron failure is claimed.
+
+The corrected native case preserves its initial held/provisional assertions and
+failed-row lack of a View committed result control. It adds an exact Engine detail
+check for failed taskId/conversationId/status with resultId=null and answer=null.
+It separately requires the retained viewer's original resultId/taskId, unchanged
+committed text, `committed.` query, single active occurrence and same query element,
+and rereads the original committed report unchanged. Thus a failed task cannot
+invent an answer or borrow the previous task's result, while tab restoration stays
+covered. No timeout, retry, assertion-discovery, shared fixture or production
+behavior changes.
+
+One new default-discovered test in `report-back.test.ts` executes production cleanup,
+restoration and confirmation, then renders the original report/Find separately
+from a synthetic failed row that has no result controls. All **12 focused tests
+pass**, and complete typecheck including Desktop specs passes. This supplemental
+function/controller/static-rendering proof does not establish native failure or
+mounted behavior; those assertions remain in the genuine native Electron case.
+
+A1–A5 implementation and authored coverage remain as mapped above. A6 now includes
+the corrected existing committed-only journey alongside all staging/Back/navigation
+cases. The focused host target is `tests/desktop/result-find.spec.ts`, with related
+`result-staging.spec.ts`, `result-staging-races.spec.ts` and existing navigation
+suites. No prior actual failing Electron file is supplied in this assignment;
+the current correction addresses Review's concrete inconsistent assertion.
+Actual Electron, fresh installation, final exact-head complete verification,
+COMPLETE isolated Electron and fresh independent Review remain **pending_host/unrun**.
+The historical controller evidence-envelope status discrepancy remains controller-
+owned; it does not justify a product change. Final actual offline exit codes and
+updated source/test hashes are recorded in the command record after execution.
+
+Final retained-report/failed-task correction checks all recorded **exitCode 0**:
+`pnpm typecheck`; `pnpm test` (**723 core/integration passes**, 24 script passes and
+one platform skip); `pnpm build`; `pnpm smoke`; `pnpm bundle-check`; `pnpm run docs`
+(**102 Markdown files / 704 local links**). All 23 source/test hashes in the command
+record match the checked files. Only regression tests, documentation and the
+offline evidence record changed in this correction; production behavior remains
+unchanged. Actual corrected Electron, final host verification and fresh independent
+Review remain pending_host/unrun.

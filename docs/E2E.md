@@ -397,3 +397,15 @@ zero automatic stage/send/mutation/provider effects are asserted. The cases are
 authored/typechecked but pending_host/unrun in Coding; they do not replace the
 COMPLETE final isolated suite and fresh independent Review. See the
 [repeated Skills destination evidence](evidence/issue-105/README.md#independent-review-repeated-saved-target-handoff-into-skills).
+
+Issue #105's committed-only Result Find case now distinguishes the retained
+completed report from a newly failed task. Its initial held/provisional assertions
+still require no result/Find before completion, and the failed row still has no
+result control. After Tasks → Inbox → Tasks and a distinct failed task, it verifies
+the Engine's exact failed binding has resultId=null and answer=null while the
+viewer remains bound to the original completed result/task, with unchanged text,
+Find query/occurrence and query element. It also rereads the original authoritative
+report. This aligns the existing mandatory regression with window presentation
+restoration; no product or harness behavior changes. The focused host target is
+`tests/desktop/result-find.spec.ts`, followed by the COMPLETE final isolated suite
+and fresh independent Review. Actual Electron remains pending_host/unrun in Coding.

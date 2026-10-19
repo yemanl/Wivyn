@@ -319,11 +319,24 @@ test('Result Find: actual held native Activity and failed tasks never invent com
   await page.getByRole('navigation', { name: 'Proactive views' }).getByRole('button', { name: 'Inbox', exact: true }).click();
   desktop.mode('fail');
   await page.getByRole('navigation', { name: 'Proactive views' }).getByRole('button', { name: 'Tasks', exact: true }).click();
+  // The tab remount retains the selected completed report. A distinct task's
+  // later failure must neither fabricate its own answer nor erase that reader.
+  await expect(answer(page)).toHaveText(result.answer); await expect(query(page)).toHaveValue('committed.');
+  await query(page).evaluate(el => { el.dataset.failedTaskProbe = 'original-completed-query'; });
   const failed = await createTask(page, 'Fail a distinct native report');
   await expect.poll(() => page.evaluate(binding => window.wivyn.proactive.task(binding).then(value => value.task.status), { taskId: failed.taskId, conversationId: failed.conversationId })).toBe('failed');
   const failedRow = page.getByRole('list', { name: 'Task summaries' }).getByRole('listitem').filter({ hasText: 'Fail a distinct native report' });
   await expect(failedRow).toContainText('Status: failed');
   await expect(failedRow.getByRole('button', { name: 'View committed result', exact: true })).toHaveCount(0);
-  await expect(query(page)).toHaveCount(0); await expect(answer(page)).toHaveCount(0);
+  const failedDetail = await page.evaluate(binding => window.wivyn.proactive.task(binding), { taskId: failed.taskId, conversationId: failed.conversationId });
+  expect(failedDetail).toMatchObject({ resultId: null, task: { taskId: failed.taskId, conversationId: failed.conversationId, status: 'failed', answer: null } });
+  expect(failed.taskId).not.toBe(result.taskId);
+  const retained = page.getByRole('region', { name: 'Committed task result', exact: true });
+  await expect(retained.locator('.result-answer')).toHaveAttribute('data-result-id', result.resultId);
+  await expect(retained).toContainText(result.taskId); await expect(retained).not.toContainText(failed.taskId);
+  await expect(answer(page)).toHaveText(result.answer);
+  await expect(query(page)).toHaveValue('committed.'); await expect(query(page)).toHaveAttribute('data-failed-task-probe', 'original-completed-query');
+  await expect(count(page)).toHaveText('1 of 1'); await expect(active(page)).toHaveText('committed.');
+  expect(await page.evaluate(resultId => window.wivyn.proactive.result({ resultId }), result.resultId)).toEqual(result);
   await desktop.capture('result-find-committed-only');
 });

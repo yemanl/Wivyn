@@ -1679,3 +1679,35 @@ bundle-check and docs (102 Markdown files / 703 local links). The existing comma
 record now binds 23 source/test inputs to these real results. The two new native
 journeys and complete exact-head Electron/independent-Review gates remain
 pending_host/unrun in Coding; no acceptance or host-suite pass is claimed.
+
+## Issue #105 independent Review correction: retained report versus failed task
+
+Supplied Review at `830fb4672f5441bf6a0d419b164123702de566e4` confirms the
+production behavior and identifies one inconsistent mandatory Electron assertion:
+after restoring a completed report through Tasks → Inbox → Tasks, creating a
+separate failed task still expected the entire viewer/Find to disappear. A local
+production-function diagnostic reproduced the contradiction: disposal, restoration
+and successful task confirmation retain the original ready report and open query.
+This is diagnostic evidence, not an executed Electron failure.
+
+The existing Result Find case retains every initial held/provisional exclusion
+and the failed row's absent result control. It now checks the Engine's exact
+failed task has no result ID or committed answer, while the displayed report,
+public result/task binding, text, Find query/occurrence and query element still
+belong to the original completed task. An additional default-discovered production-
+confirmation/restoration/static-rendering regression checks that same distinction.
+All 12 focused presentation tests and full typecheck pass locally. No product,
+dependency, manifest, runtime, policy, fixture or runner behavior changes.
+
+The affected Electron file is `tests/desktop/result-find.spec.ts`; actual Electron
+and complete final host validation/fresh independent Review remain pending_host/unrun.
+Final offline results are recorded in the [acceptance/evidence map](evidence/issue-105/README.md#independent-review-retained-completed-report-and-distinct-failed-task).
+Implementation and authored regressions remain ready_for_validation, without an
+Issue acceptance or current host-suite pass claim.
+
+Final retained-report/failed-task correction checks all exited 0: complete typecheck,
+723 core/integration tests, 24 script tests with one platform skip, build, smoke,
+bundle-check and docs (102 Markdown files / 704 local links). The command record
+contains 23 matching source/test hashes. This correction changes regressions/docs/
+evidence only; actual Electron, complete final host validation and fresh independent
+Review remain pending_host/unrun.
