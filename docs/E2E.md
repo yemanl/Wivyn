@@ -452,3 +452,17 @@ The [correction record](evidence/issue-107/README.md#host-electron-failure-focus
 separates supplied failed-head results, actual offline checks and pending_host/unrun
 corrected Electron. The host first reruns `routine-runs.spec.ts`, then the
 COMPLETE same-head isolated suite and fresh independent Review.
+
+
+Issue #107's latest supplied host run at
+`7fc708620cb77b5d1f99a618cbe014dca8b6b9f1` passes the three focused
+routine-run journeys and all seven native/supplemental routine-run cases in the
+full attempt. That COMPLETE attempt reports 171/172 passed: the sole failure is
+`result-staging.spec.ts`'s length-refusal Inbox baseline, sampled before normal
+result delivery. Shared spec setup now awaits exact result/task/conversation
+delivery before callers take no-effect baselines. The final whole-page comparison
+and mutation/provider assertions remain unchanged. Default-discovered controlled
+ordering regressions reproduce empty/unrelated baseline races; they do not execute
+Electron. The current host-first target is `result-staging.spec.ts`, then the
+COMPLETE same-head isolated suite and fresh independent Review. Corrected Electron
+remains pending_host/unrun in Coding. See the [current correction and command map](evidence/issue-107/README.md#current-validation-settle-delivery-before-staging-baselines).

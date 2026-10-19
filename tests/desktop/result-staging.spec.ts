@@ -49,12 +49,16 @@ async function setup(desktop: Desktop, page: Page, cross = false) {
   const result = await page.evaluate(async id => { const row = (await window.wivyn.proactive.tasks({ conversationId: id })).items[0]!; return window.wivyn.proactive.result({ resultId: row.resultId! }); }, source);
   await page.getByRole('button', { name: 'View committed result', exact: true }).click();
   await expect(resultRegion(page)).toHaveText(REPORT);
+  // Task commitment/report rendering can precede the independent delivery wake.
+  // Settle this exact delivery before any caller captures an Inbox baseline.
+  await expect.poll(() => page.evaluate(({ resultId, taskId, conversationId }) => window.wivyn.proactive.inbox({ hidden: false, limit: 32 }).then(p => p.items.some(i =>
+    i.target.kind === 'result' && i.target.resultId === resultId && i.taskId === taskId && i.conversationId === conversationId)),
+  { resultId: result.resultId, taskId: result.taskId, conversationId: result.conversationId })).toBe(true);
   if (cross) {
     await back(page);
     await page.locator(`[data-conversation-id="${a}"] button`).click();
     await expect(message(page)).toHaveValue(''); await message(page).fill('A original draft 中文😀');
     await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => window.wivyn.proactive.inbox({ hidden: false, limit: 32 }).then(p => p.items.some(i => i.target.kind === 'result')))).toBe(true);
     await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
     await page.getByRole('list', { name: 'Saved updates', exact: true }).getByRole('button', { name: 'Task result', exact: true }).click();
     await page.getByRole('button', { name: 'Open task result', exact: true }).click();

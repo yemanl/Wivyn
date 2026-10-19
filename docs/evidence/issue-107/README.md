@@ -1,11 +1,47 @@
 # Issue #107: inspect the exact task behind a saved routine run
 
 Implementation is ready for host validation. This record distinguishes locally
-executed Coding checks from supplied host evidence. A fresh host offline result
-is bound to the reviewed head/diff below; final Electron execution, independent
-Review and Issue acceptance are not established.
+executed Coding checks from supplied host evidence. The latest supplied full
+Electron attempt passed 171/172 cases; corrected final Electron execution,
+independent Review and Issue acceptance remain pending.
 
-## Current validation: supplied host offline reconciliation
+## Current validation: settle delivery before staging baselines
+
+The supplied host run at `7fc708620cb77b5d1f99a618cbe014dca8b6b9f1`
+passed frozen preparation, docs, typecheck, 745 core/integration tests, 24 script
+tests (one platform skip), smoke, build and bundle-check. The focused rerun of
+`routine-runs.spec.ts` passed all three journeys, including the viewport
+correction. The COMPLETE four-shard Electron attempt passed **171/172** cases:
+all seven routine-run native/supplemental cases passed, but the length-refusal
+case in `result-staging.spec.ts` failed its final whole-Inbox equality check.
+These are supplied log results in LOOP-ISSUE.json; Coding did not execute Electron
+or independently open host artifacts.
+
+The failed baseline was empty; the later page contained the task's normal result
+delivery. Task completion and report rendering can precede the independent
+Engine delivery wake. The shared staging setup now waits for a saved result with
+the exact result/task/conversation binding before returning to callers that
+capture no-effect baselines. Cross-conversation setup uses this same stronger
+readiness boundary. The original final whole-page equality, mutation/provider
+counters, report, Find, keyboard/media and recovery assertions are preserved.
+No product, Engine delivery or trusted fixture/runner behavior changes.
+
+Two new default-discovered diagnostics execute that actual setup helper against
+controlled public reads, with delivery delayed beyond commitment and rendering.
+Both empty and unrelated-result catalogs reproduced the baseline mismatch before
+correction (**two existing passes / two new failures**); all four setup/selector
+diagnostics now pass. These are ordering diagnostics, not actual DOM/Electron
+execution. Complete typecheck and **198 affected renderer task/routine and
+connected production Harness/SQLite tests** pass locally. Commands, output hashes
+and changed-input hashes are recorded in [delivery-validation.json](delivery-validation.json).
+
+The current host-first rerun target is `tests/desktop/result-staging.spec.ts`,
+followed by the COMPLETE same-head isolated Electron suite, exact-head mandatory
+verification and fresh independent Review. Corrected Electron and final Review
+remain pending_host/unrun in Coding. The supplied focused/native passes do not
+establish A6 acceptance.
+
+## Historical supplied host offline reconciliation
 
 The new host addendum reports a fresh actual offline pass for reviewed head
 `042cd6561abfab5c8a69c3c0a890e2a3d1bdce27`, diff
@@ -97,12 +133,12 @@ native test passed. No production Engine change was needed.
 
 | Criterion | Implementation and authored evidence | Current evidence limit |
 | --- | --- | --- |
-| A1: exact scheduled/run-now destination, historical revision, archived/later-page B with A selected | Controlled callback and validated binding tests; production parent/token tests; genuine native binding/reopen regression; first `routine-runs.spec.ts` journey | Offline tests pass; actual Electron pending_host/unrun |
-| A2: authoritative outcomes/report; no task and safe unavailable lookups | Existing TaskDetails/TaskResultView and validated private reads; null-task/binding tests; wrong native binding rejection; authored terminal/attention native journeys and held/mismatched mounted reads | Offline tests pass; Electron failed/cancelled/open/closed attention and unavailable UI pending_host/unrun |
-| A3: supersession, repeated intentional navigation, return-state retention, Find/reading preservation | Parent handler/layout and task-read regressions; existing result/detail controllers; hidden/inert mounted source; four supplemental `routine-run-races.spec.ts` variants | Offline tests pass; four JSX variants compile; actual DOM/focus/order execution pending_host/unrun |
-| A4: no navigation execution/decision; existing explicit owner authority and immutable recovery identities | Read-only handoff; retained admission/attention identity tests; production native terminal send baseline; native Electron mutation counters, journal checks and explicit attention closure journey | Offline tests pass; actual Electron mutation/tool/provider and operation preservation pending_host/unrun |
-| A5: complete restart, keyboard/focus/media/layout/disconnect and ordinary chat/recovery | Native Harness keyless reopen passes; three native Electron journeys author full app/Engine restart, Enter/Space/composition, compact light/dark/forced colors/reduced motion, selected A/draft/journal and disconnect | Actual Electron and OS behavior pending_host/unrun; no new persistence or native OS accessibility claim |
-| A6: discovered tests, connected native evidence and all mandatory final gates/Review | Default globs unchanged; offline commands below and input hashes in the command record; three native plus four supplemental Electron cases authored | Supplied host offline pass for the named head/diff is reconciled; final exact-head verification, COMPLETE isolated Electron and fresh independent Review pending_host/unrun |
+| A1: exact scheduled/run-now destination, historical revision, archived/later-page B with A selected | Controlled callback and validated binding tests; production parent/token tests; genuine native binding/reopen regression; first `routine-runs.spec.ts` journey | Offline tests pass; supplied three native Electron journeys pass at 7fc7086; final corrected-head gates pending_host |
+| A2: authoritative outcomes/report; no task and safe unavailable lookups | Existing TaskDetails/TaskResultView and validated private reads; null-task/binding tests; wrong native binding rejection; authored terminal/attention native journeys and held/mismatched mounted reads | Offline tests pass; supplied native outcomes and four mounted race cases pass at 7fc7086; final corrected-head gates pending_host |
+| A3: supersession, repeated intentional navigation, return-state retention, Find/reading preservation | Parent handler/layout and task-read regressions; existing result/detail controllers; hidden/inert mounted source; four supplemental `routine-run-races.spec.ts` variants | Offline tests pass; supplied all four mounted race cases and native return/Find checks pass at 7fc7086; final corrected-head gates pending_host |
+| A4: no navigation execution/decision; existing explicit owner authority and immutable recovery identities | Read-only handoff; retained admission/attention identity tests; production native terminal send baseline; native Electron mutation counters, journal checks and explicit attention closure journey | Offline tests pass; supplied native Electron counter/operation-preservation journeys pass at 7fc7086; final corrected-head gates pending_host |
+| A5: complete restart, keyboard/focus/media/layout/disconnect and ordinary chat/recovery | Native Harness keyless reopen passes; three native Electron journeys author full app/Engine restart, Enter/Space/composition, compact light/dark/forced colors/reduced motion, selected A/draft/journal and disconnect | Supplied native Electron restart/layout/keyboard/disconnect journeys pass at 7fc7086; final corrected-head gates pending_host; no native OS certification |
+| A6: discovered tests, connected native evidence and all mandatory final gates/Review | Default globs unchanged; offline commands below and input hashes in the command record; three native plus four supplemental Electron cases authored | Supplied offline pass and full Electron attempt (171/172) at 7fc7086; delivery-baseline correction passes local targeted checks; final exact-head gates, COMPLETE isolated Electron and fresh independent Review pending_host/unrun |
 
 ## Electron journeys and related tests
 

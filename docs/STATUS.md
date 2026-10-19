@@ -1941,3 +1941,34 @@ and no spawn error. The final docs check is recorded separately in
 reconciliationDocumentationChecks. Product and test inputs remain unchanged; no
 new product regression is warranted by the externally fixed controller metadata
 bug. These focused Coding checks do not replace complete final host validation.
+
+
+## Issue #107 latest host validation: delivery-baseline setup correction
+
+Supplied host logs at `7fc708620cb77b5d1f99a618cbe014dca8b6b9f1`
+show successful frozen preparation and all offline gates (745 core/integration
+passes; 24 script passes, one platform skip). All three focused routine-run
+journeys and all seven native/supplemental routine-run cases in the COMPLETE
+Electron attempt pass, including entry/return viewport visibility. The full
+attempt reports **171/172 passed**; its sole failure is the existing length-refusal
+journey in `result-staging.spec.ts`. Its no-mutation baseline captured an empty
+Inbox before the independent delivery wake; the final comparison saw the normal
+completed result. These are supplied host results, not Coding execution.
+
+The spec's shared setup now awaits the exact result/task/conversation delivery
+before returning for baseline capture. The final whole-Inbox equality assertion
+and other report/Find, mutation/provider, keyboard/media and recovery checks stay
+intact. Two new default-discovered diagnostics execute the actual helper with
+controlled delayed delivery; both empty and unrelated-result catalogs fail before
+correction and pass afterwards. Product code and the trusted fixture/runner are
+unchanged. See the [current acceptance/evidence map](evidence/issue-107/README.md#current-validation-settle-delivery-before-staging-baselines)
+and [command record](evidence/issue-107/delivery-validation.json).
+
+Newly executed complete typecheck and all **198 affected renderer task/routine
+and connected Harness/SQLite tests** pass locally. Documentation validation is
+recorded separately in the command record. These are relevant offline checks,
+not a complete regression or Electron acceptance pass. The current host-first
+target is `tests/desktop/result-staging.spec.ts`, then the COMPLETE same-head
+isolated Electron suite, final exact-head verification and fresh independent
+Review. Those final checks remain pending_host/unrun in Coding; implementation
+and authored regressions remain ready_for_validation.

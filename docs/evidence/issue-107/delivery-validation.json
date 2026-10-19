@@ -1,0 +1,92 @@
+{
+  "issue": 107,
+  "phase": "Shared staging setup delivery-baseline correction",
+  "status": "ready_for_validation",
+  "suppliedHost": {
+    "source": "LOOP-ISSUE.json review (supplied log; host artifacts not independently opened)",
+    "head": "7fc708620cb77b5d1f99a618cbe014dca8b6b9f1",
+    "reviewTextSha256": "9f949db9f96838c84976a0a3d5da3587334100cefa583cbd0740291e5cc84c65",
+    "offline": "Frozen preparation, docs, typecheck, 745 core/integration tests, 24 script tests (one platform skip), smoke, build and bundle-check passed.",
+    "focusedElectron": {
+      "file": "tests/desktop/routine-runs.spec.ts",
+      "passed": 3,
+      "failed": 0
+    },
+    "completeElectronAttempt": {
+      "passed": 171,
+      "failed": 1,
+      "routineNativeAndSupplementalPassed": 7,
+      "failedFile": "tests/desktop/result-staging.spec.ts",
+      "failedTest": "Length refusal is announced beside the unchanged loaded report in Skills, Tasks and Inbox with keyboard/media preservation",
+      "failure": "Final whole-Inbox equality: initial items empty, later page contains the completed task result."
+    }
+  },
+  "correction": "Shared spec setup waits for the exact result/task/conversation Inbox delivery before callers capture baselines; replaces cross-setup kind-only readiness. Original final whole-page equality, mutation/provider, report, Find, media/keyboard and recovery assertions retained. Product code and trusted harness inputs unchanged.",
+  "regression": {
+    "file": "apps/renderer/src/features/tasks/desktop-staging-regressions.test.ts",
+    "method": "Execute the actual spec setup helper using controlled public reads. Commitment/report rendering precede delivery; empty and unrelated-result catalogs cannot count as this report delivery.",
+    "before": {
+      "passed": 2,
+      "failed": 2,
+      "outputSha256": "575d19c5a12d846eb5ad41b08c612a5a754def3e5278153b9fca2862618b5f42",
+      "failure": "Both new cases reproduced setup returning before exact delivery and a changed whole-Inbox page after delivery.",
+      "processStatus": "Not captured separately by the original shell call; TAP explicitly reports two failures."
+    },
+    "after": {
+      "command": "pnpm exec tsx --conditions=development --test apps/renderer/src/features/tasks/desktop-staging-regressions.test.ts",
+      "status": 0,
+      "signal": null,
+      "error": null,
+      "passed": 4,
+      "failed": 0,
+      "outputSha256": "856d4ac1420456beec81719ce7bd374b2137185ce548643fd063ac717560d7ac"
+    },
+    "limits": "Ordering/selector diagnostics only, no DOM or Electron execution."
+  },
+  "commands": [
+    {
+      "command": "pnpm typecheck",
+      "status": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "b48a9d4cadd79ecde3e36242daead8971c0727ef1d46c57e8d70d133c2518d0d",
+      "result": "Complete workspace and Desktop test typecheck passed."
+    },
+    {
+      "command": "pnpm exec tsx --conditions=development --test apps/renderer/src/features/tasks/*.test.ts apps/renderer/src/features/routines/*.test.ts apps/engine/src/proactive-integration.test.ts",
+      "status": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "5ae0b302f10c60d49c73933a5937464a28785f852e495e4b51b35771ff2d9331",
+      "result": "198 tests passed; zero failures, cancellations, skips or todos."
+    },
+    {
+      "command": "pnpm run docs",
+      "status": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "ffb37785523c3005d6fc9866d9b779ff227c883819516aceea68a650e7e2b701",
+      "output": "\n> wivyn@0.0.0 docs /workspace\n> node scripts/check-docs.mjs\n\nDocumentation check passed: 103 Markdown files, 727 local links.\n"
+    }
+  ],
+  "inputs": {
+    "tests/desktop/result-staging.spec.ts": "a02766718f80ab90fe292820800001606575920955fa52def733df0e48283373",
+    "apps/renderer/src/features/tasks/desktop-staging-regressions.test.ts": "a0b74f4e46a6cf652a01fd169bb0c9a2d46fc6ac3fe5c7277d3115ac68b04351",
+    "docs/STATUS.md": "8bb5d85b26292192f4a376997a12a2fc5174212cfab41b78ff8139aa2afd1916",
+    "docs/E2E.md": "1c993d0be8bf38e50c9a704b28cf02e6bbde22cb84106f724a9423640faa68c2",
+    "docs/evidence/issue-107/README.md": "cb306c971fbc93939d0b5b37257903d41afc1990a6bbad15d9bc47e4080a07d8"
+  },
+  "pendingHost": {
+    "status": "pending_host/unrun",
+    "focusedFirst": [
+      "tests/desktop/result-staging.spec.ts"
+    ],
+    "then": "COMPLETE same-head OrbStack/Linux/Xvfb Electron suite, final exact-head/diff frozen preparation and full mandatory local gates, fresh independent Review."
+  },
+  "notRunThisPhase": {
+    "completeRegression": "Only the 198 affected tests were run locally; this is not a complete-suite result.",
+    "buildSmokeBundle": "Spec/test/documentation-only correction does not change product bundling; these commands were not rerun in Coding this phase. Supplied host passes above apply only to their named historical head.",
+    "electron": "Docker and actual Electron unavailable in Coding; no fallback attempted.",
+    "installation": "Frozen offline dependencies were preinstalled; no new install attempted."
+  }
+}

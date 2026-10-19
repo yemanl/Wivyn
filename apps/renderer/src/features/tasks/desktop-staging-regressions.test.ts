@@ -60,6 +60,53 @@ test('native Inbox setup waits for the exact delivered report before its one exp
   assert.equal(reads, 2); assert.equal(refreshes, 1); assert.equal(selections, 1);
 });
 
+for (const initial of ['empty', 'unrelated'] as const) test(`native report setup settles exact Inbox delivery before no-mutation baselines (${initial} catalog)`, async () => {
+  const source = desktopSource('result-staging.spec.ts');
+  const helper = source.statements.find((n): n is ts.FunctionDeclaration => ts.isFunctionDeclaration(n) && n.name?.text === 'setup');
+  assert.ok(helper);
+  let delivered = false, inboxReads = 0, taskReads = 0;
+  const unrelated = initial === 'unrelated' ? [update(id(99), 6)] : [];
+  const catalog = () => ({ items: delivered ? [...unrelated, update(report.resultId, 5)] : unrelated, next: null });
+  const windowPort = { wivyn: {
+    automaticMemory: { async setEnabled(value: boolean) { assert.equal(value, false); } },
+    async listConversations() { return { selectedConversationId: report.conversationId }; },
+    proactive: {
+      async tasks() { taskReads++; return { items: [{ status: 'completed', resultId: report.resultId }], next: null }; },
+      async result(input: { resultId: string }) { assert.equal(input.resultId, report.resultId); return report; },
+      async inbox() { inboxReads++; return catalog(); },
+    },
+  } };
+  const page = {
+    getByRole() { return { async fill() {}, async click() {} }; },
+    evaluate: (fn: (input: unknown) => unknown, input: unknown) => executable('return (' + fn.toString() + ')(input);', { window: windowPort, input }),
+  };
+  const expectPort = Object.assign((value: unknown) => ({
+    async toHaveText(text: string) { assert.equal(value, 'report-region'); assert.equal(text, report.answer); },
+  }), {
+    poll: (read: () => Promise<unknown>) => ({ async toBe(expected: unknown) {
+      // Commitment/report rendering are already available; the independent
+      // delivery wake occurs only after two reads of the earlier Inbox page.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const value = await read();
+        if (value === expected) return;
+        if (inboxReads === 2) delivered = true;
+      }
+      assert.fail('exact Inbox delivery never became ready');
+    } }),
+  });
+  const opened = await executable(helper.getText(source) + '; return setup(desktop, page);', {
+    desktop: {}, page, expect: expectPort, message: () => ({ async fill() {} }), resultRegion: () => 'report-region', REPORT: report.answer,
+  });
+  assert.equal(opened.result, report); assert.ok(taskReads > 0);
+  // Reproduce the host comparison: a baseline taken after setup must already
+  // contain this report, so the normal delivery wake cannot look like a click
+  // changed the Inbox. Preserve the original whole-page equality assertion.
+  const baseline = await windowPort.wivyn.proactive.inbox();
+  delivered = true;
+  assert.deepEqual(await windowPort.wivyn.proactive.inbox(), baseline, 'setup returned before the exact report delivery settled');
+  assert.equal(inboxReads, 5, 'readiness must reject both an empty page and an unrelated result');
+});
+
 test('supplemental race refusal assertion remains exact with an independent capability-discovery alert', async () => {
   const controller = createManualConfiguration(async () => { throw new Error('unavailable'); }, DEFAULT_EXECUTION_BUDGET, { conversationId: report.conversationId, content: 'task', retryOf: null });
   await controller.refresh();
