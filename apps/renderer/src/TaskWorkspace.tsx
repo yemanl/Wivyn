@@ -77,6 +77,18 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
   const capabilityRefresh = useRef<HTMLButtonElement>(null);
   const continuationCancel = useRef<HTMLButtonElement | null>(null);
   const returnConfigurationFocus = useRef<'review' | 'refresh' | null>(null);
+  const continuationFocus = useRef<{ version: number; binding: TaskBinding; initiator: Element | null; ready: boolean } | null>(null);
+  useEffect(() => {
+    // A deliberate move while either IPC read is pending retires the request,
+    // even if that control later blurs back to body. Disabling the initiator
+    // may itself return focus to body and must not count as an owner move.
+    const moved = (event: FocusEvent) => {
+      const pending = continuationFocus.current;
+      if (pending && event.target !== document.body && event.target !== pending.initiator) continuationFocus.current = null;
+    };
+    document.addEventListener('focusin', moved);
+    return () => { continuationFocus.current = null; document.removeEventListener('focusin', moved); };
+  }, []);
   const captureReviewRegion = useCallback((node: HTMLElement | null) => {
     if (!node && reviewRegion.current?.contains(document.activeElement)) returnConfigurationFocus.current = 'review';
     reviewRegion.current = node;
@@ -95,15 +107,18 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
       }
     });
     void configuration.refresh();
-    return () => { continuationVersion.current++; unsubscribe(); configuration.dispose(); };
+    return () => { continuationVersion.current++; continuationFocus.current = null; unsubscribe(); configuration.dispose(); };
   }, [configuration]);
-  useEffect(() => { configuration.connection(connected); }, [configuration, connected]);
+  useEffect(() => {
+    configuration.connection(connected);
+    if (!connected) { continuationVersion.current++; continuationFocus.current = null; }
+  }, [configuration, connected]);
   const [attempt, setAttempt] = useState(admissions.get(conversationId));
   useEffect(() => {
     if (attempt && !admissions.get(attempt.conversationId)) reviewRegion.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
   }, [attempt]);
   useEffect(() => {
-    continuationVersion.current++;
+    continuationVersion.current++; continuationFocus.current = null;
     if (configuration.state().source.retryOf && !configuration.state().review) {
       configuration.restore(ordinaryConfiguration.current, { conversationId, content, retryOf: null }); void configuration.refresh();
     }
@@ -185,6 +200,19 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
       }
     }
   }, [attempt, configurationDisabled, configurationState.status]);
+  // reviewRetry finishes inside run(), while the destination is still disabled.
+  // Consume its exact request only after the rendered controls unlock.
+  useEffect(() => {
+    const pending = continuationFocus.current;
+    if (!pending) return;
+    if (!connected || pending.version !== continuationVersion.current || attempt) { continuationFocus.current = null; return; }
+    if (locked) return;
+    continuationFocus.current = null;
+    const source = configurationState.source;
+    if (!pending.ready || source.conversationId !== pending.binding.conversationId || source.retryOf !== pending.binding.taskId || configurationState.status === 'loading') return;
+    const destination = continuationCancel.current;
+    if (destination && !destination.disabled && (document.activeElement === document.body || document.activeElement === pending.initiator)) destination.focus({ preventScroll: true });
+  }, [locked, connected, attempt, configurationState]);
   function closeAttention(binding: TaskBinding) {
     if (locked) return;
     if (detailState.binding?.taskId === binding.taskId && detailState.binding.conversationId === binding.conversationId) void detailController.close(binding);
@@ -210,6 +238,8 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
   async function reviewRetry(binding: { taskId: string; conversationId: string }) {
     if (admissions.get(binding.conversationId) || recovery?.blocked(binding.conversationId)) { setError('Resolve the retained task admission before reviewing another attempt.'); return; }
     const version = ++continuationVersion.current;
+    const focusRequest = { version, binding: { ...binding }, initiator: document.activeElement, ready: false };
+    continuationFocus.current = focusRequest; returnConfigurationFocus.current = null;
     const selection = detailController.state();
     const original = await client.task(binding);
     if (!alive.current || !connection.current || version !== continuationVersion.current || detailController.state() !== selection) return;
@@ -218,7 +248,7 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
     if (currentAttempt.current) return;
     configuration.begin({ conversationId: binding.conversationId, content: original.task.content, retryOf: original.task.taskId });
     await configuration.refresh();
-    if (alive.current && connection.current && version === continuationVersion.current) configurationRegion.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+    if (alive.current && connection.current && version === continuationVersion.current) focusRequest.ready = true;
   }
   const displayedPage = session.protectPage(page);
   const unavailableTaskIds = [

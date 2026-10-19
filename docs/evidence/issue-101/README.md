@@ -6,7 +6,8 @@ The initial assignment had no prior Review findings. Supplied validation first
 identified a native assertion failure; the subsequent complete Electron run
 reported four failures. A later passing complete run received independent Review
 REWORK for three uncovered configuration/validation/focus defects. All records
-and their scoped corrections appear below.
+and their scoped corrections appear below. A subsequent independent Review found
+one remaining new-attempt entry focus transition; its correction is recorded last.
 
 ## Delivered interaction
 
@@ -71,7 +72,7 @@ acceptance remain **pending_host/unrun**.
 | A8: separately configured saved attention continuation | `proactive.spec.ts` retains genuine archived/later-page cross-chat attention, stopped-proof/Action checks and capacity/evidence assertions; now configures empty selection plus 3/0/123456 limits, checks original instructions/source/link, cancels, reviews again and fully restarts after linked lost ACK. `task-workspace-races.spec.ts` preserves completed-row continuation coverage with the explicit configuration step. |
 | A9: committed lost ACK and full restart preserve exact review | Existing mounted `task-confirmations.spec.ts` committed-ACK journey now chooses one of two capabilities plus 3/0/123457 limits, compares exact saved payload and authoritative accounting after full Engine/Electron restart, and cleans without resend. `task-confirmation-service.test.ts` crosses production config → real Main disk custody → private read-only comparison → full Engine/custody recreation with ordered two-choice nondefault payload and mismatch rejection. |
 | A10: saved-before-forward and linked original recovery | Existing Skills full-restart journey now confirms empty selection and nondefault 3/0/123457 allowance. New linked saved-but-withheld full-restart journey retains Web-only 2/0/234567 review through current-policy refusal, read-only reconciliation and explicit original retry. Exact identities/file/one-task/provider-count checks remain. Existing recovery/lifetime/corruption/private-boundary tests retain uncertainty guards. |
-| A11: mounted keyboard, media, focus and preservation | Native configuration journeys cover Space/Enter/Tab, field errors, composition/229, explicit edit/cancel/confirm, 760×560/900×700, light/dark, forced colors/reduced motion and wrapped exact review. Supplemental held-discovery workspace tests exercise asynchronous focus/state and focus return when a saved-choice checkbox is removed. `task-configuration-focus.spec.ts` covers Enter/Space review and continuation cancellation through discovery failure/success and deliberate focus movement. Real-file lifetime tests cover both cleanup paths across disconnect/reconnect without remount or resend. Existing chat, Find/reader/filter/pins, result/attention/Action, Inbox/routines, lost-ACK/absence and isolation assertions remain part of complete host suite. |
+| A11: mounted keyboard, media, focus and preservation | Native configuration journeys cover Space/Enter/Tab, field errors, composition/229, explicit edit/cancel/confirm, 760×560/900×700, light/dark, forced colors/reduced motion and wrapped exact review. Supplemental held-discovery workspace tests exercise asynchronous focus/state and focus return when a saved-choice checkbox is removed. `task-configuration-focus.spec.ts` covers Enter/Space review and continuation cancellation through discovery failure/success and deliberate focus movement. Real-file lifetime tests cover both cleanup paths across disconnect/reconnect without remount or resend. Entry-focus journeys hold lookup and discovery, invoke both continuation entry callbacks with Enter/Space, assert enabled focus without manually focusing the destination, and cover deliberate moves plus stale-request fences. Existing chat, Find/reader/filter/pins, result/attention/Action, Inbox/routines, lost-ACK/absence and isolation assertions remain part of complete host suite. |
 | A12: default discovery and mandatory final evidence | New tests use existing `features/tasks/*.test.ts`, Engine root `*.test.ts` and `tests/desktop/*.spec.ts` discovery. Manifests/harness unchanged. Frozen install, full docs/typecheck/test/smoke/build/bundle-check, complete isolated Electron and fresh independent Review are pending_host/unrun; focused or historical passes do not establish acceptance. |
 
 ## Local checks and limits
@@ -359,3 +360,87 @@ Corrected-source local checks actually executed (Node 22.22.3):
 
 These focused local results do not satisfy final A12. All mandatory corrected-head
 host commands and fresh independent Review remain pending_host/unrun.
+
+
+## Independent Review correction: focus when entering a new attempt
+
+The supplied Review at `f7ac77ac82301280643b13f4e3db1ca40d29ab84`
+records successful frozen install, docs, full typechecking, **633 core/integration
+tests**, **24 script tests** (one platform skip), smoke, build, bundle-check and
+**128/128 isolated Electron tests**. Previous disconnected-settlement, precision
+and cancellation-focus corrections passed. Review nevertheless returned **REWORK**
+for one uncovered A11 transition, preventing final A12 acceptance. These supplied
+historical results do not validate the corrected source. This assignment lists no
+prior-failing Electron files.
+
+Before editing product code, Coding executed the actual production `run` and
+`reviewRetry` functions extracted from `TaskWorkspace.tsx` and stripped with Node
+22.22.3 `stripTypeScriptTypes`, using held task/discovery ports and a model of a
+disabled focus destination. The diagnostic failed its final-focus assertion and
+recorded `busy=true → begin → focus while busy=true → busy=false`. This is an
+asynchronous function reproduction, not a mounted DOM or Electron execution.
+Mounted regression cases were authored before the product correction in the
+existing automatically discovered `tests/desktop/task-configuration-focus.spec.ts`.
+
+`reviewRetry` now captures a pending focus request before its first await instead
+of focusing while `run` is busy. A post-render effect consumes it only once the
+controls unlock, lookup/configuration have completed, and the exact continuation
+version, originating conversation and earlier task still match. Both successful
+and failed discovery can focus enabled **Cancel new attempt** with `preventScroll`.
+A lifetime-scoped focus listener retires the request when the owner moves focus
+during either read, even if that control subsequently blurs back to body. Origin
+unmount, continuation/detail changes, cancellation/version changes, disconnect and
+unmount retire or invalidate stale requests. Disconnect also advances the
+continuation version so a reply after reconnect cannot revive an older entry.
+No admission, custody, Engine authority or accounting behavior changes.
+
+Six added mounted scenarios use the production workspace with spec-local public
+lookup/discovery timing controls:
+
+- Enter from a history row and Space from exact saved detail, each with successful
+  and failed discovery. Both task lookup and capability discovery are held;
+  assertions require the destination disabled during the hold and enabled/focused
+  after unlock, without manually focusing that destination. Each scenario also
+  moves focus during lookup, during discovery, and to another control followed by
+  blur, verifying no later focus theft. Ordinary drafts survive cancellation;
+  configuration creates zero admissions, custody entries and provider sends.
+- Held lookup and held discovery separately cross disconnect/reconnect, origin
+  change, exact-detail/continuation change and remount. DOM focus events count
+  actual entry transfers; released stale replies cannot transfer focus or admit.
+  Navigation uses spec-local prop changes without manually moving focus, so focus
+  movement cannot mask a missing identity/lifetime fence.
+
+These controlled-port mounted tests are supplemental focus/state evidence. Existing
+native subset/empty-authority, linked attention, custody and full Engine/Electron
+restart journeys remain the authority/recovery evidence. The related host tests
+are `task-configuration-focus.spec.ts`, `task-configuration-races.spec.ts`,
+`task-workspace-races.spec.ts`, `proactive.spec.ts`, `task-configuration.spec.ts`
+and `task-confirmation-lifetimes.spec.ts`, plus existing Renderer attention,
+configuration, admission and recovery tests. The host owns focused diagnostics,
+all mandatory exact-head commands, the complete isolated Electron suite and fresh
+independent Review; a focused pass cannot satisfy A12.
+
+Correction-local results actually executed:
+
+- The pre-correction asynchronous production-function reproduction failed its
+  enabled-destination focus assertion as described above.
+- `node --test /tmp/wivyn-101-entry-focus/verify.mjs`: **10 passed**. This temporary
+  diagnostic executes extracted production `run`, `reviewRetry`, pending-focus
+  effect and focus-listener callbacks with modeled commit/focus and controlled
+  reads. It covers successful/failed discovery, no premature focus, deliberate
+  lookup/discovery moves, move-then-blur, obsolete version, single consumption and
+  `preventScroll`. It does not execute React, real DOM disabling or Electron and
+  is not a substitute for the default-discovered mounted regressions.
+- `node --experimental-strip-types --check tests/desktop/task-configuration-focus.spec.ts`:
+  passed non-JSX TypeScript syntax; the embedded JSX bundle and changed production
+  React component require host JSX/typechecking and mounted execution.
+
+Dependencies, pnpm, TypeScript, Electron and Docker remain unavailable here. All
+corrected-head dependency-backed and mounted checks, complete exact-head validation
+and fresh independent Review remain **pending_host/unrun**. No dependency,
+manifest, policy, shared fixture, trusted runner, timeout or retry changes are
+included. Implementation and authored regressions are ready_for_validation.
+
+`node scripts/check-docs.mjs` passed after this correction: **100 Markdown files /
+671 local links**. This documentation result does not execute the authored
+mounted regressions or satisfy final validation/Review.

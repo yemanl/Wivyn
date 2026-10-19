@@ -524,7 +524,13 @@ task/request UUIDs and retryOf into a frozen object. Edit/cancel explicitly retu
 to configuration; only final Confirm enters existing admission/custody. Ordinary
 in-window drafts/choices remain ephemeral across full restart. Separately configured
 new attempts keep saved source/instructions/retryOf and use fresh current choices
-and allowance; cancellation creates nothing.
+and allowance; cancellation creates nothing. Entering new-attempt configuration
+queues focus on **Cancel new attempt** until lookup/discovery finish and the
+rendered control is enabled, including when capability discovery fails. The
+request is bound to the exact source/earlier-task identity and continuation
+version, uses `preventScroll`, and retires on deliberate focus movement (even if
+that control later blurs), cancellation, origin/detail changes, disconnect or
+unmount. No disabled control receives an early focus request.
 
 Successful admission cleanup can retire local configuration review state during
 disconnect; offline editing/discovery/review remain blocked. Reconnect permits

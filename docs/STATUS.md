@@ -1202,3 +1202,37 @@ and all three changed/new Desktop specs. Documentation validation passed
 after negative exponent underflow coverage was added. These checks do not execute
 embedded JSX bundles, mounted React or native Electron behavior; those checks
 and the complete final gates remain pending_host/unrun.
+
+
+Supplied independent Review at `f7ac77ac82301280643b13f4e3db1ca40d29ab84`
+reports **633 core/integration**, **24 script tests** (one platform skip), all
+other mandatory local commands and **128/128 isolated Electron tests** passing.
+Review returned **REWORK** for one uncovered A11 entry transition: new-attempt
+configuration requested focus while `run()` still disabled Cancel new attempt.
+The historical passing logs and earlier correction coverage do not establish
+acceptance or validation of the revised source.
+
+A local execution of the extracted production asynchronous functions reproduced
+`busy=true → configuration begin → disabled focus request → busy=false` and failed
+the final-focus assertion before correction. New-attempt entry now queues an exact
+identity/version-bound request and consumes it after the rendered destination is
+enabled. Both successful and failed capability discovery transfer focus using
+`preventScroll`. Deliberate focus movement retires the request even after blur;
+cancellation, origin/continuation/detail changes, disconnect and unmount invalidate
+obsolete requests. Six added mounted regressions hold lookup/discovery, enter with
+Enter/Space from history and exact detail without manually focusing new controls,
+and cover deliberate moves, stale replies and zero admission/custody/provider
+calls. The [entry-focus correction record](evidence/issue-101/README.md#independent-review-correction-focus-when-entering-a-new-attempt)
+identifies the affected tests and evidence limits.
+
+Node 22.22.3 ran **10 passing extracted production-function diagnostics** after
+the correction, using modeled commit/focus rather than React/DOM. The updated
+Desktop spec passed Node non-JSX syntax checking. Dependencies, JSX/typechecking,
+mounted React/Electron, complete exact-head validation and fresh independent
+Review remain pending_host/unrun. No authority, accounting, custody, manifest,
+dependency, policy or trusted harness changes are included; implementation and
+authored regressions are ready_for_validation.
+
+Entry-focus correction documentation validation passed: **100 Markdown files /
+671 local links**. The local diagnostics and syntax/docs results do not replace
+mounted execution, complete final validation or independent Review.
