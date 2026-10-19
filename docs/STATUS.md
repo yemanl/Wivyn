@@ -1648,3 +1648,34 @@ actual statuses and source/test input hashes; it is not final Git-SHA-bound host
 acceptance. The corrected mounted JSX bundle compiles without DOM/Electron
 execution. Actual Electron, complete final host validation and fresh independent
 Review remain pending_host/unrun.
+
+## Issue #105 independent Review correction: repeated saved task into Skills
+
+Supplied Review at `32b0c41c09cc613a84be32f2d74f1f6e8569e816` confirms the
+ordinary-Back correction but identifies an A3 handoff gap: repeated accepted saved
+B/T1 navigation could leave Skills' retained B/T2 report selected. Two new connected
+production root/restoration/effect regressions reproduce it before correction
+(0/2 passed). Every accepted saved-task handoff now expires only the selected
+ordinary conversation's Skills report/Find presentation before retaining the
+binding. The next Skills opening uses existing exact detail/result reads; success
+reveals T1 and failure remains unavailable without falling back to T2. Ordinary
+Back without a new handoff still preserves report/Find/reading. No request UUID,
+ordinary draft/reference/admission state, IPC format, runtime or authority changes.
+
+Both new regressions and all 29 focused Back/repeated-navigation/read-fence tests
+pass locally with the preinstalled frozen dependencies. Two additional genuine
+native Electron journeys use distinct B/T1 and B/T2 while A remains selected,
+repeat the saved T1 handoff, hold fresh success/failure replies, and assert no T2
+fallback or focus theft, unchanged ordinary draft/pending/journal identity and zero
+automatic stage/send/effects. They are authored and typechecked, but actual Electron
+is pending_host/unrun here. Final offline results are recorded in the
+[acceptance/evidence map](evidence/issue-105/README.md#independent-review-repeated-saved-target-handoff-into-skills).
+Complete exact-head host validation, the COMPLETE isolated suite and fresh independent
+Review remain mandatory; implementation and authored regressions are ready_for_validation.
+
+Final repeated-Skills correction offline checks all exited 0: complete typecheck,
+722 core/integration tests, 24 script tests with one platform skip, build, smoke,
+bundle-check and docs (102 Markdown files / 703 local links). The existing command
+record now binds 23 source/test inputs to these real results. The two new native
+journeys and complete exact-head Electron/independent-Review gates remain
+pending_host/unrun in Coding; no acceptance or host-suite pass is claimed.

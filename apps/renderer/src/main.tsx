@@ -114,7 +114,13 @@ function App() {
       </div>}
       {(pins.message || pins.saving || pins.uncertain) && <p className="conversation-pin-status" role="status" aria-live="polite">{pins.message}{pins.uncertain && ` Original conversation: ${conversations.find(item => item.conversationId === pins.uncertain!.conversationId)?.title ?? pins.uncertain.conversationId} (${pins.uncertain.conversationId}); desired state: ${pins.uncertain.pinned ? 'pinned' : 'unpinned'}.`}</p>}
     </aside>
-    {proactiveOpen && <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><ProactivePanel reportMemory={reports.proactive} referenceDestination={`${current?.title ?? 'Unavailable'} (${selected})`} onTaskTarget={target => setSavedTaskTargets(current => ({ ...current, [selected]: target }))} key={selected} conversationId={selected} connected={connected} onLocked={setMemoryLocked}
+    {proactiveOpen && <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><ProactivePanel reportMemory={reports.proactive} referenceDestination={`${current?.title ?? 'Unavailable'} (${selected})`} onTaskTarget={target => {
+      // Every accepted handoff is a new destination intent, including the same
+      // public task pair. Back alone never runs this callback and retains Find.
+      const skills = reportViews.get(selected)?.skills;
+      if (skills) { skills.lookup = { status: 'idle', result: null }; skills.reading.current = null; }
+      setSavedTaskTargets(current => ({ ...current, [selected]: target }));
+    }} key={selected} conversationId={selected} connected={connected} onLocked={setMemoryLocked}
       onBack={() => { setProactiveOpen(false); requestAnimationFrame(() => proactiveButton.current?.focus()); }}
       onReference={referenceResult}
       onAction={openAction} /></div>}

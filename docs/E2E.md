@@ -384,3 +384,16 @@ restart still start a fresh Find. These changed files are the focused host targe
 the COMPLETE isolated suite and fresh independent Review remain mandatory. The
 new cases are authored and typechecked, but actual Electron is pending_host/unrun
 in Coding. See the [Review correction record](evidence/issue-105/README.md#independent-review-ordinary-back-report-and-find-preservation).
+
+Issue #105 additionally authors two native mounted regressions in
+`result-staging.spec.ts` for accepted saved B/T1 → explicit B/T2 in Skills → Back →
+new accepted B/T1 → Skills. Both keep ordinary A selected, prove plain Back first
+preserves T2 Find/reading, and then require a fresh T1 read with no cached T2 shown.
+A test-local wrapper holds the existing validated Main result handler's reply for
+success/failure; it preserves the real Engine/Harness/SQLite and trusted fixture.
+Success displays exact T1 with fresh Find; failure stays unavailable, with no T2
+fallback. Owner-moved focus, ordinary draft/pending payload/journal identity and
+zero automatic stage/send/mutation/provider effects are asserted. The cases are
+authored/typechecked but pending_host/unrun in Coding; they do not replace the
+COMPLETE final isolated suite and fresh independent Review. See the
+[repeated Skills destination evidence](evidence/issue-105/README.md#independent-review-repeated-saved-target-handoff-into-skills).

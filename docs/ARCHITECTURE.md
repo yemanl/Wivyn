@@ -381,3 +381,11 @@ view. Reopening the same scope uses confirmed presentation without another resul
 lookup or restored-focus request. New explicit selections and new saved-target
 navigation clear it under existing identity fences. Complete Renderer loss starts
 empty. See the [acceptance and validation map](evidence/issue-105/README.md).
+
+A newly accepted saved-task handoff invalidates the selected ordinary conversation's
+retained Skills report/Find presentation at the root, even when the public task
+pair repeats. This makes the next Skills mount use the existing fresh exact-target
+lookup instead of its Back-restoration path. Failed fresh lookup cannot fall back
+to an unrelated cached report. Back alone does not invoke that handoff and retains
+presentation. Existing authorization/lifetime fences still precede acceptance;
+no IPC, ordinary draft/admission ownership or execution authority changes.

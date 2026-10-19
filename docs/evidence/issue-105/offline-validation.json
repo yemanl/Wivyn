@@ -1,5 +1,6 @@
 {
   "phase": "coding_offline",
+  "correction": "accepted repeated saved-task handoff into retained Skills presentation",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -9,7 +10,7 @@
   "inputs": [
     {
       "file": "apps/renderer/src/main.tsx",
-      "sha256": "174aead2b91d9a139087489ce46f4eaebe6de35c29115b3c2b5f478b153ef397"
+      "sha256": "82d6220b948be52e8fd1b36f3efc0a87310c0da5dc3c9670f32f46bb99661d30"
     },
     {
       "file": "apps/renderer/src/Capabilities.tsx",
@@ -85,7 +86,7 @@
     },
     {
       "file": "tests/desktop/result-staging.spec.ts",
-      "sha256": "a2dee2591489e355ce8ef97bbdac5525a83d5b33ec1528ec78a5fb31366545a3"
+      "sha256": "ea8b88bcb1e44a49f6bce8c7002ae49f6cd848b7ce2615ed3ad34474fae37a72"
     },
     {
       "file": "tests/desktop/result-staging-races.spec.ts",
@@ -94,6 +95,10 @@
     {
       "file": "tests/desktop/result-find.spec.ts",
       "sha256": "9497ad8f6f2c2a22b19e5a3542c0b3635384fd78651cd3572e82901b1dc4a68c"
+    },
+    {
+      "file": "apps/renderer/src/features/tasks/saved-skills-navigation.test.ts",
+      "sha256": "6f5933bb7e28cd4aa2f3d4a82b6e585ce342ebd66c4d3d71a0205201e3077450"
     }
   ],
   "commands": [
@@ -101,19 +106,19 @@
       "command": "pnpm typecheck",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 16362,
-      "log": "/tmp/105-final-typecheck.log",
+      "durationMs": 16930,
+      "log": "/tmp/105-skills-final-typecheck.log",
       "summary": []
     },
     {
       "command": "pnpm test",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 34781,
-      "log": "/tmp/105-final-test.log",
+      "durationMs": 38556,
+      "log": "/tmp/105-skills-final-test.log",
       "summary": [
-        "# tests 720",
-        "# pass 720",
+        "# tests 722",
+        "# pass 722",
         "# fail 0",
         "# skipped 0",
         "# tests 25",
@@ -126,16 +131,16 @@
       "command": "pnpm build",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 7471,
-      "log": "/tmp/105-final-build.log",
+      "durationMs": 7191,
+      "log": "/tmp/105-skills-final-build.log",
       "summary": []
     },
     {
       "command": "pnpm smoke",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 962,
-      "log": "/tmp/105-final-smoke.log",
+      "durationMs": 774,
+      "log": "/tmp/105-skills-final-smoke.log",
       "summary": [
         "API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified."
       ]
@@ -144,8 +149,8 @@
       "command": "pnpm bundle-check",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 162,
-      "log": "/tmp/105-final-bundle-check.log",
+      "durationMs": 144,
+      "log": "/tmp/105-skills-final-bundle-check.log",
       "summary": [
         "Both frontend bundles exclude provider secrets/runtime; production host excludes test flags."
       ]
@@ -154,10 +159,10 @@
       "command": "pnpm run docs",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 164,
-      "log": "/tmp/105-final-docs.log",
+      "durationMs": 147,
+      "log": "/tmp/105-skills-final-docs.log",
       "summary": [
-        "Documentation check passed: 102 Markdown files, 699 local links."
+        "Documentation check passed: 102 Markdown files, 703 local links."
       ]
     }
   ],
@@ -172,6 +177,6 @@
     "command": "pnpm run docs",
     "exitCode": 0,
     "signal": null,
-    "summary": "> wivyn@0.0.0 docs /workspace\n> node scripts/check-docs.mjs\n\nDocumentation check passed: 102 Markdown files, 700 local links."
+    "summary": "> wivyn@0.0.0 docs /workspace\n> node scripts/check-docs.mjs\n\nDocumentation check passed: 102 Markdown files, 703 local links."
   }
 }

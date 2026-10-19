@@ -262,3 +262,95 @@ for (const route of ['skills', 'saved-skills', 'tasks', 'inbox'] as const) test(
   if (bytes) expect((await reopened.page.evaluate(id => window.wivyn.getConversation(id), a)).pending).toEqual(original.pending);
   expect(desktop.calls()).toBe(before);
 });
+
+for (const failure of [false, true]) test(`newly accepted saved T1 navigation expires retained Skills T2 on fresh ${failure ? 'failure' : 'success'}`, async ({ desktop }) => {
+  desktop.answer(REPORT);
+  const { app, page } = await desktop.launch(failure ? { fault: 'before-admission' } : {});
+  const { a, source: b, result: t1 } = await setup(desktop, page, true);
+  const secondText = 'Distinct second B report T2\n' + 'second needle line\n'.repeat(80);
+  desktop.answer(secondText);
+  const instructions = 'Second distinct B task for saved navigation';
+  await page.getByRole('textbox', { name: 'Task instructions', exact: true }).fill(instructions);
+  await page.getByRole('button', { name: 'Review task', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+  await expect.poll(() => page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }).then(p => p.items.filter(t => t.status === 'completed').length), b)).toBe(2);
+  const t2 = await page.evaluate(async ({ b, original }) => {
+    const task = (await window.wivyn.proactive.tasks({ conversationId: b })).items.find(t => t.taskId !== original)!;
+    return window.wivyn.proactive.result({ resultId: task.resultId! });
+  }, { b, original: t1.taskId });
+  expect(t2.answer).toBe(secondText);
+  await page.getByRole('list', { name: 'Task summaries', exact: true }).getByRole('listitem').filter({ hasText: instructions }).getByRole('button', { name: 'View committed result', exact: true }).click();
+  await expect(resultRegion(page)).toHaveText(secondText);
+  await page.getByRole('button', { name: 'Find in result', exact: true }).click();
+  const query = page.getByRole('textbox', { name: 'Find saved result text', exact: true }); await query.fill('needle'); await query.press('Enter');
+  await resultRegion(page).evaluate(el => { el.scrollTop = 119; el.dispatchEvent(new Event('scroll', { bubbles: true })); });
+  const reading = await resultRegion(page).evaluate(el => el.scrollTop);
+  await back(page);
+  if (failure) {
+    await message(page).fill('Original retained A admission during repeated saved navigation'); await message(page).press('Enter');
+    await expect(page.getByRole('alert')).toContainText('Admission unknown');
+  }
+  const originalDraft = await message(page).inputValue();
+  const original = await page.evaluate(id => window.wivyn.getConversation(id), a);
+  const bytes = failure ? await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8') : null;
+  // Ordinary Back still preserves T2 and its reader before another destination
+  // is accepted. No history/result selection occurs on this reopening.
+  await page.getByRole('button', { name: 'Skills & actions', exact: true }).click();
+  await expect(resultRegion(page)).toHaveText(secondText); await expect(query).toHaveValue('needle');
+  expect(await resultRegion(page).evaluate(el => el.scrollTop)).toBe(reading);
+  await back(page);
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
+  const index = await page.evaluate(async resultId => (await window.wivyn.proactive.inbox({ hidden: false, limit: 32 })).items.filter(i => i.target.kind === 'result').findIndex(i => i.target.kind === 'result' && i.target.resultId === resultId), t1.resultId);
+  expect(index).toBeGreaterThanOrEqual(0);
+  await page.getByRole('list', { name: 'Saved updates', exact: true }).getByRole('button', { name: 'Task result', exact: true }).nth(index).click();
+  await page.getByRole('button', { name: 'Open task result', exact: true }).click();
+  await expect(resultRegion(page)).toHaveText(REPORT); await back(page);
+  // Hold just the fresh Skills result read after the real private handler has
+  // validated/authorized/read it. No fixture, production fault API or native
+  // runtime is replaced; failure only withholds this read's successful reply.
+  await app.evaluate(({ ipcMain }, { resultId, failure }) => {
+    const channel = 'wivyn:result_get';
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+    const original = handlers.get(channel); if (!original) throw new Error('Result handler unavailable');
+    const state = { reads: 0, release: null as (() => void) | null, restore() { ipcMain.removeHandler(channel); ipcMain.handle(channel, original); } };
+    (globalThis as unknown as { __savedSkillsRead: typeof state }).__savedSkillsRead = state;
+    ipcMain.removeHandler(channel); ipcMain.handle(channel, async (event, ...args: unknown[]) => {
+      const result = await original(event, ...args);
+      if ((args[0] as { resultId?: string })?.resultId !== resultId) return result;
+      state.reads++; await new Promise<void>(resolve => { state.release = resolve; });
+      if (failure) throw new Error('runtime_unavailable'); return result;
+    });
+  }, { resultId: t1.resultId, failure });
+  try {
+    await observe(app); const baseline = await counts(app), calls = desktop.calls();
+    await page.getByRole('button', { name: 'Skills & actions', exact: true }).click();
+    await expect.poll(() => app.evaluate(() => { const state = (globalThis as unknown as { __savedSkillsRead: { reads: number; release: unknown } }).__savedSkillsRead; return state.reads === 1 && typeof state.release === 'function'; })).toBe(true);
+    // Cached T2 must be absent even while the correct new lookup is waiting.
+    await expect(resultRegion(page)).toHaveCount(0); await expect(query).toHaveCount(0);
+    const ownerFocus = page.getByRole('textbox', { name: 'Filter conversations', exact: true }); await ownerFocus.focus();
+    await app.evaluate(() => (globalThis as unknown as { __savedSkillsRead: { release(): void } }).__savedSkillsRead.release());
+    if (failure) {
+      await expect(page.getByRole('alert').filter({ hasText: 'Committed result unavailable' })).toBeVisible();
+      await expect(resultRegion(page)).toHaveCount(0); await expect(page.getByRole('button', { name: 'Use result in a new chat request', exact: true })).toHaveCount(0);
+    } else {
+      await expect(resultRegion(page)).toHaveText(REPORT);
+      await expect(page.locator(`.result-answer[data-result-id="${t1.resultId}"]`)).toHaveCount(1);
+      await expect(query).toHaveCount(0);
+    }
+    await expect(page.locator(`.result-answer[data-result-id="${t2.resultId}"]`)).toHaveCount(0);
+    await expect(ownerFocus).toBeFocused(); expect(await counts(app)).toEqual(baseline); expect(desktop.calls()).toBe(calls);
+    expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(a);
+    expect(await page.locator('#message').inputValue()).toBe(originalDraft);
+    const current = await page.evaluate(id => window.wivyn.getConversation(id), a);
+    expect(current.snapshot.requests).toEqual(original.snapshot.requests); expect(current.pending).toEqual(original.pending);
+    if (bytes) expect(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).toBe(bytes);
+    expect(await app.evaluate(() => (globalThis as unknown as { __savedSkillsRead: { reads: number } }).__savedSkillsRead.reads)).toBe(1);
+    await desktop.capture(failure ? 'saved-skills-repeat-fresh-failure' : 'saved-skills-repeat-exact-T1');
+  } finally {
+    await app.evaluate(() => (globalThis as unknown as { __savedSkillsRead: { restore(): void } }).__savedSkillsRead.restore());
+  }
+  expect(await page.evaluate(resultId => window.wivyn.proactive.result({ resultId }), t1.resultId)).toEqual(t1);
+  expect(await page.evaluate(resultId => window.wivyn.proactive.result({ resultId }), t2.resultId)).toEqual(t2);
+});

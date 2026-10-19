@@ -57,7 +57,7 @@ presentation memory.
 | A3 — obsolete reads/navigation/destination/lifetime/disconnect cannot stage or replace ownership | Synchronous loaded-report handoff, captured selected destination guard, parent saved-navigation retirement and existing lookup generations. New default asynchronous success/failure cases cover replacement, disconnect and unmount; production Inbox callback tests forbid another read and reject mismatches. Two supplemental mounted held-port cases cover report replacement, ordinary selection, close, remount, disconnect/reconnect, newer view, Find/reader/focus and zero staging/effects. Related saved-result/action navigation suites remain unchanged. | Default regressions pass; embedded mounted JSX compiles. Both mounted Electron cases **pending_host/unrun**. |
 | A4 — separate Send, exact request/result binding and same-ID recovery through complete restart, current permissions/provenance | Native B/A journey uses the existing real before-admission seam, reads exact persisted request/message, fully quits, explicitly retries the original payload, then fully reopens keyless and compares authoritative request/answer/report without duplicate turns. New Engine regression uses real Harness/SQLite snapshots to assert saved result binding and `reference` origin before/after reopen, same-ID convergence, changed-message conflict, current A Web tools despite B's empty task ceiling, no routine-proposal tool and no automatic memories. | Connected Engine regression passes locally and in full `pnpm test`. Native Electron recovery **pending_host/unrun**. |
 | A5 — keyboard, success/refusal focus, compact/media accessibility and preservation | Enter/Space native activation, composition/229 guard, exact focus after successful source close, refusal control retention, both 760×560 and 900×700, light/dark, forced colors/reduced motion, original chat draft/Find/reader/title-filter/pin state and result Find/reader assertions, plus four ordinary-Back/reopen journeys without report reselection/reload. Supplemental mounted cases preserve deliberate focus and newer views through late replies. Existing Action/task-custody/attention/capability suites remain in default discovery. | Typecheck, unit/integration and build pass. Actual mounted media/focus and native OS accessibility/IME remain **pending_host/unrun** (Linux tests do not certify native OS behavior). |
-| A6 — default discovery plus final exact-head complete gates and independent Review | New tests reside under existing `features/tasks/*.test.ts`, Engine root `*.test.ts` and Desktop `*.spec.ts`. No test script/glob or harness change. Ten Electron cases authored (eight native, two supplemental), including four ordinary-Back preservation journeys. | Available offline checks below. Fresh frozen installation, final SHA/diff-bound complete local verification, COMPLETE isolated Electron and fresh independent Review **pending_host/unrun**. No acceptance claim. |
+| A6 — default discovery plus final exact-head complete gates and independent Review | New tests reside under existing `features/tasks/*.test.ts`, Engine root `*.test.ts` and Desktop `*.spec.ts`. No test script/glob or harness change. Twelve Electron cases authored (ten native, two supplemental), including four ordinary-Back preservation journeys and two repeated Skills destination cases. | Available offline checks below. Fresh frozen installation, final SHA/diff-bound complete local verification, COMPLETE isolated Electron and fresh independent Review **pending_host/unrun**. No acceptance claim. |
 
 ## Executed checks
 
@@ -80,7 +80,7 @@ artifacts. The controller must retain its own final evidence.
 
 ## Host execution and residual limits
 
-New affected files: `tests/desktop/result-staging.spec.ts` (eight genuine native
+New affected files: `tests/desktop/result-staging.spec.ts` (ten genuine native
 journeys) and `tests/desktop/result-staging-races.spec.ts` (two supplemental held-port
 journeys). Related existing suites are `proactive.spec.ts`, `result-find.spec.ts`,
 `action-destinations.spec.ts`, `action-destination-races.spec.ts`,
@@ -176,10 +176,77 @@ Final corrected-source serial run recorded **exitCode 0 for every command**:
 platform skip), `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs`
 (102 Markdown files / 699 local links). The existing supplemental mounted JSX
 bundle also compiles against the corrected production components; compilation is
-not DOM/Electron execution. The JSON record hashes the 22 relevant source/test
+not DOM/Electron execution. The initial Back-correction JSON record hashed the 22 relevant source/test
 inputs and records actual process statuses; final host Git-SHA binding and all
 pending_host entries remain controller-owned.
 
 After the final evidence links were added, documentation validation passed again
 for 102 Markdown files / 700 local links. Source/test input hashes remain identical
 to the six-command serial run.
+
+## Independent Review: repeated saved-target handoff into Skills
+
+Supplied Review at `32b0c41c09cc613a84be32f2d74f1f6e8569e816` confirms the
+ordinary-Back correction but returns REWORK for A3/A6: after explicitly displaying
+B/T2 in Skills under saved B/T1 context, a newly accepted identical B/T1 handoff
+left the Skills restoration scope unchanged. Skills then restored T2 and suppressed
+the intended T1 opening. Review inspected successful historical logs for 720 core/
+integration tests, 24 script passes/one skip, typecheck/docs/smoke/build/bundle and
+22 matching Coding input hashes. Its concurrently running Electron suite has no
+supplied final result; no corrected-head or complete acceptance pass is inferred.
+The historical controller envelope status discrepancy remains controller-owned.
+
+Two default-discovered regressions in `saved-skills-navigation.test.ts` execute the
+actual root onTaskTarget callback, restoration scope and TaskWorkspace saved-target
+effects with the real result lookup. They failed before correction (**0/2 passed**)
+and now both pass. They first preserve T2 across Back, then accept the same saved
+T1 pair and require cached T2/Find to expire before remount. Fresh success must load
+exact T1; fresh failure must remain unavailable. Another ordinary conversation's
+report presentation stays unchanged. All **29 focused Back/repeated-navigation/
+read-fence cases pass**; this is production-function/controller evidence with
+modeled React commits, not DOM or Electron execution.
+
+The root now expires only the selected ordinary conversation's retained Skills
+report and reader on every newly accepted saved-task handoff. New intent is not
+inferred from changed UUIDs. Ordinary Back and same-source reopening without a new
+accepted handoff retain presentation, and existing parent authorization/generation/
+connection/lifetime checks still decide whether a handoff is accepted. The
+existing TaskWorkspace fresh lookup handles success/failure; no retry, stage, Send,
+request UUID, binding, permission, runtime or transport/storage change is added.
+
+Two added native mounted cases in `result-staging.spec.ts` create distinct real B
+reports while A remains selected. They show T2/Find survives plain Back, then accept
+saved T1 again through Inbox and reopen Skills without row selection. The real
+Main result handler is allowed to validate/authorize/read before a test-local
+wrapper holds its reply. During that fresh read no T2 may be displayed. Success
+must show exact T1 with fresh Find; failure must stay unavailable without T2 text,
+Find, Action controls or staging control. The tests respect deliberate focus,
+compare original ordinary draft/pending/journal identity, require one fresh T1
+read and zero extra stage/send/mutation/provider effects, and finally retrieve both
+original authoritative reports. No shared fixture, runner, timeout, retry or
+production fault API is changed. These cases are authored/typechecked only and
+remain **pending_host/unrun** here.
+
+Current A1/A2/A4/A5 coverage remains as mapped above. A3 now adds the two detecting
+default cases and both native repeated-Skills journeys. A6 includes **12 authored
+feature Electron cases: ten native and two supplemental**. The focused host file
+is `tests/desktop/result-staging.spec.ts`; related cases are `result-find.spec.ts`,
+`repeated-saved-result.spec.ts`, `saved-result-notification.spec.ts`,
+`task-result-navigation.spec.ts`, `result-staging-races.spec.ts` and existing Action
+navigation suites. There are no prior failing Electron files in this assignment.
+Focused host runs are diagnostic only; fresh frozen installation, final exact-head
+complete local gates, COMPLETE isolated Electron execution and fresh independent
+Review remain **pending_host/unrun**.
+
+The offline command record is refreshed for the corrected source below. Its
+previous 22-input/720-test results describe the earlier Back correction; the latest
+record additionally includes the new default-discovered Skills navigation tests.
+No current Electron or independent-Review pass is claimed.
+
+Final repeated-Skills correction verification recorded **exitCode 0** for all six
+offline commands: `pnpm typecheck`; `pnpm test` (**722 core/integration passes**, 24
+script passes and one platform skip); `pnpm build`; `pnpm smoke`; `pnpm bundle-check`;
+and `pnpm run docs` (**102 Markdown files / 703 local links**). The command record
+contains 23 current source/test hashes, including the new root/restoration tests.
+The authored native success/failure cases are typechecked but pending_host/unrun;
+no actual Electron, final Git-SHA-bound verification or fresh Review is claimed.

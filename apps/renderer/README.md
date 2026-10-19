@@ -669,3 +669,12 @@ navigation reset the previous report/Find lifetime. Consumed notification identi
 and saved-target navigation generation survive Back, so old platform navigation
 cannot reopen/reset a restored report. Nothing is persisted across Renderer loss.
 See the [Review correction evidence](../../docs/evidence/issue-105/README.md#independent-review-ordinary-back-report-and-find-preservation).
+
+Every newly accepted saved-task handoff also expires Skills' retained report and
+Find state for the selected ordinary conversation, including a repeat of the same
+public conversation/task pair. Reopening Skills then performs the existing exact
+detail/result lookup; a fresh failure stays unavailable and cannot restore another
+cached report. Ordinary Back without a new accepted handoff preserves the exact
+report/Find/reader as above. This is local presentation invalidation and allocates
+no request identity, binding or execution authority. See the
+[repeated Skills destination correction](../../docs/evidence/issue-105/README.md#independent-review-repeated-saved-target-handoff-into-skills).
