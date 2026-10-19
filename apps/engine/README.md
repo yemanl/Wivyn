@@ -179,3 +179,13 @@ proposals, and reopen original previews/results/flags/outcomes keyless. Engine
 product code and authority stay unchanged. The Renderer exact destination uses
 existing bounded Action list, decision and resume operations. [Authored evidence
 and host-owned execution limits](../../docs/evidence/issue-103/README.md).
+
+
+Issue #107's conversation-preservation diagnostic in `src/conversations.test.ts`
+retains A's original pending journal while withholding only its client admission
+reply, commits B independently, then requires two configured close/reopen cycles
+to release the Engine lock without chat replay. Exact public requests/answers
+survive; subsequent keyless inspection and close add no provider sends. Default
+automatic memory remains enabled. This native test passes locally; it does not
+reproduce the separately supplied Electron fixture teardown timeout or test Main's
+lost IPC reply. See the [current evidence and host limits](../../docs/evidence/issue-107/README.md#current-validation-conversation-recovery-teardown-diagnostic).

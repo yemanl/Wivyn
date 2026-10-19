@@ -2,8 +2,54 @@
 
 Implementation is ready for host validation. This record distinguishes locally
 executed Coding checks from supplied host evidence. The latest supplied full
-Electron attempt passed 171/172 cases; corrected final Electron execution,
-independent Review and Issue acceptance remain pending.
+Electron attempt passed 171/172 cases with an unresolved conversation teardown
+timeout; final Electron verification, independent Review and Issue acceptance
+remain pending.
+
+## Current validation: conversation recovery teardown diagnostic
+
+The supplied host run at `8f91fb2498c971a7605daa5d207b0bc80cafa5e3`
+passed frozen preparation and every offline gate: docs, complete typecheck,
+**747 core/integration tests, 24 script tests (one platform skip)**, smoke,
+build and bundle-check. All ten `result-staging.spec.ts` cases passed in the
+focused rerun and again in the COMPLETE four-shard attempt, confirming the prior
+delivery-baseline correction at that head. All seven native/supplemental
+routine-run cases also passed. The full attempt still reports **171/172 passed**,
+plus a worker teardown error: `conversations.spec.ts`'s A lost-ACK/B independent
+commit/recovery journey exceeded the 60-second desktop teardown limit.
+
+The supplied log reports no failed product assertion or failing shutdown substep.
+The original journey had already performed its first explicit stop and reopened;
+the shared fixture's final stop also captures screenshots/traces, closes Electron,
+checks process/lock release and cleans the offline provider. Its host-only traces
+and process state are unavailable in Coding. The exact Electron failure is **not
+reproduced or established as fixed locally**; no cause is inferred from the timeout.
+
+A new default-discovered native regression in `apps/engine/src/conversations.test.ts`
+executes production Engine/Harness/SQLite close/reopen with two committed chats,
+A's client reply withheld, the original pending journal retained and automatic
+memory left enabled. It requires both configured shutdowns to release the Engine
+lock, stable exact answers/request IDs after reopen, no ordinary-chat replay and
+no provider dispatch on subsequent keyless reads/close. It passes on its initial
+run; this narrows the supported evidence but is not a reproduction of Electron,
+Main's lost IPC reply or the fixture teardown.
+
+The existing Electron journey now names both graceful Quit steps explicitly,
+including the final Quit after A/B recovery inside the test body. It continues
+using the same shared stop/cleanup implementation, original assertions and
+unchanged timeouts; a hang still fails. This attributes a future failure to the
+recovery journey before automatic fixture cleanup. No runtime, trusted fixture,
+runner, dependency or gate changes are made.
+
+Newly executed complete typecheck and **67 affected native conversation/automatic
+memory, resident-controller, routine and task-read/staging tests** pass. The
+[teardown diagnostic record](teardown-validation.json) separates supplied host
+results, local native execution and pending checks. The host-first target is now
+`tests/desktop/conversations.spec.ts`, followed by the COMPLETE same-head isolated
+Electron suite, final exact-head verification and fresh independent Review.
+Actual Electron teardown verification and Review remain pending_host/unrun;
+implementation and authored regressions are ready_for_validation. Earlier sections
+below preserve their original evidence and host plans as historical records.
 
 ## Current validation: settle delivery before staging baselines
 
@@ -138,7 +184,7 @@ native test passed. No production Engine change was needed.
 | A3: supersession, repeated intentional navigation, return-state retention, Find/reading preservation | Parent handler/layout and task-read regressions; existing result/detail controllers; hidden/inert mounted source; four supplemental `routine-run-races.spec.ts` variants | Offline tests pass; supplied all four mounted race cases and native return/Find checks pass at 7fc7086; final corrected-head gates pending_host |
 | A4: no navigation execution/decision; existing explicit owner authority and immutable recovery identities | Read-only handoff; retained admission/attention identity tests; production native terminal send baseline; native Electron mutation counters, journal checks and explicit attention closure journey | Offline tests pass; supplied native Electron counter/operation-preservation journeys pass at 7fc7086; final corrected-head gates pending_host |
 | A5: complete restart, keyboard/focus/media/layout/disconnect and ordinary chat/recovery | Native Harness keyless reopen passes; three native Electron journeys author full app/Engine restart, Enter/Space/composition, compact light/dark/forced colors/reduced motion, selected A/draft/journal and disconnect | Supplied native Electron restart/layout/keyboard/disconnect journeys pass at 7fc7086; final corrected-head gates pending_host; no native OS certification |
-| A6: discovered tests, connected native evidence and all mandatory final gates/Review | Default globs unchanged; offline commands below and input hashes in the command record; three native plus four supplemental Electron cases authored | Supplied offline pass and full Electron attempt (171/172) at 7fc7086; delivery-baseline correction passes local targeted checks; final exact-head gates, COMPLETE isolated Electron and fresh independent Review pending_host/unrun |
+| A6: discovered tests, connected native evidence and all mandatory final gates/Review | Default globs unchanged; offline commands below and input hashes in the command record; three native plus four supplemental Electron cases authored | Supplied offline pass (747 core/integration, 24 scripts/one skip), all staging and routine-run Electron cases pass at 8f91fb2; full attempt 171/172 with conversation teardown timeout; new native shutdown diagnostic passes; final exact-head gates, COMPLETE isolated Electron and fresh independent Review pending_host/unrun |
 
 ## Electron journeys and related tests
 

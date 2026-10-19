@@ -1972,3 +1972,35 @@ target is `tests/desktop/result-staging.spec.ts`, then the COMPLETE same-head
 isolated Electron suite, final exact-head verification and fresh independent
 Review. Those final checks remain pending_host/unrun in Coding; implementation
 and authored regressions remain ready_for_validation.
+
+
+## Issue #107 current host finding: conversation recovery teardown
+
+The latest supplied host logs at
+`8f91fb2498c971a7605daa5d207b0bc80cafa5e3` pass frozen preparation,
+all offline gates (747 core/integration tests, 24 script passes, one platform
+skip), all ten staging journeys in both focused/full execution, and all seven
+native/supplemental routine-run journeys. The COMPLETE attempt remains failed:
+171/172 tests pass, while the existing lost-ACK A/B recovery journey in
+`conversations.spec.ts` times out during desktop teardown, with an additional
+worker teardown error. No product assertion failure or exact stalled cleanup
+operation is supplied. Host traces/process state are not available in Coding.
+
+A new native default-discovered regression covers committed A/B chats with A's
+client ACK withheld, original pending journal retained, default automatic memory,
+two configured graceful closes/reopens, Engine lock release, unchanged exact
+answers/request IDs and no ordinary-chat replay. Subsequent keyless inspection
+and close add no provider sends. This passes locally and does not reproduce or
+claim to fix the actual Electron teardown timeout. The Electron journey now makes
+both Quits explicit named steps using the unchanged shared fixture/stop procedure,
+assertions and timeouts, including final Quit before fixture teardown. No runtime
+or trusted harness change is justified by the available evidence.
+
+Complete typecheck and **67 affected native/controller/renderer tests** pass in
+this phase. Documentation results and source/output hashes are in the
+[teardown record](evidence/issue-107/teardown-validation.json), with the
+[current acceptance limits](evidence/issue-107/README.md#current-validation-conversation-recovery-teardown-diagnostic).
+The current host-first target is `tests/desktop/conversations.spec.ts`, then the
+COMPLETE same-head isolated Electron suite, exact-head mandatory verification and
+fresh independent Review. Those host checks remain pending_host/unrun; the timeout
+cause is unresolved. Source and authored regressions remain ready_for_validation.

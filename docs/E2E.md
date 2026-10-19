@@ -466,3 +466,19 @@ ordering regressions reproduce empty/unrelated baseline races; they do not execu
 Electron. The current host-first target is `result-staging.spec.ts`, then the
 COMPLETE same-head isolated suite and fresh independent Review. Corrected Electron
 remains pending_host/unrun in Coding. See the [current correction and command map](evidence/issue-107/README.md#current-validation-settle-delivery-before-staging-baselines).
+
+
+Issue #107's next supplied host run at
+`8f91fb2498c971a7605daa5d207b0bc80cafa5e3` passes all ten staging
+journeys in focused and full execution and all seven routine-run journeys. The
+COMPLETE attempt is still 171/172 with an additional worker teardown error: the
+A lost-ACK/B independent commit/recovery case in `conversations.spec.ts` times
+out during desktop teardown. The journey now names its first and final graceful
+Quits explicitly, with final Quit inside the test body. Both use the original
+shared stop/cleanup procedure and unchanged assertions/timeouts; no failure is
+bypassed. A new native Harness/SQLite regression checks two configured close/reopen
+cycles, lock release, retained journal, exact answers and no replay under a withheld
+client ACK. Its local pass does not reproduce or resolve Electron teardown.
+Host-first validation now targets `conversations.spec.ts`, then the COMPLETE
+same-head suite and fresh independent Review. Host traces and corrected Electron
+execution remain unavailable in Coding. See the [current diagnostic record](evidence/issue-107/README.md#current-validation-conversation-recovery-teardown-diagnostic).

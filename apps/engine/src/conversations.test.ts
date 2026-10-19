@@ -102,6 +102,59 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
   } finally { await agent.close(); await f.close(); }
 });
 
+test('native A/B answers with a withheld client ACK close twice, release storage ownership and reopen without chat replay', { timeout: 15_000 }, async () => {
+  const f = await fixture();
+  let agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
+  let releaseAck!: () => void;
+  const ackGate = new Promise<void>(done => { releaseAck = done; });
+  let withheld: Promise<unknown> | undefined;
+  try {
+    const a = (await agent.snapshot()).conversationId;
+    const b = (await agent.createConversation()).conversationId;
+    const ai = input(a, 'A waiting for ACK'), bi = input(b, 'B commits before A timeout');
+    const journal = join(f.directory, 'desktop-pending.json');
+    await writePending(journal, [ai]);
+    let ackSettled = false;
+    // The Engine commits normally. Only the client's admission reply is held,
+    // matching the failing Electron journey's lost-ACK boundary, not model work.
+    withheld = agent.submit(ai).then(async reply => { await ackGate; ackSettled = true; return reply; });
+    await until(() => f.calls.some(call => call.messages.some(message => message.role === 'user' && message.content === ai.message)));
+    await agent.submit(bi);
+    const saved = [await answered(agent, a), await answered(agent, b)];
+    assert.equal(ackSettled, false);
+    assert.deepEqual(await readPending(journal), [ai]);
+    for (const [index, request] of [ai, bi].entries()) {
+      assert.deepEqual(saved[index]!.requests, [{ requestId: request.requestId, message: request.message, durable: true, outcome: { status: 'answered', answer: 'Answer: ' + request.message } }]);
+    }
+    const chatCalls = () => f.calls.filter(call => call.messages.some(message => message.role === 'user' && [ai.message, bi.message].includes(message.content)));
+    assert.equal(chatCalls().length, 2);
+    // Exercise the first full shutdown while A's client still lacks its reply.
+    agent.proactive.seal();
+    await agent.close();
+    await assert.rejects(stat(join(f.directory, 'engine.lock')), { code: 'ENOENT' });
+    assert.equal(ackSettled, false);
+    releaseAck(); await withheld;
+    // Default automatic memory remains enabled. Configured reopen, exact reads
+    // and the second shutdown must not replay either committed chat request.
+    agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
+    for (const [index, id] of [a, b].entries()) assert.deepEqual((await agent.snapshot(id)).requests, saved[index]!.requests);
+    assert.deepEqual(await readPending(journal), [ai]);
+    agent.proactive.seal();
+    await agent.close();
+    await assert.rejects(stat(join(f.directory, 'engine.lock')), { code: 'ENOENT' });
+    assert.equal(chatCalls().length, 2);
+    const settledCalls = f.calls.length;
+    agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
+    for (const [index, id] of [a, b].entries()) assert.deepEqual((await agent.snapshot(id)).requests, saved[index]!.requests);
+    await agent.close();
+    await assert.rejects(stat(join(f.directory, 'engine.lock')), { code: 'ENOENT' });
+    assert.equal(f.calls.length, settledCalls, 'keyless reads and close cannot dispatch any provider work');
+  } finally {
+    releaseAck(); await withheld;
+    await agent.close(); await f.close();
+  }
+});
+
 test('upgrade from pre-change root SQLite + legacy journal preserves exact UUID, order, answers and pending retry idempotently', async () => {
   const f = await fixture();
   let legacy = await openLegacyAgent({ dataDirectory: f.directory, provider: f.provider });
