@@ -1793,7 +1793,11 @@ Actual Electron (all seven new cases and the COMPLETE suite), final exact-head
 host verification/fresh preparation and independent Review remain pending_host/unrun.
 
 
-## Issue #107 independent Review: verification evidence reconciliation
+## Issue #107 historical independent Review: verification evidence reconciliation
+
+These entries preserve earlier failures and unavailable-evidence statements. The
+fresh host reconciliation recorded below supplies the later offline pass for its
+named head/diff; it does not rewrite those historical records.
 
 Supplied Review at `836df31172e873a4d6c87eb5e9090cb5dc7b5b2e` finds no
 substantiated production-code defect and returns REWORK only for contradictory
@@ -1867,7 +1871,7 @@ The prior failed Electron file, COMPLETE corrected-head isolated suite and fresh
 independent Review remain pending_host/unrun; no corrected Electron pass is claimed.
 
 
-## Issue #107 repeated controller evidence finding
+## Issue #107 historical repeated controller evidence finding
 
 Reviews at `9fab928b004c7cb837c4f1869cba2b06635166d5` and
 `f58556b9447d1e2386696b8d9dfcbc25704fb377` find no substantiated production-code defect, including in the viewport correction, but
@@ -1903,3 +1907,37 @@ Current readiness checks passed complete typecheck and all 41 relevant routines/
 task-read tests, with direct process status 0 and no signal or spawn error. The
 final docs check is captured in latestReadinessCheck. This focused result does
 not replace complete regression evidence or resolve the controller finding.
+
+
+## Issue #107 supplied host reconciliation: offline passed
+
+The host now supplies a fresh actual offline pass for head
+`042cd6561abfab5c8a69c3c0a890e2a3d1bdce27`, diff
+`5184c1a9c38313a38993e66df007560cbe4058ae75d5ae23d56ef58512a7b2a0`.
+Its retained offline process exited 0 and is no longer running. The controller
+records exitCode 0, stage offline_passed and tests true; the verification log is
+bound by SHA-256 `4871bdbd60dae9ad754c8c251bbc5c1b991dc00afb2e2c8ddfe44928291d61d1`.
+The record is retained as offline107-verified.json in controller storage. These
+are supplied host facts from LOOP-ISSUE.json, not an independent read of host-only
+files by Coding.
+
+The host explains that onOffline copied unfinished-suite default status after
+Docker inspect had already proved offline exit 0. It fixed that controller bug
+outside the repository and performed this new run without rewriting history.
+This reconciles the previous P2 offline-status conflict for the named head/diff;
+the earlier unresolved/unavailable statements above describe their original phases.
+The [existing evidence record](evidence/issue-107/review-validation.json) preserves
+those records and separately reports the fresh supplied host result.
+
+The diagnostic did not start Electron (e2e false). Complete isolated Electron,
+fresh independent Review and final exact-head verification after this documentation
+change remain pending_host/unrun. No acceptance or corrected Electron pass is
+claimed. Implementation and authored regressions remain ready_for_validation;
+this change updates only scoped documentation/evidence.
+
+For this documentation/evidence correction, newly executed complete typecheck and
+all 41 relevant routines/task-read tests passed with process status 0, null signal
+and no spawn error. The final docs check is recorded separately in
+reconciliationDocumentationChecks. Product and test inputs remain unchanged; no
+new product regression is warranted by the externally fixed controller metadata
+bug. These focused Coding checks do not replace complete final host validation.

@@ -1,9 +1,35 @@
 # Issue #107: inspect the exact task behind a saved routine run
 
-Implementation is ready for host validation. This record describes source and
-checks executed in the isolated Linux coding snapshot with frozen offline
-node_modules. It does not establish Issue acceptance, an exact Git-head result,
-a completed Electron journey or independent Review.
+Implementation is ready for host validation. This record distinguishes locally
+executed Coding checks from supplied host evidence. A fresh host offline result
+is bound to the reviewed head/diff below; final Electron execution, independent
+Review and Issue acceptance are not established.
+
+## Current validation: supplied host offline reconciliation
+
+The new host addendum reports a fresh actual offline pass for reviewed head
+`042cd6561abfab5c8a69c3c0a890e2a3d1bdce27`, diff
+`5184c1a9c38313a38993e66df007560cbe4058ae75d5ae23d56ef58512a7b2a0`.
+Its retained process result is exitCode 0, running false; the controller now records
+exitCode 0, stage offline_passed and tests true. The supplied verification-log
+SHA-256 is `4871bdbd60dae9ad754c8c251bbc5c1b991dc00afb2e2c8ddfe44928291d61d1`.
+The controller retains offline107-verified.json. Coding received this result in
+LOOP-ISSUE.json and has not independently opened the host-only record or full log.
+
+The host reports that onOffline had copied unfinished overall-suite defaults
+(exitCode 1/offline_checks) after Docker inspect already proved offline success.
+That controller bug was fixed outside this repository. The fresh run, rather than
+a change to historical evidence, supplies the reconciliation requested by Review.
+The previous offline-status conflict is therefore reconciled for the named
+head/diff. Historical failures and earlier Coding limitations below remain records
+of their respective phases, not the current host offline status.
+
+The diagnostic deliberately did not start Electron: e2e remains false. Complete
+same-head isolated Electron, fresh independent Review and final exact-head
+validation after this documentation update remain pending_host/unrun. The offline
+pass does not establish A6 acceptance or waive any final gate. No product code,
+regression assertion, dependency, fixture, runner or policy change is part of this
+update. [Reconciliation and Coding check record](review-validation.json).
 
 ## Behavior and authority
 
@@ -76,7 +102,7 @@ native test passed. No production Engine change was needed.
 | A3: supersession, repeated intentional navigation, return-state retention, Find/reading preservation | Parent handler/layout and task-read regressions; existing result/detail controllers; hidden/inert mounted source; four supplemental `routine-run-races.spec.ts` variants | Offline tests pass; four JSX variants compile; actual DOM/focus/order execution pending_host/unrun |
 | A4: no navigation execution/decision; existing explicit owner authority and immutable recovery identities | Read-only handoff; retained admission/attention identity tests; production native terminal send baseline; native Electron mutation counters, journal checks and explicit attention closure journey | Offline tests pass; actual Electron mutation/tool/provider and operation preservation pending_host/unrun |
 | A5: complete restart, keyboard/focus/media/layout/disconnect and ordinary chat/recovery | Native Harness keyless reopen passes; three native Electron journeys author full app/Engine restart, Enter/Space/composition, compact light/dark/forced colors/reduced motion, selected A/draft/journal and disconnect | Actual Electron and OS behavior pending_host/unrun; no new persistence or native OS accessibility claim |
-| A6: discovered tests, connected native evidence and all mandatory final gates/Review | Default globs unchanged; offline commands below and input hashes in the command record; three native plus four supplemental Electron cases authored | Fresh dependency preparation, final SHA/diff-bound full host verification, COMPLETE isolated Electron suite and fresh independent Review pending_host/unrun |
+| A6: discovered tests, connected native evidence and all mandatory final gates/Review | Default globs unchanged; offline commands below and input hashes in the command record; three native plus four supplemental Electron cases authored | Supplied host offline pass for the named head/diff is reconciled; final exact-head verification, COMPLETE isolated Electron and fresh independent Review pending_host/unrun |
 
 ## Electron journeys and related tests
 
@@ -143,7 +169,11 @@ No assertion, discovery, harness or timeout was changed. Documentation validatio
 is recorded in the command record. All host acceptance limits above still apply.
 
 
-## Independent Review: controller verification status discrepancy
+## Historical independent Review: controller verification status discrepancy
+
+The following discrepancy entries preserve the evidence available at those phases.
+The supplied host reconciliation above supersedes their unresolved offline-status
+wording for the named reviewed head/diff; their actual outcomes are not rewritten.
 
 Supplied independent Review at `836df31172e873a4d6c87eb5e9090cb5dc7b5b2e`
 finds no substantiated production-code defect and assesses A1–A5 positively from
@@ -190,7 +220,7 @@ installation or Electron execution took place in this phase.
 
 ## Host Electron failure: focused return control outside the viewport
 
-The latest supplied validation at
+The earlier supplied Electron validation at
 `fa4bbbfbff63329b76241c5a968379c37e2643b1` shows successful frozen
 preparation and all required offline commands, followed by **171/172 Electron
 cases passed across four shards**. Its sole failure is
@@ -255,7 +285,7 @@ The prior failed Electron file, COMPLETE corrected-head isolated suite and fresh
 independent Review remain pending_host/unrun; no corrected Electron pass is claimed.
 
 
-## Repeated controller evidence finding at the viewport-corrected head
+## Historical repeated controller evidence finding at the viewport-corrected head
 
 Supplied Reviews at `9fab928b004c7cb837c4f1869cba2b06635166d5` and
 `f58556b9447d1e2386696b8d9dfcbc25704fb377` assess A1–A5 positively and
@@ -303,3 +333,10 @@ Current readiness checks passed complete typecheck and all 41 relevant routines/
 task-read tests, with direct process status 0 and no signal or spawn error. The
 final docs check is captured in latestReadinessCheck. This focused result does
 not replace complete regression evidence or resolve the controller finding.
+
+For this documentation/evidence correction, newly executed complete typecheck and
+all 41 relevant routines/task-read tests passed with process status 0, null signal
+and no spawn error. The final docs check is recorded separately in
+reconciliationDocumentationChecks. Product and test inputs remain unchanged; no
+new product regression is warranted by the externally fixed controller metadata
+bug. These focused Coding checks do not replace complete final host validation.

@@ -1,11 +1,26 @@
 {
   "issue": 107,
-  "scope": "Coding revalidation in an isolated Linux snapshot with preinstalled frozen dependencies. This record is not controller-owned exact-head acceptance evidence.",
+  "scope": "Coding revalidation history plus supplied head/diff-bound host offline reconciliation. Historical Coding outcomes are preserved; final Electron and acceptance are not established.",
   "suppliedReviewHead": "836df31172e873a4d6c87eb5e9090cb5dc7b5b2e",
   "suppliedFinding": "Controller offline exitCode=1 contradicts the successful mandatory command log described by Review. Review found no substantiated production-code defect.",
   "controllerReconciliation": {
-    "status": "pending_host/unrun",
-    "reason": "LOOP-REVIEW.json, original process result and retained build/verification logs are absent from this snapshot. Coding cannot reconcile or replace those controller-owned records."
+    "status": "offline_passed",
+    "evidenceSource": "Host reconciliation addendum supplied in LOOP-ISSUE.json",
+    "independentlyReadHostRecordInCoding": false,
+    "head": "042cd6561abfab5c8a69c3c0a890e2a3d1bdce27",
+    "diffHash": "5184c1a9c38313a38993e66df007560cbe4058ae75d5ae23d56ef58512a7b2a0",
+    "offlineProcess": {
+      "exitCode": 0,
+      "running": false
+    },
+    "exitCode": 0,
+    "stage": "offline_passed",
+    "tests": true,
+    "e2e": false,
+    "verificationLogSHA256": "4871bdbd60dae9ad754c8c251bbc5c1b991dc00afb2e2c8ddfe44928291d61d1",
+    "retainedRecord": "offline107-verified.json (controller storage; not present in Coding)",
+    "explanation": "The host reports onOffline copied unfinished overall-suite defaults after Docker inspect proved the offline process exited 0. The controller bug was fixed externally; a fresh actual offline run of this exact head succeeded. No historical record was edited.",
+    "limits": "This supplied offline result resolves the reported status conflict for the named head/diff. The diagnostic did not start Electron. It does not establish final complete Electron, fresh independent Review, acceptance or validation of later documentation edits."
   },
   "previousRecordedInputHashesMatchedAtStart": true,
   "inputSha256AtStart": {
@@ -131,9 +146,9 @@
     }
   ],
   "pendingHost": [
-    "reconcile the original controller exit status against its retained process result and exact head/diff",
-    "final exact-head complete verification with fresh frozen dependency preparation",
-    "COMPLETE isolated Electron suite",
+    "final exact-head full verification for the final documentation/source diff",
+    "focused routine-runs.spec.ts rerun under the supplied testing plan",
+    "COMPLETE same-head isolated Electron suite",
     "fresh independent Review"
   ],
   "finalInputSha256": {
@@ -326,7 +341,8 @@
       "docs/STATUS.md",
       "docs/evidence/issue-107/README.md",
       "docs/evidence/issue-107/review-validation.json"
-    ]
+    ],
+    "historical": true
   },
   "latestReadinessCheck": {
     "suppliedReviewHead": "f58556b9447d1e2386696b8d9dfcbc25704fb377",
@@ -429,6 +445,123 @@
       "docs/STATUS.md": "9cdc3b269c73dc79bed1d2e9c33c69ac49a1d0bbc97a2cd3b24a83016c5a8cf5",
       "docs/E2E.md": "583898403ef7059882c7d57886bfe538fc80ee693ac075e52ed8520f894d75e8",
       "docs/evidence/issue-107/README.md": "716199e96ad29fa34152b8d8f6c2cb19465577be35a6d9f09e29826d40d983b2",
+      "apps/renderer/src/features/routines/navigation-visibility.test.ts": "c0cde8d40f759f163592563eb4dd0f8e0009aaa83647cfe744bddab5bf8b79fe"
+    },
+    "productAndTestInputsUnchanged": true,
+    "readinessChecksPassed": true,
+    "changedFiles": [
+      "docs/STATUS.md",
+      "docs/evidence/issue-107/README.md",
+      "docs/evidence/issue-107/review-validation.json"
+    ],
+    "historical": true
+  },
+  "historicalControllerReconciliation": {
+    "status": "pending_host/unrun",
+    "reason": "LOOP-REVIEW.json, original process result and retained build/verification logs are absent from this snapshot. Coding cannot reconcile or replace those controller-owned records."
+  },
+  "historicalPendingHost": [
+    "reconcile the original controller exit status against its retained process result and exact head/diff",
+    "final exact-head complete verification with fresh frozen dependency preparation",
+    "COMPLETE isolated Electron suite",
+    "fresh independent Review"
+  ],
+  "historicalFields": [
+    "suppliedReviewHead",
+    "suppliedFinding",
+    "commands",
+    "historicalControllerReconciliation",
+    "historicalPendingHost",
+    "subsequentReview",
+    "latestReadinessCheck"
+  ],
+  "reconciliationDocumentationChecks": {
+    "scope": "Documentation/evidence update only. No product, test, dependency, policy or runner changes.",
+    "commands": [
+      {
+        "command": "pnpm typecheck",
+        "exitCode": 0,
+        "signal": null,
+        "spawnError": null,
+        "outputSha256": "23c904dbc797a87b2ac3900b8cb581ce95da142780f3d7930bc55c309a9833b1",
+        "summary": [
+          "> wivyn@0.0.0 typecheck /workspace",
+          "> pnpm -r typecheck && tsc --noEmit -p tests/desktop/tsconfig.json",
+          "",
+          "Scope: 5 of 6 workspace projects",
+          "packages/contracts typecheck$ tsc --noEmit",
+          "packages/contracts typecheck: Done",
+          "apps/renderer typecheck$ tsc --noEmit",
+          "apps/engine typecheck$ tsc --noEmit",
+          "apps/web typecheck$ tsc --noEmit",
+          "apps/web typecheck: Done",
+          "apps/renderer typecheck: Done",
+          "apps/engine typecheck: Done",
+          "apps/desktop typecheck$ tsc --noEmit",
+          "apps/desktop typecheck: Done"
+        ]
+      },
+      {
+        "command": "pnpm exec tsx --conditions=development --test apps/renderer/src/features/routines/*.test.ts apps/renderer/src/features/tasks/occurrence-read-lifetime.test.ts",
+        "exitCode": 0,
+        "signal": null,
+        "spawnError": null,
+        "outputSha256": "4dd5707bdf05444daa13b6924b1395f8b3dc74b74f63aa4745a4363f32f46aed",
+        "summary": [
+          "# tests 41",
+          "# pass 41",
+          "# fail 0",
+          "# skipped 0",
+          "# duration_ms 1086.26095"
+        ]
+      },
+      {
+        "command": "pnpm run docs",
+        "exitCode": 0,
+        "signal": null,
+        "spawnError": null,
+        "outputSha256": "902ec2e5bfc0d90d706a07efdf716ca30b09dab16bf9c66712de99e223f63092",
+        "output": "> wivyn@0.0.0 docs /workspace\n> node scripts/check-docs.mjs\n\nDocumentation check passed: 103 Markdown files, 723 local links."
+      }
+    ],
+    "inputSha256AtStart": {
+      "apps/renderer/src/ProactivePanel.tsx": "e37547e0242d1320de65064678968ab67e3f4f08cf588dc5bf9751e3e7760ea9",
+      "apps/renderer/src/TaskWorkspace.tsx": "680a0ff51049c56b2d7a63d2392bbfc75192b73b314fb526900706e0c9adaf59",
+      "apps/renderer/src/features/routines/RoutineCenter.tsx": "980d7851221e7de523aa1127522a4715ba150a36d1a51a77a920eee0aac96500",
+      "apps/renderer/src/features/routines/occurrence-navigation.ts": "99efa305687dfc8b3bfcb45fbb3b13fb60091273e06df0759bf4730495b12098",
+      "apps/renderer/src/features/routines/occurrence-navigation.test.ts": "3a8576ccf6abc4bba301dc9aa28fe06515f9face4191605a038b642d518b5c4f",
+      "apps/renderer/src/features/routines/occurrence-handoff.test.ts": "07b7691d3285b5f8cd315bbc23bd160a94257da6e3bfc313a4b5ce50f6818232",
+      "apps/renderer/src/features/tasks/occurrence-read-lifetime.test.ts": "f31553cbdfb75c32815688e09499b2a89972b56530693cf9a1cd783be5c11358",
+      "apps/renderer/src/features/tasks/report-back.test.ts": "21d26c4f46763fc9442b3a18ce7258991a0caf9029bb38ff5adb3bc869bbf6e8",
+      "apps/engine/src/proactive-integration.test.ts": "7fefb00d54918602c6f75ca2d7bca2a65e4d382c1287acf43993123659ccb348",
+      "tests/desktop/routine-runs.spec.ts": "bf862af241b665a1c1e625a06b05d9394ae0e2a8eedd1c1e638d29801785fa10",
+      "tests/desktop/routine-run-races.spec.ts": "8984c1f7b511d893fdc16feb745435a8686fcd7942d52c213143d4976982891c",
+      "apps/renderer/README.md": "63555f9333c754daf13c598fd408fa2ab98fc58781b202787b7da0b3a4ca4d20",
+      "apps/renderer/src/features/routines/README.md": "5f98c8936aa3254af02d6e5f8e219f1ddc3ac9a45f11f36075803b93f018aca2",
+      "apps/engine/src/routines/README.md": "f29e1df529357e3fb6e2941e04ee7662a0e2f62359377c3a48cc5fed6175d82e",
+      "docs/STATUS.md": "9cdc3b269c73dc79bed1d2e9c33c69ac49a1d0bbc97a2cd3b24a83016c5a8cf5",
+      "docs/E2E.md": "583898403ef7059882c7d57886bfe538fc80ee693ac075e52ed8520f894d75e8",
+      "docs/evidence/issue-107/README.md": "716199e96ad29fa34152b8d8f6c2cb19465577be35a6d9f09e29826d40d983b2",
+      "apps/renderer/src/features/routines/navigation-visibility.test.ts": "c0cde8d40f759f163592563eb4dd0f8e0009aaa83647cfe744bddab5bf8b79fe"
+    },
+    "finalInputSha256": {
+      "apps/renderer/src/ProactivePanel.tsx": "e37547e0242d1320de65064678968ab67e3f4f08cf588dc5bf9751e3e7760ea9",
+      "apps/renderer/src/TaskWorkspace.tsx": "680a0ff51049c56b2d7a63d2392bbfc75192b73b314fb526900706e0c9adaf59",
+      "apps/renderer/src/features/routines/RoutineCenter.tsx": "980d7851221e7de523aa1127522a4715ba150a36d1a51a77a920eee0aac96500",
+      "apps/renderer/src/features/routines/occurrence-navigation.ts": "99efa305687dfc8b3bfcb45fbb3b13fb60091273e06df0759bf4730495b12098",
+      "apps/renderer/src/features/routines/occurrence-navigation.test.ts": "3a8576ccf6abc4bba301dc9aa28fe06515f9face4191605a038b642d518b5c4f",
+      "apps/renderer/src/features/routines/occurrence-handoff.test.ts": "07b7691d3285b5f8cd315bbc23bd160a94257da6e3bfc313a4b5ce50f6818232",
+      "apps/renderer/src/features/tasks/occurrence-read-lifetime.test.ts": "f31553cbdfb75c32815688e09499b2a89972b56530693cf9a1cd783be5c11358",
+      "apps/renderer/src/features/tasks/report-back.test.ts": "21d26c4f46763fc9442b3a18ce7258991a0caf9029bb38ff5adb3bc869bbf6e8",
+      "apps/engine/src/proactive-integration.test.ts": "7fefb00d54918602c6f75ca2d7bca2a65e4d382c1287acf43993123659ccb348",
+      "tests/desktop/routine-runs.spec.ts": "bf862af241b665a1c1e625a06b05d9394ae0e2a8eedd1c1e638d29801785fa10",
+      "tests/desktop/routine-run-races.spec.ts": "8984c1f7b511d893fdc16feb745435a8686fcd7942d52c213143d4976982891c",
+      "apps/renderer/README.md": "63555f9333c754daf13c598fd408fa2ab98fc58781b202787b7da0b3a4ca4d20",
+      "apps/renderer/src/features/routines/README.md": "5f98c8936aa3254af02d6e5f8e219f1ddc3ac9a45f11f36075803b93f018aca2",
+      "apps/engine/src/routines/README.md": "f29e1df529357e3fb6e2941e04ee7662a0e2f62359377c3a48cc5fed6175d82e",
+      "docs/STATUS.md": "cecfc158b564279e2ccbd50e5cb0e0c9344b5ae14a8771a6320c6fe6bbadf244",
+      "docs/E2E.md": "583898403ef7059882c7d57886bfe538fc80ee693ac075e52ed8520f894d75e8",
+      "docs/evidence/issue-107/README.md": "34c9cb345a41b71866c5f58c35c17c340acb54d74e8b6aca89084cd00442e8c0",
       "apps/renderer/src/features/routines/navigation-visibility.test.ts": "c0cde8d40f759f163592563eb4dd0f8e0009aaa83647cfe744bddab5bf8b79fe"
     },
     "productAndTestInputsUnchanged": true,
