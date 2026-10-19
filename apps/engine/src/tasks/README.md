@@ -243,3 +243,25 @@ ordinary provenance. An active manifest reference prevents absent success even
 when public indexes and the task record are missing. Legacy/null proof remains readable by older clients but cannot prove a reviewed confirmation.
 See [v12](../../../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
 and [coverage/execution limits](../../../../docs/evidence/issue-99/README.md).
+
+Issue #101 adds shared Renderer configuration before manual/new-attempt review.
+The Engine remains unchanged: exact public UUID/label pairs resolve only at new
+admission, ordered review comparison recognizes existing immutable admission,
+and physical provider/tool gates enforce chosen bounds and persisted consumption.
+New connected production tests configure workspace-only versus omitted Web,
+empty ceilings, nondefault request/tool exhaustion and exact deadline refusal,
+then compare accounting across reopen and same-identity retry. Existing dispatch,
+conservative reservation, stopped-proof, Action and unsafe-replay assertions remain.
+[The acceptance map](../../../../docs/evidence/issue-101/README.md) distinguishes
+authored native/Electron regressions from locally executed dependency-free checks.
+
+
+The Issue #101 omitted-capability regression distinguishes native unavailable-name
+refusal from failed or uncertain tool execution. A model can commit its answer
+after the native `not available` response without creating a ToolTask or consuming
+a guarded implementation allowance. Shared `refreshTask` retains that completed
+answer; genuine failed/aborted ToolTasks and committed error results keep their
+existing attention semantics. A new native service regression checks zero effects
+and ToolTasks plus completed projection through reopen, while the connected
+production test verifies omitted schemas, the exact refusal and physical accounting.
+See the [supplied failure and revised coverage](../../../../docs/evidence/issue-101/README.md#supplied-native-failure-and-unavailable-tool-regression-correction).

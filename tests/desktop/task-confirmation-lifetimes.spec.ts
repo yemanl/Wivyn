@@ -21,22 +21,25 @@ async function mountWorkspace(desktop: Desktop, size = false, lostAck = false) {
       import { TaskWorkspace } from './TaskWorkspace';
       const host = document.createElement('section'); host.setAttribute('role', 'region'); host.setAttribute('aria-label', 'Confirmation lifetime workspace');
       Object.assign(host.style, { position: 'fixed', inset: '60px 8px 8px', overflow: 'auto', background: 'var(--background)', padding: '8px', zIndex: '100' }); document.body.append(host);
-      const base = window.wivyn.proactive;
-      let visible = true, finish;
+      const base = window.wivyn.proactive; host.dataset.admissions = '0';
+      let visible = true, connected = true, finish;
       async function cleanup(kind, input) {
         host.dataset.cleanup = 'pending'; await new Promise(resolve => { finish = resolve; });
         await base.confirmations[kind](input); host.dataset.cleanup = 'complete';
       }
-      const client = { ...base, confirmations: { ...base.confirmations,
+      ${size ? "const sizeCapabilities = Array.from({ length: 64 }, () => ({ id: crypto.randomUUID(), label: '\\u0001'.repeat(120) }));" : ''}
+      const client = { ...base, admit: input => { host.dataset.admissions = String(Number(host.dataset.admissions) + 1); return base.admit(input); }, confirmations: { ...base.confirmations,
         acknowledge: input => cleanup('acknowledge', input), release: input => cleanup('release', input) },
-        ${size ? "capabilities: async () => Array.from({ length: 64 }, () => ({ id: crypto.randomUUID(), label: '\\u0001'.repeat(120) }))," : ''}
+        ${size ? "capabilities: async () => sizeCapabilities," : ''}
       };
       const root = createRoot(host);
       window.wivyn.getConversation().then(({ snapshot }) => {
-        const render = () => flushSync(() => root.render(visible ? <TaskWorkspace client={client} conversationId={snapshot.conversationId} /> : <p>Workspace unmounted</p>));
+        const render = () => flushSync(() => root.render(visible ? <TaskWorkspace client={client} conversationId={snapshot.conversationId} connected={connected} /> : <p>Workspace unmounted</p>));
         host.addEventListener('confirmation-lifetime-control', event => {
           if (event.detail === 'hide') { visible = false; render(); }
           if (event.detail === 'show') { visible = true; render(); }
+          if (event.detail === 'disconnect') { connected = false; render(); }
+          if (event.detail === 'reconnect') { connected = true; render(); }
           if (event.detail === 'complete') finish();
         });
         render();
@@ -100,8 +103,12 @@ test('mounted definite size rejection leaves an editable draft and zero saved ad
     await region.getByLabel('Task instructions', { exact: true }).fill(text);
     await region.getByRole('button', { name: 'Review task', exact: true }).click();
     await region.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+    await expect(region.getByRole('alert')).toHaveCount(1);
+    await expect(region.getByRole('checkbox', { name: /Unavailable saved selection/ })).toHaveCount(0);
     await expect(region.getByRole('alert')).toContainText('not sent or saved');
     await expect(region.getByRole('alert')).toContainText('request-size limit');
+    await expect(region.getByRole('button', { name: 'Review task', exact: true })).toBeEnabled();
+    await expect(region.getByRole('form', { name: 'Configure task', exact: true }).getByRole('checkbox', { checked: true })).toHaveCount(64);
     await expect(region.getByLabel('Task instructions', { exact: true })).toBeEditable();
     await expect(region.getByLabel('Task instructions', { exact: true })).toHaveValue(text);
     expect(await page.evaluate(() => window.wivyn.proactive.confirmations!.summaries())).toEqual([]);
@@ -165,3 +172,52 @@ test('normal successful confirmation announces verified admission when automatic
     await desktop.capture('normal-task-confirmation-admitted-cleanup-uncertain');
   } finally { await dispose(); }
 });
+
+
+for (const recoveryCleanup of [false, true]) {
+  test(`mounted ${recoveryCleanup ? 'recovery' : 'automatic'} cleanup during disconnect permits the next configuration without remount or resend`, async ({ desktop }) => {
+    const { page, region, control, dispose } = await mountWorkspace(desktop, false, recoveryCleanup);
+    try {
+      await region.getByLabel('Task instructions', { exact: true }).fill('Original disconnected cleanup task');
+      await region.getByLabel('Model requests', { exact: true }).fill('2');
+      await region.getByLabel('Tool executions', { exact: true }).fill('0');
+      await region.getByLabel('Duration (milliseconds)', { exact: true }).fill('120000');
+      await region.getByRole('button', { name: 'Review task', exact: true }).click();
+      await region.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+      if (recoveryCleanup) await expect(region.getByRole('alert')).toContainText('Reply unavailable');
+      else await expect(region).toHaveAttribute('data-cleanup', 'pending');
+      const saved = (await journal(desktop))[0]!;
+      if (recoveryCleanup) {
+        await region.getByRole('button', { name: 'Refresh retained confirmations', exact: true }).click();
+        await region.getByRole('button', { name: `Inspect saved confirmation ${saved.taskId}`, exact: true }).click();
+        await region.getByRole('button', { name: 'Acknowledge admitted confirmation', exact: true }).click();
+      }
+      await expect(region).toHaveAttribute('data-cleanup', 'pending');
+      await expect(region).toHaveAttribute('data-admissions', '1');
+      await control('disconnect');
+      await expect(region.getByRole('button', { name: 'Confirm and create task', exact: true })).toBeDisabled();
+      await control('complete'); await expect(region).toHaveAttribute('data-cleanup', 'complete');
+      await expect.poll(() => journal(desktop)).toEqual([]);
+      await expect(region.getByRole('region', { name: 'Confirm task allowance', exact: true })).toHaveCount(0);
+      await control('reconnect');
+      await region.getByRole('button', { name: 'Refresh task capabilities', exact: true }).click();
+      await region.getByLabel('Task instructions', { exact: true }).fill('Next independent task after cleanup');
+      await region.getByLabel('Model requests', { exact: true }).fill('3');
+      await region.getByLabel('Tool executions', { exact: true }).fill('0');
+      await region.getByLabel('Duration (milliseconds)', { exact: true }).fill('120001');
+      await region.getByRole('button', { name: 'Review task', exact: true }).click();
+      const next = region.getByRole('region', { name: 'Confirm task allowance', exact: true });
+      await expect(next).toContainText('Next independent task after cleanup');
+      await expect(next).toContainText('3 model requests; 0 tool executions; 120001 milliseconds');
+      await expect(next).not.toContainText(saved.taskId); await expect(next).not.toContainText(saved.requestId);
+      await expect(next.getByRole('button', { name: 'Confirm and create task', exact: true })).toBeEnabled();
+      // Configuring the next review cannot resend the accepted original or save
+      // the unconfirmed replacement. Same mounted workspace, real Main file/Engine.
+      expect(await journal(desktop)).toEqual([]);
+      await expect(region).toHaveAttribute('data-admissions', '1');
+      expect((await page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }), saved.conversationId)).items.map(task => task.taskId)).toEqual([saved.taskId]);
+      expect(desktop.calls()).toBe(0);
+      await desktop.capture(`task-${recoveryCleanup ? 'recovery' : 'automatic'}-cleanup-disconnected-next-review`);
+    } finally { await dispose(); }
+  });
+}

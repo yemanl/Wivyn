@@ -80,7 +80,7 @@ async function fixture() {
   return { directory, origin, calls, open, provider, baseUrl: `http://127.0.0.1:${address.port}/v1`,
     permissions(p: string[]) { authority = p; }, ignoreCeiling() { honorCeiling = false; }, inherited() { explicit = false; }, delayAbort() { delayToolAbort = true; }, releaseAbort() { delayToolAbort = false; releaseAbort?.(); }, input: (content = 'synthetic', taskId = randomUUID()): TaskCreate => ({ taskId, conversationId: origin, requestId: randomUUID(), content }),
     release() { hold = false; }, keyless() { ready = false; }, ready() { ready = true; }, revoke() { allowed = false; },
-    tools() { tools = true; toolMode = true; }, effects: () => effects, failPrepare() { failPrepare = true; configurations = 0; }, repair() { failPrepare = false; },
+    tools() { tools = true; toolMode = true; }, omittedTool() { tools = false; toolMode = true; }, effects: () => effects, failPrepare() { failPrepare = true; configurations = 0; }, repair() { failPrepare = false; },
     async close() { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await rm(directory, { recursive: true, force: true }); },
   };
 }
@@ -112,6 +112,29 @@ test('real SQLite atomic create, concurrent retries, conflict/binding, independe
     assert.equal(result.answer, 'Answer: completed synthetic');
     assert.deepEqual(await service.cancel({ taskId: fresh.taskId, conversationId: f.origin }), result);
   } finally { await harness.close(context); await f.close(); }
+});
+
+test('unavailable model tool is refused before native execution; a committed answer remains completed through reopen', async () => {
+  const f = await fixture(); f.omittedTool(); let opened = await f.open();
+  try {
+    await opened.service.reconcile();
+    const input = f.input('Refuse the omitted synthetic effect');
+    const binding = { taskId: input.taskId, conversationId: input.conversationId };
+    await opened.service.create(input);
+    const result = await until(() => opened.service.get(binding), completed);
+    assert.equal(result.answer, `Answer: ${input.content}`); assert.equal(result.reason, 'none');
+    assert.equal(f.effects(), 0); assert.equal(f.calls.length, 2);
+    for (const request of f.calls) assert.deepEqual(request.tools ?? [], []);
+    const refusals = f.calls[1]!.messages.filter(m => m.role === 'tool');
+    assert.equal(refusals.length, 1); assert.match(refusals[0]!.content, /not available/);
+    const { conversation } = await opened.service.observation(binding);
+    const native = await opened.harness.commit(tx => tx.scanTasks({ conversationId: conversation.id }, TASK_LIMITS.nativeTasks), context);
+    assert.ok(!native.next); assert.equal(native.items.filter(t => t.kind === 'pi.tool').length, 0);
+    await opened.harness.close(context); opened = await f.open(); await opened.service.reconcile();
+    assert.deepEqual(await opened.service.get(binding), result);
+    await opened.service.create(input);
+    assert.equal(f.calls.length, 2); assert.equal(f.effects(), 0);
+  } finally { await opened.harness.close(context); await f.close(); }
 });
 
 test('native abort confirms cancellation, queued keyless cancel stays local, capacity is bounded', async () => {

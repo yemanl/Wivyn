@@ -410,3 +410,22 @@ including when the uncertainty latch denies subsequent discovery/reads or the
 panel is recreated. A proof for another inspected envelope cannot retarget that
 view. Normal cleanup success still requires persisted removal before retiring
 its matching in-window attempt.
+
+## Manual task configuration (Issue #101)
+
+The existing v7 admission and v12 custody formats now receive owner-configured
+values from both Desktop task entry points and separate new-attempt configuration.
+First successful discovery selects current choices once; subsequent refreshes
+preserve explicit UUID selections, including none, without selecting new grants.
+Changed/removed selected pairs require deliberate reconfiguration before review.
+Editable allowance text validates existing integer 1–32 model requests, 0–128
+executions and 1000–3600000 milliseconds; defaults remain 8/16/600000. Final review
+copies normalized instructions, exact source, UUID-sorted ordered selections,
+all allowance values, fresh task/request identities and nullable retryOf. It is
+read-only until explicit edit/cancel. Only final confirmation invokes custody.
+
+No protocol, Engine authority, accounting range, immutable comparison or recovery
+format changes. An already confirmed payload always retains its original array
+order and exact milliseconds through existing reconciliation/retry/cleanup;
+current discovery/defaults never rebuild it. [Implementation and evidence map](evidence/issue-101/README.md)
+records unexecuted host verification separately from local pure checks.

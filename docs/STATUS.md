@@ -1044,3 +1044,230 @@ disabled admission controls and one native task. Syntax and docs checks pass;
 revised typecheck, dependency-backed suites, complete exact-head Electron and fresh
 independent Review remain pending_host/unrun. See the [normal-confirmation proof
 and validation record](evidence/issue-99/README.md#normal-confirmation-proof-before-automatic-cleanup).
+
+## Issue #101: choose manual-task capabilities and execution allowance (ready for host validation)
+
+Both existing task workspaces now offer native labelled capability checkboxes and
+all three allowance fields before final review. First successful discovery selects
+all current grants once; later explicit refreshes preserve choices (including none)
+and leave new grants unchecked. Missing/relabelled selected pairs remain visibly
+unavailable until deliberately deselected. Discovery failure differs from empty
+success, with origin/continuation/generation/connection/mount fences for old replies.
+
+Owner text validates integer model requests 1–32, tool executions 0–128 and exact
+duration 1000–3600000 milliseconds, retaining invalid input and accessible range
+errors. Defaults remain 8/16/600000; zero tools is valid. Read-only review freezes
+normalized instructions, original source, unique UUID-sorted ordered selections,
+limits, fresh task/request identities and retryOf. Explicit edit/cancel creates
+no admission. Separate new-attempt configuration retains original saved instructions,
+source and link, independent of ordinary selected chat or archived/history pages.
+Existing Main custody and Engine exact policy/dispatch/accounting own confirmation
+and restart recovery; confirmed payloads never rebuild from current choices.
+
+The supplied Issue records #99 closed and PR #100 merged at
+`f441f9004cedccb8b1ec9879915c212f497ee6a1`, with a historical 113-case
+Electron summary at `0f34bfa9504c3af1856070d9f2f4373af9ee29fd`.
+Earlier #99 implementation-time pending-validation prose above is historical.
+These supplied dispositions are not current-diff validation or independently
+inspected complete logs in this coding container.
+
+Default-discovered controller/static, connected native/private/disk-custody and
+actual Electron regressions cover subset/empty authority, allowance boundaries,
+chosen physical-send/tool exhaustion, persisted deadline/consumption, configuration
+races, explicit cancellation and linked continuation, and complete process restart
+after both lost committed ACK and saved-but-withheld delivery. Supplemental mounted
+controlled-port races stay separate from genuine native/restart journeys. The
+[acceptance/evidence record](evidence/issue-101/README.md) maps A1–A12 and related
+suites. No dependency, manifest, private format, permission/accounting policy,
+governance or trusted harness changes are included.
+
+Local final check results are recorded below. pnpm, dependencies, TypeScript,
+Electron and Docker are unavailable here. React/native tests, full typecheck,
+smoke/build/bundle-check, complete isolated Electron and fresh independent Review
+are pending_host/unrun. Implementation and authored regressions are
+ready_for_validation; that status does not establish Issue acceptance or waive
+any exact-head controller gate. No performance, power-loss, exactly-once-effect
+or native OS accessibility/IME claim is made.
+
+Issue #101 local checks on Node 22.22.3: **8 new configuration controller tests,
+15 existing attention-controller tests and 12 existing confirmation-recovery tests
+passed** (35 total). These used temporary copies with only local `.js` import
+suffixes rewritten to `.ts`, executed by `node --experimental-strip-types --test`;
+no contract implementation was substituted. The eight configuration tests were
+rerun after the final origin-isolation assertion and passed. Node syntax stripping
+passed for all 10 changed/new non-JSX TypeScript files. These checks do not validate
+JSX/types or execute React, disk custody, native Engine or Electron. Documentation
+validation passed for 100 Markdown files and 666 local links. All mandatory host
+checks and fresh independent Review remain pending_host/unrun for this source.
+
+
+Supplied #101 controller validation at
+`616a482f0e8adfd6c5724fe06dad66bd951c851a` passed frozen installation
+with `--ignore-scripts`, docs and full typechecking, then reported **627/628
+core/integration tests passed**. The configured-subset native case timed out at
+its omitted-Web `needs_attention` predicate. Static Renderer, configured physical
+request/tool/deadline and connected disk-custody tests passed in that run. Script
+tests, smoke, build, bundle-check and Electron were not reached. This supersedes
+the initial dependency-backed execution limit for that historical source only.
+
+The configured-subset regression now requires native unavailable-tool refusal
+through the exact provider transcript, omitted Web tool schemas, zero actual Web
+implementations/charged tool executions and two charged physical model sends,
+then compares accounting after keyless reopen and original retry. It waits for
+the synthetic model's committed answer: unavailable names can be refused before
+a native ToolTask exists, so that refusal alone does not imply uncertain execution
+or attention. Selected workspace execution, later-grant exclusion and changed
+review/label refusal assertions remain. A new native lifecycle regression covers
+installed-but-unoffered refusal, zero ToolTasks/effects, completed projection and
+reopen/retry using the production `refreshTask` shared by both task adapters.
+Only tests/documentation change in this correction; product policy and all
+trusted timeouts, retries and harness inputs remain intact. The [failure and
+correction record](evidence/issue-101/README.md#supplied-native-failure-and-unavailable-tool-regression-correction)
+identifies related tests and pending_host/unrun revised native/TypeScript,
+complete Electron and independent Review evidence.
+
+
+Rework-local checks on Node 22.22.3: both changed native test files passed
+`node --experimental-strip-types --check`; `node scripts/check-docs.mjs`
+passed (100 Markdown files / 668 local links). These are syntax/documentation
+checks only. No revised native runtime, TypeScript, Electron or full-suite pass
+is claimed in this dependency-free coding container.
+
+
+Supplied #101 validation at `d732bc7a36ea838b0cb28aaeb8e44682a5485dcf`
+passed frozen installation, documentation, complete typechecking, **629
+core/integration tests**, **24 script tests** (one additional platform skip),
+smoke, build and bundle-check. The complete isolated Electron suite reported
+**116/120 passed** (26.7 minutes), with failures in `execution.spec.ts`,
+`proactive.spec.ts`, `task-configuration-races.spec.ts` and
+`task-confirmation-lifetimes.spec.ts`. The earlier omitted-tool native correction
+and its added lifecycle regression passed. This is historical failed validation,
+not a corrected-source pass or Issue acceptance.
+
+The combined native journey now explicitly refreshes and selects the later MCP
+grant, checks it was initially unchecked and verifies the exact ordered review
+before the unchanged execution/Action approval assertions. Both unavailable-choice
+journeys now use Space and verify row retirement instead of querying a removed
+checkbox's checked state. The shared controls return focus to capability Refresh
+at removal only while the retiring checkbox still owns focus, with `preventScroll`.
+The size-limit scenario now retains its 64 synthetic UUID/label choices across
+reads, isolates the original custody preflight alert, and checks all choices and
+the editable draft remain; genuine identity-change warnings stay intact.
+
+Two new default-discovered production-controller regressions reproduce immediate
+saved-choice removal and stable-versus-replaced discovery after review refusal.
+All **10 configuration controller tests pass locally** using temporary copies
+with only the local import suffix rewritten for Node source execution. Mounted
+focus, native execution, complete Electron and revised TypeScript checks remain
+pending_host/unrun because dependencies/pnpm/TypeScript/Electron/Docker are absent.
+The [four-file failure/correction record](evidence/issue-101/README.md#supplied-four-file-electron-failures-and-configuration-corrections)
+maps every failure and related test. The controller first reruns those four files;
+focused evidence does not replace complete exact-head gates and fresh independent
+Review. No dependency, policy, manifest, trusted harness, timeout or retry change
+is part of this correction.
+
+Current rework syntax checks passed for the configuration controller test and all
+four changed Desktop specs. Documentation validation passed (100 Markdown files /
+669 local links). These checks do not execute JSX, native behavior, or Electron;
+revised mounted-focus and complete regression evidence remain pending_host/unrun.
+
+Supplied independent Review at `0c9399c00412dffbd1e95a91397aa5b669cc1d43`
+reports all mandatory local commands passing, including **631 core/integration**,
+**24 script tests** (one platform skip) and **120/120 isolated Electron tests**.
+Review still returned **REWORK**: disconnected successful cleanup could leave an
+invisible frozen configuration; `Number()` rounded invalid allowance text onto
+integer boundaries; cancellation/failed discovery could lose focus. Those passing
+results are historical and do not establish acceptance or corrected-head evidence.
+
+The local configuration now retires settled review state even during disconnect,
+while offline edits/discovery/review remain blocked. Allowance validation requires
+decimal integer digits before conversion and keeps the unchanged ranges. Failed
+review-return discovery and removal of focused Cancel new attempt return focus to
+enabled capability Refresh with `preventScroll`; deliberate focus moves are
+preserved. Two controller regressions failed before the fix (**10 passed / 2
+failed**), then all **12 configuration tests passed** using Node 22.22.3 and
+temporary copies with only the local import suffix rewritten. Mounted authored
+regressions cover both automatic and recovery cleanup across disconnect without
+remount/resend, precision/underflow submission, and Enter/Space cancellation with
+held discovery failure, successful discovery and deliberate focus movement.
+The [independent Review correction record](evidence/issue-101/README.md#independent-review-corrections-disconnected-settlement-exact-text-and-focus)
+identifies each finding and affected tests. Mounted React/native/Electron, revised
+JSX/typechecking, mandatory exact-head full validation and fresh independent
+Review remain pending_host/unrun; implementation is ready_for_validation.
+
+
+Final correction-local syntax checks passed for the configuration controller/test
+and all three changed/new Desktop specs. Documentation validation passed
+(**100 Markdown files / 670 local links**). The 12-test controller suite passed
+after negative exponent underflow coverage was added. These checks do not execute
+embedded JSX bundles, mounted React or native Electron behavior; those checks
+and the complete final gates remain pending_host/unrun.
+
+
+Supplied independent Review at `f7ac77ac82301280643b13f4e3db1ca40d29ab84`
+reports **633 core/integration**, **24 script tests** (one platform skip), all
+other mandatory local commands and **128/128 isolated Electron tests** passing.
+Review returned **REWORK** for one uncovered A11 entry transition: new-attempt
+configuration requested focus while `run()` still disabled Cancel new attempt.
+The historical passing logs and earlier correction coverage do not establish
+acceptance or validation of the revised source.
+
+A local execution of the extracted production asynchronous functions reproduced
+`busy=true → configuration begin → disabled focus request → busy=false` and failed
+the final-focus assertion before correction. New-attempt entry now queues an exact
+identity/version-bound request and consumes it after the rendered destination is
+enabled. Both successful and failed capability discovery transfer focus using
+`preventScroll`. Deliberate focus movement retires the request even after blur;
+cancellation, origin/continuation/detail changes, disconnect and unmount invalidate
+obsolete requests. Six added mounted regressions hold lookup/discovery, enter with
+Enter/Space from history and exact detail without manually focusing new controls,
+and cover deliberate moves, stale replies and zero admission/custody/provider
+calls. The [entry-focus correction record](evidence/issue-101/README.md#independent-review-correction-focus-when-entering-a-new-attempt)
+identifies the affected tests and evidence limits.
+
+Node 22.22.3 ran **10 passing extracted production-function diagnostics** after
+the correction, using modeled commit/focus rather than React/DOM. The updated
+Desktop spec passed Node non-JSX syntax checking. Dependencies, JSX/typechecking,
+mounted React/Electron, complete exact-head validation and fresh independent
+Review remain pending_host/unrun. No authority, accounting, custody, manifest,
+dependency, policy or trusted harness changes are included; implementation and
+authored regressions are ready_for_validation.
+
+Entry-focus correction documentation validation passed: **100 Markdown files /
+671 local links**. The local diagnostics and syntax/docs results do not replace
+mounted execution, complete final validation or independent Review.
+
+
+Supplied independent Review at `c6a259bc550dcd66409eb116ef7a03884ff4155e`
+records all mandatory local commands passing, including **633 core/integration**,
+**24 script tests** (one platform skip) and the complete **134/134 isolated
+Electron suite**. Review nevertheless returned **REWORK** for initial exact-task
+lookup failure during continuation entry: the disabled initiator lost focus and
+the unready focus request was discarded after unlocking. Those historical passes
+do not establish acceptance or validate this corrected source.
+
+A local extracted-production-function diagnostic reproduced rejected lookup ending
+with focus on body and failed its expected-focus assertion before correction.
+Pending continuation focus now records lookup failure/refusal explicitly and,
+after unlocking, restores an enabled initiating control or the existing explicit
+original-operation retry control. It keeps identity/version, connection, lifetime,
+selection and deliberate-focus-movement fences and uses `preventScroll`. Lookup
+failure creates no configuration/review/admission and never retries automatically.
+Five added mounted scenarios cover Enter/Space from both history and exact detail,
+held rejection/identity mismatch/stopped-proof refusal, deliberate moves and blur,
+repeated explicit retry failure, stale navigation, retained drafts and zero
+admission/native-task/custody/provider effects. The [failed-lookup correction record](evidence/issue-101/README.md#independent-review-correction-failed-initial-continuation-lookup)
+identifies each path and related tests.
+
+After correction, the focused reproduction passed and **40 expanded extracted
+production-function diagnostics passed** on Node 22.22.3. The changed Desktop spec
+passed non-JSX syntax checking. These use modeled commit/focus and do not execute
+React, JSX or Electron. Dependencies, full typechecking, mounted execution,
+complete exact-head validation and fresh independent Review remain
+pending_host/unrun. Implementation and authored regressions are
+ready_for_validation; no dependency, manifest, policy, custody/accounting or
+trusted harness changes are included.
+
+Failed-lookup correction documentation validation passed: **100 Markdown files /
+672 local links**. Focused diagnostics and syntax/docs results do not replace
+mounted tests, complete final validation or independent Review.

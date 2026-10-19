@@ -96,3 +96,40 @@ test('production source registration refuses owned/forked native chats despite e
     await new Promise<void>(resolve => server.close(() => resolve())); await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('configured ordered nondefault review crosses real Main disk custody and private comparison unchanged after complete controller/Engine reopen', async () => {
+  const { mkdir } = await import('node:fs/promises');
+  const { createTaskCustody } = await import('../../desktop/src/task-confirmations.js');
+  const { createManualConfiguration } = await import('../../renderer/src/features/tasks/manual-configuration.js');
+  const { DEFAULT_EXECUTION_BUDGET } = await import('@wivyn/contracts');
+  const directory = await mkdtemp(join(tmpdir(), 'wivyn-configured-custody-'));
+  const workspace = join(directory, 'workspace'); await mkdir(workspace);
+  const options = { dataDirectory: join(directory, 'data'), provider: providerFromEnvironment({}), workspace, execution: { mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { throw new Error('inspection_must_not_execute'); } } } } };
+  let agent = await openAgent(options); let forwards = 0;
+  const ports = {
+    async compare(input: import('@wivyn/contracts').ReviewedTaskAdmission) {
+      const request = TaskAdmissionCompareRequestSchema.parse({ schemaVersion: 12, id: randomUUID(), operation: 'task_admission_compare', input });
+      const reply = validateTaskAdmissionCompareReply(await taskAdmissionCompareRequest(agent, request), request);
+      if (reply.kind !== 'task_admission_compare') throw new Error('comparison unavailable'); return reply.value;
+    },
+    async forward(input: import('@wivyn/contracts').ReviewedTaskAdmission) { forwards++; await agent.proactive.admit(input); throw new Error('lost committed ACK'); },
+  };
+  try {
+    const conversationId = (await agent.snapshot()).conversationId;
+    const configuration = createManualConfiguration(() => agent.proactive.capabilities(), DEFAULT_EXECUTION_BUDGET, { conversationId, content: 'Exact ordered custody review 中文', retryOf: null });
+    await configuration.refresh(); configuration.field('modelRequests', '2'); configuration.field('toolCalls', '0'); configuration.field('durationMs', '123457');
+    const input = configuration.review()!; assert.equal(input.capabilities.length, 2);
+    let custody = await createTaskCustody(join(directory, 'confirmations.json'), ports);
+    await assert.rejects(custody.confirm(input), /lost committed ACK/);
+    const before = await agent.proactive.tasks().history.task({ conversationId, taskId: input.taskId });
+    custody.seal(); await custody.drain(); await agent.close(); agent = await openAgent(options);
+    custody = await createTaskCustody(join(directory, 'confirmations.json'), ports);
+    assert.deepEqual(await custody.read(input), input);
+    const proof = await custody.reconcile(input); assert.deepEqual(proof, { input, disposition: 'matched' }); assert.equal(forwards, 1);
+    assert.deepEqual(await agent.proactive.tasks().history.task({ conversationId, taskId: input.taskId }), before);
+    await assert.rejects(ports.compare({ ...input, capabilities: [...input.capabilities].reverse() }), /comparison unavailable/);
+    await assert.rejects(ports.compare({ ...input, budget: { ...input.budget, durationMs: 123458 } }), /comparison unavailable/);
+    await agent.execution.revokeWeb(); assert.deepEqual(await custody.reconcile(input), proof);
+    await custody.acknowledge(proof); assert.deepEqual(await custody.summaries(), []); assert.equal(forwards, 1);
+  } finally { await agent.close(); await rm(directory, { recursive: true, force: true }); }
+});

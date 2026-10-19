@@ -497,3 +497,52 @@ while only cleanup remains unresolved; failure or panel loss does not erase the
 proof. Another inspected envelope retains its own identity. Connected controller
 and mounted real-file cleanup-failure coverage is recorded in the
 [normal-confirmation correction](../../docs/evidence/issue-99/README.md#normal-confirmation-proof-before-automatic-cleanup).
+
+## Issue #101: choose manual-task capabilities and allowance
+
+Both task entry points now show the shared `ManualTaskConfiguration` before
+read-only final review. First successful discovery visibly selects all current
+capabilities once; native UUID-keyed checkboxes allow any subset, including none.
+Explicit refresh preserves choices and leaves later grants unselected. Unavailable
+saved selections require deliberate deselection/reconfiguration. Clearing one retires
+its checkbox; focus returns to **Refresh task capabilities** only if that checkbox
+still owned focus when React removed it, using `preventScroll`. Failed discovery
+is unavailable rather than an empty result; generation/origin/continuation,
+connection and mount fences reject obsolete replies.
+
+Model requests accept integer 1–32, tool executions 0–128 and duration exact
+integer 1000–3600000 **milliseconds**; defaults remain 8/16/600000. Inputs retain
+invalid text with field-associated errors and guarded keyboard/direct submission.
+Validation checks decimal digits before numeric conversion, rejecting fractions,
+exponent/hexadecimal notation and underflow that could otherwise round onto a
+valid boundary. Edit/cancel review returns focus to capability Refresh if discovery
+fails; cancelling a separate new attempt restores the ordinary configuration and
+returns focus to Refresh. Focus waits for enabled controls, uses `preventScroll`
+and preserves deliberate focus moves during asynchronous discovery.
+Review copies instructions, origin, UUID-sorted public choices, allowance, fresh
+task/request UUIDs and retryOf into a frozen object. Edit/cancel explicitly returns
+to configuration; only final Confirm enters existing admission/custody. Ordinary
+in-window drafts/choices remain ephemeral across full restart. Separately configured
+new attempts keep saved source/instructions/retryOf and use fresh current choices
+and allowance; cancellation creates nothing. Entering new-attempt configuration
+queues focus on **Cancel new attempt** until lookup/discovery finish and the
+rendered control is enabled, including when capability discovery fails. The
+request is bound to the exact source/earlier-task identity and continuation
+version, uses `preventScroll`, and retires on deliberate focus movement (even if
+that control later blurs), cancellation, origin/detail changes, disconnect or
+unmount. No disabled control receives an early focus request. If the initial
+exact-task lookup rejects or its identity/stopped-proof validation refuses entry,
+the pending outcome instead restores the enabled initiating control, falling back
+to **Retry original task operation** when that control was removed or is no longer
+usable. Retrying remains explicit; a failed lookup creates no configuration,
+review or admission. Deliberate focus movement and stale-request guards also apply
+to failure recovery.
+
+Successful admission cleanup can retire local configuration review state during
+disconnect; offline editing/discovery/review remain blocked. Reconnect permits
+explicit refresh and a fresh review without remount or resending accepted work.
+Existing confirmed-admission recovery never reconstructs configuration. Engine
+continues resolving exact current pairs, enforcing current policy, physical sends,
+tool executions and the original persistent deadline/counters. No bridge, schema,
+custody format or execution policy changes. [Acceptance map and local checks](../../docs/evidence/issue-101/README.md)
+separate pure controller execution from pending host React/native/Electron gates.

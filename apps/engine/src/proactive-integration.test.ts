@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHmac, randomUUID } from 'node:crypto';
-import { mkdtemp, rm, readFile, access } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, access, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Harness } from '@earendil-works/pi-durable';
@@ -13,6 +13,7 @@ import { providerFromEnvironment } from './provider.js';
 import { startEngine } from './server.js';
 import { proactiveRequest } from './proactive.js';
 import type { ProactiveClient } from '@wivyn/contracts';
+import { createManualConfiguration } from '../../renderer/src/features/tasks/manual-configuration.js';
 import { createAttentionSession, createTaskDetail } from '../../renderer/src/features/tasks/attention-controller.js';
 
 async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
@@ -23,7 +24,8 @@ async function fixture(execution?: NonNullable<Parameters<typeof openAgent>[0]>[
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-proactive-'));
   let sends = 0; let retry = false; let denied = 0;
   let gateReturned: (() => void) | undefined;
-  const requests: { messages: object[] }[] = [];
+  const requests: { messages: { role: string; content?: unknown; tool_call_id?: string }[]; tools?: { function: { name: string } }[] }[] = [];
+  let repeatTool = false;
   let proposal: object | undefined;
   let nativeTool: string | undefined;
   let nativeArgs: object = { query: 'synthetic' };
@@ -33,8 +35,8 @@ async function fixture(execution?: NonNullable<Parameters<typeof openAgent>[0]>[
     const input = JSON.parse(body); requests.push(input); sends++;
     if (retry) { retry = false; res.writeHead(503, { 'retry-after-ms': '1' }); res.end('synthetic retry'); return; }
     const tool = proposal && !input.messages.some((m: { role: string }) => m.role === 'tool');
-    const actualTool = nativeTool && !input.messages.some((m: { role: string }) => m.role === 'tool');
-    const delta = actualTool ? { role: 'assistant', tool_calls: [{ index: 0, id: 'physical-tool', type: 'function', function: { name: nativeTool, arguments: JSON.stringify(nativeArgs) } }] } : tool ? { role: 'assistant', tool_calls: [{ index: 0, id: 'propose1', type: 'function', function: { name: 'propose_routine', arguments: JSON.stringify(proposal) } }] } : { role: 'assistant', content: 'SYNTHETIC_COMMITTED_RESULT' };
+    const actualTool = nativeTool && (repeatTool || !input.messages.some((m: { role: string }) => m.role === 'tool'));
+    const delta = actualTool ? { role: 'assistant', tool_calls: [{ index: 0, id: `physical-tool-${sends}`, type: 'function', function: { name: nativeTool, arguments: JSON.stringify(nativeArgs) } }] } : tool ? { role: 'assistant', tool_calls: [{ index: 0, id: 'propose1', type: 'function', function: { name: 'propose_routine', arguments: JSON.stringify(proposal) } }] } : { role: 'assistant', content: 'SYNTHETIC_COMMITTED_RESULT' };
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end(`data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: tool || actualTool ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`);
     if (actualTool) responded();
@@ -54,7 +56,7 @@ async function fixture(execution?: NonNullable<Parameters<typeof openAgent>[0]>[
   };
   let agent = await openAgent({ dataDirectory: directory, provider: configuration(), ...(workspace ? { workspace } : {}), ...(execution ? { execution } : {}) });
   await agent.automaticMemory.setEnabled(false);
-  return { directory, requests, get agent() { return agent; }, sends: () => sends, denied: () => denied, afterGate(callback: () => void) { gateReturned = callback; }, tool(name: string, onResponse: () => void, args?: object) { nativeTool = name; responded = onResponse; nativeArgs = args ?? { query: 'synthetic' }; }, retry() { retry = true; }, propose(input: object | undefined) { proposal = input; },
+  return { directory, requests, get agent() { return agent; }, sends: () => sends, denied: () => denied, repeatTools() { repeatTool = true; }, afterGate(callback: () => void) { gateReturned = callback; }, tool(name: string, onResponse: () => void, args?: object) { nativeTool = name; responded = onResponse; nativeArgs = args ?? { query: 'synthetic' }; }, retry() { retry = true; }, propose(input: object | undefined) { proposal = input; },
     async reopen(keyless = false) { await agent.close(); agent = await openAgent({ dataDirectory: directory, provider: keyless ? providerFromEnvironment({}) : configuration(), ...(workspace ? { workspace } : {}), ...(execution ? { execution } : {}) }); },
     async close() { await agent.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); await rm(directory, { recursive: true, force: true }); },
   };
@@ -599,4 +601,103 @@ test('private v11 fresh-store reads reject empty-key forged cursors without nati
       } finally { unsubscribe(); }
     }
   } finally { for (const f of stores) await f.close(); }
+});
+
+
+async function configuredReview(f: Awaited<ReturnType<typeof fixture>>, content: string, selected: (label: string) => boolean, allowance: typeof budget) {
+  const conversationId = (await f.agent.snapshot()).conversationId;
+  const configuration = createManualConfiguration(() => f.agent.proactive.capabilities(), DEFAULT_EXECUTION_BUDGET, { conversationId, content, retryOf: null });
+  await configuration.refresh();
+  for (const choice of configuration.state().choices) configuration.toggle(choice.id, selected(choice.label));
+  for (const key of ['modelRequests', 'toolCalls', 'durationMs'] as const) configuration.field(key, String(allowance[key]));
+  const input = configuration.review(); assert.ok(input); return input;
+}
+
+test('configured subset resolves real native authority: workspace read succeeds, omitted Web cannot execute, later grants cannot widen the task', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'wivyn-chosen-workspace-'));
+  await writeFile(join(workspace, 'report.txt'), 'CHOSEN_WORKSPACE_FACT');
+  let searches = 0;
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { searches++; return { sources: [], truncated: false }; } } } }, workspace);
+  try {
+    const choices = await f.agent.proactive.capabilities(); assert.equal(choices.length, 2);
+    await f.reopen(true);
+    const input = await configuredReview(f, 'Chosen workspace only', label => label.startsWith('Read workspace'), { modelRequests: 3, toolCalls: 1, durationMs: 120000 });
+    await f.agent.execution.revokeWeb();
+    await f.agent.proactive.admit(input);
+    await f.agent.execution.setWeb(true); // A new current grant after admission cannot enter this ceiling.
+    f.tool('read_text_file', () => {}, { path: 'report.txt' });
+    await f.reopen();
+    const binding = { conversationId: input.conversationId, taskId: input.taskId };
+    const done = await until(() => f.agent.proactive.tasks().history.task(binding), d => d?.task.status === 'completed');
+    assert.equal(done!.execution!.toolCalls, 1); assert.equal(done!.execution!.modelRequests, 2); assert.equal(searches, 0);
+    const offered = f.requests[0]!.tools!.map(t => t.function.name);
+    assert.ok(offered.includes('read_text_file')); assert.ok(!offered.includes('web_search')); assert.ok(!offered.includes('propose_routine'));
+    assert.match(JSON.stringify(f.requests[1]!.messages), /CHOSEN_WORKSPACE_FACT/);
+    f.tool('web_search', () => {});
+    const denied = await configuredReview(f, 'Omitted Web cannot execute', label => label.startsWith('Read workspace'), { modelRequests: 3, toolCalls: 1, durationMs: 120000 });
+    const omittedStart = f.requests.length; const sendsBeforeOmitted = f.sends();
+    await f.agent.proactive.admit(denied);
+    const deniedBinding = { conversationId: denied.conversationId, taskId: denied.taskId };
+    // Native modelTools rejects an unavailable name before a ToolTask exists.
+    // The synthetic model can finish after that refusal; attention is reserved
+    // for the existing failed/uncertain native execution and dispatch-gate paths.
+    const rejected = await until(() => f.agent.proactive.tasks().history.task(deniedBinding), d => d?.task.status === 'completed');
+    assert.equal(rejected!.execution!.toolCalls, 0); assert.equal(searches, 0);
+    assert.equal(rejected!.execution!.modelRequests, 2); assert.equal(f.sends() - sendsBeforeOmitted, 2);
+    const omittedRequests = f.requests.slice(omittedStart);
+    assert.equal(omittedRequests.length, 2);
+    for (const request of omittedRequests) {
+      assert.ok(request.tools?.some(t => t.function.name === 'read_text_file'));
+      assert.ok(!request.tools?.some(t => t.function.name === 'web_search'));
+    }
+    const refusals = omittedRequests[1]!.messages.filter(m => m.role === 'tool');
+    assert.equal(refusals.length, 1);
+    assert.equal(refusals[0]!.tool_call_id, `physical-tool-${sendsBeforeOmitted + 1}`);
+    assert.match(JSON.stringify(refusals[0]!.content), /not available/);
+    const sends = f.sends(); await f.reopen(true);
+    assert.deepEqual((await f.agent.proactive.tasks().history.task(binding))!.execution, done!.execution);
+    assert.deepEqual((await f.agent.proactive.tasks().history.task(deniedBinding))!.execution, rejected!.execution);
+    assert.equal((await f.agent.proactive.admit(denied)).taskId, denied.taskId);
+    assert.equal(searches, 0); assert.equal(f.sends(), sends);
+    assert.equal((await f.agent.proactive.admit(input)).taskId, input.taskId); assert.equal(f.sends(), sends);
+    await assert.rejects(f.agent.proactive.admit({ ...input, capabilities: choices }), /conflict/);
+    const changedLabel = { ...input, taskId: randomUUID(), requestId: randomUUID(), capabilities: input.capabilities.map(c => ({ ...c, label: c.label + ' changed' })) };
+    await assert.rejects(f.agent.proactive.admit(changedLabel), /policy_denied/);
+  } finally { await f.close(); await rm(workspace, { recursive: true, force: true }); }
+});
+
+for (const kind of ['request', 'zero_tools', 'tool'] as const) test(`configured ${kind} allowance bounds physical sends and actual native implementations across reopen`, async () => {
+  let implementations = 0;
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { implementations++; return { sources: [], truncated: false }; } } } });
+  try {
+    if (kind === 'request') f.retry(); else { f.tool('web_search', () => {}); f.repeatTools(); }
+    const input = await configuredReview(f, 'Selected physical allowance', () => true, { modelRequests: kind === 'request' ? 1 : 4, toolCalls: kind === 'tool' ? 1 : 0, durationMs: 120000 });
+    await f.agent.proactive.admit(input);
+    const binding = { taskId: input.taskId, conversationId: input.conversationId };
+    const stopped = await until(() => f.agent.proactive.tasks().history.task(binding), d => d?.execution?.stopped === true);
+    assert.equal(stopped!.task.status, 'needs_attention');
+    assert.equal(f.sends(), kind === 'tool' ? 2 : 1); assert.equal(implementations, kind === 'tool' ? 1 : 0);
+    assert.equal(stopped!.execution!.modelRequests, f.sends()); assert.equal(stopped!.execution!.toolCalls, implementations);
+    assert.deepEqual(stopped!.execution!.limit, input.budget);
+    const before = stopped!.execution; await f.reopen(true);
+    assert.deepEqual((await f.agent.proactive.tasks().history.task(binding))!.execution, before);
+    await f.agent.proactive.admit(input); assert.equal(f.sends(), kind === 'tool' ? 2 : 1); assert.equal(implementations, kind === 'tool' ? 1 : 0);
+  } finally { await f.close(); }
+});
+
+test('configured empty authority and exact absolute deadline survive keyless admission/reopen with zero physical dispatch', async () => {
+  const f = await fixture();
+  try {
+    await f.reopen(true);
+    const input = await configuredReview(f, 'Empty selected ceiling expires without dispatch', () => false, { modelRequests: 2, toolCalls: 0, durationMs: 1000 });
+    await f.agent.proactive.admit(input);
+    const binding = { taskId: input.taskId, conversationId: input.conversationId };
+    const admitted = (await f.agent.proactive.tasks().history.task(binding))!.execution!;
+    await until(async () => Date.now(), now => now >= Date.parse(admitted.deadline));
+    await f.reopen();
+    const stopped = (await f.agent.proactive.tasks().history.task(binding))!.execution!;
+    assert.equal(stopped.deadline, admitted.deadline); assert.deepEqual(stopped.limit, input.budget); assert.equal(stopped.stopped, true);
+    assert.equal(stopped.modelRequests, 0); assert.equal(stopped.toolCalls, 0); assert.equal(f.sends(), 0);
+    await f.agent.proactive.admit(input); assert.equal(f.sends(), 0);
+  } finally { await f.close(); }
 });

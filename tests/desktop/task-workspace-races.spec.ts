@@ -101,6 +101,7 @@ test('TaskWorkspace: newer completed history supersedes selected running detail 
     await row('A').getByRole('button', { name: 'View committed result', exact: true }).click();
     await expect(region.getByRole('region', { name: 'Committed task result', exact: true })).toContainText('Fresh committed answer A');
     await row('A').getByRole('button', { name: 'Review a new task attempt', exact: true }).click();
+    await region.getByRole('button', { name: 'Review task', exact: true }).click();
     await expect(region.getByRole('region', { name: 'Confirm task allowance', exact: true })).toContainText('Exact saved instructions A');
     await region.getByRole('button', { name: 'Cancel review', exact: true }).click();
     await expect(region).toHaveAttribute('data-writes', '0'); await expect(region).toHaveAttribute('data-admissions', '0');
