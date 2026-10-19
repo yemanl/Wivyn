@@ -15,7 +15,9 @@ or label decides the destination.
 
 Explicit **Open task result** also retains the saved item's exact task binding.
 The Tasks workspace obtains its independent full detail, then reads its exact
-committed result. Skills & actions can reopen that same saved task context in
+committed result only while that saved opening still owns the result navigation
+lifetime. A newer explicit history selection retires it before any read can clear
+the newer report; intentional new saved-target navigation establishes a fresh lifetime. Skills & actions can reopen that same saved task context in
 this window, without selecting its ordinary chat. Its explicit **Return task
 workspace to selected conversation** restores the ordinary task workspace. Saved
 sources are labelled, and existing per-origin drafts/configurations/admission
@@ -77,9 +79,9 @@ changed. The Engine test extends existing native/public-private-boundary coverag
 | --- | --- | --- |
 | A1 exact Inbox and both task entry points, B proposals with A selected, no navigation effects | Full binding wiring; saved-task/result handoff; callback regression in TaskHistory.test.ts; new native proactive integration; three genuine Electron journeys in action-destinations.spec.ts | Routing, React callbacks and native tests pass in pnpm test; Electron pending_host/unrun |
 | A2 explicit exact denial/publication/resume, unrelated targets and existing safeguards | Shared Action session and captured tuple; genuine denial, publication and approved-unstarted resume Electron journeys; native multi-proposal/foreign-binding regression; existing Actions/attention suites retained | Controller/React/native/file tests pass in pnpm test; Electron pending_host/unrun |
-| A3 missing/malformed/reordered reads, unknown outcomes, remount/disconnect and no replay | destination-controller.test.ts, strict production-validator test, shared general-list guard; mounted action-destination-races.spec.ts/action-navigation.spec.ts and real Engine disconnection assertions | Controller and actual shared-schema/React tests pass in pnpm test; mounted Electron pending_host/unrun |
+| A3 missing/malformed/reordered reads, unknown outcomes, remount/disconnect and no replay | destination-controller.test.ts, strict production-validator test, shared general-list guard; mounted action-destination-races.spec.ts/action-navigation.spec.ts/task-result-navigation.spec.ts and real Engine disconnection assertions | Controller and actual shared-schema/React tests pass in pnpm test; mounted Electron pending_host/unrun |
 | A4 complete Electron/Engine quit/reopen, original saved destinations/result and durable outcomes | Four genuine Electron journeys use desktop.stop/launch, including applied outcomes from both recorded-reference routes; approved checkpoint seeded only after complete stop using existing supported seedApprovedAction; native reopened records/results/Inbox/outcome assertions | Native keyless reopen passes in pnpm test; full Electron/Engine journeys pending_host/unrun |
-| A5 keyboard/Back/focus, compact/media, ordinary state and isolation preservation | Stable guarded controls, heading/launcher focus, owned Resume-detachment transfer; actual 760×560/900×700 light/dark/forced-colors/reduced-motion assertions; mounted held-notification and keyboard-authorization focus races plus the existing destination races; existing conversation/Find/filter/pin/custody/security suites retained | Routing/React/controller, typecheck/build and mounted JSX compilation pass; actual Electron/native-platform evidence pending_host/unrun |
+| A5 keyboard/Back/focus, compact/media, ordinary state and isolation preservation | Stable guarded controls, heading/launcher focus, owned Resume-detachment transfer; actual 760×560/900×700 light/dark/forced-colors/reduced-motion assertions; mounted held-notification, keyboard-authorization and saved-detail/result-source preservation races plus the existing destination races; existing conversation/Find/filter/pin/custody/security suites retained | Routing/React/controller, typecheck/build and mounted JSX compilation pass; actual Electron/native-platform evidence pending_host/unrun |
 | A6 default discovery, complete exact-head gates and independent Review | New tests use existing actions/tasks/Engine and tests/desktop discovery paths; no manifest/harness changes | Offline docs/typecheck/test/smoke/build/bundle checks pass; final host exact-head verification, complete isolated Electron and fresh independent Review pending_host/unrun |
 
 ## Reproduction and local checks
@@ -262,6 +264,84 @@ The supplied Review also notes an offline exit-code metadata discrepancy with it
 attached successful verification log. The controller owns reconciliation of that
 historical reporting; it justifies no product change. This phase reports only its
 actual command results and does not infer a completed concurrent Electron pass.
+
+## Independent Review: saved-task result opening lifetime
+
+Supplied Review at `cf4fa74c2c10fc3d9e658a3b2d2230f09f3109ef` confirms the
+previous three corrections and reports successful offline commands (661
+core/integration tests, 24 script passes and one skip). It returns REWORK for one
+additional A3/A5 ordering defect: late saved T1 detail could start an automatic
+result lookup after explicit T2 selection, clearing/replacing T2 and its Find and
+Action launcher while the source remained mounted behind exact review. No final
+concurrent Electron result is supplied; that pending run is not a finding or a
+corrected-source pass.
+
+Before the correction, the new default-discovered result-navigation.test.ts ran
+the actual production TaskWorkspace effects/history callback with the real
+createTaskDetail/createResultLookup controllers. **Three tests failed and two
+passed**. Late T1 detail replaced T2 with T1 on success and erased T2 on failure.
+This reproduced the reported distinction: ordinary stale-response epochs could
+not reject a new read initiated later by an older detail request.
+
+Saved-target automatic opening now captures the result lookup's current navigation
+lifetime. The captured opening can be used once only while that generation remains
+current. Explicit load or invalidation expires it synchronously, so late old detail
+cannot initiate another read, emit loading/null or unmount the newer result. A
+new saved-target navigation invalidates the old lifetime and captures a fresh one,
+preserving deliberate new destinations. Already-started automatic reads keep the
+existing stale-success/failure fences. No timeout, replay, Engine, transport,
+permission or storage behavior changed.
+
+All **five** new default-discovered ordering tests pass. They exercise late detail
+with successful/failing old-result backends, already-started automatic success and
+failure, and a deliberately changed saved target opening its own result exactly
+once. Assertions require no extra result read or state emission after supersession.
+These are actual production controllers/effects with modeled commits, not mounted
+React or native persistence evidence.
+
+Two supplemental tests in `tests/desktop/task-result-navigation.spec.ts` mount the
+production TaskWorkspace, ActionDestination and root navigation hook with held
+public task-detail reads. The owner explicitly opens T2, searches and scrolls its
+report, then opens its recorded Action. Releasing T1 detail offers either a
+successful or failing old-result backend. Both tests require no T1 result request,
+the unchanged T2 Action/focus, and Back preserving the exact report, Find query,
+active occurrence, reading offset and same launcher element/focus. They also
+require zero mutations/provider calls, unchanged ordinary selection, and a later
+intentional T3 saved destination opening its own report. No shared fixture,
+runner/configuration, dependency or production fault API changes are included.
+
+Ten Issue #103 Electron cases are now authored: four native journeys and six
+supplemental mounted cases across the existing destination/navigation specs and
+the two new saved-result cases. All ten remain **pending_host/unrun** in this Coding
+phase. The new JSX bundle compiles using its existing esbuild options, which is
+not DOM/Electron execution or acceptance.
+
+Current corrected-source checks with supplied frozen offline dependencies:
+
+| Check | Actual result |
+| --- | --- |
+| `pnpm run docs` | PASS: 101 Markdown files and 684 local links |
+| Targeted result-navigation/result-lookup/routing tests | PASS: 10 tests, including all five new ordering regressions |
+| `pnpm typecheck` | PASS: workspace packages and Desktop specs |
+| `pnpm test` | PASS: 666 core/integration tests; 24 script passes, one macOS-only skip |
+| `pnpm build` | PASS: all workspace builds |
+| `pnpm smoke` / `pnpm bundle-check` | PASS |
+| Three mounted Action/result JSX bundles | PASS: compiled; no DOM/Electron execution |
+
+Documentation validation counts are recorded in STATUS after this update. Local
+logs are `/tmp/issue103-result-before.log`, `/tmp/issue103-result-tests.log` and
+`/tmp/issue103-result-build.log`. The host owns final SHA/diff-bound retention,
+fresh installation and exact-head full verification, the COMPLETE isolated
+Electron suite and fresh independent Review; these remain **pending_host/unrun**.
+No prior failing Electron file is listed. Affected files for host validation are
+task-result-navigation.spec.ts, action-navigation.spec.ts,
+action-destination-races.spec.ts, action-destinations.spec.ts and related
+result-find.spec.ts, proactive.spec.ts, execution.spec.ts and task workspace races.
+Focused diagnostics cannot replace the complete final suite.
+
+Review's reported metadata/PR-head discrepancies remain controller-owned evidence
+reconciliation. They justify no product changes, and this phase infers no completed
+concurrent Electron result or fresh independent Review pass.
 
 ## Historical baseline and limits
 

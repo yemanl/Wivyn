@@ -584,3 +584,12 @@ Body cannot count as a launcher. Root/source focus requests retire on newer
 navigation, disconnect and unmount. Supplemental mounted held-port regressions
 exercise the production panel and shared root navigation hook; native recorded-
 reference journeys separately check applied outcomes after complete app restart.
+
+
+Saved-task automatic result opening shares the result lookup's navigation lifetime
+with explicit history selection. Selecting T2 retires an older pending T1 opening
+before T1 detail can start another read or unmount T2's Find/reading state and
+Action launcher behind exact review. An intentional new saved task establishes a
+fresh opening; existing result identity and stale-reply validation remain. Default
+ordering regressions and supplemental mounted held-detail success/failure cases
+cover this handoff without changing task or Action execution authority.

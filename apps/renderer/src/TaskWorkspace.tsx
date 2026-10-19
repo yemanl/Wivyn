@@ -188,16 +188,15 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
   }, [detailController, session, admissions, conversationId]);
   useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); }, [connected, detailController]);
   useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, detailController]);
-  const openedTargetResult = useRef<string | null>(null);
-  useEffect(() => { openedTargetResult.current = null; resultLookup.invalidate(); }, [target?.conversationId, target?.taskId, resultLookup]);
+  const openedTargetResult = useRef<ReturnType<typeof resultLookup.defer> | null>(null);
+  useEffect(() => { resultLookup.invalidate(); openedTargetResult.current = resultLookup.defer(); }, [target?.conversationId, target?.taskId, resultLookup]);
   useEffect(() => {
     // Explicit saved destination, independently authorized full detail. Never infer
     // an Action's origin from this binding: each clicked result keeps its own origin.
     if (!connected || !target || detailState.status !== 'ready' || !detail || detail.task.taskId !== target.taskId || detail.task.conversationId !== target.conversationId || !detail.resultId) return;
-    const identity = `${target.conversationId}/${target.taskId}/${detail.resultId}`;
-    if (openedTargetResult.current === identity) return;
-    openedTargetResult.current = identity;
-    void resultLookup.load({ ...target, resultId: detail.resultId });
+    // A history selection retires this earlier saved-target opening even if its
+    // full detail arrives later, while the source is hidden behind Action review.
+    void openedTargetResult.current?.({ ...target, resultId: detail.resultId });
   }, [connected, target?.conversationId, target?.taskId, detailState.status, detail, resultLookup]);
   const locked = busy || admissionBusy || !connected || operation?.status === 'saving';
   const configurationDisabled = locked || !!admissions.get(configurationState.source.conversationId) || !!recovery?.blocked(configurationState.source.conversationId);

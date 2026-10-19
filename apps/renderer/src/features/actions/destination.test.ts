@@ -22,5 +22,5 @@ test('saved result task binding is shared by the existing workspaces independent
   assert.match(read('../../ProactivePanel.tsx'), /case 'result':[\s\S]*?onTaskTarget\?\.\(binding\)/);
   assert.match(read('../../main.tsx'), /taskTarget=\{savedTaskTargets\[selected\]\}/);
   assert.match(read('../../Execution.tsx'), /conversationId=\{taskTarget\?\.conversationId \?\? conversationId\}/);
-  assert.match(read('../../TaskWorkspace.tsx'), /resultLookup\.load\(\{ \.\.\.target, resultId: detail\.resultId \}\)/);
+  assert.match(read('../../TaskWorkspace.tsx'), /openedTargetResult\.current\?\.\(\{ \.\.\.target, resultId: detail\.resultId \}\)/);
 });

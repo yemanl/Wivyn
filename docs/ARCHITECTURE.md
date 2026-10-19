@@ -334,3 +334,10 @@ Inbox captures its source before asynchronous authorization clears detail; retur
 resolves a remounted item-bound control after render. A direct recorded-reference
 request invalidates held saved navigation before root handoff. These Renderer
 lifetimes add no transport operation, durable navigation state or execution owner.
+
+
+Saved-target result opening captures the existing Renderer result-navigation
+generation. A newer explicit selection or invalidation expires that deferred
+opening before it can start a read; intentional new saved-target navigation
+captures a fresh lifetime. This preserves the source report behind exact Action
+review and adds no transport, durable state or Engine authority.

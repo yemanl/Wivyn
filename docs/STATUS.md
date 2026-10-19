@@ -1400,3 +1400,40 @@ Action specs' embedded JSX bundles compile. These results supplement the 661-tes
 core/integration pass, 24 script passes/one skip, full typecheck and build; they do
 not execute any of the eight authored Electron cases or replace the complete
 host suite and fresh independent Review.
+
+
+## Issue #103 saved-task result navigation correction
+
+Supplied Review at `cf4fa74c2c10fc3d9e658a3b2d2230f09f3109ef` confirms the
+previous three fixes but finds a source-result race: delayed saved T1 detail could
+start an automatic result lookup after explicit T2 selection, replacing T2 or
+clearing it on failure while exact Action review kept the workspace mounted.
+Its successful offline logs and concurrently running Electron suite are historical
+and do not establish acceptance for this correction.
+
+Five new default-discovered production-effect/controller regressions reproduced
+replacement/erasure before correction (three failed, two passed) and now all pass.
+Saved automatic opening captures the existing result-navigation lifetime; explicit
+selection/invalidation expires it before any new read or loading/null emission.
+Intentional new saved-target navigation creates a fresh opening. Already-started
+read fences remain. This preserves the newer report, Find/reading state and source
+launcher without changing Action binding, Engine behavior, transport or storage.
+
+Two authored mounted Electron cases hold T1 detail, select/search/scroll T2, open
+its Action, release successful/failing old-result backends and check no T1 read,
+unchanged exact review and Back restoring T2/report/Find/reading/launcher focus.
+They require zero mutations/provider dispatch and verify intentional new T3 saved
+navigation still works. Ten feature Electron cases are now authored, all
+pending_host/unrun here. Existing native restart and authority coverage remains.
+
+Current **pnpm typecheck, pnpm test (666 core/integration tests; 24 script passes,
+one platform skip), pnpm build, pnpm smoke and pnpm bundle-check passed** with
+preinstalled frozen dependencies. All three mounted Action/result JSX bundles
+compile; none executed in Electron. Documentation results follow. Fresh install,
+final exact-head host verification, COMPLETE isolated Electron and fresh independent
+Review remain pending_host/unrun; implementation and authored regressions are
+ready_for_validation. The [result navigation evidence](evidence/issue-103/README.md#independent-review-saved-task-result-opening-lifetime)
+records the reproduction, focused checks, current passes and remaining limits.
+
+Saved-result correction documentation validation passed via `pnpm run docs`: **101
+Markdown files / 684 local links**.

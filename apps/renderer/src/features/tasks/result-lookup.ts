@@ -8,19 +8,25 @@ export function matchesResultTarget(result: TaskResult, target: ResultTarget): b
 /** One selected destination; invalidation fences pending replies without replay. */
 export function createResultLookup(read: (resultId: string) => Promise<TaskResult>, publish: (state: ResultLookupState) => void) {
   let epoch = 0;
+  async function load(target: ResultTarget) {
+    const version = ++epoch;
+    publish({ status: 'loading', result: null });
+    try {
+      const result = await read(target.resultId);
+      if (version !== epoch) return;
+      if (!matchesResultTarget(result, target)) throw new Error('unavailable');
+      publish({ status: 'ready', result });
+    } catch {
+      if (version === epoch) publish({ status: 'unavailable', result: null });
+    }
+  }
   return {
     invalidate() { epoch++; publish({ status: 'idle', result: null }); },
-    async load(target: ResultTarget) {
-      const version = ++epoch;
-      publish({ status: 'loading', result: null });
-      try {
-        const result = await read(target.resultId);
-        if (version !== epoch) return;
-        if (!matchesResultTarget(result, target)) throw new Error('unavailable');
-        publish({ status: 'ready', result });
-      } catch {
-        if (version === epoch) publish({ status: 'unavailable', result: null });
-      }
+    load,
+    /** A later detail reply may open once, only while no newer selection/invalidation exists. */
+    defer() {
+      const version = epoch;
+      return (target: ResultTarget): Promise<void> => version === epoch ? load(target) : Promise.resolve();
     },
   };
 }

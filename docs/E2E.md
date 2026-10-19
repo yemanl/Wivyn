@@ -301,3 +301,14 @@ new decision/resume requests after keyless reopening. Existing approved-unstarte
 Inbox recovery remains. These eight feature cases are authored; corrected-source
 actual Electron and fresh independent Review remain pending_host/unrun in Coding.
 See the [Review correction record](evidence/issue-103/README.md#independent-review-saved-navigation-source-focus-and-resolved-reference-restart).
+
+
+Issue #103 additionally authors two controlled mounted cases in
+`tests/desktop/task-result-navigation.spec.ts`. They hold saved T1 detail, open
+and search/scroll T2, inspect T2's Action, then release T1 with successful/failing
+old-result backends. Assertions require zero superseded T1 result reads, stable
+exact review and Back preserving T2's report, Find, reader and launcher focus,
+plus zero effects and intentional new saved-target navigation. These supplement
+the genuine native/restart cases; ten feature cases are authored and remain
+pending_host/unrun in Coding. See the
+[result-lifetime correction](evidence/issue-103/README.md#independent-review-saved-task-result-opening-lifetime).
