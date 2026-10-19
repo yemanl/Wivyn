@@ -799,3 +799,62 @@ test('B committed report binds one explicit ordinary A request, keeps current pe
     await provenance(); assert.equal(f.sends(), before);
   } finally { await f.close(); }
 });
+
+test('saved scheduled/run-now occurrences resolve exact native task/results across revision, archive exclusion and keyless reopen', { timeout: 30_000 }, async () => {
+  const f = await fixture();
+  try {
+    const ordinaryA = (await f.agent.snapshot()).conversationId;
+    const origin = (await f.agent.createConversation()).conversationId;
+    // A later-page target as well as archive exclusion; every row is a genuine native completion.
+    for (let n = 0; n < 17; n++) {
+      const input = { conversationId: origin, taskId: randomUUID(), requestId: randomUUID(), content: `Earlier native work ${n}` };
+      await f.agent.execution.tasks.create(input);
+      await until(() => f.agent.execution.tasks.get({ conversationId: origin, taskId: input.taskId }), t => t.status === 'completed');
+    }
+    const service = f.agent.proactive.routines();
+    const definition = { conversationId: origin, capabilities: [], budget, title: 'Saved run plan', content: 'Original run instructions', schedule: { kind: 'once' as const, zone: 'UTC', at: '2099-10-19T09:00:00.000Z' } };
+    const p = await service.propose({ ...definition, proposalId: randomUUID(), routineId: randomUUID(), expectedRevision: 0 });
+    const r = await service.confirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: 0 });
+    const now = await service.runNow({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+    await f.agent.proactive.wake();
+    const saved = await until(() => service.occurrences({ routineId: r.routineId, limit: 32 }), page => !!page.items.find(o => o.occurrenceId === now.occurrenceId)?.taskId);
+    const occurrence = saved.items.find(o => o.occurrenceId === now.occurrenceId)!;
+    const binding = { conversationId: origin, taskId: occurrence.taskId! };
+    const detail = (await until(() => f.agent.proactive.tasks().history.task(binding), d => d?.task.status === 'completed'))!;
+    assert.equal(detail.task.content, definition.content);
+    assert.equal((await f.agent.proactive.tasks().history.page({ conversationId: origin, limit: 16 })).items.some(t => t.taskId === binding.taskId), false);
+    const changed = await service.propose({ ...definition, proposalId: randomUUID(), routineId: r.routineId, expectedRevision: r.revision, content: 'Later instructions' });
+    const revised = await service.confirm({ proposalId: changed.proposalId, digest: changed.digest, expectedRevision: r.revision });
+    assert.ok(revised.revision > occurrence.revision);
+    await f.agent.proactive.tasks().archive({ ...binding, archived: true });
+    const result = (await f.agent.proactive.tasks().history.result(detail.resultId!))!;
+    assert.equal(result.routineId, r.routineId); assert.equal(result.occurrenceId, occurrence.occurrenceId);
+    assert.equal(result.taskId, binding.taskId); assert.equal(result.conversationId, origin); assert.equal(result.requestId, detail.task.requestId);
+    const scheduledPreview = await service.propose({ ...definition, proposalId: randomUUID(), routineId: randomUUID(), expectedRevision: 0, title: 'Due scheduled work', schedule: { kind: 'once', zone: 'UTC', at: new Date(Date.now() - 1000).toISOString() } });
+    const scheduled = await service.confirm({ proposalId: scheduledPreview.proposalId, digest: scheduledPreview.digest, expectedRevision: 0 });
+    await f.agent.proactive.wake();
+    const due = (await until(() => service.occurrences({ routineId: scheduled.routineId, limit: 32 }), page => page.items.some(o => !!o.taskId))).items[0]!;
+    assert.equal(due.kind, 'scheduled');
+    const dueBinding = { conversationId: origin, taskId: due.taskId! };
+    const dueDetail = (await until(() => f.agent.proactive.tasks().history.task(dueBinding), d => d?.task.status === 'completed'))!;
+    const dueResult = (await f.agent.proactive.tasks().history.result(dueDetail.resultId!))!;
+    assert.equal(dueResult.occurrenceId, due.occurrenceId); assert.equal(dueResult.routineId, scheduled.routineId);
+    const before = f.sends();
+    for (const taskId of [binding.taskId, randomUUID()]) {
+      const wrong = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'task_detail', input: { conversationId: ordinaryA, taskId } });
+      assert.equal(wrong.kind, 'error'); if (wrong.kind === 'error') assert.equal(wrong.code, 'not_found');
+    }
+    await f.reopen(true);
+    const reloadedRoutine = (await f.agent.proactive.routines().routine(r.routineId))!;
+    assert.equal(reloadedRoutine.revision, revised.revision); assert.equal(reloadedRoutine.conversationId, origin);
+    const runs = (await f.agent.proactive.routines().occurrences({ routineId: r.routineId, limit: 32 })).items;
+    assert.deepEqual(runs.find(o => o.occurrenceId === occurrence.occurrenceId), { ...occurrence, status: 'settled' });
+    assert.deepEqual(await f.agent.proactive.tasks().history.result(detail.resultId!), result);
+    assert.deepEqual(await f.agent.proactive.tasks().history.result(dueDetail.resultId!), dueResult);
+    assert.deepEqual((await f.agent.proactive.tasks().history.task(binding))!.task, detail.task);
+    assert.equal((await f.agent.proactive.tasks().history.task(binding))!.archived, true);
+    assert.equal((await f.agent.proactive.tasks().history.page({ conversationId: origin, limit: 32 })).items.some(t => t.taskId === binding.taskId), false);
+    assert.equal((await f.agent.snapshot()).conversationId, ordinaryA);
+    assert.equal(f.sends(), before, 'terminal navigation/reopen dispatches no provider work');
+  } finally { await f.close(); }
+});

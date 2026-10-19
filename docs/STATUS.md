@@ -1744,3 +1744,50 @@ bundle-check and docs (102 Markdown files / 708 local links). The refreshed
 command record binds 24 source/test inputs. The supplied 162/165 host result is
 historical failed-head evidence; corrected actual Electron and independent Review
 remain pending_host/unrun.
+
+## Issue #107: inspect exact saved routine-run tasks (ready for host validation)
+
+Routines now labels each saved occurrence by time, saved revision and scheduled or
+run-now kind, with an explicit task-opening control when a binding exists and a
+truthful no-task explanation otherwise. A validated displayed-pair capture uses
+the routine's immutable source conversation and occurrence's saved task UUID,
+including earlier revisions and archived/later-page work while ordinary chat A
+stays selected. The existing TaskWorkspace supplies authoritative outcome/detail,
+matching committed report/Find, attention, exact Action and delivered follow-up
+controls; scheduling settlement alone never claims success.
+
+Each accepted opening advances the existing intentional navigation token and
+retires older parent authorization. Back fences unresolved child reads. The
+source stays mounted, hidden and inert, retaining its routine page/filter,
+loaded occurrence continuation, pending preview and editor draft. One-use
+post-render focus requests restore the exact launcher or enabled routine control
+with preventScroll and retire on deliberate owner movement. Explicit task-detail
+selection now also fences an older pending result. Navigation creates no new
+attempt or decision and changes no Engine/runtime/IPC/storage/dependency policy.
+Full Renderer loss clears navigation context; durable outcomes reopen afresh.
+
+The initial two occurrence regressions reproduced the absent launcher/no-task
+explanation, and two connected result-read regressions reproduced obsolete
+emissions after newer detail selection. The new genuine Harness/SQLite regression
+passes scheduled/run-now bindings, 17 preceding native completions, revision
+change, archive/page exclusion, wrong binding, stable public identities and
+keyless reopen with zero additional terminal provider sends. Before final focus
+regressions, full offline checks passed 736 core/integration tests and 24 script
+tests with one platform skip, plus typecheck/build/smoke. Final checks are recorded
+in the [A1–A6 evidence map](evidence/issue-107/README.md) and its command record.
+
+Three genuine native Electron journeys and four supplemental held-port mounted
+journeys are authored/default-discovered using the unchanged shared fixture.
+Actual Electron, fresh dependency preparation, final exact-head full host gates
+and fresh independent Review remain pending_host/unrun; ready_for_validation
+means source and regressions are ready for those host phases, not acceptance.
+No performance, power-loss, exactly-once-effect or native OS accessibility claim.
+
+Issue #107 final offline checks passed with the preinstalled frozen dependencies:
+complete typecheck, **738 core/integration tests; 24 script tests, one platform
+skip**, build, smoke and bundle-check. All four embedded supplemental JSX variants
+compile. The documentation script first detected a link to the not-yet-created
+command record; after creating it the complete test rerun passed. Documentation
+validation is recorded with source/test hashes in the linked command record.
+Actual Electron (all seven new cases and the COMPLETE suite), final exact-head
+host verification/fresh preparation and independent Review remain pending_host/unrun.

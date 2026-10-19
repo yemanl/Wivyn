@@ -693,3 +693,25 @@ labelled report region, preserving independent configuration alerts. The
 [host validation correction record](../../docs/evidence/issue-105/README.md#host-validation-report-alert-and-inbox-delivery-setup)
 distinguishes reproduced offline ordering/selector diagnostics from pending
 corrected actual Electron execution.
+
+## Issue #107: inspect the task behind a routine run
+
+Routines now offers an explicit **Open run task** control for saved task bindings,
+labelled by time, saved revision and scheduled/run-now kind. The parent checks the
+validated displayed association and opens the occurrence's exact existing task
+with the routine's immutable source conversation, independently of selected chat,
+current plan revision, task-page membership or archive filter. TaskWorkspace
+supplies authoritative outcome/detail, the matching committed report/Find,
+attention, recorded Action review and existing report follow-up. Scheduling
+`settled` never claims success; taskless runs explain absence.
+
+The routine source remains mounted, hidden and inert during inspection, retaining
+its current page/filter, occurrence continuation, pending preview and modification
+draft. **Back to routine runs** fences older parent/detail/result replies and
+restores the launcher or enabled routine control after render. Fresh accepted
+openings use distinct navigation tokens; polls do not reset report Find/reading.
+Another task-detail selection also retires an unresolved older result read.
+Navigation never sends a mutation or grants capability. Context remains ephemeral;
+a full restart requires opening the saved occurrence afresh. See the
+[acceptance/evidence map](../../docs/evidence/issue-107/README.md) for passing
+native/offline checks and pending actual Electron/final Review evidence.

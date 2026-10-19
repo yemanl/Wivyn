@@ -1,0 +1,143 @@
+# Issue #107: inspect the exact task behind a saved routine run
+
+Implementation is ready for host validation. This record describes source and
+checks executed in the isolated Linux coding snapshot with frozen offline
+node_modules. It does not establish Issue acceptance, an exact Git-head result,
+a completed Electron journey or independent Review.
+
+## Behavior and authority
+
+`RoutineCenter` labels each displayed run with its saved scheduled instant,
+revision and scheduled/run-now kind. A native **Open run task** button passes the
+exact routine/occurrence pair. Null task bindings explain that no task is
+available. Scheduling state, including `settled`, explicitly does not establish
+the task outcome.
+
+`occurrenceBinding` checks membership in the displayed validated data, strict
+shared schemas and the routine association. It captures only the routine's
+immutable conversation UUID and the occurrence's saved task UUID. Revision
+inequality is intentional: changing the plan cannot change an earlier task's
+instructions or source. There is no selected-chat fallback or history traversal.
+
+`ProactivePanel` retires older saved-item/notification navigation synchronously
+and gives every accepted run opening a fresh existing task-navigation token. It
+uses `TaskWorkspace` for exact `task_detail`, matching `result_get`, result Find,
+report follow-up, attention and recorded Action controls. A newer task-detail
+selection suspends older unresolved report reads as well as selecting fresh
+detail. Confirmed report presentation retains its existing independent identity.
+No navigation callback sends a lifecycle, admission, Inbox decision, approval,
+resume, reference registration or provider/tool operation.
+
+During inspection the routine source stays mounted under hidden/inert ownership.
+Its page/filter, loaded occurrence continuation, pending previews and modification
+draft remain with their existing owners. **Back to routine runs** invalidates
+older parent navigation and unmounts the task reader, fencing its outstanding
+reads. Destination focus goes to the rendered return button with `preventScroll`;
+return resolves the exact occurrence launcher, or an enabled routine control.
+One-use commit requests respect deliberate movement, including a later blur.
+Disconnected launchers disable while return remains available. Full Renderer loss
+clears this ephemeral navigation context; reopening the saved occurrence reads
+its durable task/outcome afresh.
+
+## Detecting regressions and connected evidence
+
+The two initial `occurrence-navigation.test.ts` cases failed before implementation:
+no launcher existed and null-task rows did not explain absence. They now pass,
+covering both kinds, old revision/current immutable origin, exact callback inputs,
+no-task, busy/disconnect and unrelated/malformed/undisplayed pairs.
+
+Two `occurrence-read-lifetime.test.ts` regressions failed before the connected
+correction: a pending run report emitted after explicit selection of another
+task's detail. Both success and failure now remain fenced. Production handler
+and layout-effect tests in `occurrence-handoff.test.ts` exercise parent
+supersession, repeated tokens, Back, mounted source ownership, retained operation
+identity and focus retirement. These execute actual handlers/controllers with
+modeled React/focus ports; they are not DOM or Electron evidence. Existing
+report-Back cleanup coverage now supplies the added occurrence-focus refs while
+retaining its exact confirmed-report assertions.
+
+The new `proactive-integration.test.ts` regression executes the real production
+Engine, pinned Pi Durable Harness and SQLite. Seventeen genuine native
+completions precede the run-now task. It checks first-page exclusion, archive
+exclusion, later plan revision, original instructions, wrong-conversation and
+unknown-task rejection, a genuine scheduled admission, exact public
+routine/occurrence/task/request/result identities, graceful full close/keyless
+reopen and zero additional physical provider sends for terminal inspection.
+The first local attempt passed an entire admission to a strict task-detail read;
+that test input was corrected to the two-field public binding, and the focused
+native test passed. No production Engine change was needed.
+
+## Acceptance map
+
+| Criterion | Implementation and authored evidence | Current evidence limit |
+| --- | --- | --- |
+| A1: exact scheduled/run-now destination, historical revision, archived/later-page B with A selected | Controlled callback and validated binding tests; production parent/token tests; genuine native binding/reopen regression; first `routine-runs.spec.ts` journey | Offline tests pass; actual Electron pending_host/unrun |
+| A2: authoritative outcomes/report; no task and safe unavailable lookups | Existing TaskDetails/TaskResultView and validated private reads; null-task/binding tests; wrong native binding rejection; authored terminal/attention native journeys and held/mismatched mounted reads | Offline tests pass; Electron failed/cancelled/open/closed attention and unavailable UI pending_host/unrun |
+| A3: supersession, repeated intentional navigation, return-state retention, Find/reading preservation | Parent handler/layout and task-read regressions; existing result/detail controllers; hidden/inert mounted source; four supplemental `routine-run-races.spec.ts` variants | Offline tests pass; four JSX variants compile; actual DOM/focus/order execution pending_host/unrun |
+| A4: no navigation execution/decision; existing explicit owner authority and immutable recovery identities | Read-only handoff; retained admission/attention identity tests; production native terminal send baseline; native Electron mutation counters, journal checks and explicit attention closure journey | Offline tests pass; actual Electron mutation/tool/provider and operation preservation pending_host/unrun |
+| A5: complete restart, keyboard/focus/media/layout/disconnect and ordinary chat/recovery | Native Harness keyless reopen passes; three native Electron journeys author full app/Engine restart, Enter/Space/composition, compact light/dark/forced colors/reduced motion, selected A/draft/journal and disconnect | Actual Electron and OS behavior pending_host/unrun; no new persistence or native OS accessibility claim |
+| A6: discovered tests, connected native evidence and all mandatory final gates/Review | Default globs unchanged; offline commands below and input hashes in the command record; three native plus four supplemental Electron cases authored | Fresh dependency preparation, final SHA/diff-bound full host verification, COMPLETE isolated Electron suite and fresh independent Review pending_host/unrun |
+
+## Electron journeys and related tests
+
+`tests/desktop/routine-runs.spec.ts` authors three genuine journeys using the
+unchanged shared fixture and real private IPC/Engine/Harness/SQLite:
+
+- Scheduled plus historical run-now B tasks while A stays selected, first-page
+  and archive exclusion, pending preview/editor draft, exact reports and Find,
+  return, full process quit/keyless reopen, stable identities and unchanged
+  navigation mutation/provider counters.
+- Actual failed/cancelled tasks and an expired unadmitted run; retained ordinary
+  admission/journal, composition/Enter/Space, 760×560 and 900×700, light/dark,
+  forced colors/reduced motion, graceful Engine disconnect and usable return.
+- Genuine Web refusal/needs-attention run, unchanged uncertainty through
+  navigation and configured restart, separately explicit Engine stopped-proof
+  closure, and retained closed attention through keyless restart.
+
+`tests/desktop/routine-run-races.spec.ts` authors four supplemental mounted
+production-panel/workspace/Action journeys holding public detail or result
+success/failure and parent notification authorization. They exercise source
+filter/page and occurrence continuation, same editor DOM node and pending
+preview, newer detail/report/Action selection, Back, late replies, repeated
+original run, mismatched fresh result, poll-stable Find/reading, owner focus,
+disconnect and zero mutations. These controlled public ports do not prove native
+persistence or runtime authority.
+
+Affected existing coverage includes routines page/controller/center suites,
+task result/detail/navigation/attention/admission/report-Back suites,
+`apps/engine/src/routines/*.test.ts`, `apps/engine/src/tasks/*.test.ts`, the
+connected proactive suite and Desktop `proactive.spec.ts`,
+`routine-active.spec.ts`, `result-find.spec.ts`, `result-staging.spec.ts`,
+`task-result-navigation.spec.ts` and saved-result/Action navigation specs.
+No prior failed Electron file or Review was supplied for Issue #107.
+Focused host execution cannot replace the complete final same-head suite.
+
+## Local commands and limits
+
+Before the final focus-guard addition, `pnpm test` passed 736 core/integration
+cases and 24 script cases, with one additional macOS-only skip. After adding the
+guard, 34 focused routines/task-read checks pass. Final command results are
+recorded below and in [offline-validation.json](offline-validation.json).
+
+The initial supplemental JSX compile attempt could not resolve the unbuilt
+Contracts default export. Running the normal `pnpm build` supplied those compiled
+exports; all four variants then compiled with the spec's actual esbuild options.
+That compilation executes no DOM or Electron behavior. Build emits a nonfatal
+Vite chunk-size advisory; no bundle limits or build configuration were changed.
+
+Docker and complete Electron execution are unavailable in Coding; neither is
+attempted as an unsupported fallback. Fresh frozen installation, final exact-head
+host validation and fresh independent Review remain pending_host/unrun. Historical
+predecessor results are not evidence for this change. No power-loss,
+exactly-once-effect, performance or native OS accessibility/IME certification is
+claimed.
+
+Final implementation offline verification: **pnpm typecheck passed; pnpm test
+passed 738 core/integration tests and 24 script tests, with one additional platform
+skip; pnpm build, pnpm smoke and pnpm bundle-check passed**. All four final
+supplemental JSX variants compile with the actual spec build options. A preceding
+full run passed all 738 core cases but its script phase correctly rejected the
+not-yet-created command-record link (23 script passes / one failure / one skip).
+After creating that record, the complete `pnpm test` rerun passed as reported.
+No assertion, discovery, harness or timeout was changed. Documentation validation
+is recorded in the command record. All host acceptance limits above still apply.

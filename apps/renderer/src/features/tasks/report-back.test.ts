@@ -36,7 +36,7 @@ test('ordinary Back Inbox cleanup fences reads without erasing the confirmed sel
   const saved: { value: ResultLookupState } = { value: { status: 'idle', result: null } };
   const inboxSelection = createInboxSelection({ inboxItem: async () => item, result: async () => report }, () => {}, value => { saved.value = value; });
   await inboxSelection.select(id); assert.equal(saved.value.result, report);
-  cleanup('ProactivePanel.tsx', 'clearTimeout(timer)', { alive: { current: true }, stopped: false, navigationGeneration: { current: 0 }, navigationPending: { current: null }, navigationSource: { current: null }, failedSource: { current: null }, inboxPages: { dispose() {} }, routinePages: { dispose() {} }, inboxSelection, timer: undefined, clearTimeout, onLocked() {} });
+  cleanup('ProactivePanel.tsx', 'clearTimeout(timer)', { routineRunSource: { current: null }, pendingRunFocus: { current: null }, alive: { current: true }, stopped: false, navigationGeneration: { current: 0 }, navigationPending: { current: null }, navigationSource: { current: null }, failedSource: { current: null }, inboxPages: { dispose() {} }, routinePages: { dispose() {} }, inboxSelection, timer: undefined, clearTimeout, onLocked() {} });
   assert.equal(saved.value.result, report, 'Back must preserve Inbox report for source reopening');
 });
 test('a remounted report restores its saved Find query and exact occurrence', () => {

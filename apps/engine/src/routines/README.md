@@ -180,3 +180,15 @@ No empty-key cursor is accepted across fresh stores, and legacy readers retain
 their existing behavior. Native and production private-service regressions use
 correctly shaped empty-key HMAC tokens against two fresh stores and assert zero
 commits and no routine manifest.
+
+## Saved occurrence task inspection (Issue #107)
+
+The Renderer now opens the occurrence's saved public task UUID using its
+validated routine's immutable source conversation. Historical revisions remain
+inspectable after later plan changes; no Engine lookup/index, admission,
+scheduling or settled-state semantics change. The connected production native
+regression covers scheduled/run-now admission, exact task/request/result and
+routine/occurrence association, revision change, first-page/archive exclusion,
+wrong-binding rejection and graceful keyless reopen without additional terminal
+provider sends. [Feature evidence](../../../../docs/evidence/issue-107/README.md)
+separates those executed checks from pending actual Electron/independent Review.

@@ -65,3 +65,23 @@ Occurrence continuations fence both outcomes by the latest request identity for
 each routine, the captured cursor and the page generation. A successful retry
 clears that routine's failure while preserving failures for other routines.
 Overlapping old results cannot replace newer confirmed state or warnings.
+
+## Open a saved run's task (Issue #107)
+
+Each occurrence identifies its saved time, revision and scheduled/run-now kind.
+**Open run task** passes that exact displayed pair to the parent; taskless runs
+explain absence. Scheduling settlement is not proof of successful execution.
+`occurrence-navigation.ts` validates the displayed association and captures only
+the routine's immutable conversation and the saved task UUID. Earlier revisions
+remain inspectable without changing the selected ordinary chat.
+
+The mounted parent uses the existing authoritative TaskWorkspace and a fresh
+accepted-navigation token on every explicit opening. It keeps the source mounted,
+hidden and inert, preserving its filter/page, loaded occurrence continuation,
+pending previews and editor draft. **Back to routine runs** fences pending reads
+and restores the exact launcher or an enabled routine control after render with
+preventScroll, respecting owner focus movement. Full Renderer loss clears this
+navigation context; it grants no task admission or execution authority. Existing
+attention, Action and report follow-up controls retain their exact Engine checks.
+[Acceptance and real offline checks](../../../../../docs/evidence/issue-107/README.md)
+distinguish native Harness evidence from authored, unrun Electron journeys.

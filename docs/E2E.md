@@ -419,3 +419,23 @@ Prior failing files are `result-staging-races.spec.ts` and `result-staging.spec.
 Their corrected source is typechecked, with supplemental default-discovered
 ordering/selector diagnostics; corrected actual Electron remains pending_host/unrun.
 Back preservation still requires zero reload/reselection in its reopen loop.
+
+## Issue #107 saved routine-run destinations
+
+`routine-runs.spec.ts` adds three genuine native Electron journeys for exact
+scheduled/run-now task inspection, historical revisions, archived/later-page B
+work while A stays selected, authoritative reports and failed/cancelled/open/closed
+attention, no-task runs, source draft/preview return, full process keyless reopen,
+ordinary admission custody, keyboard/media/layout and disconnect. Test-local
+observers delegate to the real private handlers and compare mutation/provider
+baselines only after setup/terminal work.
+
+`routine-run-races.spec.ts` adds four supplemental mounted production-component
+cases holding parent/detail/result public reads, distinct newer task/report/Action
+selections and Back. They check same-node routine editor/page/filter/occurrence
+continuation, repeated original navigation, safe mismatched result, poll-stable
+Find/reading/focus and no navigation mutations. These synthetic ports supplement
+the native journeys and do not establish restart/runtime authority. All seven
+cases are authored/typechecked but pending_host/unrun in Coding; the complete
+same-head isolated suite and fresh independent Review remain mandatory. See
+[the current evidence map](evidence/issue-107/README.md).
