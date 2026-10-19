@@ -109,7 +109,7 @@ task result/detail/navigation/attention/admission/report-Back suites,
 connected proactive suite and Desktop `proactive.spec.ts`,
 `routine-active.spec.ts`, `result-find.spec.ts`, `result-staging.spec.ts`,
 `task-result-navigation.spec.ts` and saved-result/Action navigation specs.
-No prior failed Electron file or Review was supplied for Issue #107.
+At initial implementation, no prior failed Electron file or Review was supplied for Issue #107. The subsequent Review is recorded below.
 Focused host execution cannot replace the complete final same-head suite.
 
 ## Local commands and limits
@@ -141,3 +141,48 @@ not-yet-created command-record link (23 script passes / one failure / one skip).
 After creating that record, the complete `pnpm test` rerun passed as reported.
 No assertion, discovery, harness or timeout was changed. Documentation validation
 is recorded in the command record. All host acceptance limits above still apply.
+
+
+## Independent Review: controller verification status discrepancy
+
+Supplied independent Review at `836df31172e873a4d6c87eb5e9090cb5dc7b5b2e`
+finds no substantiated production-code defect and assesses A1–A5 positively from
+the connected source, supplied native/controller logs and authored Electron
+coverage. It returns REWORK for A6: the controller records offline exit code 1,
+while Review describes its retained verification log as successful through docs,
+typecheck, 738 core/integration tests, 24 script passes/one skip, smoke, build and
+bundle-check. The concurrent Electron result is explicitly not a finding.
+
+This coding snapshot contains the Review text in LOOP-ISSUE.json, but does not
+contain LOOP-REVIEW.json, the original retained build/verification logs or the
+controller's process result. Their contradiction cannot be independently
+reproduced or reconciled here. Before any rework edits, all 17 source/test/doc
+hashes in the earlier offline record matched the current files. No new product
+failure is identified, so this rework changes only documentation/evidence and
+adds no product regression or controller test. The existing detecting regressions
+and full supported offline suite are rerun without changing assertions,
+discovery, timeouts, scripts, fixtures, runners or policy.
+
+[Review revalidation](review-validation.json) captures each newly executed
+command's actual process status, termination signal, spawn error, output hash and
+summary using direct child-process results. These new Coding outcomes remain
+separate from the earlier Coding record and from the supplied host report. They
+do not correct the original controller exit code, prove that its process exited
+successfully, or replace exact-head host acceptance evidence. The controller must
+reconcile its retained process outcome and recorded stage/status for the reviewed
+head/diff, identify any genuinely failed step if present, and supply consistent
+successful mandatory validation before acceptance. This is pending_host/unrun
+validation work; it does not require changing the source implementation.
+
+Actual Electron execution, fresh exact-head host verification and fresh independent
+Review remain pending_host/unrun in Coding. No final result for the concurrent
+Electron suite was supplied, and no failing Electron file is listed for this rework.
+
+Rework-local execution returned process status 0 for complete typecheck, the full
+`pnpm test` command (**738 core/integration passes; 24 script passes and one
+platform skip**), build, smoke and bundle-check. Each recorded signal and spawn
+error is null. The final documentation check is recorded in the linked Review
+revalidation file. These are newly executed offline results with the preinstalled
+frozen dependencies; they are not a claim about the absent original host process,
+final exact-head acceptance or the concurrent Electron run. No dependency
+installation or Electron execution took place in this phase.

@@ -1791,3 +1791,33 @@ command record; after creating it the complete test rerun passed. Documentation
 validation is recorded with source/test hashes in the linked command record.
 Actual Electron (all seven new cases and the COMPLETE suite), final exact-head
 host verification/fresh preparation and independent Review remain pending_host/unrun.
+
+
+## Issue #107 independent Review: verification evidence reconciliation
+
+Supplied Review at `836df31172e873a4d6c87eb5e9090cb5dc7b5b2e` finds no
+substantiated production-code defect and returns REWORK only for contradictory
+mandatory offline evidence: controller exit code 1 versus a log described as
+successful through all required commands. The concurrent Electron run is not a
+finding and its final result was not supplied. Before rework, all 17 recorded
+source/test/doc hashes matched this snapshot.
+
+The referenced controller record, original process result and retained logs are
+absent from Coding. This phase preserves product code and tests, documents the
+finding and reruns supported offline checks with direct process-status capture
+in the [Review evidence record](evidence/issue-107/review-validation.json).
+Those Coding results cannot reconcile or overwrite controller-owned historical
+status. The controller must reconcile the original process outcome/stage and
+provide consistent successful exact-head/diff-bound verification; any genuine
+failed step still requires resolution. This ordinary host validation work,
+complete Electron execution and fresh independent Review remain pending_host/unrun.
+Implementation and authored regressions remain ready_for_validation. No gate,
+runner, test assertion, discovery or policy is changed.
+
+Issue #107 evidence-only rework reran complete typecheck and `pnpm test`:
+**738 core/integration tests and 24 script tests passed; one platform test skipped**.
+Build, smoke and bundle-check also returned process status 0; all captured signals
+and spawn errors are null. Final documentation validation is recorded in the
+Review evidence file. These actual Coding subprocess results do not resolve the
+original host exit-status discrepancy or establish a result for the unavailable
+Electron run. Controller reconciliation and all final host gates remain mandatory.
