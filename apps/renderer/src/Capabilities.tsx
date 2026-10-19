@@ -1,3 +1,5 @@
+import type { TaskReportMemory } from './features/tasks/report-memory';
+import type { StageResult } from './features/tasks/result-staging';
 import type { TaskBinding } from '@wivyn/contracts';
 import { actionSession } from './features/actions/destination-validation';
 import type { ActionTarget } from './features/actions/destination-controller';
@@ -9,7 +11,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ActionDecision, ActionResult, ActionResume, SkillDiscovery } from '@wivyn/contracts';
 import { ActionReview } from './features/actions/ActionReview';
 
-export function CapabilityManager({ conversationId, connected, onBack, onAction, taskTarget, onClearTaskTarget }: { conversationId: string; connected: boolean; onBack(): void; taskTarget?: TaskBinding | undefined; onClearTaskTarget?: (() => void) | undefined; onAction?: ((target: ActionTarget) => void) | undefined }) {
+export function CapabilityManager({ conversationId, reportMemory, referenceDestination, connected, onBack, onReference, onAction, taskTarget, onClearTaskTarget }: { conversationId: string; reportMemory?: TaskReportMemory | undefined; referenceDestination?: string; connected: boolean; onReference?: StageResult | undefined; onBack(): void; taskTarget?: TaskBinding | undefined; onClearTaskTarget?: (() => void) | undefined; onAction?: ((target: ActionTarget) => void) | undefined }) {
   const [skills, setSkills] = useState<SkillDiscovery>();
   const [actions, setActions] = useState<ActionResult[]>([]);
   const [busy, setBusy] = useState(false);
@@ -65,8 +67,9 @@ export function CapabilityManager({ conversationId, connected, onBack, onAction,
     } finally { mutating.current = false; mutation.current++; setBusy(false); }
   }
   return <section className="capability-manager" aria-label="Skills and file actions">
+    <p style={{ overflowWrap: 'anywhere' }}>Result follow-ups use selected ordinary chat: {referenceDestination ?? conversationId}. Staging keeps its draft; only Send submits.</p>
     <button ref={back} type="button" autoFocus onClick={onBack}>Back to conversation</button>
-    <ExecutionManager onClearTaskTarget={() => { onClearTaskTarget?.(); back.current?.focus({ preventScroll: true }); }} taskTarget={taskTarget} onAction={onAction} connected={connected} key={conversationId} conversationId={conversationId} />
+    <ExecutionManager reportMemory={reportMemory} onReference={onReference} onClearTaskTarget={() => { onClearTaskTarget?.(); back.current?.focus({ preventScroll: true }); }} taskTarget={taskTarget} onAction={onAction} connected={connected} key={conversationId} conversationId={conversationId} />
     <h2>Local Skills</h2>
     <p>Installed Skills start disabled. Enabled instructions can reach your configured provider. Skills are untrusted and grant no permissions; scripts never run automatically.</p>
     <div ref={viewer}>{inspection && <SkillInstructions inspection={inspection} connected={connected} onClose={closeInspector} onRetry={() => { void inspector.retry(); }} />}</div>

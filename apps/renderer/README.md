@@ -197,8 +197,9 @@ first occurrence; explicit navigation reveals it inside the bounded labelled
 keyboard-scrollable answer region, without scrolling ancestor panels. Same-result
 rerenders/history polls do not move focus or the reader.
 
-The public result ID keys ephemeral search state. Replacement and unmount clear
-it before another result appears; returning/restarting starts closed. Dedicated
+The public result ID keys ephemeral search state. Replacement and a fresh explicit
+lookup start closed. Issue #105 retains same-report Find/reading presentation
+through ordinary Back and tab remount; complete Renderer restart starts empty. Dedicated
 selected-result and saved-Inbox-item lookup fences clear old content before
 awaits and reject obsolete replies and mismatched result/task/conversation IDs.
 Loading/unavailable views never fabricate a report. Loaded results remain locally
@@ -620,6 +621,75 @@ On disconnect the Inbox selection suspends authorization/result reads instead of
 clearing an already confirmed answer. Both generations advance, while the exact
 ready state remains mounted for local Find/reading under the existing stale
 warning and disabled live controls. Unresolved reads become unavailable and late
-replies cannot restore content; new selection and unmount still clear it.
+replies cannot restore content; new selection clears it. Issue #105 ordinary Back
+disposes old reads but retains confirmed presentation for same-source reopening.
 Reconnect performs no automatic selection/result read. Default connected-effect
 regressions and native Inbox/Result Find disconnect journeys cover this boundary.
+
+## Issue #105: continue a committed report in the selected chat
+
+**Use result in a new chat request** works in Skills & actions through the same
+shell-owned draft staging used by proactive Tasks/Inbox. The panels name the
+selected ordinary chat independently of a saved task's source conversation.
+The exact loaded validated report supplies the existing labelled untrusted JSON
+excerpt (up to 1,800 UTF-16 units), alongside the original draft. A synchronous
+preflight checks destination availability, retained/in-flight admission and the
+complete 4,000-unit encoded message before changing draft and reference together.
+Fixed safe refusals appear beside the report as alerts and retain source controls,
+report/Find/reader, original draft/association and admission identity. No truncation
+of the original draft, automatic retry or replacement admission occurs.
+
+Inbox uses its already loaded exact report; staging starts no asynchronous reread.
+Explicit follow-up retires pending saved navigation, and existing item/result
+lifetimes fence older replies. Disconnect suspends task result reads while keeping
+confirmed reports searchable under freshness warnings and disabled live controls.
+Successful local staging closes the source and focuses the active composer after
+the layout commit removes hidden/inert ownership, with preventScroll and exact
+selected-destination/view/connection checks. Refusal keeps source focus. Keyboard
+composition/229 guards and existing compact/theme/media styles remain.
+
+Staging allocates no request UUID and calls no bridge operation. Only a separate
+Send uses existing Engine binding/current chat permissions and ordinary admission
+journal/recovery. Result-reference provenance still excludes automatic-memory
+and routine-proposal evidence. Ordinary drafts/associations remain in-window;
+ordinary Back retains the exact loaded report and its Find/reading state in window
+memory. A new report/navigation resets it, and complete Renderer loss starts empty. The [acceptance/validation map](../../docs/evidence/issue-105/README.md)
+separates passing offline tests from authored native/mounted Electron cases and
+pending host final validation/independent Review.
+
+Issue #105 ordinary Back retains report presentation in the root window, separately
+for Skills and proactive views and for each selected ordinary conversation. The
+presentation holds the exact confirmed report, selected Inbox item/active tab and
+result Find visibility/query/occurrence/reader offsets. Panels still unmount and
+dispose their read generations; unresolved reads become unavailable, and old
+success/failure replies cannot change a reopened view. Reopening the same source
+restores the confirmed report without reselecting it or rereading it, and without
+replaying Find focus. New explicit selections and genuinely new saved-target
+navigation reset the previous report/Find lifetime. Consumed notification identity
+and saved-target navigation generation survive Back, so old platform navigation
+cannot reopen/reset a restored report. Nothing is persisted across Renderer loss.
+See the [Review correction evidence](../../docs/evidence/issue-105/README.md#independent-review-ordinary-back-report-and-find-preservation).
+
+Every newly accepted saved-task handoff also expires Skills' retained report and
+Find state for the selected ordinary conversation, including a repeat of the same
+public conversation/task pair. Reopening Skills then performs the existing exact
+detail/result lookup; a fresh failure stays unavailable and cannot restore another
+cached report. Ordinary Back without a new accepted handoff preserves the exact
+report/Find/reader as above. This is local presentation invalidation and allocates
+no request identity, binding or execution authority. See the
+[repeated Skills destination correction](../../docs/evidence/issue-105/README.md#independent-review-repeated-saved-target-handoff-into-skills).
+
+Creating a distinct task does not replace an already selected committed report.
+If that new task fails, its row has no committed-result destination and its detail
+has no committed answer/result ID; the prior report and its Find remain associated
+with the original completed task. The Result Find Electron regression checks both
+facts together after tab restoration, preserving held/provisional exclusion.
+
+Issue #105's staging Electron setup waits for the exact saved Inbox result before
+refreshing its initial page: task commitment can precede delivery's existing
+Engine wake. Subsequent ordinary Back restoration still performs no selection or
+report reread. Supplemental race checks resolve the refusal alert inside its
+labelled report region, preserving independent configuration alerts. The
+[host validation correction record](../../docs/evidence/issue-105/README.md#host-validation-report-alert-and-inbox-delivery-setup)
+distinguishes reproduced offline ordering/selector diagnostics from pending
+corrected actual Electron execution.

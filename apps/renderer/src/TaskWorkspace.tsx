@@ -1,9 +1,13 @@
+import { createTaskReportMemory, restoreTaskReport } from './features/tasks/report-memory';
+import type { TaskReportMemory } from './features/tasks/report-memory';
+import { refuseResult } from './features/tasks/result-staging';
+import type { StageResult } from './features/tasks/result-staging';
 import type { ActionTarget } from './features/actions/destination-controller';
 import { createConfirmationRecovery } from './features/tasks/confirmation-recovery';
 import { TaskConfirmationRecovery } from './features/tasks/TaskConfirmationRecovery';
 import { CapabilityActivity } from './Activity';
 import React, { useEffect, useRef, useState, useId, useCallback } from 'react';
-import type { PublicPage, TaskSummary, TaskResult, TaskBinding, ProactiveClient } from '@wivyn/contracts';
+import type { PublicPage, TaskSummary, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { createManualConfiguration } from './features/tasks/manual-configuration';
 import type { ManualConfigurationState } from './features/tasks/manual-configuration';
 import { ManualTaskConfiguration } from './features/tasks/ManualTaskConfiguration';
@@ -22,8 +26,8 @@ type Attempt = Parameters<ProactiveClient['admit']>[0];
 type ContinuationFocus = { version: number; binding: TaskBinding; initiator: HTMLElement | null; outcome: 'pending' | 'configuration' | 'lookup_failed' };
 const drafts = new Map<string, string>();
 const configurations = new WeakMap<ProactiveClient, Map<string, ManualConfigurationState>>();
-function TaskWorkspaceView({ conversationId, target, targetNavigation = 0, connected = true, client = window.wivyn.proactive, onReference, onAction, onNavigate }: {
-  conversationId: string; target?: TaskBinding; targetNavigation?: number; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onNavigate?(): void; onAction?: ((target: ActionTarget) => void) | undefined;
+function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory, target, targetNavigation = 0, connected = true, client = window.wivyn.proactive, onReference, onAction, onNavigate }: {
+  conversationId: string; reportMemory?: TaskReportMemory | undefined; target?: TaskBinding; targetNavigation?: number; connected?: boolean; client?: ProactiveClient; onReference?: StageResult | undefined; onNavigate?(): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
   const instructionsId = useId();
   const [admissions] = useState(() => {
@@ -64,9 +68,14 @@ function TaskWorkspaceView({ conversationId, target, targetNavigation = 0, conne
   const [operation, setOperation] = useState(session.get(conversationId));
   const [admissionBusy, setAdmissionBusy] = useState(admissions.busy(conversationId));
   const detail = detailState.detail;
-  const [resultState, setResultState] = useState<ResultLookupState>({ status: 'idle', result: null });
-  const [resultLookup] = useState(() => createResultLookup(resultId => client.result({ resultId }), setResultState));
+  const [reportMemory] = useState(() => suppliedReportMemory ?? createTaskReportMemory());
+  const reportScope = JSON.stringify([conversationId, target?.conversationId, target?.taskId, targetNavigation]);
+  const [resultState, setResultState] = useState<ResultLookupState>(() => restoreTaskReport(reportMemory, reportScope, conversationId));
+  const restoredReport = useRef(resultState.status === 'ready');
+  const [resultLookup] = useState(() => createResultLookup(resultId => client.result({ resultId }), value => { reportMemory.lookup = value; if (value.status !== 'ready') reportMemory.reading.current = null; setResultState(value); }, resultState));
   const result = resultState.result;
+  const [referenceError, setReferenceError] = useState('');
+  useEffect(() => { setReferenceError(''); }, [result?.resultId]);
   const [archived, setArchived] = useState(false);
   const [content, setContent] = useState(drafts.get(conversationId) ?? '');
   const currentContent = useRef(content); currentContent.current = content;
@@ -159,7 +168,7 @@ function TaskWorkspaceView({ conversationId, target, targetNavigation = 0, conne
       if (alive.current) timer = setTimeout(() => void tick(), 750);
     };
     void tick();
-    return () => { alive.current = false; revision.current++; resultLookup.invalidate(); clearTimeout(timer); };
+    return () => { alive.current = false; revision.current++; resultLookup.dispose(); clearTimeout(timer); };
   }, [conversationId]);
   useEffect(() => {
     const unsubscribe = session.subscribe(() => {
@@ -186,11 +195,17 @@ function TaskWorkspaceView({ conversationId, target, targetNavigation = 0, conne
     });
     return () => { unsubscribe(); unsubscribeAdmission(); detailController.dispose(); };
   }, [detailController, session, admissions, conversationId]);
-  useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); }, [connected, detailController]);
+  useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); if (!connected) resultLookup.suspend(); }, [connected, detailController]);
   useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, targetNavigation, detailController]);
   // The accepted-navigation token changes even when the public task pair repeats.
   const openedTargetResult = useRef<ReturnType<typeof resultLookup.defer> | null>(null);
-  useEffect(() => { resultLookup.invalidate(); openedTargetResult.current = resultLookup.defer(); }, [target?.conversationId, target?.taskId, targetNavigation, resultLookup]);
+  useEffect(() => {
+    reportMemory.scope = reportScope;
+    // Back restores the exact last explicit report, even if it differs from a
+    // saved task target. A genuinely new target/navigation still invalidates it.
+    if (restoredReport.current) { restoredReport.current = false; openedTargetResult.current = null; return; }
+    resultLookup.invalidate(); openedTargetResult.current = resultLookup.defer();
+  }, [target?.conversationId, target?.taskId, targetNavigation, resultLookup]);
   useEffect(() => {
     // Explicit saved destination, independently authorized full detail. Never infer
     // an Action's origin from this binding: each clicked result keeps its own origin.
@@ -349,7 +364,7 @@ function TaskWorkspaceView({ conversationId, target, targetNavigation = 0, conne
       onResult={(resultId, binding) => void run(() => { onNavigate?.(); return resultLookup.load({ resultId, ...binding }); })} />
     {resultState.status === 'loading' && <p role="status">Loading selected result…</p>}
     {resultState.status === 'unavailable' && <p role="alert">Committed result unavailable. Refresh authoritative Engine state.</p>}
-    {result && <TaskResultView result={result} busy={locked} onReference={value => { if (onReference) onReference(value); else setError('Open Routines & inbox → Tasks to continue in the current chat.'); }} onAction={onAction} />}
+    {result && <TaskResultView reading={reportMemory.reading} referenceError={referenceError} result={result} busy={locked} onReference={value => { onNavigate?.(); const outcome = onReference?.(value) ?? refuseResult('unavailable'); if (outcome.status === 'refused') setReferenceError(outcome.message); }} onAction={onAction} />}
   </>;
 }
 

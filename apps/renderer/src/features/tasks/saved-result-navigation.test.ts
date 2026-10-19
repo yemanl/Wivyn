@@ -7,6 +7,7 @@ import type { InboxItem, TaskBinding, TaskLifecycle, TaskResult } from '@wivyn/c
 import { createInboxSelection } from '../inbox/result-selection.js';
 import { createAttentionSession, createTaskDetail } from './attention-controller.js';
 import { createResultLookup, matchesResultTarget } from './result-lookup.js';
+import { createTaskReportMemory } from './report-memory.js';
 import type { ResultLookupState } from './result-lookup.js';
 
 // Connected production navigation/effects with real read controllers. React
@@ -59,7 +60,8 @@ function fixture(stage: Stage, failSource: boolean) {
   const details = createTaskDetail({ task: async b => detail(b.taskId === id(0) ? 0 : b.taskId === id(2) ? 2 : 1) }, session, () => {});
   const reader = createResultLookup(async resultId => { sourceReads.push(resultId); if (resultId === id(101)) { if (failSource) throw new Error('private downstream failure'); return report(1); } return resultId === id(100) ? report(0) : report(2); }, state => states.push(state));
   let target = binding(0); const openedTargetResult = { current: null as unknown };
-  const viewPorts = () => ({ resultLookup: reader, openedTargetResult, target, connected: true, locked: false, detailState: details.state(), detail: details.state().detail, onNavigate: handlers.explicitNavigation, detailController: details, run: (fn: () => Promise<void>) => fn() });
+  const reportMemory = createTaskReportMemory(), restoredReport = { current: false }; const reportScope = ''; 
+  const viewPorts = () => ({ reportMemory, restoredReport, reportScope, resultLookup: reader, openedTargetResult, target, connected: true, locked: false, detailState: details.state(), detail: details.state().detail, onNavigate: handlers.explicitNavigation, detailController: details, run: (fn: () => Promise<void>) => fn() });
   const invoke = (arrow: string, ...args: unknown[]) => { const fn = evaluate('const fn = ' + arrow + ';return fn;', viewPorts()); return fn(...args); };
   return {
     ...handlers, applied, sourceReads, states, inboxStates, details, release,

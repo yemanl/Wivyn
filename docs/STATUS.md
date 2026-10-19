@@ -1553,3 +1553,194 @@ records actual supplied results, reproduction, corrections and host checks.
 
 Disconnect-correction documentation validation passed via `pnpm run docs`: **101
 Markdown files / 690 local links**.
+
+## Issue #105: continue a committed report in the selected chat (ready for host validation)
+
+Skills & actions now forwards its committed-report action to the existing shell
+ordinary draft owner. Both panels identify the selected ordinary chat independently
+of saved B task context. One synchronous preflight validates the exact loaded
+report, destination and admission availability, preserves the original draft,
+encodes the existing labelled untrusted 1,800-unit excerpt and checks the complete
+4,000-unit message before changing draft/reference together. Safe refusals for
+length, retained/in-flight admission and unavailable report/destination appear
+beside the report as alerts, retaining report/Find/reader/control focus and exact
+ordinary admission identity. Proactive Tasks and Inbox use the same disposition;
+Inbox uses its already loaded report without another asynchronous read.
+
+Explicit follow-up retires older saved navigation. Task disconnect suspension
+fences unresolved result reads while preserving confirmed content and local Find
+under existing freshness warnings. Only successful local staging closes the source;
+a one-use layout-commit request focuses the active matching composer with
+preventScroll after hidden/inert ownership is removed. Composition/229 guards
+and existing compact/theme/media styles apply. Only separate owner Send allocates
+an ordinary request and uses existing Engine binding/current permissions and Main
+journal recovery. No Engine product code, transport/storage format, dependency,
+manifest, authority, policy or trusted harness change is included.
+
+The initial four default regressions reproduced all dropped callbacks and silent
+retained-admission refusal (0/4 passed). Final staging regressions pass 25/25,
+including production shell/Inbox handlers, bounded encoding/Unicode, every
+refusal, draft/reference/admission identity, stale read lifetimes and modeled
+commit-time focus. The new connected real Harness/SQLite test proves B-result/A-
+request binding, current ordinary permissions, same-ID retry/conflict and
+reference provenance across configured/keyless reopen, excluding routine proposals
+and automatic memories. All 709 core/integration tests and 24 script tests pass
+locally (one platform skip); full typecheck, build, smoke and bundle-check pass
+with the preinstalled frozen offline dependencies. Final post-edit verification
+and docs counts are recorded in the [A1–A6 evidence map](evidence/issue-105/README.md).
+
+Four genuine native Electron journeys and two supplemental mounted held-port
+journeys are authored/default-discovered. Their actual execution, fresh frozen
+installation, final SHA/diff-bound full local verification, COMPLETE isolated
+Electron suite and fresh independent Review remain **pending_host/unrun**. The
+supplemental JSX bundle compiles but has not run in DOM/Electron here. Coding has
+no Docker/Electron session and claims no acceptance or waived gate. Ordinary
+unsent drafts/associations keep their existing in-window lifetime. Ordinary Back
+now retains report/Find/reading presentation; complete Renderer loss clears it. No power-loss, exactly-once effect or native OS accessibility/
+IME certification is claimed.
+
+The assigned Issue records #103/PR #104 merged at
+`b02bc77996a7bc51c87f0a16821d1340abb142e5`, with a supplied historical 153-case
+Electron summary at `97bff8a4fa5a15b730495d53b35a8a423dc0e67b`.
+Earlier #103 pending-validation passages are historical implementation records;
+those logs were not independently inspected here and are not evidence for #105.
+
+Issue #105 final post-edit offline verification again passed: complete typecheck,
+709 core/integration tests, 24 script tests (one platform skip), build, smoke,
+bundle-check and supplemental JSX compilation. Documentation validation passed
+for 102 Markdown files / 694 local links. The final spec-only journal-wait handling
+also passes full Desktop typecheck. No Electron case executed in Coding; all
+mandatory host validation and fresh independent Review remain pending_host/unrun.
+
+## Issue #105 independent Review correction: ordinary Back
+
+Supplied Review at `f336cddb306c1d293788a18b06581887e27c9fe3` identifies the
+remaining A5 gap: ordinary Back destroyed the source subtree and its report/Find
+state. Three detecting regressions reproduced it (0/3 passed) before correction.
+The shell now keeps separate window presentation for Skills and proactive views,
+keyed by selected ordinary conversation. Confirmed report identity, selected Inbox
+binding/tab and Find visibility/query/occurrence/reader offsets survive Back and
+same-source reopening without a report/item reread or focus replay. Panels still
+unmount, dispose their old reads and stop timers. Pending content stays unavailable;
+late success/failure cannot mutate a reopened source. New explicit selections and
+new saved-target navigation retain their reset/identity fences. Consumed notification
+identity and saved-target generation survive Back; complete Renderer loss clears
+presentation. Ordinary draft/reference/admission custody and execution authority
+remain with their existing owners.
+
+All 11 new Back/restoration/controller/static regressions pass. The complete offline
+suite passes 720 core/integration tests and 24 script tests (one platform skip),
+with successful build, smoke and bundle checks. Four additional native Electron
+journeys assert exact report/Find/reader restoration after Enter/Space Back/reopen
+without reselection/reload, zero automatic reads/stage/send/effects, and original
+ordinary draft/admission/journal identity for Skills, saved B/A, Tasks and Inbox.
+The existing result-Find spec retains same-report tab state and still resets on
+fresh explicit selection/full Renderer restart. Both Desktop files remain
+pending_host/unrun here. Corrected-head full host verification and fresh independent
+Review remain mandatory; implementation and authored regressions are ready_for_validation.
+See the [Review correction evidence](evidence/issue-105/README.md#independent-review-ordinary-back-report-and-find-preservation).
+
+Final Review-correction serial verification recorded exitCode 0 for typecheck,
+720 core/integration tests, 24 script tests (one platform skip), build, smoke,
+bundle-check and docs (102 Markdown files / 700 local links after final evidence links). The
+[offline command record](evidence/issue-105/offline-validation.json) includes
+actual statuses and source/test input hashes; it is not final Git-SHA-bound host
+acceptance. The corrected mounted JSX bundle compiles without DOM/Electron
+execution. Actual Electron, complete final host validation and fresh independent
+Review remain pending_host/unrun.
+
+## Issue #105 independent Review correction: repeated saved task into Skills
+
+Supplied Review at `32b0c41c09cc613a84be32f2d74f1f6e8569e816` confirms the
+ordinary-Back correction but identifies an A3 handoff gap: repeated accepted saved
+B/T1 navigation could leave Skills' retained B/T2 report selected. Two new connected
+production root/restoration/effect regressions reproduce it before correction
+(0/2 passed). Every accepted saved-task handoff now expires only the selected
+ordinary conversation's Skills report/Find presentation before retaining the
+binding. The next Skills opening uses existing exact detail/result reads; success
+reveals T1 and failure remains unavailable without falling back to T2. Ordinary
+Back without a new handoff still preserves report/Find/reading. No request UUID,
+ordinary draft/reference/admission state, IPC format, runtime or authority changes.
+
+Both new regressions and all 29 focused Back/repeated-navigation/read-fence tests
+pass locally with the preinstalled frozen dependencies. Two additional genuine
+native Electron journeys use distinct B/T1 and B/T2 while A remains selected,
+repeat the saved T1 handoff, hold fresh success/failure replies, and assert no T2
+fallback or focus theft, unchanged ordinary draft/pending/journal identity and zero
+automatic stage/send/effects. They are authored and typechecked, but actual Electron
+is pending_host/unrun here. Final offline results are recorded in the
+[acceptance/evidence map](evidence/issue-105/README.md#independent-review-repeated-saved-target-handoff-into-skills).
+Complete exact-head host validation, the COMPLETE isolated suite and fresh independent
+Review remain mandatory; implementation and authored regressions are ready_for_validation.
+
+Final repeated-Skills correction offline checks all exited 0: complete typecheck,
+722 core/integration tests, 24 script tests with one platform skip, build, smoke,
+bundle-check and docs (102 Markdown files / 703 local links). The existing command
+record now binds 23 source/test inputs to these real results. The two new native
+journeys and complete exact-head Electron/independent-Review gates remain
+pending_host/unrun in Coding; no acceptance or host-suite pass is claimed.
+
+## Issue #105 independent Review correction: retained report versus failed task
+
+Supplied Review at `830fb4672f5441bf6a0d419b164123702de566e4` confirms the
+production behavior and identifies one inconsistent mandatory Electron assertion:
+after restoring a completed report through Tasks → Inbox → Tasks, creating a
+separate failed task still expected the entire viewer/Find to disappear. A local
+production-function diagnostic reproduced the contradiction: disposal, restoration
+and successful task confirmation retain the original ready report and open query.
+This is diagnostic evidence, not an executed Electron failure.
+
+The existing Result Find case retains every initial held/provisional exclusion
+and the failed row's absent result control. It now checks the Engine's exact
+failed task has no result ID or committed answer, while the displayed report,
+public result/task binding, text, Find query/occurrence and query element still
+belong to the original completed task. An additional default-discovered production-
+confirmation/restoration/static-rendering regression checks that same distinction.
+All 12 focused presentation tests and full typecheck pass locally. No product,
+dependency, manifest, runtime, policy, fixture or runner behavior changes.
+
+The affected Electron file is `tests/desktop/result-find.spec.ts`; actual Electron
+and complete final host validation/fresh independent Review remain pending_host/unrun.
+Final offline results are recorded in the [acceptance/evidence map](evidence/issue-105/README.md#independent-review-retained-completed-report-and-distinct-failed-task).
+Implementation and authored regressions remain ready_for_validation, without an
+Issue acceptance or current host-suite pass claim.
+
+Final retained-report/failed-task correction checks all exited 0: complete typecheck,
+723 core/integration tests, 24 script tests with one platform skip, build, smoke,
+bundle-check and docs (102 Markdown files / 704 local links). The command record
+contains 23 matching source/test hashes. This correction changes regressions/docs/
+evidence only; actual Electron, complete final host validation and fresh independent
+Review remain pending_host/unrun.
+
+## Issue #105 host validation correction: report alert and Inbox delivery setup
+
+The supplied complete isolated Electron run at
+`770bf7f3a102bd0f41eed0872e768721ea862cff` reports 162 passing cases and three
+failures. Both supplemental staging-race cases matched the independent capability-
+discovery alert as well as the report refusal. Their assertion now resolves the
+alert inside the labelled Committed task result region. The native ordinary-Back
+Inbox case refreshed before the independent Engine delivery wake published its
+saved result; waiting on a missing row could not update that page snapshot.
+Initial route setup now waits read-only for the exact committed result ID in the
+bounded saved Inbox page before its explicit refresh, and checks the loaded
+report's public result ID. Back/reopen itself still performs no refresh, selection
+or reread, and retains all report/Find/reader/focus, journal and zero-effect checks.
+
+Two default-discovered diagnostics execute the spec helper/assertion with
+controlled ports and real page-controller/static component output. Both reproduce
+the old defects, including an unrelated saved result and simultaneous alerts;
+both pass after correction. All 22 focused regressions and complete typecheck pass
+locally. These are ordering/selector diagnostics, not mounted Electron evidence.
+No product, dependency, manifest, fixture, runner, timeout or retry changes.
+See the [host failure and correction record](evidence/issue-105/README.md#host-validation-report-alert-and-inbox-delivery-setup).
+Corrected focused files are `result-staging-races.spec.ts` and
+`result-staging.spec.ts`; the host must then run the COMPLETE suite at that same
+head. Final host verification and fresh independent Review remain pending_host/unrun;
+implementation and authored regressions are ready_for_validation.
+
+Final host-failure correction offline checks all exited 0: complete typecheck,
+725 core/integration tests, 24 script tests with one platform skip, build, smoke,
+bundle-check and docs (102 Markdown files / 708 local links). The refreshed
+command record binds 24 source/test inputs. The supplied 162/165 host result is
+historical failed-head evidence; corrected actual Electron and independent Review
+remain pending_host/unrun.

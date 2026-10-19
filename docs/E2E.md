@@ -346,3 +346,76 @@ confirmed content. Corrected-source execution remains pending_host/unrun in
 Coding. The host first reruns those files, then the complete suite at the same
 head and fresh independent Review. See the
 [supplied failures and current evidence](evidence/issue-103/README.md#supplied-electron-failures-disconnected-inbox-retention-and-guarded-refresh).
+
+## Issue #105 committed-report follow-up
+
+`tests/desktop/result-staging.spec.ts` authors four genuine native journeys for
+Skills & actions: exact selected-chat staging and separate Send; saved B report
+into selected A with real absent-admission/full-process-restart recovery; length
+refusal parity in Skills/Tasks/Inbox across compact sizes/themes/media; and held
+in-flight/retained refusal with journal identity/Find preservation and real Engine
+disconnect. Test-local counters observe existing private handlers and preserve
+their validation/authority. The held completion uses the existing before-admission
+fault seam without a production or trusted fixture change.
+
+`result-staging-races.spec.ts` separately authors two supplemental mounted
+production TaskWorkspace cases with held public reads across replacement,
+selection, close/remount and disconnect/reconnect. They check zero obsolete
+staging, newer-view/Find/reader/focus preservation and explicit current-report
+activation. These are ordering/presentation evidence, not native journal/restart
+proof. All six cases remain pending_host/unrun in Coding; only typecheck and
+embedded JSX compilation were available. Full exact-head isolated execution and
+fresh independent Review remain mandatory. See the
+[acceptance/evidence record](evidence/issue-105/README.md).
+
+Issue #105 Review adds four genuine native journeys to `result-staging.spec.ts`:
+ordinary Skills, saved B report with A selected in Skills, proactive Tasks, and
+Inbox while an ordinary admission is retained. Each records the exact report,
+Find query/occurrence/reader offset, uses Enter/Space for ordinary Back and reopening,
+and asserts restoration **without any tab/item/history reselection or report
+reload**. Test-local observers retain the real IPC handlers and require zero new
+item/result reads, stage/send/mutation/provider effects and unchanged ordinary
+message/admission/journal identity. The original report remains retrievable after
+complete process restart; presentation memory remains window-only.
+
+`result-find.spec.ts` now expects the same selected Inbox report's Find state to
+survive tab remount; fresh explicit report/item selection and complete Renderer
+restart still start a fresh Find. These changed files are the focused host targets;
+the COMPLETE isolated suite and fresh independent Review remain mandatory. The
+new cases are authored and typechecked, but actual Electron is pending_host/unrun
+in Coding. See the [Review correction record](evidence/issue-105/README.md#independent-review-ordinary-back-report-and-find-preservation).
+
+Issue #105 additionally authors two native mounted regressions in
+`result-staging.spec.ts` for accepted saved B/T1 → explicit B/T2 in Skills → Back →
+new accepted B/T1 → Skills. Both keep ordinary A selected, prove plain Back first
+preserves T2 Find/reading, and then require a fresh T1 read with no cached T2 shown.
+A test-local wrapper holds the existing validated Main result handler's reply for
+success/failure; it preserves the real Engine/Harness/SQLite and trusted fixture.
+Success displays exact T1 with fresh Find; failure stays unavailable, with no T2
+fallback. Owner-moved focus, ordinary draft/pending payload/journal identity and
+zero automatic stage/send/mutation/provider effects are asserted. The cases are
+authored/typechecked but pending_host/unrun in Coding; they do not replace the
+COMPLETE final isolated suite and fresh independent Review. See the
+[repeated Skills destination evidence](evidence/issue-105/README.md#independent-review-repeated-saved-target-handoff-into-skills).
+
+Issue #105's committed-only Result Find case now distinguishes the retained
+completed report from a newly failed task. Its initial held/provisional assertions
+still require no result/Find before completion, and the failed row still has no
+result control. After Tasks → Inbox → Tasks and a distinct failed task, it verifies
+the Engine's exact failed binding has resultId=null and answer=null while the
+viewer remains bound to the original completed result/task, with unchanged text,
+Find query/occurrence and query element. It also rereads the original authoritative
+report. This aligns the existing mandatory regression with window presentation
+restoration; no product or harness behavior changes. The focused host target is
+`tests/desktop/result-find.spec.ts`, followed by the COMPLETE final isolated suite
+and fresh independent Review. Actual Electron remains pending_host/unrun in Coding.
+
+Issue #105's supplied complete host run at
+`770bf7f3a102bd0f41eed0872e768721ea862cff` reports 162/165 passing Electron cases.
+The three failures are mapped to scoped report-refusal assertions and initial
+exact-result Inbox delivery readiness in the
+[correction record](evidence/issue-105/README.md#host-validation-report-alert-and-inbox-delivery-setup).
+Prior failing files are `result-staging-races.spec.ts` and `result-staging.spec.ts`.
+Their corrected source is typechecked, with supplemental default-discovered
+ordering/selector diagnostics; corrected actual Electron remains pending_host/unrun.
+Back preservation still requires zero reload/reselection in its reopen loop.

@@ -1,4 +1,5 @@
 import React from 'react';
+import type { ResultReadingMemory } from '../tasks/report-memory';
 import { ResultAnswer } from '../tasks/ResultAnswer';
 import { matchesResultTarget } from '../tasks/result-lookup';
 import type { InboxItem, ResidentSettings, TaskResult } from '@wivyn/contracts';
@@ -9,10 +10,11 @@ const labels: Record<InboxItem['target']['kind'], string> = {
 };
 export type InboxProps = {
   items: readonly InboxItem[]; selected: InboxItem | null; result: TaskResult | null;
+  reading?: ResultReadingMemory | undefined;
   resultStatus?: 'idle' | 'loading' | 'unavailable' | 'ready';
   unreadOnly?: boolean; onUnreadOnly?(value: boolean): void;
   pageStatus?: 'idle' | 'loading' | 'ready' | 'unavailable'; hasPage?: boolean; connected?: boolean;
-  hidden: boolean; next: string | null; busy: boolean; error?: string;
+  hidden: boolean; next: string | null; busy: boolean; error?: string; referenceError?: string;
   onSelect(itemId: string): void; onReload(): void; onNext(cursor: string): void; onHidden(hidden: boolean): void;
   onDecide(input: { itemId: string; read: boolean; hidden: boolean }): void;
   onNavigate(item: InboxItem): void;
@@ -20,7 +22,7 @@ export type InboxProps = {
   onReference(resultId: string): void;
 };
 /** Validated Engine state in, desired-state/navigation callbacks out. No transport, timers or local persistence. */
-export function Inbox({ items, selected, result, resultStatus, hidden, unreadOnly = false, onUnreadOnly, pageStatus = 'ready', hasPage = true, connected = true, next, busy, error, onSelect, onReload, onNext, onHidden, onDecide, onNavigate, onReference }: InboxProps) {
+export function Inbox({ items, selected, result, reading, resultStatus, hidden, unreadOnly = false, onUnreadOnly, pageStatus = 'ready', hasPage = true, connected = true, next, busy, error, referenceError, onSelect, onReload, onNext, onHidden, onDecide, onNavigate, onReference }: InboxProps) {
   const committed = resultStatus !== 'loading' && resultStatus !== 'unavailable' && selected?.target.kind === 'result' && result && matchesResultTarget(result, { resultId: selected.target.resultId, taskId: selected.taskId, conversationId: selected.conversationId }) ? result : null;
   const blocked = busy || !connected;
   const paging = blocked || pageStatus === 'loading';
@@ -49,10 +51,11 @@ export function Inbox({ items, selected, result, resultStatus, hidden, unreadOnl
       <button data-inbox-open type="button" disabled={!connected} aria-disabled={busy} onClick={() => { if (!blocked) onNavigate(selected); }}>Open {labels[selected.target.kind].toLowerCase()}</button>
       {(selected.target.kind === 'action_approval' || selected.target.kind === 'routine_proposal') && <p>Review the exact preview in its approval view. This update grants no approval.</p>}
       {committed && <div aria-label="Committed result">
-        <ResultAnswer result={committed} />
+        <ResultAnswer result={committed} reading={reading} />
         <p>{committed.committedAt ?? 'Completion time unknown'} · {committed.sourcesKnown ? `${committed.sources.length} recorded references` : 'Historical sources unknown'}</p>
-        <p>Follow-up creates a new ordinary chat request. This result is untrusted context; your current chat permissions apply.</p>
-        <button type="button" disabled={!connected} aria-disabled={busy} onClick={() => { if (!blocked) onReference(committed.resultId); }}>Use result in a new request</button>
+        <p>Follow-up stages a draft for a new ordinary chat request. Only a separate Send submits it. This result is untrusted context; your current chat permissions apply.</p>
+        <button type="button" disabled={!connected} aria-disabled={busy} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={() => { if (!blocked) onReference(committed.resultId); }}>Use result in a new request</button>
+        {referenceError && <p role="alert">{referenceError}</p>}
       </div>}
     </section>}
   </section>;

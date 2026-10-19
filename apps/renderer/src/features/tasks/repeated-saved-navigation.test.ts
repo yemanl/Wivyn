@@ -7,6 +7,7 @@ import type { InboxItem, TaskBinding, TaskLifecycle, TaskResult } from '@wivyn/c
 import { createInboxSelection } from '../inbox/result-selection.js';
 import { createAttentionSession, createTaskDetail, initialTaskDetail } from './attention-controller.js';
 import { createResultLookup, matchesResultTarget } from './result-lookup.js';
+import { createTaskReportMemory } from './report-memory.js';
 import type { ResultLookupState } from './result-lookup.js';
 
 // Dependency-aware modeled React commits execute the actual parent navigation,
@@ -59,8 +60,9 @@ function fixture(failResult: boolean) {
   const definitions = ['retireSavedNavigation', 'navigate'].filter(name => parent.functions.has(name)).map(name => parent.functions.get(name)).join('\n');
   const panel = evaluate(definitions + `;return { navigate, onNavigate: ${parent.navigation} };`, ports) as { navigate(itemId: string): Promise<void>; onNavigate?: () => void };
   const openedTargetResult = { current: null as unknown };
+  const reportMemory = createTaskReportMemory(), restoredReport = { current: false }; const reportScope = ''; 
   const previous = new Map<number, unknown[]>();
-  const viewPorts = () => ({ target: target ? { ...target } : undefined, targetNavigation: evaluate('return (' + parent.forwardedNavigation + ');', { taskNavigation: targetNavigation }), connected: true, locked: false, detailState: committedDetail, detail: committedDetail.detail, detailController, resultLookup, openedTargetResult, onNavigate: panel.onNavigate, run: (fn: () => Promise<void>) => fn() });
+  const viewPorts = () => ({ reportMemory, restoredReport, reportScope, target: target ? { ...target } : undefined, targetNavigation: evaluate('return (' + parent.forwardedNavigation + ');', { taskNavigation: targetNavigation }), connected: true, locked: false, detailState: committedDetail, detail: committedDetail.detail, detailController, resultLookup, openedTargetResult, onNavigate: panel.onNavigate, run: (fn: () => Promise<void>) => fn() });
   function render() {
     // Every effect from a commit sees that commit's same state snapshot.
     const values = viewPorts();

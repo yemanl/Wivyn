@@ -18,10 +18,10 @@ through distinct existing lookup/preview/review operations. Routine and Action
 proposals never share approval authority, even for equal UUIDs. Unknown/expired
 targets produce safe visible destination failures. No approval happens inside Inbox.
 
-onReference(resultId) is a separate explicit new-request action: D stages displayed
-untrusted result context in the chosen ordinary chat with a fresh public request
-UUID and existing admission journal. It never silently sends on navigation. Engine
-result binding is revalidated.
+onReference(resultId) is a separate explicit draft-staging action: the parent
+hands off the displayed untrusted report to the chosen ordinary chat. Only a
+separate owner Send allocates a fresh public request UUID, validates the Engine
+result binding and uses the existing admission journal. Navigation never sends.
 
 ResidentControls receives Engine-owned desired settings and truthful Main platform
 status, and emits the complete desired setting pair. Main reports unavailable tray
@@ -54,8 +54,9 @@ saved-item request clears the prior selection/answer before awaiting, fences
 obsolete item/result replies and verifies result/task/conversation bindings.
 Absent task bindings, mismatches and failed reads show safe unavailable copy.
 The controlled Inbox additionally suppresses answer content during loading or
-unavailable state. Same-result parent updates retain Find; leaving the Inbox body
-unmounts Find and returning starts closed. A loaded answer remains searchable
+unavailable state. Same-result parent updates retain Find. The Issue #105 window presentation memory
+also restores the selected report and Find/reading state after ordinary Back or
+a same-report tab remount; a new explicit item/result selection starts fresh. A loaded answer remains searchable
 with the parent's visible connection warning after disconnection.
 
 The shared matcher/lookup tests and saved-item selection tests are default
@@ -115,7 +116,27 @@ replies while preserving only the current confirmed answer, with no replacement
 emission that would unmount local Find. Pending/unavailable answers are never
 retained as confirmed; non-result metadata stays idle without a report failure, and a previous result cleared by a new selection cannot
 return. The parent warning and disabled live controls communicate freshness;
-reconnect does no automatic read. Explicit replacement and unmount retain their
-clearing invalidation. Default disconnection tests execute the actual parent
+reconnect does no automatic read. Explicit replacement retains clearing invalidation. Unmount disposes the old
+read lifetime while keeping only confirmed report presentation for ordinary Back. Default disconnection tests execute the actual parent
 effect with real controllers; native Inbox/Result Find journeys separately check
 answer/query/reader/focus preservation after terminating the Engine.
+
+Issue #105 makes result follow-up a synchronous handoff of the exact already
+loaded validated report. The parent verifies its result/task/origin against the
+selected saved item, retires older saved navigation and asks the shell draft
+owner for a staging disposition. It performs no additional result read or UUID
+allocation. Refusal is an alert beside the report and leaves it mounted with
+Find/reader/control state. Only confirmed local staging closes the source;
+only separate owner Send binds/submits an ordinary request through existing
+Engine validation and journal semantics. See the
+[acceptance and command record](../../../../../docs/evidence/issue-105/README.md).
+
+The Issue #105 shell supplies window-only presentation memory for ordinary Back.
+The selected exact saved item/report and Find query/occurrence/reader offsets can
+be restored without another inbox_item/result_get. Cleanup disposes old read
+lifetimes, retains only confirmed presentation and converts pending content to
+unavailable. A new explicit selection clears the previous reader. Restoring an
+open Find does not focus its old input. Consumed platform navigation and saved-task
+navigation generation also survive Back; a genuinely later saved navigation still
+starts fresh exact lookup. Ordinary draft/reference/admission ownership stays in
+the shell; no read, stage, send or mutation is replayed by restoration.

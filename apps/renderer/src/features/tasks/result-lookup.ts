@@ -6,11 +6,12 @@ export function matchesResultTarget(result: TaskResult, target: ResultTarget): b
     && (target.conversationId === undefined || result.conversationId === target.conversationId);
 }
 /** One selected destination; invalidation fences pending replies without replay. */
-export function createResultLookup(read: (resultId: string) => Promise<TaskResult>, publish: (state: ResultLookupState) => void) {
-  let epoch = 0;
-  let state: ResultLookupState = { status: 'idle', result: null };
+export function createResultLookup(read: (resultId: string) => Promise<TaskResult>, publish: (state: ResultLookupState) => void, initial: ResultLookupState = { status: 'idle', result: null }) {
+  let epoch = 0; let disposed = false;
+  let state = initial;
   function emit(next: ResultLookupState) { state = next; publish(next); }
   async function load(target: ResultTarget) {
+    if (disposed) return;
     const version = ++epoch;
     emit({ status: 'loading', result: null });
     try {
@@ -23,6 +24,8 @@ export function createResultLookup(read: (resultId: string) => Promise<TaskResul
     }
   }
   return {
+    /** Back retains confirmed presentation, but an old reader can never publish again. */
+    dispose() { disposed = true; epoch++; if (state.status === 'loading') emit({ status: 'unavailable', result: null }); },
     invalidate() { epoch++; emit({ status: 'idle', result: null }); },
     /** Fence pending reads while keeping only the current confirmed answer readable. */
     suspend() { epoch++; if (state.status === 'loading') emit({ status: 'unavailable', result: null }); },
