@@ -24,7 +24,7 @@ async function fixture(execution?: NonNullable<Parameters<typeof openAgent>[0]>[
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-proactive-'));
   let sends = 0; let retry = false; let denied = 0;
   let gateReturned: (() => void) | undefined;
-  const requests: { messages: object[]; tools?: { function: { name: string } }[] }[] = [];
+  const requests: { messages: { role: string; content?: unknown; tool_call_id?: string }[]; tools?: { function: { name: string } }[] }[] = [];
   let repeatTool = false;
   let proposal: object | undefined;
   let nativeTool: string | undefined;
@@ -635,11 +635,30 @@ test('configured subset resolves real native authority: workspace read succeeds,
     assert.match(JSON.stringify(f.requests[1]!.messages), /CHOSEN_WORKSPACE_FACT/);
     f.tool('web_search', () => {});
     const denied = await configuredReview(f, 'Omitted Web cannot execute', label => label.startsWith('Read workspace'), { modelRequests: 3, toolCalls: 1, durationMs: 120000 });
+    const omittedStart = f.requests.length; const sendsBeforeOmitted = f.sends();
     await f.agent.proactive.admit(denied);
-    const blocked = await until(() => f.agent.proactive.tasks().history.task({ conversationId: denied.conversationId, taskId: denied.taskId }), d => d?.task.status === 'needs_attention');
-    assert.equal(blocked!.execution!.toolCalls, 0); assert.equal(searches, 0);
+    const deniedBinding = { conversationId: denied.conversationId, taskId: denied.taskId };
+    // Native modelTools rejects an unavailable name before a ToolTask exists.
+    // The synthetic model can finish after that refusal; attention is reserved
+    // for the existing failed/uncertain native execution and dispatch-gate paths.
+    const rejected = await until(() => f.agent.proactive.tasks().history.task(deniedBinding), d => d?.task.status === 'completed');
+    assert.equal(rejected!.execution!.toolCalls, 0); assert.equal(searches, 0);
+    assert.equal(rejected!.execution!.modelRequests, 2); assert.equal(f.sends() - sendsBeforeOmitted, 2);
+    const omittedRequests = f.requests.slice(omittedStart);
+    assert.equal(omittedRequests.length, 2);
+    for (const request of omittedRequests) {
+      assert.ok(request.tools?.some(t => t.function.name === 'read_text_file'));
+      assert.ok(!request.tools?.some(t => t.function.name === 'web_search'));
+    }
+    const refusals = omittedRequests[1]!.messages.filter(m => m.role === 'tool');
+    assert.equal(refusals.length, 1);
+    assert.equal(refusals[0]!.tool_call_id, `physical-tool-${sendsBeforeOmitted + 1}`);
+    assert.match(JSON.stringify(refusals[0]!.content), /not available/);
     const sends = f.sends(); await f.reopen(true);
     assert.deepEqual((await f.agent.proactive.tasks().history.task(binding))!.execution, done!.execution);
+    assert.deepEqual((await f.agent.proactive.tasks().history.task(deniedBinding))!.execution, rejected!.execution);
+    assert.equal((await f.agent.proactive.admit(denied)).taskId, denied.taskId);
+    assert.equal(searches, 0); assert.equal(f.sends(), sends);
     assert.equal((await f.agent.proactive.admit(input)).taskId, input.taskId); assert.equal(f.sends(), sends);
     await assert.rejects(f.agent.proactive.admit({ ...input, capabilities: choices }), /conflict/);
     const changedLabel = { ...input, taskId: randomUUID(), requestId: randomUUID(), capabilities: input.capabilities.map(c => ({ ...c, label: c.label + ' changed' })) };

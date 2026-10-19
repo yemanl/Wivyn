@@ -2,7 +2,9 @@
 
 Implementation and authored regressions are ready for host validation. This page
 records source coverage and local observations, not acceptance or a full-suite pass.
-The assigned Issue contains no prior Review findings or prior failing Electron files.
+The initial assignment had no prior Review findings. The current supplied host run
+failed one native integration assertion; its exact result and correction are
+recorded below. No prior failing Electron files were supplied.
 
 ## Delivered interaction
 
@@ -49,8 +51,9 @@ policy changed.
 
 ## Acceptance evidence map
 
-Every runtime/React/Electron item below is authored source coverage and remains
-**pending_host/unrun** in this container unless explicitly listed as executed below.
+This map identifies authored source coverage. Local execution and supplied host
+results are distinguished below; all revised native/Electron checks and final
+acceptance remain **pending_host/unrun**.
 
 | Criterion | Implementation and regression coverage |
 | --- | --- |
@@ -58,7 +61,7 @@ Every runtime/React/Electron item below is authored source coverage and remains
 | A2: empty authority and zero tools through native admission/restart | Controller empty-selection checks; `task-configuration.spec.ts` verifies native offered tools are empty, zero-tool refusal and accounting after complete restart; `proactive-integration.test.ts` counts actual selected-Web implementations at zero allowance. Empty confirmed custody also crosses full restart in `task-confirmations.spec.ts`. |
 | A3: exact validation, boundaries, accessible errors | Pure controller tests cover each minimum/maximum and immediately outside, blanks/nonfinite/fractional text and direct activation. Static controls test associates error IDs and text; mounted native journey submits invalid fields with mouse/Enter, checks preserved text/focus and corrections. |
 | A4: cancel/edit never admits; ordinary in-window drafts retained | Controller review copies/fresh identities; mounted cancellation/media journey checks no task/custody/provider calls. Existing cleanup/lifetime tests retain admitted-versus-unsaved decisions; explicit editing preserves valid fields/checkboxes. |
-| A5: chosen real authority, no omitted tools/new-grant widening | Native configured workspace read returns actual file content; omitted Web invocation cannot execute; later Web grant cannot enter old task. Native label-change/refusal and changed-review conflicts remain. Actual Electron selected-Web tasks omit workspace/Action tools; existing Action-approval/revocation suites remain unchanged. |
+| A5: chosen real authority, no omitted tools/new-grant widening | Native configured workspace read returns actual file content; omitted Web refusal is verified by the native provider transcript, zero implementations and zero charged tool executions; later Web grant cannot enter old task. Native label-change/refusal and changed-review conflicts remain. Actual Electron selected-Web tasks omit workspace/Action tools; existing Action-approval/revocation suites remain unchanged. |
 | A6: chosen physical request/tool exhaustion and absolute deadline persist | New connected configured-budget cases count real HTTP retry sends and native Web implementations, enforce zero/one tool allowance, compare complete accounting after reopen and retry. Empty keyless task expires without dispatch. Existing `tasks/dispatch.test.ts` and `tasks/lifecycle.test.ts` retain safe-replay, charge-before-effect, burned reservations, native deadline and rollback coverage. Electron tests compare chosen limits/counters/deadline after full quit/reopen. |
 | A7: discovery ordering, duplicate labels, unavailable/removed/changed selections and stale replies | Pure controller races and saved-window-state checks; `task-configuration-races.spec.ts` mounts production workspace with held public discovery for late success/failure, origin, disconnect and remount; native later-grant checkbox journey preserves none. Controlled-port mounted evidence is supplemental, not native authority evidence. |
 | A8: separately configured saved attention continuation | `proactive.spec.ts` retains genuine archived/later-page cross-chat attention, stopped-proof/Action checks and capacity/evidence assertions; now configures empty selection plus 3/0/123456 limits, checks original instructions/source/link, cancels, reviews again and fully restarts after linked lost ACK. `task-workspace-races.spec.ts` preserves completed-row continuation coverage with the explicit configuration step. |
@@ -72,7 +75,8 @@ Every runtime/React/Electron item below is authored source coverage and remains
 Source inspection reproduced the current gap: both ordinary review and
 `reviewRetry` copied `client.capabilities()` and `DEFAULT_EXECUTION_BUDGET`
 without selection/allowance inputs. The new static production-workspace regression
-asserts those missing inputs; its React execution is pending host dependencies.
+asserts those missing inputs. Its initial local React execution was unavailable;
+the supplied host run below subsequently passed the static Renderer tests.
 The first attempted pure test invocation stopped at the absent `.js` module
 resolution (Node alone does not resolve source `.js` specifiers to `.ts`); that is
 not a behavioral test pass or evidence of the old runtime's failure. Pure checks
@@ -112,8 +116,78 @@ Final locally executed checks (Node 22.22.3):
 - `node --experimental-strip-types --check <file>` for the 10 changed/new non-JSX `.ts` source/tests/specs: passed. Both changed/new `.tsx` components remain pending host JSX/typechecking.
 - `node scripts/check-docs.mjs`: passed, 100 Markdown files / 666 local links.
 
-All dependency-backed static React, native/private service/disk tests and actual
-Electron journeys above are authored but **pending_host/unrun**. Final controller
+These initial local checks did not execute dependency-backed React/native/disk or
+Electron tests. The supplied host run below subsequently executed the core tests;
+it is not a pass for the revised source or complete Electron acceptance. Final controller
 commands remain frozen install, docs, typecheck, full tests, smoke, build,
 bundle-check and complete `pnpm e2e:isolated`, followed by fresh independent Review
 at the exact final head. This local record does not satisfy A12.
+
+
+## Supplied native failure and unavailable-tool regression correction
+
+The controller's run at `616a482f0e8adfd6c5724fe06dad66bd951c851a`
+completed frozen installation with `--ignore-scripts`, documentation validation
+(100 Markdown files / 666 local links) and full typechecking. Core/integration
+execution reported **627 passed / 628 total**, with one failure:
+`configured subset resolves real native authority: workspace read succeeds,
+omitted Web cannot execute, later grants cannot widen the task` in
+`apps/engine/src/proactive-integration.test.ts:639`. It exhausted the existing
+bounded poll waiting for `needs_attention` after an omitted `web_search` call.
+Script tests, smoke, build, bundle-check and isolated Electron were not reached.
+There is no supplied independent Review or prior failing Electron file.
+
+Source diagnosis: the task configuration explicitly sets native `modelTools` to
+its chosen tools. Existing native Web tests verify that unoffered names return a
+`not available` tool response and cannot run their implementations. A refusal
+before a native ToolTask exists does not establish an uncertain execution.
+The shared production `refreshTask` projects attention from failed/aborted
+ToolTasks or their committed `isError` results; a native submission can instead
+commit its model's subsequent final answer after an unavailable-name refusal.
+The supplied failure identifies the unsatisfied attention predicate; it contains
+no dump of the actual terminal row. This coding container cannot independently
+replay that Harness sequence because dependencies are absent.
+
+The corrected connected regression retains the selected-workspace read and
+later-grant/review-conflict/revocation assertions. The omitted-Web phase now
+requires the synthetic model's committed completion, checks both physical
+provider requests still offer workspace reading but omit Web, and matches the
+exact refused tool-call ID and `not available` response. It requires zero Web
+implementations, zero charged tool executions and exactly two charged physical
+model sends. Full keyless reopen preserves both tasks' complete accounting;
+same-identity retries add neither sends nor implementations. This verifies the
+actual authority boundary without imposing a new attention policy.
+
+A new default-discovered native regression in
+`apps/engine/src/tasks/service.test.ts` exercises the shared production
+`refreshTask` path with an installed but unoffered synthetic tool. It requires
+the actual refusal response, zero implementations and native ToolTasks, a
+committed answer with completed status, and unchanged result/dispatch counts
+through Harness reopen and original retry. The historical adapter used by that
+fixture shares `refreshTask` with the production lifecycle module. The connected
+configured-budget regression remains the production admission/accounting proof.
+Neither regression changes product authority, lifecycle semantics, assertions
+for real uncertain/failed execution, timeouts, retries or the trusted harness.
+
+Revised native execution and TypeScript results are **pending_host/unrun**.
+Related host checks are the failed configured-subset case in
+`proactive-integration.test.ts`, the new lifecycle case in `tasks/service.test.ts`,
+existing `web/native.test.ts` modelTools denial, `workspace-tools.test.ts`, and
+`tasks/{dispatch,lifecycle}.test.ts`. Existing configured request/tool/deadline
+and disk-custody cases passed in the supplied failed run; those historical
+results do not establish a corrected full-suite pass. The host still owns all
+exact-head mandatory gates, complete isolated Electron and fresh independent Review.
+
+
+Rework-local checks actually executed on Node 22.22.3:
+
+- `node --experimental-strip-types --check apps/engine/src/proactive-integration.test.ts`: passed.
+- `node --experimental-strip-types --check apps/engine/src/tasks/service.test.ts`: passed.
+- `node scripts/check-docs.mjs`: passed, 100 Markdown files / 668 local links.
+
+These checks do not execute either native regression or establish TypeScript
+correctness. pnpm/dependencies, TypeScript, Electron and Docker remain unavailable;
+no repeated dependency-backed test attempts were made. Revised native execution,
+full exact-head verification, complete isolated Electron and independent Review
+remain pending_host/unrun. The implementation and authored regressions remain
+ready_for_validation without asserting acceptance.

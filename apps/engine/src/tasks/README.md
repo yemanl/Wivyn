@@ -254,3 +254,14 @@ then compare accounting across reopen and same-identity retry. Existing dispatch
 conservative reservation, stopped-proof, Action and unsafe-replay assertions remain.
 [The acceptance map](../../../../docs/evidence/issue-101/README.md) distinguishes
 authored native/Electron regressions from locally executed dependency-free checks.
+
+
+The Issue #101 omitted-capability regression distinguishes native unavailable-name
+refusal from failed or uncertain tool execution. A model can commit its answer
+after the native `not available` response without creating a ToolTask or consuming
+a guarded implementation allowance. Shared `refreshTask` retains that completed
+answer; genuine failed/aborted ToolTasks and committed error results keep their
+existing attention semantics. A new native service regression checks zero effects
+and ToolTasks plus completed projection through reopen, while the connected
+production test verifies omitted schemas, the exact refusal and physical accounting.
+See the [supplied failure and revised coverage](../../../../docs/evidence/issue-101/README.md#supplied-native-failure-and-unavailable-tool-regression-correction).

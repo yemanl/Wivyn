@@ -1099,3 +1099,36 @@ passed for all 10 changed/new non-JSX TypeScript files. These checks do not vali
 JSX/types or execute React, disk custody, native Engine or Electron. Documentation
 validation passed for 100 Markdown files and 666 local links. All mandatory host
 checks and fresh independent Review remain pending_host/unrun for this source.
+
+
+Supplied #101 controller validation at
+`616a482f0e8adfd6c5724fe06dad66bd951c851a` passed frozen installation
+with `--ignore-scripts`, docs and full typechecking, then reported **627/628
+core/integration tests passed**. The configured-subset native case timed out at
+its omitted-Web `needs_attention` predicate. Static Renderer, configured physical
+request/tool/deadline and connected disk-custody tests passed in that run. Script
+tests, smoke, build, bundle-check and Electron were not reached. This supersedes
+the initial dependency-backed execution limit for that historical source only.
+
+The configured-subset regression now requires native unavailable-tool refusal
+through the exact provider transcript, omitted Web tool schemas, zero actual Web
+implementations/charged tool executions and two charged physical model sends,
+then compares accounting after keyless reopen and original retry. It waits for
+the synthetic model's committed answer: unavailable names can be refused before
+a native ToolTask exists, so that refusal alone does not imply uncertain execution
+or attention. Selected workspace execution, later-grant exclusion and changed
+review/label refusal assertions remain. A new native lifecycle regression covers
+installed-but-unoffered refusal, zero ToolTasks/effects, completed projection and
+reopen/retry using the production `refreshTask` shared by both task adapters.
+Only tests/documentation change in this correction; product policy and all
+trusted timeouts, retries and harness inputs remain intact. The [failure and
+correction record](evidence/issue-101/README.md#supplied-native-failure-and-unavailable-tool-regression-correction)
+identifies related tests and pending_host/unrun revised native/TypeScript,
+complete Electron and independent Review evidence.
+
+
+Rework-local checks on Node 22.22.3: both changed native test files passed
+`node --experimental-strip-types --check`; `node scripts/check-docs.mjs`
+passed (100 Markdown files / 668 local links). These are syntax/documentation
+checks only. No revised native runtime, TypeScript, Electron or full-suite pass
+is claimed in this dependency-free coding container.
