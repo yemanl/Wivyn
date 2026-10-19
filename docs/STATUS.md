@@ -1869,9 +1869,9 @@ independent Review remain pending_host/unrun; no corrected Electron pass is clai
 
 ## Issue #107 repeated controller evidence finding
 
-Review at `9fab928b004c7cb837c4f1869cba2b06635166d5` finds no
-substantiated production-code defect, including in the viewport correction, but
-repeats the P2/A6 controller-status conflict: exitCode 1 at offline_checks versus
+Reviews at `9fab928b004c7cb837c4f1869cba2b06635166d5` and
+`f58556b9447d1e2386696b8d9dfcbc25704fb377` find no substantiated production-code defect, including in the viewport correction, but
+repeat the P2/A6 controller-status conflict: exitCode 1 at offline_checks versus
 a log described as successful through all mandatory commands. All 18 viewport
 record hashes match this snapshot. The original controller evidence and process
 result are absent from Coding, so this phase preserves implementation/tests and
@@ -1886,10 +1886,20 @@ changes are made. The supplied routine-runs.spec.ts focused plan, COMPLETE
 same-head Electron suite, final verification and fresh independent Review remain
 host responsibilities; implementation remains ready_for_validation.
 
-The latest evidence-only Coding revalidation passed complete typecheck,
+The earlier complete evidence-only Coding revalidation passed typecheck,
 **745 core/integration tests and 24 script tests, with one platform skip**,
 build, smoke and bundle-check. Each direct subprocess returned status 0 with no
 signal or spawn error. Final documentation results are captured in the
 subsequentReview command record. These measured results preserve the product and
 test inputs and do not mark the controller evidence finding resolved. No actual
 Electron or original controller-process result is newly demonstrated here.
+
+The latestReadinessCheck in the same evidence record separately captures the
+current documentation-only phase. The latest Review still requires controller
+reconciliation, not another product-code change. No original controller process
+result or final concurrent Electron result is available in this snapshot.
+
+Current readiness checks passed complete typecheck and all 41 relevant routines/
+task-read tests, with direct process status 0 and no signal or spawn error. The
+final docs check is captured in latestReadinessCheck. This focused result does
+not replace complete regression evidence or resolve the controller finding.

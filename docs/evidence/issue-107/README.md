@@ -257,9 +257,10 @@ independent Review remain pending_host/unrun; no corrected Electron pass is clai
 
 ## Repeated controller evidence finding at the viewport-corrected head
 
-Supplied Review at `9fab928b004c7cb837c4f1869cba2b06635166d5` assesses
-A1–A5 positively and substantiates no production-code defect, including in the
-viewport correction. It repeats the sole P2/A6 finding: the controller records
+Supplied Reviews at `9fab928b004c7cb837c4f1869cba2b06635166d5` and
+`f58556b9447d1e2386696b8d9dfcbc25704fb377` assess A1–A5 positively and
+substantiate no production-code defect, including in the viewport correction.
+Both repeat the sole P2/A6 finding: the controller records
 exitCode 1 at offline_checks while Review describes its current-head log as
 successful through all mandatory commands (745 core/integration passes, 24 script
 passes/one skip, docs, typecheck, smoke, build and bundle-check). The concurrent
@@ -283,10 +284,22 @@ host verification. The supplied testing plan still retains routine-runs.spec.ts
 as the focused host target before the COMPLETE same-head suite. Actual Electron
 and fresh independent Review remain pending_host/unrun in Coding.
 
-The latest evidence-only Coding revalidation passed complete typecheck,
+The earlier complete evidence-only Coding revalidation passed typecheck,
 **745 core/integration tests and 24 script tests, with one platform skip**,
 build, smoke and bundle-check. Each direct subprocess returned status 0 with no
 signal or spawn error. Final documentation results are captured in the
 subsequentReview command record. These measured results preserve the product and
 test inputs and do not mark the controller evidence finding resolved. No actual
 Electron or original controller-process result is newly demonstrated here.
+
+For the latest Review, all 18 prior recorded inputs again match before edits;
+the required controller files/process result remain absent. The latestReadinessCheck
+section in review-validation.json records only newly executed readiness checks.
+Product/test inputs and the previously authored regressions remain unchanged.
+No additional product regression or controller/runner change is justified by this
+evidence-only finding. Its required host reconciliation remains unresolved.
+
+Current readiness checks passed complete typecheck and all 41 relevant routines/
+task-read tests, with direct process status 0 and no signal or spawn error. The
+final docs check is captured in latestReadinessCheck. This focused result does
+not replace complete regression evidence or resolve the controller finding.
