@@ -1,8 +1,10 @@
 # Issue #105: committed report → selected ordinary composer
 
-Implementation is **ready_for_validation**, not accepted. The assigned snapshot
-contains Issue #105 and the independent Review described below, with no prior
-failing Electron files.
+Implementation is **ready_for_validation**, not accepted. The current assignment
+supplies a failed complete host Electron run at
+`770bf7f3a102bd0f41eed0872e768721ea862cff`; see the latest host-validation section
+below for its three failures, corrections and prior failing files. Earlier Review
+and validation sections are historical records.
 Only this report-follow-up transition is implemented. The controller owns the
 final exact-head installation/gates, complete isolated Electron run and fresh
 independent Review.
@@ -309,3 +311,66 @@ record match the checked files. Only regression tests, documentation and the
 offline evidence record changed in this correction; production behavior remains
 unchanged. Actual corrected Electron, final host verification and fresh independent
 Review remain pending_host/unrun.
+
+## Host validation: report alert and Inbox delivery setup
+
+The current assignment supplies the complete host run at
+`770bf7f3a102bd0f41eed0872e768721ea862cff`, with offline checks passing and shard
+results of 42 passes, 33 passes/two failures, 41 passes/one failure, and 46 passes:
+**162/165 Electron cases passed**. This supersedes earlier passages' lack of a
+supplied Electron result. It does not establish acceptance. The supplied failure
+artifacts are under `e2e-artifacts/run-jG8JiH` (both race cases) and
+`e2e-artifacts/run-IKnQC0` (Inbox Back), on the host snapshot for that SHA; Coding
+inspected the supplied logs, not those host-only artifact files.
+
+Both `result-staging-races.spec.ts` cases failed at the final refusal assertion
+because the unscoped alert locator found the independent capability-discovery
+failure and the retained-admission refusal. It now requires the alert inside the
+exact labelled Committed task result region. Both alerts remain present; focus,
+exact report ID, stage count, zero mutations/provider calls and all obsolete
+success/failure assertions are preserved.
+
+The `result-staging.spec.ts` ordinary-Back Inbox case timed out waiting for Task
+result after its initial one-shot Refresh. Task commitment and saved Inbox
+delivery are separate Engine work; delivery advances on the existing wake timer,
+while the panel page is an explicit snapshot without automatic Inbox refresh.
+The shared initial route helper now polls the existing read-only bounded Inbox
+page for the exact expected result ID before refreshing once, then checks the
+loaded public result ID and original exact report text. An unrelated result cannot
+satisfy readiness. This applies to all callers of initial route setup. The actual
+Back/reopen loop remains unchanged: no extra selection, refresh or report/item
+read, with original Find/occurrence/scroll/focus, ordinary selection/draft/pending
+and byte-identical retained journal assertions. No decision/send is introduced.
+
+The new default-discovered
+`apps/renderer/src/features/tasks/desktop-staging-regressions.test.ts` extracts and
+executes the actual spec helper/assertion with controlled ports. One models late
+exact delivery alongside an unrelated result using the production Inbox page
+controller; the other uses real static configuration/report rendering to expose
+both independent alerts and checks strict selection cardinality. Before the spec
+correction both failed for the reported causes (0/2 passing); afterward both pass.
+Commands/logs: `pnpm exec tsx --conditions=development --test
+apps/renderer/src/features/tasks/desktop-staging-regressions.test.ts`,
+`/tmp/105-staging-feedback-before.log`, `/tmp/105-staging-feedback-after.log`.
+These are supplemental ordering/selector diagnostics, not actual DOM or Electron.
+The focused run additionally includes `report-back.test.ts` and
+`features/inbox/page-controller.test.ts`: **22/22 pass**, recorded in
+`/tmp/105-staging-feedback-focused.log`. Complete typecheck also passes.
+
+Only tests/docs/evidence change in this correction. No dependency, manifest,
+product/runtime, shared fixture, harness, timeout, retry or gate changes. The host
+must run the prior failing files **`tests/desktop/result-staging-races.spec.ts` and
+`tests/desktop/result-staging.spec.ts` first**, then the **COMPLETE** isolated suite
+at the same head after a focused pass. Related files include `result-find.spec.ts`
+and the existing saved-result/Action-navigation suites. A1–A5 implementation and
+authored coverage remain as mapped above. A6 final exact-head frozen installation,
+complete local verification, corrected actual Electron and fresh independent
+Review remain **pending_host/unrun**. The latest real offline commands and input
+hashes are recorded in [offline-validation.json](offline-validation.json).
+
+Final correction offline verification recorded **exitCode 0** for all six commands:
+`pnpm typecheck`; `pnpm test` (**725 core/integration passes**, 24 script passes
+and one platform skip); `pnpm build`; `pnpm smoke`; `pnpm bundle-check`; and
+`pnpm run docs` (**102 Markdown files / 708 local links**). The refreshed command
+record includes 24 matching source/test hashes. Corrected Electron and final
+SHA-bound host verification/independent Review remain pending_host/unrun.

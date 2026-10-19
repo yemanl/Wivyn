@@ -69,7 +69,7 @@ for (const failure of [false, true]) test(`report staging ignores obsolete ${fai
     await control('reconnect'); await expect(host.getByRole('region', { name: 'Scrollable committed answer', exact: true })).toContainText('Exact report 3');
     const use = host.getByRole('button', { name: 'Use result in a new chat request', exact: true }); await use.focus(); await page.keyboard.press('Enter');
     await expect(host).toHaveAttribute('data-stages', '1'); await expect(host).toHaveAttribute('data-result', '00000000-0000-4000-8000-000000000103');
-    await expect(host.getByRole('alert')).toContainText('retained admission'); await expect(use).toBeFocused(); expect(desktop.calls()).toBe(0);
+    await expect(host.getByRole('region', { name: 'Committed task result', exact: true }).getByRole('alert')).toContainText('retained admission'); await expect(use).toBeFocused(); expect(desktop.calls()).toBe(0);
     await desktop.capture(failure ? 'result-staging-obsolete-failures' : 'result-staging-obsolete-successes');
   } finally { await host.evaluate(el => el.dispatchEvent(new Event('staging-dispose'))); }
 });

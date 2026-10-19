@@ -409,3 +409,13 @@ report. This aligns the existing mandatory regression with window presentation
 restoration; no product or harness behavior changes. The focused host target is
 `tests/desktop/result-find.spec.ts`, followed by the COMPLETE final isolated suite
 and fresh independent Review. Actual Electron remains pending_host/unrun in Coding.
+
+Issue #105's supplied complete host run at
+`770bf7f3a102bd0f41eed0872e768721ea862cff` reports 162/165 passing Electron cases.
+The three failures are mapped to scoped report-refusal assertions and initial
+exact-result Inbox delivery readiness in the
+[correction record](evidence/issue-105/README.md#host-validation-report-alert-and-inbox-delivery-setup).
+Prior failing files are `result-staging-races.spec.ts` and `result-staging.spec.ts`.
+Their corrected source is typechecked, with supplemental default-discovered
+ordering/selector diagnostics; corrected actual Electron remains pending_host/unrun.
+Back preservation still requires zero reload/reselection in its reopen loop.

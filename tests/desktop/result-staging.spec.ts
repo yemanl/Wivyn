@@ -64,17 +64,21 @@ async function setup(desktop: Desktop, page: Page, cross = false) {
   }
   return { a, source, result };
 }
-async function openRoute(page: Page, route: 'skills' | 'tasks' | 'inbox') {
+async function openRoute(page: Page, route: 'skills' | 'tasks' | 'inbox', resultId: string) {
   if (route === 'skills') await page.getByRole('button', { name: 'Skills & actions', exact: true }).click();
   else {
     await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
     await page.getByRole('button', { name: route === 'tasks' ? 'Tasks' : 'Inbox', exact: true }).click();
   }
   if (route === 'inbox') {
+    // Commitment precedes the independent Engine delivery wake. The panel reads
+    // a snapshot; waiting on a missing row cannot refresh an earlier empty page.
+    await expect.poll(() => page.evaluate(id => window.wivyn.proactive.inbox({ hidden: false, limit: 16 }).then(p => p.items.some(i => i.target.kind === 'result' && i.target.resultId === id)), resultId)).toBe(true);
     await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
     await page.getByRole('list', { name: 'Saved updates', exact: true }).getByRole('button', { name: 'Task result', exact: true }).click();
   } else await page.getByRole('button', { name: 'View committed result', exact: true }).click();
   await expect(resultRegion(page)).toHaveText(REPORT);
+  await expect(page.locator('.result-answer')).toHaveAttribute('data-result-id', resultId);
   return page.getByRole('button', { name: route === 'inbox' ? 'Use result in a new request' : 'Use result in a new chat request', exact: true });
 }
 for (const cross of [false, true]) test(`Skills report staging: ${cross ? 'saved B report into selected A with absent-admission recovery' : 'selected-chat report and separate owner Send'}`, async ({ desktop }) => {
@@ -141,7 +145,7 @@ test('Length refusal is announced beside the unchanged loaded report in Skills, 
     await app.evaluate(({ BrowserWindow, nativeTheme }, size) => { BrowserWindow.getAllWindows()[0]!.setSize(size.width, size.height); nativeTheme.themeSource = size.width === 760 ? 'dark' : 'light'; }, { width, height });
     await page.emulateMedia({ colorScheme: null, forcedColors: 'active', reducedMotion: 'reduce' });
     const chatTop = await page.getByRole('region', { name: 'Scrollable conversation', exact: true }).evaluate(el => el.scrollTop);
-    const use = await openRoute(page, route);
+    const use = await openRoute(page, route, result.resultId);
     await page.getByRole('button', { name: 'Find in result', exact: true }).click();
     const query = page.getByRole('textbox', { name: 'Find saved result text', exact: true }); await query.fill('needle'); await query.press('Enter');
     const offset = await resultRegion(page).locator('mark[data-active="true"]').getAttribute('data-result-offset');
@@ -175,7 +179,7 @@ test('In-flight and retained admission refusals preserve the original journal an
   }).toBe(1);
   await expect.poll(() => app.evaluate(() => typeof (globalThis as unknown as { __releaseStagingSubmit?: () => void }).__releaseStagingSubmit)).toBe('function');
   const bytes = await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8'); const before = desktop.calls(); const baseline = await counts(app);
-  const use = await openRoute(page, 'skills');
+  const use = await openRoute(page, 'skills', result.resultId);
   await page.getByRole('button', { name: 'Find in result', exact: true }).click();
   const query = page.getByRole('textbox', { name: 'Find saved result text', exact: true }); await query.fill('needle'); await query.press('Enter');
   await use.focus(); await page.keyboard.press('Enter'); await expect(page.getByRole('alert')).toContainText('confirming a submission'); await expect(use).toBeFocused();
@@ -183,7 +187,7 @@ test('In-flight and retained admission refusals preserve the original journal an
   await expect(page.locator('.status-detail')).toContainText('Admission unknown');
   await page.keyboard.press('Space'); await expect(page.getByRole('alert')).toContainText('retained admission'); await expect(query).toHaveValue('needle');
   for (const route of ['tasks', 'inbox'] as const) {
-    await back(page); const action = await openRoute(page, route); await action.click(); await expect(page.getByRole('alert')).toContainText('retained admission'); await expect(action).toBeFocused();
+    await back(page); const action = await openRoute(page, route, result.resultId); await action.click(); await expect(page.getByRole('alert')).toContainText('retained admission'); await expect(action).toBeFocused();
   }
   expect(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).toBe(bytes); expect(await counts(app)).toEqual(baseline); expect(desktop.calls()).toBe(before);
   await page.getByRole('button', { name: 'Find in result', exact: true }).click(); await query.fill('needle'); await query.focus();
@@ -220,7 +224,7 @@ for (const route of ['skills', 'saved-skills', 'tasks', 'inbox'] as const) test(
       await message(page).fill('Original retained ordinary admission for Back'); await message(page).press('Enter');
       await expect(page.getByRole('alert')).toContainText('Admission unknown');
     }
-    await openRoute(page, retained ? 'inbox' : 'tasks');
+    await openRoute(page, retained ? 'inbox' : 'tasks', result.resultId);
   }
   await page.getByRole('button', { name: 'Find in result', exact: true }).click();
   const query = page.getByRole('textbox', { name: 'Find saved result text', exact: true }); await query.fill('needle');

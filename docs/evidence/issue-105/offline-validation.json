@@ -1,6 +1,6 @@
 {
   "phase": "coding_offline",
-  "correction": "committed-only Electron regression distinguishes retained completed report from a distinct failed task",
+  "correction": "test-only: scope report refusal alert and wait for exact Inbox delivery before initial refresh",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -86,11 +86,11 @@
     },
     {
       "file": "tests/desktop/result-staging.spec.ts",
-      "sha256": "ea8b88bcb1e44a49f6bce8c7002ae49f6cd848b7ce2615ed3ad34474fae37a72"
+      "sha256": "ad49f8a51ab3ee6e80bd667fa018909e8128f0692465d6c8ce443f0eef43acde"
     },
     {
       "file": "tests/desktop/result-staging-races.spec.ts",
-      "sha256": "752d1e30eca2fbc465f01bc52f4672528a2001354d48b18177336eb7371fc569"
+      "sha256": "dae31336281e9ca1c4ddf72f1d46af8fe1ebd87b6d53da9b75a7e2c1b6651b2f"
     },
     {
       "file": "tests/desktop/result-find.spec.ts",
@@ -99,6 +99,10 @@
     {
       "file": "apps/renderer/src/features/tasks/saved-skills-navigation.test.ts",
       "sha256": "6f5933bb7e28cd4aa2f3d4a82b6e585ce342ebd66c4d3d71a0205201e3077450"
+    },
+    {
+      "file": "apps/renderer/src/features/tasks/desktop-staging-regressions.test.ts",
+      "sha256": "59c206ab931e3de457e4d32691fee94e726841ffa84f98d78c699f5f15934dfa"
     }
   ],
   "commands": [
@@ -106,19 +110,19 @@
       "command": "pnpm typecheck",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 14504,
-      "log": "/tmp/105-failed-report-final-typecheck.log",
+      "durationMs": 14207,
+      "log": "/tmp/105-staging-feedback-final-typecheck.log",
       "summary": []
     },
     {
       "command": "pnpm test",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 32328,
-      "log": "/tmp/105-failed-report-final-test.log",
+      "durationMs": 32422,
+      "log": "/tmp/105-staging-feedback-final-test.log",
       "summary": [
-        "# tests 723",
-        "# pass 723",
+        "# tests 725",
+        "# pass 725",
         "# fail 0",
         "# skipped 0",
         "# tests 25",
@@ -131,16 +135,16 @@
       "command": "pnpm build",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 6925,
-      "log": "/tmp/105-failed-report-final-build.log",
+      "durationMs": 6587,
+      "log": "/tmp/105-staging-feedback-final-build.log",
       "summary": []
     },
     {
       "command": "pnpm smoke",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 799,
-      "log": "/tmp/105-failed-report-final-smoke.log",
+      "durationMs": 761,
+      "log": "/tmp/105-staging-feedback-final-smoke.log",
       "summary": [
         "API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified."
       ]
@@ -149,8 +153,8 @@
       "command": "pnpm bundle-check",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 162,
-      "log": "/tmp/105-failed-report-final-bundle-check.log",
+      "durationMs": 156,
+      "log": "/tmp/105-staging-feedback-final-bundle-check.log",
       "summary": [
         "Both frontend bundles exclude provider secrets/runtime; production host excludes test flags."
       ]
@@ -159,10 +163,10 @@
       "command": "pnpm run docs",
       "exitCode": 0,
       "signal": null,
-      "durationMs": 166,
-      "log": "/tmp/105-failed-report-final-docs.log",
+      "durationMs": 154,
+      "log": "/tmp/105-staging-feedback-final-docs.log",
       "summary": [
-        "Documentation check passed: 102 Markdown files, 704 local links."
+        "Documentation check passed: 102 Markdown files, 708 local links."
       ]
     }
   ],
@@ -173,10 +177,37 @@
     "fresh independent Review",
     "historical controller evidence-envelope status reconciliation"
   ],
+  "supplied_host_validation": {
+    "sha": "770bf7f3a102bd0f41eed0872e768721ea862cff",
+    "status": "failed",
+    "passed": 162,
+    "failed": 3,
+    "total": 165,
+    "previousFailedE2EFiles": [
+      "tests/desktop/result-staging-races.spec.ts",
+      "tests/desktop/result-staging.spec.ts"
+    ],
+    "source": "LOOP-ISSUE.json review logs; host artifact files not inspected"
+  },
+  "regression_diagnostics": {
+    "before": {
+      "command": "pnpm exec tsx --conditions=development --test apps/renderer/src/features/tasks/desktop-staging-regressions.test.ts",
+      "passed": 0,
+      "failed": 2,
+      "log": "/tmp/105-staging-feedback-before.log"
+    },
+    "focused": {
+      "command": "pnpm exec tsx --conditions=development --test apps/renderer/src/features/tasks/desktop-staging-regressions.test.ts apps/renderer/src/features/tasks/report-back.test.ts apps/renderer/src/features/inbox/page-controller.test.ts",
+      "passed": 22,
+      "failed": 0,
+      "log": "/tmp/105-staging-feedback-focused.log"
+    },
+    "limitation": "Controlled spec ports, production page controller and static React rendering; not mounted DOM or actual Electron proof"
+  },
   "finalDocumentationCheck": {
     "command": "pnpm run docs",
     "exitCode": 0,
     "signal": null,
-    "summary": "> wivyn@0.0.0 docs /workspace\n> node scripts/check-docs.mjs\n\nDocumentation check passed: 102 Markdown files, 704 local links."
+    "summary": "> wivyn@0.0.0 docs /workspace\n> node scripts/check-docs.mjs\n\nDocumentation check passed: 102 Markdown files, 708 local links."
   }
 }

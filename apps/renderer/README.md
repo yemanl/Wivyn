@@ -684,3 +684,12 @@ If that new task fails, its row has no committed-result destination and its deta
 has no committed answer/result ID; the prior report and its Find remain associated
 with the original completed task. The Result Find Electron regression checks both
 facts together after tab restoration, preserving held/provisional exclusion.
+
+Issue #105's staging Electron setup waits for the exact saved Inbox result before
+refreshing its initial page: task commitment can precede delivery's existing
+Engine wake. Subsequent ordinary Back restoration still performs no selection or
+report reread. Supplemental race checks resolve the refusal alert inside its
+labelled report region, preserving independent configuration alerts. The
+[host validation correction record](../../docs/evidence/issue-105/README.md#host-validation-report-alert-and-inbox-delivery-setup)
+distinguishes reproduced offline ordering/selector diagnostics from pending
+corrected actual Electron execution.

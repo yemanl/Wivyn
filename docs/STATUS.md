@@ -1711,3 +1711,36 @@ bundle-check and docs (102 Markdown files / 704 local links). The command record
 contains 23 matching source/test hashes. This correction changes regressions/docs/
 evidence only; actual Electron, complete final host validation and fresh independent
 Review remain pending_host/unrun.
+
+## Issue #105 host validation correction: report alert and Inbox delivery setup
+
+The supplied complete isolated Electron run at
+`770bf7f3a102bd0f41eed0872e768721ea862cff` reports 162 passing cases and three
+failures. Both supplemental staging-race cases matched the independent capability-
+discovery alert as well as the report refusal. Their assertion now resolves the
+alert inside the labelled Committed task result region. The native ordinary-Back
+Inbox case refreshed before the independent Engine delivery wake published its
+saved result; waiting on a missing row could not update that page snapshot.
+Initial route setup now waits read-only for the exact committed result ID in the
+bounded saved Inbox page before its explicit refresh, and checks the loaded
+report's public result ID. Back/reopen itself still performs no refresh, selection
+or reread, and retains all report/Find/reader/focus, journal and zero-effect checks.
+
+Two default-discovered diagnostics execute the spec helper/assertion with
+controlled ports and real page-controller/static component output. Both reproduce
+the old defects, including an unrelated saved result and simultaneous alerts;
+both pass after correction. All 22 focused regressions and complete typecheck pass
+locally. These are ordering/selector diagnostics, not mounted Electron evidence.
+No product, dependency, manifest, fixture, runner, timeout or retry changes.
+See the [host failure and correction record](evidence/issue-105/README.md#host-validation-report-alert-and-inbox-delivery-setup).
+Corrected focused files are `result-staging-races.spec.ts` and
+`result-staging.spec.ts`; the host must then run the COMPLETE suite at that same
+head. Final host verification and fresh independent Review remain pending_host/unrun;
+implementation and authored regressions are ready_for_validation.
+
+Final host-failure correction offline checks all exited 0: complete typecheck,
+725 core/integration tests, 24 script tests with one platform skip, build, smoke,
+bundle-check and docs (102 Markdown files / 708 local links). The refreshed
+command record binds 24 source/test inputs. The supplied 162/165 host result is
+historical failed-head evidence; corrected actual Electron and independent Review
+remain pending_host/unrun.
