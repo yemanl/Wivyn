@@ -119,3 +119,47 @@ test('stable maximum-size discovery preserves a rejected review draft; genuinely
   assert.match(c.state().message, /Selected capabilities changed or are unavailable/); assert.equal(c.review(), null);
   assert.deepEqual(c.state().selected, reviewed.capabilities, 'real identity changes stay visible rather than being silently replaced');
 });
+
+test('precision-losing fractions, boundary rounding and exponent underflow never produce an integer review', async () => {
+  const c = createManualConfiguration(async () => [], defaults, source); await c.refresh();
+  const invalid = {
+    modelRequests: ['0.99999999999999999', '1.0000000000000001', '32.000000000000001', '0x10', '1e1'],
+    toolCalls: ['-0.00000000000000001', '0.00000000000000001', '128.00000000000001', '1e-9999', '-1e-9999', `0.${'0'.repeat(330)}1`],
+    durationMs: ['999.99999999999999', '1000.00000000000001', '3600000.0000000001', '1e-9999'],
+  };
+  for (const key of allowanceFields) {
+    for (const text of invalid[key]) {
+      c.field(key, text);
+      assert.equal(c.review(), null, `${key} must reject exact text ${text}`);
+      assert.equal(c.state().fields[key], text); assert.match(c.state().errors[key]!, /Enter a whole number from/);
+    }
+    c.field(key, fields[key]); assert.equal(c.state().errors[key], undefined);
+  }
+  assert.deepEqual(c.review()!.budget, { modelRequests: 3, toolCalls: 0, durationMs: 12345 });
+});
+
+test('authoritative local resets retire a frozen review during disconnect; reconnect permits a fresh configuration without remount', async () => {
+  for (const reset of ['begin', 'restore', 'edit'] as const) {
+    const held = deferred<typeof a[]>(); let discover = Promise.resolve([a]); let calls = 0;
+    const c = createManualConfiguration(() => { calls++; return discover; }, defaults, source);
+    await c.refresh(); c.toggle(a.id, false); c.field('durationMs', '1001');
+    const ordinary = c.state(); discover = held.promise; const stale = c.refresh();
+    const original = c.review(); assert.equal(original, null, 'discovery still loading');
+    held.resolve([a]); await stale; const reviewed = c.review()!;
+    c.connection(false);
+    if (reset === 'begin') c.begin({ ...source, content: '' });
+    if (reset === 'restore') c.restore(ordinary, source);
+    if (reset === 'edit') c.edit();
+    assert.equal(c.state().review, null, reset);
+    assert.equal(c.state().status, 'unavailable');
+    await c.refresh(); assert.equal(calls, 2, 'disconnected reset cannot discover or send work');
+    c.content('Offline edit'); c.field('durationMs', '1002'); assert.equal(c.review(), null);
+    assert.notEqual(c.state().source.content, 'Offline edit'); assert.notEqual(c.state().fields.durationMs, '1002');
+    c.connection(true); discover = Promise.resolve([a]); await c.refresh();
+    c.content('Next task'); c.field('durationMs', '1003'); c.toggle(a.id, false);
+    const next = c.review()!; assert.ok(next, reset);
+    assert.equal(next.content, 'Next task'); assert.equal(next.budget.durationMs, 1003); assert.deepEqual(next.capabilities, []);
+    assert.notEqual(next.taskId, reviewed.taskId); assert.notEqual(next.requestId, reviewed.requestId);
+    assert.equal(reviewed.budget.durationMs, 1001); assert.deepEqual(reviewed.capabilities, []);
+  }
+});

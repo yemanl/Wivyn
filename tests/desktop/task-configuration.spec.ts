@@ -90,8 +90,12 @@ test('configuration validation, cancel/edit, keyboard and compact media never ad
   const review = page.getByRole('button', { name: 'Review task', exact: true });
   await requests.focus(); await page.keyboard.press('Tab'); await expect(tools).toBeFocused();
   await page.keyboard.press('Tab'); await expect(duration).toBeFocused();
-  for (const [field, min, max] of [[requests, 1, 32], [tools, 0, 128], [duration, 1000, 3600000]] as const) {
-    for (const invalid of ['', 'Infinity', '1.5', String(min - 1), String(max + 1)]) {
+  for (const [field, min, max, precisionCases] of [
+    [requests, 1, 32, ['0.99999999999999999', '1.0000000000000001', '32.000000000000001']],
+    [tools, 0, 128, ['-0.00000000000000001', '0.00000000000000001', '128.00000000000001', '1e-9999', '-1e-9999', `0.${'0'.repeat(330)}1`]],
+    [duration, 1000, 3600000, ['999.99999999999999', '1000.00000000000001', '3600000.0000000001']],
+  ] as const) {
+    for (const invalid of ['', 'Infinity', '1.5', String(min - 1), String(max + 1), ...precisionCases]) {
       await field.fill(invalid); await review.click(); await expect(field).toBeFocused(); await expect(field).toHaveValue(invalid);
       await expect(field).toHaveAttribute('aria-invalid', 'true'); await expect(page.getByRole('region', { name: 'Confirm task allowance' })).toHaveCount(0);
       await field.press('Enter'); await expect(page.getByRole('region', { name: 'Confirm task allowance' })).toHaveCount(0);

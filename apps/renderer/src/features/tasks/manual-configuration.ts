@@ -9,8 +9,10 @@ const bounds = { modelRequests: [1, 32], toolCalls: [0, 128], durationMs: [1000,
 export function validateAllowance(fields: AllowanceText) {
   const errors: Partial<AllowanceText> = {}; const values = {} as ExecutionBudget;
   for (const key of allowanceFields) {
-    const text = fields[key]; const value = Number(text); const [min, max] = bounds[key];
-    if (!text.trim() || !Number.isFinite(value) || !Number.isInteger(value) || value < min || value > max) errors[key] = `Enter a whole number from ${min} to ${max}${key === 'durationMs' ? ' milliseconds' : ''}.`;
+    // Check the representation before conversion: Number can round fractions or
+    // underflow exponent input onto a valid integer boundary.
+    const text = fields[key].trim(); const value = /^[0-9]+$/.test(text) ? Number(text) : NaN; const [min, max] = bounds[key];
+    if (!Number.isSafeInteger(value) || value < min || value > max) errors[key] = `Enter a whole number from ${min} to ${max}${key === 'durationMs' ? ' milliseconds' : ''}. Use decimal digits only.`;
     else values[key] = value;
   }
   return { errors, budget: Object.keys(errors).length ? null : values };
@@ -37,18 +39,20 @@ export function createManualConfiguration(discover: ProactiveClient['capabilitie
     state: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     begin(value: ManualSource) {
-      if (!alive || !connected) return;
-      epoch++; publish({ source: { ...value }, fields: { modelRequests: String(defaults.modelRequests), toolCalls: String(defaults.toolCalls), durationMs: String(defaults.durationMs) }, errors: {}, choices: [], selected: [], initialized: false, status: 'loading', review: null, message: '' });
+      // Settlement may complete after disconnection. Retire local review state
+      // even then; editable() still fences discovery, edits and new reviews.
+      if (!alive) return;
+      epoch++; publish({ source: { ...value }, fields: { modelRequests: String(defaults.modelRequests), toolCalls: String(defaults.toolCalls), durationMs: String(defaults.durationMs) }, errors: {}, choices: [], selected: [], initialized: false, status: connected ? 'loading' : 'unavailable', review: null, message: '' });
     },
     restore(saved: ManualConfigurationState, value: ManualSource) {
-      if (!alive || !connected) return;
+      if (!alive) return;
       epoch++; publish({ ...saved, source: { ...value }, fields: { ...saved.fields }, selected: saved.selected.map(c => ({ ...c })), review: null, status: 'unavailable', message: '' });
     },
     content(value: string) { if (editable() && state.source.retryOf === null) publish({ source: { ...state.source, content: value } }); },
     connection(value: boolean) { if (connected === value) return; connected = value; epoch++; if (!state.review) publish({ status: 'unavailable', message: 'Capability discovery unavailable. Refresh capabilities before reviewing.' }); },
     dispose() { alive = false; epoch++; listeners.clear(); },
     cancel() { if (!alive) return; epoch++; publish({ review: null, status: 'unavailable', message: 'Configuration cancelled. Refresh capabilities before another review.' }); },
-    edit() { if (!alive || !connected) return; epoch++; publish({ review: null, message: '', status: 'unavailable' }); },
+    edit() { if (!alive) return; epoch++; publish({ review: null, message: '', status: 'unavailable' }); },
     field(key: AllowanceField, text: string) {
       if (!editable()) return;
       const fields = { ...state.fields, [key]: text }; publish({ fields, errors: validateAllowance(fields).errors, message: '' });

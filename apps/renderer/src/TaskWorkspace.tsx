@@ -74,10 +74,16 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
   const continuationVersion = useRef(0);
   const reviewRegion = useRef<HTMLElement>(null);
   const configurationRegion = useRef<HTMLDivElement>(null);
-  const returnReviewFocus = useRef(false);
+  const capabilityRefresh = useRef<HTMLButtonElement>(null);
+  const continuationCancel = useRef<HTMLButtonElement | null>(null);
+  const returnConfigurationFocus = useRef<'review' | 'refresh' | null>(null);
   const captureReviewRegion = useCallback((node: HTMLElement | null) => {
-    if (!node && reviewRegion.current?.contains(document.activeElement)) returnReviewFocus.current = true;
+    if (!node && reviewRegion.current?.contains(document.activeElement)) returnConfigurationFocus.current = 'review';
     reviewRegion.current = node;
+  }, []);
+  const captureContinuationCancel = useCallback((node: HTMLButtonElement | null) => {
+    if (!node && continuationCancel.current === document.activeElement) returnConfigurationFocus.current = 'refresh';
+    continuationCancel.current = node;
   }, []);
   useEffect(() => {
     const unsubscribe = configuration.subscribe(() => {
@@ -165,16 +171,20 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
   useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); }, [connected, detailController]);
   useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, detailController]);
   const locked = busy || admissionBusy || !connected || operation?.status === 'saving';
+  const configurationDisabled = locked || !!admissions.get(configurationState.source.conversationId) || !!recovery?.blocked(configurationState.source.conversationId);
+  // Retiring controls request focus at detachment. Wait for discovery/guards,
+  // then recover only focus still on body; another focused control wins.
   useEffect(() => {
-    if (!attempt && !locked && returnReviewFocus.current && configurationState.status === 'ready') {
-      returnReviewFocus.current = false;
+    if (!attempt && !configurationDisabled && returnConfigurationFocus.current && configurationState.status !== 'loading') {
+      const preferred = returnConfigurationFocus.current; returnConfigurationFocus.current = null;
       if (document.activeElement === document.body) {
         const review = configurationRegion.current?.querySelector<HTMLButtonElement>('button[type="submit"]');
-        const destination = review && !review.disabled ? review : document.getElementById(instructionsId);
+        const destination = preferred === 'refresh' || configurationState.status === 'unavailable'
+          ? capabilityRefresh.current : review && !review.disabled ? review : document.getElementById(instructionsId);
         destination?.focus({ preventScroll: true });
       }
     }
-  }, [attempt, locked, configurationState.status]);
+  }, [attempt, configurationDisabled, configurationState.status]);
   function closeAttention(binding: TaskBinding) {
     if (locked) return;
     if (detailState.binding?.taskId === binding.taskId && detailState.binding.conversationId === binding.conversationId) void detailController.close(binding);
@@ -239,8 +249,8 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
       <label htmlFor={instructionsId}>Task instructions</label><textarea id={instructionsId} value={configurationState.source.retryOf ? configurationState.source.content : content} maxLength={8000} disabled={!!attempt || locked || !!configurationState.source.retryOf} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); configuration.content(e.target.value); }} />
       {!attempt && <div ref={configurationRegion}>
         {configurationState.source.retryOf && <><p>Configure a separate new attempt. Source conversation: {configurationState.source.conversationId}. Earlier task: {configurationState.source.retryOf}. Original instructions are fixed.</p>
-          <button type="button" disabled={locked} onClick={() => { continuationVersion.current++; configuration.restore(ordinaryConfiguration.current, { conversationId, content, retryOf: null }); void configuration.refresh(); }}>Cancel new attempt</button></>}
-        <ManualTaskConfiguration controller={configuration} state={configurationState} disabled={locked || !!admissions.get(configurationState.source.conversationId) || !!recovery?.blocked(configurationState.source.conversationId)} onReview={() => {
+          <button ref={captureContinuationCancel} type="button" disabled={locked} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} onClick={() => { continuationVersion.current++; configuration.restore(ordinaryConfiguration.current, { conversationId, content, retryOf: null }); void configuration.refresh(); }}>Cancel new attempt</button></>}
+        <ManualTaskConfiguration refreshRef={capabilityRefresh} controller={configuration} state={configurationState} disabled={configurationDisabled} onReview={() => {
           if (locked || admissions.get(configurationState.source.conversationId) || recovery?.blocked(configurationState.source.conversationId)) return false;
           const value = configuration.review(); if (!value) return false;
           retry.current = null; setError(''); setAttempt(value); return true;

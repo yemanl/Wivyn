@@ -4,7 +4,9 @@ Implementation and authored regressions are ready for host validation. This page
 records source coverage and local observations, not acceptance or a full-suite pass.
 The initial assignment had no prior Review findings. Supplied validation first
 identified a native assertion failure; the subsequent complete Electron run
-reported four failures. Both records and the scoped corrections appear below.
+reported four failures. A later passing complete run received independent Review
+REWORK for three uncovered configuration/validation/focus defects. All records
+and their scoped corrections appear below.
 
 ## Delivered interaction
 
@@ -61,7 +63,7 @@ acceptance remain **pending_host/unrun**.
 | --- | --- |
 | A1: both entry points, subset, nondefault allowance, exact final review | Shared workspace/configuration; `ManualTaskConfiguration.test.ts` reproduces the formerly missing controls; `manual-configuration.test.ts` captures subset/nondefault review; `task-configuration.spec.ts` runs native selected-Web journeys from both entry points. |
 | A2: empty authority and zero tools through native admission/restart | Controller empty-selection checks; `task-configuration.spec.ts` verifies native offered tools are empty, zero-tool refusal and accounting after complete restart; `proactive-integration.test.ts` counts actual selected-Web implementations at zero allowance. Empty confirmed custody also crosses full restart in `task-confirmations.spec.ts`. |
-| A3: exact validation, boundaries, accessible errors | Pure controller tests cover each minimum/maximum and immediately outside, blanks/nonfinite/fractional text and direct activation. Static controls test associates error IDs and text; mounted native journey submits invalid fields with mouse/Enter, checks preserved text/focus and corrections. |
+| A3: exact validation, boundaries, accessible errors | Pure controller tests cover each minimum/maximum and immediately outside, precision-losing fractions, exponent/decimal underflow, blanks/nonfinite/fractional text and direct activation. Static controls test associates error IDs and text; mounted native journey submits invalid fields with mouse/Enter, checks preserved text/focus and corrections. |
 | A4: cancel/edit never admits; ordinary in-window drafts retained | Controller review copies/fresh identities; mounted cancellation/media journey checks no task/custody/provider calls. Existing cleanup/lifetime tests retain admitted-versus-unsaved decisions; explicit editing preserves valid fields/checkboxes. |
 | A5: chosen real authority, no omitted tools/new-grant widening | Native configured workspace read returns actual file content; omitted Web refusal is verified by the native provider transcript, zero implementations and zero charged tool executions; later Web grant cannot enter old task. Native label-change/refusal and changed-review conflicts remain. Actual Electron selected-Web tasks omit workspace/Action tools; existing Action-approval/revocation suites remain unchanged. |
 | A6: chosen physical request/tool exhaustion and absolute deadline persist | New connected configured-budget cases count real HTTP retry sends and native Web implementations, enforce zero/one tool allowance, compare complete accounting after reopen and retry. Empty keyless task expires without dispatch. Existing `tasks/dispatch.test.ts` and `tasks/lifecycle.test.ts` retain safe-replay, charge-before-effect, burned reservations, native deadline and rollback coverage. Electron tests compare chosen limits/counters/deadline after full quit/reopen. |
@@ -69,7 +71,7 @@ acceptance remain **pending_host/unrun**.
 | A8: separately configured saved attention continuation | `proactive.spec.ts` retains genuine archived/later-page cross-chat attention, stopped-proof/Action checks and capacity/evidence assertions; now configures empty selection plus 3/0/123456 limits, checks original instructions/source/link, cancels, reviews again and fully restarts after linked lost ACK. `task-workspace-races.spec.ts` preserves completed-row continuation coverage with the explicit configuration step. |
 | A9: committed lost ACK and full restart preserve exact review | Existing mounted `task-confirmations.spec.ts` committed-ACK journey now chooses one of two capabilities plus 3/0/123457 limits, compares exact saved payload and authoritative accounting after full Engine/Electron restart, and cleans without resend. `task-confirmation-service.test.ts` crosses production config → real Main disk custody → private read-only comparison → full Engine/custody recreation with ordered two-choice nondefault payload and mismatch rejection. |
 | A10: saved-before-forward and linked original recovery | Existing Skills full-restart journey now confirms empty selection and nondefault 3/0/123457 allowance. New linked saved-but-withheld full-restart journey retains Web-only 2/0/234567 review through current-policy refusal, read-only reconciliation and explicit original retry. Exact identities/file/one-task/provider-count checks remain. Existing recovery/lifetime/corruption/private-boundary tests retain uncertainty guards. |
-| A11: mounted keyboard, media, focus and preservation | Native configuration journeys cover Space/Enter/Tab, field errors, composition/229, explicit edit/cancel/confirm, 760×560/900×700, light/dark, forced colors/reduced motion and wrapped exact review. Supplemental held-discovery workspace tests exercise asynchronous focus/state and focus return when a saved-choice checkbox is removed. Existing chat, Find/reader/filter/pins, result/attention/Action, Inbox/routines, lost-ACK/absence and isolation assertions remain part of complete host suite. |
+| A11: mounted keyboard, media, focus and preservation | Native configuration journeys cover Space/Enter/Tab, field errors, composition/229, explicit edit/cancel/confirm, 760×560/900×700, light/dark, forced colors/reduced motion and wrapped exact review. Supplemental held-discovery workspace tests exercise asynchronous focus/state and focus return when a saved-choice checkbox is removed. `task-configuration-focus.spec.ts` covers Enter/Space review and continuation cancellation through discovery failure/success and deliberate focus movement. Real-file lifetime tests cover both cleanup paths across disconnect/reconnect without remount or resend. Existing chat, Find/reader/filter/pins, result/attention/Action, Inbox/routines, lost-ACK/absence and isolation assertions remain part of complete host suite. |
 | A12: default discovery and mandatory final evidence | New tests use existing `features/tasks/*.test.ts`, Engine root `*.test.ts` and `tests/desktop/*.spec.ts` discovery. Manifests/harness unchanged. Frozen install, full docs/typecheck/test/smoke/build/bundle-check, complete isolated Electron and fresh independent Review are pending_host/unrun; focused or historical passes do not establish acceptance. |
 
 ## Local checks and limits
@@ -276,3 +278,84 @@ Current rework checks actually executed on Node 22.22.3:
 
 No revised Electron, React, dependency-backed or independent Review pass is
 claimed. The supplied 116/120 result remains failed historical evidence.
+
+## Independent Review corrections: disconnected settlement, exact text and focus
+
+The supplied independent Review at
+`0c9399c00412dffbd1e95a91397aa5b669cc1d43` records successful frozen
+installation, docs, full typechecking, **631 core/integration tests**, **24 script
+tests** (one platform skip), smoke, build, bundle-check and **120/120 isolated
+Electron tests**, following a 19-test focused diagnostic pass. Review nevertheless
+returned **REWORK** for three uncovered defects in A3/A11, so A12 was not accepted.
+These are supplied historical results, not checks executed by Coding or evidence
+for the corrected source. This assignment lists no prior-failing Electron files.
+
+Two new default-discovered controller regressions were run before implementation:
+**10 passed, 2 failed** on Node 22.22.3. The precision case accepted
+`0.99999999999999999` model requests as 1; the disconnected-reset case retained
+its frozen review after `begin`. After the scoped corrections all **12 passed**.
+The reset regression covers `begin`, `restore` and `edit`, blocked offline
+editing/discovery/review, refreshed configuration after reconnect, fresh identities
+and an unchanged original immutable review. The precision regression covers all
+three fields, fractions just outside boundaries, lost fractional precision,
+exponent underflow, decimal underflow and unsupported hexadecimal/exponent notation.
+Rejected text remains exact with associated errors; correction clears each error.
+
+The three findings and corrections are:
+
+1. **Disconnected authoritative cleanup (A11; related A4/A9/A10).** Local
+   `begin`, `restore` and `edit` can retire the configuration review while
+   disconnected. Connection and mounted-lifetime guards still forbid discovery,
+   field/content changes, selection and review; a fresh offline reset reports
+   unavailable. Admission/custody settlement and its exact-identity comparison
+   remain unchanged. Two mounted regressions in
+   `tests/desktop/task-confirmation-lifetimes.spec.ts` hold real Main-file cleanup,
+   disconnect the production workspace, complete either automatic or recovery
+   acknowledgement, reconnect and configure a new review without remount. They
+   assert fresh task/request identities, edited allowance/instructions, empty
+   custody, one original native task, **one admission call** and zero provider
+   sends. Only the spec-local reply timing/connection presentation is controlled;
+   Main, preload, Engine and the file remain real.
+2. **Exact allowance representation (A3).** Validation checks trimmed unsigned
+   decimal digits before converting and applies the unchanged safe-integer/range
+   bounds afterwards. Decimal fractions, exponent/hexadecimal notation and
+   underflow cannot become an accepted integer through floating-point rounding.
+   Help/error text states decimal digits only. The existing mounted native
+   validation journey in `tests/desktop/task-configuration.spec.ts` now submits
+   precision-losing fractions immediately outside every field's bounds and tool
+   underflow through mouse and Enter; it verifies retained input, associated
+   errors/focus, no review and successful correction. Its existing zero
+   task/custody/provider and keyboard/media assertions remain.
+3. **Cancellation and failed-discovery focus (A11).** Review return chooses
+   capability Refresh if discovery is unavailable. Removing a focused **Cancel
+   new attempt** requests Refresh after returning to ordinary configuration.
+   Focus waits for enabled configuration, uses `preventScroll` and respects a
+   deliberately focused control. Successful review return still targets Review
+   (or instructions for an empty draft). New supplemental mounted production
+   workspace coverage in `tests/desktop/task-configuration-focus.spec.ts` exercises
+   **Edit configuration**, **Cancel review** and **Cancel new attempt** with both
+   Enter and Space. Each covers held-then-failed discovery, deliberate focus
+   movement during the hold, successful discovery, composing/keyCode-229 guards,
+   retained ordinary instructions/allowance/choices, zero admission calls and zero
+   real custody/tasks/provider sends. Controlled discovery/detail ports are
+   supplemental focus evidence, not native authority or restart evidence.
+
+Affected host checks are the three Desktop files above, the default-discovered
+configuration controller and static control tests, and existing admission,
+confirmation recovery/focus, task configuration races, continuation and restart
+suites. The host owns focused diagnostics and then complete exact-head validation;
+no focused pass substitutes for the full Electron suite or fresh independent
+Review. Corrected-head dependency-backed React, JSX/typechecking, native/Electron
+execution and all final gates remain **pending_host/unrun** here. No manifest,
+dependency, policy, custody format, shared fixture, trusted runner, timeout or retry
+setting changes are included.
+
+
+Corrected-source local checks actually executed (Node 22.22.3):
+
+- `node --experimental-strip-types --test /tmp/wivyn-101-review-rework/manual-configuration.test.ts`: **12 passed**, zero failures, after adding negative exponent underflow coverage. Temporary source/test copies rewrite only the local `.js` import suffix to `.ts`; no runtime contract implementation is substituted.
+- `node --experimental-strip-types --check` passed for `manual-configuration.ts`, `manual-configuration.test.ts`, `task-configuration.spec.ts`, `task-confirmation-lifetimes.spec.ts` and `task-configuration-focus.spec.ts`. This validates non-JSX syntax; embedded test bundles and changed React components still require real JSX/typechecking and mounted execution.
+- `node scripts/check-docs.mjs`: passed, **100 Markdown files / 670 local links**.
+
+These focused local results do not satisfy final A12. All mandatory corrected-head
+host commands and fresh independent Review remain pending_host/unrun.

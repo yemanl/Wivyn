@@ -513,6 +513,12 @@ connection and mount fences reject obsolete replies.
 Model requests accept integer 1–32, tool executions 0–128 and duration exact
 integer 1000–3600000 **milliseconds**; defaults remain 8/16/600000. Inputs retain
 invalid text with field-associated errors and guarded keyboard/direct submission.
+Validation checks decimal digits before numeric conversion, rejecting fractions,
+exponent/hexadecimal notation and underflow that could otherwise round onto a
+valid boundary. Edit/cancel review returns focus to capability Refresh if discovery
+fails; cancelling a separate new attempt restores the ordinary configuration and
+returns focus to Refresh. Focus waits for enabled controls, uses `preventScroll`
+and preserves deliberate focus moves during asynchronous discovery.
 Review copies instructions, origin, UUID-sorted public choices, allowance, fresh
 task/request UUIDs and retryOf into a frozen object. Edit/cancel explicitly returns
 to configuration; only final Confirm enters existing admission/custody. Ordinary
@@ -520,6 +526,9 @@ in-window drafts/choices remain ephemeral across full restart. Separately config
 new attempts keep saved source/instructions/retryOf and use fresh current choices
 and allowance; cancellation creates nothing.
 
+Successful admission cleanup can retire local configuration review state during
+disconnect; offline editing/discovery/review remain blocked. Reconnect permits
+explicit refresh and a fresh review without remount or resending accepted work.
 Existing confirmed-admission recovery never reconstructs configuration. Engine
 continues resolving exact current pairs, enforcing current policy, physical sends,
 tool executions and the original persistent deadline/counters. No bridge, schema,

@@ -1170,3 +1170,35 @@ Current rework syntax checks passed for the configuration controller test and al
 four changed Desktop specs. Documentation validation passed (100 Markdown files /
 669 local links). These checks do not execute JSX, native behavior, or Electron;
 revised mounted-focus and complete regression evidence remain pending_host/unrun.
+
+Supplied independent Review at `0c9399c00412dffbd1e95a91397aa5b669cc1d43`
+reports all mandatory local commands passing, including **631 core/integration**,
+**24 script tests** (one platform skip) and **120/120 isolated Electron tests**.
+Review still returned **REWORK**: disconnected successful cleanup could leave an
+invisible frozen configuration; `Number()` rounded invalid allowance text onto
+integer boundaries; cancellation/failed discovery could lose focus. Those passing
+results are historical and do not establish acceptance or corrected-head evidence.
+
+The local configuration now retires settled review state even during disconnect,
+while offline edits/discovery/review remain blocked. Allowance validation requires
+decimal integer digits before conversion and keeps the unchanged ranges. Failed
+review-return discovery and removal of focused Cancel new attempt return focus to
+enabled capability Refresh with `preventScroll`; deliberate focus moves are
+preserved. Two controller regressions failed before the fix (**10 passed / 2
+failed**), then all **12 configuration tests passed** using Node 22.22.3 and
+temporary copies with only the local import suffix rewritten. Mounted authored
+regressions cover both automatic and recovery cleanup across disconnect without
+remount/resend, precision/underflow submission, and Enter/Space cancellation with
+held discovery failure, successful discovery and deliberate focus movement.
+The [independent Review correction record](evidence/issue-101/README.md#independent-review-corrections-disconnected-settlement-exact-text-and-focus)
+identifies each finding and affected tests. Mounted React/native/Electron, revised
+JSX/typechecking, mandatory exact-head full validation and fresh independent
+Review remain pending_host/unrun; implementation is ready_for_validation.
+
+
+Final correction-local syntax checks passed for the configuration controller/test
+and all three changed/new Desktop specs. Documentation validation passed
+(**100 Markdown files / 670 local links**). The 12-test controller suite passed
+after negative exponent underflow coverage was added. These checks do not execute
+embedded JSX bundles, mounted React or native Electron behavior; those checks
+and the complete final gates remain pending_host/unrun.
