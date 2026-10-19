@@ -83,9 +83,9 @@ changed. The Engine test extends existing native/public-private-boundary coverag
 | --- | --- | --- |
 | A1 exact Inbox and both task entry points, B proposals with A selected, no navigation effects | Full binding wiring; saved-task/result handoff; callback regression in TaskHistory.test.ts; new native proactive integration; three genuine Electron journeys in action-destinations.spec.ts | Routing, React callbacks and native tests pass in pnpm test; Electron pending_host/unrun |
 | A2 explicit exact denial/publication/resume, unrelated targets and existing safeguards | Shared Action session and captured tuple; genuine denial, publication and approved-unstarted resume Electron journeys; native multi-proposal/foreign-binding regression; existing Actions/attention suites retained | Controller/React/native/file tests pass in pnpm test; Electron pending_host/unrun |
-| A3 missing/malformed/reordered reads, unknown outcomes, remount/disconnect and no replay | destination-controller.test.ts, strict production-validator test, shared general-list guard; mounted action-destination-races.spec.ts/action-navigation.spec.ts/task-result-navigation.spec.ts/saved-result-notification.spec.ts/repeated-saved-result.spec.ts; dependency-aware repeated-saved-navigation.test.ts; real Engine disconnection assertions | Controller and actual shared-schema/React tests pass in pnpm test; mounted Electron pending_host/unrun |
+| A3 missing/malformed/reordered reads, unknown outcomes, remount/disconnect and no replay | destination-controller.test.ts, strict production-validator test, shared general-list guard; mounted action-destination-races.spec.ts/action-navigation.spec.ts/task-result-navigation.spec.ts/saved-result-notification.spec.ts/repeated-saved-result.spec.ts; dependency-aware repeated-saved-navigation.test.ts; disconnection.test.ts with the actual parent effect; native Engine disconnection assertions | Controller and actual shared-schema/React tests pass in pnpm test; mounted Electron pending_host/unrun |
 | A4 complete Electron/Engine quit/reopen, original saved destinations/result and durable outcomes | Four genuine Electron journeys use desktop.stop/launch, including applied outcomes from both recorded-reference routes; approved checkpoint seeded only after complete stop using existing supported seedApprovedAction; native reopened records/results/Inbox/outcome assertions | Native keyless reopen passes in pnpm test; full Electron/Engine journeys pending_host/unrun |
-| A5 keyboard/Back/focus, compact/media, ordinary state and isolation preservation | Stable guarded controls, heading/launcher focus, owned Resume-detachment transfer; actual 760×560/900×700 light/dark/forced-colors/reduced-motion assertions; mounted held-notification, keyboard-authorization, saved-detail and parent saved-result/source preservation races plus the existing destination races and repeated saved-item navigation with poll/draft preservation; existing conversation/Find/filter/pin/custody/security suites retained | Routing/React/controller, typecheck/build and mounted JSX compilation pass; actual Electron/native-platform evidence pending_host/unrun |
+| A5 keyboard/Back/focus, compact/media, ordinary state and isolation preservation | Stable guarded controls, heading/launcher focus, owned Resume-detachment transfer; actual 760×560/900×700 light/dark/forced-colors/reduced-motion assertions; mounted held-notification, keyboard-authorization, saved-detail and parent saved-result/source preservation races plus the existing destination races and repeated saved-item navigation with poll/draft preservation; native disconnect query/focus/reader probes; existing conversation/Find/filter/pin/custody/security suites retained | Routing/React/controller, typecheck/build and mounted JSX compilation pass; actual Electron/native-platform evidence pending_host/unrun |
 | A6 default discovery, complete exact-head gates and independent Review | New tests use existing actions/tasks/Engine and tests/desktop discovery paths; no manifest/harness changes | Offline docs/typecheck/test/smoke/build/bundle checks pass; final host exact-head verification, complete isolated Electron and fresh independent Review pending_host/unrun |
 
 ## Reproduction and local checks
@@ -506,6 +506,88 @@ result-find/proactive/execution/capabilities/task-workspace/custody suites.
 Focused results cannot satisfy the final full gate. Review's metadata/PR-head
 discrepancy remains controller-owned reporting reconciliation, with no product
 change justified or inferred concurrent Electron pass.
+
+## Supplied Electron failures: disconnected Inbox retention and guarded Refresh
+
+Supplied validation at `81f537a02ad724e84f028b839c8adad0beee830d` passed frozen
+installation and all offline gates (677 core/integration tests, 24 script passes,
+one platform skip, docs 101 files/688 links). Its complete isolated Electron run
+finished **150/153 passed, 3 failed**. All four genuine Issue #103 native/restart
+journeys passed, as did the held-authorization, saved-detail, parent notification
+and repeated-saved-result cases. These are historical results for that head,
+not acceptance evidence for this corrected source.
+
+Failures and corrections:
+
+- `action-destination-races.spec.ts:69` attempted an ordinary Playwright click on
+  an intentionally aria-disabled offline Refresh button. Playwright correctly
+  waited for enablement and timed out. The corrected journey asserts disabled
+  state, focuses the retained button and presses Enter; it requires unchanged
+  read/write counters and retained focus before explicit reconnect/refresh.
+  This tests the existing handler guard without waiting for enablement or changing
+  product eligibility. Actual timeout reproduction/corrected execution is
+  unavailable here; the supplied trace log identifies the disabled control.
+- `inbox-unread.spec.ts:149` lost the loaded answer after Engine disconnect.
+- `result-find.spec.ts:200` lost the loaded Find field after Engine disconnect.
+  Both native failures share the parent disconnect effect's unconditional selected
+  result invalidation. It replaced confirmed ready content with idle/null while
+  already displaying the truthful disconnected warning.
+
+Five new default-discovered `features/inbox/disconnection.test.ts` cases execute
+that actual production connection effect with real Inbox/result controllers.
+All **five failed before correction**. The loaded case reproduced replacement of
+the exact confirmed state, and the held item/result cases showed unresolved reads
+left as idle rather than unavailable. After correction all six pass, including
+late success/failure fences, no restoration of a report cleared by a newer
+selection, unchanged publication/selection counts, disabled static Inbox controls,
+no disconnect/reconnect reads and supported explicit fresh selection. A sixth
+case also requires saved approval/routine/attention metadata to remain idle with
+no invented unavailable-report message; it caught that edge case during Coding
+(five passes, one failure) before correction. These are
+controller/effect/static-render checks, not mounted Find or Electron evidence.
+
+The selected result lookup now supports suspension: advance its read generation,
+retain the current ready state without publishing a replacement, and mark
+unresolved content unavailable. The Inbox selection advances its own authorization
+generation as well. ProactivePanel uses suspension on disconnect; unmount and
+new-target navigation still invalidate/clear. Navigation generations, page-read
+fences and source-focus disposal remain intact. The existing warning labels
+retained content stale and existing live controls remain disabled. Non-result updates keep their idle report state. No automatic
+read, mutation replay, new authority, transport or durable format is introduced.
+
+Both failed native report journeys retain all existing assertions and now add
+an actual query-element marker, exact query/focus and reader-offset checks before
+any further offline search. This detects replacement/remount or scroll/focus theft
+in addition to answer loss. Ordinary chat/provider assertions remain. Shared
+fixtures, runner/configuration, timeouts and retry policies are unchanged.
+
+Current corrected-source checks with supplied preinstalled frozen dependencies:
+
+| Check | Actual result |
+| --- | --- |
+| New parent-disconnection regressions before correction | FAIL as expected: 0 passed, 5 failed |
+| Focused Inbox/result/Action controller checks | PASS: 26 tests |
+| `pnpm typecheck` | PASS: every package and Desktop specs |
+| `pnpm test` | PASS: 683 core/integration tests; 24 script passes, one macOS-only skip |
+| `pnpm build` | PASS: all workspace builds |
+| `pnpm smoke` / `pnpm bundle-check` | PASS |
+| Five mounted JSX bundles | PASS: compiled only; no DOM/Electron execution |
+
+`pnpm run docs` counts are recorded in STATUS after validation. Local logs are
+`/tmp/issue103-disconnect-before.log`, `/tmp/issue103-disconnect-typecheck.log`,
+`/tmp/issue103-disconnect-tests.log` and `/tmp/issue103-disconnect-build.log`.
+The metadata-edge reproduction is `/tmp/issue103-disconnect-metadata-before.log`;
+focused corrected results are `/tmp/issue103-disconnect-focused.log`.
+The supplied previous-failure list is exactly action-destination-races.spec.ts,
+inbox-unread.spec.ts and result-find.spec.ts. Those three corrected-source files
+are **pending_host/unrun**; the controller reruns them first, then requires the
+COMPLETE isolated suite at the same head and fresh independent Review. Related
+files include action-destinations.spec.ts, action-navigation.spec.ts,
+saved-result-notification.spec.ts, repeated-saved-result.spec.ts,
+task-result-navigation.spec.ts and proactive/execution/capabilities/task-workspace
+and custody suites. Current fresh installation and final SHA/diff-bound host
+verification also remain pending_host/unrun. Focused passes and historical 150/153
+results cannot satisfy A6.
 
 ## Historical baseline and limits
 

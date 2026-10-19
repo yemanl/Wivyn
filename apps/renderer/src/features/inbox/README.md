@@ -108,3 +108,14 @@ a saved task target. The pending version is cleared only by that request's own
 completion or explicit retirement; later navigation remains valid. Idle confirmed
 Inbox content is retained when there is no pending handoff. This changes Renderer
 ordering only and introduces no read/hidden decision or execution authority.
+
+
+The parent uses selection suspension on disconnect: fence pending item/result
+replies while preserving only the current confirmed answer, with no replacement
+emission that would unmount local Find. Pending/unavailable answers are never
+retained as confirmed; non-result metadata stays idle without a report failure, and a previous result cleared by a new selection cannot
+return. The parent warning and disabled live controls communicate freshness;
+reconnect does no automatic read. Explicit replacement and unmount retain their
+clearing invalidation. Default disconnection tests execute the actual parent
+effect with real controllers; native Inbox/Result Find journeys separately check
+answer/query/reader/focus preservation after terminating the Engine.

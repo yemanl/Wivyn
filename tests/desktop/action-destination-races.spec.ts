@@ -66,7 +66,10 @@ test('mounted exact Action reads, mutation uncertainty, navigation, reconnect an
     await refresh.click(); await expect(host).toHaveAttribute('data-reads', '6'); await other.focus(); await reply(5, { status: 'denied' }); await expect(other).toBeFocused();
     await expect(exact.getByRole('region', { name: 'Review file action' }).getByRole('status')).toHaveText('denied');
     await host.getByRole('button', { name: 'Toggle connection', exact: true }).click(); await expect(exact).toContainText('last-confirmed');
-    await refresh.click(); await expect(host).toHaveAttribute('data-reads', '6');
+    // aria-disabled controls stay focusable; ordinary click waits for enablement.
+    // Real keyboard activation must still be rejected by the offline guard.
+    await expect(refresh).toBeDisabled(); await refresh.focus(); await page.keyboard.press('Enter');
+    await expect(refresh).toBeFocused(); await expect(host).toHaveAttribute('data-reads', '6'); await expect(host).toHaveAttribute('data-writes', '1');
     await host.getByRole('button', { name: 'Toggle connection', exact: true }).click(); await refresh.click(); await expect(host).toHaveAttribute('data-reads', '7');
     await reply(6, { mismatch: true }); await expect(exact.getByRole('alert')).toContainText('unavailable');
     await expect(exact).not.toContainText('changed'); await expect(host).toHaveAttribute('data-writes', '1');

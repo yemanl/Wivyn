@@ -144,8 +144,13 @@ test('Unread Inbox keyboard, compact themes/media and graceful disconnect retain
     await page.emulateMedia({ forcedColors: 'none', reducedMotion: 'no-preference' });
   }
   await unread(page).check(); await settled(page); await find(page); const calls = desktop.calls();
+  await query(page).evaluate(el => { el.dataset.disconnectProbe = 'original-query'; });
+  await answer(page).evaluate(el => { el.scrollTop = 120; el.dispatchEvent(new Event('scroll')); });
+  const reading = await answer(page).evaluate(el => el.scrollTop); expect(reading).toBeGreaterThan(0); await query(page).focus();
   const owner = Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8')); process.kill(owner, 'SIGTERM');
   await expect(page.getByText('Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.', { exact: true })).toBeVisible();
+  await expect(query(page)).toBeFocused(); await expect(query(page)).toHaveValue('needle'); await expect(query(page)).toHaveAttribute('data-disconnect-probe', 'original-query');
+  expect(await answer(page).evaluate(el => el.scrollTop)).toBe(reading);
   await expect(rows(page)).toHaveCount(1); await expect(answer(page)).toHaveText(REPORT); await expect(unread(page)).toBeDisabled(); await expect(hidden(page)).toBeDisabled();
   await expect(inbox(page).getByRole('button', { name: 'Refresh inbox', exact: true })).toBeDisabled(); await expect(details(page).getByRole('button', { name: 'Mark read', exact: true })).toBeDisabled();
   await query(page).fill('中文'); await expect(page.getByRole('search', { name: 'Find in result', exact: true }).getByRole('status')).toHaveText('1 of 3'); expect(desktop.calls()).toBe(calls);

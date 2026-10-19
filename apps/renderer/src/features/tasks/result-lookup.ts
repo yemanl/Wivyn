@@ -8,20 +8,24 @@ export function matchesResultTarget(result: TaskResult, target: ResultTarget): b
 /** One selected destination; invalidation fences pending replies without replay. */
 export function createResultLookup(read: (resultId: string) => Promise<TaskResult>, publish: (state: ResultLookupState) => void) {
   let epoch = 0;
+  let state: ResultLookupState = { status: 'idle', result: null };
+  function emit(next: ResultLookupState) { state = next; publish(next); }
   async function load(target: ResultTarget) {
     const version = ++epoch;
-    publish({ status: 'loading', result: null });
+    emit({ status: 'loading', result: null });
     try {
       const result = await read(target.resultId);
       if (version !== epoch) return;
       if (!matchesResultTarget(result, target)) throw new Error('unavailable');
-      publish({ status: 'ready', result });
+      emit({ status: 'ready', result });
     } catch {
-      if (version === epoch) publish({ status: 'unavailable', result: null });
+      if (version === epoch) emit({ status: 'unavailable', result: null });
     }
   }
   return {
-    invalidate() { epoch++; publish({ status: 'idle', result: null }); },
+    invalidate() { epoch++; emit({ status: 'idle', result: null }); },
+    /** Fence pending reads while keeping only the current confirmed answer readable. */
+    suspend() { epoch++; if (state.status === 'loading') emit({ status: 'unavailable', result: null }); },
     load,
     /** A later detail reply may open once, only while no newer selection/invalidation exists. */
     defer() {

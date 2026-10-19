@@ -356,3 +356,10 @@ detail and the result-opening lifetime; history polls and ordinary rerenders do
 not. Automatic result opening checks the current controller snapshot so a prior
 ready detail from the same public pair cannot begin the new opening. This token
 never enters private IPC, Engine state or durable storage.
+
+
+Inbox disconnect suspension advances both saved-item and result-read generations
+while leaving the current confirmed result state mounted. Pending content becomes
+unavailable; obsolete replies cannot restore it. Replacement navigation and
+unmount still clear selected answers. This retains local Find under the existing
+freshness warning and disabled live controls without replay or durable caching.

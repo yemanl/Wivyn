@@ -5,12 +5,15 @@ import type { ResultLookupState } from '../tasks/result-lookup';
 /** Saved item lookup precedes the result lookup; both share a selected lifetime. */
 export function createInboxSelection(client: Pick<ProactiveClient, 'inboxItem' | 'result'>, selected: (item: InboxItem | null) => void, answer: (state: ResultLookupState) => void) {
   let epoch = 0;
-  const result = createResultLookup(resultId => client.result({ resultId }), answer);
+  let status: ResultLookupState['status'] = 'idle';
+  function emit(state: ResultLookupState) { status = state.status; answer(state); }
+  const result = createResultLookup(resultId => client.result({ resultId }), emit);
   return {
     invalidate() { epoch++; result.invalidate(); },
+    suspend() { epoch++; result.suspend(); if (status === 'loading') emit({ status: 'unavailable', result: null }); },
     async select(itemId: string) {
       const version = ++epoch;
-      result.invalidate(); selected(null); answer({ status: 'loading', result: null });
+      result.invalidate(); selected(null); emit({ status: 'loading', result: null });
       try {
         const item = await client.inboxItem({ itemId });
         if (version !== epoch) return null;
@@ -21,7 +24,7 @@ export function createInboxSelection(client: Pick<ProactiveClient, 'inboxItem' |
         return version === epoch ? item : null;
       } catch {
         if (version !== epoch) return null;
-        answer({ status: 'unavailable', result: null });
+        emit({ status: 'unavailable', result: null });
         throw new Error('unavailable');
       }
     },

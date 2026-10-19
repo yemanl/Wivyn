@@ -333,3 +333,16 @@ the same draft input/value, unchanged ordinary selection and zero effects.
 Fourteen feature Electron cases are authored; all remain pending_host/unrun in
 Coding, including these two. See the
 [repeated-navigation evidence](evidence/issue-103/README.md#independent-review-repeated-saved-task-navigation).
+
+
+Issue #103 supplied full validation at `81f537a02ad724e84f028b839c8adad0beee830d`
+finished 150/153 Electron cases. Rework affects the three reported failed files:
+`action-destination-races.spec.ts` now keyboard-activates the intentionally guarded
+offline Refresh and requires zero extra reads/writes; `inbox-unread.spec.ts` and
+`result-find.spec.ts` retain their native Engine-disconnect assertions and add
+same-query-element, focus/value and reader-offset preservation checks. The latter
+two detect the corrected parent suspension of selected reads without clearing
+confirmed content. Corrected-source execution remains pending_host/unrun in
+Coding. The host first reruns those files, then the complete suite at the same
+head and fresh independent Review. See the
+[supplied failures and current evidence](evidence/issue-103/README.md#supplied-electron-failures-disconnected-inbox-retention-and-guarded-refresh).

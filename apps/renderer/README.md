@@ -614,3 +614,12 @@ not advance the token or reset result Find/reading; confirmed admission custody
 and the same task-draft controls retain their owners. Default dependency-aware
 regressions and supplemental repeated-saved-result Electron cases cover success,
 failure, the original recorded Action and poll/draft preservation.
+
+
+On disconnect the Inbox selection suspends authorization/result reads instead of
+clearing an already confirmed answer. Both generations advance, while the exact
+ready state remains mounted for local Find/reading under the existing stale
+warning and disabled live controls. Unresolved reads become unavailable and late
+replies cannot restore content; new selection and unmount still clear it.
+Reconnect performs no automatic selection/result read. Default connected-effect
+regressions and native Inbox/Result Find disconnect journeys cover this boundary.

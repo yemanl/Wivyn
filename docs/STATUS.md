@@ -1512,3 +1512,44 @@ records the reproduction, affected tests and available evidence.
 
 Repeated-navigation documentation validation passed via `pnpm run docs`: **101
 Markdown files / 688 local links**.
+
+
+## Issue #103 supplied Electron failures and disconnected result retention
+
+Supplied full validation at `81f537a02ad724e84f028b839c8adad0beee830d` passed
+all offline gates, then **150/153 isolated Electron cases passed**. Three failed:
+Action destination races waited for an intentionally disabled offline Refresh;
+Unread Inbox and Result Find lost their loaded answer/Find field on disconnect.
+All four genuine exact Action/native restart journeys and both repeated original
+saved-result cases passed at that historical head. This does not establish
+corrected-source acceptance.
+
+Five default-discovered production-connection-effect/controller regressions
+reproduced the retention/unresolved-state problem before correction (0/5 passed).
+Disconnect now suspends selected Inbox reads: both authorization and result
+read generations advance, confirmed ready content receives no replacement
+emission, and unresolved content becomes unavailable. New-target navigation and
+unmount still clear it. Existing freshness warnings, disabled controls, navigation
+fences and explicit fresh lookup remain; disconnect/reconnect replay nothing.
+All six new regressions and the full offline suite pass, including an additional
+case that keeps saved non-result updates idle without an invented report failure.
+
+The Action race spec now asserts disabled state and rejects a real Enter on the
+focusable Refresh control with unchanged read/write counters. Both native
+report cases additionally check the same Find field/query/focus and reader offset
+survive disconnect before further local search. No fixture, runner, timeout,
+retry policy, Engine authority, IPC or durable state changed.
+
+Current **pnpm typecheck, pnpm test (683 core/integration; 24 script passes, one
+platform skip), pnpm build, pnpm smoke and pnpm bundle-check passed** with
+preinstalled frozen dependencies. Five mounted JSX bundles compile only;
+corrected-source actual Electron is unavailable. Documentation validation follows.
+The three prior-failing files, complete exact-head host verification/fresh install,
+COMPLETE isolated Electron and fresh independent Review remain pending_host/unrun.
+Implementation and authored regressions are ready_for_validation. The
+[disconnect/failure evidence](evidence/issue-103/README.md#supplied-electron-failures-disconnected-inbox-retention-and-guarded-refresh)
+records actual supplied results, reproduction, corrections and host checks.
+
+
+Disconnect-correction documentation validation passed via `pnpm run docs`: **101
+Markdown files / 690 local links**.
