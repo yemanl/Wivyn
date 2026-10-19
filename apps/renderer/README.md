@@ -530,7 +530,13 @@ rendered control is enabled, including when capability discovery fails. The
 request is bound to the exact source/earlier-task identity and continuation
 version, uses `preventScroll`, and retires on deliberate focus movement (even if
 that control later blurs), cancellation, origin/detail changes, disconnect or
-unmount. No disabled control receives an early focus request.
+unmount. No disabled control receives an early focus request. If the initial
+exact-task lookup rejects or its identity/stopped-proof validation refuses entry,
+the pending outcome instead restores the enabled initiating control, falling back
+to **Retry original task operation** when that control was removed or is no longer
+usable. Retrying remains explicit; a failed lookup creates no configuration,
+review or admission. Deliberate focus movement and stale-request guards also apply
+to failure recovery.
 
 Successful admission cleanup can retire local configuration review state during
 disconnect; offline editing/discovery/review remain blocked. Reconnect permits

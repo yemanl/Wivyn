@@ -7,7 +7,7 @@ identified a native assertion failure; the subsequent complete Electron run
 reported four failures. A later passing complete run received independent Review
 REWORK for three uncovered configuration/validation/focus defects. All records
 and their scoped corrections appear below. A subsequent independent Review found
-one remaining new-attempt entry focus transition; its correction is recorded last.
+remaining new-attempt entry focus transitions; their corrections are recorded below.
 
 ## Delivered interaction
 
@@ -72,7 +72,7 @@ acceptance remain **pending_host/unrun**.
 | A8: separately configured saved attention continuation | `proactive.spec.ts` retains genuine archived/later-page cross-chat attention, stopped-proof/Action checks and capacity/evidence assertions; now configures empty selection plus 3/0/123456 limits, checks original instructions/source/link, cancels, reviews again and fully restarts after linked lost ACK. `task-workspace-races.spec.ts` preserves completed-row continuation coverage with the explicit configuration step. |
 | A9: committed lost ACK and full restart preserve exact review | Existing mounted `task-confirmations.spec.ts` committed-ACK journey now chooses one of two capabilities plus 3/0/123457 limits, compares exact saved payload and authoritative accounting after full Engine/Electron restart, and cleans without resend. `task-confirmation-service.test.ts` crosses production config → real Main disk custody → private read-only comparison → full Engine/custody recreation with ordered two-choice nondefault payload and mismatch rejection. |
 | A10: saved-before-forward and linked original recovery | Existing Skills full-restart journey now confirms empty selection and nondefault 3/0/123457 allowance. New linked saved-but-withheld full-restart journey retains Web-only 2/0/234567 review through current-policy refusal, read-only reconciliation and explicit original retry. Exact identities/file/one-task/provider-count checks remain. Existing recovery/lifetime/corruption/private-boundary tests retain uncertainty guards. |
-| A11: mounted keyboard, media, focus and preservation | Native configuration journeys cover Space/Enter/Tab, field errors, composition/229, explicit edit/cancel/confirm, 760×560/900×700, light/dark, forced colors/reduced motion and wrapped exact review. Supplemental held-discovery workspace tests exercise asynchronous focus/state and focus return when a saved-choice checkbox is removed. `task-configuration-focus.spec.ts` covers Enter/Space review and continuation cancellation through discovery failure/success and deliberate focus movement. Real-file lifetime tests cover both cleanup paths across disconnect/reconnect without remount or resend. Entry-focus journeys hold lookup and discovery, invoke both continuation entry callbacks with Enter/Space, assert enabled focus without manually focusing the destination, and cover deliberate moves plus stale-request fences. Existing chat, Find/reader/filter/pins, result/attention/Action, Inbox/routines, lost-ACK/absence and isolation assertions remain part of complete host suite. |
+| A11: mounted keyboard, media, focus and preservation | Native configuration journeys cover Space/Enter/Tab, field errors, composition/229, explicit edit/cancel/confirm, 760×560/900×700, light/dark, forced colors/reduced motion and wrapped exact review. Supplemental held-discovery workspace tests exercise asynchronous focus/state and focus return when a saved-choice checkbox is removed. `task-configuration-focus.spec.ts` covers Enter/Space review and continuation cancellation through discovery failure/success and deliberate focus movement. Real-file lifetime tests cover both cleanup paths across disconnect/reconnect without remount or resend. Entry-focus journeys hold lookup and discovery, invoke both continuation entry callbacks with Enter/Space, assert enabled focus without manually focusing the destination, and cover deliberate moves plus stale-request fences. Initial lookup rejection, mismatched identity and stopped-proof refusal return focus to the enabled entry or explicit retry control; repeated retry failures, navigation and zero-effect assertions are covered as well. Existing chat, Find/reader/filter/pins, result/attention/Action, Inbox/routines, lost-ACK/absence and isolation assertions remain part of complete host suite. |
 | A12: default discovery and mandatory final evidence | New tests use existing `features/tasks/*.test.ts`, Engine root `*.test.ts` and `tests/desktop/*.spec.ts` discovery. Manifests/harness unchanged. Frozen install, full docs/typecheck/test/smoke/build/bundle-check, complete isolated Electron and fresh independent Review are pending_host/unrun; focused or historical passes do not establish acceptance. |
 
 ## Local checks and limits
@@ -444,3 +444,90 @@ included. Implementation and authored regressions are ready_for_validation.
 `node scripts/check-docs.mjs` passed after this correction: **100 Markdown files /
 671 local links**. This documentation result does not execute the authored
 mounted regressions or satisfy final validation/Review.
+
+
+## Independent Review correction: failed initial continuation lookup
+
+The supplied Review at `c6a259bc550dcd66409eb116ef7a03884ff4155e`
+records successful frozen install, docs, full typechecking, **633 core/integration
+tests**, **24 script tests** (one platform skip), smoke, build, bundle-check and
+the complete **134/134 isolated Electron suite**. Prior corrections passed, but
+Review returned **REWORK** for an uncovered initial-lookup failure under A11;
+A12 therefore remains unaccepted. These are supplied historical results, not
+checks executed by Coding or evidence for the corrected source. This assignment
+lists no prior-failing Electron files.
+
+Before the product correction, a local diagnostic executed the actual extracted
+production `run`, `reviewRetry` and pending-focus effect with a held-then-rejected
+lookup. Node 22.22.3 type stripping removed annotations only. Modeled disabling
+returned focus to body, the operation displayed an error and unlocked, and the
+final enabled-initiator focus assertion failed (**0 passed / 1 failed**). This
+reproduces the asynchronous function path; it does not execute React or real DOM.
+Mounted regressions were added before changing production code.
+
+The pending request now distinguishes pending lookup, configured continuation and
+failed/refused lookup. Existing exact identity and stopped-proof validation stays
+inside the lookup path; rejection/refusal rethrows to existing fixed-safe error
+and explicit retry handling. Only a still-current request records the failed
+outcome. After controls unlock, that outcome restores an enabled, connected,
+keyboard-focusable initiator or the existing **Retry original task operation**
+control. The fallback also covers a retry whose original error control was
+removed during the wait. Focus uses `preventScroll`; the request is consumed only
+after finding an enabled destination or deliberately invalidating its outcome.
+Existing connection, continuation version, mounted lifetime, selection and
+focus-movement fences remain. A failed lookup does not create configuration,
+review, custody or task admission and never retries automatically.
+
+The existing default-discovered `tests/desktop/task-configuration-focus.spec.ts`
+now adds four mounted scenarios: Enter and Space from each of history and exact
+saved detail. Each holds then rejects lookup, supplies a mismatched task identity,
+and supplies an open attention task without stopped proof. Assertions cover final
+enabled initiator focus without manually focusing it after failure, deliberately
+moved focus (including move then blur), retained ordinary drafts, no new
+configuration/review, exactly one lookup per activation, and zero admission,
+real native task, custody and provider effects. An explicit retry is held and
+rejected again to assert focus on its replacement retry control; only a subsequent
+explicit retry enters unconfirmed configuration. No successful lookup itself
+admits work.
+
+A fifth mounted scenario extends the existing stale-request matrix with rejected
+lookup after disconnect/reconnect, origin change, selected-detail change and
+remount. It counts all actual DOM focus changes after navigation, rather than
+only successful configuration-entry focus, so stale failure recovery cannot steal
+focus unnoticed. Existing successful/failed-discovery entry and cancellation tests
+retain their assertions. These controlled-port scenarios are supplemental mounted
+focus/state evidence; native authority and complete restart journeys remain
+separate required evidence.
+
+Correction-local results actually executed:
+
+- The pre-correction extracted-function reproduction failed its final focus
+  assertion as described above; the same focused diagnostic passed after the fix.
+- `EXPANDED=1 node --test /tmp/wivyn-101-lookup-focus/check.mjs`: **40 passed**.
+  Temporary diagnostics execute extracted production functions/effect/listener
+  callbacks with controlled ports and modeled commit/focus. They cover rejection,
+  identity mismatch, stopped-proof refusal, successful and failed discovery,
+  deliberate moves/blur, obsolete versions, disconnect, unmount, removed or
+  nonfocusable initiators, enabled destinations, explicit retry retention and
+  `preventScroll`. These are not default-discovered repository tests or real
+  React/DOM/Electron execution.
+- `node --experimental-strip-types --check tests/desktop/task-configuration-focus.spec.ts`:
+  passed non-JSX syntax. Changed production JSX and embedded spec bundles still
+  require real typechecking, bundling and mounted execution.
+
+Related host tests are the changed `task-configuration-focus.spec.ts`, existing
+`task-configuration-races.spec.ts`, `task-workspace-races.spec.ts`,
+`task-configuration.spec.ts`, `proactive.spec.ts`, confirmation lifetime/recovery
+journeys and Renderer attention/configuration/admission tests. Host focused
+execution is diagnostic only; all mandatory exact-head commands, the complete
+isolated Electron suite and fresh independent Review remain required.
+
+pnpm, dependencies, TypeScript, Electron and Docker are unavailable here. Revised
+JSX/typechecking, mounted tests, complete final validation and independent Review
+are **pending_host/unrun**. No dependency, manifest, policy, custody, accounting,
+shared fixture, trusted runner, timeout or retry-setting change is included.
+Implementation and authored regressions are ready_for_validation.
+
+Documentation validation after this correction passed:
+`node scripts/check-docs.mjs` — **100 Markdown files / 672 local links**.
+This result does not execute mounted regressions or satisfy final acceptance.

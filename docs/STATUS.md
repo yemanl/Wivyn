@@ -1236,3 +1236,38 @@ authored regressions are ready_for_validation.
 Entry-focus correction documentation validation passed: **100 Markdown files /
 671 local links**. The local diagnostics and syntax/docs results do not replace
 mounted execution, complete final validation or independent Review.
+
+
+Supplied independent Review at `c6a259bc550dcd66409eb116ef7a03884ff4155e`
+records all mandatory local commands passing, including **633 core/integration**,
+**24 script tests** (one platform skip) and the complete **134/134 isolated
+Electron suite**. Review nevertheless returned **REWORK** for initial exact-task
+lookup failure during continuation entry: the disabled initiator lost focus and
+the unready focus request was discarded after unlocking. Those historical passes
+do not establish acceptance or validate this corrected source.
+
+A local extracted-production-function diagnostic reproduced rejected lookup ending
+with focus on body and failed its expected-focus assertion before correction.
+Pending continuation focus now records lookup failure/refusal explicitly and,
+after unlocking, restores an enabled initiating control or the existing explicit
+original-operation retry control. It keeps identity/version, connection, lifetime,
+selection and deliberate-focus-movement fences and uses `preventScroll`. Lookup
+failure creates no configuration/review/admission and never retries automatically.
+Five added mounted scenarios cover Enter/Space from both history and exact detail,
+held rejection/identity mismatch/stopped-proof refusal, deliberate moves and blur,
+repeated explicit retry failure, stale navigation, retained drafts and zero
+admission/native-task/custody/provider effects. The [failed-lookup correction record](evidence/issue-101/README.md#independent-review-correction-failed-initial-continuation-lookup)
+identifies each path and related tests.
+
+After correction, the focused reproduction passed and **40 expanded extracted
+production-function diagnostics passed** on Node 22.22.3. The changed Desktop spec
+passed non-JSX syntax checking. These use modeled commit/focus and do not execute
+React, JSX or Electron. Dependencies, full typechecking, mounted execution,
+complete exact-head validation and fresh independent Review remain
+pending_host/unrun. Implementation and authored regressions are
+ready_for_validation; no dependency, manifest, policy, custody/accounting or
+trusted harness changes are included.
+
+Failed-lookup correction documentation validation passed: **100 Markdown files /
+672 local links**. Focused diagnostics and syntax/docs results do not replace
+mounted tests, complete final validation or independent Review.

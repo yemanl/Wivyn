@@ -18,6 +18,7 @@ const recoverySessions = new WeakMap<ProactiveClient, ReturnType<typeof createCo
 const attentionSessions = new WeakMap<ProactiveClient, ReturnType<typeof createAttentionSession>>();
 const admissionSessions = new WeakMap<ProactiveClient, ReturnType<typeof createTaskAdmissions>>();
 type Attempt = Parameters<ProactiveClient['admit']>[0];
+type ContinuationFocus = { version: number; binding: TaskBinding; initiator: HTMLElement | null; outcome: 'pending' | 'configuration' | 'lookup_failed' };
 const drafts = new Map<string, string>();
 const configurations = new WeakMap<ProactiveClient, Map<string, ManualConfigurationState>>();
 function TaskWorkspaceView({ conversationId, target, connected = true, client = window.wivyn.proactive, onReference, onAction }: {
@@ -77,7 +78,8 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
   const capabilityRefresh = useRef<HTMLButtonElement>(null);
   const continuationCancel = useRef<HTMLButtonElement | null>(null);
   const returnConfigurationFocus = useRef<'review' | 'refresh' | null>(null);
-  const continuationFocus = useRef<{ version: number; binding: TaskBinding; initiator: Element | null; ready: boolean } | null>(null);
+  const continuationFocus = useRef<ContinuationFocus | null>(null);
+  const operationRetry = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // A deliberate move while either IPC read is pending retires the request,
     // even if that control later blurs back to body. Disabling the initiator
@@ -207,11 +209,20 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
     if (!pending) return;
     if (!connected || pending.version !== continuationVersion.current || attempt) { continuationFocus.current = null; return; }
     if (locked) return;
+    if (document.activeElement !== document.body && document.activeElement !== pending.initiator) { continuationFocus.current = null; return; }
+    let destination: HTMLElement | null;
+    if (pending.outcome === 'lookup_failed') {
+      // No continuation was configured. Restore its enabled entry control, or
+      // the explicit original-operation retry if that entry is no longer usable.
+      destination = pending.initiator?.isConnected && pending.initiator.tabIndex >= 0 && !pending.initiator.matches(':disabled') ? pending.initiator : operationRetry.current;
+    } else {
+      const source = configurationState.source;
+      if (pending.outcome !== 'configuration' || source.conversationId !== pending.binding.conversationId || source.retryOf !== pending.binding.taskId || configurationState.status === 'loading') { continuationFocus.current = null; return; }
+      destination = continuationCancel.current;
+    }
+    if (!destination?.isConnected || destination.matches(':disabled')) return;
     continuationFocus.current = null;
-    const source = configurationState.source;
-    if (!pending.ready || source.conversationId !== pending.binding.conversationId || source.retryOf !== pending.binding.taskId || configurationState.status === 'loading') return;
-    const destination = continuationCancel.current;
-    if (destination && !destination.disabled && (document.activeElement === document.body || document.activeElement === pending.initiator)) destination.focus({ preventScroll: true });
+    destination.focus({ preventScroll: true });
   }, [locked, connected, attempt, configurationState]);
   function closeAttention(binding: TaskBinding) {
     if (locked) return;
@@ -238,17 +249,23 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
   async function reviewRetry(binding: { taskId: string; conversationId: string }) {
     if (admissions.get(binding.conversationId) || recovery?.blocked(binding.conversationId)) { setError('Resolve the retained task admission before reviewing another attempt.'); return; }
     const version = ++continuationVersion.current;
-    const focusRequest = { version, binding: { ...binding }, initiator: document.activeElement, ready: false };
+    const focusRequest: ContinuationFocus = { version, binding: { ...binding }, initiator: document.activeElement instanceof HTMLElement ? document.activeElement : null, outcome: 'pending' };
     continuationFocus.current = focusRequest; returnConfigurationFocus.current = null;
     const selection = detailController.state();
-    const original = await client.task(binding);
-    if (!alive.current || !connection.current || version !== continuationVersion.current || detailController.state() !== selection) return;
-    if (original.task.taskId !== binding.taskId || original.task.conversationId !== binding.conversationId) throw new Error('not_found');
-    if (original.task.status === 'needs_attention' && !original.attentionClosedAt) throw new Error('not_stopped');
+    let original: Awaited<ReturnType<ProactiveClient['task']>>;
+    try {
+      original = await client.task(binding);
+      if (!alive.current || !connection.current || version !== continuationVersion.current || detailController.state() !== selection) return;
+      if (original.task.taskId !== binding.taskId || original.task.conversationId !== binding.conversationId) throw new Error('not_found');
+      if (original.task.status === 'needs_attention' && !original.attentionClosedAt) throw new Error('not_stopped');
+    } catch (failure) {
+      if (alive.current && connection.current && version === continuationVersion.current && detailController.state() === selection) focusRequest.outcome = 'lookup_failed';
+      throw failure;
+    }
     if (currentAttempt.current) return;
     configuration.begin({ conversationId: binding.conversationId, content: original.task.content, retryOf: original.task.taskId });
     await configuration.refresh();
-    if (alive.current && connection.current && version === continuationVersion.current) focusRequest.ready = true;
+    if (alive.current && connection.current && version === continuationVersion.current) focusRequest.outcome = 'configuration';
   }
   const displayedPage = session.protectPage(page);
   const unavailableTaskIds = [
@@ -305,7 +322,7 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
         }}>Cancel review</button>
       </section>}
     </section>
-    {retry.current && error && <button type="button" disabled={locked} onClick={() => void run(retry.current!)}>Retry original task operation</button>}
+    {retry.current && error && <button ref={operationRetry} type="button" disabled={locked} onClick={() => void run(retry.current!)}>Retry original task operation</button>}
     {page.items.filter(t => t.status === 'running' || t.status === 'queued').slice(0, 4).map(t => <section key={t.taskId} aria-label="Task activity"><CapabilityActivity conversationId={conversationId} taskId={t.taskId} /></section>)}
     <PagedTaskCenter unavailableTaskIds={unavailableTaskIds} page={displayedPage} archived={archived} detail={null} busy={locked || operation?.status === 'unknown' || operation?.status === 'refused'} error={error || (!connected ? 'Could not read task history.' : '')}
       onNext={cursor => void run(() => reload(cursor))} onReload={() => void run(() => reload())}
