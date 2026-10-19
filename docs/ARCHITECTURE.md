@@ -313,3 +313,53 @@ persistence/forwarding without changing the frozen v7 error set. Engine comparis
 checks the bounded active manifest against absence and validates native owner/fork
 metadata for both source and hidden task through disposable read-only views;
 handles alone do not prove provenance.
+
+## Exact Action navigation (Issue #103)
+
+The Renderer root owns an ephemeral public conversation/proposal destination,
+independent of ordinary chat selection. Reauthorized Inbox items and each committed
+result's own recorded reference supply that full binding. One Action destination
+validates the existing bounded conversation list and mounts the existing immutable
+ActionReview. Source panels stay mounted/hidden/inert for Back-state preservation.
+A window-only session shared with general review fences reads and retains pending,
+unknown and validated ACK identity across view lifetimes; no mutation is replayed.
+The existing private Engine decision/resume and publication lifecycle own authority.
+Saved result task context can be revisited in either task workspace without
+changing selected chat, and disappears on complete Renderer loss. No transport,
+durable store, runtime or execution service is introduced.
+[Evidence and validation limits](evidence/issue-103/README.md).
+
+Exact Action root presentation and return focus now share `useActionNavigation`.
+Inbox captures its source before asynchronous authorization clears detail; return
+resolves a remounted item-bound control after render. A direct recorded-reference
+request invalidates held saved navigation before root handoff. These Renderer
+lifetimes add no transport operation, durable navigation state or execution owner.
+
+
+Saved-target result opening captures the existing Renderer result-navigation
+generation. A newer explicit selection or invalidation expires that deferred
+opening before it can start a read; intentional new saved-target navigation
+captures a fresh lifetime. This preserves the source report behind exact Action
+review and adds no transport, durable state or Engine authority.
+
+
+TaskWorkspace reports explicit detail/result navigation to the parent saved-item
+fence before reading. Pending notification authorization and child selection thus
+share retirement ordering before any saved task target can create a new result
+lifetime. Pending-version tracking preserves idle confirmed Inbox state and permits
+genuinely later saved navigation. No new process, protocol or durable state is added.
+
+
+Accepted saved task navigation also carries an internal Renderer token separate
+from its public conversation/task binding. Reaccepting the same pair refreshes
+detail and the result-opening lifetime; history polls and ordinary rerenders do
+not. Automatic result opening checks the current controller snapshot so a prior
+ready detail from the same public pair cannot begin the new opening. This token
+never enters private IPC, Engine state or durable storage.
+
+
+Inbox disconnect suspension advances both saved-item and result-read generations
+while leaving the current confirmed result state mounted. Pending content becomes
+unavailable; obsolete replies cannot restore it. Replacement navigation and
+unmount still clear selected answers. This retains local Find under the existing
+freshness warning and disabled live controls without replay or durable caching.

@@ -1271,3 +1271,285 @@ trusted harness changes are included.
 Failed-lookup correction documentation validation passed: **100 Markdown files /
 672 local links**. Focused diagnostics and syntax/docs results do not replace
 mounted tests, complete final validation or independent Review.
+
+## Issue #103: exact delivered file-action destinations (ready for host validation)
+
+Saved Inbox approvals and recorded result Action references in both task entry
+points now carry the complete public conversation/proposal binding into one
+shared exact ActionReview destination. The existing bounded private read validates
+and reveals only the named immutable preview/current status, including source
+attribution. Ordinary chat stays selected. The source panel remains mounted,
+hidden and inert, preserving drafts, results/Find and reading on Back. Explicit
+saved-result Open retains authorized task context for Tasks and Skills & actions;
+its return control restores the ordinary selected-chat task workspace.
+
+Only explicit approve/deny/resume sends the displayed immutable tuple through
+existing Engine operations. Window-only sessions shared with general Action
+review retain pending/unknown identity and validated ACKs independently of view
+subscriptions. Read/destination/mutation/connection/lifetime fences reject stale
+replies; failed reconciliation remains guarded without replay. Disconnected
+previews stay labelled last-confirmed. Mounted heading/Back/Resume-removal focus,
+guarded keyboard activation, composition/229 handling, inert wrapped text and
+compact/theme/media styles accompany authored actual Electron journeys.
+
+Fourteen asynchronous production-controller tests and two source-routing checks
+pass locally on Node 22.22.3. The routing regression failed on the dropped Inbox
+proposal binding before implementation. Controller source execution uses temporary
+copies with only a local .js import suffix rewritten to .ts, with already validated
+DTO fixtures; it does not execute Zod, React or native Engine. Default-discovered
+strict-validator, static React/callback, real native task/result/Inbox/decision and
+five actual Electron scenarios are authored. Genuine journeys cover multiple B
+proposals with A selected, exact denial/publication, full process restart, lost
+ACK, stranded-approved explicit resume and disconnect; the supplemental mounted
+held-port journey separately covers races and focus.
+
+The initial coding snapshot lacked dependencies and could not execute the
+dependency-backed checks. The current snapshot provides frozen offline
+dependencies, with actual corrected-source results below. Complete isolated
+Electron and fresh independent Review remain pending_host/unrun.
+No full-suite or acceptance pass is claimed. Implementation and authored
+regressions are ready_for_validation; host verification remains mandatory.
+No product Engine, protocol/storage format, dependency, manifest, authority,
+harness or governance changes are included. The
+[A1–A6 evidence map](evidence/issue-103/README.md) records reproduction, tests and
+remaining limits.
+
+The assigned #103 Issue records #101 closed and PR #102 merged at
+`1451af8289eda63ff7799d88405e84d8f2e5b656`, with a historical supplied 139-case
+Electron summary at `ecc0fc427f89f7750d79fa3d914d9b5f4550372e`. Earlier #101
+implementation-time pending-validation prose above is historical. That summary
+was not independently verified here and is not evidence for this diff.
+
+Issue #103 initial dependency-free local checks: **16 new controller/routing checks and 5 existing
+transcript/title matching checks passed**. Ten changed/new non-JSX TypeScript
+files pass Node syntax stripping, including both Desktop specs; embedded JSX
+bundles are not compiled by that check. Documentation validation passed for
+**101 Markdown files / 679 local links**. These are not TypeScript, React, native
+Engine or Electron evidence. Those initial checks did not establish dependency-backed validation; the current
+offline results follow. Host exact-head verification and independent Review remain
+pending_host/unrun.
+
+
+Supplied #103 validation at `a00f420681de12a577b0fec6a0c53df1949bf809`
+passed documentation and workspace package typechecks, then failed Desktop-spec
+TS2345 checks. Local compilation reproduced both reported errors: an object was
+passed to `createConversation(UUID)`, and media array dimensions could be undefined.
+The helper now supplies a UUID string and verifies the returned exact public
+identity. Fixed size tuples preserve actual 760×560 and 900×700 BrowserWindow
+resizing. The existing typecheck detects both regressions; all existing journey
+assertions, compiler settings, discovery and trusted inputs remain intact.
+
+Using the current preinstalled frozen dependencies, **pnpm typecheck, pnpm test
+(654 core/integration tests; 24 script tests passed, one platform skip), pnpm
+build, pnpm smoke and pnpm bundle-check passed locally**. This includes actual
+shared-schema validation, React/controller tests and the real Harness/SQLite
+multi-proposal task-result/Inbox/decision/keyless-reopen regression. The embedded
+mounted race JSX compiled using its existing esbuild options; this does not execute
+DOM or Electron behavior.
+
+Fresh installation and final exact-head host verification, the COMPLETE isolated
+Electron suite and fresh independent Review remain pending_host/unrun. No Electron
+case executed in this container; the supplied failure also occurred before Electron.
+The [compiler correction and validation record](evidence/issue-103/README.md#supplied-compiler-failure-and-corrected-offline-validation)
+separates actual offline results from remaining host acceptance. Implementation
+and authored regressions remain ready_for_validation.
+
+Corrected-source `pnpm run docs` also passed: **101 Markdown files / 680 local
+links**.
+
+
+## Issue #103 independent Review corrections
+
+Supplied Review at `e9a7cdb16596597499d2c7f59b85e8b1bd949f31` returned
+REWORK for a late saved-item navigation replacing a newer task reference, lost
+Inbox launcher focus after asynchronous reauthorization, and missing recorded-
+reference resolved-outcome restart coverage. Its reported offline passes and
+concurrently running Electron suite do not establish acceptance of this source.
+
+Extracted production functions locally reproduced both navigation/focus defects
+before correction. Direct task references now invalidate pending saved-item
+navigation/selection, with a final generation check before saved Action opening.
+Source identity is captured before detail clearing/awaits, and the shared root
+navigation hook restores the exact remounted control or an enabled fallback after
+render. Body/non-focusable elements cannot suppress fallback. Deliberate movement
+and blur, superseding navigation, disconnect and unmount retire obsolete focus
+requests. No authority, mutation replay or transport/storage change is added.
+
+Both native recorded-reference journeys now resolve their exact Action before
+complete shutdown and verify the original reference's applied outcome after
+keyless relaunch, unchanged preview/public pair/file identity and unrelated state,
+and zero decision/resume requests during reopen. Existing approved-unstarted
+Inbox recovery remains. Three new mounted panel/root journeys hold authorization
+and exercise newer reference ordering, Back/Escape, failed-read fallback and
+owner-moved focus. These supplement the existing native and destination-race
+journeys; eight feature Electron cases are authored but pending_host/unrun here.
+
+Seven new handler/source-focus regressions pass. Full **pnpm typecheck, pnpm test
+(661 core/integration; 24 script passes, one platform skip), and pnpm build pass**
+with preinstalled frozen dependencies. Embedded mounted JSX compilation, smoke,
+bundle and documentation results are recorded with the final checks below. No
+mounted Electron pass or fresh independent Review is claimed. Those mandatory
+host checks, fresh installation and exact-head verification remain pending_host/unrun;
+implementation and authored regressions are ready_for_validation. See the
+[Review correction evidence](evidence/issue-103/README.md#independent-review-saved-navigation-source-focus-and-resolved-reference-restart).
+
+
+Final Review-correction checks: **pnpm smoke, pnpm bundle-check and pnpm run docs
+passed**; docs validated **101 Markdown files / 682 local links**. Both controlled
+Action specs' embedded JSX bundles compile. These results supplement the 661-test
+core/integration pass, 24 script passes/one skip, full typecheck and build; they do
+not execute any of the eight authored Electron cases or replace the complete
+host suite and fresh independent Review.
+
+
+## Issue #103 saved-task result navigation correction
+
+Supplied Review at `cf4fa74c2c10fc3d9e658a3b2d2230f09f3109ef` confirms the
+previous three fixes but finds a source-result race: delayed saved T1 detail could
+start an automatic result lookup after explicit T2 selection, replacing T2 or
+clearing it on failure while exact Action review kept the workspace mounted.
+Its successful offline logs and concurrently running Electron suite are historical
+and do not establish acceptance for this correction.
+
+Five new default-discovered production-effect/controller regressions reproduced
+replacement/erasure before correction (three failed, two passed) and now all pass.
+Saved automatic opening captures the existing result-navigation lifetime; explicit
+selection/invalidation expires it before any new read or loading/null emission.
+Intentional new saved-target navigation creates a fresh opening. Already-started
+read fences remain. This preserves the newer report, Find/reading state and source
+launcher without changing Action binding, Engine behavior, transport or storage.
+
+Two authored mounted Electron cases hold T1 detail, select/search/scroll T2, open
+its Action, release successful/failing old-result backends and check no T1 read,
+unchanged exact review and Back restoring T2/report/Find/reading/launcher focus.
+They require zero mutations/provider dispatch and verify intentional new T3 saved
+navigation still works. Ten feature Electron cases are now authored, all
+pending_host/unrun here. Existing native restart and authority coverage remains.
+
+Current **pnpm typecheck, pnpm test (666 core/integration tests; 24 script passes,
+one platform skip), pnpm build, pnpm smoke and pnpm bundle-check passed** with
+preinstalled frozen dependencies. All three mounted Action/result JSX bundles
+compile; none executed in Electron. Documentation results follow. Fresh install,
+final exact-head host verification, COMPLETE isolated Electron and fresh independent
+Review remain pending_host/unrun; implementation and authored regressions are
+ready_for_validation. The [result navigation evidence](evidence/issue-103/README.md#independent-review-saved-task-result-opening-lifetime)
+records the reproduction, focused checks, current passes and remaining limits.
+
+Saved-result correction documentation validation passed via `pnpm run docs`: **101
+Markdown files / 684 local links**.
+
+
+## Issue #103 parent notification/result navigation correction
+
+Supplied Review at `42819968ded99dee48b3d7c2ace27455af4b4691` confirms the
+previous fixes but identifies an earlier ordering gap: held saved-result notification
+authorization could set T1 as a fresh task target after explicit T2 selection,
+resetting T2's report/Find/reading/focus before its Action opened. Its reported
+successful offline logs and concurrently running Electron suite are historical;
+no final Electron result is supplied for this phase.
+
+Eight new connected production-handler/effect/controller cases reproduced six
+failures before correction. Explicit task result/detail navigation now retires
+pending parent saved navigation synchronously before its read. The shared parent
+fence also covers direct references, tab changes and explicit Inbox selection,
+retaining the final generation check before saved taskTarget application. Tracking
+the pending version preserves confirmed Inbox content when idle; genuinely later
+saved navigation remains supported. Obsolete focus requests are disposed without
+changing mutation, Engine, transport, scheduling or authority behavior.
+
+All nine new regressions pass, including later saved navigation, idle Inbox
+preservation and task-detail selection. Two authored mounted Electron cases hold
+item/final-result authorization with successful/failing downstream backends, then
+assert no superseded target/read, unchanged T2 report/Find/reader/launcher/focus,
+exact T2 Action and Back preservation, zero effects and later T3 navigation.
+Twelve feature Electron cases are now authored and remain pending_host/unrun here.
+
+Current **pnpm typecheck, pnpm test (675 core/integration tests; 24 script passes,
+one platform skip), pnpm build, pnpm smoke and pnpm bundle-check passed** with
+preinstalled frozen dependencies. All four embedded mounted JSX bundles compile;
+none executed in Electron. Documentation results follow. Fresh installation,
+final exact-head host verification, COMPLETE isolated Electron and fresh independent
+Review remain pending_host/unrun; implementation and authored regressions are
+ready_for_validation. The [parent notification/result evidence](evidence/issue-103/README.md#independent-review-parent-saved-result-authorization-lifetime)
+records the reproduction, current results and limits.
+
+Parent-notification correction documentation validation passed via `pnpm run docs`:
+**101 Markdown files / 686 local links**.
+
+
+## Issue #103 repeated saved-task navigation correction
+
+Supplied Review at `eac399ddbd39c278730b5c732b1b03522db1f91a` confirms previous
+ordering/focus/restart corrections but reproduces a later-navigation defect:
+saved T1 → explicitly selected T2 report → accepted original saved T1 remained
+on T2 because the public task IDs had not changed. Two dependency-aware production
+handler/effect/controller regressions failed before correction (0/2 passed).
+
+Each accepted saved task navigation now has its own renderer-only token, separate
+from the public task binding and pending authorization generation. Repeated T1
+starts fresh exact detail/result reads; unrelated parent/history polls and
+explicit T2 selection do not reset a report. Automatic opening waits for the
+current detail snapshot, including reused DTO objects, and retains existing
+supersession/read fences. Failure clears the older report and shows unavailable.
+Obsolete continuation focus requests retire while confirmed admissions retain
+custody. Engine, IPC, durable state, execution and consent remain unchanged.
+
+Both new regressions and all prior navigation cases pass. Two supplemental
+mounted Electron cases open T1, select/search/scroll T2, verify poll preservation,
+then deliver a genuinely later original T1 notification. They require fresh T1
+lookup and its exact recorded Action or safe unavailable state, the same task-draft
+input/value, unchanged ordinary chat selection and zero mutation/provider effects.
+Fourteen feature Electron cases are authored; all remain pending_host/unrun here.
+
+Current **pnpm typecheck, pnpm test (677 core/integration tests; 24 script passes,
+one platform skip), pnpm build, pnpm smoke and pnpm bundle-check passed** with
+preinstalled frozen dependencies. All five mounted JSX bundles compile without
+DOM/Electron execution. Documentation validation follows. Fresh installation,
+final exact-head host verification, COMPLETE isolated Electron and fresh independent
+Review remain pending_host/unrun. Implementation and authored regressions are
+ready_for_validation; the [repeated-navigation evidence](evidence/issue-103/README.md#independent-review-repeated-saved-task-navigation)
+records the reproduction, affected tests and available evidence.
+
+Repeated-navigation documentation validation passed via `pnpm run docs`: **101
+Markdown files / 688 local links**.
+
+
+## Issue #103 supplied Electron failures and disconnected result retention
+
+Supplied full validation at `81f537a02ad724e84f028b839c8adad0beee830d` passed
+all offline gates, then **150/153 isolated Electron cases passed**. Three failed:
+Action destination races waited for an intentionally disabled offline Refresh;
+Unread Inbox and Result Find lost their loaded answer/Find field on disconnect.
+All four genuine exact Action/native restart journeys and both repeated original
+saved-result cases passed at that historical head. This does not establish
+corrected-source acceptance.
+
+Five default-discovered production-connection-effect/controller regressions
+reproduced the retention/unresolved-state problem before correction (0/5 passed).
+Disconnect now suspends selected Inbox reads: both authorization and result
+read generations advance, confirmed ready content receives no replacement
+emission, and unresolved content becomes unavailable. New-target navigation and
+unmount still clear it. Existing freshness warnings, disabled controls, navigation
+fences and explicit fresh lookup remain; disconnect/reconnect replay nothing.
+All six new regressions and the full offline suite pass, including an additional
+case that keeps saved non-result updates idle without an invented report failure.
+
+The Action race spec now asserts disabled state and rejects a real Enter on the
+focusable Refresh control with unchanged read/write counters. Both native
+report cases additionally check the same Find field/query/focus and reader offset
+survive disconnect before further local search. No fixture, runner, timeout,
+retry policy, Engine authority, IPC or durable state changed.
+
+Current **pnpm typecheck, pnpm test (683 core/integration; 24 script passes, one
+platform skip), pnpm build, pnpm smoke and pnpm bundle-check passed** with
+preinstalled frozen dependencies. Five mounted JSX bundles compile only;
+corrected-source actual Electron is unavailable. Documentation validation follows.
+The three prior-failing files, complete exact-head host verification/fresh install,
+COMPLETE isolated Electron and fresh independent Review remain pending_host/unrun.
+Implementation and authored regressions are ready_for_validation. The
+[disconnect/failure evidence](evidence/issue-103/README.md#supplied-electron-failures-disconnected-inbox-retention-and-guarded-refresh)
+records actual supplied results, reproduction, corrections and host checks.
+
+
+Disconnect-correction documentation validation passed via `pnpm run docs`: **101
+Markdown files / 690 local links**.

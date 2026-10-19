@@ -171,3 +171,11 @@ native corruption fixtures create task-owned conversations while a separate real
 generation is held active; completed native output supplies the fork fixture.
 [Validation correction and limits](../../docs/evidence/issue-99/README.md#native-optional-metadata-and-live-owner-fixtures)
 distinguish these authored native tests from locally executed mock-view coverage.
+
+Issue #103 extends the connected native proactive regression to create multiple
+real task-origin Action proposals in B, compare committed references and saved
+Inbox reauthorization, reject a foreign A decision, explicitly deny/publish exact
+proposals, and reopen original previews/results/flags/outcomes keyless. Engine
+product code and authority stay unchanged. The Renderer exact destination uses
+existing bounded Action list, decision and resume operations. [Authored evidence
+and host-owned execution limits](../../docs/evidence/issue-103/README.md).

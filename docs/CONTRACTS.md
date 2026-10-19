@@ -429,3 +429,15 @@ format changes. An already confirmed payload always retains its original array
 order and exact milliseconds through existing reconciliation/retry/cleanup;
 current discovery/defaults never rebuild it. [Implementation and evidence map](evidence/issue-101/README.md)
 records unexecuted host verification separately from local pure checks.
+
+## Exact Action destination interaction (Issue #103)
+
+Renderer navigation carries an ephemeral public `{conversationId, proposalId}`.
+Inbox still submits saved itemId for Engine reauthorization; result references
+carry the validated committed result's own origin. The shared destination uses
+existing v5 bounded actions_list and selects only the validated exact pair.
+Existing action_decide/action_resume bind the displayed immutable digest. A
+window-only operation session preserves unknown outcomes across view lifetimes;
+reads and reconnect never replay mutations. Consent/outcome ACK and read freshness
+remain separate, and only authoritative applied confirms publication. No wire or
+storage format changes. [Implementation and validation limits](evidence/issue-103/README.md).

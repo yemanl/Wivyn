@@ -52,3 +52,12 @@ test('independent archived detail exposes exact inert instructions, attribution,
   const closed = renderToStaticMarkup(createElement(PagedTaskCenter, { ...props, page: { items: [], next: null }, detail: { ...detail, attentionClosedAt: '2026-10-18T00:00:00.000Z' } }));
   assert.match(closed, /Owner check ended at/); assert.match(closed, /2026-10-18T00:00:00.000Z/); assert.match(closed, /Review a new task attempt/); assert.doesNotMatch(closed, /I checked the effects/);
 });
+
+test('each recorded Action reference carries its result origin and clicked UUID, independent of selected detail', () => {
+  const origin = '00000000-0000-4000-8000-000000000001', first = '00000000-0000-4000-8000-000000000002', second = '00000000-0000-4000-8000-000000000003';
+  const result: TaskResult = { resultId: id, taskId: id, conversationId: origin, requestId: id, routineId: null, occurrenceId: null, answer: 'Committed report', committedAt: null, sources: [{ kind: 'action', proposalId: first }, { kind: 'action', proposalId: second }], sourcesKnown: true };
+  const destinations: unknown[] = [];
+  const references = nodes(TaskResultView({ result, busy: false, onReference() {}, onAction: value => destinations.push(value) }));
+  references.filter(n => n.type === 'button' && n.props?.children === 'Review file action').forEach(n => n.props!.onClick!());
+  assert.deepEqual(destinations, [{ conversationId: origin, proposalId: first }, { conversationId: origin, proposalId: second }]);
+});

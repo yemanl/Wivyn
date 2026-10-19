@@ -82,3 +82,40 @@ current first page while retaining the same result component/Find/reader. Tabs
 keep the ephemeral filters; panel/conversation remount resets them. Existing
 uncertain-write closures remain authoritative and filtering cannot replay them.
 [Protocol and evidence](../../../../../docs/evidence/issue-91/README.md).
+
+Issue #103 carries a reauthorized action_approval's complete public
+conversation/proposal binding into the shared exact Action destination. A saved
+result's explicit Open also carries its exact task binding to Tasks; the existing
+private full detail supplies its result ID. Neither route selects the originating
+ordinary chat, marks an update, supplies consent or dispatches work. Action and
+routine-proposal discriminants remain distinct. See the
+[exact destination evidence](../../../../../docs/evidence/issue-103/README.md).
+
+
+Saved Action Open captures its source before the read clears selected detail.
+Stable item-bound detail/refresh markers let root Back resolve a remounted control
+without retaining obsolete content or inferring authorization. Direct task-result
+Action navigation invalidates older saved-ID reads before root handoff; both
+success and failure relinquish obsolete destinations. Focus restoration waits for
+enabled rendered controls and respects deliberate movement during authorization.
+The held-port panel/root Electron regressions are separate from native restart
+and authorization evidence in the Issue #103 record.
+
+
+Explicit task navigation shares the parent saved-navigation fence. Starting a
+new detail/result read retires older item/result authorization before it can apply
+a saved task target. The pending version is cleared only by that request's own
+completion or explicit retirement; later navigation remains valid. Idle confirmed
+Inbox content is retained when there is no pending handoff. This changes Renderer
+ordering only and introduces no read/hidden decision or execution authority.
+
+
+The parent uses selection suspension on disconnect: fence pending item/result
+replies while preserving only the current confirmed answer, with no replacement
+emission that would unmount local Find. Pending/unavailable answers are never
+retained as confirmed; non-result metadata stays idle without a report failure, and a previous result cleared by a new selection cannot
+return. The parent warning and disabled live controls communicate freshness;
+reconnect does no automatic read. Explicit replacement and unmount retain their
+clearing invalidation. Default disconnection tests execute the actual parent
+effect with real controllers; native Inbox/Result Find journeys separately check
+answer/query/reader/focus preservation after terminating the Engine.

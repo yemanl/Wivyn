@@ -546,3 +546,80 @@ continues resolving exact current pairs, enforcing current policy, physical send
 tool executions and the original persistent deadline/counters. No bridge, schema,
 custody format or execution policy changes. [Acceptance map and local checks](../../docs/evidence/issue-101/README.md)
 separate pure controller execution from pending host React/native/Electron gates.
+
+## Issue #103: exact delivered file-action review
+
+Inbox **Open review file action** reauthorizes only its saved item ID before
+opening the named public conversation/proposal pair. Both task views forward
+each clicked recorded Action reference using its committed result's own origin.
+One shared exact destination reads the existing bounded conversation Action list,
+validates its exact member and immutable preview, and shows public attribution,
+current status and existing ActionReview. It keeps ordinary chat selection and
+the source panel's drafts/Find/reading state; Back/Escape returns to the source.
+
+**Open task result** retains the saved exact task binding, loads authorized detail
+and its committed result in Tasks, and lets Skills & actions revisit that same
+window-only context. Its explicit return control restores the task workspace for
+the selected ordinary chat. A full restart requires reopening the saved item or
+result; no navigation preference or new durable state is written.
+
+Explicit approve/deny/resume captures the displayed conversation/proposal/digest.
+An independent window-only operation session is shared with general Action review
+and fences stale reads, destination changes, disconnect and unmount. Unknown
+replies reconcile read-only without replay; ACK consent/outcome remains distinct
+from a failed freshness read. Missing/malformed targets fail without substitution.
+Retained disconnected content has last-confirmed warnings and guarded controls.
+Heading/Back/owned Resume-removal focus, composition-safe keyboard controls,
+wrapped inert previews and existing compact/theme/media styles apply. Engine
+expiry/current-grant/changed-target/single-claim safeguards retain authority.
+[Acceptance map and executed versus pending checks](../../docs/evidence/issue-103/README.md).
+
+
+Exact Action routing also fences the handoff before root presentation: a direct
+recorded reference cancels an older held saved-item navigation. Inbox captures its
+source control before authorization clears detail. Back resolves that exact
+remounted Open or an enabled fallback after render; failed authorization restores
+usable source focus without overriding an owner move, including a later blur.
+Body cannot count as a launcher. Root/source focus requests retire on newer
+navigation, disconnect and unmount. Supplemental mounted held-port regressions
+exercise the production panel and shared root navigation hook; native recorded-
+reference journeys separately check applied outcomes after complete app restart.
+
+
+Saved-task automatic result opening shares the result lookup's navigation lifetime
+with explicit history selection. Selecting T2 retires an older pending T1 opening
+before T1 detail can start another read or unmount T2's Find/reading state and
+Action launcher behind exact review. An intentional new saved task establishes a
+fresh opening; existing result identity and stale-reply validation remain. Default
+ordering regressions and supplemental mounted held-detail success/failure cases
+cover this handoff without changing task or Action execution authority.
+
+
+Explicit task detail/result selection also retires pending saved-item/notification
+navigation in ProactivePanel before starting the child read. The same fence covers
+direct references, explicit Inbox selection and tab changes, while its final check
+prevents an old authorization reply from installing a fresh task target. Retirement
+preserves idle confirmed Inbox content, and a genuinely later saved navigation can
+still open its destination. Connected regressions and supplemental mounted held-
+notification cases cover T2's report/Find/reader/focus before and after its Action.
+
+
+Each accepted saved attention/result navigation passes a separate Renderer token
+to TaskWorkspace, including a repeat to the same public task after viewing another
+report. It refreshes exact detail and captures a fresh result-opening lifetime.
+Automatic opening waits for the controller's current rendered snapshot, even
+when detail DTO objects are reused. Failed fresh reads show unavailable rather
+than keeping another report as the destination. Polls and unrelated rerenders do
+not advance the token or reset result Find/reading; confirmed admission custody
+and the same task-draft controls retain their owners. Default dependency-aware
+regressions and supplemental repeated-saved-result Electron cases cover success,
+failure, the original recorded Action and poll/draft preservation.
+
+
+On disconnect the Inbox selection suspends authorization/result reads instead of
+clearing an already confirmed answer. Both generations advance, while the exact
+ready state remains mounted for local Find/reading under the existing stale
+warning and disabled live controls. Unresolved reads become unavailable and late
+replies cannot restore content; new selection and unmount still clear it.
+Reconnect performs no automatic selection/result read. Default connected-effect
+regressions and native Inbox/Result Find disconnect journeys cover this boundary.

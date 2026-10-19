@@ -12,7 +12,7 @@ import { openAgent } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
 import { startEngine } from './server.js';
 import { proactiveRequest } from './proactive.js';
-import type { ProactiveClient } from '@wivyn/contracts';
+import type { ProactiveClient, InboxItem, TaskResult, ActionResult } from '@wivyn/contracts';
 import { createManualConfiguration } from '../../renderer/src/features/tasks/manual-configuration.js';
 import { createAttentionSession, createTaskDetail } from '../../renderer/src/features/tasks/attention-controller.js';
 
@@ -700,4 +700,48 @@ test('configured empty authority and exact absolute deadline survive keyless adm
     assert.equal(stopped.modelRequests, 0); assert.equal(stopped.toolCalls, 0); assert.equal(f.sends(), 0);
     await f.agent.proactive.admit(input); assert.equal(f.sends(), 0);
   } finally { await f.close(); }
+});
+
+test('committed Action references and saved Inbox exact binding resolve multiple B proposals without touching A; denial/publication persist', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'wivyn-action-destination-'));
+  const f = await fixture(undefined, workspace);
+  try {
+    const a = (await f.agent.snapshot()).conversationId;
+    const b = (await f.agent.createConversation()).conversationId;
+    const records: { item: InboxItem; result: TaskResult; proposal: ActionResult }[] = [];
+    for (const path of ['first.txt', 'second.txt', 'unrelated.txt']) {
+      f.tool('propose_text_action', () => {}, { operation: 'create_text', path, content: `Exact ${path}` });
+      const input = { conversationId: b, taskId: randomUUID(), requestId: randomUUID(), content: `Propose ${path}`, capabilities: await f.agent.proactive.capabilities(), budget: { modelRequests: 8, toolCalls: 1, durationMs: 60000 }, retryOf: null };
+      await f.agent.proactive.admit(input);
+      const task = await until(() => f.agent.proactive.tasks().history.task({ conversationId: input.conversationId, taskId: input.taskId }), value => value?.task.status === 'completed');
+      const result = (await f.agent.proactive.tasks().history.result(task!.resultId!))!;
+      assert.equal(result.conversationId, b); assert.equal(result.sourcesKnown, true);
+      const source = result.sources.find(s => s.kind === 'action'); assert.ok(source && source.kind === 'action');
+      await f.agent.proactive.wake();
+      const item = (await f.agent.proactive.inbox().page({ hidden: false, limit: 32 })).items.find(i => i.target.kind === 'action_approval' && i.target.proposalId === source.proposalId)!;
+      assert.ok(item); assert.equal(item.conversationId, b);
+      const authorized = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'inbox_get', input: { itemId: item.itemId } });
+      assert.equal(authorized.kind, 'inbox_item');
+      const proposal = (await f.agent.capabilities.actions(b)).find(r => r.proposal.proposalId === source.proposalId)!;
+      assert.equal(proposal.proposal.path, path); records.push({ item, result, proposal });
+    }
+    const baseline = f.sends();
+    const first = records[0]!.proposal.proposal, second = records[1]!.proposal.proposal;
+    await assert.rejects(f.agent.capabilities.decide({ schemaVersion: 1, conversationId: a, proposalId: first.proposalId, proposalDigest: first.proposalDigest, decision: 'approve' }));
+    await f.agent.capabilities.decide({ schemaVersion: 1, conversationId: b, proposalId: first.proposalId, proposalDigest: first.proposalDigest, decision: 'deny' });
+    await f.agent.capabilities.decide({ schemaVersion: 1, conversationId: b, proposalId: second.proposalId, proposalDigest: second.proposalDigest, decision: 'approve' });
+    await until(() => f.agent.capabilities.actions(b), rows => rows.find(r => r.proposal.proposalId === second.proposalId)?.status === 'applied');
+    assert.equal(await readFile(join(workspace, 'second.txt'), 'utf8'), 'Exact second.txt');
+    await assert.rejects(readFile(join(workspace, 'first.txt'))); await assert.rejects(readFile(join(workspace, 'unrelated.txt')));
+    await f.reopen(true);
+    const rows = await f.agent.capabilities.actions(b);
+    assert.deepEqual(rows.map(r => r.status), ['denied', 'applied', 'proposed']);
+    for (const { item, result, proposal } of records) {
+      assert.deepEqual((await f.agent.capabilities.actions(b)).find(r => r.proposal.proposalId === proposal.proposal.proposalId)!.proposal, proposal.proposal);
+      assert.deepEqual(await f.agent.proactive.tasks().history.result(result.resultId), result);
+      const fresh = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'inbox_get', input: { itemId: item.itemId } });
+      assert.equal(fresh.kind, 'inbox_item'); if (fresh.kind === 'inbox_item') assert.deepEqual(fresh.value, item);
+    }
+    assert.deepEqual((await f.agent.snapshot(a)).requests, []); assert.equal(f.sends(), baseline);
+  } finally { await f.close(); await rm(workspace, { recursive: true, force: true }); }
 });

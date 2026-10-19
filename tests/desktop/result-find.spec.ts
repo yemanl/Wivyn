@@ -194,9 +194,14 @@ test('Result Find: complete keyless native restart and graceful Engine disconnec
   await page.getByRole('list', { name: 'Saved updates' }).getByRole('button', { name: 'Task result', exact: true }).click();
   await expect(answer(page)).toHaveText(REPORT); await expect(query(page)).toHaveCount(0);
   await find(page, 'echo'); await expect(count(page)).toHaveText('1 of 8');
+  await query(page).evaluate(el => { el.dataset.disconnectProbe = 'original-query'; });
+  await answer(page).evaluate(el => { el.scrollTop = 120; el.dispatchEvent(new Event('scroll')); });
+  const reading = await answer(page).evaluate(el => el.scrollTop); expect(reading).toBeGreaterThan(0); await query(page).focus();
   const owner = Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8'));
   process.kill(owner, 'SIGTERM');
   await expect(page.getByText('Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.', { exact: true })).toBeVisible();
+  await expect(query(page)).toBeFocused(); await expect(query(page)).toHaveValue('echo'); await expect(query(page)).toHaveAttribute('data-disconnect-probe', 'original-query');
+  await expect(count(page)).toHaveText('1 of 8'); expect(await answer(page).evaluate(el => el.scrollTop)).toBe(reading);
   await query(page).fill('中文'); await expect(count(page)).toHaveText('1 of 2'); await query(page).press('Enter'); await expect(count(page)).toHaveText('2 of 2'); await visibleMatch(page);
   await expect(answer(page)).toHaveText(REPORT); expect(desktop.calls()).toBe(1);
   await desktop.capture('result-find-keyless-disconnected');

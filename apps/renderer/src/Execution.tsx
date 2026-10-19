@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import type { TaskBinding } from '@wivyn/contracts';
+import type { ActionTarget } from './features/actions/destination-controller';
+import React, { useEffect, useState } from 'react';
 import { McpManager } from './features/mcp/McpManager';
 import { TaskWorkspace } from './TaskWorkspace';
 
-export function ExecutionManager({ conversationId, connected }: { conversationId: string; connected: boolean }) {
+export function ExecutionManager({ conversationId, connected, onAction, taskTarget, onClearTaskTarget }: { conversationId: string; connected: boolean; taskTarget?: TaskBinding | undefined; onClearTaskTarget?: (() => void) | undefined; onAction?: ((target: ActionTarget) => void) | undefined }) {
   const client = window.wivyn.execution;
   const [web, setWeb] = useState<Awaited<ReturnType<typeof client.webStatus>>>();
   const [busy, setBusy] = useState(false);
@@ -17,6 +19,7 @@ export function ExecutionManager({ conversationId, connected }: { conversationId
     </section>
     <McpManager client={client.mcp} />
     {error && <p role="alert">{error}</p>}
-    <TaskWorkspace connected={connected} key={conversationId} conversationId={conversationId} />
+    {taskTarget && onClearTaskTarget && <button type="button" onClick={onClearTaskTarget}>Return task workspace to selected conversation</button>}
+    <TaskWorkspace onAction={onAction} connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} />
   </>;
 }

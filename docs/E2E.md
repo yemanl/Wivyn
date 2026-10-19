@@ -273,3 +273,76 @@ the same task without approval/execution. Both navigation paths assert that the
 selected task text is in the actual viewport, ahead of history pages. Tray and notification handles in that
 journey are explicitly simulated; OS permission/delivery remain uncertified.
 [Exact commands and artifacts](evidence/p1-006d/review-72/README.md).
+
+## Issue #103 exact Action destinations
+
+`tests/desktop/action-destinations.spec.ts` authors four genuine native journeys:
+saved Inbox → exact B proposal with A selected, both task-entry-point recorded
+references, and approved-but-unstarted recovery using the existing stopped-Engine
+checkpoint. They assert explicit exact decisions, durable previews/outcomes after
+complete Electron/Engine restart, unrelated files, provider/Inbox-state invariants,
+ordinary chat/Find/filter/pin/reader preservation, keyboard/media and disconnect.
+`action-destination-races.spec.ts` separately mounts production components with
+held public ports for generation/uncertainty/focus ordering; that supplemental
+journey does not prove native persistence. Both use unchanged default discovery
+and the existing shared fixture. These five cases are authored but unrun in the
+coding container; complete isolated exact-head execution and fresh independent
+Review remain mandatory. See [the A1–A6 map](evidence/issue-103/README.md).
+
+
+Issue #103 Review adds three supplemental held-port journeys in
+`tests/desktop/action-navigation.spec.ts`, mounting the production panel, shared
+root navigation hook and exact review. They cover notification authorization
+superseded by a direct result reference, held keyboard Open/Back/Escape, failed
+lookup fallback and deliberate focus movement/blur. Both genuine recorded-
+reference journeys now approve their named Action before complete shutdown and
+check its applied outcome, unchanged file identity/unrelated state and zero
+new decision/resume requests after keyless reopening. Existing approved-unstarted
+Inbox recovery remains. These eight feature cases are authored; corrected-source
+actual Electron and fresh independent Review remain pending_host/unrun in Coding.
+See the [Review correction record](evidence/issue-103/README.md#independent-review-saved-navigation-source-focus-and-resolved-reference-restart).
+
+
+Issue #103 additionally authors two controlled mounted cases in
+`tests/desktop/task-result-navigation.spec.ts`. They hold saved T1 detail, open
+and search/scroll T2, inspect T2's Action, then release T1 with successful/failing
+old-result backends. Assertions require zero superseded T1 result reads, stable
+exact review and Back preserving T2's report, Find, reader and launcher focus,
+plus zero effects and intentional new saved-target navigation. These supplement
+the genuine native/restart cases; ten feature cases are authored and remain
+pending_host/unrun in Coding. See the
+[result-lifetime correction](evidence/issue-103/README.md#independent-review-saved-task-result-opening-lifetime).
+
+
+Issue #103 adds two supplemental cases in
+`tests/desktop/saved-result-notification.spec.ts`. Each holds old saved-result
+notification authorization at item and final-result lookup while T2 is explicitly
+selected/searched/scrolled, then offers successful or failing downstream T1 reads.
+Assertions require no superseded target or source read, preserved T2 report/Find/
+reader/launcher/focus before its Action, exact T2 review/Back, zero effects and
+later genuine saved navigation. Twelve feature Electron cases are authored;
+corrected-source execution and fresh Review remain pending_host/unrun in Coding.
+See the [parent handoff record](evidence/issue-103/README.md#independent-review-parent-saved-result-authorization-lifetime).
+
+
+Issue #103 adds two supplemental mounted cases in
+`tests/desktop/repeated-saved-result.spec.ts`: saved T1, explicit searched/scrolled
+T2, genuine later notification for original T1, then fresh T1 result/recorded Action
+or safe unavailability. They also require poll-stable T2 before new navigation,
+the same draft input/value, unchanged ordinary selection and zero effects.
+Fourteen feature Electron cases are authored; all remain pending_host/unrun in
+Coding, including these two. See the
+[repeated-navigation evidence](evidence/issue-103/README.md#independent-review-repeated-saved-task-navigation).
+
+
+Issue #103 supplied full validation at `81f537a02ad724e84f028b839c8adad0beee830d`
+finished 150/153 Electron cases. Rework affects the three reported failed files:
+`action-destination-races.spec.ts` now keyboard-activates the intentionally guarded
+offline Refresh and requires zero extra reads/writes; `inbox-unread.spec.ts` and
+`result-find.spec.ts` retain their native Engine-disconnect assertions and add
+same-query-element, focus/value and reader-offset preservation checks. The latter
+two detect the corrected parent suspension of selected reads without clearing
+confirmed content. Corrected-source execution remains pending_host/unrun in
+Coding. The host first reruns those files, then the complete suite at the same
+head and fresh independent Review. See the
+[supplied failures and current evidence](evidence/issue-103/README.md#supplied-electron-failures-disconnected-inbox-retention-and-guarded-refresh).
