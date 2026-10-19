@@ -1,3 +1,4 @@
+import type { ResultReadingMemory } from './report-memory';
 import type { ActionTarget } from '../actions/destination-controller';
 import React from 'react';
 import { ResultAnswer } from './ResultAnswer';
@@ -67,11 +68,11 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
   </section>;
 }
 /** Text is untrusted context. Reference callback never sends a chat request itself. */
-export function TaskResultView({ result, busy, onReference, onAction, referenceError }: {
-  result: TaskResult; busy: boolean; referenceError?: string; onReference(result: TaskResult): void; onAction?: ((target: ActionTarget) => void) | undefined;
+export function TaskResultView({ result, reading, busy, onReference, onAction, referenceError }: {
+  result: TaskResult; reading?: ResultReadingMemory | undefined; busy: boolean; referenceError?: string; onReference(result: TaskResult): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
   return <section aria-label="Committed task result" onKeyDown={event => { if (event.target instanceof HTMLButtonElement && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault(); }}><h3>Committed task result</h3>
-    <ResultAnswer result={result} />
+    <ResultAnswer result={result} reading={reading} />
     <p>Committed time: {result.committedAt ?? 'unknown'}. Task: {result.taskId}.</p>
     {!result.sourcesKnown && <p>Historical sources are unknown.</p>}
     <ul aria-label="Verified result references">{result.sources.map((source, i) => <li key={i}>{source.kind === 'web' ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}</a> : <button type="button" disabled={busy} onClick={() => onAction?.({ conversationId: result.conversationId, proposalId: source.proposalId })}>Review file action</button>}</li>)}</ul>

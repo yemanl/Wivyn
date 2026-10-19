@@ -1,3 +1,5 @@
+import { createProactiveReportMemory, restoreInboxReport } from './features/tasks/report-memory';
+import type { ProactiveReportMemory } from './features/tasks/report-memory';
 import { refuseResult } from './features/tasks/result-staging';
 import type { StageResult } from './features/tasks/result-staging';
 import { captureActionSource } from './features/actions/action-source';
@@ -25,12 +27,15 @@ const pendingWrites = new Map<string, () => Promise<void>>();
 type Editor = { value: Definition; routineId: string; expectedRevision: number; proposalId: string };
 const editors = new Map<string, Editor>();
 type Definition = Pick<Routine, 'conversationId' | 'title' | 'content' | 'schedule' | 'capabilities' | 'budget'>;
-export function ProactivePanel({ conversationId, referenceDestination, onBack, onReference, onAction, onLocked, connected, onTaskTarget, client = window.wivyn.proactive, readPlatform = window.wivyn.desktopStatus }: {
-  conversationId: string; referenceDestination?: string; connected: boolean; onBack(): void; onReference: StageResult; onAction(target: ActionTarget, source?: ActionSource): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void; client?: ProactiveClient; readPlatform?: () => Promise<DesktopPlatform>;
+export function ProactivePanel({ conversationId, reportMemory: suppliedReportMemory, referenceDestination, onBack, onReference, onAction, onLocked, connected, onTaskTarget, client = window.wivyn.proactive, readPlatform = window.wivyn.desktopStatus }: {
+  conversationId: string; reportMemory?: ProactiveReportMemory; referenceDestination?: string; connected: boolean; onBack(): void; onReference: StageResult; onAction(target: ActionTarget, source?: ActionSource): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void; client?: ProactiveClient; readPlatform?: () => Promise<DesktopPlatform>;
 }) {
+  const [reportMemory] = useState(() => suppliedReportMemory ?? createProactiveReportMemory());
   const [taskTarget, setTaskTarget] = useState<TaskBinding | undefined>(taskTargets.get(conversationId));
-  const [taskNavigation, setTaskNavigation] = useState(0);
-  const [tab, setTab] = useState<'routines' | 'inbox' | 'tasks' | 'settings'>('inbox');
+  const [taskNavigation, updateTaskNavigation] = useState(reportMemory.taskNavigation);
+  function setTaskNavigation(value: number) { reportMemory.taskNavigation = value; updateTaskNavigation(value); }
+  const [tab, updateTab] = useState(reportMemory.tab);
+  function setTab(value: ProactiveReportMemory['tab']) { reportMemory.tab = value; updateTab(value); }
   const [routineView, setRoutineView] = useState(initialRoutinePage);
   const [routinePages] = useState(() => createRoutinePages(client, setRoutineView));
   const routines = routineView.page ?? { items: [], next: null };
@@ -39,11 +44,13 @@ export function ProactivePanel({ conversationId, referenceDestination, onBack, o
   const [proposalNext, setProposalNext] = useState<string | null>(null);
   const [inboxView, setInboxView] = useState(initialInboxPage);
   const [inboxPages] = useState(() => createInboxPages(input => client.inboxFiltered(input), setInboxView));
-  const [selected, setSelected] = useState<InboxItem | null>(null);
+  const [selected, updateSelected] = useState<InboxItem | null>(reportMemory.selected);
+  function setSelected(value: InboxItem | null) { reportMemory.selected = value; updateSelected(value); }
   const [referenceError, setReferenceError] = useState('');
-  const [resultState, setResultState] = useState<ResultLookupState>({ status: 'idle', result: null });
+  const [resultState, updateResultState] = useState<ResultLookupState>(() => restoreInboxReport(reportMemory));
+  function setResultState(value: ResultLookupState) { reportMemory.lookup = value; if (value.status !== 'ready') reportMemory.reading.current = null; updateResultState(value); }
   useEffect(() => { setReferenceError(''); }, [resultState.result?.resultId]);
-  const [inboxSelection] = useState(() => createInboxSelection(client, setSelected, setResultState));
+  const [inboxSelection] = useState(() => createInboxSelection(client, setSelected, setResultState, resultState));
   const [settings, setSettings] = useState<ResidentSettings>({ enabled: false, notifications: false });
   const [platform, setPlatform] = useState<DesktopPlatform>({ resident: 'disabled', notification: 'disabled', navigation: null });
   const [editor, updateEditor] = useState<Editor | null>(editors.get(conversationId) ?? null);
@@ -56,8 +63,8 @@ export function ProactivePanel({ conversationId, referenceDestination, onBack, o
   const connection = useRef(connected); connection.current = connected;
   const pending = useRef<(() => Promise<void>) | null>(pendingWrites.get(conversationId) ?? null);
   const mutating = useRef(false);
-  const lastNavigation = useRef<string | null>(null);
-  const navigationGeneration = useRef(0);
+  const lastNavigation = useRef<string | null>(reportMemory.lastNavigation);
+  const navigationGeneration = useRef(reportMemory.taskNavigation);
   const navigationPending = useRef<number | null>(null);
   const navigationSource = useRef<ActionSource | null>(null);
   const failedSource = useRef<{ version: number; source: ActionSource } | null>(null);
@@ -168,13 +175,13 @@ export function ProactivePanel({ conversationId, referenceDestination, onBack, o
         const value = await readPlatform();
         if (!stopped) {
           setPlatform(value);
-          if (value.navigation && value.navigation !== lastNavigation.current) { lastNavigation.current = value.navigation; await navigate(value.navigation); }
+          if (value.navigation && value.navigation !== lastNavigation.current) { lastNavigation.current = value.navigation; reportMemory.lastNavigation = value.navigation; await navigate(value.navigation); }
         }
       } catch { /* Explicit refresh still reports transport failures. */ }
       if (!stopped) timer = setTimeout(() => void poll(), 1000);
     };
     void poll();
-    return () => { stopped = true; alive.current = false; navigationGeneration.current++; navigationPending.current = null; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); inboxPages.dispose(); routinePages.dispose(); inboxSelection.invalidate(); clearTimeout(timer); onLocked(false); };
+    return () => { stopped = true; alive.current = false; navigationGeneration.current++; navigationPending.current = null; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); inboxPages.dispose(); routinePages.dispose(); inboxSelection.dispose(); clearTimeout(timer); onLocked(false); };
   }, [conversationId]);
   useEffect(() => { if (!connected) { navigationGeneration.current++; navigationPending.current = null; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); inboxPages.invalidateReads(); inboxSelection.suspend(); } routinePages.connection(connected); }, [connected, inboxPages, routinePages]);
   useEffect(() => {
@@ -207,7 +214,7 @@ export function ProactivePanel({ conversationId, referenceDestination, onBack, o
         }} />
       </>}
     </>}
-    {tab === 'inbox' && <Inbox referenceError={referenceError} items={inboxView.page?.items ?? []} selected={selected} result={resultState.result} resultStatus={resultState.status}
+    {tab === 'inbox' && <Inbox reading={reportMemory.reading} referenceError={referenceError} items={inboxView.page?.items ?? []} selected={selected} result={resultState.result} resultStatus={resultState.status}
       hidden={inboxView.hidden} unreadOnly={inboxView.unreadOnly} next={inboxView.page?.next ?? null} pageStatus={inboxView.status} hasPage={inboxView.page !== null}
       connected={connected} busy={busy} error={error}
       onSelect={id => { if (connected) void run(async () => { retireSavedNavigation(); await inboxSelection.select(id); }); }}
@@ -217,7 +224,7 @@ export function ProactivePanel({ conversationId, referenceDestination, onBack, o
       onDecide={input => { if (connected) void run(async () => {
         inboxPages.invalidateReads();
         const item = await client.decideInbox(input);
-        if (alive.current) { setSelected(current => current?.itemId === item.itemId ? item : current); await inboxPages.refresh(); }
+        if (alive.current) { if (reportMemory.selected?.itemId === item.itemId) setSelected(item); await inboxPages.refresh(); }
       }, true); }}
       onNavigate={item => { if (connected && !mutating.current) { const source = captureInboxSource(item.itemId); void run(() => navigate(item.itemId, source)); } }}
       onReference={id => {
@@ -229,7 +236,7 @@ export function ProactivePanel({ conversationId, referenceDestination, onBack, o
         const outcome = valid ? onReference(value) : refuseResult(connection.current ? 'result' : 'unavailable');
         if (outcome.status === 'refused') setReferenceError(outcome.message);
       }} />}
-    {tab === 'tasks' && <TaskWorkspace targetNavigation={taskNavigation} onNavigate={retireSavedNavigation} client={client} connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={openRecordedAction} />}
+    {tab === 'tasks' && <TaskWorkspace reportMemory={reportMemory.tasks} targetNavigation={taskNavigation} onNavigate={retireSavedNavigation} client={client} connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={openRecordedAction} />}
     {tab === 'settings' && <ResidentControls settings={settings} busy={busy} residentStatus={`Tray: ${platform.resident}`} notificationStatus={`Notifications: ${platform.notification}. OS delivery and permission are not guaranteed.`} error={error}
       onChange={value => void run(async () => { await client.setResident(value); if (alive.current) { setSettings(await client.resident()); setPlatform(await window.wivyn.desktopStatus()); } }, true)} />}
   </section>;

@@ -367,3 +367,20 @@ proof. All six cases remain pending_host/unrun in Coding; only typecheck and
 embedded JSX compilation were available. Full exact-head isolated execution and
 fresh independent Review remain mandatory. See the
 [acceptance/evidence record](evidence/issue-105/README.md).
+
+Issue #105 Review adds four genuine native journeys to `result-staging.spec.ts`:
+ordinary Skills, saved B report with A selected in Skills, proactive Tasks, and
+Inbox while an ordinary admission is retained. Each records the exact report,
+Find query/occurrence/reader offset, uses Enter/Space for ordinary Back and reopening,
+and asserts restoration **without any tab/item/history reselection or report
+reload**. Test-local observers retain the real IPC handlers and require zero new
+item/result reads, stage/send/mutation/provider effects and unchanged ordinary
+message/admission/journal identity. The original report remains retrievable after
+complete process restart; presentation memory remains window-only.
+
+`result-find.spec.ts` now expects the same selected Inbox report's Find state to
+survive tab remount; fresh explicit report/item selection and complete Renderer
+restart still start a fresh Find. These changed files are the focused host targets;
+the COMPLETE isolated suite and fresh independent Review remain mandatory. The
+new cases are authored and typechecked, but actual Electron is pending_host/unrun
+in Coding. See the [Review correction record](evidence/issue-105/README.md#independent-review-ordinary-back-report-and-find-preservation).

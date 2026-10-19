@@ -125,7 +125,7 @@ test('Result Find: native committed answer only, literal offsets, visible wrappe
   await expect(page.getByRole('button', { name: 'Unpin conversation', exact: true })).toHaveAttribute('aria-disabled', 'false');
 });
 
-test('Result Find: genuine Inbox binding, no read/hide side effects, second report reset and remount starts closed', async ({ desktop }) => {
+test('Result Find: genuine Inbox binding, no read/hide side effects, second report reset and same-report tab remount preserves Find', async ({ desktop }) => {
   desktop.answer(REPORT);
   const { page } = await desktop.launch();
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
@@ -169,8 +169,8 @@ test('Result Find: genuine Inbox binding, no read/hide side effects, second repo
   await desktop.capture('result-find-native-inbox');
   await page.getByRole('navigation', { name: 'Proactive views' }).getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('navigation', { name: 'Proactive views' }).getByRole('button', { name: 'Inbox', exact: true }).click();
-  await expect(answer(page)).toHaveText(REPORT); await expect(query(page)).toHaveCount(0);
-  await find(page, 'echo'); await expect(count(page)).toHaveText('1 of 8');
+  await expect(answer(page)).toHaveText(REPORT); await expect(query(page)).toHaveValue('<img src=x');
+  await query(page).fill('echo'); await expect(count(page)).toHaveText('1 of 8');
   await page.getByRole('button', { name: 'Use result in a new request', exact: true }).click();
   await expect(editor(page)).toHaveValue(/Quoted background result/);
   expect(desktop.calls()).toBe(calls); // Explicit reference stages only; Find never stages.

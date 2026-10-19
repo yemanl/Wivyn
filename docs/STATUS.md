@@ -1595,8 +1595,8 @@ installation, final SHA/diff-bound full local verification, COMPLETE isolated
 Electron suite and fresh independent Review remain **pending_host/unrun**. The
 supplemental JSX bundle compiles but has not run in DOM/Electron here. Coding has
 no Docker/Electron session and claims no acceptance or waived gate. Ordinary
-unsent drafts/associations keep their existing in-window lifetime; unmount ends
-ephemeral result Find. No power-loss, exactly-once effect or native OS accessibility/
+unsent drafts/associations keep their existing in-window lifetime. Ordinary Back
+now retains report/Find/reading presentation; complete Renderer loss clears it. No power-loss, exactly-once effect or native OS accessibility/
 IME certification is claimed.
 
 The assigned Issue records #103/PR #104 merged at
@@ -1611,3 +1611,40 @@ bundle-check and supplemental JSX compilation. Documentation validation passed
 for 102 Markdown files / 694 local links. The final spec-only journal-wait handling
 also passes full Desktop typecheck. No Electron case executed in Coding; all
 mandatory host validation and fresh independent Review remain pending_host/unrun.
+
+## Issue #105 independent Review correction: ordinary Back
+
+Supplied Review at `f336cddb306c1d293788a18b06581887e27c9fe3` identifies the
+remaining A5 gap: ordinary Back destroyed the source subtree and its report/Find
+state. Three detecting regressions reproduced it (0/3 passed) before correction.
+The shell now keeps separate window presentation for Skills and proactive views,
+keyed by selected ordinary conversation. Confirmed report identity, selected Inbox
+binding/tab and Find visibility/query/occurrence/reader offsets survive Back and
+same-source reopening without a report/item reread or focus replay. Panels still
+unmount, dispose their old reads and stop timers. Pending content stays unavailable;
+late success/failure cannot mutate a reopened source. New explicit selections and
+new saved-target navigation retain their reset/identity fences. Consumed notification
+identity and saved-target generation survive Back; complete Renderer loss clears
+presentation. Ordinary draft/reference/admission custody and execution authority
+remain with their existing owners.
+
+All 11 new Back/restoration/controller/static regressions pass. The complete offline
+suite passes 720 core/integration tests and 24 script tests (one platform skip),
+with successful build, smoke and bundle checks. Four additional native Electron
+journeys assert exact report/Find/reader restoration after Enter/Space Back/reopen
+without reselection/reload, zero automatic reads/stage/send/effects, and original
+ordinary draft/admission/journal identity for Skills, saved B/A, Tasks and Inbox.
+The existing result-Find spec retains same-report tab state and still resets on
+fresh explicit selection/full Renderer restart. Both Desktop files remain
+pending_host/unrun here. Corrected-head full host verification and fresh independent
+Review remain mandatory; implementation and authored regressions are ready_for_validation.
+See the [Review correction evidence](evidence/issue-105/README.md#independent-review-ordinary-back-report-and-find-preservation).
+
+Final Review-correction serial verification recorded exitCode 0 for typecheck,
+720 core/integration tests, 24 script tests (one platform skip), build, smoke,
+bundle-check and docs (102 Markdown files / 700 local links after final evidence links). The
+[offline command record](evidence/issue-105/offline-validation.json) includes
+actual statuses and source/test input hashes; it is not final Git-SHA-bound host
+acceptance. The corrected mounted JSX bundle compiles without DOM/Electron
+execution. Actual Electron, complete final host validation and fresh independent
+Review remain pending_host/unrun.

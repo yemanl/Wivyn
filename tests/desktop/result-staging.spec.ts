@@ -195,3 +195,70 @@ test('In-flight and retained admission refusals preserve the original journal an
   expect(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).toBe(bytes); expect(desktop.calls()).toBe(before); expect(result.answer).toBe(REPORT);
   await desktop.capture('result-staging-retained-flight-disconnect');
 });
+
+// Observe only existing private report/item read handlers. Reopening a retained
+// source must use its confirmed window presentation, never an automatic reread.
+async function observeBackReads(app: ElectronApplication) {
+  await app.evaluate(({ ipcMain }) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+    const reads = { result: 0, item: 0 };
+    for (const [channel, key] of [['wivyn:result_get', 'result'], ['wivyn:inbox_get', 'item']] as const) {
+      const original = handlers.get(channel); if (!original) throw new Error(`Missing ${channel}`);
+      ipcMain.removeHandler(channel); ipcMain.handle(channel, (event, ...args: unknown[]) => { reads[key]++; return original(event, ...args); });
+    }
+    (globalThis as unknown as { __reportBackReads: typeof reads }).__reportBackReads = reads;
+  });
+}
+for (const route of ['skills', 'saved-skills', 'tasks', 'inbox'] as const) test(`ordinary Back preserves exact ${route} report and Find without reselecting or reloading`, async ({ desktop }) => {
+  desktop.answer(REPORT);
+  const retained = route === 'inbox', cross = route === 'saved-skills';
+  const { app, page } = await desktop.launch(retained ? { fault: 'before-admission' } : {});
+  const { a, result } = await setup(desktop, page, cross);
+  if (route === 'tasks' || retained) {
+    await back(page);
+    if (retained) {
+      await message(page).fill('Original retained ordinary admission for Back'); await message(page).press('Enter');
+      await expect(page.getByRole('alert')).toContainText('Admission unknown');
+    }
+    await openRoute(page, retained ? 'inbox' : 'tasks');
+  }
+  await page.getByRole('button', { name: 'Find in result', exact: true }).click();
+  const query = page.getByRole('textbox', { name: 'Find saved result text', exact: true }); await query.fill('needle');
+  for (let n = 0; n < 18; n++) await query.press('Enter');
+  const search = page.getByRole('search', { name: 'Find in result', exact: true });
+  await resultRegion(page).evaluate(el => { el.scrollTop = 173; el.dispatchEvent(new Event('scroll', { bubbles: true })); });
+  const offset = await resultRegion(page).locator('mark[data-active="true"]').getAttribute('data-result-offset');
+  const occurrence = await search.getByRole('status').innerText();
+  const top = await resultRegion(page).evaluate(el => el.scrollTop); expect(top).toBeGreaterThan(0);
+  const original = await page.evaluate(id => window.wivyn.getConversation(id), a);
+  const bytes = retained ? await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8') : null;
+  await observe(app); await observeBackReads(app); const before = desktop.calls(), mutations = await counts(app);
+  for (const key of ['Enter', 'Space']) {
+    const leave = page.getByRole('button', { name: 'Back to conversation', exact: true });
+    await expect(leave).toBeEnabled(); await leave.focus(); await page.keyboard.press(key);
+    const launcher = page.getByRole('button', { name: route === 'skills' || cross ? 'Skills & actions' : 'Routines & inbox', exact: true });
+    await expect(launcher).toBeFocused();
+    await expect(message(page)).toHaveValue(retained ? 'Original retained ordinary admission for Back' : 'A original draft 中文😀');
+    await launcher.press(key);
+    // No tab switch, saved-item selection, history-row selection or reload here.
+    await expect(resultRegion(page)).toHaveText(REPORT); await expect(query).toHaveValue('needle');
+    await expect(search.getByRole('status')).toHaveText(occurrence);
+    expect(await resultRegion(page).locator('mark[data-active="true"]').getAttribute('data-result-offset')).toBe(offset);
+    expect(await resultRegion(page).evaluate(el => el.scrollTop)).toBe(top);
+    const ownerFocus = page.getByRole('textbox', { name: 'Filter conversations', exact: true }); await ownerFocus.focus();
+    await expect(ownerFocus).toBeFocused(); await expect(query).not.toBeFocused();
+    expect(await app.evaluate(() => (globalThis as unknown as { __reportBackReads: { result: number; item: number } }).__reportBackReads)).toEqual({ result: 0, item: 0 });
+    expect(await counts(app)).toEqual(mutations); expect(desktop.calls()).toBe(before);
+    expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(a);
+    const current = await page.evaluate(id => window.wivyn.getConversation(id), a);
+    expect(current.snapshot.requests).toEqual(original.snapshot.requests); expect(current.pending).toEqual(original.pending);
+    if (bytes) expect(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).toBe(bytes);
+  }
+  await desktop.capture(`result-staging-back-${route}`);
+  // A fresh process has no presentation cache; the original committed report is
+  // still authoritative/retrievable, and ordinary admission custody stays intact.
+  await desktop.stop(); const reopened = await desktop.launch({ keyless: true });
+  expect(await reopened.page.evaluate(id => window.wivyn.proactive.result({ resultId: id }), result.resultId)).toEqual(result);
+  if (bytes) expect((await reopened.page.evaluate(id => window.wivyn.getConversation(id), a)).pending).toEqual(original.pending);
+  expect(desktop.calls()).toBe(before);
+});

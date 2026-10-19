@@ -197,8 +197,9 @@ first occurrence; explicit navigation reveals it inside the bounded labelled
 keyboard-scrollable answer region, without scrolling ancestor panels. Same-result
 rerenders/history polls do not move focus or the reader.
 
-The public result ID keys ephemeral search state. Replacement and unmount clear
-it before another result appears; returning/restarting starts closed. Dedicated
+The public result ID keys ephemeral search state. Replacement and a fresh explicit
+lookup start closed. Issue #105 retains same-report Find/reading presentation
+through ordinary Back and tab remount; complete Renderer restart starts empty. Dedicated
 selected-result and saved-Inbox-item lookup fences clear old content before
 awaits and reject obsolete replies and mismatched result/task/conversation IDs.
 Loading/unavailable views never fabricate a report. Loaded results remain locally
@@ -620,7 +621,8 @@ On disconnect the Inbox selection suspends authorization/result reads instead of
 clearing an already confirmed answer. Both generations advance, while the exact
 ready state remains mounted for local Find/reading under the existing stale
 warning and disabled live controls. Unresolved reads become unavailable and late
-replies cannot restore content; new selection and unmount still clear it.
+replies cannot restore content; new selection clears it. Issue #105 ordinary Back
+disposes old reads but retains confirmed presentation for same-source reopening.
 Reconnect performs no automatic selection/result read. Default connected-effect
 regressions and native Inbox/Result Find disconnect journeys cover this boundary.
 
@@ -650,6 +652,20 @@ Staging allocates no request UUID and calls no bridge operation. Only a separate
 Send uses existing Engine binding/current chat permissions and ordinary admission
 journal/recovery. Result-reference provenance still excludes automatic-memory
 and routine-proposal evidence. Ordinary drafts/associations remain in-window;
-unmount ends ephemeral result Find as before. The [acceptance/validation map](../../docs/evidence/issue-105/README.md)
+ordinary Back retains the exact loaded report and its Find/reading state in window
+memory. A new report/navigation resets it, and complete Renderer loss starts empty. The [acceptance/validation map](../../docs/evidence/issue-105/README.md)
 separates passing offline tests from authored native/mounted Electron cases and
 pending host final validation/independent Review.
+
+Issue #105 ordinary Back retains report presentation in the root window, separately
+for Skills and proactive views and for each selected ordinary conversation. The
+presentation holds the exact confirmed report, selected Inbox item/active tab and
+result Find visibility/query/occurrence/reader offsets. Panels still unmount and
+dispose their read generations; unresolved reads become unavailable, and old
+success/failure replies cannot change a reopened view. Reopening the same source
+restores the confirmed report without reselecting it or rereading it, and without
+replaying Find focus. New explicit selections and genuinely new saved-target
+navigation reset the previous report/Find lifetime. Consumed notification identity
+and saved-target navigation generation survive Back, so old platform navigation
+cannot reopen/reset a restored report. Nothing is persisted across Renderer loss.
+See the [Review correction evidence](../../docs/evidence/issue-105/README.md#independent-review-ordinary-back-report-and-find-preservation).

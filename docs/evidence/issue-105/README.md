@@ -1,7 +1,8 @@
 # Issue #105: committed report → selected ordinary composer
 
 Implementation is **ready_for_validation**, not accepted. The assigned snapshot
-contains Issue #105 with no Review findings or prior failing Electron files.
+contains Issue #105 and the independent Review described below, with no prior
+failing Electron files.
 Only this report-follow-up transition is implemented. The controller owns the
 final exact-head installation/gates, complete isolated Electron run and fresh
 independent Review.
@@ -43,8 +44,9 @@ Staging performs no transport call or UUID allocation. Only explicit owner Send
 uses the existing Engine result reference validation, fresh ordinary request ID,
 Main admission journal and current ordinary permissions. No Engine product code,
 transport/storage format, dependency, manifest, governance, security policy or
-trusted runner/fixture changes are included. Ordinary drafts/associations keep
-their existing in-window lifetime; unmount still ends ephemeral result Find.
+trusted runner/fixture changes are included. Ordinary drafts/associations keep their existing in-window lifetime. Ordinary Back now restores
+the exact confirmed report and Find/reading state; Renderer loss clears that
+presentation memory.
 
 ## Acceptance map
 
@@ -54,8 +56,8 @@ their existing in-window lifetime; unmount still ends ephemeral result Find.
 | A2 — visible length/retained/in-flight/unavailable refusal and preservation, route parity | Fixed shared dispositions; adjacent Tasks/Inbox alerts; disconnected freshness copy/disabled live controls. Default tests preserve original draft, association and retained object identity. Native cases check all three routes, both sending/retained states, unchanged journal bytes, report, Find occurrence/reader and usable launcher focus. | Offline regressions pass. Actual Electron **pending_host/unrun**. |
 | A3 — obsolete reads/navigation/destination/lifetime/disconnect cannot stage or replace ownership | Synchronous loaded-report handoff, captured selected destination guard, parent saved-navigation retirement and existing lookup generations. New default asynchronous success/failure cases cover replacement, disconnect and unmount; production Inbox callback tests forbid another read and reject mismatches. Two supplemental mounted held-port cases cover report replacement, ordinary selection, close, remount, disconnect/reconnect, newer view, Find/reader/focus and zero staging/effects. Related saved-result/action navigation suites remain unchanged. | Default regressions pass; embedded mounted JSX compiles. Both mounted Electron cases **pending_host/unrun**. |
 | A4 — separate Send, exact request/result binding and same-ID recovery through complete restart, current permissions/provenance | Native B/A journey uses the existing real before-admission seam, reads exact persisted request/message, fully quits, explicitly retries the original payload, then fully reopens keyless and compares authoritative request/answer/report without duplicate turns. New Engine regression uses real Harness/SQLite snapshots to assert saved result binding and `reference` origin before/after reopen, same-ID convergence, changed-message conflict, current A Web tools despite B's empty task ceiling, no routine-proposal tool and no automatic memories. | Connected Engine regression passes locally and in full `pnpm test`. Native Electron recovery **pending_host/unrun**. |
-| A5 — keyboard, success/refusal focus, compact/media accessibility and preservation | Enter/Space native activation, composition/229 guard, exact focus after successful source close, refusal control retention, both 760×560 and 900×700, light/dark, forced colors/reduced motion, original chat draft/Find/reader/title-filter/pin state and result Find/reader assertions. Supplemental mounted cases preserve deliberate focus and newer views through late replies. Existing Action/task-custody/attention/capability suites remain in default discovery. | Typecheck, unit/integration and build pass. Actual mounted media/focus and native OS accessibility/IME remain **pending_host/unrun** (Linux tests do not certify native OS behavior). |
-| A6 — default discovery plus final exact-head complete gates and independent Review | New tests reside under existing `features/tasks/*.test.ts`, Engine root `*.test.ts` and Desktop `*.spec.ts`. No test script/glob or harness change. Six Electron cases authored (four native, two supplemental). | Available offline checks below. Fresh frozen installation, final SHA/diff-bound complete local verification, COMPLETE isolated Electron and fresh independent Review **pending_host/unrun**. No acceptance claim. |
+| A5 — keyboard, success/refusal focus, compact/media accessibility and preservation | Enter/Space native activation, composition/229 guard, exact focus after successful source close, refusal control retention, both 760×560 and 900×700, light/dark, forced colors/reduced motion, original chat draft/Find/reader/title-filter/pin state and result Find/reader assertions, plus four ordinary-Back/reopen journeys without report reselection/reload. Supplemental mounted cases preserve deliberate focus and newer views through late replies. Existing Action/task-custody/attention/capability suites remain in default discovery. | Typecheck, unit/integration and build pass. Actual mounted media/focus and native OS accessibility/IME remain **pending_host/unrun** (Linux tests do not certify native OS behavior). |
+| A6 — default discovery plus final exact-head complete gates and independent Review | New tests reside under existing `features/tasks/*.test.ts`, Engine root `*.test.ts` and Desktop `*.spec.ts`. No test script/glob or harness change. Ten Electron cases authored (eight native, two supplemental), including four ordinary-Back preservation journeys. | Available offline checks below. Fresh frozen installation, final SHA/diff-bound complete local verification, COMPLETE isolated Electron and fresh independent Review **pending_host/unrun**. No acceptance claim. |
 
 ## Executed checks
 
@@ -78,7 +80,7 @@ artifacts. The controller must retain its own final evidence.
 
 ## Host execution and residual limits
 
-New affected files: `tests/desktop/result-staging.spec.ts` (four genuine native
+New affected files: `tests/desktop/result-staging.spec.ts` (eight genuine native
 journeys) and `tests/desktop/result-staging-races.spec.ts` (two supplemental held-port
 journeys). Related existing suites are `proactive.spec.ts`, `result-find.spec.ts`,
 `action-destinations.spec.ts`, `action-destination-races.spec.ts`,
@@ -111,3 +113,73 @@ spec-local journal wait handles initial file absence and waits for the held real
 handler completion to be installed; its full Desktop typecheck also passed.
 These are actual offline checks, not actual Electron or final SHA-bound host
 validation. All host-only entries in the acceptance table remain pending_host/unrun.
+
+## Independent Review: ordinary Back report and Find preservation
+
+Supplied Review at `f336cddb306c1d293788a18b06581887e27c9fe3` returns REWORK
+for A5/A6: conditional panel mounting discarded the selected report and its Find
+state on ordinary Back. A1–A4 were assessed as passing in that Review; the
+concurrently running Electron suite had no supplied final result. The Review also
+notes an offline evidence-envelope exitCode discrepancy despite successful command
+logs. Reconciliation of that controller-owned historical envelope remains
+pending_host; no product failure is inferred from it.
+
+Three new default-discovered regressions reproduced the defect before correction
+(**0/3 passed**): production TaskWorkspace cleanup erased the report, production
+ProactivePanel cleanup erased its Inbox report, and a remounted ResultAnswer lost
+its query/occurrence. All three pass after correction, together with eight further
+restoration/supersession regressions (**11/11**). These execute production cleanup
+and saved-target effects, real read controllers and static React rendering; they
+are not mounted Electron evidence.
+
+The shell now retains only presentation in its window, separated by selected
+ordinary conversation and source. The exact confirmed report, Inbox selected
+binding/active tab, and Find visibility/query/occurrence/inner reader offsets survive
+ordinary Back. Panels still unmount, dispose reads and stop timers. Pending content
+becomes unavailable; late successful/failed reads cannot overwrite a reopened
+source. Same-scope reopening does no automatic report/item read and never restores
+an old focus request. New explicit selections and new saved-target navigation reset
+old presentation. Consumed platform navigation and saved-target generation survive
+Back so an old notification cannot invalidate the restored report. Renderer loss
+clears presentation; ordinary draft/reference/admission custody remains unchanged.
+This supersedes the earlier documentation's accepted-unmount-loss limitation.
+
+A5 authored native evidence now includes four additional actual Electron journeys
+in `result-staging.spec.ts`: Skills ordinary report, saved B report while A remains
+selected, proactive Tasks, and Inbox with original absent-admission custody. Each
+records Find/query/occurrence/reader offset, activates Back/reopen with Enter and
+Space, then asserts the exact retained report **without reselection or reload**,
+zero report/item reads, zero stage/send/mutation/provider effects, unchanged ordinary
+input/pending identity and unchanged retained journal bytes. Complete process restart
+still retrieves the authoritative report/custody without presentation persistence.
+`result-find.spec.ts` checks the updated same-report tab lifetime while retaining
+fresh-selection and full-restart reset assertions. Those two Desktop files are the
+focused host targets. Ten feature Electron cases are authored in total; all remain
+pending_host/unrun here, and focused results never replace complete final evidence.
+
+Current corrected-source offline execution has passed `pnpm test` (**720/720
+core/integration tests**, **24 script passes / one platform skip**), `pnpm build`,
+`pnpm smoke` and `pnpm bundle-check`. Full typecheck has passed during correction;
+final command exit statuses and docs results are recorded after the final checks.
+No Docker/Electron or independent-Review pass is claimed. A6 remains pending_host:
+fresh installation, final exact-head complete gates and the COMPLETE isolated
+Electron suite, retained SHA/diff-bound artifacts and fresh independent Review.
+
+The [corrected-source offline command record](offline-validation.json) contains
+actual command exit codes, environment and SHA-256 input-file hashes from Coding.
+It is separate from the controller's historical evidence envelope and is not a
+Git-SHA-bound final acceptance report. No Electron run or independent Review is
+included in that offline record.
+
+Final corrected-source serial run recorded **exitCode 0 for every command**:
+`pnpm typecheck`, `pnpm test` (720 core/integration passes; 24 script passes and one
+platform skip), `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs`
+(102 Markdown files / 699 local links). The existing supplemental mounted JSX
+bundle also compiles against the corrected production components; compilation is
+not DOM/Electron execution. The JSON record hashes the 22 relevant source/test
+inputs and records actual process statuses; final host Git-SHA binding and all
+pending_host entries remain controller-owned.
+
+After the final evidence links were added, documentation validation passed again
+for 102 Markdown files / 700 local links. Source/test input hashes remain identical
+to the six-command serial run.

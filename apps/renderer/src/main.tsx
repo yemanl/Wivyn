@@ -1,3 +1,4 @@
+import { createTaskReportMemory, createProactiveReportMemory } from './features/tasks/report-memory';
 import { ActionDestination } from './features/actions/ActionDestination';
 import { useActionNavigation } from './features/actions/use-action-navigation';
 import { ConversationPinControls } from './ConversationPinControls';
@@ -18,6 +19,9 @@ const readMemorySource = (conversationId: string) => window.wivyn.getConversatio
 
 function App() {
   const { pins, setPin, retryPin, stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
+  const [reportViews] = useState(() => new Map<string, { skills: ReturnType<typeof createTaskReportMemory>; proactive: ReturnType<typeof createProactiveReportMemory> }>());
+  let reports = reportViews.get(selected);
+  if (!reports) { reports = { skills: createTaskReportMemory(), proactive: createProactiveReportMemory() }; reportViews.set(selected, reports); }
   const [savedTaskTargets, setSavedTaskTargets] = useState<Record<string, TaskBinding>>({});
   const { target: actionTarget, focusOnOpen, openAction, closeAction } = useActionNavigation(() =>
     document.querySelector<HTMLElement>('.memory-content:not([hidden]) button:not(:disabled):not([aria-disabled="true"])')
@@ -110,11 +114,11 @@ function App() {
       </div>}
       {(pins.message || pins.saving || pins.uncertain) && <p className="conversation-pin-status" role="status" aria-live="polite">{pins.message}{pins.uncertain && ` Original conversation: ${conversations.find(item => item.conversationId === pins.uncertain!.conversationId)?.title ?? pins.uncertain.conversationId} (${pins.uncertain.conversationId}); desired state: ${pins.uncertain.pinned ? 'pinned' : 'unpinned'}.`}</p>}
     </aside>
-    {proactiveOpen && <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><ProactivePanel referenceDestination={`${current?.title ?? 'Unavailable'} (${selected})`} onTaskTarget={target => setSavedTaskTargets(current => ({ ...current, [selected]: target }))} key={selected} conversationId={selected} connected={connected} onLocked={setMemoryLocked}
+    {proactiveOpen && <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><ProactivePanel reportMemory={reports.proactive} referenceDestination={`${current?.title ?? 'Unavailable'} (${selected})`} onTaskTarget={target => setSavedTaskTargets(current => ({ ...current, [selected]: target }))} key={selected} conversationId={selected} connected={connected} onLocked={setMemoryLocked}
       onBack={() => { setProactiveOpen(false); requestAnimationFrame(() => proactiveButton.current?.focus()); }}
       onReference={referenceResult}
       onAction={openAction} /></div>}
-    {capabilitiesOpen && <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><CapabilityManager referenceDestination={`${current?.title ?? 'Unavailable'} (${selected})`} onReference={referenceResult} onClearTaskTarget={() => setSavedTaskTargets(current => { const next = { ...current }; delete next[selected]; return next; })} taskTarget={savedTaskTargets[selected]} onAction={openAction} key={selected} conversationId={selected} connected={connected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
+    {capabilitiesOpen && <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><CapabilityManager reportMemory={reports.skills} referenceDestination={`${current?.title ?? 'Unavailable'} (${selected})`} onReference={referenceResult} onClearTaskTarget={() => setSavedTaskTargets(current => { const next = { ...current }; delete next[selected]; return next; })} taskTarget={savedTaskTargets[selected]} onAction={openAction} key={selected} conversationId={selected} connected={connected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
     {memoryOpen ? <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><MemoryManager readSource={readMemorySource} connected={connected} automaticMemory={window.wivyn.automaticMemory} key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
     {actionTarget && <div className="memory-content"><ActionDestination focusOnOpen={focusOnOpen} target={actionTarget} connected={connected} onBack={closeAction} /></div>}
     <div className="conversation-content" data-hidden={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget} inert={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget} aria-hidden={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget}>

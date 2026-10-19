@@ -363,3 +363,21 @@ while leaving the current confirmed result state mounted. Pending content become
 unavailable; obsolete replies cannot restore it. Replacement navigation and
 unmount still clear selected answers. This retains local Find under the existing
 freshness warning and disabled live controls without replay or durable caching.
+
+## Committed-report presentation across ordinary Back (Issue #105)
+
+The Renderer root holds separate window-only report presentation objects per
+selected ordinary conversation and source panel. Skills forwards its task report
+memory through the existing managers; ProactivePanel owns separate Inbox/Tasks
+presentation, the active tab, consumed notification identity and saved-target
+navigation generation. A confirmed TaskResult and exact Inbox binding can survive
+ordinary Back together with Find visibility/query/occurrence and reader offsets.
+This is presentation memory, independent of ordinary drafts/reference associations,
+Main admission custody and Engine authority. Nothing is written to storage.
+
+Panels unmount normally, disposing old read generations and stopping their timers.
+Unresolved results become unavailable; late success/failure cannot alter a restored
+view. Reopening the same scope uses confirmed presentation without another result
+lookup or restored-focus request. New explicit selections and new saved-target
+navigation clear it under existing identity fences. Complete Renderer loss starts
+empty. See the [acceptance and validation map](evidence/issue-105/README.md).
