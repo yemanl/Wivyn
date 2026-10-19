@@ -27,9 +27,10 @@ async function mountWorkspace(desktop: Desktop, size = false, lostAck = false) {
         host.dataset.cleanup = 'pending'; await new Promise(resolve => { finish = resolve; });
         await base.confirmations[kind](input); host.dataset.cleanup = 'complete';
       }
+      ${size ? "const sizeCapabilities = Array.from({ length: 64 }, () => ({ id: crypto.randomUUID(), label: '\\u0001'.repeat(120) }));" : ''}
       const client = { ...base, confirmations: { ...base.confirmations,
         acknowledge: input => cleanup('acknowledge', input), release: input => cleanup('release', input) },
-        ${size ? "capabilities: async () => Array.from({ length: 64 }, () => ({ id: crypto.randomUUID(), label: '\\u0001'.repeat(120) }))," : ''}
+        ${size ? "capabilities: async () => sizeCapabilities," : ''}
       };
       const root = createRoot(host);
       window.wivyn.getConversation().then(({ snapshot }) => {
@@ -100,8 +101,12 @@ test('mounted definite size rejection leaves an editable draft and zero saved ad
     await region.getByLabel('Task instructions', { exact: true }).fill(text);
     await region.getByRole('button', { name: 'Review task', exact: true }).click();
     await region.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+    await expect(region.getByRole('alert')).toHaveCount(1);
+    await expect(region.getByRole('checkbox', { name: /Unavailable saved selection/ })).toHaveCount(0);
     await expect(region.getByRole('alert')).toContainText('not sent or saved');
     await expect(region.getByRole('alert')).toContainText('request-size limit');
+    await expect(region.getByRole('button', { name: 'Review task', exact: true })).toBeEnabled();
+    await expect(region.getByRole('form', { name: 'Configure task', exact: true }).getByRole('checkbox', { checked: true })).toHaveCount(64);
     await expect(region.getByLabel('Task instructions', { exact: true })).toBeEditable();
     await expect(region.getByLabel('Task instructions', { exact: true })).toHaveValue(text);
     expect(await page.evaluate(() => window.wivyn.proactive.confirmations!.summaries())).toEqual([]);

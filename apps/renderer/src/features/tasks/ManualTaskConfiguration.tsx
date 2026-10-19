@@ -1,10 +1,24 @@
-import React, { useId, useRef, useState, useEffect } from 'react';
+import React, { useId, useRef, useState, useEffect, useCallback } from 'react';
 import { allowanceFields } from './manual-configuration';
 import type { createManualConfiguration, ManualConfigurationState } from './manual-configuration';
 const labels = { modelRequests: 'Model requests', toolCalls: 'Tool executions', durationMs: 'Duration (milliseconds)' } as const;
+function UnavailableTaskCapability({ choice, onRemove, refresh }: {
+  choice: ManualConfigurationState['selected'][number]; onRemove(): void; refresh: React.RefObject<HTMLButtonElement | null>;
+}) {
+  const input = useRef<HTMLInputElement | null>(null);
+  const capture = useCallback((node: HTMLInputElement | null) => {
+    const previous = input.current; input.current = node;
+    // Explicit removal retires this exact saved pair and its checkbox. Restore
+    // focus at detachment only while the disappearing control still owns it.
+    if (!node && previous && previous.ownerDocument.activeElement === previous) refresh.current?.focus({ preventScroll: true });
+  }, [refresh]);
+  return <label style={{ display: 'block' }}><input ref={capture} type="checkbox" checked onChange={onRemove} />Unavailable saved selection: {choice.label} ({choice.id}). Deselect to reconfigure.</label>;
+}
+
 export function ManualTaskConfiguration({ controller, state, disabled, onReview }: {
   controller: ReturnType<typeof createManualConfiguration>; state: ManualConfigurationState; disabled: boolean; onReview(): boolean;
 }) {
+  const refresh = useRef<HTMLButtonElement>(null);
   const id = useId(); const form = useRef<HTMLFormElement>(null); const [failed, setFailed] = useState(0);
   useEffect(() => { if (failed) form.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus({ preventScroll: true }); }, [failed]);
   return <form ref={form} aria-label="Configure task" noValidate style={{ minWidth: 0, overflowWrap: 'anywhere' }}
@@ -19,8 +33,8 @@ export function ManualTaskConfiguration({ controller, state, disabled, onReview 
         const obsolete = state.selected.some(c => c.id === choice.id && c.label !== choice.label);
         return <label key={choice.id} style={{ display: 'block' }}><input type="checkbox" checked={selected} disabled={obsolete} onChange={e => controller.toggle(choice.id, e.target.checked)} />{choice.label} <span>({choice.id})</span></label>;
       })}
-      {state.selected.filter(c => !state.choices.some(v => v.id === c.id && v.label === c.label)).map(choice => <label key={`saved-${choice.id}`} style={{ display: 'block' }}><input type="checkbox" checked onChange={() => controller.toggle(choice.id, false)} />Unavailable saved selection: {choice.label} ({choice.id}). Deselect to reconfigure.</label>)}
-      <button type="button" onClick={() => void controller.refresh()}>Refresh task capabilities</button>
+      {state.selected.filter(c => !state.choices.some(v => v.id === c.id && v.label === c.label)).map(choice => <UnavailableTaskCapability key={`saved-${choice.id}`} choice={choice} refresh={refresh} onRemove={() => controller.toggle(choice.id, false)} />)}
+      <button ref={refresh} type="button" onClick={() => void controller.refresh()}>Refresh task capabilities</button>
     </fieldset>
     <fieldset disabled={disabled} style={{ minWidth: 0 }}><legend>Execution allowance</legend>
       {allowanceFields.map(key => <div key={key}>

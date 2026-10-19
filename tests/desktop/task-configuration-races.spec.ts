@@ -57,7 +57,10 @@ test('mounted configuration fences obsolete discovery failures, origin changes, 
     await expect(region).toHaveAttribute('data-requests', '4'); await reply(3, 'changed');
     await expect(region.getByRole('checkbox', { name: /Unavailable saved selection/ })).toBeChecked();
     await review.click(); await expect(frozen).toHaveCount(0);
-    await region.getByRole('checkbox', { name: /Unavailable saved selection/ }).uncheck();
+    const obsolete = region.getByRole('checkbox', { name: /Unavailable saved selection/ });
+    await obsolete.focus(); await page.keyboard.press('Space');
+    await expect(obsolete).toHaveCount(0); await expect(refresh).toBeFocused();
+    await expect(checkboxes.nth(0)).toBeEnabled(); await expect(checkboxes.nth(0)).not.toBeChecked();
     await refresh.click(); await expect(region).toHaveAttribute('data-requests', '5');
     await region.getByRole('button', { name: 'Change origin', exact: true }).click(); await expect(region).toHaveAttribute('data-requests', '6');
     await reply(5, 'one'); await reply(4, 'both'); await expect(checkboxes).toHaveCount(1); await expect(checkboxes).toBeChecked();

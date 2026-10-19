@@ -136,7 +136,11 @@ test('Mounted manual admission refusal unlocks retained draft for fresh review a
   await expect(draft).toBeEditable();
   await expect(draft).toHaveValue('Synthetic stale Web review');
   await page.getByRole('button', { name: 'Refresh task capabilities', exact: true }).click();
-  await page.getByRole('checkbox', { name: /Unavailable saved selection: Web/ }).uncheck();
+  const unavailable = page.getByRole('checkbox', { name: /Unavailable saved selection: Web/ });
+  await expect(unavailable).toBeChecked();
+  await unavailable.focus(); await page.keyboard.press('Space');
+  await expect(unavailable).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Refresh task capabilities', exact: true })).toBeFocused();
   await draft.fill('Synthetic fresh safe review');
   await page.getByRole('button', { name: 'Review task', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Confirm task allowance' })).toContainText('Tools: None');

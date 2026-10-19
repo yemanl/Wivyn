@@ -2,9 +2,9 @@
 
 Implementation and authored regressions are ready for host validation. This page
 records source coverage and local observations, not acceptance or a full-suite pass.
-The initial assignment had no prior Review findings. The current supplied host run
-failed one native integration assertion; its exact result and correction are
-recorded below. No prior failing Electron files were supplied.
+The initial assignment had no prior Review findings. Supplied validation first
+identified a native assertion failure; the subsequent complete Electron run
+reported four failures. Both records and the scoped corrections appear below.
 
 ## Delivered interaction
 
@@ -15,7 +15,9 @@ checkboxes use public UUIDs, display UUID plus label (duplicate labels stay dist
 and accept any subset, including none. Explicit **Refresh task capabilities**
 preserves selections and leaves new grants unchecked. Removed/relabelled selected
 choices remain visible as unavailable saved selections; the owner must deselect
-those exact choices before reviewing current replacements. A failed read is
+those exact choices before reviewing current replacements. Clearing an unavailable
+pair removes its row; a focused disappearing checkbox returns focus to Refresh
+with `preventScroll`, without overriding deliberately moved focus. A failed read is
 unavailable, never an authoritative empty list. No tool/permission mutation is
 part of configuration.
 
@@ -63,16 +65,16 @@ acceptance remain **pending_host/unrun**.
 | A4: cancel/edit never admits; ordinary in-window drafts retained | Controller review copies/fresh identities; mounted cancellation/media journey checks no task/custody/provider calls. Existing cleanup/lifetime tests retain admitted-versus-unsaved decisions; explicit editing preserves valid fields/checkboxes. |
 | A5: chosen real authority, no omitted tools/new-grant widening | Native configured workspace read returns actual file content; omitted Web refusal is verified by the native provider transcript, zero implementations and zero charged tool executions; later Web grant cannot enter old task. Native label-change/refusal and changed-review conflicts remain. Actual Electron selected-Web tasks omit workspace/Action tools; existing Action-approval/revocation suites remain unchanged. |
 | A6: chosen physical request/tool exhaustion and absolute deadline persist | New connected configured-budget cases count real HTTP retry sends and native Web implementations, enforce zero/one tool allowance, compare complete accounting after reopen and retry. Empty keyless task expires without dispatch. Existing `tasks/dispatch.test.ts` and `tasks/lifecycle.test.ts` retain safe-replay, charge-before-effect, burned reservations, native deadline and rollback coverage. Electron tests compare chosen limits/counters/deadline after full quit/reopen. |
-| A7: discovery ordering, duplicate labels, unavailable/removed/changed selections and stale replies | Pure controller races and saved-window-state checks; `task-configuration-races.spec.ts` mounts production workspace with held public discovery for late success/failure, origin, disconnect and remount; native later-grant checkbox journey preserves none. Controlled-port mounted evidence is supplemental, not native authority evidence. |
+| A7: discovery ordering, duplicate labels, unavailable/removed/changed selections and stale replies | Pure controller races and saved-window-state checks; `task-configuration-races.spec.ts` mounts production workspace with held public discovery for late success/failure, origin, disconnect and remount; native later-grant checkbox journey preserves none. Unavailable-choice removal now checks the retired row and focus return; bounded size-test discovery retains stable UUIDs while real replacements still invalidate selections. Controlled-port mounted evidence is supplemental, not native authority evidence. |
 | A8: separately configured saved attention continuation | `proactive.spec.ts` retains genuine archived/later-page cross-chat attention, stopped-proof/Action checks and capacity/evidence assertions; now configures empty selection plus 3/0/123456 limits, checks original instructions/source/link, cancels, reviews again and fully restarts after linked lost ACK. `task-workspace-races.spec.ts` preserves completed-row continuation coverage with the explicit configuration step. |
 | A9: committed lost ACK and full restart preserve exact review | Existing mounted `task-confirmations.spec.ts` committed-ACK journey now chooses one of two capabilities plus 3/0/123457 limits, compares exact saved payload and authoritative accounting after full Engine/Electron restart, and cleans without resend. `task-confirmation-service.test.ts` crosses production config → real Main disk custody → private read-only comparison → full Engine/custody recreation with ordered two-choice nondefault payload and mismatch rejection. |
 | A10: saved-before-forward and linked original recovery | Existing Skills full-restart journey now confirms empty selection and nondefault 3/0/123457 allowance. New linked saved-but-withheld full-restart journey retains Web-only 2/0/234567 review through current-policy refusal, read-only reconciliation and explicit original retry. Exact identities/file/one-task/provider-count checks remain. Existing recovery/lifetime/corruption/private-boundary tests retain uncertainty guards. |
-| A11: mounted keyboard, media, focus and preservation | Native configuration journeys cover Space/Enter/Tab, field errors, composition/229, explicit edit/cancel/confirm, 760×560/900×700, light/dark, forced colors/reduced motion and wrapped exact review. Supplemental held-discovery workspace tests exercise asynchronous focus/state. Existing chat, Find/reader/filter/pins, result/attention/Action, Inbox/routines, lost-ACK/absence and isolation assertions remain part of complete host suite. |
+| A11: mounted keyboard, media, focus and preservation | Native configuration journeys cover Space/Enter/Tab, field errors, composition/229, explicit edit/cancel/confirm, 760×560/900×700, light/dark, forced colors/reduced motion and wrapped exact review. Supplemental held-discovery workspace tests exercise asynchronous focus/state and focus return when a saved-choice checkbox is removed. Existing chat, Find/reader/filter/pins, result/attention/Action, Inbox/routines, lost-ACK/absence and isolation assertions remain part of complete host suite. |
 | A12: default discovery and mandatory final evidence | New tests use existing `features/tasks/*.test.ts`, Engine root `*.test.ts` and `tests/desktop/*.spec.ts` discovery. Manifests/harness unchanged. Frozen install, full docs/typecheck/test/smoke/build/bundle-check, complete isolated Electron and fresh independent Review are pending_host/unrun; focused or historical passes do not establish acceptance. |
 
 ## Local checks and limits
 
-Source inspection reproduced the current gap: both ordinary review and
+Initial source inspection reproduced the configuration gap: both ordinary review and
 `reviewRetry` copied `client.capabilities()` and `DEFAULT_EXECUTION_BUDGET`
 without selection/allowance inputs. The new static production-workspace regression
 asserts those missing inputs. Its initial local React execution was unavailable;
@@ -191,3 +193,86 @@ no repeated dependency-backed test attempts were made. Revised native execution,
 full exact-head verification, complete isolated Electron and independent Review
 remain pending_host/unrun. The implementation and authored regressions remain
 ready_for_validation without asserting acceptance.
+
+
+## Supplied four-file Electron failures and configuration corrections
+
+The controller's full run at
+`d732bc7a36ea838b0cb28aaeb8e44682a5485dcf` passed frozen dependency
+installation, docs (100 files / 668 links), complete typechecking, **629
+core/integration tests**, **24 script tests** (one additional platform skip),
+smoke, build and bundle-check. The complete isolated Electron suite reported
+**116 passed / 120 total** in 26.7 minutes. That is failed final validation,
+not acceptance. The corrected omitted-tool native integration and added native
+lifecycle regression passed in this run, superseding their earlier execution
+limit for that historical source. No fresh independent Review pass is supplied.
+
+All four Electron failures are addressed within configuration or spec-local setup:
+
+1. `tests/desktop/execution.spec.ts`, combined Web/MCP/Action task: the fixture
+   attempted to parse a native unavailable-tool response as MCP JSON. The task's
+   configuration had already initialized before MCP enablement; preserving choices
+   correctly left that later grant unselected. The journey now establishes the
+   original two-choice configuration, enables MCP through its existing owner
+   controls, explicitly refreshes, verifies the new exact public MCP choice is
+   unchecked, selects it and checks the complete ordered final review. Existing
+   real Web/MCP result, one-task, no-publication-before-approval, exact Action
+   approval and published-file assertions remain. The shared provider/parser and
+   trusted fixture are unchanged.
+2. `tests/desktop/proactive.spec.ts`, definite current-policy refusal: `uncheck()`
+   tried to verify a checkbox after its saved-choice row had been removed.
+   The journey now focuses that exact unavailable choice, presses Space and
+   requires its removal plus focus on **Refresh task capabilities** before the
+   unchanged editable-draft, empty review, explicit confirmation and one native
+   completion/provider-count assertions. The product transfers focus at React
+   ref detachment only while the disappearing input still owns focus.
+3. `tests/desktop/task-configuration-races.spec.ts`, changed-label saved choice:
+   the same disappearing-target assertion failed. The supplemental mounted
+   production workspace now uses Space plus retired-row/focus assertions and
+   checks the current replacement remains enabled but unchecked. All delayed
+   success/failure, frozen-review, origin/remount/disconnect and zero-admission
+   assertions remain. Focus restoration uses `preventScroll` and does not change
+   capability selection, source, review or recovery authority.
+4. `tests/desktop/task-confirmation-lifetimes.spec.ts`, size preflight: its local
+   synthetic discovery minted 64 new UUIDs on every read. Refresh after definite
+   refusal therefore correctly produced a second changed-selection alert, making
+   the original scalar alert assertion ambiguous. The spec now generates its
+   bounded 64 choices once per mounted scenario. It retains the same maximum
+   escaped labels/instructions and Main size rejection, and additionally requires
+   exactly one alert, no unavailable saved selections, an enabled fresh-review
+   control and all 64 choices still selected. Zero custody, native task and
+   provider assertions remain; production warnings are not suppressed.
+
+Before product changes, a production-controller regression reproduced immediate
+saved-row retirement on explicit removal. Another distinguishes stable maximum-
+size discovery from genuine UUID replacement after returning to configuration.
+Both are default-discovered in `features/tasks/manual-configuration.test.ts`;
+all **10 configuration controller tests passed locally** on Node 22.22.3 using
+temporary copies with only the local `.js` import rewritten to `.ts`. They
+validate controller transitions, not mounted DOM focus, native custody or Electron.
+The two affected Electron journeys add the actual focus-removal assertions.
+
+Host rework must first rerun the four supplied failing files, in the unchanged
+trusted Linux/Xvfb environment:
+
+- `tests/desktop/execution.spec.ts`
+- `tests/desktop/proactive.spec.ts`
+- `tests/desktop/task-configuration-races.spec.ts`
+- `tests/desktop/task-confirmation-lifetimes.spec.ts`
+
+Related coverage includes `ManualTaskConfiguration.test.ts`, the configuration
+controller suite, `task-configuration.spec.ts`, and existing confirmation focus,
+recovery, admission and native authority/accounting suites. The focused rerun is
+diagnostic only. Corrected-head full docs/typecheck/tests/smoke/build/bundle-check,
+the complete isolated Electron suite and fresh independent Review remain
+**pending_host/unrun**. No manifest, dependency, permission/accounting policy,
+shared fixture, runner, timeout or retry setting changed.
+
+Current rework checks actually executed on Node 22.22.3:
+
+- `node --experimental-strip-types --test /tmp/wivyn-101-electron-rework/manual-configuration.test.ts`: **10 passed**, zero failures. The temporary source/test copies change only the local import suffix from `.js` to `.ts`; no runtime contract implementation is substituted.
+- `node --experimental-strip-types --check` passed for `manual-configuration.test.ts` and all four changed Desktop specs. This checks non-JSX TypeScript syntax only; the changed React component remains pending host JSX/typechecking.
+- `node scripts/check-docs.mjs`: passed, 100 Markdown files / 669 local links.
+
+No revised Electron, React, dependency-backed or independent Review pass is
+claimed. The supplied 116/120 result remains failed historical evidence.

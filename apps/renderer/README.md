@@ -504,7 +504,9 @@ Both task entry points now show the shared `ManualTaskConfiguration` before
 read-only final review. First successful discovery visibly selects all current
 capabilities once; native UUID-keyed checkboxes allow any subset, including none.
 Explicit refresh preserves choices and leaves later grants unselected. Unavailable
-saved selections require deliberate deselection/reconfiguration. Failed discovery
+saved selections require deliberate deselection/reconfiguration. Clearing one retires
+its checkbox; focus returns to **Refresh task capabilities** only if that checkbox
+still owned focus when React removed it, using `preventScroll`. Failed discovery
 is unavailable rather than an empty result; generation/origin/continuation,
 connection and mount fences reject obsolete replies.
 

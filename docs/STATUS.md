@@ -1132,3 +1132,41 @@ Rework-local checks on Node 22.22.3: both changed native test files passed
 passed (100 Markdown files / 668 local links). These are syntax/documentation
 checks only. No revised native runtime, TypeScript, Electron or full-suite pass
 is claimed in this dependency-free coding container.
+
+
+Supplied #101 validation at `d732bc7a36ea838b0cb28aaeb8e44682a5485dcf`
+passed frozen installation, documentation, complete typechecking, **629
+core/integration tests**, **24 script tests** (one additional platform skip),
+smoke, build and bundle-check. The complete isolated Electron suite reported
+**116/120 passed** (26.7 minutes), with failures in `execution.spec.ts`,
+`proactive.spec.ts`, `task-configuration-races.spec.ts` and
+`task-confirmation-lifetimes.spec.ts`. The earlier omitted-tool native correction
+and its added lifecycle regression passed. This is historical failed validation,
+not a corrected-source pass or Issue acceptance.
+
+The combined native journey now explicitly refreshes and selects the later MCP
+grant, checks it was initially unchecked and verifies the exact ordered review
+before the unchanged execution/Action approval assertions. Both unavailable-choice
+journeys now use Space and verify row retirement instead of querying a removed
+checkbox's checked state. The shared controls return focus to capability Refresh
+at removal only while the retiring checkbox still owns focus, with `preventScroll`.
+The size-limit scenario now retains its 64 synthetic UUID/label choices across
+reads, isolates the original custody preflight alert, and checks all choices and
+the editable draft remain; genuine identity-change warnings stay intact.
+
+Two new default-discovered production-controller regressions reproduce immediate
+saved-choice removal and stable-versus-replaced discovery after review refusal.
+All **10 configuration controller tests pass locally** using temporary copies
+with only the local import suffix rewritten for Node source execution. Mounted
+focus, native execution, complete Electron and revised TypeScript checks remain
+pending_host/unrun because dependencies/pnpm/TypeScript/Electron/Docker are absent.
+The [four-file failure/correction record](evidence/issue-101/README.md#supplied-four-file-electron-failures-and-configuration-corrections)
+maps every failure and related test. The controller first reruns those four files;
+focused evidence does not replace complete exact-head gates and fresh independent
+Review. No dependency, policy, manifest, trusted harness, timeout or retry change
+is part of this correction.
+
+Current rework syntax checks passed for the configuration controller test and all
+four changed Desktop specs. Documentation validation passed (100 Markdown files /
+669 local links). These checks do not execute JSX, native behavior, or Electron;
+revised mounted-focus and complete regression evidence remain pending_host/unrun.

@@ -17,8 +17,9 @@ async function send(page: Page, message: string) {
     return outcome.status === 'answered' ? JSON.parse(outcome.answer) : null;
   }, { id, requestId });
 }
-async function enableMcp(page: Page) {
+async function enableMcp(page: Page, beforeEnable?: () => Promise<void>) {
   await page.getByRole('button', { name: 'Skills & actions' }).click();
+  if (beforeEnable) await beforeEnable();
   const manager = page.getByRole('region', { name: 'Local MCP servers' });
   await manager.getByRole('button', { name: 'Enable trusted server' }).click();
   await manager.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -125,11 +126,26 @@ test('Tasks: create/switch, duplicate/cancel, full restart and unavailable provi
 test('Combined task: real Web/MCP research, committed report and exact owner Action approval', async ({ desktop }) => {
   desktop.mode('execution');
   const { page } = await desktop.launch({ execution: true, mcp: true, workspace: true });
-  await enableMcp(page);
+  await enableMcp(page, async () => {
+    // Establish configuration before the later MCP grant so this journey also
+    // detects accidental selection of newly discovered authority.
+    await expect(page.getByRole('form', { name: 'Configure task', exact: true }).getByRole('checkbox')).toHaveCount(2);
+  });
   const origin = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
   await page.getByRole('button', { name: 'Skills & actions' }).click();
+  const config = page.getByRole('form', { name: 'Configure task', exact: true });
+  await config.getByRole('button', { name: 'Refresh task capabilities', exact: true }).click();
+  await expect(config.getByRole('checkbox')).toHaveCount(3);
+  const capabilities = await page.evaluate(() => window.wivyn.proactive.capabilities());
+  const mcp = capabilities.find(c => c.label === 'Synthetic reader: fixture_read');
+  expect(mcp).toBeDefined();
+  const selectedMcp = config.getByRole('checkbox', { name: `${mcp!.label} (${mcp!.id})`, exact: true });
+  await expect(selectedMcp).not.toBeChecked();
+  await selectedMcp.check(); await expect(selectedMcp).toBeChecked();
   await page.getByLabel('Task instructions').fill('Combined research report');
   await page.getByRole('button', { name: 'Review task' }).click();
+  await expect(page.getByRole('list', { name: 'Ordered reviewed capabilities', exact: true }).getByRole('listitem')).toHaveText(
+    [...capabilities].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(c => `${c.label} (${c.id})`));
   await page.getByRole('button', { name: 'Confirm and create task' }).click();
   await page.getByRole('button', { name: 'View committed result' }).click();
   await expect(page.getByRole('region', { name: 'Committed task result' })).toContainText('SYNTHETIC_WEB_FACT_73');

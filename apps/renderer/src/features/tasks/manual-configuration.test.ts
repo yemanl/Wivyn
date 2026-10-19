@@ -93,3 +93,29 @@ test('old failures cannot invalidate newer success; duplicate UUIDs fail closed 
   const duplicate = createManualConfiguration(async () => [a, a], defaults, source); await duplicate.refresh();
   assert.equal(duplicate.state().status, 'unavailable'); assert.equal(duplicate.review(), null);
 });
+
+test('removing an unavailable saved pair clears it without selecting a changed replacement or altering the prior review', async () => {
+  let choices = [a]; const c = createManualConfiguration(async () => choices, defaults, source);
+  await c.refresh(); const reviewed = c.review()!;
+  c.edit(); choices = [{ ...a, label: 'Replacement with same UUID' }]; await c.refresh();
+  const obsolete = () => c.state().selected.filter(saved => !c.state().choices.some(current => current.id === saved.id && current.label === saved.label));
+  assert.deepEqual(obsolete(), [a]); assert.equal(c.review(), null);
+  c.toggle(a.id, false);
+  assert.deepEqual(obsolete(), [], 'the unavailable checkbox row disappears immediately after deliberate removal');
+  assert.deepEqual(c.state().selected, []); assert.deepEqual(c.review()!.capabilities, []);
+  assert.deepEqual(reviewed.capabilities, [a], 'a changed label and explicit removal cannot rewrite old reviewed authority');
+});
+
+test('stable maximum-size discovery preserves a rejected review draft; genuinely replaced UUIDs still require reconfiguration', async () => {
+  let choices = Array.from({ length: 64 }, () => ({ id: crypto.randomUUID(), label: '\u0001'.repeat(120) }));
+  const c = createManualConfiguration(async () => choices, defaults, { ...source, content: '\u0001'.repeat(8000) });
+  await c.refresh(); const reviewed = c.review()!;
+  assert.equal(reviewed.capabilities.length, 64);
+  // Definite custody preflight refusal returns to editing and refreshes discovery.
+  c.edit(); await c.refresh();
+  assert.equal(c.state().message, ''); assert.deepEqual(c.state().selected, reviewed.capabilities);
+  assert.equal(c.state().source.content, reviewed.content);
+  choices = choices.map(choice => ({ ...choice, id: crypto.randomUUID() })); await c.refresh();
+  assert.match(c.state().message, /Selected capabilities changed or are unavailable/); assert.equal(c.review(), null);
+  assert.deepEqual(c.state().selected, reviewed.capabilities, 'real identity changes stay visible rather than being silently replaced');
+});
