@@ -16,6 +16,12 @@ async function tasks(page: Page, skills = false) {
 }
 async function review(page: Page, text: string) {
   await page.getByLabel('Task instructions', { exact: true }).fill(text);
+  await page.getByLabel('Model requests', { exact: true }).fill('3');
+  await page.getByLabel('Tool executions', { exact: true }).fill('0');
+  await page.getByLabel('Duration (milliseconds)', { exact: true }).fill('123457');
+  await expect(page.getByRole('button', { name: 'Review task', exact: true })).toBeEnabled();
+  const choices = page.getByRole('form', { name: 'Configure task', exact: true }).getByRole('checkbox');
+  if (await choices.count()) { await expect(choices).toHaveCount(2); await choices.nth(1).uncheck(); }
   await page.getByRole('button', { name: 'Review task', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Confirm task allowance', exact: true })).toContainText(text);
 }
@@ -29,7 +35,7 @@ async function withholdOneAdmission(app: ElectronApplication, page: Page, maximu
 }
 
 test('mounted lost committed ACK: full Engine/Electron restart restores exact review in another selected chat, no resubmission', async ({ desktop }) => {
-  let { page } = await desktop.launch({ fault: 'task-lost-ack' });
+  let { page } = await desktop.launch({ fault: 'task-lost-ack', execution: true, workspace: true });
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
   const source = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
   await tasks(page); await review(page, 'Saved committed confirmation 中文 <b>inert</b>');
@@ -41,11 +47,11 @@ test('mounted lost committed ACK: full Engine/Electron restart restores exact re
   await review(page, 'Saved committed confirmation 中文 <b>inert</b>');
   await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Reply unavailable');
-  const saved = (await journal(desktop))[0]!; expect(saved.conversationId).toBe(source);
+  const saved = (await journal(desktop))[0]!; expect(saved.conversationId).toBe(source); expect(saved.capabilities).toHaveLength(1); expect(saved.budget).toEqual({ modelRequests: 3, toolCalls: 0, durationMs: 123457 });
   await expect.poll(() => page.evaluate(v => window.wivyn.proactive.task({ conversationId: v.conversationId, taskId: v.taskId }).then(d => d.task.status), saved)).toBe('completed');
   const before = await page.evaluate(v => window.wivyn.proactive.task({ conversationId: v.conversationId, taskId: v.taskId }), saved);
   const other = await page.evaluate(async () => { const id = crypto.randomUUID(); await window.wivyn.createConversation(id); await window.wivyn.selectConversation(id); return id; });
-  await desktop.stop(); ({ page } = await desktop.launch({ keyless: true }));
+  await desktop.stop(); ({ page } = await desktop.launch({ keyless: true, execution: true, workspace: true }));
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
   await tasks(page); await page.getByRole('button', { name: `Inspect saved confirmation ${saved.taskId}`, exact: true }).click();
   const region = page.getByRole('region', { name: 'Retained task confirmations', exact: true });
@@ -61,13 +67,13 @@ test('mounted lost committed ACK: full Engine/Electron restart restores exact re
   await expect(exact).toContainText(saved.content);
   await expect(page.getByRole('button', { name: 'Acknowledge admitted confirmation', exact: true })).toBeDisabled();
   expect(await journal(desktop)).toEqual([saved]); expect(desktop.calls()).toBe(1);
-  await desktop.stop(); ({ page } = await desktop.launch({ keyless: true })); await tasks(page);
+  await desktop.stop(); ({ page } = await desktop.launch({ keyless: true, execution: true, workspace: true })); await tasks(page);
   await page.getByRole('button', { name: `Inspect saved confirmation ${saved.taskId}`, exact: true }).click();
   await expect(page.getByRole('region', { name: 'Retained task confirmations', exact: true })).toContainText('Verified admitted');
   await page.getByRole('button', { name: 'Acknowledge admitted confirmation', exact: true }).focus(); await page.keyboard.press('Enter');
   await expect.poll(() => journal(desktop)).toEqual([]);
   await desktop.capture('confirmed-task-keyless-matched-recovery');
-  await desktop.stop(); ({ page } = await desktop.launch({ keyless: true })); await tasks(page);
+  await desktop.stop(); ({ page } = await desktop.launch({ keyless: true, execution: true, workspace: true })); await tasks(page);
   await expect(page.getByRole('region', { name: 'Retained task confirmations', exact: true })).toContainText('No retained task confirmations'); expect(desktop.calls()).toBe(1);
 });
 
@@ -79,7 +85,7 @@ test('mounted Skills confirmation saved but withheld before worker: full restart
   await withholdOneAdmission(app, page);
   await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Reply unavailable');
-  const saved = (await journal(desktop))[0]!;
+  const saved = (await journal(desktop))[0]!; expect(saved.capabilities).toEqual([]); expect(saved.budget).toEqual({ modelRequests: 3, toolCalls: 0, durationMs: 123457 });
   expect(await app.evaluate(() => (globalThis as any).__confirmationSeam.dropped)).toBe(1);
   expect((await page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }), origin)).items).toEqual([]); expect(desktop.calls()).toBe(0);
   await app.evaluate(() => (globalThis as unknown as { __confirmationSeam: { restore(): void } }).__confirmationSeam.restore());
@@ -161,4 +167,53 @@ test('independent A/B confirmations and ordinary chat survive A unknown forward;
   expect(restoredB.requests[0]!.message).toBe('Ordinary B stays independent');
   expect((await page.evaluate(id => window.wivyn.getConversation(id), a)).snapshot.requests).toEqual([]); expect(desktop.calls()).toBe(1);
   await desktop.capture('independent-retained-task-confirmations');
+});
+
+test('separate linked confirmation withheld before delivery survives full restart and current-policy refusal without replacing its configured review', async ({ desktop }) => {
+  let { app, page } = await desktop.launch({ execution: true, workspace: true });
+  await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
+  const origin = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
+  await tasks(page); await review(page, 'Original saved instructions for separate configured continuation');
+  await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+  await expect.poll(() => page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }).then(p => p.items[0]?.status), origin)).toBe('completed');
+  const original = (await page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }), origin)).items[0]!;
+  await page.getByRole('button', { name: 'Review a new task attempt', exact: true }).click();
+  await page.getByLabel('Model requests', { exact: true }).fill('2');
+  await page.getByLabel('Tool executions', { exact: true }).fill('0');
+  await page.getByLabel('Duration (milliseconds)', { exact: true }).fill('234567');
+  const config = page.getByRole('form', { name: 'Configure task', exact: true });
+  await expect(config.getByRole('checkbox')).toHaveCount(2);
+  await config.getByRole('checkbox', { name: /Read workspace/ }).uncheck();
+  await page.getByRole('button', { name: 'Review task', exact: true }).click();
+  await withholdOneAdmission(app, page);
+  await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Reply unavailable');
+  const saved = (await journal(desktop))[0]!;
+  expect(saved.retryOf).toBe(original.taskId); expect(saved.requestId).not.toBe(original.requestId); expect(saved.taskId).not.toBe(original.taskId);
+  expect(saved.capabilities.map(c => c.label)).toEqual(['Web research']); expect(saved.budget).toEqual({ modelRequests: 2, toolCalls: 0, durationMs: 234567 });
+  const baseline = desktop.calls(); expect(baseline).toBe(1);
+  await app.evaluate(() => (globalThis as unknown as { __confirmationSeam: { restore(): void } }).__confirmationSeam.restore());
+  await page.evaluate(() => window.wivyn.execution.revokeWeb());
+  await desktop.stop(); ({ page } = await desktop.launch({ execution: true, workspace: true })); await tasks(page, true);
+  await page.getByRole('button', { name: `Inspect saved confirmation ${saved.taskId}`, exact: true }).click();
+  const recovery = page.getByRole('region', { name: 'Retained task confirmations', exact: true });
+  await expect(recovery).toContainText('Verified absent'); expect(desktop.calls()).toBe(baseline);
+  await expect(page.getByRole('region', { name: 'Exact saved task confirmation' })).toContainText('234567 milliseconds');
+  expect(await journal(desktop)).toEqual([saved]);
+  await page.getByRole('button', { name: 'Retry original confirmation', exact: true }).click();
+  await expect(recovery).toContainText('refused');
+  expect(await journal(desktop)).toEqual([saved]); expect(desktop.calls()).toBe(baseline);
+  expect((await page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }), origin)).items.map(t => t.taskId)).toEqual([original.taskId]);
+  // Only an explicit owner restoration followed by a fresh read permits this exact retry.
+  await page.evaluate(() => window.wivyn.execution.setWeb(true));
+  await page.getByRole('button', { name: 'Reconcile saved confirmation', exact: true }).click();
+  await expect(recovery).toContainText('Verified absent');
+  await page.getByRole('button', { name: 'Retry original confirmation', exact: true }).click();
+  await expect(recovery).toContainText('Verified admitted');
+  await expect.poll(() => page.evaluate(v => window.wivyn.proactive.task({ taskId: v.taskId, conversationId: v.conversationId }).then(d => d.task.status), saved)).toBe('completed');
+  const continued = await page.evaluate(v => window.wivyn.proactive.task({ taskId: v.taskId, conversationId: v.conversationId }), saved);
+  expect(continued.retryOf).toBe(original.taskId); expect(continued.task.requestId).toBe(saved.requestId); expect(continued.task.content).toBe(saved.content); expect(continued.execution!.limit).toEqual(saved.budget);
+  expect(desktop.calls()).toBe(baseline + 1); expect(await journal(desktop)).toEqual([saved]);
+  await page.getByRole('button', { name: 'Acknowledge admitted confirmation', exact: true }).click(); await expect.poll(() => journal(desktop)).toEqual([]);
+  await desktop.capture('linked-configured-undelivered-restart-policy');
 });

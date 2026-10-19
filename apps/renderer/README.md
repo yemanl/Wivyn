@@ -497,3 +497,29 @@ while only cleanup remains unresolved; failure or panel loss does not erase the
 proof. Another inspected envelope retains its own identity. Connected controller
 and mounted real-file cleanup-failure coverage is recorded in the
 [normal-confirmation correction](../../docs/evidence/issue-99/README.md#normal-confirmation-proof-before-automatic-cleanup).
+
+## Issue #101: choose manual-task capabilities and allowance
+
+Both task entry points now show the shared `ManualTaskConfiguration` before
+read-only final review. First successful discovery visibly selects all current
+capabilities once; native UUID-keyed checkboxes allow any subset, including none.
+Explicit refresh preserves choices and leaves later grants unselected. Unavailable
+saved selections require deliberate deselection/reconfiguration. Failed discovery
+is unavailable rather than an empty result; generation/origin/continuation,
+connection and mount fences reject obsolete replies.
+
+Model requests accept integer 1–32, tool executions 0–128 and duration exact
+integer 1000–3600000 **milliseconds**; defaults remain 8/16/600000. Inputs retain
+invalid text with field-associated errors and guarded keyboard/direct submission.
+Review copies instructions, origin, UUID-sorted public choices, allowance, fresh
+task/request UUIDs and retryOf into a frozen object. Edit/cancel explicitly returns
+to configuration; only final Confirm enters existing admission/custody. Ordinary
+in-window drafts/choices remain ephemeral across full restart. Separately configured
+new attempts keep saved source/instructions/retryOf and use fresh current choices
+and allowance; cancellation creates nothing.
+
+Existing confirmed-admission recovery never reconstructs configuration. Engine
+continues resolving exact current pairs, enforcing current policy, physical sends,
+tool executions and the original persistent deadline/counters. No bridge, schema,
+custody format or execution policy changes. [Acceptance map and local checks](../../docs/evidence/issue-101/README.md)
+separate pure controller execution from pending host React/native/Electron gates.

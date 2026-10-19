@@ -1044,3 +1044,58 @@ disabled admission controls and one native task. Syntax and docs checks pass;
 revised typecheck, dependency-backed suites, complete exact-head Electron and fresh
 independent Review remain pending_host/unrun. See the [normal-confirmation proof
 and validation record](evidence/issue-99/README.md#normal-confirmation-proof-before-automatic-cleanup).
+
+## Issue #101: choose manual-task capabilities and execution allowance (ready for host validation)
+
+Both existing task workspaces now offer native labelled capability checkboxes and
+all three allowance fields before final review. First successful discovery selects
+all current grants once; later explicit refreshes preserve choices (including none)
+and leave new grants unchecked. Missing/relabelled selected pairs remain visibly
+unavailable until deliberately deselected. Discovery failure differs from empty
+success, with origin/continuation/generation/connection/mount fences for old replies.
+
+Owner text validates integer model requests 1–32, tool executions 0–128 and exact
+duration 1000–3600000 milliseconds, retaining invalid input and accessible range
+errors. Defaults remain 8/16/600000; zero tools is valid. Read-only review freezes
+normalized instructions, original source, unique UUID-sorted ordered selections,
+limits, fresh task/request identities and retryOf. Explicit edit/cancel creates
+no admission. Separate new-attempt configuration retains original saved instructions,
+source and link, independent of ordinary selected chat or archived/history pages.
+Existing Main custody and Engine exact policy/dispatch/accounting own confirmation
+and restart recovery; confirmed payloads never rebuild from current choices.
+
+The supplied Issue records #99 closed and PR #100 merged at
+`f441f9004cedccb8b1ec9879915c212f497ee6a1`, with a historical 113-case
+Electron summary at `0f34bfa9504c3af1856070d9f2f4373af9ee29fd`.
+Earlier #99 implementation-time pending-validation prose above is historical.
+These supplied dispositions are not current-diff validation or independently
+inspected complete logs in this coding container.
+
+Default-discovered controller/static, connected native/private/disk-custody and
+actual Electron regressions cover subset/empty authority, allowance boundaries,
+chosen physical-send/tool exhaustion, persisted deadline/consumption, configuration
+races, explicit cancellation and linked continuation, and complete process restart
+after both lost committed ACK and saved-but-withheld delivery. Supplemental mounted
+controlled-port races stay separate from genuine native/restart journeys. The
+[acceptance/evidence record](evidence/issue-101/README.md) maps A1–A12 and related
+suites. No dependency, manifest, private format, permission/accounting policy,
+governance or trusted harness changes are included.
+
+Local final check results are recorded below. pnpm, dependencies, TypeScript,
+Electron and Docker are unavailable here. React/native tests, full typecheck,
+smoke/build/bundle-check, complete isolated Electron and fresh independent Review
+are pending_host/unrun. Implementation and authored regressions are
+ready_for_validation; that status does not establish Issue acceptance or waive
+any exact-head controller gate. No performance, power-loss, exactly-once-effect
+or native OS accessibility/IME claim is made.
+
+Issue #101 local checks on Node 22.22.3: **8 new configuration controller tests,
+15 existing attention-controller tests and 12 existing confirmation-recovery tests
+passed** (35 total). These used temporary copies with only local `.js` import
+suffixes rewritten to `.ts`, executed by `node --experimental-strip-types --test`;
+no contract implementation was substituted. The eight configuration tests were
+rerun after the final origin-isolation assertion and passed. Node syntax stripping
+passed for all 10 changed/new non-JSX TypeScript files. These checks do not validate
+JSX/types or execute React, disk custody, native Engine or Electron. Documentation
+validation passed for 100 Markdown files and 666 local links. All mandatory host
+checks and fresh independent Review remain pending_host/unrun for this source.
