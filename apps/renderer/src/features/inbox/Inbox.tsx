@@ -27,7 +27,7 @@ export function Inbox({ items, selected, result, resultStatus, hidden, unreadOnl
   return <section aria-label="Inbox" aria-busy={busy}>
     <h2>Inbox</h2>
     <p>Saved updates remain here when notifications are off. Opening an update does not approve work or send anything to a model.</p>
-    <button type="button" disabled={!connected} aria-disabled={paging} onClick={() => { if (!paging) onReload(); }}>Refresh inbox</button>
+    <button data-inbox-refresh type="button" disabled={!connected} aria-disabled={paging} onClick={() => { if (!paging) onReload(); }}>Refresh inbox</button>
     <label><input type="checkbox" checked={hidden} disabled={!connected} aria-disabled={busy} onChange={event => { if (!blocked) onHidden(event.target.checked); }} />Show hidden updates</label>
     <label><input type="checkbox" checked={unreadOnly} disabled={!connected} aria-disabled={busy} onChange={event => { if (!blocked) onUnreadOnly?.(event.target.checked); }} />Show only unread updates</label>
     <p role="status" aria-live="polite">{pageStatus === 'loading' ? 'Loading Inbox page…' : pageStatus === 'ready' ? !items.length ? next ? 'No matching updates on this page. Continue to the next page.' : 'No matching updates on this page.' : `${items.length} updates on this page.` : ''}</p>
@@ -40,13 +40,13 @@ export function Inbox({ items, selected, result, resultStatus, hidden, unreadOnl
     {next && <button type="button" disabled={paging || pageStatus !== 'ready'} onClick={() => { if (!paging && pageStatus === 'ready') onNext(next); }}>Next page</button>}
     {resultStatus === 'loading' && <p role="status">Loading selected result…</p>}
     {(resultStatus === 'unavailable' || selected?.target.kind === 'result' && !committed && resultStatus !== 'loading') && <p role="status">Committed result unavailable. Refresh authoritative Engine state.</p>}
-    {selected && <section aria-label="Update details">
+    {selected && <section aria-label="Update details" data-inbox-detail={selected.itemId}>
       <h3>{labels[selected.target.kind]}</h3>
       {(selected.hidden !== hidden || unreadOnly && selected.read) && <p role="status">The selected update is outside the current filter. Its saved details remain open.</p>}
       <p>{selected.read ? 'Read' : 'Unread'} · {selected.hidden ? 'Hidden' : 'Visible'}</p>
       <button type="button" disabled={!connected} aria-disabled={busy} onClick={() => { if (!blocked) onDecide({ itemId: selected.itemId, read: !selected.read, hidden: selected.hidden }); }}>{selected.read ? 'Mark unread' : 'Mark read'}</button>
       <button type="button" disabled={!connected} aria-disabled={busy} onClick={() => { if (!blocked) onDecide({ itemId: selected.itemId, read: selected.read, hidden: !selected.hidden }); }}>{selected.hidden ? 'Restore update' : 'Hide update'}</button>
-      <button type="button" disabled={!connected} aria-disabled={busy} onClick={() => { if (!blocked) onNavigate(selected); }}>Open {labels[selected.target.kind].toLowerCase()}</button>
+      <button data-inbox-open type="button" disabled={!connected} aria-disabled={busy} onClick={() => { if (!blocked) onNavigate(selected); }}>Open {labels[selected.target.kind].toLowerCase()}</button>
       {(selected.target.kind === 'action_approval' || selected.target.kind === 'routine_proposal') && <p>Review the exact preview in its approval view. This update grants no approval.</p>}
       {committed && <div aria-label="Committed result">
         <ResultAnswer result={committed} />

@@ -573,3 +573,14 @@ Heading/Back/owned Resume-removal focus, composition-safe keyboard controls,
 wrapped inert previews and existing compact/theme/media styles apply. Engine
 expiry/current-grant/changed-target/single-claim safeguards retain authority.
 [Acceptance map and executed versus pending checks](../../docs/evidence/issue-103/README.md).
+
+
+Exact Action routing also fences the handoff before root presentation: a direct
+recorded reference cancels an older held saved-item navigation. Inbox captures its
+source control before authorization clears detail. Back resolves that exact
+remounted Open or an enabled fallback after render; failed authorization restores
+usable source focus without overriding an owner move, including a later blur.
+Body cannot count as a launcher. Root/source focus requests retire on newer
+navigation, disconnect and unmount. Supplemental mounted held-port regressions
+exercise the production panel and shared root navigation hook; native recorded-
+reference journeys separately check applied outcomes after complete app restart.

@@ -288,3 +288,16 @@ journey does not prove native persistence. Both use unchanged default discovery
 and the existing shared fixture. These five cases are authored but unrun in the
 coding container; complete isolated exact-head execution and fresh independent
 Review remain mandatory. See [the A1–A6 map](evidence/issue-103/README.md).
+
+
+Issue #103 Review adds three supplemental held-port journeys in
+`tests/desktop/action-navigation.spec.ts`, mounting the production panel, shared
+root navigation hook and exact review. They cover notification authorization
+superseded by a direct result reference, held keyboard Open/Back/Escape, failed
+lookup fallback and deliberate focus movement/blur. Both genuine recorded-
+reference journeys now approve their named Action before complete shutdown and
+check its applied outcome, unchanged file identity/unrelated state and zero
+new decision/resume requests after keyless reopening. Existing approved-unstarted
+Inbox recovery remains. These eight feature cases are authored; corrected-source
+actual Electron and fresh independent Review remain pending_host/unrun in Coding.
+See the [Review correction record](evidence/issue-103/README.md#independent-review-saved-navigation-source-focus-and-resolved-reference-restart).

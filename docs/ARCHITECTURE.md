@@ -328,3 +328,9 @@ Saved result task context can be revisited in either task workspace without
 changing selected chat, and disappears on complete Renderer loss. No transport,
 durable store, runtime or execution service is introduced.
 [Evidence and validation limits](evidence/issue-103/README.md).
+
+Exact Action root presentation and return focus now share `useActionNavigation`.
+Inbox captures its source before asynchronous authorization clears detail; return
+resolves a remounted item-bound control after render. A direct recorded-reference
+request invalidates held saved navigation before root handoff. These Renderer
+lifetimes add no transport operation, durable navigation state or execution owner.

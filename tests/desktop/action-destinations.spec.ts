@@ -1,8 +1,26 @@
 import { test, expect } from './fixtures.js';
-import type { Page } from '@playwright/test';
+import type { Page, ElectronApplication } from '@playwright/test';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { seedApprovedAction } from '../../apps/engine/src/fixtures/capability-recovery.js';
+
+// Test-local observation only: keep the existing private handlers and all sender,
+// payload and authority checks. No production bridge or shared fixture changes.
+async function observeActionRequests(app: ElectronApplication) {
+  await app.evaluate(({ ipcMain }) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+    const counts = { decide: 0, resume: 0 };
+    for (const [channel, key] of [['wivyn:action_decide', 'decide'], ['wivyn:action_resume', 'resume']] as const) {
+      const original = handlers.get(channel); if (!original) throw new Error('Action handler unavailable');
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, ...args: unknown[]) => { counts[key]++; return original(event, ...args); });
+    }
+    (globalThis as unknown as { __actionDestinationCounts: typeof counts }).__actionDestinationCounts = counts;
+  });
+}
+async function actionRequestCounts(app: ElectronApplication) {
+  return app.evaluate(() => (globalThis as unknown as { __actionDestinationCounts: { decide: number; resume: number } }).__actionDestinationCounts);
+}
 
 async function proposals(page: Page) {
   return page.evaluate(async () => {
@@ -109,7 +127,7 @@ test('saved Inbox exact B destination preserves A; explicit deny/publication, lo
 });
 
 for (const entry of ['Routines & inbox', 'Skills & actions']) test(`committed native result references in ${entry} open only the clicked proposal and return to the same result`, async ({ desktop }) => {
-  desktop.mode('capabilities'); let { page } = await desktop.launch({ workspace: true });
+  desktop.mode('capabilities'); let { app, page } = await desktop.launch({ workspace: true });
   const ids = await proposals(page); const rows = await settled(page, ids);
   await page.getByLabel('Message', { exact: true }).fill('A draft during B result inspection');
   const openResult = async () => {
@@ -135,14 +153,33 @@ for (const entry of ['Routines & inbox', 'Skills & actions']) test(`committed na
   await expect(exact.getByRole('region', { name: 'Review file action' })).toContainText(rows[1]!.proposal.proposalId);
   await expect(exact).not.toContainText(rows[0]!.proposal.proposalId);
   await expect(exact.getByRole('region', { name: 'Review file action' })).toContainText(rows[1]!.proposal.preview.after);
+  await observeActionRequests(app);
+  await exact.getByRole('button', { name: 'Approve exact change', exact: true }).click();
+  await expect(exact.getByRole('region', { name: 'Review file action' }).getByRole('status')).toHaveText('applied');
+  expect(await actionRequestCounts(app)).toEqual({ decide: 1, resume: 0 });
+  const file = join(dirname(desktop.directory), 'workspace/named-second.txt');
+  expect(await readFile(file, 'utf8')).toBe(rows[1]!.proposal.content); const published = await stat(file);
+  const originalStates = await page.evaluate(id => window.wivyn.capabilities.actions(id), ids.b);
+  expect(originalStates.find(r => r.proposal.proposalId === rows[0]!.proposal.proposalId)!.status).toBe('proposed');
+  expect(originalStates.find(r => r.proposal.proposalId === rows[2]!.proposal.proposalId)!.status).toBe('proposed');
+  for (const name of ['named-first.txt', 'unrelated-third.txt']) await expect(readFile(join(dirname(file), name))).rejects.toThrow();
   await page.keyboard.press('Escape'); await expect(launch).toBeFocused(); await expect(result).toHaveText(savedText, { useInnerText: true });
   expect(desktop.calls()).toBe(calls);
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(ids.a);
-  await desktop.stop(); ({ page } = await desktop.launch({ workspace: true, keyless: true }));
+  await desktop.stop(); ({ app, page } = await desktop.launch({ workspace: true, keyless: true }));
+  await observeActionRequests(app);
   result = await openResult(); await result.getByRole('button', { name: 'Review file action', exact: true }).click();
   exact = page.getByRole('region', { name: 'Exact file action destination', exact: true });
   await expect(exact.getByRole('region', { name: 'Review file action' })).toContainText(rows[1]!.proposal.preview.after);
   expect((await page.evaluate(id => window.wivyn.capabilities.actions(id), ids.b)).find(r => r.proposal.proposalId === rows[1]!.proposal.proposalId)!.proposal).toEqual(rows[1]!.proposal);
+  await expect(exact.getByRole('region', { name: 'Review file action' })).toContainText(ids.b);
+  await expect(exact.getByRole('region', { name: 'Review file action' })).toContainText(rows[1]!.proposal.proposalId);
+  await expect(exact.getByRole('region', { name: 'Review file action' }).getByRole('status')).toHaveText('applied');
+  expect(await actionRequestCounts(app)).toEqual({ decide: 0, resume: 0 });
+  expect(await readFile(file, 'utf8')).toBe(rows[1]!.proposal.content);
+  const reopened = await stat(file); expect(reopened.ino).toBe(published.ino); expect(reopened.mtimeMs).toBe(published.mtimeMs);
+  expect(await page.evaluate(id => window.wivyn.capabilities.actions(id), ids.b)).toEqual(originalStates);
+  for (const name of ['named-first.txt', 'unrelated-third.txt']) await expect(readFile(join(dirname(file), name))).rejects.toThrow();
   expect(desktop.calls()).toBe(calls);
   const owner = Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8')); process.kill(owner, 'SIGTERM');
   await expect(exact.getByText('Engine disconnected. Retained preview and status are last-confirmed; decisions and resume are unavailable.', { exact: true })).toBeVisible();

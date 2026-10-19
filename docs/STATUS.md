@@ -1356,3 +1356,47 @@ and authored regressions remain ready_for_validation.
 
 Corrected-source `pnpm run docs` also passed: **101 Markdown files / 680 local
 links**.
+
+
+## Issue #103 independent Review corrections
+
+Supplied Review at `e9a7cdb16596597499d2c7f59b85e8b1bd949f31` returned
+REWORK for a late saved-item navigation replacing a newer task reference, lost
+Inbox launcher focus after asynchronous reauthorization, and missing recorded-
+reference resolved-outcome restart coverage. Its reported offline passes and
+concurrently running Electron suite do not establish acceptance of this source.
+
+Extracted production functions locally reproduced both navigation/focus defects
+before correction. Direct task references now invalidate pending saved-item
+navigation/selection, with a final generation check before saved Action opening.
+Source identity is captured before detail clearing/awaits, and the shared root
+navigation hook restores the exact remounted control or an enabled fallback after
+render. Body/non-focusable elements cannot suppress fallback. Deliberate movement
+and blur, superseding navigation, disconnect and unmount retire obsolete focus
+requests. No authority, mutation replay or transport/storage change is added.
+
+Both native recorded-reference journeys now resolve their exact Action before
+complete shutdown and verify the original reference's applied outcome after
+keyless relaunch, unchanged preview/public pair/file identity and unrelated state,
+and zero decision/resume requests during reopen. Existing approved-unstarted
+Inbox recovery remains. Three new mounted panel/root journeys hold authorization
+and exercise newer reference ordering, Back/Escape, failed-read fallback and
+owner-moved focus. These supplement the existing native and destination-race
+journeys; eight feature Electron cases are authored but pending_host/unrun here.
+
+Seven new handler/source-focus regressions pass. Full **pnpm typecheck, pnpm test
+(661 core/integration; 24 script passes, one platform skip), and pnpm build pass**
+with preinstalled frozen dependencies. Embedded mounted JSX compilation, smoke,
+bundle and documentation results are recorded with the final checks below. No
+mounted Electron pass or fresh independent Review is claimed. Those mandatory
+host checks, fresh installation and exact-head verification remain pending_host/unrun;
+implementation and authored regressions are ready_for_validation. See the
+[Review correction evidence](evidence/issue-103/README.md#independent-review-saved-navigation-source-focus-and-resolved-reference-restart).
+
+
+Final Review-correction checks: **pnpm smoke, pnpm bundle-check and pnpm run docs
+passed**; docs validated **101 Markdown files / 682 local links**. Both controlled
+Action specs' embedded JSX bundles compile. These results supplement the 661-test
+core/integration pass, 24 script passes/one skip, full typecheck and build; they do
+not execute any of the eight authored Electron cases or replace the complete
+host suite and fresh independent Review.

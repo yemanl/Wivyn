@@ -37,8 +37,8 @@ precedes the longer safety/detail disclosures so the named preview is revealed.
 Ordinary selected chat is independent. The source panel stays mounted, hidden and
 inert during exact inspection; returning preserves its result Find, draft and
 reading state. The destination gets deliberate initial heading focus. Back/Escape
-restores a connected enabled launcher (or source fallback) with preventScroll,
-without overriding a deliberate focus move before restoration. Composition/229
+restores a connected enabled launcher (or source fallback) with preventScroll after the source has rendered enabled controls,
+without overriding deliberate focus movement during authorization or return. Composition/229
 cannot invoke Escape or decision-button keyboard activation. Exact decision
 controls remain mounted/focusable with guarded aria-disabled during waiting and
 authoritative reconciliation. Removed Resume transfers owned focus to Refresh;
@@ -60,7 +60,9 @@ and reconciles using exact reads. Unknown replies plus failed reads remain
 explicitly unknown and guarded. There is no retry closure or automatic mutation
 replay on navigation, reconnect, panel remount or app restart. A new destination
 clears obsolete content; destination/read generation, mutation version,
-connection and disposal fence success and failure. Loaded disconnected content
+connection and disposal fence success and failure. Direct recorded-reference
+navigation invalidates any pending saved-item navigation before root presentation;
+the saved route retains its final generation check immediately before opening. Loaded disconnected content
 remains labelled last-confirmed and guarded. Reconnect requires explicit refresh.
 Approved/executing results use bounded ordinary read polling for outcome freshness;
 an approved record still requires a separate owner Resume to start stranded work.
@@ -75,9 +77,9 @@ changed. The Engine test extends existing native/public-private-boundary coverag
 | --- | --- | --- |
 | A1 exact Inbox and both task entry points, B proposals with A selected, no navigation effects | Full binding wiring; saved-task/result handoff; callback regression in TaskHistory.test.ts; new native proactive integration; three genuine Electron journeys in action-destinations.spec.ts | Routing, React callbacks and native tests pass in pnpm test; Electron pending_host/unrun |
 | A2 explicit exact denial/publication/resume, unrelated targets and existing safeguards | Shared Action session and captured tuple; genuine denial, publication and approved-unstarted resume Electron journeys; native multi-proposal/foreign-binding regression; existing Actions/attention suites retained | Controller/React/native/file tests pass in pnpm test; Electron pending_host/unrun |
-| A3 missing/malformed/reordered reads, unknown outcomes, remount/disconnect and no replay | destination-controller.test.ts, strict production-validator test, shared general-list guard; mounted action-destination-races.spec.ts and real Engine disconnection assertions | Controller and actual shared-schema/React tests pass in pnpm test; mounted Electron pending_host/unrun |
-| A4 complete Electron/Engine quit/reopen, original saved destinations/result and durable outcomes | Four genuine Electron journeys use desktop.stop/launch; approved checkpoint seeded only after complete stop using existing supported seedApprovedAction; native reopened records/results/Inbox/outcome assertions | Native keyless reopen passes in pnpm test; full Electron/Engine journeys pending_host/unrun |
-| A5 keyboard/Back/focus, compact/media, ordinary state and isolation preservation | Stable guarded controls, heading/launcher focus, owned Resume-detachment transfer; actual 760×560/900×700 light/dark/forced-colors/reduced-motion assertions; mounted held-port races; existing conversation/Find/filter/pin/custody/security suites retained | Routing/React/controller, typecheck/build and mounted JSX compilation pass; actual Electron/native-platform evidence pending_host/unrun |
+| A3 missing/malformed/reordered reads, unknown outcomes, remount/disconnect and no replay | destination-controller.test.ts, strict production-validator test, shared general-list guard; mounted action-destination-races.spec.ts/action-navigation.spec.ts and real Engine disconnection assertions | Controller and actual shared-schema/React tests pass in pnpm test; mounted Electron pending_host/unrun |
+| A4 complete Electron/Engine quit/reopen, original saved destinations/result and durable outcomes | Four genuine Electron journeys use desktop.stop/launch, including applied outcomes from both recorded-reference routes; approved checkpoint seeded only after complete stop using existing supported seedApprovedAction; native reopened records/results/Inbox/outcome assertions | Native keyless reopen passes in pnpm test; full Electron/Engine journeys pending_host/unrun |
+| A5 keyboard/Back/focus, compact/media, ordinary state and isolation preservation | Stable guarded controls, heading/launcher focus, owned Resume-detachment transfer; actual 760×560/900×700 light/dark/forced-colors/reduced-motion assertions; mounted held-notification and keyboard-authorization focus races plus the existing destination races; existing conversation/Find/filter/pin/custody/security suites retained | Routing/React/controller, typecheck/build and mounted JSX compilation pass; actual Electron/native-platform evidence pending_host/unrun |
 | A6 default discovery, complete exact-head gates and independent Review | New tests use existing actions/tasks/Engine and tests/desktop discovery paths; no manifest/harness changes | Offline docs/typecheck/test/smoke/build/bundle checks pass; final host exact-head verification, complete isolated Electron and fresh independent Review pending_host/unrun |
 
 ## Reproduction and local checks
@@ -176,6 +178,90 @@ no previously failing Electron file. The directly affected file is
 `action-destination-races.spec.ts`, `capabilities.spec.ts`, `proactive.spec.ts`,
 `execution.spec.ts` and `result-find.spec.ts` remain identified for host validation.
 Focused diagnostics cannot replace the mandatory complete suite.
+
+## Independent Review: saved navigation, source focus and resolved reference restart
+
+Supplied independent Review at `e9a7cdb16596597499d2c7f59b85e8b1bd949f31`
+returned REWORK despite successful supplied offline logs (654 core/integration,
+24 script passes and one platform skip). It identified A3/A5 navigation/focus
+bugs and a missing A4 resolved-outcome journey. Its concurrently running Electron
+suite was not a finding, and no completed result from that run is supplied here.
+The reviewed source did not receive acceptance.
+
+Before correction, local extracted-production-function diagnostics reproduced
+both reported defects: callbacks arrived as `[newer recorded reference, older
+saved target]`, and root Back focused body once with zero fallback focus calls.
+These diagnostics modeled read/focus removal; they were not mounted evidence.
+
+Direct result Action requests now invalidate the panel navigation generation and
+its saved-item selection before opening root presentation. Delayed saved success
+and failure relinquish that destination. The final saved Action generation check
+still occurs immediately before onAction. An independent unit regression executes
+the actual production panel handlers and real Inbox selection controller, with a
+held read, for late success, late failure and the unchanged authorized saved path.
+Routine/result discriminants and all authorization and obsolete-content clearing
+remain intact.
+
+Inbox captures its source before selecting/clearing detail or awaiting private
+authorization. Root presentation uses the shared useActionNavigation hook and
+receives that captured source. Return resolves the remounted Open for the exact
+saved item, or an enabled visible fallback; body, documentElement, hidden/inert,
+disabled and non-focusable elements cannot suppress fallback. Layout effects wait
+for the source/failed-read controls to render enabled. Deliberate movement during
+authorization retires automatic heading/failure focus, including after blur; an
+explicit Back can restore the owner's preferred control. Generation, disconnect
+and unmount dispose obsolete focus requests. Four default-discovered source-focus
+unit tests model these lifetimes without claiming browser behavior.
+
+Three supplemental `tests/desktop/action-navigation.spec.ts` journeys mount the
+production ProactivePanel, root navigation hook and ActionDestination. Controlled
+public clients hold a notification/saved-item read while a newer mounted task
+reference opens, then release the old read and assert unchanged newer preview and
+focus with zero mutations/provider dispatch. Held keyboard Enter/Space Open tests
+assert obsolete detail removal, remounted source focus on Back/Escape, enabled
+fallback after failure and deliberate focus movement through success/failure/blur.
+The production client and platform read remain defaults; injected React ports are
+internal test composition, with no bridge, fault API or trusted fixture change.
+These tests are authored and compiled, but actual mounted execution is unrun here.
+
+Both genuine recorded-reference journeys in action-destinations.spec.ts now
+explicitly approve the named native proposal before full Electron/Engine shutdown.
+After keyless relaunch they reopen the original saved result and clicked reference,
+assert the same public pair, immutable preview and authoritative applied status,
+compare file bytes/inode/mtime and unrelated proposal/file state, and require zero
+new decision/resume IPC requests. A spec-local counter forwards the existing exact
+private handlers without changing validation/authority; it never withholds or
+fabricates a reply. Approved-but-unstarted Inbox recovery remains separate and
+unchanged. Eight Electron feature cases are now authored: four native journeys,
+one existing destination-race journey and three new panel/root navigation journeys.
+All eight remain pending_host/unrun in this coding phase.
+
+Corrected-source checks with the preinstalled frozen dependencies:
+
+| Check | Actual result |
+| --- | --- |
+| Pre-fix extracted production diagnostics | Both reported navigation/focus assertions failed as expected |
+| `pnpm run docs` | PASS: 101 Markdown files and 682 local links |
+| New handler/source-focus regressions | 7 passed with production functions/controllers and modeled focus events |
+| `pnpm typecheck` | PASS: all packages and Desktop specs |
+| `pnpm test` | PASS: 661 core/integration tests; 24 script passes, one macOS-only skip |
+| `pnpm build` | PASS: every workspace build, including actual Renderer/host bundles |
+| `pnpm smoke` / `pnpm bundle-check` | PASS (recorded after the final build) |
+| Embedded JSX bundles | Both controlled Action specs compile with their existing esbuild options; no DOM/Electron execution |
+
+Local full-test/build logs are `/tmp/issue103-review-tests.log` and
+`/tmp/issue103-review-build.log`. Documentation counts are recorded in STATUS after
+validation. Fresh installation, exact-head host verification, the COMPLETE
+isolated Electron suite and fresh independent Review remain **pending_host/unrun**.
+Relevant files are action-navigation.spec.ts, action-destinations.spec.ts and
+related action-destination-races.spec.ts, proactive.spec.ts, execution.spec.ts,
+capabilities.spec.ts and result-find.spec.ts. No previous failing Electron file is
+listed in the supplied Issue. Focused diagnostics never replace the full suite.
+
+The supplied Review also notes an offline exit-code metadata discrepancy with its
+attached successful verification log. The controller owns reconciliation of that
+historical reporting; it justifies no product change. This phase reports only its
+actual command results and does not infer a completed concurrent Electron pass.
 
 ## Historical baseline and limits
 

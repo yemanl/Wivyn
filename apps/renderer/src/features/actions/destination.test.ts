@@ -8,7 +8,7 @@ test('Inbox, both task parents and root preserve exact Action routing without se
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
   const inbox = read('../../ProactivePanel.tsx');
   assert.match(inbox, /case 'action_approval':[\s\S]*?proposalId: item\.target\.proposalId/);
-  assert.match(inbox, /onReference=\{onReference\} onAction=\{onAction\}/);
+  assert.match(inbox, /onReference=\{onReference\} onAction=\{openRecordedAction\}/);
   assert.match(read('../../TaskWorkspace.tsx'), /onAction=\{onAction\}/);
   assert.match(read('../../Execution.tsx'), /onAction=\{onAction\}/);
   assert.ok(read('../../Capabilities.tsx').split('\n').find(line => line.includes('<ExecutionManager'))?.includes('onAction={onAction}'));

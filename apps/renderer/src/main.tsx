@@ -1,5 +1,5 @@
 import { ActionDestination } from './features/actions/ActionDestination';
-import type { ActionTarget } from './features/actions/destination-controller';
+import { useActionNavigation } from './features/actions/use-action-navigation';
 import { ConversationPinControls } from './ConversationPinControls';
 import { orderConversations } from './conversation-pin-order';
 import { useEffect, useRef, useState } from 'react';
@@ -18,23 +18,10 @@ const readMemorySource = (conversationId: string) => window.wivyn.getConversatio
 
 function App() {
   const { pins, setPin, retryPin, stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
-  const [actionTarget, setActionTarget] = useState<ActionTarget | null>(null);
   const [savedTaskTargets, setSavedTaskTargets] = useState<Record<string, TaskBinding>>({});
-  const actionLauncher = useRef<HTMLElement | null>(null);
-  function openAction(target: ActionTarget) {
-    actionLauncher.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setActionTarget({ conversationId: target.conversationId, proposalId: target.proposalId });
-  }
-  function closeAction() {
-    setActionTarget(null);
-    requestAnimationFrame(() => {
-      if (document.activeElement !== document.body) return;
-      const launcher = actionLauncher.current;
-      const fallback = proactiveOpen ? proactiveButton.current : capabilitiesButton.current;
-      if (launcher?.isConnected && !launcher.closest('[inert]') && !launcher.matches(':disabled')) launcher.focus({ preventScroll: true });
-      else (document.querySelector<HTMLElement>('.memory-content:not([hidden]) button:not(:disabled)') ?? fallback)?.focus({ preventScroll: true });
-    });
-  }
+  const { target: actionTarget, focusOnOpen, openAction, closeAction } = useActionNavigation(() =>
+    document.querySelector<HTMLElement>('.memory-content:not([hidden]) button:not(:disabled):not([aria-disabled="true"])')
+      ?? (proactiveOpen ? proactiveButton.current : capabilitiesButton.current));
   const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
   const [proactiveOpen, setProactiveOpen] = useState(false);
   const proactiveButton = useRef<HTMLButtonElement>(null);
@@ -114,7 +101,7 @@ function App() {
       onAction={openAction} /></div>}
     {capabilitiesOpen && <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><CapabilityManager onClearTaskTarget={() => setSavedTaskTargets(current => { const next = { ...current }; delete next[selected]; return next; })} taskTarget={savedTaskTargets[selected]} onAction={openAction} key={selected} conversationId={selected} connected={connected} onBack={() => { setCapabilitiesOpen(false); requestAnimationFrame(() => capabilitiesButton.current?.focus()); }} /></div>}
     {memoryOpen ? <div className="memory-content" hidden={!!actionTarget} inert={!!actionTarget}><MemoryManager readSource={readMemorySource} connected={connected} automaticMemory={window.wivyn.automaticMemory} key={current?.conversationId ?? 'unattributed'} client={memoryClient} onLockedChange={setMemoryLocked} {...(current ? { selectedConversationId: current.conversationId } : {})} onBack={() => { setMemoryOpen(false); requestAnimationFrame(() => memoryButton.current?.focus()); }} /></div> : null}
-    {actionTarget && <div className="memory-content"><ActionDestination target={actionTarget} connected={connected} onBack={closeAction} /></div>}
+    {actionTarget && <div className="memory-content"><ActionDestination focusOnOpen={focusOnOpen} target={actionTarget} connected={connected} onBack={closeAction} /></div>}
     <div className="conversation-content" data-hidden={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget} inert={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget} aria-hidden={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget}>
     <Transcript active={!memoryOpen && !capabilitiesOpen && !proactiveOpen && !actionTarget} snapshot={snapshot} awaitingAdmission={unknown} conversationId={selected} />
     <footer className="writing-dock">

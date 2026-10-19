@@ -90,3 +90,13 @@ private full detail supplies its result ID. Neither route selects the originatin
 ordinary chat, marks an update, supplies consent or dispatches work. Action and
 routine-proposal discriminants remain distinct. See the
 [exact destination evidence](../../../../../docs/evidence/issue-103/README.md).
+
+
+Saved Action Open captures its source before the read clears selected detail.
+Stable item-bound detail/refresh markers let root Back resolve a remounted control
+without retaining obsolete content or inferring authorization. Direct task-result
+Action navigation invalidates older saved-ID reads before root handoff; both
+success and failure relinquish obsolete destinations. Focus restoration waits for
+enabled rendered controls and respects deliberate movement during authorization.
+The held-port panel/root Electron regressions are separate from native restart
+and authorization evidence in the Issue #103 record.

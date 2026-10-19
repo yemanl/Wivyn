@@ -4,8 +4,8 @@ import { createActionDestination } from './destination-controller';
 import { actionSession } from './destination-validation';
 import { ActionReview } from './ActionReview';
 
-export function ActionDestination({ target, connected, onBack, client = window.wivyn.capabilities }: {
-  target: ActionTarget; connected: boolean; onBack(): void; client?: ActionClient;
+export function ActionDestination({ target, connected, onBack, focusOnOpen = true, client = window.wivyn.capabilities }: {
+  target: ActionTarget; connected: boolean; focusOnOpen?: boolean; onBack(): void; client?: ActionClient;
 }) {
   const [view, setView] = useState<ActionView>({ target: null, result: null, phase: 'loading', guarded: true, uncertain: false, message: '' });
   const [controller] = useState(() => createActionDestination(client, actionSession(client), setView));
@@ -21,7 +21,7 @@ export function ActionDestination({ target, connected, onBack, client = window.w
   useEffect(() => { void controller.open(target); }, [controller, target.conversationId, target.proposalId]);
   // Focus the mounted, always enabled destination, once per explicit navigation.
   // Replies/connection changes never steal deliberately moved focus.
-  useLayoutEffect(() => { heading.current?.focus({ preventScroll: true }); }, [target.conversationId, target.proposalId]);
+  useLayoutEffect(() => { if (focusOnOpen) heading.current?.focus({ preventScroll: true }); }, [target.conversationId, target.proposalId, focusOnOpen]);
   useEffect(() => {
     if (connected && view.phase === 'ready' && view.result && ['approved', 'executing'].includes(view.result.status)) {
       const timer = setTimeout(() => void controller.refresh(), 500);

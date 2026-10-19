@@ -1,6 +1,8 @@
+import { captureActionSource } from './features/actions/action-source';
+import type { ActionSource } from './features/actions/action-source';
 import type { ActionTarget } from './features/actions/destination-controller';
-import React, { useEffect, useRef, useState } from 'react';
-import type { InboxItem, Routine, RoutineProposalView, TaskResult, ResidentSettings, DesktopPlatform, TaskBinding } from '@wivyn/contracts';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { InboxItem, Routine, RoutineProposalView, TaskResult, ResidentSettings, DesktopPlatform, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { ProactiveErrorSchema } from '@wivyn/contracts';
 import { createRoutinePages, initialRoutinePage } from './features/routines/page-controller';
 import { RoutineCenter } from './features/routines/RoutineCenter';
@@ -21,10 +23,9 @@ const pendingWrites = new Map<string, () => Promise<void>>();
 type Editor = { value: Definition; routineId: string; expectedRevision: number; proposalId: string };
 const editors = new Map<string, Editor>();
 type Definition = Pick<Routine, 'conversationId' | 'title' | 'content' | 'schedule' | 'capabilities' | 'budget'>;
-export function ProactivePanel({ conversationId, onBack, onReference, onAction, onLocked, connected, onTaskTarget }: {
-  conversationId: string; connected: boolean; onBack(): void; onReference(result: TaskResult): void; onAction(target: ActionTarget): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void;
+export function ProactivePanel({ conversationId, onBack, onReference, onAction, onLocked, connected, onTaskTarget, client = window.wivyn.proactive, readPlatform = window.wivyn.desktopStatus }: {
+  conversationId: string; connected: boolean; onBack(): void; onReference(result: TaskResult): void; onAction(target: ActionTarget, source?: ActionSource): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void; client?: ProactiveClient; readPlatform?: () => Promise<DesktopPlatform>;
 }) {
-  const client = window.wivyn.proactive;
   const [taskTarget, setTaskTarget] = useState<TaskBinding | undefined>(taskTargets.get(conversationId));
   const [tab, setTab] = useState<'routines' | 'inbox' | 'tasks' | 'settings'>('inbox');
   const [routineView, setRoutineView] = useState(initialRoutinePage);
@@ -52,32 +53,67 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
   const mutating = useRef(false);
   const lastNavigation = useRef<string | null>(null);
   const navigationGeneration = useRef(0);
+  const navigationSource = useRef<ActionSource | null>(null);
+  const failedSource = useRef<{ version: number; source: ActionSource } | null>(null);
+  useLayoutEffect(() => {
+    const failed = failedSource.current;
+    if (busy || !failed) return;
+    failedSource.current = null;
+    if (alive.current && connection.current && failed.version === navigationGeneration.current) failed.source.restoreFailure();
+    failed.source.dispose();
+  }, [busy, error]);
   async function loadProposals(cursor?: string) {
     const page = await client.pendingProposals({ limit: 16, ...(cursor ? { cursor } : {}) });
     const values = await Promise.all(page.items.map(p => client.proposal({ proposalId: p.proposalId })));
     if (alive.current) { setProposals(values); setProposalNext(page.next); }
   }
-  async function navigate(itemId: string) {
+  function openRecordedAction(target: ActionTarget) {
+    // Direct result navigation supersedes any held notification/saved-item read.
+    navigationGeneration.current++; inboxSelection.invalidate(); navigationSource.current?.dispose(); navigationSource.current = null;
+    onAction(target);
+  }
+  function captureInboxSource(itemId: string) {
+    return captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null, () => {
+      const detail = panel.current?.querySelector<HTMLElement>('[data-inbox-detail]');
+      return (detail?.dataset.inboxDetail === itemId ? detail.querySelector<HTMLElement>('[data-inbox-open]') : null)
+        ?? panel.current?.querySelector<HTMLElement>('[data-inbox-refresh]') ?? null;
+    });
+  }
+  async function navigate(itemId: string, source?: ActionSource) {
     const version = ++navigationGeneration.current;
-    const item = await inboxSelection.select(itemId);
-    if (!item || !alive.current || !connection.current || version !== navigationGeneration.current) return;
-    switch (item.target.kind) {
-      case 'routine_proposal': {
-        const value = await client.proposal({ proposalId: item.target.proposalId });
-        if (alive.current) { setProposals([value]); setTab('routines'); } break;
+    navigationSource.current?.dispose(); navigationSource.current = source ?? null;
+    let restoringFocus = false;
+    try {
+      const item = await inboxSelection.select(itemId);
+      if (!item || !alive.current || !connection.current || version !== navigationGeneration.current) return;
+      switch (item.target.kind) {
+        case 'routine_proposal': {
+          const value = await client.proposal({ proposalId: item.target.proposalId });
+          if (alive.current && connection.current && version === navigationGeneration.current) { setProposals([value]); setTab('routines'); } break;
+        }
+        case 'routine': {
+          if (alive.current) { setTab('routines'); await routinePages.navigate(item.target.routineId, item.conversationId); } break;
+        }
+        case 'action_approval': if (alive.current && connection.current && version === navigationGeneration.current) onAction({ conversationId: item.conversationId, proposalId: item.target.proposalId }, source); break;
+        case 'attention': if (alive.current) { const binding = { conversationId: item.conversationId, taskId: item.target.taskId }; taskTargets.set(conversationId, binding); setTaskTarget(binding); onTaskTarget?.(binding); setTab('tasks'); } break;
+        case 'result': {
+          const value = await client.result({ resultId: item.target.resultId });
+          if (!alive.current || !connection.current || version !== navigationGeneration.current) return;
+          if (!item.taskId || !matchesResultTarget(value, { resultId: item.target.resultId, conversationId: item.conversationId, taskId: item.taskId })) throw new Error('unavailable');
+          const binding = { conversationId: value.conversationId, taskId: value.taskId };
+          taskTargets.set(conversationId, binding); setTaskTarget(binding); onTaskTarget?.(binding); setTab('tasks'); break;
+        }
       }
-      case 'routine': {
-        if (alive.current) { setTab('routines'); await routinePages.navigate(item.target.routineId, item.conversationId); } break;
+    } catch (error) {
+      if (alive.current && connection.current && version === navigationGeneration.current) {
+        setError('Could not open saved destination. Refresh authoritative Engine state.');
+        restoringFocus = !!source;
+        if (source) failedSource.current = { version, source };
       }
-      case 'action_approval': if (alive.current && connection.current) onAction({ conversationId: item.conversationId, proposalId: item.target.proposalId }); break;
-      case 'attention': if (alive.current) { const binding = { conversationId: item.conversationId, taskId: item.target.taskId }; taskTargets.set(conversationId, binding); setTaskTarget(binding); onTaskTarget?.(binding); setTab('tasks'); } break;
-      case 'result': {
-        const value = await client.result({ resultId: item.target.resultId });
-        if (!alive.current || !connection.current || version !== navigationGeneration.current) return;
-        if (!item.taskId || !matchesResultTarget(value, { resultId: item.target.resultId, conversationId: item.conversationId, taskId: item.taskId })) throw new Error('unavailable');
-        const binding = { conversationId: value.conversationId, taskId: value.taskId };
-        taskTargets.set(conversationId, binding); setTaskTarget(binding); onTaskTarget?.(binding); setTab('tasks'); break;
-      }
+      throw error;
+    } finally {
+      if (navigationSource.current === source) navigationSource.current = null;
+      if (!restoringFocus) source?.dispose();
     }
   }
   async function run(operation: () => Promise<void>, write = false, routineWrite = false) {
@@ -115,7 +151,7 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
     let stopped = false; let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const value = await window.wivyn.desktopStatus();
+        const value = await readPlatform();
         if (!stopped) {
           setPlatform(value);
           if (value.navigation && value.navigation !== lastNavigation.current) { lastNavigation.current = value.navigation; await navigate(value.navigation); }
@@ -124,9 +160,9 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
       if (!stopped) timer = setTimeout(() => void poll(), 1000);
     };
     void poll();
-    return () => { stopped = true; alive.current = false; navigationGeneration.current++; inboxPages.dispose(); routinePages.dispose(); inboxSelection.invalidate(); clearTimeout(timer); onLocked(false); };
+    return () => { stopped = true; alive.current = false; navigationGeneration.current++; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); inboxPages.dispose(); routinePages.dispose(); inboxSelection.invalidate(); clearTimeout(timer); onLocked(false); };
   }, [conversationId]);
-  useEffect(() => { if (!connected) { navigationGeneration.current++; inboxPages.invalidateReads(); inboxSelection.invalidate(); } routinePages.connection(connected); }, [connected, inboxPages, routinePages]);
+  useEffect(() => { if (!connected) { navigationGeneration.current++; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); inboxPages.invalidateReads(); inboxSelection.invalidate(); } routinePages.connection(connected); }, [connected, inboxPages, routinePages]);
   useEffect(() => {
     if (routineView.targetId && tab === 'routines') panel.current?.querySelector(`[data-routine-id="${routineView.targetId}"] h3`)?.scrollIntoView({ block: 'nearest' });
   }, [routineView.targetId, tab]);
@@ -168,9 +204,9 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
         const item = await client.decideInbox(input);
         if (alive.current) { setSelected(current => current?.itemId === item.itemId ? item : current); await inboxPages.refresh(); }
       }, true); }}
-      onNavigate={item => { if (connected) void run(() => navigate(item.itemId)); }}
+      onNavigate={item => { if (connected && !mutating.current) { const source = captureInboxSource(item.itemId); void run(() => navigate(item.itemId, source)); } }}
       onReference={id => { if (connected) void run(async () => { const value = await client.result({ resultId: id }); if (alive.current) onReference(value); }); }} />}
-    {tab === 'tasks' && <TaskWorkspace connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={onAction} />}
+    {tab === 'tasks' && <TaskWorkspace client={client} connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={openRecordedAction} />}
     {tab === 'settings' && <ResidentControls settings={settings} busy={busy} residentStatus={`Tray: ${platform.resident}`} notificationStatus={`Notifications: ${platform.notification}. OS delivery and permission are not guaranteed.`} error={error}
       onChange={value => void run(async () => { await client.setResident(value); if (alive.current) { setSettings(await client.resident()); setPlatform(await window.wivyn.desktopStatus()); } }, true)} />}
   </section>;
