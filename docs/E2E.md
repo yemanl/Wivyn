@@ -346,3 +346,24 @@ confirmed content. Corrected-source execution remains pending_host/unrun in
 Coding. The host first reruns those files, then the complete suite at the same
 head and fresh independent Review. See the
 [supplied failures and current evidence](evidence/issue-103/README.md#supplied-electron-failures-disconnected-inbox-retention-and-guarded-refresh).
+
+## Issue #105 committed-report follow-up
+
+`tests/desktop/result-staging.spec.ts` authors four genuine native journeys for
+Skills & actions: exact selected-chat staging and separate Send; saved B report
+into selected A with real absent-admission/full-process-restart recovery; length
+refusal parity in Skills/Tasks/Inbox across compact sizes/themes/media; and held
+in-flight/retained refusal with journal identity/Find preservation and real Engine
+disconnect. Test-local counters observe existing private handlers and preserve
+their validation/authority. The held completion uses the existing before-admission
+fault seam without a production or trusted fixture change.
+
+`result-staging-races.spec.ts` separately authors two supplemental mounted
+production TaskWorkspace cases with held public reads across replacement,
+selection, close/remount and disconnect/reconnect. They check zero obsolete
+staging, newer-view/Find/reader/focus preservation and explicit current-report
+activation. These are ordering/presentation evidence, not native journal/restart
+proof. All six cases remain pending_host/unrun in Coding; only typecheck and
+embedded JSX compilation were available. Full exact-head isolated execution and
+fresh independent Review remain mandatory. See the
+[acceptance/evidence record](evidence/issue-105/README.md).

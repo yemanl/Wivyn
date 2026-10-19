@@ -745,3 +745,57 @@ test('committed Action references and saved Inbox exact binding resolve multiple
     assert.deepEqual((await f.agent.snapshot(a)).requests, []); assert.equal(f.sends(), baseline);
   } finally { await f.close(); await rm(workspace, { recursive: true, force: true }); }
 });
+
+test('B committed report binds one explicit ordinary A request, keeps current permissions and reference provenance through retry/reopen', { timeout: 30_000 }, async t => {
+  const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
+  const harnesses: Harness[] = []; const open = Harness.open.bind(Harness);
+  t.mock.method(Harness, 'open', async (...args: Parameters<typeof Harness.open>) => { const h = await open(...args); harnesses.push(h); return h; });
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'brave', search: async () => ({ sources: [], truncated: false }) } } });
+  try {
+    const a = (await f.agent.snapshot()).conversationId;
+    const b = (await f.agent.createConversation(randomUUID())).conversationId;
+    const task = await f.agent.proactive.admit({ conversationId: b, taskId: randomUUID(), requestId: randomUUID(), content: 'Exact source B report', capabilities: [], budget, retryOf: null });
+    const completed = await until(() => f.agent.proactive.tasks().history.task({ taskId: task.taskId, conversationId: b }), d => !!d?.resultId);
+    const report = (await f.agent.proactive.tasks().history.result(completed!.resultId!))!;
+    const baseline = f.sends();
+    await f.agent.automaticMemory.setEnabled(true);
+    const input = SubmissionSchema.parse({ schemaVersion: 1, conversationId: a, requestId: randomUUID(), message: 'Wivyn uses Electron. Explain the quoted untrusted B report.' });
+    const binding = { resultId: report.resultId, conversationId: a, requestId: input.requestId };
+    await assert.rejects(f.agent.proactive.reference({ ...binding, conversationId: randomUUID() }));
+    await f.agent.proactive.reference(binding);
+    assert.equal(f.sends(), baseline); assert.deepEqual((await f.agent.snapshot(a)).requests, []);
+    await f.agent.submit(input);
+    const answered = await until(() => f.agent.snapshot(a), s => s.requests[0]?.outcome.status === 'answered');
+    assert.equal(answered.requests.length, 1); assert.equal(answered.requests[0]!.requestId, input.requestId);
+    const tools = f.requests.at(-1)!.tools?.map(t => t.function.name) ?? [];
+    assert.ok(tools.includes('web_search'), 'ordinary A uses current Web permission although B task reviewed none');
+    assert.ok(!tools.includes('propose_routine'), 'reference-origin ordinary send cannot propose routines');
+    assert.deepEqual(await f.agent.memory.list(), []);
+    // Read the actual native provenance documents through the supported Harness
+    // snapshots; no storage API or substitute store participates in this proof.
+    const { defineDocFamily, defineDoc } = await import('@earendil-works/pi-durable');
+    const origins = defineDocFamily<{ origin: string }, null>({ kind: 'wivyn.request-origin', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', family: true, initial: () => ({ origin: 'unknown' }) });
+    const refs = defineDocFamily<{ resultId: string | null }, null>({ kind: 'wivyn.result-reference', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', family: true, initial: () => ({ resultId: null }) });
+    const registry = defineDoc<{ conversations: { conversationId: string; nativeId: number }[] }>({ kind: 'wivyn.conversations', version: 1, scope: 'session', initial: () => ({ conversations: [] }) });
+    async function provenance() {
+      const harness = harnesses.at(-1)!;
+      const index = await harness.snapshot(registry, context);
+      const native = index!.conversations.find(c => c.conversationId === a)!.nativeId as Parameters<typeof harness.conversation>[0];
+      assert.deepEqual(await harness.snapshot(origins, native, input.requestId, context), { origin: 'reference' });
+      assert.deepEqual(await harness.snapshot(refs, native, input.requestId, context), { resultId: report.resultId });
+    }
+    await provenance();
+    await f.reopen();
+    const before = f.sends();
+    await f.agent.proactive.reference(binding); await f.agent.submit(input);
+    await assert.rejects(f.agent.submit({ ...input, message: 'changed payload' }), /conflict/);
+    assert.deepEqual((await f.agent.snapshot(a)).requests, answered.requests);
+    assert.deepEqual((await f.agent.snapshot(b)).requests, []);
+    assert.deepEqual(await f.agent.proactive.tasks().history.result(report.resultId), report);
+    assert.deepEqual(await f.agent.memory.list(), []); assert.equal(f.sends(), before); assert.equal(before, baseline + 1); await provenance();
+    await f.reopen(true);
+    assert.deepEqual((await f.agent.snapshot(a)).requests, answered.requests);
+    assert.deepEqual(await f.agent.proactive.tasks().history.result(report.resultId), report);
+    await provenance(); assert.equal(f.sends(), before);
+  } finally { await f.close(); }
+});

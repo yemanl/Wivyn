@@ -1,8 +1,10 @@
+import { refuseResult } from './features/tasks/result-staging';
+import type { StageResult } from './features/tasks/result-staging';
 import { captureActionSource } from './features/actions/action-source';
 import type { ActionSource } from './features/actions/action-source';
 import type { ActionTarget } from './features/actions/destination-controller';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { InboxItem, Routine, RoutineProposalView, TaskResult, ResidentSettings, DesktopPlatform, TaskBinding, ProactiveClient } from '@wivyn/contracts';
+import type { InboxItem, Routine, RoutineProposalView, ResidentSettings, DesktopPlatform, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { ProactiveErrorSchema } from '@wivyn/contracts';
 import { createRoutinePages, initialRoutinePage } from './features/routines/page-controller';
 import { RoutineCenter } from './features/routines/RoutineCenter';
@@ -23,8 +25,8 @@ const pendingWrites = new Map<string, () => Promise<void>>();
 type Editor = { value: Definition; routineId: string; expectedRevision: number; proposalId: string };
 const editors = new Map<string, Editor>();
 type Definition = Pick<Routine, 'conversationId' | 'title' | 'content' | 'schedule' | 'capabilities' | 'budget'>;
-export function ProactivePanel({ conversationId, onBack, onReference, onAction, onLocked, connected, onTaskTarget, client = window.wivyn.proactive, readPlatform = window.wivyn.desktopStatus }: {
-  conversationId: string; connected: boolean; onBack(): void; onReference(result: TaskResult): void; onAction(target: ActionTarget, source?: ActionSource): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void; client?: ProactiveClient; readPlatform?: () => Promise<DesktopPlatform>;
+export function ProactivePanel({ conversationId, referenceDestination, onBack, onReference, onAction, onLocked, connected, onTaskTarget, client = window.wivyn.proactive, readPlatform = window.wivyn.desktopStatus }: {
+  conversationId: string; referenceDestination?: string; connected: boolean; onBack(): void; onReference: StageResult; onAction(target: ActionTarget, source?: ActionSource): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void; client?: ProactiveClient; readPlatform?: () => Promise<DesktopPlatform>;
 }) {
   const [taskTarget, setTaskTarget] = useState<TaskBinding | undefined>(taskTargets.get(conversationId));
   const [taskNavigation, setTaskNavigation] = useState(0);
@@ -38,7 +40,9 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
   const [inboxView, setInboxView] = useState(initialInboxPage);
   const [inboxPages] = useState(() => createInboxPages(input => client.inboxFiltered(input), setInboxView));
   const [selected, setSelected] = useState<InboxItem | null>(null);
+  const [referenceError, setReferenceError] = useState('');
   const [resultState, setResultState] = useState<ResultLookupState>({ status: 'idle', result: null });
+  useEffect(() => { setReferenceError(''); }, [resultState.result?.resultId]);
   const [inboxSelection] = useState(() => createInboxSelection(client, setSelected, setResultState));
   const [settings, setSettings] = useState<ResidentSettings>({ enabled: false, notifications: false });
   const [platform, setPlatform] = useState<DesktopPlatform>({ resident: 'disabled', notification: 'disabled', navigation: null });
@@ -177,6 +181,7 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
     if (routineView.targetId && tab === 'routines') panel.current?.querySelector(`[data-routine-id="${routineView.targetId}"] h3`)?.scrollIntoView({ block: 'nearest' });
   }, [routineView.targetId, tab]);
   return <section ref={panel} className="capability-manager" aria-label="Routines and inbox">
+    <p style={{ overflowWrap: 'anywhere' }}>Result follow-ups use selected ordinary chat: {referenceDestination ?? conversationId}. Staging keeps its draft; only Send submits.</p>
     <button type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</button>
     <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
     {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
@@ -202,7 +207,7 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
         }} />
       </>}
     </>}
-    {tab === 'inbox' && <Inbox items={inboxView.page?.items ?? []} selected={selected} result={resultState.result} resultStatus={resultState.status}
+    {tab === 'inbox' && <Inbox referenceError={referenceError} items={inboxView.page?.items ?? []} selected={selected} result={resultState.result} resultStatus={resultState.status}
       hidden={inboxView.hidden} unreadOnly={inboxView.unreadOnly} next={inboxView.page?.next ?? null} pageStatus={inboxView.status} hasPage={inboxView.page !== null}
       connected={connected} busy={busy} error={error}
       onSelect={id => { if (connected) void run(async () => { retireSavedNavigation(); await inboxSelection.select(id); }); }}
@@ -215,7 +220,15 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
         if (alive.current) { setSelected(current => current?.itemId === item.itemId ? item : current); await inboxPages.refresh(); }
       }, true); }}
       onNavigate={item => { if (connected && !mutating.current) { const source = captureInboxSource(item.itemId); void run(() => navigate(item.itemId, source)); } }}
-      onReference={id => { if (connected) void run(async () => { const value = await client.result({ resultId: id }); if (alive.current) onReference(value); }); }} />}
+      onReference={id => {
+        // Use the exact already loaded/validated report. No asynchronous reread can
+        // substitute another report, destination or mounted lifetime after activation.
+        retireSavedNavigation();
+        const value = resultState.result;
+        const valid = alive.current && connection.current && resultState.status === 'ready' && selected?.target.kind === 'result' && value && selected.taskId && matchesResultTarget(value, { resultId: id, taskId: selected.taskId, conversationId: selected.conversationId }) && id === selected.target.resultId;
+        const outcome = valid ? onReference(value) : refuseResult(connection.current ? 'result' : 'unavailable');
+        if (outcome.status === 'refused') setReferenceError(outcome.message);
+      }} />}
     {tab === 'tasks' && <TaskWorkspace targetNavigation={taskNavigation} onNavigate={retireSavedNavigation} client={client} connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={openRecordedAction} />}
     {tab === 'settings' && <ResidentControls settings={settings} busy={busy} residentStatus={`Tray: ${platform.resident}`} notificationStatus={`Notifications: ${platform.notification}. OS delivery and permission are not guaranteed.`} error={error}
       onChange={value => void run(async () => { await client.setResident(value); if (alive.current) { setSettings(await client.resident()); setPlatform(await window.wivyn.desktopStatus()); } }, true)} />}

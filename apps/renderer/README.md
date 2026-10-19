@@ -623,3 +623,33 @@ warning and disabled live controls. Unresolved reads become unavailable and late
 replies cannot restore content; new selection and unmount still clear it.
 Reconnect performs no automatic selection/result read. Default connected-effect
 regressions and native Inbox/Result Find disconnect journeys cover this boundary.
+
+## Issue #105: continue a committed report in the selected chat
+
+**Use result in a new chat request** works in Skills & actions through the same
+shell-owned draft staging used by proactive Tasks/Inbox. The panels name the
+selected ordinary chat independently of a saved task's source conversation.
+The exact loaded validated report supplies the existing labelled untrusted JSON
+excerpt (up to 1,800 UTF-16 units), alongside the original draft. A synchronous
+preflight checks destination availability, retained/in-flight admission and the
+complete 4,000-unit encoded message before changing draft and reference together.
+Fixed safe refusals appear beside the report as alerts and retain source controls,
+report/Find/reader, original draft/association and admission identity. No truncation
+of the original draft, automatic retry or replacement admission occurs.
+
+Inbox uses its already loaded exact report; staging starts no asynchronous reread.
+Explicit follow-up retires pending saved navigation, and existing item/result
+lifetimes fence older replies. Disconnect suspends task result reads while keeping
+confirmed reports searchable under freshness warnings and disabled live controls.
+Successful local staging closes the source and focuses the active composer after
+the layout commit removes hidden/inert ownership, with preventScroll and exact
+selected-destination/view/connection checks. Refusal keeps source focus. Keyboard
+composition/229 guards and existing compact/theme/media styles remain.
+
+Staging allocates no request UUID and calls no bridge operation. Only a separate
+Send uses existing Engine binding/current chat permissions and ordinary admission
+journal/recovery. Result-reference provenance still excludes automatic-memory
+and routine-proposal evidence. Ordinary drafts/associations remain in-window;
+unmount ends ephemeral result Find as before. The [acceptance/validation map](../../docs/evidence/issue-105/README.md)
+separates passing offline tests from authored native/mounted Electron cases and
+pending host final validation/independent Review.

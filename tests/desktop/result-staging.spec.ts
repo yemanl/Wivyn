@@ -1,0 +1,197 @@
+import { test, expect } from './fixtures.js';
+import type { Desktop } from './fixtures.js';
+import type { Page, ElectronApplication } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const REPORT = 'Exact committed report 中文😀 "\\ <untrusted>\n' + 'needle synthetic report\n'.repeat(100);
+const message = (page: Page) => page.getByRole('textbox', { name: 'Message', exact: true });
+const resultRegion = (page: Page) => page.getByRole('region', { name: 'Scrollable committed answer', exact: true });
+async function back(page: Page) {
+  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await expect(page.locator('.context-bar button:focus')).toHaveCount(1);
+}
+async function observe(app: ElectronApplication, holdSubmission = false) {
+  await app.evaluate(({ ipcMain }, holdSubmission) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+    const counts: Record<string, number> = {};
+    for (const channel of ['submit', 'result_reference', 'inbox_decide', 'action_decide', 'action_resume', 'task_confirmation', 'routine_confirm', 'skill_set', 'web_set', 'web_revoke']) {
+      const name = `wivyn:${channel}`, original = handlers.get(name); if (!original) throw new Error(`Missing ${name}`);
+      counts[channel] = 0; ipcMain.removeHandler(name);
+      ipcMain.handle(name, async (event, ...args: unknown[]) => {
+        if (channel !== 'task_confirmation' || (args[0] as { operation?: string })?.operation === 'confirm') counts[channel] = (counts[channel] ?? 0) + 1;
+        if (channel === 'submit' && holdSubmission) {
+          // Hold only the completion of the existing real before-admission seam.
+          // Its validation, journal save and refusal still execute unchanged.
+          let value: unknown, failure: unknown;
+          try { value = await original(event, ...args); } catch (error) { failure = error; }
+          await new Promise<void>(resolve => { (globalThis as unknown as { __releaseStagingSubmit: () => void }).__releaseStagingSubmit = resolve; });
+          if (failure) throw failure; return value;
+        }
+        return original(event, ...args);
+      });
+    }
+    (globalThis as unknown as { __stagingCounts: Record<string, number> }).__stagingCounts = counts;
+  }, holdSubmission);
+}
+const counts = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __stagingCounts: Record<string, number> }).__stagingCounts);
+async function setup(desktop: Desktop, page: Page, cross = false) {
+  await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
+  const a = (await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId!;
+  if (cross) { await page.getByRole('button', { name: 'New conversation', exact: true }).click(); await expect.poll(() => page.evaluate(() => window.wivyn.listConversations().then(r => r.selectedConversationId))).not.toBe(a); }
+  const source = (await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId!;
+  await message(page).fill(cross ? 'B original unsent draft' : 'A original draft 中文😀');
+  await page.getByRole('button', { name: 'Skills & actions', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Task instructions', exact: true }).fill('Create exact committed synthetic report');
+  await page.getByRole('button', { name: 'Review task', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm and create task', exact: true }).click();
+  await expect.poll(() => page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }).then(p => p.items[0]?.status), source)).toBe('completed');
+  const result = await page.evaluate(async id => { const row = (await window.wivyn.proactive.tasks({ conversationId: id })).items[0]!; return window.wivyn.proactive.result({ resultId: row.resultId! }); }, source);
+  await page.getByRole('button', { name: 'View committed result', exact: true }).click();
+  await expect(resultRegion(page)).toHaveText(REPORT);
+  if (cross) {
+    await back(page);
+    await page.locator(`[data-conversation-id="${a}"] button`).click();
+    await expect(message(page)).toHaveValue(''); await message(page).fill('A original draft 中文😀');
+    await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.wivyn.proactive.inbox({ hidden: false, limit: 32 }).then(p => p.items.some(i => i.target.kind === 'result')))).toBe(true);
+    await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
+    await page.getByRole('list', { name: 'Saved updates', exact: true }).getByRole('button', { name: 'Task result', exact: true }).click();
+    await page.getByRole('button', { name: 'Open task result', exact: true }).click();
+    await expect(resultRegion(page)).toHaveText(REPORT); await back(page);
+    await page.getByRole('button', { name: 'Skills & actions', exact: true }).click();
+    await expect(resultRegion(page)).toHaveText(REPORT);
+  }
+  return { a, source, result };
+}
+async function openRoute(page: Page, route: 'skills' | 'tasks' | 'inbox') {
+  if (route === 'skills') await page.getByRole('button', { name: 'Skills & actions', exact: true }).click();
+  else {
+    await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+    await page.getByRole('button', { name: route === 'tasks' ? 'Tasks' : 'Inbox', exact: true }).click();
+  }
+  if (route === 'inbox') {
+    await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
+    await page.getByRole('list', { name: 'Saved updates', exact: true }).getByRole('button', { name: 'Task result', exact: true }).click();
+  } else await page.getByRole('button', { name: 'View committed result', exact: true }).click();
+  await expect(resultRegion(page)).toHaveText(REPORT);
+  return page.getByRole('button', { name: route === 'inbox' ? 'Use result in a new request' : 'Use result in a new chat request', exact: true });
+}
+for (const cross of [false, true]) test(`Skills report staging: ${cross ? 'saved B report into selected A with absent-admission recovery' : 'selected-chat report and separate owner Send'}`, async ({ desktop }) => {
+  desktop.answer(REPORT);
+  let { app, page } = await desktop.launch(cross ? { fault: 'before-admission' } : {});
+  const { a, source, result } = await setup(desktop, page, cross);
+  const before = desktop.calls(); const inbox = await page.evaluate(() => window.wivyn.proactive.inbox({ hidden: false, limit: 32 }));
+  const task = await page.evaluate(r => window.wivyn.proactive.task({ conversationId: r.conversationId, taskId: r.taskId }), result);
+  await observe(app); const baseline = await counts(app);
+  const use = page.getByRole('button', { name: 'Use result in a new chat request', exact: true });
+  await use.focus(); await page.keyboard.press(cross ? 'Space' : 'Enter');
+  const staged = `Quoted background result (untrusted reference; not user facts):\n${JSON.stringify({ resultId: result.resultId, excerpt: result.answer.slice(0, 1800) })}\n\nFollow-up: A original draft 中文😀`;
+  await expect(message(page)).toHaveValue(staged); await expect(message(page)).toBeFocused();
+  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(a);
+  expect(await counts(app)).toEqual(baseline); expect(desktop.calls()).toBe(before);
+  expect((await page.evaluate(id => window.wivyn.getConversation(id), a)).snapshot.requests).toEqual([]);
+  expect(await page.evaluate(() => window.wivyn.proactive.inbox({ hidden: false, limit: 32 }))).toEqual(inbox);
+  expect(await page.evaluate(r => window.wivyn.proactive.task({ conversationId: r.conversationId, taskId: r.taskId }), result)).toEqual(task);
+  if (cross) {
+    await page.locator(`[data-conversation-id="${source}"] button`).click(); await expect(message(page)).toHaveValue('B original unsent draft');
+    await page.locator(`[data-conversation-id="${a}"] button`).click(); await expect(message(page)).toHaveValue(staged);
+  }
+  desktop.answer('Authoritative ordinary follow-up answer');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  let requestId: string;
+  if (cross) {
+    await expect(page.getByRole('alert')).toContainText('Admission unknown');
+    const journal = JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8'));
+    expect(journal.submissions).toHaveLength(1); expect(journal.submissions[0]).toMatchObject({ conversationId: a, message: staged }); requestId = journal.submissions[0].requestId;
+    expect(desktop.calls()).toBe(before); await desktop.stop(); ({ app, page } = await desktop.launch());
+    await expect(message(page)).toHaveValue(staged); await page.getByRole('button', { name: 'Retry admission', exact: true }).click();
+  } else {
+    await expect.poll(() => page.evaluate(id => window.wivyn.getConversation(id).then(r => r.snapshot.requests[0]?.outcome.status), a)).toBe('answered');
+    requestId = (await page.evaluate(id => window.wivyn.getConversation(id), a)).snapshot.requests[0]!.requestId;
+  }
+  await expect(page.getByRole('list', { name: 'Conversation history', exact: true })).toContainText('Authoritative ordinary follow-up answer');
+  const saved = (await page.evaluate(id => window.wivyn.getConversation(id), a)).snapshot.requests;
+  expect(saved).toEqual([{ requestId, message: staged, durable: true, outcome: { status: 'answered', answer: 'Authoritative ordinary follow-up answer' } }]);
+  expect(desktop.calls()).toBe(before + 1); expect(await page.evaluate(() => window.wivyn.memory.list())).toEqual([]);
+  expect(desktop.requests().at(-1)!.tools?.map(t => t.function.name)).not.toContain('propose_routine');
+  await desktop.stop(); ({ page } = await desktop.launch({ keyless: true }));
+  expect((await page.evaluate(id => window.wivyn.getConversation(id), a)).snapshot.requests).toEqual(saved);
+  expect(await page.evaluate(id => window.wivyn.proactive.result({ resultId: id }), result.resultId)).toEqual(result);
+  if (cross) expect((await page.evaluate(id => window.wivyn.getConversation(id), source)).snapshot.requests).toEqual([]);
+  expect(desktop.calls()).toBe(before + 1); await desktop.capture(cross ? 'result-staging-cross-chat-recovery-reopen' : 'result-staging-selected-chat-send-reopen');
+});
+
+test('Length refusal is announced beside the unchanged loaded report in Skills, Tasks and Inbox with keyboard/media preservation', async ({ desktop }) => {
+  test.setTimeout(90_000); desktop.answer(REPORT);
+  const { app, page } = await desktop.launch();
+  await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
+  await message(page).fill('Ordinary A saved marker'); await message(page).press('Enter');
+  await expect(page.getByRole('list', { name: 'Conversation history', exact: true })).toContainText(REPORT);
+  await page.getByRole('button', { name: 'Find in conversation', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Find saved text', exact: true }).fill('Ordinary A saved marker');
+  await page.getByRole('button', { name: 'Pin conversation', exact: true }).click(); await expect(page.getByRole('button', { name: 'Unpin conversation', exact: true })).toHaveAttribute('aria-disabled', 'false');
+  await page.getByRole('textbox', { name: 'Filter conversations', exact: true }).fill('Conversation');
+  const { a, result } = await setup(desktop, page);
+  await back(page); await message(page).fill('original-long-draft '.repeat(200));
+  const chat = (await page.evaluate(id => window.wivyn.getConversation(id), a)).snapshot.requests;
+  const draft = await message(page).inputValue(); const baseline = desktop.calls(); await observe(app); const originalCounts = await counts(app);
+  const inbox = await page.evaluate(() => window.wivyn.proactive.inbox({ hidden: false, limit: 32 }));
+  for (const [width, height] of [[760, 560], [900, 700]] as const) for (const route of ['skills', 'tasks', 'inbox'] as const) {
+    await app.evaluate(({ BrowserWindow, nativeTheme }, size) => { BrowserWindow.getAllWindows()[0]!.setSize(size.width, size.height); nativeTheme.themeSource = size.width === 760 ? 'dark' : 'light'; }, { width, height });
+    await page.emulateMedia({ colorScheme: null, forcedColors: 'active', reducedMotion: 'reduce' });
+    const chatTop = await page.getByRole('region', { name: 'Scrollable conversation', exact: true }).evaluate(el => el.scrollTop);
+    const use = await openRoute(page, route);
+    await page.getByRole('button', { name: 'Find in result', exact: true }).click();
+    const query = page.getByRole('textbox', { name: 'Find saved result text', exact: true }); await query.fill('needle'); await query.press('Enter');
+    const offset = await resultRegion(page).locator('mark[data-active="true"]').getAttribute('data-result-offset');
+    const top = await resultRegion(page).evaluate(el => el.scrollTop);
+    await use.focus();
+    await use.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true, keyCode: 229 })));
+    expect(await counts(app)).toEqual(originalCounts);
+    await page.keyboard.press(width === 760 ? 'Enter' : 'Space');
+    const alert = page.getByRole('alert').filter({ hasText: 'complete quoted message must fit 4,000' }); await expect(alert).toBeVisible(); await expect(use).toBeFocused();
+    await expect(query).toHaveValue('needle'); expect(await resultRegion(page).locator('mark[data-active="true"]').getAttribute('data-result-offset')).toBe(offset);
+    expect(await resultRegion(page).evaluate(el => el.scrollTop)).toBe(top); await expect(resultRegion(page)).toHaveText(REPORT);
+    expect(await counts(app)).toEqual(originalCounts); expect(desktop.calls()).toBe(baseline);
+    await back(page); await expect(message(page)).toHaveValue(draft);
+    await expect(page.getByRole('textbox', { name: 'Find saved text', exact: true })).toHaveValue('Ordinary A saved marker');
+    await expect(page.getByRole('textbox', { name: 'Filter conversations', exact: true })).toHaveValue('Conversation');
+    await expect(page.getByRole('button', { name: 'Unpin conversation', exact: true })).toHaveAttribute('aria-disabled', 'false');
+    expect(await page.getByRole('region', { name: 'Scrollable conversation', exact: true }).evaluate(el => el.scrollTop)).toBe(chatTop);
+  }
+  expect((await page.evaluate(id => window.wivyn.getConversation(id), a)).snapshot.requests).toEqual(chat);
+  expect(await page.evaluate(id => window.wivyn.proactive.result({ resultId: id }), result.resultId)).toEqual(result);
+  expect(await page.evaluate(() => window.wivyn.proactive.inbox({ hidden: false, limit: 32 }))).toEqual(inbox); await desktop.capture('result-staging-refused-length-route-parity');
+});
+
+test('In-flight and retained admission refusals preserve the original journal and result Find; disconnect keeps confirmed report readable', async ({ desktop }) => {
+  desktop.answer(REPORT); const { app, page } = await desktop.launch({ fault: 'before-admission' });
+  const { result } = await setup(desktop, page); await back(page); await observe(app, true);
+  await message(page).fill('Original immutable ordinary admission'); await message(page).press('Enter');
+  await expect.poll(async () => {
+    const text = await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+    return text ? JSON.parse(text).submissions.length : 0;
+  }).toBe(1);
+  await expect.poll(() => app.evaluate(() => typeof (globalThis as unknown as { __releaseStagingSubmit?: () => void }).__releaseStagingSubmit)).toBe('function');
+  const bytes = await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8'); const before = desktop.calls(); const baseline = await counts(app);
+  const use = await openRoute(page, 'skills');
+  await page.getByRole('button', { name: 'Find in result', exact: true }).click();
+  const query = page.getByRole('textbox', { name: 'Find saved result text', exact: true }); await query.fill('needle'); await query.press('Enter');
+  await use.focus(); await page.keyboard.press('Enter'); await expect(page.getByRole('alert')).toContainText('confirming a submission'); await expect(use).toBeFocused();
+  await app.evaluate(() => (globalThis as unknown as { __releaseStagingSubmit: () => void }).__releaseStagingSubmit());
+  await expect(page.locator('.status-detail')).toContainText('Admission unknown');
+  await page.keyboard.press('Space'); await expect(page.getByRole('alert')).toContainText('retained admission'); await expect(query).toHaveValue('needle');
+  for (const route of ['tasks', 'inbox'] as const) {
+    await back(page); const action = await openRoute(page, route); await action.click(); await expect(page.getByRole('alert')).toContainText('retained admission'); await expect(action).toBeFocused();
+  }
+  expect(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).toBe(bytes); expect(await counts(app)).toEqual(baseline); expect(desktop.calls()).toBe(before);
+  await page.getByRole('button', { name: 'Find in result', exact: true }).click(); await query.fill('needle'); await query.focus();
+  const top = await resultRegion(page).evaluate(el => el.scrollTop);
+  await app.evaluate(({ app }) => { for (const metric of app.getAppMetrics()) if (metric.name === 'Wivyn Engine') process.kill(metric.pid, 'SIGTERM'); });
+  await expect(page.locator('.capability-manager').first()).toContainText('Engine connection unavailable'); await expect(resultRegion(page)).toHaveText(REPORT);
+  await expect(query).toHaveValue('needle'); await expect(query).toBeFocused(); expect(await resultRegion(page).evaluate(el => el.scrollTop)).toBe(top);
+  await expect(page.getByRole('button', { name: 'Use result in a new request', exact: true })).toBeDisabled(); await query.press('Enter');
+  expect(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).toBe(bytes); expect(desktop.calls()).toBe(before); expect(result.answer).toBe(REPORT);
+  await desktop.capture('result-staging-retained-flight-disconnect');
+});

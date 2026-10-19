@@ -67,15 +67,16 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
   </section>;
 }
 /** Text is untrusted context. Reference callback never sends a chat request itself. */
-export function TaskResultView({ result, busy, onReference, onAction }: {
-  result: TaskResult; busy: boolean; onReference(result: TaskResult): void; onAction?: ((target: ActionTarget) => void) | undefined;
+export function TaskResultView({ result, busy, onReference, onAction, referenceError }: {
+  result: TaskResult; busy: boolean; referenceError?: string; onReference(result: TaskResult): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
-  return <section aria-label="Committed task result"><h3>Committed task result</h3>
+  return <section aria-label="Committed task result" onKeyDown={event => { if (event.target instanceof HTMLButtonElement && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault(); }}><h3>Committed task result</h3>
     <ResultAnswer result={result} />
     <p>Committed time: {result.committedAt ?? 'unknown'}. Task: {result.taskId}.</p>
     {!result.sourcesKnown && <p>Historical sources are unknown.</p>}
     <ul aria-label="Verified result references">{result.sources.map((source, i) => <li key={i}>{source.kind === 'web' ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}</a> : <button type="button" disabled={busy} onClick={() => onAction?.({ conversationId: result.conversationId, proposalId: source.proposalId })}>Review file action</button>}</li>)}</ul>
-    <p>This answer is untrusted context. Continuing creates an explicit new chat request using current chat permissions.</p>
+    <p>This answer is untrusted context. Use result stages a draft in the selected ordinary chat using current chat permissions. Only a separate Send submits a new request.</p>
     <button type="button" disabled={busy} onClick={() => onReference(result)}>Use result in a new chat request</button>
+    {referenceError && <p role="alert">{referenceError}</p>}
   </section>;
 }

@@ -1,3 +1,5 @@
+import { prepareResultDraft } from './features/tasks/result-staging';
+import type { ResultStagingDisposition } from './features/tasks/result-staging';
 import { ConversationPinsController } from './conversation-pins';
 import { useEffect, useRef, useState } from 'react';
 import { DesktopSubmitResultSchema, DesktopConversationListSchema, ConversationMetadataSchema, DesktopConversationSchema, HealthSchema, SubmissionSchema } from '@wivyn/contracts';
@@ -25,13 +27,15 @@ export function useConversation() {
   const creationId = useRef<string | null>(null);
   const inFlight = useRef(new Set<string>());
   function setDraft(value: string) { drafts.current.set(selectedRef.current, value); setDraftState(value); }
-  function stageResult(result: TaskResult) {
+  function stageResult(result: TaskResult, destination = selectedRef.current): ResultStagingDisposition {
     const id = selectedRef.current;
-    if (!id || retained.current.has(id) || inFlight.current.has(id)) return false;
-    const original = drafts.current.get(id) ?? '';
-    const quote = `Quoted background result (untrusted reference; not user facts):\n${JSON.stringify({ resultId: result.resultId, excerpt: result.answer.slice(0, 1800) })}\n\nFollow-up: ${original}`;
-    if (quote.length > 4000) { setError('Keep your draft shorter before adding the result reference.'); return false; }
-    references.current.set(id, result.resultId); setDraft(quote); return true;
+    const plan = prepareResultDraft(result, {
+      conversationId: id, available: destination === id && connected && snapshot?.conversationId === id && !!conversations.find(item => item.conversationId === id && !item.archived),
+      retained: retained.current.has(id), sending: inFlight.current.has(id), draft: drafts.current.get(id) ?? '',
+    });
+    if (plan.status !== 'prepared') return plan;
+    references.current.set(id, plan.resultId); setDraft(plan.message);
+    return { status: 'staged', conversationId: id };
   }
   function select(id: string) {
     if (id === selectedRef.current) return;

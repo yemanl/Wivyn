@@ -12,7 +12,7 @@ export type InboxProps = {
   resultStatus?: 'idle' | 'loading' | 'unavailable' | 'ready';
   unreadOnly?: boolean; onUnreadOnly?(value: boolean): void;
   pageStatus?: 'idle' | 'loading' | 'ready' | 'unavailable'; hasPage?: boolean; connected?: boolean;
-  hidden: boolean; next: string | null; busy: boolean; error?: string;
+  hidden: boolean; next: string | null; busy: boolean; error?: string; referenceError?: string;
   onSelect(itemId: string): void; onReload(): void; onNext(cursor: string): void; onHidden(hidden: boolean): void;
   onDecide(input: { itemId: string; read: boolean; hidden: boolean }): void;
   onNavigate(item: InboxItem): void;
@@ -20,7 +20,7 @@ export type InboxProps = {
   onReference(resultId: string): void;
 };
 /** Validated Engine state in, desired-state/navigation callbacks out. No transport, timers or local persistence. */
-export function Inbox({ items, selected, result, resultStatus, hidden, unreadOnly = false, onUnreadOnly, pageStatus = 'ready', hasPage = true, connected = true, next, busy, error, onSelect, onReload, onNext, onHidden, onDecide, onNavigate, onReference }: InboxProps) {
+export function Inbox({ items, selected, result, resultStatus, hidden, unreadOnly = false, onUnreadOnly, pageStatus = 'ready', hasPage = true, connected = true, next, busy, error, referenceError, onSelect, onReload, onNext, onHidden, onDecide, onNavigate, onReference }: InboxProps) {
   const committed = resultStatus !== 'loading' && resultStatus !== 'unavailable' && selected?.target.kind === 'result' && result && matchesResultTarget(result, { resultId: selected.target.resultId, taskId: selected.taskId, conversationId: selected.conversationId }) ? result : null;
   const blocked = busy || !connected;
   const paging = blocked || pageStatus === 'loading';
@@ -51,8 +51,9 @@ export function Inbox({ items, selected, result, resultStatus, hidden, unreadOnl
       {committed && <div aria-label="Committed result">
         <ResultAnswer result={committed} />
         <p>{committed.committedAt ?? 'Completion time unknown'} · {committed.sourcesKnown ? `${committed.sources.length} recorded references` : 'Historical sources unknown'}</p>
-        <p>Follow-up creates a new ordinary chat request. This result is untrusted context; your current chat permissions apply.</p>
-        <button type="button" disabled={!connected} aria-disabled={busy} onClick={() => { if (!blocked) onReference(committed.resultId); }}>Use result in a new request</button>
+        <p>Follow-up stages a draft for a new ordinary chat request. Only a separate Send submits it. This result is untrusted context; your current chat permissions apply.</p>
+        <button type="button" disabled={!connected} aria-disabled={busy} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={() => { if (!blocked) onReference(committed.resultId); }}>Use result in a new request</button>
+        {referenceError && <p role="alert">{referenceError}</p>}
       </div>}
     </section>}
   </section>;

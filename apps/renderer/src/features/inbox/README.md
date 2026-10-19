@@ -18,10 +18,10 @@ through distinct existing lookup/preview/review operations. Routine and Action
 proposals never share approval authority, even for equal UUIDs. Unknown/expired
 targets produce safe visible destination failures. No approval happens inside Inbox.
 
-onReference(resultId) is a separate explicit new-request action: D stages displayed
-untrusted result context in the chosen ordinary chat with a fresh public request
-UUID and existing admission journal. It never silently sends on navigation. Engine
-result binding is revalidated.
+onReference(resultId) is a separate explicit draft-staging action: the parent
+hands off the displayed untrusted report to the chosen ordinary chat. Only a
+separate owner Send allocates a fresh public request UUID, validates the Engine
+result binding and uses the existing admission journal. Navigation never sends.
 
 ResidentControls receives Engine-owned desired settings and truthful Main platform
 status, and emits the complete desired setting pair. Main reports unavailable tray
@@ -119,3 +119,13 @@ reconnect does no automatic read. Explicit replacement and unmount retain their
 clearing invalidation. Default disconnection tests execute the actual parent
 effect with real controllers; native Inbox/Result Find journeys separately check
 answer/query/reader/focus preservation after terminating the Engine.
+
+Issue #105 makes result follow-up a synchronous handoff of the exact already
+loaded validated report. The parent verifies its result/task/origin against the
+selected saved item, retires older saved navigation and asks the shell draft
+owner for a staging disposition. It performs no additional result read or UUID
+allocation. Refusal is an alert beside the report and leaves it mounted with
+Find/reader/control state. Only confirmed local staging closes the source;
+only separate owner Send binds/submits an ordinary request through existing
+Engine validation and journal semantics. See the
+[acceptance and command record](../../../../../docs/evidence/issue-105/README.md).

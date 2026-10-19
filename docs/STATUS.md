@@ -1553,3 +1553,61 @@ records actual supplied results, reproduction, corrections and host checks.
 
 Disconnect-correction documentation validation passed via `pnpm run docs`: **101
 Markdown files / 690 local links**.
+
+## Issue #105: continue a committed report in the selected chat (ready for host validation)
+
+Skills & actions now forwards its committed-report action to the existing shell
+ordinary draft owner. Both panels identify the selected ordinary chat independently
+of saved B task context. One synchronous preflight validates the exact loaded
+report, destination and admission availability, preserves the original draft,
+encodes the existing labelled untrusted 1,800-unit excerpt and checks the complete
+4,000-unit message before changing draft/reference together. Safe refusals for
+length, retained/in-flight admission and unavailable report/destination appear
+beside the report as alerts, retaining report/Find/reader/control focus and exact
+ordinary admission identity. Proactive Tasks and Inbox use the same disposition;
+Inbox uses its already loaded report without another asynchronous read.
+
+Explicit follow-up retires older saved navigation. Task disconnect suspension
+fences unresolved result reads while preserving confirmed content and local Find
+under existing freshness warnings. Only successful local staging closes the source;
+a one-use layout-commit request focuses the active matching composer with
+preventScroll after hidden/inert ownership is removed. Composition/229 guards
+and existing compact/theme/media styles apply. Only separate owner Send allocates
+an ordinary request and uses existing Engine binding/current permissions and Main
+journal recovery. No Engine product code, transport/storage format, dependency,
+manifest, authority, policy or trusted harness change is included.
+
+The initial four default regressions reproduced all dropped callbacks and silent
+retained-admission refusal (0/4 passed). Final staging regressions pass 25/25,
+including production shell/Inbox handlers, bounded encoding/Unicode, every
+refusal, draft/reference/admission identity, stale read lifetimes and modeled
+commit-time focus. The new connected real Harness/SQLite test proves B-result/A-
+request binding, current ordinary permissions, same-ID retry/conflict and
+reference provenance across configured/keyless reopen, excluding routine proposals
+and automatic memories. All 709 core/integration tests and 24 script tests pass
+locally (one platform skip); full typecheck, build, smoke and bundle-check pass
+with the preinstalled frozen offline dependencies. Final post-edit verification
+and docs counts are recorded in the [A1–A6 evidence map](evidence/issue-105/README.md).
+
+Four genuine native Electron journeys and two supplemental mounted held-port
+journeys are authored/default-discovered. Their actual execution, fresh frozen
+installation, final SHA/diff-bound full local verification, COMPLETE isolated
+Electron suite and fresh independent Review remain **pending_host/unrun**. The
+supplemental JSX bundle compiles but has not run in DOM/Electron here. Coding has
+no Docker/Electron session and claims no acceptance or waived gate. Ordinary
+unsent drafts/associations keep their existing in-window lifetime; unmount ends
+ephemeral result Find. No power-loss, exactly-once effect or native OS accessibility/
+IME certification is claimed.
+
+The assigned Issue records #103/PR #104 merged at
+`b02bc77996a7bc51c87f0a16821d1340abb142e5`, with a supplied historical 153-case
+Electron summary at `97bff8a4fa5a15b730495d53b35a8a423dc0e67b`.
+Earlier #103 pending-validation passages are historical implementation records;
+those logs were not independently inspected here and are not evidence for #105.
+
+Issue #105 final post-edit offline verification again passed: complete typecheck,
+709 core/integration tests, 24 script tests (one platform skip), build, smoke,
+bundle-check and supplemental JSX compilation. Documentation validation passed
+for 102 Markdown files / 694 local links. The final spec-only journal-wait handling
+also passes full Desktop typecheck. No Electron case executed in Coding; all
+mandatory host validation and fresh independent Review remain pending_host/unrun.
