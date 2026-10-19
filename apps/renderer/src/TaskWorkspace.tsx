@@ -22,8 +22,8 @@ type Attempt = Parameters<ProactiveClient['admit']>[0];
 type ContinuationFocus = { version: number; binding: TaskBinding; initiator: HTMLElement | null; outcome: 'pending' | 'configuration' | 'lookup_failed' };
 const drafts = new Map<string, string>();
 const configurations = new WeakMap<ProactiveClient, Map<string, ManualConfigurationState>>();
-function TaskWorkspaceView({ conversationId, target, connected = true, client = window.wivyn.proactive, onReference, onAction, onNavigate }: {
-  conversationId: string; target?: TaskBinding; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onNavigate?(): void; onAction?: ((target: ActionTarget) => void) | undefined;
+function TaskWorkspaceView({ conversationId, target, targetNavigation = 0, connected = true, client = window.wivyn.proactive, onReference, onAction, onNavigate }: {
+  conversationId: string; target?: TaskBinding; targetNavigation?: number; connected?: boolean; client?: ProactiveClient; onReference?(result: TaskResult): void; onNavigate?(): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
   const instructionsId = useId();
   const [admissions] = useState(() => {
@@ -125,7 +125,7 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
     if (configuration.state().source.retryOf && !configuration.state().review) {
       configuration.restore(ordinaryConfiguration.current, { conversationId, content, retryOf: null }); void configuration.refresh();
     }
-  }, [target?.taskId, target?.conversationId, detailState.binding?.taskId, detailState.binding?.conversationId]);
+  }, [target?.taskId, target?.conversationId, targetNavigation, detailState.binding?.taskId, detailState.binding?.conversationId]);
   const currentAttempt = useRef(attempt); currentAttempt.current = attempt;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(admissions.get(conversationId) ? retainedAdmissionMessage(conversationId) : '');
@@ -187,17 +187,20 @@ function TaskWorkspaceView({ conversationId, target, connected = true, client = 
     return () => { unsubscribe(); unsubscribeAdmission(); detailController.dispose(); };
   }, [detailController, session, admissions, conversationId]);
   useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); }, [connected, detailController]);
-  useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, detailController]);
+  useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, targetNavigation, detailController]);
+  // The accepted-navigation token changes even when the public task pair repeats.
   const openedTargetResult = useRef<ReturnType<typeof resultLookup.defer> | null>(null);
-  useEffect(() => { resultLookup.invalidate(); openedTargetResult.current = resultLookup.defer(); }, [target?.conversationId, target?.taskId, resultLookup]);
+  useEffect(() => { resultLookup.invalidate(); openedTargetResult.current = resultLookup.defer(); }, [target?.conversationId, target?.taskId, targetNavigation, resultLookup]);
   useEffect(() => {
     // Explicit saved destination, independently authorized full detail. Never infer
     // an Action's origin from this binding: each clicked result keeps its own origin.
-    if (!connected || !target || detailState.status !== 'ready' || !detail || detail.task.taskId !== target.taskId || detail.task.conversationId !== target.conversationId || !detail.resultId) return;
+    // Earlier effects can select the same public task anew in this commit.
+    // Wait for its current snapshot, even if the returned detail DTO is reused.
+    if (detailController.state() !== detailState || !connected || !target || detailState.status !== 'ready' || !detail || detail.task.taskId !== target.taskId || detail.task.conversationId !== target.conversationId || !detail.resultId) return;
     // A history selection retires this earlier saved-target opening even if its
     // full detail arrives later, while the source is hidden behind Action review.
     void openedTargetResult.current?.({ ...target, resultId: detail.resultId });
-  }, [connected, target?.conversationId, target?.taskId, detailState.status, detail, resultLookup]);
+  }, [connected, target?.conversationId, target?.taskId, targetNavigation, detailState, detail, detailController, resultLookup]);
   const locked = busy || admissionBusy || !connected || operation?.status === 'saving';
   const configurationDisabled = locked || !!admissions.get(configurationState.source.conversationId) || !!recovery?.blocked(configurationState.source.conversationId);
   // Retiring controls request focus at detachment. Wait for discovery/guards,

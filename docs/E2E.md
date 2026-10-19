@@ -323,3 +323,13 @@ reader/launcher/focus before its Action, exact T2 review/Back, zero effects and
 later genuine saved navigation. Twelve feature Electron cases are authored;
 corrected-source execution and fresh Review remain pending_host/unrun in Coding.
 See the [parent handoff record](evidence/issue-103/README.md#independent-review-parent-saved-result-authorization-lifetime).
+
+
+Issue #103 adds two supplemental mounted cases in
+`tests/desktop/repeated-saved-result.spec.ts`: saved T1, explicit searched/scrolled
+T2, genuine later notification for original T1, then fresh T1 result/recorded Action
+or safe unavailability. They also require poll-stable T2 before new navigation,
+the same draft input/value, unchanged ordinary selection and zero effects.
+Fourteen feature Electron cases are authored; all remain pending_host/unrun in
+Coding, including these two. See the
+[repeated-navigation evidence](evidence/issue-103/README.md#independent-review-repeated-saved-task-navigation).

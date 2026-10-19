@@ -50,7 +50,7 @@ function fixture(failOld: boolean, holdResult = false) {
     return id === reportId(2) ? report(2) : report(3);
   }, state => states.push(state));
   const openedTargetResult = { current: null as unknown };
-  const ports = () => ({ connected: true, locked: false, onNavigate: undefined, target, detailState: details.state(), detail: details.state().detail, resultLookup, openedTargetResult, run: (fn: () => Promise<void>) => fn() });
+  const ports = () => ({ connected: true, locked: false, onNavigate: undefined, target, detailController: details, detailState: details.state(), detail: details.state().detail, resultLookup, openedTargetResult, run: (fn: () => Promise<void>) => fn() });
   return {
     details, resultLookup, states, reads, releaseDetail, releaseResult, rejectResult,
     reset() { invoke(reset, ports()); }, automatic() { invoke(automatic, ports()); },

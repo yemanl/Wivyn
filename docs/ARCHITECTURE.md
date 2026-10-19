@@ -348,3 +348,11 @@ fence before reading. Pending notification authorization and child selection thu
 share retirement ordering before any saved task target can create a new result
 lifetime. Pending-version tracking preserves idle confirmed Inbox state and permits
 genuinely later saved navigation. No new process, protocol or durable state is added.
+
+
+Accepted saved task navigation also carries an internal Renderer token separate
+from its public conversation/task binding. Reaccepting the same pair refreshes
+detail and the result-opening lifetime; history polls and ordinary rerenders do
+not. Automatic result opening checks the current controller snapshot so a prior
+ready detail from the same public pair cannot begin the new opening. This token
+never enters private IPC, Engine state or durable storage.

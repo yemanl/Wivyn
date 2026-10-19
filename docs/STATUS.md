@@ -1475,3 +1475,40 @@ records the reproduction, current results and limits.
 
 Parent-notification correction documentation validation passed via `pnpm run docs`:
 **101 Markdown files / 686 local links**.
+
+
+## Issue #103 repeated saved-task navigation correction
+
+Supplied Review at `eac399ddbd39c278730b5c732b1b03522db1f91a` confirms previous
+ordering/focus/restart corrections but reproduces a later-navigation defect:
+saved T1 → explicitly selected T2 report → accepted original saved T1 remained
+on T2 because the public task IDs had not changed. Two dependency-aware production
+handler/effect/controller regressions failed before correction (0/2 passed).
+
+Each accepted saved task navigation now has its own renderer-only token, separate
+from the public task binding and pending authorization generation. Repeated T1
+starts fresh exact detail/result reads; unrelated parent/history polls and
+explicit T2 selection do not reset a report. Automatic opening waits for the
+current detail snapshot, including reused DTO objects, and retains existing
+supersession/read fences. Failure clears the older report and shows unavailable.
+Obsolete continuation focus requests retire while confirmed admissions retain
+custody. Engine, IPC, durable state, execution and consent remain unchanged.
+
+Both new regressions and all prior navigation cases pass. Two supplemental
+mounted Electron cases open T1, select/search/scroll T2, verify poll preservation,
+then deliver a genuinely later original T1 notification. They require fresh T1
+lookup and its exact recorded Action or safe unavailable state, the same task-draft
+input/value, unchanged ordinary chat selection and zero mutation/provider effects.
+Fourteen feature Electron cases are authored; all remain pending_host/unrun here.
+
+Current **pnpm typecheck, pnpm test (677 core/integration tests; 24 script passes,
+one platform skip), pnpm build, pnpm smoke and pnpm bundle-check passed** with
+preinstalled frozen dependencies. All five mounted JSX bundles compile without
+DOM/Electron execution. Documentation validation follows. Fresh installation,
+final exact-head host verification, COMPLETE isolated Electron and fresh independent
+Review remain pending_host/unrun. Implementation and authored regressions are
+ready_for_validation; the [repeated-navigation evidence](evidence/issue-103/README.md#independent-review-repeated-saved-task-navigation)
+records the reproduction, affected tests and available evidence.
+
+Repeated-navigation documentation validation passed via `pnpm run docs`: **101
+Markdown files / 688 local links**.

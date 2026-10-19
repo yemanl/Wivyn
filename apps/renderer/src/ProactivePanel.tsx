@@ -27,6 +27,7 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
   conversationId: string; connected: boolean; onBack(): void; onReference(result: TaskResult): void; onAction(target: ActionTarget, source?: ActionSource): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void; client?: ProactiveClient; readPlatform?: () => Promise<DesktopPlatform>;
 }) {
   const [taskTarget, setTaskTarget] = useState<TaskBinding | undefined>(taskTargets.get(conversationId));
+  const [taskNavigation, setTaskNavigation] = useState(0);
   const [tab, setTab] = useState<'routines' | 'inbox' | 'tasks' | 'settings'>('inbox');
   const [routineView, setRoutineView] = useState(initialRoutinePage);
   const [routinePages] = useState(() => createRoutinePages(client, setRoutineView));
@@ -103,13 +104,13 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
           if (alive.current) { setTab('routines'); await routinePages.navigate(item.target.routineId, item.conversationId); } break;
         }
         case 'action_approval': if (alive.current && connection.current && version === navigationGeneration.current) onAction({ conversationId: item.conversationId, proposalId: item.target.proposalId }, source); break;
-        case 'attention': if (alive.current) { const binding = { conversationId: item.conversationId, taskId: item.target.taskId }; taskTargets.set(conversationId, binding); setTaskTarget(binding); onTaskTarget?.(binding); setTab('tasks'); } break;
+        case 'attention': if (alive.current) { const binding = { conversationId: item.conversationId, taskId: item.target.taskId }; taskTargets.set(conversationId, binding); setTaskTarget(binding); setTaskNavigation(version); onTaskTarget?.(binding); setTab('tasks'); } break;
         case 'result': {
           const value = await client.result({ resultId: item.target.resultId });
           if (!alive.current || !connection.current || version !== navigationGeneration.current) return;
           if (!item.taskId || !matchesResultTarget(value, { resultId: item.target.resultId, conversationId: item.conversationId, taskId: item.taskId })) throw new Error('unavailable');
           const binding = { conversationId: value.conversationId, taskId: value.taskId };
-          taskTargets.set(conversationId, binding); setTaskTarget(binding); onTaskTarget?.(binding); setTab('tasks'); break;
+          taskTargets.set(conversationId, binding); setTaskTarget(binding); setTaskNavigation(version); onTaskTarget?.(binding); setTab('tasks'); break;
         }
       }
     } catch (error) {
@@ -215,7 +216,7 @@ export function ProactivePanel({ conversationId, onBack, onReference, onAction, 
       }, true); }}
       onNavigate={item => { if (connected && !mutating.current) { const source = captureInboxSource(item.itemId); void run(() => navigate(item.itemId, source)); } }}
       onReference={id => { if (connected) void run(async () => { const value = await client.result({ resultId: id }); if (alive.current) onReference(value); }); }} />}
-    {tab === 'tasks' && <TaskWorkspace onNavigate={retireSavedNavigation} client={client} connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={openRecordedAction} />}
+    {tab === 'tasks' && <TaskWorkspace targetNavigation={taskNavigation} onNavigate={retireSavedNavigation} client={client} connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={openRecordedAction} />}
     {tab === 'settings' && <ResidentControls settings={settings} busy={busy} residentStatus={`Tray: ${platform.resident}`} notificationStatus={`Notifications: ${platform.notification}. OS delivery and permission are not guaranteed.`} error={error}
       onChange={value => void run(async () => { await client.setResident(value); if (alive.current) { setSettings(await client.resident()); setPlatform(await window.wivyn.desktopStatus()); } }, true)} />}
   </section>;

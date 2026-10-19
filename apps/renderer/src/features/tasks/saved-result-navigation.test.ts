@@ -51,7 +51,7 @@ function fixture(stage: Stage, failSource: boolean) {
     result: async () => { authorized++; if (hold && authorized === (stage === 'selection_result' ? 1 : stage === 'final_result' ? 2 : 0)) await held; return report(1); },
   };
   const inboxSelection = createInboxSelection(client, () => {}, state => inboxStates.push(state));
-  const ports = { inboxSelection, client, navigationGeneration: { current: 0 }, navigationPending: { current: null as number | null }, navigationSource: { current: null }, failedSource: { current: null }, alive: { current: true }, connection: { current: true }, conversationId: origin, taskTargets: new Map(), setTaskTarget: (b: TaskBinding) => applied.push(b), onTaskTarget: undefined, setTab: () => {}, setError: () => {}, matchesResultTarget };
+  const ports = { inboxSelection, client, navigationGeneration: { current: 0 }, navigationPending: { current: null as number | null }, navigationSource: { current: null }, failedSource: { current: null }, alive: { current: true }, connection: { current: true }, conversationId: origin, taskTargets: new Map(), setTaskTarget: (b: TaskBinding) => applied.push(b), onTaskTarget: undefined, setTaskNavigation: () => {}, setTab: () => {}, setError: () => {}, matchesResultTarget };
   const definitions = ['retireSavedNavigation', 'navigate'].filter(n => panel.functions.has(n)).map(n => panel.functions.get(n)).join('\n');
   const callback = panel.props.get('onNavigate') ?? 'undefined';
   const handlers = evaluate(definitions + `;return { navigate, explicitNavigation: ${callback} };`, ports) as { navigate(id: string): Promise<void>; explicitNavigation?: () => void };

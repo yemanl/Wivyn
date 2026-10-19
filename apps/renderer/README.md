@@ -602,3 +602,15 @@ prevents an old authorization reply from installing a fresh task target. Retirem
 preserves idle confirmed Inbox content, and a genuinely later saved navigation can
 still open its destination. Connected regressions and supplemental mounted held-
 notification cases cover T2's report/Find/reader/focus before and after its Action.
+
+
+Each accepted saved attention/result navigation passes a separate Renderer token
+to TaskWorkspace, including a repeat to the same public task after viewing another
+report. It refreshes exact detail and captures a fresh result-opening lifetime.
+Automatic opening waits for the controller's current rendered snapshot, even
+when detail DTO objects are reused. Failed fresh reads show unavailable rather
+than keeping another report as the destination. Polls and unrelated rerenders do
+not advance the token or reset result Find/reading; confirmed admission custody
+and the same task-draft controls retain their owners. Default dependency-aware
+regressions and supplemental repeated-saved-result Electron cases cover success,
+failure, the original recorded Action and poll/draft preservation.
