@@ -1,4 +1,4 @@
-import { occurrenceBinding } from './features/routines/occurrence-navigation';
+import { occurrenceBinding, revealRoutineControl } from './features/routines/occurrence-navigation';
 import { createProactiveReportMemory, restoreInboxReport } from './features/tasks/report-memory';
 import type { ProactiveReportMemory } from './features/tasks/report-memory';
 import { refuseResult } from './features/tasks/result-staging';
@@ -51,9 +51,14 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     if (!pending) return;
     pendingRunFocus.current = null;
     if (pending.kind === 'destination') {
-      if (pending.source.finish() && alive.current && connection.current && routineRun && tab === 'tasks') runReturn.current?.focus({ preventScroll: true });
+      if (pending.source.finish() && alive.current && connection.current && routineRun && tab === 'tasks') {
+        runReturn.current?.focus({ preventScroll: true });
+        revealRoutineControl(panel.current, runReturn.current);
+      }
     } else {
-      if (pending.guard?.finish() && alive.current) pending.source.restore(() => panel.current?.querySelector<HTMLElement>('[aria-label="Routines"] button:not(:disabled):not([aria-disabled="true"]), [data-routine-tab]:not(:disabled)') ?? null);
+      if (pending.guard?.finish() && alive.current && pending.source.restore(() => panel.current?.querySelector<HTMLElement>('[aria-label="Routines"] button:not(:disabled):not([aria-disabled="true"]), [data-routine-tab]:not(:disabled)') ?? null)) {
+        revealRoutineControl(panel.current, document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      }
       pending.source.dispose();
     }
   }, [routineRun, tab]);
@@ -227,9 +232,13 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     return () => { stopped = true; alive.current = false; navigationGeneration.current++; navigationPending.current = null; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); routineRunSource.current?.dispose(); pendingRunFocus.current?.source.dispose(); pendingRunFocus.current?.guard?.dispose(); inboxPages.dispose(); routinePages.dispose(); inboxSelection.dispose(); clearTimeout(timer); onLocked(false); };
   }, [conversationId]);
   useEffect(() => { if (!connected) { navigationGeneration.current++; navigationPending.current = null; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); inboxPages.invalidateReads(); inboxSelection.suspend(); } routinePages.connection(connected); }, [connected, inboxPages, routinePages]);
+  const revealedRoutinePage = useRef<typeof routineView.page>(null);
   useEffect(() => {
-    if (routineView.targetId && tab === 'routines') panel.current?.querySelector(`[data-routine-id="${routineView.targetId}"] h3`)?.scrollIntoView({ block: 'nearest' });
-  }, [routineView.targetId, tab]);
+    if (routineView.targetId && tab === 'routines' && revealedRoutinePage.current !== routineView.page) {
+      revealedRoutinePage.current = routineView.page;
+      panel.current?.querySelector(`[data-routine-id="${routineView.targetId}"] h3`)?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [routineView.targetId, routineView.page, tab]);
   return <section ref={panel} className="capability-manager" aria-label="Routines and inbox">
     <p style={{ overflowWrap: 'anywhere' }}>Result follow-ups use selected ordinary chat: {referenceDestination ?? conversationId}. Staging keeps its draft; only Send submits.</p>
     <button type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</button>

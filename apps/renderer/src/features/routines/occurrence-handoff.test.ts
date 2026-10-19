@@ -99,7 +99,7 @@ test('destination focus waits for the rendered return control, is one-use and re
   for (const moved of [false, true]) for (const connected of [false, true]) {
     const options: unknown[] = [];
     const pendingRunFocus = { current: { kind: 'destination', source: { finish: () => !moved } } as unknown };
-    const ports = { pendingRunFocus, alive: { current: true }, connection: { current: connected }, routineRun: {}, tab: 'tasks', runReturn: { current: { focus: (value: unknown) => options.push(value) } } };
+    const ports = { pendingRunFocus, alive: { current: true }, connection: { current: connected }, routineRun: {}, tab: 'tasks', runReturn: { current: { focus: (value: unknown) => options.push(value) } }, panel: { current: null }, revealRoutineControl() {} };
     runFocus(ports); runFocus(ports);
     assert.deepEqual(options, !moved && connected ? [{ preventScroll: true }] : []);
   }

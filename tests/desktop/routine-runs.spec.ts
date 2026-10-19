@@ -130,11 +130,17 @@ test('routine outcomes remain failed/cancelled or no-task, with keyboard/media, 
     for (const theme of ['light', 'dark'] as const) {
       await app.evaluate(({ nativeTheme }, theme) => { nativeTheme.themeSource = theme; }, theme); await page.emulateMedia({ colorScheme: null });
       await launch(page, failed.o).focus(); await launch(page, failed.o).dispatchEvent('keydown', { key: 'Enter', keyCode: 229 }); await expect(returnRun(page)).toHaveCount(0);
+      // The routine launcher is below the panel header. Its retained scroll offset
+      // must not leave the newly focused return control outside the viewport.
+      const scroller = page.getByRole('region', { name: 'Routines and inbox', exact: true });
+      expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      const outerScroll = await page.evaluate(() => [window.scrollX, window.scrollY]);
       await page.keyboard.press('Space'); await expect(returnRun(page)).toBeFocused(); await expect(returnRun(page)).toBeInViewport();
+      expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual(outerScroll);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await returnRun(page).dispatchEvent('keydown', { key: 'Enter', keyCode: 229 }); await expect(returnRun(page)).toBeVisible();
       await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
-      expect(await returnRun(page).evaluate(el => getComputedStyle(el).outlineWidth)).toBe('2px'); await page.keyboard.press('Enter'); await expect(launch(page, failed.o)).toBeFocused();
+      expect(await returnRun(page).evaluate(el => getComputedStyle(el).outlineWidth)).toBe('2px'); await page.keyboard.press('Enter'); await expect(launch(page, failed.o)).toBeFocused(); await expect(launch(page, failed.o)).toBeInViewport();
       await page.emulateMedia({ forcedColors: 'none', reducedMotion: 'no-preference' });
     }
   }

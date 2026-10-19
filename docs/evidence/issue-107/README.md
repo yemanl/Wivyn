@@ -186,3 +186,70 @@ revalidation file. These are newly executed offline results with the preinstalle
 frozen dependencies; they are not a claim about the absent original host process,
 final exact-head acceptance or the concurrent Electron run. No dependency
 installation or Electron execution took place in this phase.
+
+
+## Host Electron failure: focused return control outside the viewport
+
+The latest supplied validation at
+`fa4bbbfbff63329b76241c5a968379c37e2643b1` shows successful frozen
+preparation and all required offline commands, followed by **171/172 Electron
+cases passed across four shards**. Its sole failure is
+`routine-runs.spec.ts`: compact Space navigation focused **Back to routine runs**
+but `toBeInViewport` reported ratio 0. The other two genuine routine journeys
+(historical B/scheduled/keyless restart and attention) and all four supplemental
+routine race cases passed at that historical head. These supplied results are
+not a complete acceptance pass or corrected-source evidence. This concrete
+Electron outcome supersedes the earlier unavailable/concurrent-result limits
+above; the earlier controller-status discussion remains a historical record.
+
+Connected source explains the failure: the panel retained the routine list's
+scroll offset, while preventScroll focus alone left the destination outside the
+visible part of that same panel. A detecting default-discovered regression
+executes the production layout callback with modeled 400px/540px panel geometry;
+before correction its entry/return checks failed (**one pass / three failures**).
+These are geometric/handler diagnostics, not a local Electron reproduction. The
+host screenshots/traces named in the supplied log are unavailable in Coding.
+
+Accepted destination and return focus now call `revealRoutineControl` exactly
+once at layout commit. It adjusts only the owning panel's scrollTop by the amount
+needed to reveal the focused control, leaving room for its outline. Focus still
+uses preventScroll. Hidden/inert/disabled/detached/foreign/unfocused controls are
+excluded, deliberate focus movement and stale requests remain guarded, and
+ordinary polls or later detail/result replies do not scroll. Horizontal and outer
+page reading positions remain independent. No task, mutation, Engine, protocol,
+permission or scheduling behavior changes.
+
+Seven new default-discovered diagnostics cover offscreen entry at both panel
+heights, offscreen return, one-use consumption, unchanged visible/horizontal
+reading and unavailable/owner-moved focus guards. All **41 focused routines/task
+read tests pass**. The existing native Electron assertion is preserved and now
+also checks a genuinely scrolled source, unchanged outer page scroll and visible
+launcher after return. The four supplemental mounted variants use a compact
+window and long source content, assert destination/return viewport visibility,
+and retain the panel reading offset through ordinary history polls. Their existing
+binding, Find, draft, focus, uncertainty and zero-effect assertions remain.
+
+The affected host-first target is `tests/desktop/routine-runs.spec.ts`; related
+coverage is `routine-run-races.spec.ts`, `routine-active.spec.ts`, result Find,
+result staging, saved result/task and exact Action navigation. Focused host success
+must be followed by the COMPLETE suite at the same head and fresh independent
+Review. Actual corrected-source Electron remains pending_host/unrun here.
+[Viewport correction command evidence](viewport-validation.json) records actual
+new offline results separately from the supplied host run. No assertions,
+discovery, fixture, runner, retries or timeouts were weakened or changed to bypass
+the failure.
+
+A further detecting regression reproduced an earlier saved-routine heading reveal
+running again after the launcher was restored (six passing geometry checks / one
+failing heading case before correction). That reveal is now consumed once per
+accepted saved routine page. Returning to the same page leaves the launcher in
+view; a genuinely new lookup can still reveal the same routine again. The four
+supplemental mounted cases also exercise this saved-routine-to-run-to-return path.
+
+Final viewport-correction offline checks passed with the frozen preinstalled
+dependencies: complete typecheck, **745 core/integration tests and 24 script tests
+passed, one platform test skipped**, build, smoke and bundle-check. All four
+updated supplemental JSX variants compile without DOM/Electron execution.
+Documentation validation and input hashes are recorded in viewport-validation.json.
+The prior failed Electron file, COMPLETE corrected-head isolated suite and fresh
+independent Review remain pending_host/unrun; no corrected Electron pass is claimed.

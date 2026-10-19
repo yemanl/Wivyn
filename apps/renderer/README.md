@@ -715,3 +715,14 @@ Navigation never sends a mutation or grants capability. Context remains ephemera
 a full restart requires opening the saved occurrence afresh. See the
 [acceptance/evidence map](../../docs/evidence/issue-107/README.md) for passing
 native/offline checks and pending actual Electron/final Review evidence.
+
+Explicit routine-run entry and return also reveal the accepted focused control
+inside the panel's own scroll viewport after render. This uses an immediate,
+minimal vertical adjustment with room for the focus outline; focus still uses
+preventScroll and outer page/ancestor reading positions are not moved by the
+reveal. The one-use navigation request and owner-movement guards own this action;
+ordinary polls, late reads and unavailable/hidden controls cannot replay it.
+
+Saved-routine heading reveal is consumed once per accepted page, so returning
+from a run cannot scroll that earlier heading over the restored occurrence. A
+new explicit saved lookup can still reveal the same routine again.

@@ -6,6 +6,7 @@ import { test, expect } from './fixtures.js';
 // Genuine Harness/SQLite binding and process restart live in routine-runs.spec.ts.
 for (const boundary of ['detail', 'result'] as const) for (const failure of [false, true]) test(`routine run ${boundary} ${failure ? 'failure' : 'success'} cannot cross Back/new selection; repeat opens afresh`, async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true });
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(760, 560));
   const selected = (await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId;
   const bundle = await build({ stdin: { resolveDir: resolve(import.meta.dirname, '../../apps/renderer/src'), sourcefile: 'routine-run-races.tsx', loader: 'tsx', contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
@@ -21,20 +22,22 @@ for (const boundary of ['detail', 'result'] as const) for (const failure of [fal
     const detail = n => ({ task: { ...binding(n), schemaVersion: 1, requestId: id(n + 30), content: 'Original instructions T' + n, status: 'completed', reason: 'none', cancelRequested: false, answer: report(n).answer },
       resultId: id(n + 100), archived: true, attentionClosedAt: null, retryOf: null, createdAt: null, settledAt: null, execution: null });
     const row = n => { const { task, ...fields } = detail(n); const { schemaVersion, content: preview, answer, ...identities } = task; return { ...fields, ...identities, preview }; };
-    const r = { routineId: id(50), conversationId: origin, title: 'Current plan', content: 'Changed current instructions', revision: 8, status: 'active', confirmedAt: '2026-10-19T00:00:00.000Z', nextAt: null,
+    const r = { routineId: id(50), conversationId: origin, title: 'Current plan', content: 'Changed current instructions\\n' + 'Source reading line\\n'.repeat(60), revision: 8, status: 'active', confirmedAt: '2026-10-19T00:00:00.000Z', nextAt: null,
       schedule: { kind: 'once', zone: 'UTC', at: '2099-10-19T00:00:00.000Z' }, capabilities: [], budget: { modelRequests: 2, toolCalls: 0, durationMs: 60000 } };
     const occurrence = n => ({ occurrenceId: id(n + 300), routineId: r.routineId, revision: 1, kind: n === 1 ? 'scheduled' : 'run_now', scheduledAt: '2026-10-18T09:00:00.000Z', taskId: id(n), status: 'settled', reason: 'none' });
     const noTask = { ...occurrence(4), taskId: null, status: 'blocked', reason: 'capacity' };
     const preview = { proposal: { conversationId: origin, title: 'Pending original preview', content: 'Never executed', schedule: r.schedule, capabilities: [], budget: r.budget, routineId: id(51), proposalId: id(52), expectedRevision: 0, digest: 'a'.repeat(64), expiresAt: '2099-10-19T00:00:00.000Z' }, state: 'pending' };
     const saved = { itemId: id(70), eventId: id(71), ...binding(2), routineId: null, target: { kind: 'attention', taskId: id(2) }, createdAt: '2026-10-19T00:00:00.000Z', read: false, hidden: false };
+    const savedRoutine = { ...saved, itemId: id(72), eventId: id(73), taskId: null, routineId: r.routineId, target: { kind: 'routine', routineId: r.routineId } };
     let navigation = null, holds = [], parentHolds = [], connected = true, old = true;
     for (const name of ['mutations', 'detailReads', 'resultReads', 'historyReads', 'routineReads', 'occurrenceReads', 'parentReads']) host.dataset[name] = '0';
     const inc = name => host.dataset[name] = String(Number(host.dataset[name]) + 1);
     const mutate = () => { inc('mutations'); throw new Error('unexpected mutation'); };
     const client = { capabilities: async () => [], pendingProposals: async () => ({ items: [{ proposalId: id(52) }], next: null }), proposal: async () => preview, resident: async () => ({ enabled: false, notifications: false }),
       routinesFiltered: async input => { inc('routineReads'); return input.cursor ? { items: [r], next: null } : { items: [], next: 'next-routine-page' }; },
+      routine: async () => { inc('routineReads'); return r; },
       occurrences: async input => { inc('occurrenceReads'); return input.cursor ? { items: [occurrence(3)], next: null } : { items: [occurrence(1), noTask], next: 'next-run-page' }; },
-      inboxFiltered: async () => ({ items: [saved], next: null }), inboxItem: async () => { inc('parentReads'); await new Promise(resolve => parentHolds.push(resolve)); return saved; },
+      inboxFiltered: async () => ({ items: [saved], next: null }), inboxItem: async ({ itemId }) => { inc('parentReads'); if (itemId === savedRoutine.itemId) return savedRoutine; await new Promise(resolve => parentHolds.push(resolve)); return saved; },
       tasks: async () => { inc('historyReads'); return { items: [row(2)], next: null }; },
       task: async b => { const n = b.taskId === id(1) ? 1 : b.taskId === id(3) ? 3 : 2; if (n === 1) { inc('detailReads'); const wasOld = old; if (wasOld && boundary === 'detail') { await new Promise(resolve => holds.push(resolve)); if (failure) throw new Error('private old detail failure'); } } return detail(n); },
       result: async ({ resultId }) => { const n = resultId === id(101) ? 1 : resultId === id(103) ? 3 : 2; if (n === 1) { inc('resultReads'); const wasOld = old; if (wasOld && boundary === 'result') { await new Promise(resolve => holds.push(resolve)); if (failure) throw new Error('private old result failure'); } if (failure) return { ...report(1), taskId: id(999) }; } return report(n); },
@@ -52,6 +55,7 @@ for (const boundary of ['detail', 'result'] as const) for (const failure of [fal
     }
     host.addEventListener('routine-race-control', e => {
       if (e.detail === 'notify') navigation = saved.itemId;
+      if (e.detail === 'notify-routine') navigation = savedRoutine.itemId;
       if (e.detail === 'release') { old = false; navigation = null; const pending = [...holds, ...parentHolds]; holds = []; parentHolds = []; for (const resolve of pending) resolve(); }
       if (e.detail === 'disconnect') { connected = false; rerender(); }
     });
@@ -74,7 +78,7 @@ for (const boundary of ['detail', 'result'] as const) for (const failure of [fal
     await expect(host).toContainText('No task is available for this run');
     const reads = [await host.getAttribute('data-routine-reads'), await host.getAttribute('data-occurrence-reads')];
     await control('notify'); await expect.poll(async () => Number(await host.getAttribute('data-parent-reads'))).toBeGreaterThan(0);
-    await first.focus(); await page.keyboard.press('Enter'); await expect(back).toBeFocused(); await expect(host.locator('[data-routine-source]')).toHaveAttribute('inert', '');
+    await first.focus(); await page.keyboard.press('Enter'); await expect(back).toBeFocused(); await expect(back).toBeInViewport(); await expect(host.locator('[data-routine-source]')).toHaveAttribute('inert', '');
     await expect(host).toHaveAttribute(boundary === 'detail' ? 'data-detail-reads' : 'data-result-reads', '1');
     const owner = host.getByRole('button', { name: 'Owner focus choice', exact: true }); await owner.focus(); await owner.evaluate(el => (el as HTMLElement).blur());
     if (boundary === 'result') {
@@ -84,13 +88,13 @@ for (const boundary of ['detail', 'result'] as const) for (const failure of [fal
       await expect(report).toHaveCount(0); await expect(host.getByText('Loading selected result…', { exact: true })).toHaveCount(0);
     }
     // Back disposes unresolved child reads. A different saved run becomes current.
-    await back.click(); await expect(first).toBeFocused(); await expect(draft).toHaveValue('Retained draft'); await expect(draft).toHaveAttribute('data-source-probe', 'same-element'); await expect(active).toBeChecked();
-    await third.focus(); await page.keyboard.press('Space'); await expect(back).toBeFocused(); await expect(reader).toContainText('T3 needle report');
+    await back.click(); await expect(first).toBeFocused(); await expect(first).toBeInViewport(); await expect(draft).toHaveValue('Retained draft'); await expect(draft).toHaveAttribute('data-source-probe', 'same-element'); await expect(active).toBeChecked();
+    await third.focus(); await page.keyboard.press('Space'); await expect(back).toBeFocused(); await expect(back).toBeInViewport(); await expect(reader).toContainText('T3 needle report');
     // A newer explicit report and Action retain their independent binding and reading.
     await host.getByRole('list', { name: 'Task summaries' }).getByRole('button', { name: 'View committed result', exact: true }).click(); await expect(reader).toContainText('T2 needle report');
     await report.getByRole('button', { name: 'Find in result', exact: true }).click(); const query = report.getByLabel('Find saved result text', { exact: true }); await query.fill('needle'); await query.press('Enter');
     const top = await reader.evaluate(el => { el.scrollTop = 110; el.dispatchEvent(new Event('scroll')); return el.scrollTop; });
-    await query.focus(); const history = Number(await host.getAttribute('data-history-reads')); await expect.poll(async () => Number(await host.getAttribute('data-history-reads'))).toBeGreaterThan(history); await expect(query).toBeFocused();
+    await query.focus(); const panelTop = await host.getByRole('region', { name: 'Routines and inbox', exact: true }).evaluate(el => el.scrollTop); const history = Number(await host.getAttribute('data-history-reads')); await expect.poll(async () => Number(await host.getAttribute('data-history-reads'))).toBeGreaterThan(history); await expect(query).toBeFocused(); expect(await host.getByRole('region', { name: 'Routines and inbox', exact: true }).evaluate(el => el.scrollTop)).toBe(panelTop);
     await report.getByRole('button', { name: 'Review file action', exact: true }).click();
     const action = host.getByRole('region', { name: 'Exact file action destination', exact: true }); await expect(action).toContainText('Immutable preview');
     await control('release'); await expect(action).toContainText('00000000-0000-4000-8000-000000000201');
@@ -103,6 +107,13 @@ for (const boundary of ['detail', 'result'] as const) for (const failure of [fal
     if (failure) { await expect(host.getByText('Committed result unavailable. Refresh authoritative Engine state.', { exact: true })).toBeVisible(); await expect(report).toHaveCount(0); }
     else { await expect(reader).toContainText('T1 needle report'); await expect(report.getByLabel('Find saved result text', { exact: true })).toHaveCount(0); }
     await expect(owner).toBeFocused();
+    // A newly accepted saved routine reveals its heading once. Returning from a
+    // run on that exact page must reveal the launcher without replaying the heading scroll.
+    await control('notify-routine'); await expect(active).not.toBeChecked(); await expect(first).toBeEnabled();
+    await first.focus(); await page.keyboard.press('Enter'); await expect(back).toBeFocused(); await expect(back).toBeInViewport();
+    await back.click(); await expect(first).toBeFocused(); await expect(first).toBeInViewport();
+    await expect(draft).toHaveValue('Retained draft');
+    await first.click();
     await control('disconnect'); await expect(host.getByRole('button', { name: 'Refresh selected task detail', exact: true })).toBeDisabled(); await back.click(); await expect(host.locator('[data-routine-tab]')).toBeFocused();
     await expect(host).toHaveAttribute('data-mutations', '0'); expect(desktop.calls()).toBe(0); expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(selected);
     await desktop.capture('routine-race-' + boundary + '-' + (failure ? 'failure' : 'success'));

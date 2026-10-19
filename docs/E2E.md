@@ -439,3 +439,16 @@ the native journeys and do not establish restart/runtime authority. All seven
 cases are authored/typechecked but pending_host/unrun in Coding; the complete
 same-head isolated suite and fresh independent Review remain mandatory. See
 [the current evidence map](evidence/issue-107/README.md).
+
+Issue #107's supplied full host attempt at
+`fa4bbbfbff63329b76241c5a968379c37e2643b1` passed 171/172 cases. Its
+compact routine-run journey focused the return button outside the viewport.
+The original viewport assertion is preserved; the journey additionally checks a
+scrolled source, unchanged outer-page scroll and visible returned launcher.
+Supplemental routine race cases now use compact long-content sources and require
+visible entry/return plus poll-stable panel reading. New default-discovered
+production-layout/geometry diagnostics detect the prior preventScroll-only gap.
+The [correction record](evidence/issue-107/README.md#host-electron-failure-focused-return-control-outside-the-viewport)
+separates supplied failed-head results, actual offline checks and pending_host/unrun
+corrected Electron. The host first reruns `routine-runs.spec.ts`, then the
+COMPLETE same-head isolated suite and fresh independent Review.

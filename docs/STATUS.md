@@ -1821,3 +1821,47 @@ and spawn errors are null. Final documentation validation is recorded in the
 Review evidence file. These actual Coding subprocess results do not resolve the
 original host exit-status discrepancy or establish a result for the unavailable
 Electron run. Controller reconciliation and all final host gates remain mandatory.
+
+
+## Issue #107 host Electron correction: visible navigation focus
+
+Supplied validation at `fa4bbbfbff63329b76241c5a968379c37e2643b1` passed
+all ordinary verification and **171/172 Electron cases**. The single failure,
+in `routine-runs.spec.ts`, focused Back to routine runs outside the compact
+viewport. Historical scheduled/B/archive/keyless reopen, attention and all four
+supplemental routine race cases passed. This supplies the concrete Electron
+outcome missing from the earlier historical status entries; it is not acceptance.
+
+Three detecting geometric/production-layout checks failed before correction
+(one other guard case passed). The accepted one-use layout request now reveals
+its focused destination or returned launcher inside the panel's own viewport,
+with immediate minimal scrolling and space for the focus outline. Focus keeps
+preventScroll; deliberate owner movement, obsolete requests, hidden/unavailable
+controls and ordinary polls cannot trigger scrolling. Source state and outer
+page reading remain under their existing owners. The original failing Electron
+assertion stays intact, with added return/outer-scroll checks and strengthened
+compact mounted coverage.
+
+All 41 focused routines/task-read checks and complete typecheck pass locally.
+The new mock's closest() return annotation corrected an initial TS2322 without
+changing its behavior or assertions. Full final offline outcomes are recorded in
+the [viewport correction evidence](evidence/issue-107/viewport-validation.json)
+and [acceptance record](evidence/issue-107/README.md#host-electron-failure-focused-return-control-outside-the-viewport).
+Corrected Electron execution is pending_host/unrun; the controller first reruns
+`routine-runs.spec.ts`, then the COMPLETE same-head suite and fresh independent
+Review. No dependency, manifest, Engine policy, fixture or harness change.
+
+A further detecting regression reproduced an earlier saved-routine heading reveal
+running again after the launcher was restored (six passing geometry checks / one
+failing heading case before correction). That reveal is now consumed once per
+accepted saved routine page. Returning to the same page leaves the launcher in
+view; a genuinely new lookup can still reveal the same routine again. The four
+supplemental mounted cases also exercise this saved-routine-to-run-to-return path.
+
+Final viewport-correction offline checks passed with the frozen preinstalled
+dependencies: complete typecheck, **745 core/integration tests and 24 script tests
+passed, one platform test skipped**, build, smoke and bundle-check. All four
+updated supplemental JSX variants compile without DOM/Electron execution.
+Documentation validation and input hashes are recorded in viewport-validation.json.
+The prior failed Electron file, COMPLETE corrected-head isolated suite and fresh
+independent Review remain pending_host/unrun; no corrected Electron pass is claimed.
