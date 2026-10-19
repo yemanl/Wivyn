@@ -1303,9 +1303,10 @@ proposals with A selected, exact denial/publication, full process restart, lost
 ACK, stranded-approved explicit resume and disconnect; the supplemental mounted
 held-port journey separately covers races and focus.
 
-pnpm, dependencies, TypeScript, Electron and Docker are absent in this container.
-Dependency-backed checks, full exact-head docs/typecheck/test/smoke/build/bundle,
-complete isolated Electron and fresh independent Review are pending_host/unrun.
+The initial coding snapshot lacked dependencies and could not execute the
+dependency-backed checks. The current snapshot provides frozen offline
+dependencies, with actual corrected-source results below. Complete isolated
+Electron and fresh independent Review remain pending_host/unrun.
 No full-suite or acceptance pass is claimed. Implementation and authored
 regressions are ready_for_validation; host verification remains mandatory.
 No product Engine, protocol/storage format, dependency, manifest, authority,
@@ -1319,10 +1320,39 @@ Electron summary at `ecc0fc427f89f7750d79fa3d914d9b5f4550372e`. Earlier #101
 implementation-time pending-validation prose above is historical. That summary
 was not independently verified here and is not evidence for this diff.
 
-Issue #103 final local checks: **16 new controller/routing checks and 5 existing
+Issue #103 initial dependency-free local checks: **16 new controller/routing checks and 5 existing
 transcript/title matching checks passed**. Ten changed/new non-JSX TypeScript
 files pass Node syntax stripping, including both Desktop specs; embedded JSX
 bundles are not compiled by that check. Documentation validation passed for
 **101 Markdown files / 679 local links**. These are not TypeScript, React, native
-Engine or Electron evidence. All dependency-backed, complete exact-head gates
-and independent Review remain pending_host/unrun.
+Engine or Electron evidence. Those initial checks did not establish dependency-backed validation; the current
+offline results follow. Host exact-head verification and independent Review remain
+pending_host/unrun.
+
+
+Supplied #103 validation at `a00f420681de12a577b0fec6a0c53df1949bf809`
+passed documentation and workspace package typechecks, then failed Desktop-spec
+TS2345 checks. Local compilation reproduced both reported errors: an object was
+passed to `createConversation(UUID)`, and media array dimensions could be undefined.
+The helper now supplies a UUID string and verifies the returned exact public
+identity. Fixed size tuples preserve actual 760×560 and 900×700 BrowserWindow
+resizing. The existing typecheck detects both regressions; all existing journey
+assertions, compiler settings, discovery and trusted inputs remain intact.
+
+Using the current preinstalled frozen dependencies, **pnpm typecheck, pnpm test
+(654 core/integration tests; 24 script tests passed, one platform skip), pnpm
+build, pnpm smoke and pnpm bundle-check passed locally**. This includes actual
+shared-schema validation, React/controller tests and the real Harness/SQLite
+multi-proposal task-result/Inbox/decision/keyless-reopen regression. The embedded
+mounted race JSX compiled using its existing esbuild options; this does not execute
+DOM or Electron behavior.
+
+Fresh installation and final exact-head host verification, the COMPLETE isolated
+Electron suite and fresh independent Review remain pending_host/unrun. No Electron
+case executed in this container; the supplied failure also occurred before Electron.
+The [compiler correction and validation record](evidence/issue-103/README.md#supplied-compiler-failure-and-corrected-offline-validation)
+separates actual offline results from remaining host acceptance. Implementation
+and authored regressions remain ready_for_validation.
+
+Corrected-source `pnpm run docs` also passed: **101 Markdown files / 680 local
+links**.

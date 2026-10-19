@@ -73,17 +73,18 @@ changed. The Engine test extends existing native/public-private-boundary coverag
 
 | Criterion | Implementation and authored regression evidence | Execution in this container |
 | --- | --- | --- |
-| A1 exact Inbox and both task entry points, B proposals with A selected, no navigation effects | Full binding wiring; saved-task/result handoff; callback regression in TaskHistory.test.ts; new native proactive integration; three genuine Electron journeys in action-destinations.spec.ts | Routing checks pass; React/native/Electron pending_host/unrun |
-| A2 explicit exact denial/publication/resume, unrelated targets and existing safeguards | Shared Action session and captured tuple; genuine denial, publication and approved-unstarted resume Electron journeys; native multi-proposal/foreign-binding regression; existing Actions/attention suites retained | Controller checks pass; native/file/Electron pending_host/unrun |
-| A3 missing/malformed/reordered reads, unknown outcomes, remount/disconnect and no replay | destination-controller.test.ts, strict production-validator test, shared general-list guard; mounted action-destination-races.spec.ts and real Engine disconnection assertions | Fourteen controller checks pass with validated DTO fixtures; schema/React/Electron pending_host/unrun |
-| A4 complete Electron/Engine quit/reopen, original saved destinations/result and durable outcomes | Four genuine Electron journeys use desktop.stop/launch; approved checkpoint seeded only after complete stop using existing supported seedApprovedAction; native reopened records/results/Inbox/outcome assertions | Native and Electron pending_host/unrun |
-| A5 keyboard/Back/focus, compact/media, ordinary state and isolation preservation | Stable guarded controls, heading/launcher focus, owned Resume-detachment transfer; actual 760×560/900×700 light/dark/forced-colors/reduced-motion assertions; mounted held-port races; existing conversation/Find/filter/pin/custody/security suites retained | Routing/controller checks pass; JSX/mounted/native-platform evidence pending_host/unrun |
-| A6 default discovery, complete exact-head gates and independent Review | New tests use existing actions/tasks/Engine and tests/desktop discovery paths; no manifest/harness changes | Mandatory final commands, complete isolated Electron and fresh independent Review pending_host/unrun |
+| A1 exact Inbox and both task entry points, B proposals with A selected, no navigation effects | Full binding wiring; saved-task/result handoff; callback regression in TaskHistory.test.ts; new native proactive integration; three genuine Electron journeys in action-destinations.spec.ts | Routing, React callbacks and native tests pass in pnpm test; Electron pending_host/unrun |
+| A2 explicit exact denial/publication/resume, unrelated targets and existing safeguards | Shared Action session and captured tuple; genuine denial, publication and approved-unstarted resume Electron journeys; native multi-proposal/foreign-binding regression; existing Actions/attention suites retained | Controller/React/native/file tests pass in pnpm test; Electron pending_host/unrun |
+| A3 missing/malformed/reordered reads, unknown outcomes, remount/disconnect and no replay | destination-controller.test.ts, strict production-validator test, shared general-list guard; mounted action-destination-races.spec.ts and real Engine disconnection assertions | Controller and actual shared-schema/React tests pass in pnpm test; mounted Electron pending_host/unrun |
+| A4 complete Electron/Engine quit/reopen, original saved destinations/result and durable outcomes | Four genuine Electron journeys use desktop.stop/launch; approved checkpoint seeded only after complete stop using existing supported seedApprovedAction; native reopened records/results/Inbox/outcome assertions | Native keyless reopen passes in pnpm test; full Electron/Engine journeys pending_host/unrun |
+| A5 keyboard/Back/focus, compact/media, ordinary state and isolation preservation | Stable guarded controls, heading/launcher focus, owned Resume-detachment transfer; actual 760×560/900×700 light/dark/forced-colors/reduced-motion assertions; mounted held-port races; existing conversation/Find/filter/pin/custody/security suites retained | Routing/React/controller, typecheck/build and mounted JSX compilation pass; actual Electron/native-platform evidence pending_host/unrun |
+| A6 default discovery, complete exact-head gates and independent Review | New tests use existing actions/tasks/Engine and tests/desktop discovery paths; no manifest/harness changes | Offline docs/typecheck/test/smoke/build/bundle checks pass; final host exact-head verification, complete isolated Electron and fresh independent Review pending_host/unrun |
 
 ## Reproduction and local checks
 
-There was no supplied previous failed Electron file or independent Review for
-this issue (`review: null`, previousFailedE2EFiles empty). Initial source inspection
+The initial coding phase had no supplied previous failed Electron file or
+independent Review (`review: null`, previousFailedE2EFiles empty). The subsequent
+compiler failure and corrected-source checks are recorded below. Initial source inspection
 confirmed three dropped/inert callback bindings and the root selected-chat change.
 Before implementation,
 `node --experimental-strip-types --test apps/renderer/src/features/actions/destination.test.ts`
@@ -96,7 +97,8 @@ checks pass (16 total)**. The controller suite was executed from temporary copie
 of its two files with only the local `.js` import suffix changed to `.ts` for Node
 source execution. No contract implementation was substituted. These unit tests
 inject already validated DTO fixtures; the actual shared Zod validator regression
-is authored separately and cannot run without dependencies. The tests cover exact
+was authored separately and initially unrun without dependencies; it now passes
+in the full dependency-backed test command below. The tests cover exact
 selection among duplicate paths, foreign/absent/duplicate/oversized lists,
 reordered success/failure, mutation/read ordering, unknown-ACK and failed-read
 retention, session/remount lifetime, connection fencing, immutable replacement,
@@ -110,11 +112,11 @@ type safety. Documentation validation passes for 101 Markdown files and 679 loca
 the existing dependency-free matching checks are also recorded in STATUS. No React/native/Electron pass is
 claimed from syntax, source assertions or controller fixture checks.
 
-The container has no pnpm, installed dependencies, TypeScript, Electron or Docker;
-network/dependency installation is unavailable. Frozen installation,
-`pnpm run docs`, `pnpm typecheck`, `pnpm test`, `pnpm smoke`, `pnpm build`,
-`pnpm bundle-check`, the COMPLETE `pnpm e2e:isolated` and fresh independent Review
-are **pending_host/unrun** for this source. The host owns SHA/diff-bound command
+The initial coding snapshot had no pnpm, dependencies, TypeScript, Electron or
+Docker. The current snapshot supplies frozen offline dependencies; actual checks
+are recorded below. Fresh installation, final host exact-head verification, the
+COMPLETE `pnpm e2e:isolated` and fresh independent Review remain
+**pending_host/unrun**. The host owns SHA/diff-bound command
 logs, environment and synthetic screenshot/trace/JSON/HTML evidence. Focused
 results are diagnostic only and cannot replace A6.
 
@@ -124,6 +126,56 @@ Affected Electron files: new `action-destinations.spec.ts` and
 workspace races, task-confirmation/configuration and conversation preservation
 suites. A rework controller first reruns any actually failing files, then the
 complete suite and all mandatory gates at the same head.
+
+## Supplied compiler failure and corrected offline validation
+
+Supplied controller validation at `a00f420681de12a577b0fec6a0c53df1949bf809`
+passed frozen installation, documentation and every workspace package typecheck,
+then stopped in Desktop-spec typechecking. The proposal helper called the
+string-only `createConversation(UUID)` bridge with an object. The media size loop
+also inferred variable-length arrays, making its dimensions possibly undefined
+under strict indexed access. That failed run demonstrated no later tests, build,
+smoke, bundle or Electron pass.
+
+Local `pnpm exec tsc --noEmit -p tests/desktop/tsconfig.json` reproduced both
+reported TS2345 errors before correction. The helper now passes its requested
+public UUID string and asserts the returned conversation has exactly that UUID.
+The existing 760×560 and 900×700 pairs are fixed tuples via `as const`, preserving
+actual BrowserWindow resizing. Existing identity, preview, consent, unrelated-file,
+viewport, keyboard, media and full restart assertions remain. The Desktop-spec
+typecheck itself detects both original errors. No compiler setting, manifest,
+test discovery, shared fixture, runner, timeout or product authority changed.
+
+The corrected source was checked with the snapshot's preinstalled frozen
+dependencies on Node 22.22.3 / pnpm 10.6.0:
+
+| Command/check | Actual result |
+| --- | --- |
+| `pnpm run docs` | PASS: 101 Markdown files and 680 local links |
+| `pnpm typecheck` | PASS: all workspace packages and Desktop specs |
+| `pnpm test` | PASS: 654 core/integration tests; 24 script tests passed, one macOS-only skip |
+| `pnpm build` | PASS: Contracts, Engine, Web, Renderer and Desktop |
+| `pnpm smoke` | PASS: actual loopback API validation and safety assertions |
+| `pnpm bundle-check` | PASS: frontend secret/runtime exclusions and production-host test-flag exclusions |
+| Mounted Action race JSX | PASS: existing embedded stdin bundle compiled using the same esbuild options; no DOM/Electron execution |
+
+The full test command executed the actual shared-schema validation, static React
+callbacks, asynchronous controllers and real Harness/SQLite task → Action → saved
+Inbox → exact denial/publication → keyless-reopen regression. The local logs are
+`/tmp/issue103-rework-tests.log` and `/tmp/issue103-rework-build.log`; retention and
+SHA/diff binding of final evidence belong to the host. This phase used the supplied
+dependencies and did not perform a fresh installation. Documentation validation
+passed after this evidence update and is also recorded in STATUS.
+
+Docker and actual Electron are unavailable here. All five authored Electron cases,
+the COMPLETE isolated suite and fresh independent Review remain
+**pending_host/unrun**. No mounted Electron, desktop acceptance or independent
+Review pass is claimed. The supplied failure occurred before Electron and lists
+no previously failing Electron file. The directly affected file is
+`tests/desktop/action-destinations.spec.ts`; related
+`action-destination-races.spec.ts`, `capabilities.spec.ts`, `proactive.spec.ts`,
+`execution.spec.ts` and `result-find.spec.ts` remain identified for host validation.
+Focused diagnostics cannot replace the mandatory complete suite.
 
 ## Historical baseline and limits
 

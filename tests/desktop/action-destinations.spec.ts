@@ -8,7 +8,10 @@ async function proposals(page: Page) {
   return page.evaluate(async () => {
     await window.wivyn.automaticMemory.setEnabled(false);
     const a = (await window.wivyn.listConversations()).selectedConversationId!;
-    const b = (await window.wivyn.createConversation({ conversationId: crypto.randomUUID() })).conversationId;
+    const requested = crypto.randomUUID();
+    const created = await window.wivyn.createConversation(requested);
+    if (created.conversationId !== requested) throw new Error('Created conversation identity mismatch');
+    const b = created.conversationId;
     const bindings = [];
     for (const path of ['named-first.txt', 'named-second.txt', 'unrelated-third.txt']) {
       const input = { taskId: crypto.randomUUID(), requestId: crypto.randomUUID(), conversationId: b,
@@ -79,7 +82,7 @@ test('saved Inbox exact B destination preserves A; explicit deny/publication, lo
   expect(await page.getByRole('region', { name: 'Scrollable conversation', exact: true }).evaluate(el => el.scrollTop)).toBe(top);
   await expect(page.getByRole('list', { name: 'Conversation history' })).toContainText('Ordinary A saved question');
   destination = await openInbox(page, rows[1]!.proposal.proposalId);
-  for (const [width, height] of [[760, 560], [900, 700]]) {
+  for (const [width, height] of [[760, 560], [900, 700]] as const) {
     await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setSize(size.width, size.height), { width, height });
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce', forcedColors: 'active' });
