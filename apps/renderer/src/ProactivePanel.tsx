@@ -1,3 +1,4 @@
+import { occurrenceBinding, revealRoutineControl } from './features/routines/occurrence-navigation';
 import { createProactiveReportMemory, restoreInboxReport } from './features/tasks/report-memory';
 import type { ProactiveReportMemory } from './features/tasks/report-memory';
 import { refuseResult } from './features/tasks/result-staging';
@@ -6,7 +7,7 @@ import { captureActionSource } from './features/actions/action-source';
 import type { ActionSource } from './features/actions/action-source';
 import type { ActionTarget } from './features/actions/destination-controller';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { InboxItem, Routine, RoutineProposalView, ResidentSettings, DesktopPlatform, TaskBinding, ProactiveClient } from '@wivyn/contracts';
+import type { InboxItem, Occurrence, Routine, RoutineProposalView, ResidentSettings, DesktopPlatform, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { ProactiveErrorSchema } from '@wivyn/contracts';
 import { createRoutinePages, initialRoutinePage } from './features/routines/page-controller';
 import { RoutineCenter } from './features/routines/RoutineCenter';
@@ -35,7 +36,54 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
   const [taskNavigation, updateTaskNavigation] = useState(reportMemory.taskNavigation);
   function setTaskNavigation(value: number) { reportMemory.taskNavigation = value; updateTaskNavigation(value); }
   const [tab, updateTab] = useState(reportMemory.tab);
-  function setTab(value: ProactiveReportMemory['tab']) { reportMemory.tab = value; updateTab(value); }
+  function setTab(value: ProactiveReportMemory['tab']) {
+    routineRunSource.current?.dispose(); routineRunSource.current = null;
+    pendingRunFocus.current?.source.dispose(); pendingRunFocus.current?.guard?.dispose(); pendingRunFocus.current = null;
+    setRoutineRun(null);
+    reportMemory.tab = value; updateTab(value);
+  }
+  const [routineRun, setRoutineRun] = useState<{ binding: TaskBinding; occurrence: Occurrence; title: string } | null>(null);
+  const routineRunSource = useRef<ActionSource | null>(null);
+  const pendingRunFocus = useRef<{ kind: 'destination' | 'return'; source: ActionSource; guard?: ActionSource } | null>(null);
+  const runReturn = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const pending = pendingRunFocus.current;
+    if (!pending) return;
+    pendingRunFocus.current = null;
+    if (pending.kind === 'destination') {
+      if (pending.source.finish() && alive.current && connection.current && routineRun && tab === 'tasks') {
+        runReturn.current?.focus({ preventScroll: true });
+        revealRoutineControl(panel.current, runReturn.current);
+      }
+    } else {
+      if (pending.guard?.finish() && alive.current && pending.source.restore(() => panel.current?.querySelector<HTMLElement>('[aria-label="Routines"] button:not(:disabled):not([aria-disabled="true"]), [data-routine-tab]:not(:disabled)') ?? null)) {
+        revealRoutineControl(panel.current, document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      }
+      pending.source.dispose();
+    }
+  }, [routineRun, tab]);
+  function openRoutineRun(routine: Routine, occurrence: Occurrence) {
+    if (!alive.current || !connection.current || busy || mutating.current) return;
+    const binding = occurrenceBinding(routines.items, occurrences, routine, occurrence);
+    if (!binding) { setError('Saved run task unavailable. Refresh authoritative Engine state.'); return; }
+    const source = captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null, () =>
+      panel.current?.querySelector<HTMLElement>(`[data-occurrence-open="${occurrence.occurrenceId}"]`) ?? null);
+    retireSavedNavigation();
+    setTab('tasks');
+    routineRunSource.current = source;
+    pendingRunFocus.current = { kind: 'destination', source };
+    setRoutineRun({ binding, occurrence: { ...occurrence }, title: routine.title });
+    taskTargets.set(conversationId, binding); setTaskTarget(binding);
+    setTaskNavigation(navigationGeneration.current); onTaskTarget?.(binding);
+  }
+  function returnToRoutineRuns() {
+    const source = routineRunSource.current;
+    const guard = captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    retireSavedNavigation();
+    setTab('routines');
+    if (source) pendingRunFocus.current = { kind: 'return', source, guard };
+    else guard.dispose();
+  }
   const [routineView, setRoutineView] = useState(initialRoutinePage);
   const [routinePages] = useState(() => createRoutinePages(client, setRoutineView));
   const routines = routineView.page ?? { items: [], next: null };
@@ -181,21 +229,25 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       if (!stopped) timer = setTimeout(() => void poll(), 1000);
     };
     void poll();
-    return () => { stopped = true; alive.current = false; navigationGeneration.current++; navigationPending.current = null; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); inboxPages.dispose(); routinePages.dispose(); inboxSelection.dispose(); clearTimeout(timer); onLocked(false); };
+    return () => { stopped = true; alive.current = false; navigationGeneration.current++; navigationPending.current = null; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); routineRunSource.current?.dispose(); pendingRunFocus.current?.source.dispose(); pendingRunFocus.current?.guard?.dispose(); inboxPages.dispose(); routinePages.dispose(); inboxSelection.dispose(); clearTimeout(timer); onLocked(false); };
   }, [conversationId]);
   useEffect(() => { if (!connected) { navigationGeneration.current++; navigationPending.current = null; navigationSource.current?.dispose(); failedSource.current?.source.dispose(); inboxPages.invalidateReads(); inboxSelection.suspend(); } routinePages.connection(connected); }, [connected, inboxPages, routinePages]);
+  const revealedRoutinePage = useRef<typeof routineView.page>(null);
   useEffect(() => {
-    if (routineView.targetId && tab === 'routines') panel.current?.querySelector(`[data-routine-id="${routineView.targetId}"] h3`)?.scrollIntoView({ block: 'nearest' });
-  }, [routineView.targetId, tab]);
+    if (routineView.targetId && tab === 'routines' && revealedRoutinePage.current !== routineView.page) {
+      revealedRoutinePage.current = routineView.page;
+      panel.current?.querySelector(`[data-routine-id="${routineView.targetId}"] h3`)?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [routineView.targetId, routineView.page, tab]);
   return <section ref={panel} className="capability-manager" aria-label="Routines and inbox">
     <p style={{ overflowWrap: 'anywhere' }}>Result follow-ups use selected ordinary chat: {referenceDestination ?? conversationId}. Staging keeps its draft; only Send submits.</p>
     <button type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</button>
-    <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
+    <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
     {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
     {error && <p role="alert">{error}</p>}
     {pending.current && <button disabled={busy || !connected} type="button" onClick={() => { if (connected && !busy) void run(pending.current!, true); }}>Retry original operation</button>}
-    {tab === 'routines' && <>
-      <RoutineCenter activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
+    {(tab === 'routines' || routineRun) && <div hidden={tab !== 'routines'} inert={tab !== 'routines'} data-routine-source>
+      <RoutineCenter onOpenOccurrence={openRoutineRun} activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
         occurrencesUnavailable={routineView.occurrencesUnavailable} onActiveOnly={value => { if (connected && !busy) void routinePages.filter(value); }}
         routines={routines.items} proposals={proposals} occurrences={occurrences} busy={busy} now={new Date().toISOString()} error={error}
         onConfirm={input => void run(async () => { await client.confirm(input); }, true, true)}
@@ -213,7 +265,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
           void run(async () => { const p = await client.propose({ ...value, proposalId, routineId, expectedRevision }); setProposals([await client.proposal({ proposalId: p.proposalId })]); setEditor(null); }, true, true);
         }} />
       </>}
-    </>}
+    </div>}
     {tab === 'inbox' && <Inbox reading={reportMemory.reading} referenceError={referenceError} items={inboxView.page?.items ?? []} selected={selected} result={resultState.result} resultStatus={resultState.status}
       hidden={inboxView.hidden} unreadOnly={inboxView.unreadOnly} next={inboxView.page?.next ?? null} pageStatus={inboxView.status} hasPage={inboxView.page !== null}
       connected={connected} busy={busy} error={error}
@@ -236,6 +288,11 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
         const outcome = valid ? onReference(value) : refuseResult(connection.current ? 'result' : 'unavailable');
         if (outcome.status === 'refused') setReferenceError(outcome.message);
       }} />}
+    {tab === 'tasks' && routineRun && <section aria-label="Routine run destination" style={{ overflowWrap: 'anywhere' }}>
+      <button ref={runReturn} type="button" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={returnToRoutineRuns}>Back to routine runs</button>
+      <p>{routineRun.title}: {routineRun.occurrence.scheduledAt}. {routineRun.occurrence.kind === 'scheduled' ? 'Scheduled' : 'Run now'}; saved revision {routineRun.occurrence.revision}.</p>
+      <p>Saved task: {routineRun.binding.taskId}. Source conversation: {routineRun.binding.conversationId}. The task detail below determines the outcome.</p>
+    </section>}
     {tab === 'tasks' && <TaskWorkspace reportMemory={reportMemory.tasks} targetNavigation={taskNavigation} onNavigate={retireSavedNavigation} client={client} connected={connected} key={taskTarget?.conversationId ?? conversationId} conversationId={taskTarget?.conversationId ?? conversationId} {...(taskTarget ? { target: taskTarget } : {})} onReference={onReference} onAction={openRecordedAction} />}
     {tab === 'settings' && <ResidentControls settings={settings} busy={busy} residentStatus={`Tray: ${platform.resident}`} notificationStatus={`Notifications: ${platform.notification}. OS delivery and permission are not guaranteed.`} error={error}
       onChange={value => void run(async () => { await client.setResident(value); if (alive.current) { setSettings(await client.resident()); setPlatform(await window.wivyn.desktopStatus()); } }, true)} />}

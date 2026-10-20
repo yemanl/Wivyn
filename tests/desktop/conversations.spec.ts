@@ -186,7 +186,7 @@ test('conversations: B commits while A lost ACK is still pending, then both reco
   const selected = await page.evaluate(() => window.wivyn.listConversations());
   expect(selected.selectedConversationId).toBe(b);
   expect(PendingJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8'))).submissions).toEqual([input]);
-  await desktop.stop();
+  await test.step('Quit while A lost ACK remains pending', () => desktop.stop());
   ({ page } = await desktop.launch());
   for (const [id, message] of [[a, input.message], [b, 'B commits before A timeout']]) {
     const state = await page.evaluate(id => window.wivyn.getConversation(id), id!);
@@ -196,6 +196,9 @@ test('conversations: B commits while A lost ACK is still pending, then both reco
     expect(state.pending).toBeNull();
   }
   expect(desktop.calls()).toBe(2);
+  // Complete the second graceful Quit in the journey so a shutdown failure is
+  // attributed to this recovery step, before the shared fixture's final cleanup.
+  await test.step('Quit reopened desktop after exact A/B recovery', () => desktop.stop());
 });
 
 test('conversations: 64 pending entries survive rejected 65th draft and restart', async ({ desktop }) => {

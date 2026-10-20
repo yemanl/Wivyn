@@ -419,3 +419,66 @@ Prior failing files are `result-staging-races.spec.ts` and `result-staging.spec.
 Their corrected source is typechecked, with supplemental default-discovered
 ordering/selector diagnostics; corrected actual Electron remains pending_host/unrun.
 Back preservation still requires zero reload/reselection in its reopen loop.
+
+## Issue #107 saved routine-run destinations
+
+`routine-runs.spec.ts` adds three genuine native Electron journeys for exact
+scheduled/run-now task inspection, historical revisions, archived/later-page B
+work while A stays selected, authoritative reports and failed/cancelled/open/closed
+attention, no-task runs, source draft/preview return, full process keyless reopen,
+ordinary admission custody, keyboard/media/layout and disconnect. Test-local
+observers delegate to the real private handlers and compare mutation/provider
+baselines only after setup/terminal work.
+
+`routine-run-races.spec.ts` adds four supplemental mounted production-component
+cases holding parent/detail/result public reads, distinct newer task/report/Action
+selections and Back. They check same-node routine editor/page/filter/occurrence
+continuation, repeated original navigation, safe mismatched result, poll-stable
+Find/reading/focus and no navigation mutations. These synthetic ports supplement
+the native journeys and do not establish restart/runtime authority. All seven
+cases are authored/typechecked but pending_host/unrun in Coding; the complete
+same-head isolated suite and fresh independent Review remain mandatory. See
+[the current evidence map](evidence/issue-107/README.md).
+
+Issue #107's supplied full host attempt at
+`fa4bbbfbff63329b76241c5a968379c37e2643b1` passed 171/172 cases. Its
+compact routine-run journey focused the return button outside the viewport.
+The original viewport assertion is preserved; the journey additionally checks a
+scrolled source, unchanged outer-page scroll and visible returned launcher.
+Supplemental routine race cases now use compact long-content sources and require
+visible entry/return plus poll-stable panel reading. New default-discovered
+production-layout/geometry diagnostics detect the prior preventScroll-only gap.
+The [correction record](evidence/issue-107/README.md#host-electron-failure-focused-return-control-outside-the-viewport)
+separates supplied failed-head results, actual offline checks and pending_host/unrun
+corrected Electron. The host first reruns `routine-runs.spec.ts`, then the
+COMPLETE same-head isolated suite and fresh independent Review.
+
+
+Issue #107's latest supplied host run at
+`7fc708620cb77b5d1f99a618cbe014dca8b6b9f1` passes the three focused
+routine-run journeys and all seven native/supplemental routine-run cases in the
+full attempt. That COMPLETE attempt reports 171/172 passed: the sole failure is
+`result-staging.spec.ts`'s length-refusal Inbox baseline, sampled before normal
+result delivery. Shared spec setup now awaits exact result/task/conversation
+delivery before callers take no-effect baselines. The final whole-page comparison
+and mutation/provider assertions remain unchanged. Default-discovered controlled
+ordering regressions reproduce empty/unrelated baseline races; they do not execute
+Electron. The current host-first target is `result-staging.spec.ts`, then the
+COMPLETE same-head isolated suite and fresh independent Review. Corrected Electron
+remains pending_host/unrun in Coding. See the [current correction and command map](evidence/issue-107/README.md#current-validation-settle-delivery-before-staging-baselines).
+
+
+Issue #107's next supplied host run at
+`8f91fb2498c971a7605daa5d207b0bc80cafa5e3` passes all ten staging
+journeys in focused and full execution and all seven routine-run journeys. The
+COMPLETE attempt is still 171/172 with an additional worker teardown error: the
+A lost-ACK/B independent commit/recovery case in `conversations.spec.ts` times
+out during desktop teardown. The journey now names its first and final graceful
+Quits explicitly, with final Quit inside the test body. Both use the original
+shared stop/cleanup procedure and unchanged assertions/timeouts; no failure is
+bypassed. A new native Harness/SQLite regression checks two configured close/reopen
+cycles, lock release, retained journal, exact answers and no replay under a withheld
+client ACK. Its local pass does not reproduce or resolve Electron teardown.
+Host-first validation now targets `conversations.spec.ts`, then the COMPLETE
+same-head suite and fresh independent Review. Host traces and corrected Electron
+execution remain unavailable in Coding. See the [current diagnostic record](evidence/issue-107/README.md#current-validation-conversation-recovery-teardown-diagnostic).

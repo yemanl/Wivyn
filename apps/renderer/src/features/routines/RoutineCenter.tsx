@@ -14,7 +14,8 @@ export function scheduleText(s: Routine['schedule']) {
   return `${s.kind === 'daily' ? 'Every day' : s.weekdays.map(d => days[d - 1]).join(', ')} at ${s.time} (${s.zone})`;
 }
 /** Parent owns IDs, drafts, expiry clock, pagination and unresolved replies. No IPC/storage/timers here. */
-export function RoutineCenter({ routines, proposals, occurrences, busy, now, error, onConfirm, onControl, onEdit, onReload, onMore, activeOnly = false, onActiveOnly, pageStatus = 'ready', hasPage = true, connected = true, occurrencesUnavailable = false }: {
+export function RoutineCenter({ routines, proposals, occurrences, busy, now, error, onConfirm, onControl, onEdit, onReload, onMore, activeOnly = false, onActiveOnly, pageStatus = 'ready', hasPage = true, connected = true, occurrencesUnavailable = false, onOpenOccurrence }: {
+  onOpenOccurrence?(routine: Routine, occurrence: Occurrence): void;
   activeOnly?: boolean; onActiveOnly?(value: boolean): void; pageStatus?: 'idle' | 'loading' | 'ready' | 'unavailable'; hasPage?: boolean; connected?: boolean; occurrencesUnavailable?: boolean;
   routines: readonly Routine[]; proposals: readonly RoutineProposalView[]; occurrences: readonly Occurrence[];
   busy: boolean; now: string; error?: string; onConfirm(input: ReturnType<typeof RoutineDecisionSchema.parse>): void;
@@ -56,7 +57,14 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
         <button type="button" disabled={paging} onClick={() => { if (!paging) onEdit(r); }}>Modify plan</button>
         <button type="button" disabled={paging} onClick={() => { if (!paging) onControl('end', r); }}>End plan</button>
       </>}
-      <ul aria-label={`Runs for ${r.title}`}>{occurrences.filter(o => o.routineId === r.routineId).map(o => <li key={o.occurrenceId}>{o.scheduledAt}: {o.status}{o.reason === 'none' ? '' : ` (${reasonText[o.reason]})`}</li>)}</ul>
+      <ul aria-label={`Runs for ${r.title}`}>{occurrences.filter(o => o.routineId === r.routineId).map(o => <li key={o.occurrenceId} data-occurrence-id={o.occurrenceId} style={text}>
+        <p><time dateTime={o.scheduledAt}>{o.scheduledAt}</time>. {o.kind === 'scheduled' ? 'Scheduled' : 'Run now'}; saved revision {o.revision}.</p>
+        <p>Scheduling state: {o.status}{o.reason === 'none' ? '' : ` (${reasonText[o.reason]})`}. Scheduling settlement does not establish the task outcome.</p>
+        {o.taskId ? <button type="button" data-occurrence-open={o.occurrenceId} disabled={blocked || !onOpenOccurrence}
+          aria-label={`Open run task: ${o.scheduledAt}, ${o.kind === 'scheduled' ? 'Scheduled' : 'Run now'}, revision ${o.revision}`}
+          onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }}
+          onClick={() => { if (!blocked) onOpenOccurrence?.(r, o); }}>Open run task</button> : <p>No task is available for this run.</p>}
+      </li>)}</ul>
     </li>)}</ol>
     {onMore && <button type="button" disabled={paging || pageStatus !== 'ready'} onClick={() => { if (!paging && pageStatus === 'ready') onMore(); }}>Load more routines</button>}
   </section>;

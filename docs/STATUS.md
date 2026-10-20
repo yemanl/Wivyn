@@ -1744,3 +1744,263 @@ bundle-check and docs (102 Markdown files / 708 local links). The refreshed
 command record binds 24 source/test inputs. The supplied 162/165 host result is
 historical failed-head evidence; corrected actual Electron and independent Review
 remain pending_host/unrun.
+
+## Issue #107: inspect exact saved routine-run tasks (ready for host validation)
+
+Routines now labels each saved occurrence by time, saved revision and scheduled or
+run-now kind, with an explicit task-opening control when a binding exists and a
+truthful no-task explanation otherwise. A validated displayed-pair capture uses
+the routine's immutable source conversation and occurrence's saved task UUID,
+including earlier revisions and archived/later-page work while ordinary chat A
+stays selected. The existing TaskWorkspace supplies authoritative outcome/detail,
+matching committed report/Find, attention, exact Action and delivered follow-up
+controls; scheduling settlement alone never claims success.
+
+Each accepted opening advances the existing intentional navigation token and
+retires older parent authorization. Back fences unresolved child reads. The
+source stays mounted, hidden and inert, retaining its routine page/filter,
+loaded occurrence continuation, pending preview and editor draft. One-use
+post-render focus requests restore the exact launcher or enabled routine control
+with preventScroll and retire on deliberate owner movement. Explicit task-detail
+selection now also fences an older pending result. Navigation creates no new
+attempt or decision and changes no Engine/runtime/IPC/storage/dependency policy.
+Full Renderer loss clears navigation context; durable outcomes reopen afresh.
+
+The initial two occurrence regressions reproduced the absent launcher/no-task
+explanation, and two connected result-read regressions reproduced obsolete
+emissions after newer detail selection. The new genuine Harness/SQLite regression
+passes scheduled/run-now bindings, 17 preceding native completions, revision
+change, archive/page exclusion, wrong binding, stable public identities and
+keyless reopen with zero additional terminal provider sends. Before final focus
+regressions, full offline checks passed 736 core/integration tests and 24 script
+tests with one platform skip, plus typecheck/build/smoke. Final checks are recorded
+in the [A1–A6 evidence map](evidence/issue-107/README.md) and its command record.
+
+Three genuine native Electron journeys and four supplemental held-port mounted
+journeys are authored/default-discovered using the unchanged shared fixture.
+Actual Electron, fresh dependency preparation, final exact-head full host gates
+and fresh independent Review remain pending_host/unrun; ready_for_validation
+means source and regressions are ready for those host phases, not acceptance.
+No performance, power-loss, exactly-once-effect or native OS accessibility claim.
+
+Issue #107 final offline checks passed with the preinstalled frozen dependencies:
+complete typecheck, **738 core/integration tests; 24 script tests, one platform
+skip**, build, smoke and bundle-check. All four embedded supplemental JSX variants
+compile. The documentation script first detected a link to the not-yet-created
+command record; after creating it the complete test rerun passed. Documentation
+validation is recorded with source/test hashes in the linked command record.
+Actual Electron (all seven new cases and the COMPLETE suite), final exact-head
+host verification/fresh preparation and independent Review remain pending_host/unrun.
+
+
+## Issue #107 historical independent Review: verification evidence reconciliation
+
+These entries preserve earlier failures and unavailable-evidence statements. The
+fresh host reconciliation recorded below supplies the later offline pass for its
+named head/diff; it does not rewrite those historical records.
+
+Supplied Review at `836df31172e873a4d6c87eb5e9090cb5dc7b5b2e` finds no
+substantiated production-code defect and returns REWORK only for contradictory
+mandatory offline evidence: controller exit code 1 versus a log described as
+successful through all required commands. The concurrent Electron run is not a
+finding and its final result was not supplied. Before rework, all 17 recorded
+source/test/doc hashes matched this snapshot.
+
+The referenced controller record, original process result and retained logs are
+absent from Coding. This phase preserves product code and tests, documents the
+finding and reruns supported offline checks with direct process-status capture
+in the [Review evidence record](evidence/issue-107/review-validation.json).
+Those Coding results cannot reconcile or overwrite controller-owned historical
+status. The controller must reconcile the original process outcome/stage and
+provide consistent successful exact-head/diff-bound verification; any genuine
+failed step still requires resolution. This ordinary host validation work,
+complete Electron execution and fresh independent Review remain pending_host/unrun.
+Implementation and authored regressions remain ready_for_validation. No gate,
+runner, test assertion, discovery or policy is changed.
+
+Issue #107 evidence-only rework reran complete typecheck and `pnpm test`:
+**738 core/integration tests and 24 script tests passed; one platform test skipped**.
+Build, smoke and bundle-check also returned process status 0; all captured signals
+and spawn errors are null. Final documentation validation is recorded in the
+Review evidence file. These actual Coding subprocess results do not resolve the
+original host exit-status discrepancy or establish a result for the unavailable
+Electron run. Controller reconciliation and all final host gates remain mandatory.
+
+
+## Issue #107 host Electron correction: visible navigation focus
+
+Supplied validation at `fa4bbbfbff63329b76241c5a968379c37e2643b1` passed
+all ordinary verification and **171/172 Electron cases**. The single failure,
+in `routine-runs.spec.ts`, focused Back to routine runs outside the compact
+viewport. Historical scheduled/B/archive/keyless reopen, attention and all four
+supplemental routine race cases passed. This supplies the concrete Electron
+outcome missing from the earlier historical status entries; it is not acceptance.
+
+Three detecting geometric/production-layout checks failed before correction
+(one other guard case passed). The accepted one-use layout request now reveals
+its focused destination or returned launcher inside the panel's own viewport,
+with immediate minimal scrolling and space for the focus outline. Focus keeps
+preventScroll; deliberate owner movement, obsolete requests, hidden/unavailable
+controls and ordinary polls cannot trigger scrolling. Source state and outer
+page reading remain under their existing owners. The original failing Electron
+assertion stays intact, with added return/outer-scroll checks and strengthened
+compact mounted coverage.
+
+All 41 focused routines/task-read checks and complete typecheck pass locally.
+The new mock's closest() return annotation corrected an initial TS2322 without
+changing its behavior or assertions. Full final offline outcomes are recorded in
+the [viewport correction evidence](evidence/issue-107/viewport-validation.json)
+and [acceptance record](evidence/issue-107/README.md#host-electron-failure-focused-return-control-outside-the-viewport).
+Corrected Electron execution is pending_host/unrun; the controller first reruns
+`routine-runs.spec.ts`, then the COMPLETE same-head suite and fresh independent
+Review. No dependency, manifest, Engine policy, fixture or harness change.
+
+A further detecting regression reproduced an earlier saved-routine heading reveal
+running again after the launcher was restored (six passing geometry checks / one
+failing heading case before correction). That reveal is now consumed once per
+accepted saved routine page. Returning to the same page leaves the launcher in
+view; a genuinely new lookup can still reveal the same routine again. The four
+supplemental mounted cases also exercise this saved-routine-to-run-to-return path.
+
+Final viewport-correction offline checks passed with the frozen preinstalled
+dependencies: complete typecheck, **745 core/integration tests and 24 script tests
+passed, one platform test skipped**, build, smoke and bundle-check. All four
+updated supplemental JSX variants compile without DOM/Electron execution.
+Documentation validation and input hashes are recorded in viewport-validation.json.
+The prior failed Electron file, COMPLETE corrected-head isolated suite and fresh
+independent Review remain pending_host/unrun; no corrected Electron pass is claimed.
+
+
+## Issue #107 historical repeated controller evidence finding
+
+Reviews at `9fab928b004c7cb837c4f1869cba2b06635166d5` and
+`f58556b9447d1e2386696b8d9dfcbc25704fb377` find no substantiated production-code defect, including in the viewport correction, but
+repeat the P2/A6 controller-status conflict: exitCode 1 at offline_checks versus
+a log described as successful through all mandatory commands. All 18 viewport
+record hashes match this snapshot. The original controller evidence and process
+result are absent from Coding, so this phase preserves implementation/tests and
+records fresh direct check outcomes in the subsequentReview section of the
+[Review evidence record](evidence/issue-107/review-validation.json).
+
+The finding remains pending_host reconciliation of the retained process outcome,
+recorded status/stage and exact head/diff. Repository Coding passes cannot resolve
+or replace that controller-owned evidence. No new product regression is justified
+by this finding, and no assertions, discovery, fixture, runner or governance
+changes are made. The supplied routine-runs.spec.ts focused plan, COMPLETE
+same-head Electron suite, final verification and fresh independent Review remain
+host responsibilities; implementation remains ready_for_validation.
+
+The earlier complete evidence-only Coding revalidation passed typecheck,
+**745 core/integration tests and 24 script tests, with one platform skip**,
+build, smoke and bundle-check. Each direct subprocess returned status 0 with no
+signal or spawn error. Final documentation results are captured in the
+subsequentReview command record. These measured results preserve the product and
+test inputs and do not mark the controller evidence finding resolved. No actual
+Electron or original controller-process result is newly demonstrated here.
+
+The latestReadinessCheck in the same evidence record separately captures the
+current documentation-only phase. The latest Review still requires controller
+reconciliation, not another product-code change. No original controller process
+result or final concurrent Electron result is available in this snapshot.
+
+Current readiness checks passed complete typecheck and all 41 relevant routines/
+task-read tests, with direct process status 0 and no signal or spawn error. The
+final docs check is captured in latestReadinessCheck. This focused result does
+not replace complete regression evidence or resolve the controller finding.
+
+
+## Issue #107 supplied host reconciliation: offline passed
+
+The host now supplies a fresh actual offline pass for head
+`042cd6561abfab5c8a69c3c0a890e2a3d1bdce27`, diff
+`5184c1a9c38313a38993e66df007560cbe4058ae75d5ae23d56ef58512a7b2a0`.
+Its retained offline process exited 0 and is no longer running. The controller
+records exitCode 0, stage offline_passed and tests true; the verification log is
+bound by SHA-256 `4871bdbd60dae9ad754c8c251bbc5c1b991dc00afb2e2c8ddfe44928291d61d1`.
+The record is retained as offline107-verified.json in controller storage. These
+are supplied host facts from LOOP-ISSUE.json, not an independent read of host-only
+files by Coding.
+
+The host explains that onOffline copied unfinished-suite default status after
+Docker inspect had already proved offline exit 0. It fixed that controller bug
+outside the repository and performed this new run without rewriting history.
+This reconciles the previous P2 offline-status conflict for the named head/diff;
+the earlier unresolved/unavailable statements above describe their original phases.
+The [existing evidence record](evidence/issue-107/review-validation.json) preserves
+those records and separately reports the fresh supplied host result.
+
+The diagnostic did not start Electron (e2e false). Complete isolated Electron,
+fresh independent Review and final exact-head verification after this documentation
+change remain pending_host/unrun. No acceptance or corrected Electron pass is
+claimed. Implementation and authored regressions remain ready_for_validation;
+this change updates only scoped documentation/evidence.
+
+For this documentation/evidence correction, newly executed complete typecheck and
+all 41 relevant routines/task-read tests passed with process status 0, null signal
+and no spawn error. The final docs check is recorded separately in
+reconciliationDocumentationChecks. Product and test inputs remain unchanged; no
+new product regression is warranted by the externally fixed controller metadata
+bug. These focused Coding checks do not replace complete final host validation.
+
+
+## Issue #107 latest host validation: delivery-baseline setup correction
+
+Supplied host logs at `7fc708620cb77b5d1f99a618cbe014dca8b6b9f1`
+show successful frozen preparation and all offline gates (745 core/integration
+passes; 24 script passes, one platform skip). All three focused routine-run
+journeys and all seven native/supplemental routine-run cases in the COMPLETE
+Electron attempt pass, including entry/return viewport visibility. The full
+attempt reports **171/172 passed**; its sole failure is the existing length-refusal
+journey in `result-staging.spec.ts`. Its no-mutation baseline captured an empty
+Inbox before the independent delivery wake; the final comparison saw the normal
+completed result. These are supplied host results, not Coding execution.
+
+The spec's shared setup now awaits the exact result/task/conversation delivery
+before returning for baseline capture. The final whole-Inbox equality assertion
+and other report/Find, mutation/provider, keyboard/media and recovery checks stay
+intact. Two new default-discovered diagnostics execute the actual helper with
+controlled delayed delivery; both empty and unrelated-result catalogs fail before
+correction and pass afterwards. Product code and the trusted fixture/runner are
+unchanged. See the [current acceptance/evidence map](evidence/issue-107/README.md#current-validation-settle-delivery-before-staging-baselines)
+and [command record](evidence/issue-107/delivery-validation.json).
+
+Newly executed complete typecheck and all **198 affected renderer task/routine
+and connected Harness/SQLite tests** pass locally. Documentation validation is
+recorded separately in the command record. These are relevant offline checks,
+not a complete regression or Electron acceptance pass. The current host-first
+target is `tests/desktop/result-staging.spec.ts`, then the COMPLETE same-head
+isolated Electron suite, final exact-head verification and fresh independent
+Review. Those final checks remain pending_host/unrun in Coding; implementation
+and authored regressions remain ready_for_validation.
+
+
+## Issue #107 current host finding: conversation recovery teardown
+
+The latest supplied host logs at
+`8f91fb2498c971a7605daa5d207b0bc80cafa5e3` pass frozen preparation,
+all offline gates (747 core/integration tests, 24 script passes, one platform
+skip), all ten staging journeys in both focused/full execution, and all seven
+native/supplemental routine-run journeys. The COMPLETE attempt remains failed:
+171/172 tests pass, while the existing lost-ACK A/B recovery journey in
+`conversations.spec.ts` times out during desktop teardown, with an additional
+worker teardown error. No product assertion failure or exact stalled cleanup
+operation is supplied. Host traces/process state are not available in Coding.
+
+A new native default-discovered regression covers committed A/B chats with A's
+client ACK withheld, original pending journal retained, default automatic memory,
+two configured graceful closes/reopens, Engine lock release, unchanged exact
+answers/request IDs and no ordinary-chat replay. Subsequent keyless inspection
+and close add no provider sends. This passes locally and does not reproduce or
+claim to fix the actual Electron teardown timeout. The Electron journey now makes
+both Quits explicit named steps using the unchanged shared fixture/stop procedure,
+assertions and timeouts, including final Quit before fixture teardown. No runtime
+or trusted harness change is justified by the available evidence.
+
+Complete typecheck and **67 affected native/controller/renderer tests** pass in
+this phase. Documentation results and source/output hashes are in the
+[teardown record](evidence/issue-107/teardown-validation.json), with the
+[current acceptance limits](evidence/issue-107/README.md#current-validation-conversation-recovery-teardown-diagnostic).
+The current host-first target is `tests/desktop/conversations.spec.ts`, then the
+COMPLETE same-head isolated Electron suite, exact-head mandatory verification and
+fresh independent Review. Those host checks remain pending_host/unrun; the timeout
+cause is unresolved. Source and authored regressions remain ready_for_validation.

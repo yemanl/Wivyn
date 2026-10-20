@@ -356,7 +356,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
     <PagedTaskCenter unavailableTaskIds={unavailableTaskIds} page={displayedPage} archived={archived} detail={null} busy={locked || operation?.status === 'unknown' || operation?.status === 'refused'} error={error || (!connected ? 'Could not read task history.' : '')}
       onNext={cursor => void run(() => reload(cursor))} onReload={() => void run(() => reload())}
       onArchivedChange={value => { setArchived(value); void run(() => reload(undefined, value)); }}
-      onDetail={binding => { if (!locked) { onNavigate?.(); void detailController.select(binding); } }}
+      onDetail={binding => { if (!locked) { onNavigate?.(); resultLookup.suspend(); void detailController.select(binding); } }}
       onArchive={(binding, value) => void run(async () => { await client.archive({ ...binding, archived: value }); if (detailController.state().binding?.taskId === binding.taskId) await detailController.refresh(); }, true)}
       onCancel={binding => void run(() => window.wivyn.execution.tasks.cancel(binding), true)}
       onCloseAttention={closeAttention}
