@@ -281,11 +281,19 @@ test('Result Find: unresolved ordinary admission keeps exact journal identity an
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
   await openPanel(page); const task = await createTask(page, 'Report before ordinary admission'); const result = await committed(page, task.taskId);
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  // Back schedules launcher focus in the shell's next animation frame. Observe
+  // that return before typing so it cannot interrupt the ordinary Enter below.
+  await expect(page.getByRole('button', { name: 'Routines & inbox', exact: true })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Routines and inbox', exact: true })).toHaveCount(0);
   await editor(page).fill('Retained original ordinary request'); await editor(page).press('Enter');
   await expect(page.getByRole('alert')).toContainText('Admission unknown');
   const bytes = await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8');
   const journal = JSON.parse(bytes) as { submissions: { conversationId: string; requestId: string; message: string }[] };
   const original: { conversationId: string; requestId: string; message: string } = journal.submissions[0]!;
+  expect(journal.submissions).toHaveLength(1); expect(original.message).toBe('Retained original ordinary request');
+  expect(original.conversationId).toBe(result.conversationId);
+  const absent = await savedChat(page); expect(absent.snapshot.requests).toEqual([]); expect(absent.pending).toMatchObject(original);
+  expect(desktop.calls()).toBe(1);
   await openPanel(page); await openTaskResult(page); await find(page, 'echo'); await expect(count(page)).toHaveText('1 of 8');
   await query(page).press('Enter'); await query(page).press('Escape');
   expect(await readFile(join(desktop.directory, 'desktop-pending.json'), 'utf8')).toBe(bytes);

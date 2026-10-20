@@ -539,3 +539,15 @@ discovery, retained raw strings, refusal and original immutable retry through re
 those remain supplemental presentation evidence. All actual Electron execution and
 the COMPLETE same-head suite/fresh independent Review are pending_host/unrun in Coding.
 [The A1–A6 evidence map](evidence/issue-113/README.md) records actual offline results.
+
+The supplied #113 host run at `bc01a9b9c8641731f3e676569c541c58e34a2a29`
+passed 208/209 cases, including the allowance/repair/expired journeys above. The sole
+failure was Result Find's ordinary absent-admission setup immediately after Back.
+That journey now observes the shell's scheduled launcher-focus return and panel
+removal before keyboard typing. Its original admission-alert, exact journal,
+Result Find, complete restart, same-ID retry and provider checks remain, with added
+single-input/message/source and absent-history assertions. A default-discovered
+production-callback/spec-setup diagnostic detects the ordering gap; corrected actual
+Electron remains pending_host/unrun. The host first reruns `result-find.spec.ts`,
+then the COMPLETE same-head suite and fresh independent Review. See the
+[scoped reproduction and evidence](evidence/issue-113/README.md#supplied-electron-failure-ordinary-admission-setup-after-back).

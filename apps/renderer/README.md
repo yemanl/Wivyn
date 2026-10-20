@@ -817,3 +817,10 @@ confirmation, unknown-operation retry and Engine accounting retain their owners.
 See [routine behavior](src/features/routines/README.md#exact-execution-allowance-text-issue-113)
 and [regressions/actual evidence](../../docs/evidence/issue-113/README.md). Actual
 Electron, final exact-head host validation and independent Review are pending_host/unrun.
+
+The #113 preservation regression now waits for the existing shell launcher-focus
+return after Back before typing an unrelated ordinary admission. Exact alert,
+journal/source/request, report/Find, same-ID retry, full restart and provider checks
+remain; product focus/admission ownership is unchanged. The supplied allowance/
+expiry/repair journeys passed in a 208/209 host run; corrected full validation is
+pending_host/unrun. [Failure reproduction and current evidence](../../docs/evidence/issue-113/README.md#supplied-electron-failure-ordinary-admission-setup-after-back).

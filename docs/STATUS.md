@@ -2371,3 +2371,35 @@ contracts build, without DOM/Electron execution. Direct process statuses and inp
 output hashes are retained in the linked command record. Actual Electron and final
 exact-head host verification/fresh preparation and independent Review remain
 pending_host/unrun; no acceptance or current-head Electron pass is claimed.
+
+## Issue #113 host validation correction: ordinary admission after Back
+
+Supplied validation at `bc01a9b9c8641731f3e676569c541c58e34a2a29` passed
+all offline gates (881 core/integration tests; 24 script passes / one platform skip)
+and **208/209 isolated Electron cases**. Allowance, repair and expired-review journeys
+passed; the existing Result Find retained ordinary-admission case failed to observe
+`Admission unknown` after immediate Back → type → Enter. These supplied host results
+supersede the earlier unavailable-Electron statements for that historical head.
+
+A new default-discovered diagnostic executes the actual shell Back callback and
+spec setup, reproducing a scheduled launcher-focus return interrupting ordinary
+Enter before submission. The spec now awaits that focus return and panel removal
+before typing. The required admission alert and all original journal/identity/Find/
+full-restart/retry/provider assertions remain, with added exact message/source,
+single-entry journal and authoritative absent-history checks. This controlled
+ordering reproduction is not a definitive runtime diagnosis or an Electron pass;
+host traces are unavailable here. No product, fixture, harness, timeout, retry,
+dependency or manifest change is included.
+
+All 19 focused diagnostics/presentation tests pass locally. Final offline commands
+are recorded in the [host failure evidence](evidence/issue-113/README.md#supplied-electron-failure-ordinary-admission-setup-after-back).
+The host-first file is `tests/desktop/result-find.spec.ts`, followed by the COMPLETE
+same-head suite, final exact-head/diff-bound verification/fresh preparation and fresh
+independent Review. Those checks remain pending_host/unrun; implementation and
+authored regressions remain ready_for_validation without an acceptance claim.
+
+Correction-local verification returned direct status 0 for complete typecheck,
+**882 core/integration tests**, **24 script passes / one platform skip**, and docs
+(**106 Markdown files / 804 local links**). The separate admission-validation record
+binds current inputs and measured outputs. No production bundling change is included;
+corrected focused/full Electron and fresh independent Review remain pending_host/unrun.

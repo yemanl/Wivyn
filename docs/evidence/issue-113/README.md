@@ -24,7 +24,7 @@ preview checks, separate confirmation and immutable original-operation retry rem
 
 ## Reproduction and regression boundary
 
-There is no supplied prior Review or failed Electron file in LOOP-ISSUE.json.
+The initial Coding snapshot supplied no prior Review or failed Electron file.
 Before changing production code, the first two tests in
 [allowance.test.ts](../../../apps/renderer/src/features/routines/allowance.test.ts)
 ran against the original editor/controller. Both failed: clearing tools emitted a
@@ -66,7 +66,7 @@ Primary changed Desktop files are `routine-allowance.spec.ts`,
 `routine-repair-races.spec.ts` and `routine-expired.spec.ts`. Existing
 `routine-repair.spec.ts`, `routine-expired-races.spec.ts`, routine-run/navigation,
 task-configuration and retained-admission suites remain compatibility coverage.
-No prior failed Electron file is supplied for this initial implementation. Focused
+No prior failed Electron file was supplied for the initial implementation. Focused
 host results are diagnostic only and cannot replace the mandatory COMPLETE suite.
 
 Engine enforcement, contracts/ranges/defaults, durable formats, dependencies,
@@ -85,3 +85,51 @@ the production guard rather than waiting for Playwright to consider them enabled
 Actual native Electron and all final host/Review proof remain pending_host/unrun.
 The command record captures final process outcomes, output hashes and source/test/
 document input hashes without asserting a Git SHA unavailable in this snapshot.
+
+## Supplied Electron failure: ordinary admission setup after Back
+
+The host run at `bc01a9b9c8641731f3e676569c541c58e34a2a29` passed frozen
+preparation and all offline gates (881 core/integration tests; 24 script passes,
+one platform skip). Four complete Electron shards reported 47/48, 57/57, 53/53
+and 51/51: **208/209 passed**. Both new allowance journeys, extended repair races
+and both expired-review journeys passed. The complete run failed in the existing
+`result-find.spec.ts` retained ordinary-admission journey: after Back and Enter,
+its required `Admission unknown` alert never appeared. A transient saved-review
+disconnection alert appeared in the supplied locator log. This is historical failed-
+head evidence; it supersedes the initial snapshot's absence of Electron results,
+without establishing acceptance or revised-source execution.
+
+The shell's actual Back callback closes the panel and schedules launcher focus
+in `requestAnimationFrame`. The failing journey typed immediately afterward.
+A new default-discovered diagnostic executes that callback and the actual spec
+setup with a controlled frame delivered between locator focus and Enter delivery.
+Before the correction it fails with zero ordinary submissions: the pending focus
+moves to the launcher and Enter reopens the panel. After the correction it passes.
+This models a concrete ordering gap; unavailable host traces/screenshots prevent
+claiming it is a definitive diagnosis of that specific Electron attempt.
+
+The journey now observes the returned **Routines & inbox** launcher focus and panel
+removal before typing. Its original `Admission unknown` assertion remains. Added
+checks require exactly one journal input, the intended message/source conversation,
+authoritative absent ordinary history with the exact retained payload and unchanged
+provider count. The original journal-byte preservation through Result Find, separate
+explicit same-request retry, complete process restart, exact committed request/answer,
+original task result and total provider assertions remain intact. Product code,
+fixtures, timeouts, retries, runner, dependencies and manifests do not change.
+
+The detecting diagnostic and 18 related result-Find/Back/staging tests pass locally
+(19 total). Final typecheck/test/docs process results and source hashes are recorded
+separately in [admission-validation.json](admission-validation.json); the original
+implementation command record remains historical. Related coverage includes
+`result-find.spec.ts`, `result-staging.spec.ts`, `skill-inspection.spec.ts` and ordinary
+conversation/admission recovery. The host first reruns the prior-failing
+`tests/desktop/result-find.spec.ts`, then the COMPLETE same-head isolated suite and
+fresh independent Review. Corrected actual Electron, fresh preparation and final
+exact-head/diff-bound validation remain **pending_host/unrun** in Coding.
+
+Final correction-local checks returned direct process status 0 for complete
+workspace/Desktop typecheck, **882 core/integration tests; 24 script passes / one
+platform skip**, and docs (**106 Markdown files / 804 local links**). This phase
+changes tests/docs only, so it does not rerun unaffected product builds/smoke/bundle
+checks; supplied successful checks for the historical head remain separate evidence.
+No corrected Electron or independent-Review pass is claimed.
