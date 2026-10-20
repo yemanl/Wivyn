@@ -726,3 +726,44 @@ ordinary polls, late reads and unavailable/hidden controls cannot replay it.
 Saved-routine heading reveal is consumed once per accepted page, so returning
 from a run cannot scroll that earlier heading over the restored occurrence. A
 new explicit saved lookup can still reveal the same routine again.
+
+## Issue #109: repair a confirmed routine after authority disappears
+
+Modify plan now preserves saved capability UUID/label pairs, displays unavailable
+ones with explicit removal controls, and supports removing every selection.
+Explicit routine-capability Refresh distinguishes failure/stale data from successful
+empty discovery, preserves deliberate choices/none and leaves later grants unchecked.
+Changed labels cannot masquerade as checked current choices. Review freezes a fresh
+exact operation under the original routine/origin/revision; only separate confirmation
+activates it, including a previously paused plan. Unknown operations retain their
+original closure across panel remount without automatic resend or replacement.
+
+[Routine ownership and accessibility](src/features/routines/README.md#repair-unavailable-capability-selections-issue-109)
+and the [acceptance/test record](../../docs/evidence/issue-109/README.md) map the
+controller, production Engine and authored actual Electron repair journeys. Existing
+Engine authority, task allowance, admitted bindings, current revocation, occurrence
+navigation and ordinary chat/report/admission ownership remain unchanged. Complete
+isolated Electron and fresh independent Review remain pending_host/unrun in Coding.
+
+
+Routine repair confirmation enables normal scheduling; eligible due work may
+start immediately. Run now is its separate explicit operation. Shared execution
+ownership serializes mutation attempts across panel remount, and exact-operation
+cleanup preserves a newer unknown proposal. Focus recovery covers both current
+capability retirement during refresh and Cancel modifications during a held routine
+page read. [Review correction evidence](../../docs/evidence/issue-109/README.md#independent-review-corrections)
+records the default regressions and pending mounted/native Electron validation.
+
+Routine capability deselection also captures focus before a loading/stale current
+checkbox becomes natively disabled without unmounting. Post-render recovery uses
+its enabled Refresh control; ready-state deselection and deliberate owner focus
+movement retain their existing focus. Additions and review still wait for current
+successful discovery. The [focused correction record](../../docs/evidence/issue-109/README.md#focus-before-native-disabling)
+maps the handler regressions and pending actual Electron keyboard coverage.
+
+
+The routine modification instructions field uses a separate visible label and a
+unique React ID, preserving exact labelled lookup and label-click focus for saved,
+empty and edited instructions. The [label correction record](../../docs/evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures)
+records the supplied four Electron failures, detecting static regressions and
+pending corrected-source host reruns.

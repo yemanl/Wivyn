@@ -192,3 +192,31 @@ routine/occurrence association, revision change, first-page/archive exclusion,
 wrong-binding rejection and graceful keyless reopen without additional terminal
 provider sends. [Feature evidence](../../../../docs/evidence/issue-107/README.md)
 separates those executed checks from pending actual Electron/independent Review.
+
+## Confirmed-routine capability repair (Issue #109)
+
+The Renderer can now explicitly remove unavailable saved UUID/label pairs before
+submitting a narrowed or empty fresh preview through the existing service. Engine
+exact-pair/current-authority resolution, immutable proposal/digest/expiry, original
+origin/expected revision and separate confirmation remain unchanged. Confirmation
+activates a modified paused routine. Already-admitted tasks keep original bindings,
+content, ceilings, limits, consumption and deadlines; current dispatch revocation
+still applies and later grants cannot widen them.
+
+Three connected `routine repair` regressions in
+[proactive-integration.test.ts](../proactive-integration.test.ts) use real
+Harness/SQLite/current authority and the production repair controller. They cover
+selected native workspace execution, omitted/empty refusal, physical sends,
+allowance/result identity across keyless reopen, stale pair/revision/confirmation
+refusal and actual admitted routine-row immutability before later revoked dispatch.
+No Engine product policy or persistence changes. The
+[feature evidence](../../../../docs/evidence/issue-109/README.md) distinguishes
+executed offline native checks from pending actual Electron/final Review.
+
+
+The due-confirmation regression repairs a paused one-time routine to an instant
+already within grace and confirms through production private dispatch. Without
+Run now it observes one scheduled native task, the repaired revision/allowance,
+one physical send, and the same authoritative result after keyless reopen. This
+preserves existing scheduler behavior and supports the Renderer disclosure that
+confirmation may enable eligible due work immediately.

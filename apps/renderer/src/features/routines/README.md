@@ -96,3 +96,66 @@ ordinary polls, late reads and unavailable/hidden controls cannot replay it.
 Saved-routine heading reveal is consumed once per accepted page, so returning
 from a run cannot scroll that earlier heading over the restored occurrence. A
 new explicit saved lookup can still reveal the same routine again.
+
+## Repair unavailable capability selections (Issue #109)
+
+`repair-controller.ts` and `RoutineCapabilities` retain the exact saved definition
+when Modify plan opens. Current selections compare UUID **and** label; unavailable
+captured pairs remain visible and keyboard-removable, including all selections.
+A changed label cannot check its replacement, and duplicate labels retain separate
+UUIDs. Explicit Refresh preserves the latest choices/none and leaves later grants
+unchecked. Successful empty discovery permits empty review after deliberate removal;
+loading, unavailable/stale discovery and invalid retained pairs block review.
+
+The window-only routine session owns draft/origin/revision and retained proposal
+closure independently of view subscriptions. Every new review freezes a copied
+payload/fresh proposal UUID; original-operation retry cannot read another editor.
+Definite refusal preserves editing; uncertain persistence/lookup retains the
+operation. Discovery/editor/connection/mount fences and separate presentation tokens
+keep old replies from another draft while allowing authoritative exact settlement
+after unmount. Remount/reconnect never resend. Only separate exact confirmation
+activates the revision, including a paused routine; Run now remains explicit.
+
+Focused removal returns to enabled Refresh with preventScroll/panel reveal when
+the retired control still owns focus. Review completion waits for rendered enabled
+confirmation; failed review and cancellation retain usable recovery focus, respecting
+owner movement. The [Issue #109 acceptance and actual checks](../../../../../docs/evidence/issue-109/README.md)
+separate default controller/native results from authored genuine and supplemental
+Electron journeys and mandatory pending host validation/Review. No durable draft
+journal, permission restoration or Engine enforcement change is added.
+
+
+Issue #109 Review corrections serialize mutation executions in the shared window
+session, including explicit retries after remount. Pending cleanup compares the
+exact operation and execution token; an old completion cannot clear another
+operation or unlock its current view. Retry stays disabled until the in-flight
+attempt settles, and a later explicit retry still uses the original immutable
+UUID/payload. Reads/reconnect/remount never resend.
+
+Confirmation activates normal scheduling, including for a paused revision, and
+eligible due work may start immediately. **Run now** is the separate explicit
+operation; it is not required for already eligible scheduled work. Cancellation
+uses the enabled Routines tab if a held routine-page refresh leaves ordinary
+controls unavailable. Current and unavailable capability controls share ownership
+capture at detachment and post-render focus recovery to enabled capability Refresh.
+Changing discovery cannot steal focus deliberately moved elsewhere, including blur.
+See the [Review corrections and actual checks](../../../../../docs/evidence/issue-109/README.md#independent-review-corrections)
+for the detecting regressions, native due-confirmation case and unrun mounted tests.
+
+When Space deselects a current choice during loading or stale discovery, that
+same checkbox becomes natively disabled in place. Its change handler captures
+focus ownership before the selection update; the existing post-render recovery
+then focuses enabled capability Refresh with preventScroll and panel-only reveal.
+The checkbox keeps its UUID/label key and the original addition/review guards.
+Ready-state deselection keeps focus on the current checkbox. Background changes,
+deliberately moved focus and later discovery replies cannot replay recovery.
+[Focused correction evidence](../../../../../docs/evidence/issue-109/README.md#focus-before-native-disabling)
+distinguishes controlled handler regressions from the authored mounted keyboard cases.
+
+
+The routine instructions textarea has a separate visible **Instructions** label
+associated through React's unique per-instance ID. Initial saved text and later
+controlled edits cannot become part of the label text. Clicking the label still
+focuses its textarea, including after panel remount. Static association/escaping
+regressions and the exact-label Electron recovery/due-confirmation assertions are
+mapped in the [label correction record](../../../../../docs/evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures).

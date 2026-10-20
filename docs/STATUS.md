@@ -2004,3 +2004,172 @@ The current host-first target is `tests/desktop/conversations.spec.ts`, then the
 COMPLETE same-head isolated Electron suite, exact-head mandatory verification and
 fresh independent Review. Those host checks remain pending_host/unrun; the timeout
 cause is unresolved. Source and authored regressions remain ready_for_validation.
+
+## Issue #109: repair unavailable confirmed-routine capabilities (ready for host validation)
+
+Modify plan now retains the saved definition and exact capability UUID/label
+pairs, exposes unavailable pairs for explicit keyboard removal and supports any
+subset, including none. Same-UUID changed labels cannot appear checked as current
+choices; duplicate labels keep distinct identities. Explicit routine-capability
+Refresh preserves the latest deliberate selections and leaves later grants
+unchecked. Loading, unavailable/stale discovery and invalid retained pairs block
+review; successful empty discovery permits review after all saved pairs are removed.
+
+A routine-owned window session retains draft/origin/expected revision and original
+unknown-operation closure independently of mounted views. Fresh review freezes the
+complete copied proposal input/UUID; retries cannot rebuild from a newer editor.
+Exact authoritative preview identity/payload/digest/expiry is validated before
+presentation. Definite refusal keeps editing available; delayed settlement cannot
+clear a replacement draft, and discovery/proposal view tokens fence old replies
+across disconnect/remount. Reconnect/remount never resend. Separate confirmation
+activates the revision, explicitly disclosed for paused plans; Run now remains a
+separate operation. Keyboard removal/review/cancellation focus respects owner
+movement and reveals only accepted destinations inside the panel viewport.
+
+The source diagnostic reproduced the original UUID-only checked state and absent
+removal control. Default-discovered controller/component regressions and two new
+connected real Harness/SQLite tests cover repair, exact authority/confirmation,
+selected/omitted/empty native tools, frozen allowance, prior admitted routine
+immutability, revocation and keyless result/accounting identity. Two genuine
+Electron journeys and five supplemental held-port mounted cases are authored
+using unchanged fixtures/harness. The [A1–A6 map and actual command record](evidence/issue-109/README.md)
+separate executed offline checks from **pending_host/unrun** actual Electron,
+fresh dependency preparation, final exact-head full validation and independent
+Review. Implementation readiness does not establish acceptance or waive gates.
+
+No Engine product enforcement, native format, transport, dependency, manifest,
+security/governance or trusted harness change is included. Unsubmitted edits and
+routine unknown operations remain window-only. No performance, power-loss,
+exactly-once-effect or native OS accessibility/IME certification is claimed.
+The assigned Issue records #107 closed/PR #108 merged; earlier pending-validation
+entries above are historical, not new evidence for this implementation.
+
+Issue #109 final post-edit offline validation passed with preinstalled frozen
+dependencies: complete typecheck, **768 core/integration tests**, **24 script tests**
+(one additional platform skip), build, smoke and bundle-check. All 18 new
+controller/static tests and both connected native repair tests are included. The
+supplemental mounted JSX also compiles without DOM/Electron execution. Documentation
+validation passed for **104 Markdown files / 743 local links**; direct process
+statuses and source/test hashes are retained in the linked command record. All
+seven authored actual Electron cases, the COMPLETE final isolated suite, fresh
+frozen preparation, exact-head host verification and fresh independent Review
+remain **pending_host/unrun**. No current-head Electron acceptance is claimed.
+
+## Issue #109 independent Review corrections
+
+Supplied Review at `11f992299e85a53764dc4edc43fc3af5cc9a714d` reports all
+offline gates passing (768 core/integration, 24 script passes/one skip) but finds
+four P2 gaps. The concurrent Electron result is not supplied; it is not a current
+pass or failure. Five new production-function regressions reproduced mutation
+recovery loss and cancellation focus loss before correction. The due-preview copy
+assertion also failed while the connected Engine scheduling behavior passed.
+
+Shared window-session execution tokens now serialize mutations and original retries
+across remount. Exact operation/token ownership fences pending cleanup, error state
+and lock release, preserving a newer unknown proposal's original payload/UUID.
+Confirmation copy now explains that normal scheduling activates and eligible due
+work may start immediately, including for a paused revision; Run now is named as
+its separate explicit operation. A connected native regression confirms a repaired
+paused once plan within grace through private dispatch and observes one scheduled
+task without Run now, frozen allowance, one physical send and keyless result recovery.
+
+Cancellation during a held routine-page read falls back to the enabled persistent
+Routines tab. Current and unavailable capability pairs now share ref-detachment
+ownership capture and post-render enabled Refresh focus recovery, including UUID
+replacement/relabel and successful empty discovery. Owner-moved focus/blur,
+preventScroll, viewport reveal, unavailable controls and one-use consumption retain
+their guards. No Engine scheduler/authority, native format, dependency, manifest,
+fixture, runner, security or governance change is included.
+
+All **103 focused routine/native checks**, complete typecheck and the full offline
+suite (**781 core/integration passes; 24 script passes and one platform skip**) pass
+locally with frozen preinstalled dependencies. Final build/bundle/docs and direct
+status/hash evidence are in the [Review correction record](evidence/issue-109/README.md#independent-review-corrections).
+Three genuine native and eleven supplemental mounted Electron cases are authored;
+actual execution, the COMPLETE corrected-head isolated suite, final exact-head host
+verification/fresh preparation and fresh independent Review remain **pending_host/unrun**.
+Implementation and authored regressions remain ready_for_validation without an
+acceptance claim. Earlier #109 results above are historical implementation evidence.
+
+Final #109 Review-correction checks recorded direct process status 0 for typecheck,
+781 core/integration tests, 24 script passes/one platform skip, build, smoke,
+bundle-check and docs (**104 Markdown files / 750 local links**). The extended
+supplemental JSX bundle compiles only; DOM/Electron execution is pending_host/unrun.
+The [Review validation record](evidence/issue-109/review-validation.json) binds the
+actual command outputs and current source/test inputs without claiming final
+Git-SHA-bound host acceptance or independent Review.
+
+## Issue #109 Review correction: focused deselection before native disabling
+
+Supplied Review at `fff5683bf0c1e188f3180fdc70e6f5b25a95650b` confirms the
+previous four fixes and reports successful offline gates (781 core/integration
+passes; 24 script passes/one skip), but finds one A5/P2 keyboard gap. Unchecking a
+current selected choice during loading/stale discovery disabled the same mounted
+input; retirement-only focus capture did not run. The concurrent Electron result
+is not supplied and is not treated as a failure or pass.
+
+Two new production-handler diagnostics reproduced missing capture before correction
+(7 focus tests passed / 2 failed). The choice handler now records focus ownership
+before that deselection can disable the input. Existing post-render recovery
+focuses enabled capability Refresh with preventScroll/panel reveal. Exact-pair
+keys, native disabling, narrowing and fail-closed addition/review remain unchanged;
+ready-state deselection, background changes and deliberate focus moves cannot
+trigger or replay recovery. Controller, Engine, mutation ownership, allowance,
+transport, dependencies, manifests, policy and trusted harness remain unchanged.
+
+All 9 focus-handler/geometry tests, 2 added discovery-guard tests, all 74 routine
+regressions and complete workspace/Desktop typecheck pass locally. Four new
+supplemental mounted Space cases cover held/failed discovery, later success/failure,
+same-node disabling, visible recovery focus and owner movement/blur. Three genuine
+and fifteen supplemental feature Electron cases are now authored. Actual Electron,
+the COMPLETE corrected-head isolated suite, final exact-head host verification/
+fresh preparation and fresh independent Review remain **pending_host/unrun**.
+Implementation remains ready_for_validation; see the
+[focused correction and direct command evidence](evidence/issue-109/README.md#focus-before-native-disabling).
+
+Final deselection-focus correction checks passed with direct status 0: complete
+typecheck, **786 core/integration tests**, **24 script passes/one platform skip**,
+build, smoke, bundle-check and docs (**104 Markdown files / 755 local links**).
+The supplemental JSX bundle compiles without DOM/Electron execution. Current
+input hashes and command/log outcomes are recorded in the focused evidence file;
+all eighteen feature Electron cases and final host verification/Review remain
+pending_host/unrun. These corrected-source checks are distinct from the earlier
+supplied passing head and do not establish acceptance.
+
+
+## Issue #109 validation correction: exact Instructions label
+
+The supplied host run at `8aa1d341119a153b6ed0cae9aecb19af1b6eb348`
+passed its offline checks but failed four Electron cases: three supplemental
+repair races and the genuine due-confirmation journey. All four failed to find
+`getByLabel('Instructions', { exact: true })`. The instructions textarea was
+nested in its label, making initial textarea text part of Playwright's label
+text. This supplied execution supersedes earlier passages saying no concurrent
+Electron results or failed files had been supplied. At that historical head,
+14 of the 18 feature Electron cases passed; corrected-source execution is pending.
+
+Four default-discovered rendering regressions failed before correction (5 passed /
+4 failed in RoutineCenter.test.ts). RoutineEditor now uses a separate visible label
+and a React useId association. Empty, populated and HTML-like multilingual text
+remain inert and separate from that label; simultaneous editors have distinct
+associations. Existing submit-handler tests now render inside React's hook context
+and retain their busy/invalid/discovery guards. The 29 focused editor/controller
+checks pass. Electron assertions retain exact-label lookup and additionally check
+accessible name, label-click focus, empty/edit transitions and stable IDs during
+controlled updates. No selection, mutation, Engine or trusted harness behavior
+changes. Related host rerun targets are `routine-repair-races.spec.ts` and
+`routine-repair.spec.ts`, followed by the COMPLETE same-head isolated suite.
+
+Actual corrected Electron execution, frozen preparation, final exact-head/diff-bound
+host gates and fresh independent Review remain **pending_host/unrun**. See the
+[label correction evidence](evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures)
+for this phase's actual offline results; earlier evidence records are historical.
+
+
+Final label-correction offline checks returned direct status 0: complete typecheck,
+**790 core/integration tests**, **24 script passes / one platform skip**, build,
+smoke, bundle-check and docs (**104 Markdown files / 759 local links**). The four
+new rendering regressions detect the old markup; all prior routine ownership,
+focus and native authority/restart regressions pass in the full offline suite.
+Corrected-source Electron and final host gates/independent Review are still
+pending_host/unrun. No Electron runtime or Docker invocation was attempted here.

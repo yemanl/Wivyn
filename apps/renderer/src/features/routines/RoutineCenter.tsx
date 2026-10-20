@@ -36,11 +36,12 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
       return <li key={p.proposalId}>
         <h3>{p.title}</h3><p>{scheduleText(p.schedule)}</p>
         <p>Originating chat: {p.conversationId}</p><p style={text}>{p.content}</p>
-        <p>Tools: {p.capabilities.map(c => c.label).join(', ') || 'None'}</p>
+        <p style={text}>Tools: {p.capabilities.map(c => `${c.label} (${c.id})`).join(', ') || 'None'}</p>
+        <p>Routine: {p.routineId}; expected revision {p.expectedRevision}. Digest: {p.digest}. Confirming activates normal scheduling for this revision, including a previously paused plan. Eligible due work may start immediately. Run now is a separate explicit operation.</p>
         <p>Limit: {p.budget.modelRequests} model requests, {p.budget.toolCalls} tool calls, {p.budget.durationMs / 1000} seconds. Your model provider receives the instructions.</p>
         <p>Missing local times are skipped; repeated times run at the earlier instant. The time zone stays fixed.</p>
         <p role="status">{state === 'pending' && !canConfirm && !blocked ? 'expired' : state}. Confirmation expires at {p.expiresAt}.</p>
-        <button type="button" disabled={!canConfirm} onClick={() => { if (canConfirm) onConfirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: p.expectedRevision }); }}>Confirm this exact plan</button>
+        <button type="button" data-proposal-confirm={p.proposalId} disabled={!canConfirm} onClick={() => { if (canConfirm) onConfirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: p.expectedRevision }); }}>Confirm this exact plan</button>
       </li>;
     })}</ul>
     <label><input type="checkbox" checked={activeOnly} disabled={!connected} aria-disabled={busy} onChange={event => { if (!blocked) onActiveOnly?.(event.target.checked); }} />Show only active routines</label>
