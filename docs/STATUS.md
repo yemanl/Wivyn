@@ -2221,3 +2221,41 @@ retained ordinary admission payload and journal bytes. Current source/test hashe
 and measured command statuses are recorded in the linked evidence file. All ten
 new Electron cases, COMPLETE host validation and independent Review remain
 pending_host/unrun; no Electron or Issue acceptance pass is claimed.
+
+
+## Issue #111 independent Review correction: destination-owned failure messages
+
+Supplied Review at `cab3f31b4a3064ccd51b20b33de340aec828e609` reports
+passing ordinary gates (831 core/integration tests; 24 script passes/one skip)
+but identifies a P2/A5 stale-failure defect. Held mutation rejection and delayed
+proposal-refresh failure could overwrite a newer saved destination's error. The
+concurrent complete Electron result was not supplied; no outcome is inferred.
+
+Fourteen added production-handler regressions reproduce eight failures before the
+fix and pass afterward. Both catches now guard destination error publication with
+the existing navigation/connection/lifetime identity. Original operation settlement
+still releases definite refusals, retains ambiguous frozen UUID/payload retries,
+and leaves successful mutations settled despite failed refresh. Newer preview/error,
+local editor text and deliberately moved focus retain their owners. Current
+failures remain announced; no automatic resend, new global status, Engine/IPC/
+storage/authority, dependency, manifest or trusted harness change is included.
+
+All 23 mutation/layout and 145 affected renderer tests pass locally. Four more
+supplemental mounted Electron cases exercise older definite/ambiguous rejection
+after newer saved success/refusal, owner focus and exact retained payload. They
+are authored and pending_host/unrun, bringing feature coverage to two genuine
+native journeys and twelve supplemental mounted cases. Complete corrected-head
+host validation/isolated Electron, fresh frozen preparation and fresh independent
+Review remain pending_host/unrun; implementation and regressions remain
+ready_for_validation. The [Review evidence map](evidence/issue-111/README.md#independent-review-correction-stale-mutation-failure-presentation)
+and its separate command record distinguish corrected-source checks from the
+historical passing offline head.
+
+Final Review-correction offline checks returned direct status 0 for complete
+typecheck, **845 core/integration tests**, **24 script passes / one platform skip**,
+build, smoke, bundle-check and docs (**105 Markdown files / 782 local links**).
+The extended supplemental JSX compiles without DOM/Electron execution. The separate
+Review command record binds corrected source/test/doc inputs and actual output
+hashes; the earlier 831-test record remains historical. Actual Electron, COMPLETE
+same-head host validation/fresh preparation and fresh independent Review remain
+pending_host/unrun. No acceptance or corrected Electron pass is claimed.

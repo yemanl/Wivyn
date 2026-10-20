@@ -496,10 +496,13 @@ Harness and persisting an empty-capability proposal with the existing service
 clock seam; production reopen determines expiry and performs normal delivery.
 The connected default native regression executes this helper against installed APIs.
 
-`routine-expired-races.spec.ts` authors eight supplemental mounted production-panel
+`routine-expired-races.spec.ts` authors twelve supplemental mounted production-panel
 cases for held exact reads, authoritative absence versus unavailable/existing/
 wrong bindings, superseding navigation/disconnect/unmount, deliberate focus and
 blur, enabled editor focus, and frozen unknown-operation retry through remount.
+Four cases specifically hold a replacement mutation through newer saved success/
+refusal and then reject it definitely or ambiguously, checking destination error,
+preview, focus and exact pending payload ownership.
 These ports are ordering/focus diagnostics, not native expiry or execution evidence.
 Both new files, existing repair/run/navigation/admission coverage, the COMPLETE
 same-head isolated suite and fresh independent Review remain host validation work.

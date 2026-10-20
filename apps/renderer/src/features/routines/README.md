@@ -189,3 +189,14 @@ existing cancellation/review/confirmation focus remains. No protocol, storage,
 Engine scheduler or durable draft changes. [Acceptance and actual offline results](../../../../../docs/evidence/issue-111/README.md)
 distinguish passing native/controller tests from pending_host/unrun actual Electron,
 complete exact-head validation and fresh independent Review.
+
+
+Mutation failures use the same captured navigation/connection/lifetime presentation
+fence as successful reloads, including failed post-confirmation proposal refresh.
+A late old failure cannot replace the newer saved destination's refusal or preview.
+Exact settlement stays independent: definite refusal releases its original attempt,
+ambiguous replies retain its frozen retry input, and refresh failure cannot undo
+successful mutation settlement. Current-operation failures remain announced; no
+new global error status or automatic resend is added. The [Review correction and
+command evidence](../../../../../docs/evidence/issue-111/README.md#independent-review-correction-stale-mutation-failure-presentation)
+record the detecting production-handler tests and pending_host/unrun mounted cases.

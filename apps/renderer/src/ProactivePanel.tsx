@@ -263,7 +263,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
         pending.current = null; pendingWrites.delete(conversationId);
         if (routineWrites.delete(operation) && currentPresentation()) {
           await routinePages.refresh();
-          if (!proposalWrites.has(operation) && ownsExecution() && currentPresentation()) { try { await loadProposals(); } catch { if (alive.current && ownsExecution()) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); } }
+          if (!proposalWrites.has(operation) && ownsExecution() && currentPresentation()) { try { await loadProposals(); } catch { if (currentPresentation() && ownsExecution()) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); } }
         }
       }
     }
@@ -271,7 +271,9 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       if (!ownsExecution() || write && pendingWrites.get(conversationId) !== operation) return;
       const failure = ProactiveErrorSchema.safeParse(error instanceof Error ? error.message : '');
       if (write && failure.success && !['runtime_unavailable', 'corrupt_store'].includes(failure.data)) { pending.current = null; pendingWrites.delete(conversationId); routineWrites.delete(operation); proposalWrites.delete(operation); }
-      if (alive.current) setError(write && pendingWrites.get(conversationId) === operation ? 'Reply unknown. Reconcile or retry the original operation; its identity is retained in this window.' : `Could not complete the operation${failure.success ? ` (${failure.data})` : ''}. Refresh authoritative Engine state.`);
+      // Settlement above belongs to the original operation even after navigation.
+      // Its error copy belongs only to the presentation that started it.
+      if (currentPresentation()) setError(write && pendingWrites.get(conversationId) === operation ? 'Reply unknown. Reconcile or retry the original operation; its identity is retained in this window.' : `Could not complete the operation${failure.success ? ` (${failure.data})` : ''}. Refresh authoritative Engine state.`);
     }
     finally {
       const owned = ownsExecution();

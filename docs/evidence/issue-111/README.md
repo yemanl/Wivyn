@@ -1,8 +1,9 @@
 # Issue #111: fresh review from an expired first-time routine proposal
 
 Implementation and authored regressions are ready_for_validation. This is not
-Issue acceptance. The task snapshot supplies no prior failed Electron files or
-independent Review for #111. Actual Electron, complete final exact-head/diff-bound
+Issue acceptance. The initial coding snapshot supplied no prior failed Electron
+files or independent Review for #111; the Review correction below records the
+subsequently supplied finding. Actual Electron, complete final exact-head/diff-bound
 host validation and fresh independent Review are **pending_host/unrun**.
 
 ## Behavior and authority
@@ -45,8 +46,8 @@ their original owners.
 | A2: exact fresh eligibility, authoritative absence, editable copy and safe refusal | [Read-only controller](../../../apps/renderer/src/features/routines/expired-review.ts) validates exact preview and only accepts routine not_found; [parent](../../../apps/renderer/src/ProactivePanel.tsx) validates saved Inbox binding before presentation | [Controller/component tests](../../../apps/renderer/src/features/routines/expired-review.test.ts) cover dispositions, bindings, unknown/unavailable reads, existing routine and obsolete once editing; deterministic native boundary/conflict tests pass |
 | A3: only explicit Review creates a new UUID with original binding/current authority; retained exact retry, no automatic writes | Existing [repair controller/session](../../../apps/renderer/src/features/routines/repair-controller.ts) freezes the replacement and owns retained execution independently of mounted presentation | New frozen-input/refusal/race tests and existing #109 recovery tests pass; supplemental mounted unknown/remount/retry cases authored, pending_host/unrun |
 | A4: separate confirmation, explicit native run/result/restart, immutable original, conflict/current-authority refusal | Existing Engine propose/confirm/runNow/task/result implementation; no Engine product change | [Routine native tests](../../../apps/engine/src/routines/service.test.ts) pass exact expiry, original same-ID retry, fresh UUID/deadline/digest, authority refusal, concurrent confirmed-revision conflict and reopen. Connected real Harness/SQLite test passes actual task/result/accounting/keyless identity and no terminal redispatch. Genuine Electron counterpart pending_host/unrun |
-| A5: stale reads/settlement, navigation/editor/connection/lifetime fences, focus/media, ordinary-state preservation | Independent eligibility generations and existing draft/operation ownership; navigation invalidates proposal presentation and post-confirmation reload; one-use enabled-editor focus | Default controller/component and [production mutation tests](../../../apps/renderer/src/features/routines/repair-review.test.ts) pass. Two native Electron journeys and eight [supplemental mounted cases](../../../tests/desktop/routine-expired-races.spec.ts) are authored/typechecked; actual execution pending_host/unrun |
-| A6: default tests, genuine Electron end-to-end, complete exact-head commands and fresh independent Review | Existing test discovery and unchanged host gates | Actual offline process statuses/log hashes and input hashes are in [offline-validation.json](offline-validation.json). COMPLETE isolated Electron, fresh frozen host preparation, final SHA/diff-bound verification and independent Review pending_host/unrun |
+| A5: stale reads/settlement, navigation/editor/connection/lifetime fences, focus/media, ordinary-state preservation | Independent eligibility generations and existing draft/operation ownership; navigation invalidates proposal presentation and post-confirmation reload; one-use enabled-editor focus | Default controller/component and [production mutation tests](../../../apps/renderer/src/features/routines/repair-review.test.ts) pass. Two native Electron journeys and twelve [supplemental mounted cases](../../../tests/desktop/routine-expired-races.spec.ts) are authored/typechecked; actual execution pending_host/unrun |
+| A6: default tests, genuine Electron end-to-end, complete exact-head commands and fresh independent Review | Existing test discovery and unchanged host gates | Initial offline process statuses/log hashes and input hashes are in [offline-validation.json](offline-validation.json); corrected Review-source results are in [review-validation.json](review-validation.json). COMPLETE isolated Electron, fresh frozen host preparation, final SHA/diff-bound verification and independent Review pending_host/unrun |
 
 ## Reproductions and executed checks
 
@@ -97,7 +98,7 @@ restoration or substitution. Full Quit/reopen is graceful recovery, not power-lo
 exactly-once effects or automatic lock reclamation. Linux tests do not certify
 native OS screen readers or IME. No performance claim is made.
 
-## Final offline outcome
+## Initial coding offline outcome
 
 Final serial verification on Node 22.22.3 with frozen preinstalled dependencies
 returned exit code 0 for `pnpm typecheck`, `pnpm test` (**831 core/integration
@@ -120,3 +121,61 @@ recovery editing/cancellation/refusal. All ten new actual Electron cases are
 pending_host/unrun. Input hashes and actual subprocess statuses in the command
 record are Coding evidence, not final Git-SHA/diff-bound acceptance or independent
 Review. Earlier attempts remain separately identified in that record.
+
+
+## Independent Review correction: stale mutation failure presentation
+
+Supplied Review at `cab3f31b4a3064ccd51b20b33de340aec828e609` reports
+successful exact-head offline gates (831 core/integration passes; 24 script
+passes/one skip) and returns REWORK for one P2/A5 defect. A held routine mutation
+could reject after a newer saved destination opened and overwrite that
+destination's error. The nested post-mutation proposal-refresh catch could do
+the same. The concurrent Electron result was not supplied; no Electron failure
+or pass is inferred from that pending execution.
+
+Fourteen new default-discovered regressions execute the production `run()` and,
+for saved navigation, `navigate()` handlers. The saved-navigation cases also use
+the production repair controller/session to freeze a real review input. The first
+execution of the expanded suite reported **15 passed / 8 failed**. It detected
+late conflict/runtime_unavailable publication after newer successful/failed saved
+navigation and disconnect, plus delayed proposal-refresh failure after navigation
+and disconnect. Unmounted and still-current controls are included as comparison
+cases and keep their original assertions.
+
+Both catch paths now check the existing captured navigation, connection and
+mounted-lifetime presentation fence before publishing destination-owned errors.
+Exact-operation settlement remains independent: definite refusal releases only
+its operation; ambiguous failure keeps its original closure and pending entry;
+completed mutations remain settled even if their independent refresh fails.
+No new global failure status is added. Newer destination messages/preview, local
+edits and owner focus remain intact. Explicit original retry still submits the
+same frozen proposal UUID/payload, without reading a newer editor value. Current
+failures remain announced and reconnect/read/navigation never resend.
+
+All **23 production mutation/layout tests** and all **145 related renderer
+routine/Inbox/saved-result tests** pass after correction. Four supplemental mounted
+cases were added to `routine-expired-races.spec.ts`: held replacement submission,
+newer saved preview or failed destination, late definite/ambiguous failure,
+retained retry or release, owner-moved focus/blur and unchanged payload/send counts.
+These are authored but **pending_host/unrun**, alongside the ten earlier feature
+Electron cases. The related host targets are that spec, `routine-expired.spec.ts`,
+`routine-repair-races.spec.ts` and existing saved-navigation coverage. The assigned
+prior-failed Electron file list is empty; the host still runs the COMPLETE final
+same-head suite and fresh independent Review.
+
+Corrected-source offline process results, log hashes and source/test/doc hashes
+are recorded separately in [review-validation.json](review-validation.json).
+The initial offline-validation.json above remains historical and is not relabelled
+as evidence for these corrected inputs. Actual Electron, fresh frozen preparation,
+final exact-head/diff-bound host verification and fresh independent Review remain
+**pending_host/unrun**. Implementation and authored regressions are
+ready_for_validation; no acceptance or corrected Electron pass is claimed.
+
+Final Review-correction serial checks all returned direct process status 0:
+complete typecheck, **845 core/integration passes; 24 script passes/one skip**,
+build, smoke, bundle-check and docs (**105 Markdown files / 782 local links**).
+The extended supplemental JSX compiles only. The separate Review record contains
+current source/test/doc hashes, real subprocess statuses and output digests.
+It is Coding offline evidence, not final Git-SHA/diff-bound host acceptance.
+All fourteen authored feature Electron cases, the COMPLETE isolated suite and
+fresh independent Review remain pending_host/unrun.

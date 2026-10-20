@@ -13,7 +13,7 @@ async function mount(app: ElectronApplication, page: Page) {
     const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
     const p = { proposalId: id(1), routineId: id(2), conversationId: id(3), expectedRevision: 0, title: 'Expired original', content: '<original saved instructions>', schedule: { kind: 'once', zone: 'UTC', at: '2020-01-01T00:00:00.000Z' }, capabilities: [], budget: { modelRequests: 2, toolCalls: 0, durationMs: 120000 }, digest: 'a'.repeat(64), expiresAt: '2020-01-01T00:15:00.000Z' };
     const other = { ...p, proposalId: id(4), routineId: id(5), title: 'Newer destination', content: 'Newer exact instructions' };
-    let navigation = id(10), connected = true, visible = true, version = 0, render, holdProposal = false, holdRoutine = true;
+    let navigation = id(10), connected = true, visible = true, version = 0, render, holdProposal = false, holdRoutine = true, failNavigation = false;
     const reads = [], routineReads = [], writes = [], previews = new Map();
     host.dataset.reads = '0'; host.dataset.routines = '0'; host.dataset.writes = '0'; host.dataset.confirm = '0'; host.dataset.payloads = '[]';
     const client = {
@@ -21,6 +21,7 @@ async function mount(app: ElectronApplication, page: Page) {
       inboxItem: async ({ itemId }) => ({ itemId, eventId: itemId, conversationId: p.conversationId, taskId: null, routineId: itemId === id(10) ? p.routineId : other.routineId, target: { kind: 'routine_proposal', proposalId: itemId === id(10) ? p.proposalId : other.proposalId }, createdAt: p.expiresAt, read: false, hidden: false }),
       routinesFiltered: async () => ({ items: [], next: null }), pendingProposals: async () => ({ items: [], next: null }), capabilities: async () => [],
       proposal: async ({ proposalId }) => {
+        if (proposalId === other.proposalId && failNavigation) throw new Error('runtime_unavailable');
         if (previews.has(proposalId)) return { state: 'pending', proposal: previews.get(proposalId) };
         if (proposalId === p.proposalId && holdProposal) return new Promise((resolve, reject) => { reads.push({ resolve, reject }); host.dataset.reads = String(reads.length); });
         return { state: 'expired', proposal: proposalId === p.proposalId ? p : other };
@@ -35,7 +36,7 @@ async function mount(app: ElectronApplication, page: Page) {
       if (v.kind === 'proposal-read') { holdProposal = false; const r = reads[v.index]; if (v.failure) r.reject(new Error(v.failure)); else r.resolve({ state: v.state || 'expired', proposal: v.mismatch ? { ...p, conversationId: id(88) } : p }); }
       if (v.kind === 'routine-read') { holdRoutine = false; const r = routineReads[v.index]; if (v.exists) r.resolve({ routineId: p.routineId }); else r.reject(new Error(v.failure || 'not_found')); }
       if (v.kind === 'write') { const w = writes[v.index]; if (v.failure) w.reject(new Error(v.failure)); else { const proposal = { ...w.input, digest: 'b'.repeat(64), expiresAt: '2099-01-01T00:15:00.000Z' }; previews.set(proposal.proposalId, proposal); w.resolve(proposal); } }
-      if (v.kind === 'navigate') navigation = id(11);
+      if (v.kind === 'navigate') { failNavigation = !!v.failure; navigation = id(11); }
       if (v.kind === 'disconnect') { connected = false; render(); }
       if (v.kind === 'reconnect') { connected = true; render(); }
       if (v.kind === 'unmount') { visible = false; render(); }
@@ -105,5 +106,32 @@ for (const failure of ['runtime_unavailable', 'exists', 'mismatch'] as const) te
     await expect(f.host.getByRole('alert').filter({ hasText: 'Could not prepare this expired first-time plan' })).toBeVisible(); await expect(f.editor).toHaveCount(0); await expect(f.center).toContainText('<original saved instructions>');
     await expect(f.center.getByRole('button', { name: 'Confirm this exact plan', exact: true })).toBeDisabled(); await expect(f.prepare).toBeEnabled();
     await expect(f.host).toHaveAttribute('data-writes', '0'); expect(desktop.calls()).toBe(0);
+  } finally { await f.dispose(); }
+});
+
+
+for (const code of ['conflict', 'runtime_unavailable'] as const) for (const unavailable of [false, true]) test(`mounted late ${code} cannot replace a newer saved ${unavailable ? 'destination refusal' : 'preview'}`, async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  try {
+    await f.prepare.focus(); await page.keyboard.press('Enter'); await expect(f.host).toHaveAttribute('data-routines', '1');
+    await f.control({ kind: 'routine-read', index: 0 });
+    const instructions = f.editor.getByLabel('Instructions', { exact: true }); await expect(instructions).toBeFocused();
+    await instructions.fill('Exact retained review instructions');
+    await f.editor.getByLabel('UTC instant (YYYY-MM-DDTHH:mm:ss.sssZ)', { exact: true }).fill('2099-01-01T00:00:00.000Z');
+    const review = f.editor.getByRole('button', { name: 'Review modified plan', exact: true }); await expect(review).toHaveAttribute('aria-disabled', 'false'); await review.focus(); await page.keyboard.press('Space');
+    await expect(f.host).toHaveAttribute('data-writes', '1'); const payloads = await f.host.getAttribute('data-payloads');
+    await f.control({ kind: 'navigate', ...(unavailable ? { failure: 'runtime_unavailable' } : {}) });
+    const destinationError = 'Could not open saved destination. Refresh authoritative Engine state.';
+    if (unavailable) await expect(f.center.getByRole('alert')).toHaveText(destinationError);
+    else { await expect(f.center).toContainText('Newer exact instructions'); await expect(f.host.getByRole('alert')).toHaveCount(0); }
+    await f.owner.focus(); await f.owner.evaluate(el => (el as HTMLElement).blur());
+    await f.control({ kind: 'write', index: 0, failure: code });
+    const retry = f.host.getByRole('button', { name: 'Retry original operation', exact: true });
+    if (code === 'runtime_unavailable') await expect(retry).toBeEnabled(); else { await expect(f.prepare).toBeEnabled(); await expect(retry).toHaveCount(0); }
+    if (unavailable) await expect(f.center.getByRole('alert')).toHaveText(destinationError);
+    else { await expect(f.center).toContainText('Newer exact instructions'); await expect(f.host.getByRole('alert')).toHaveCount(0); }
+    await expect(instructions).toHaveValue('Exact retained review instructions'); expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await expect(f.host).toHaveAttribute('data-payloads', payloads!); await expect(f.host).toHaveAttribute('data-writes', '1'); await expect(f.host).toHaveAttribute('data-confirm', '0'); expect(desktop.calls()).toBe(0);
+    await desktop.capture('expired-routine-stale-failure-presentation');
   } finally { await f.dispose(); }
 });

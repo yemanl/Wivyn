@@ -783,3 +783,10 @@ payload. Navigation/connection/lifetime fences and enabled post-render focus pro
 newer edits/destinations and deliberate owner focus. See the [routines behavior](src/features/routines/README.md#fresh-review-of-an-expired-first-time-proposal-issue-111)
 and [A1–A6 evidence](../../docs/evidence/issue-111/README.md). Actual Electron and
 final exact-head verification/independent Review remain pending_host/unrun in Coding.
+
+
+Routine mutation errors are owned by the navigation/connection/mounted presentation
+that initiated them. Late failure and proposal-refresh failure keep newer saved
+destination messages intact while the exact original operation still settles or
+retains its immutable retry. [Review regression evidence](../../docs/evidence/issue-111/README.md#independent-review-correction-stale-mutation-failure-presentation)
+separates actual offline checks from authored, unrun Electron cases.
