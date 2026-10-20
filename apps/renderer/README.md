@@ -790,3 +790,9 @@ that initiated them. Late failure and proposal-refresh failure keep newer saved
 destination messages intact while the exact original operation still settles or
 retains its immutable retry. [Review regression evidence](../../docs/evidence/issue-111/README.md#independent-review-correction-stale-mutation-failure-presentation)
 separates actual offline checks from authored, unrun Electron cases.
+
+
+Explicit routine proposal refresh owns its failures under the same current read,
+editor and presentation fences as success. A late read cannot replace a newer
+saved destination's error or preview, or publish after disconnect/unmount; current
+failures still announce safe retry guidance. See the [explicit-refresh evidence](../../docs/evidence/issue-111/README.md#independent-review-correction-explicit-proposal-refresh-ownership).

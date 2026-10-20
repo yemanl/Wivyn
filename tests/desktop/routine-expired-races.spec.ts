@@ -13,13 +13,18 @@ async function mount(app: ElectronApplication, page: Page) {
     const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
     const p = { proposalId: id(1), routineId: id(2), conversationId: id(3), expectedRevision: 0, title: 'Expired original', content: '<original saved instructions>', schedule: { kind: 'once', zone: 'UTC', at: '2020-01-01T00:00:00.000Z' }, capabilities: [], budget: { modelRequests: 2, toolCalls: 0, durationMs: 120000 }, digest: 'a'.repeat(64), expiresAt: '2020-01-01T00:15:00.000Z' };
     const other = { ...p, proposalId: id(4), routineId: id(5), title: 'Newer destination', content: 'Newer exact instructions' };
-    let navigation = id(10), connected = true, visible = true, version = 0, render, holdProposal = false, holdRoutine = true, failNavigation = false;
-    const reads = [], routineReads = [], writes = [], previews = new Map();
-    host.dataset.reads = '0'; host.dataset.routines = '0'; host.dataset.writes = '0'; host.dataset.confirm = '0'; host.dataset.payloads = '[]';
+    let navigation = id(10), connected = true, visible = true, version = 0, render, holdProposal = false, holdRoutine = true, failNavigation = false, holdPages = false;
+    const reads = [], routineReads = [], pageReads = [], writes = [], previews = new Map();
+    host.dataset.pages = '0'; host.dataset.pageSettled = '0'; host.dataset.reads = '0'; host.dataset.routines = '0'; host.dataset.writes = '0'; host.dataset.confirm = '0'; host.dataset.payloads = '[]';
     const client = {
       inboxFiltered: async () => ({ items: [], next: null }), resident: async () => ({ enabled: false, notifications: false }),
       inboxItem: async ({ itemId }) => ({ itemId, eventId: itemId, conversationId: p.conversationId, taskId: null, routineId: itemId === id(10) ? p.routineId : other.routineId, target: { kind: 'routine_proposal', proposalId: itemId === id(10) ? p.proposalId : other.proposalId }, createdAt: p.expiresAt, read: false, hidden: false }),
-      routinesFiltered: async () => ({ items: [], next: null }), pendingProposals: async () => ({ items: [], next: null }), capabilities: async () => [],
+      routinesFiltered: async () => ({ items: [], next: null }),
+      pendingProposals: async () => {
+        if (!holdPages) return { items: [], next: null };
+        try { return await new Promise((resolve, reject) => { pageReads.push({ resolve, reject }); host.dataset.pages = String(pageReads.length); }); }
+        finally { host.dataset.pageSettled = String(Number(host.dataset.pageSettled) + 1); }
+      }, capabilities: async () => [],
       proposal: async ({ proposalId }) => {
         if (proposalId === other.proposalId && failNavigation) throw new Error('runtime_unavailable');
         if (previews.has(proposalId)) return { state: 'pending', proposal: previews.get(proposalId) };
@@ -32,6 +37,8 @@ async function mount(app: ElectronApplication, page: Page) {
     };
     function App() { const [, change] = React.useState(0); render = () => change(n => n + 1); return <><button>Owner focus choice</button><div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>{visible && <ProactivePanel key={version} conversationId={id(99)} client={client} connected={connected} onBack={() => { visible = false; render(); }} onLocked={() => {}} onAction={() => {}} onReference={() => ({ status: 'refused', message: 'diagnostic' })} readPlatform={async () => ({ resident: 'disabled', notification: 'disabled', navigation })} />}</div></>; }
     host.addEventListener('expired-control', e => { const v = e.detail;
+      if (v.kind === 'hold-page') holdPages = true;
+      if (v.kind === 'page-read') { holdPages = false; const r = pageReads[v.index]; if (v.failure) r.reject(new Error(v.failure)); else r.resolve({ items: [], next: null }); }
       if (v.kind === 'hold-proposal') holdProposal = true;
       if (v.kind === 'proposal-read') { holdProposal = false; const r = reads[v.index]; if (v.failure) r.reject(new Error(v.failure)); else r.resolve({ state: v.state || 'expired', proposal: v.mismatch ? { ...p, conversationId: id(88) } : p }); }
       if (v.kind === 'routine-read') { holdRoutine = false; const r = routineReads[v.index]; if (v.exists) r.resolve({ routineId: p.routineId }); else r.reject(new Error(v.failure || 'not_found')); }
@@ -133,5 +140,28 @@ for (const code of ['conflict', 'runtime_unavailable'] as const) for (const unav
     await expect(instructions).toHaveValue('Exact retained review instructions'); expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     await expect(f.host).toHaveAttribute('data-payloads', payloads!); await expect(f.host).toHaveAttribute('data-writes', '1'); await expect(f.host).toHaveAttribute('data-confirm', '0'); expect(desktop.calls()).toBe(0);
     await desktop.capture('expired-routine-stale-failure-presentation');
+  } finally { await f.dispose(); }
+});
+
+
+for (const unavailable of [false, true]) test(`mounted explicit routine refresh failure preserves newer saved ${unavailable ? 'refusal' : 'preview'} and owner focus`, async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  try {
+    await f.control({ kind: 'hold-page' });
+    const refresh = f.center.getByRole('button', { name: 'Refresh routines', exact: true });
+    await refresh.focus(); await page.keyboard.press('Enter'); await expect(f.host).toHaveAttribute('data-pages', '1');
+    const payloads = await f.host.getAttribute('data-payloads');
+    await f.control({ kind: 'navigate', ...(unavailable ? { failure: 'runtime_unavailable' } : {}) });
+    const destinationError = 'Could not open saved destination. Refresh authoritative Engine state.';
+    if (unavailable) await expect(f.center.getByRole('alert')).toHaveText(destinationError);
+    else { await expect(f.center).toContainText('Newer exact instructions'); await expect(f.host.getByRole('alert')).toHaveCount(0); }
+    await f.owner.focus(); await f.owner.evaluate(el => (el as HTMLElement).blur());
+    await f.control({ kind: 'page-read', index: 0, failure: 'runtime_unavailable' }); await expect(f.host).toHaveAttribute('data-page-settled', '1');
+    if (unavailable) await expect(f.center.getByRole('alert')).toHaveText(destinationError);
+    else { await expect(f.center).toContainText('Newer exact instructions'); await expect(f.host.getByRole('alert')).toHaveCount(0); }
+    await expect(f.host.getByText('Could not refresh pending proposals. Refresh authoritative Engine state.', { exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await expect(f.host).toHaveAttribute('data-payloads', payloads!); await expect(f.host).toHaveAttribute('data-writes', '0'); await expect(f.host).toHaveAttribute('data-confirm', '0'); expect(desktop.calls()).toBe(0);
+    await desktop.capture('expired-routine-stale-explicit-refresh');
   } finally { await f.dispose(); }
 });

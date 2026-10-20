@@ -200,3 +200,13 @@ successful mutation settlement. Current-operation failures remain announced; no
 new global error status or automatic resend is added. The [Review correction and
 command evidence](../../../../../docs/evidence/issue-111/README.md#independent-review-correction-stale-mutation-failure-presentation)
 record the detecting production-handler tests and pending_host/unrun mounted cases.
+
+
+Explicit Refresh routines also keeps failure publication inside its proposal
+loader's current request/navigation/draft/connection/lifetime fence. Newer refresh,
+editor or saved navigation retires both old success and failure; a superseded page
+starts no exact-preview reads. Current failures remain announced. Retained mutation
+closures and reviewed payloads are independent of this read-only path. The
+[explicit-refresh correction record](../../../../../docs/evidence/issue-111/README.md#independent-review-correction-explicit-proposal-refresh-ownership)
+separates passing production-handler diagnostics from pending_host/unrun mounted
+Electron and final host verification/Review.

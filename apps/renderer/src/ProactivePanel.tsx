@@ -172,11 +172,23 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     if (alive.current && connection.current && failed.version === navigationGeneration.current) failed.source.restoreFailure();
     failed.source.dispose();
   }, [busy, error]);
-  async function loadProposals(cursor?: string) {
+  async function loadProposals(cursor?: string, announceFailure = false) {
     const generation = ++proposalGeneration.current; const draft = repairSession.draft();
-    const page = await client.pendingProposals({ limit: 16, ...(cursor ? { cursor } : {}) });
-    const values = await Promise.all(page.items.map(p => client.proposal({ proposalId: p.proposalId })));
-    if (alive.current && connection.current && generation === proposalGeneration.current && repairSession.draft() === draft) { setProposals(values); setProposalNext(page.next); }
+    const presentation = navigationGeneration.current;
+    const current = () => alive.current && connection.current && generation === proposalGeneration.current
+      && presentation === navigationGeneration.current && repairSession.draft() === draft;
+    try {
+      const page = await client.pendingProposals({ limit: 16, ...(cursor ? { cursor } : {}) });
+      if (!current()) return;
+      const values = await Promise.all(page.items.map(p => client.proposal({ proposalId: p.proposalId })));
+      if (current()) { setProposals(values); setProposalNext(page.next); }
+    } catch (error) {
+      // The loader owns failure publication as well as success. Callers must not
+      // announce a rejected read after its navigation, draft or request expires.
+      if (!current()) return;
+      if (announceFailure) setError('Could not refresh pending proposals. Refresh authoritative Engine state.');
+      else throw error;
+    }
   }
   function retireSavedNavigation() {
     expiredReview.invalidate(); repair.invalidatePresentation();
@@ -334,7 +346,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
         onConfirm={input => void run(async () => { await client.confirm(input); }, true, true)}
         onControl={(operation, routine) => { const input = { routineId: routine.routineId, expectedRevision: routine.revision, requestId: crypto.randomUUID() }; void run(async () => { await client[operation](input); }, true, true); }}
         onEdit={editRoutine}
-        onReload={() => { if (connected && !busy) { void routinePages.refresh(); void loadProposals().catch(() => { if (alive.current) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); }); } }}
+        onReload={() => { if (connected && !busy) { void routinePages.refresh(); void loadProposals(undefined, true); } }}
         {...(routines.next ? { onMore: () => { if (connected && !busy) void routinePages.next(); } } : {})} />
       {proposals.filter(p => p.state === 'pending').map(({ proposal }) => <button key={proposal.proposalId} type="button" disabled={busy || !connected} onClick={() => editRoutine(proposal)}>Revise proposed plan: {proposal.title}</button>)}
       {routines.items.filter(r => occurrenceNext[r.routineId]).map(r => <button key={r.routineId} type="button" disabled={busy || !connected || routineView.status !== 'ready'} onClick={() => { if (connected && !busy) void routinePages.moreOccurrences(r.routineId); }}>More occurrences: {r.title}</button>)}

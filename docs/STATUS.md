@@ -2259,3 +2259,40 @@ Review command record binds corrected source/test/doc inputs and actual output
 hashes; the earlier 831-test record remains historical. Actual Electron, COMPLETE
 same-head host validation/fresh preparation and fresh independent Review remain
 pending_host/unrun. No acceptance or corrected Electron pass is claimed.
+
+
+## Issue #111 independent Review correction: explicit refresh failure ownership
+
+Supplied Review at `ddd5ad50c4228e0441aff952ff4662748cbf915e` confirms the
+mutation-failure fix and reports successful offline gates (845 core/integration
+passes; 24 script passes/one skip). It finds a separate P2/A5 explicit proposal-
+refresh failure path that could overwrite newer saved-destination copy or publish
+after disconnect. No final concurrent Electron result was supplied.
+
+Nineteen new default-discovered tests execute the actual Refresh callback, loader
+and navigation/edit handlers, reproducing **14 failures / 5 passes** before the
+correction and passing **19/19** afterward. Both proposal-page and preview reads
+are covered through newer saved success/refusal, refresh success/failure, editor
+replacement/editing, disconnect and unmount. Failure publication now uses the
+loader's current request/navigation/draft/connection/lifetime identity, matching
+success. Stale pages start no obsolete preview reads; current failure remains
+announced. Retained mutation closure/payload ownership and zero automatic sends
+remain covered. All 164 related renderer tests pass locally.
+
+Two additional mounted cases preserve newer saved success/refusal and owner focus
+through late explicit-refresh rejection, bringing authored feature Electron
+coverage to two genuine native and fourteen supplemental cases. Actual execution,
+COMPLETE same-head validation/fresh preparation and fresh independent Review are
+pending_host/unrun. Implementation and regressions remain ready_for_validation;
+no Engine, IPC/storage, authority, manifest/dependency, policy or trusted fixture/
+runner change is included. The [explicit-refresh evidence](evidence/issue-111/README.md#independent-review-correction-explicit-proposal-refresh-ownership)
+and separate command record distinguish current offline checks from earlier heads.
+
+Final explicit-refresh correction checks returned direct status 0 for complete
+typecheck, **864 core/integration tests**, **24 script passes / one platform skip**,
+build, smoke, bundle-check and docs (**105 Markdown files / 787 local links**).
+The extended supplemental JSX compiles without DOM/Electron execution. Current
+source/test/doc hashes and measured process outcomes are in the separate refresh
+record. All sixteen authored feature Electron cases, COMPLETE final host gates/
+fresh preparation and fresh independent Review remain pending_host/unrun; no
+corrected Electron or acceptance pass is claimed.
