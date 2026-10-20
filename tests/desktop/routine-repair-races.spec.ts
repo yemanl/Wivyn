@@ -88,7 +88,14 @@ for (const replacement of [false, true]) test(`mounted unknown proposal retains 
   const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
   try {
     await f.open(); await f.routines.getByRole('button', { name: 'Modify plan', exact: true }).click(); await f.control({ kind: 'discovery', index: 0, choices: 'both' });
-    await f.tools.getByRole('checkbox').nth(1).uncheck(); await f.editor.getByLabel('Instructions', { exact: true }).fill('Frozen original repair');
+    await f.tools.getByRole('checkbox').nth(1).uncheck();
+    const instructions = f.editor.getByLabel('Instructions', { exact: true });
+    await expect(instructions).toHaveAccessibleName('Instructions'); await expect(instructions).toHaveValue('Saved exact instructions');
+    const instructionsId = await instructions.getAttribute('id'); expect(instructionsId).toBeTruthy();
+    await f.editor.getByText('Instructions', { exact: true }).click(); await expect(instructions).toBeFocused();
+    await instructions.fill(''); await expect(instructions).toHaveValue(''); await expect(instructions).toHaveAccessibleName('Instructions');
+    await instructions.fill('Frozen original repair'); await expect(instructions).toHaveValue('Frozen original repair');
+    await expect(instructions).toHaveAttribute('id', instructionsId!); await expect(instructions).toHaveAccessibleName('Instructions');
     await f.review.click(); await expect(f.host).toHaveAttribute('data-proposals', '1'); const frozen = JSON.parse((await f.host.getAttribute('data-payloads'))!)[0];
     await f.control({ kind: 'disconnect' }); await f.control({ kind: 'proposal', index: 0, failure: 'runtime_unavailable' });
     await f.control({ kind: 'reconnect' }); await expect(f.host).toHaveAttribute('data-proposals', '1');

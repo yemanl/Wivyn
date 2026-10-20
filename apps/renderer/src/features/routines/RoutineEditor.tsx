@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { RoutineDefinitionSchema } from '@wivyn/contracts';
 import type { Routine } from '@wivyn/contracts';
 type Definition = Pick<Routine, 'conversationId' | 'title' | 'content' | 'schedule' | 'capabilities' | 'budget'>;
@@ -6,13 +6,15 @@ type Definition = Pick<Routine, 'conversationId' | 'title' | 'content' | 'schedu
 export function RoutineEditor({ value, busy, error, canReview = true, onChange, onPropose }: {
   value: Definition; busy: boolean; canReview?: boolean; error?: string; onChange(value: Definition): void; onPropose(): void;
 }) {
+  const instructionsId = useId();
   const set = (patch: Partial<Definition>) => { if (!busy) onChange({ ...value, ...patch }); };
   const s = value.schedule;
   const valid = RoutineDefinitionSchema.safeParse(value).success;
   return <form style={{ minWidth: 0, overflowWrap: 'anywhere' }} onKeyDown={e => { if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Modify routine" aria-busy={busy} onSubmit={e => { e.preventDefault(); if (!busy && valid && canReview) onPropose(); }}>
     <fieldset disabled={busy}><legend>Plan details</legend>
       <label>Title<input value={value.title} maxLength={120} onChange={e => set({ title: e.target.value })} /></label>
-      <label>Instructions<textarea value={value.content} maxLength={8000} onChange={e => set({ content: e.target.value })} /></label>
+      <label htmlFor={instructionsId}>Instructions</label>
+      <textarea id={instructionsId} value={value.content} maxLength={8000} onChange={e => set({ content: e.target.value })} />
       <label>Schedule<select value={s.kind} onChange={e => {
         const kind = e.target.value;
         set({ schedule: kind === 'once' ? { kind, zone: s.zone, at: '' } : kind === 'daily' ? { kind, zone: s.zone, time: '09:00' } : { kind: 'weekly', zone: s.zone, time: '09:00', weekdays: [1, 2, 3, 4, 5] } });

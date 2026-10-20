@@ -138,7 +138,9 @@ test('confirming a repaired paused once plan within grace truthfully permits imm
   await unavailable.focus(); await page.keyboard.press('Space');
   const due = new Date(Date.now() - 1000).toISOString();
   await editor(page).getByLabel('UTC instant (YYYY-MM-DDTHH:mm:ss.sssZ)', { exact: true }).fill(due);
-  await editor(page).getByLabel('Instructions', { exact: true }).fill('Inspect offered tools without requesting any');
+  const instructions = editor(page).getByLabel('Instructions', { exact: true });
+  await expect(instructions).toHaveAccessibleName('Instructions'); await instructions.fill('Inspect offered tools without requesting any');
+  await expect(instructions).toHaveValue('Inspect offered tools without requesting any'); await expect(instructions).toHaveAccessibleName('Instructions');
   const before = desktop.calls(); await review(page).click();
   await expect(awaiting(page)).toContainText('Confirming activates normal scheduling');
   await expect(awaiting(page)).toContainText('Eligible due work may start immediately'); await expect(awaiting(page)).toContainText('Run now is a separate explicit operation');

@@ -54,7 +54,7 @@ lifetime; this is not a new durable journal or expired-proposal recovery flow.
 | A3 | Copied/frozen fresh operation and preview equality validation; separate exact existing confirmation; paused-to-active disclosure; refusal/cancel/revision/authority tests using production native service | Native Engine executed locally; actual Electron pending_host/unrun |
 | A4 | Connected real Harness/SQLite selected workspace implementation, omitted Web and empty-tool refusal, physical sends/allowance, prior admitted routine row immutability and revocation; keyless reopen compares exact routine/task/result identities and accounting. Genuine Electron uses selected Web, omitted workspace and empty selection, complete app/Engine restarts | Connected native executed locally; genuine Electron pending_host/unrun |
 | A5 | Controller/session tests and supplemental mounted production panel ports for replacement, disconnect, unmount, remount, same-operation retry and authoritative late completion. Genuine compact keyboard/media journey, no-edit/admission/provider baselines | Controller and typechecking available; mounted focus/media and preservation via complete Electron pending_host/unrun |
-| A6 | Default-discovered routine controller/static and connected native tests, two genuine Electron journeys and five supplemental mounted cases, existing unchanged suite/gates | Final exact-head frozen preparation/full verification, COMPLETE isolated Electron and fresh independent Review pending_host/unrun |
+| A6 | Default-discovered routine controller/static and connected native tests, three genuine Electron journeys and fifteen supplemental mounted cases, existing unchanged suite/gates | Final exact-head frozen preparation/full verification, COMPLETE isolated Electron and fresh independent Review pending_host/unrun |
 
 ## Related tests
 
@@ -257,3 +257,59 @@ passes and one platform skip**), `pnpm build`, `pnpm smoke`, `pnpm bundle-check`
 `pnpm run docs` (**104 Markdown files / 755 local links**). Supplemental JSX
 compilation also passes. All eighteen feature Electron cases, complete final
 isolated execution and fresh independent Review remain pending_host/unrun.
+
+
+## Instructions label and supplied Electron failures
+
+The Issue now supplies host validation logs for
+`8aa1d341119a153b6ed0cae9aecb19af1b6eb348`. Its offline gates passed,
+but the COMPLETE Electron run failed four cases, all resolving the exact
+**Instructions** label. `routine-repair-races.spec.ts` failed its two unknown
+proposal/remount variants and the obsolete-discovery/definite-conflict case;
+`routine-repair.spec.ts` failed its due-confirmation journey. The other fourteen
+feature cases passed at that historical head. These are supplied host outcomes,
+not commands executed in Coding, and they establish no corrected-source pass.
+Earlier passages with no supplied failed files/results describe prior rounds.
+
+The production editor nested its controlled textarea inside the label. Its initial
+text node became part of Playwright's label text, so a saved nonempty definition
+could not resolve `getByLabel('Instructions', { exact: true })`. Four added
+RoutineCenter rendering tests failed before correction (**5 passed / 4 failed**,
+`/tmp/issue109-label-before.log`). They require an isolated label, explicit matching
+textarea identity, inert HTML-like/multilingual content, empty/populated values
+and independent associations for coexisting editors.
+
+`RoutineEditor.tsx` now separates the visible label from its textarea and uses
+React useId for the htmlFor/id association. Existing direct submit-handler tests
+render within a React capture component so the new hook has a real dispatcher;
+all invalid/busy/discovery guards and assertions remain. The focused editor and
+repair-controller run passes **29/29**. This is static React/handler evidence,
+not actual DOM or Electron execution.
+
+The two unknown-proposal Electron variants retain every identity/retry/payload
+assertion and exact label lookup through remount. They additionally check the
+initial accessible name/value, native label-click focus, clearing to empty,
+subsequent controlled editing and stable field identity through those edits.
+The genuine due-confirmation journey checks the exact accessible name/value
+before review and keeps its separate-confirmation, one scheduled native task,
+physical send and frozen allowance assertions. No timeout, retry, fixture,
+runner, dependency, permission, mutation or execution policy is changed.
+
+Current offline process outcomes and source/test/document hashes are recorded in
+[label-validation.json](label-validation.json). Direct logs are temporary task
+files; host evidence custody remains separate. Related offline checks include
+RoutineCenter.test.ts, repair-controller.test.ts, the remaining routine controller/
+focus/session tests and connected proactive Harness/SQLite tests. Host must rerun
+both supplied failing files first, then the COMPLETE same-head Electron suite.
+All eighteen corrected-source feature Electron cases, final frozen preparation,
+exact-head/diff-bound complete host gates and fresh independent Review remain
+**pending_host/unrun**. Implementation is ready_for_validation, without acceptance.
+
+
+Final label-correction offline checks returned direct status 0: complete typecheck,
+**790 core/integration tests**, **24 script passes / one platform skip**, build,
+smoke, bundle-check and docs (**104 Markdown files / 759 local links**). The four
+new rendering regressions detect the old markup; all prior routine ownership,
+focus and native authority/restart regressions pass in the full offline suite.
+Corrected-source Electron and final host gates/independent Review are still
+pending_host/unrun. No Electron runtime or Docker invocation was attempted here.

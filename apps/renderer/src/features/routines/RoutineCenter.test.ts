@@ -31,7 +31,11 @@ test('callback bindings preserve exact preview and parent identity; stale/expire
 });
 test('controlled editor has labels/weekday keyboard controls, requires new review, never confirms and guards invalid/busy submit', () => {
   const { conversationId, title, content, schedule, capabilities, budget } = r; const value = { conversationId, title, content, schedule, capabilities, budget }; let count = 0;
-  const component = (overrides = {}) => RoutineEditor({ value, busy: false, onChange() {}, onPropose() { count++; }, ...overrides });
+  const component = (overrides = {}) => {
+    let tree!: ReturnType<typeof RoutineEditor>;
+    function Capture() { tree = RoutineEditor({ value, busy: false, onChange() {}, onPropose() { count++; }, ...overrides }); return tree; }
+    renderToStaticMarkup(createElement(Capture)); return tree;
+  };
   const html = renderToStaticMarkup(createElement(RoutineEditor, { value: { ...value, schedule: { kind: 'weekly', zone: 'UTC', time: '09:00', weekdays: [1] } }, busy: false, onChange() {}, onPropose() {} }));
   assert.match(html, /<legend>Days/); assert.match(html, /type="checkbox"/); assert.match(html, /IANA time zone/); assert.match(html, /only after you confirm/);
   for (const node of [component(), component({ busy: true }), component({ value: { ...value, title: '' } })]) nodes(node).find(n => n.type === 'form')!.props!.onSubmit!({ preventDefault() {} });
@@ -61,4 +65,24 @@ test('a repaired due preview discloses that confirmation activates scheduling im
   assert.match(html, /Confirming activates normal scheduling/); assert.match(html, /including a previously paused plan/);
   assert.match(html, /Eligible due work may start immediately/); assert.match(html, /Run now is a separate explicit operation/);
   assert.doesNotMatch(html, /An immediate run still requires/);
+});
+
+for (const content of ['', 'Saved exact instructions', '<img src=x onerror=alert(1)> 中文\nSecond line']) test(`routine instructions has an isolated exact label for ${content ? 'populated' : 'empty'} content: ${JSON.stringify(content)}`, () => {
+  const html = renderToStaticMarkup(createElement(RoutineEditor, { value: { ...r, content }, busy: false, onChange() {}, onPropose() {} }));
+  const label = [...html.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label>/g)].find(match => match[2] === 'Instructions');
+  assert.ok(label, 'Instructions label must exclude the textarea and its initial text');
+  const target = /\bfor="([^"]+)"/.exec(label[1]!)?.[1];
+  assert.ok(target, 'the visible label must explicitly name its textarea');
+  const textareas = [...html.matchAll(/<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/g)];
+  assert.equal(textareas.length, 1);
+  assert.equal(/\bid="([^"]+)"/.exec(textareas[0]![1]!)?.[1], target);
+  assert.doesNotMatch(html, /<img|onerror="/);
+  if (content.includes('<img')) assert.match(textareas[0]![2]!, /&lt;img/);
+});
+test('coexisting routine editors associate instructions labels with distinct textarea identities', () => {
+  const props = { value: r, busy: false, onChange() {}, onPropose() {} };
+  const html = renderToStaticMarkup(createElement('div', {}, createElement(RoutineEditor, props), createElement(RoutineEditor, props)));
+  const targets = [...html.matchAll(/<label for="([^"]+)">Instructions<\/label>/g)].map(match => match[1]);
+  assert.equal(targets.length, 2); assert.equal(new Set(targets).size, 2);
+  for (const target of targets) assert.equal([...html.matchAll(/<textarea\b[^>]*\bid="([^"]+)"/g)].filter(match => match[1] === target).length, 1);
 });

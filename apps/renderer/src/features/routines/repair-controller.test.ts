@@ -96,7 +96,9 @@ test('failed preview lookup keeps immutable operation even after persistence; ma
   await f.ready([a, a]); assert.equal(f.repair.state().status, 'unavailable'); assert.equal(f.repair.review(), null);
 });
 test('discovery guard applies to direct form submission and activation semantics are explicit', () => {
-  let count = 0; const tree = RoutineEditor({ value: r, busy: false, canReview: false, onChange() {}, onPropose() { count++; } });
+  let count = 0; let tree!: ReturnType<typeof RoutineEditor>;
+  function Capture() { tree = RoutineEditor({ value: r, busy: false, canReview: false, onChange() {}, onPropose() { count++; } }); return tree; }
+  renderToStaticMarkup(createElement(Capture));
   tree.props.onSubmit({ preventDefault() {} }); assert.equal(count, 0);
   const html = renderToStaticMarkup(createElement(RoutineEditor, { value: r, busy: false, canReview: false, onChange() {}, onPropose() {} }));
   assert.match(html, /aria-disabled="true">Review modified plan/); assert.match(html, /including a previously paused plan/);

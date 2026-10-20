@@ -2135,3 +2135,41 @@ input hashes and command/log outcomes are recorded in the focused evidence file;
 all eighteen feature Electron cases and final host verification/Review remain
 pending_host/unrun. These corrected-source checks are distinct from the earlier
 supplied passing head and do not establish acceptance.
+
+
+## Issue #109 validation correction: exact Instructions label
+
+The supplied host run at `8aa1d341119a153b6ed0cae9aecb19af1b6eb348`
+passed its offline checks but failed four Electron cases: three supplemental
+repair races and the genuine due-confirmation journey. All four failed to find
+`getByLabel('Instructions', { exact: true })`. The instructions textarea was
+nested in its label, making initial textarea text part of Playwright's label
+text. This supplied execution supersedes earlier passages saying no concurrent
+Electron results or failed files had been supplied. At that historical head,
+14 of the 18 feature Electron cases passed; corrected-source execution is pending.
+
+Four default-discovered rendering regressions failed before correction (5 passed /
+4 failed in RoutineCenter.test.ts). RoutineEditor now uses a separate visible label
+and a React useId association. Empty, populated and HTML-like multilingual text
+remain inert and separate from that label; simultaneous editors have distinct
+associations. Existing submit-handler tests now render inside React's hook context
+and retain their busy/invalid/discovery guards. The 29 focused editor/controller
+checks pass. Electron assertions retain exact-label lookup and additionally check
+accessible name, label-click focus, empty/edit transitions and stable IDs during
+controlled updates. No selection, mutation, Engine or trusted harness behavior
+changes. Related host rerun targets are `routine-repair-races.spec.ts` and
+`routine-repair.spec.ts`, followed by the COMPLETE same-head isolated suite.
+
+Actual corrected Electron execution, frozen preparation, final exact-head/diff-bound
+host gates and fresh independent Review remain **pending_host/unrun**. See the
+[label correction evidence](evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures)
+for this phase's actual offline results; earlier evidence records are historical.
+
+
+Final label-correction offline checks returned direct status 0: complete typecheck,
+**790 core/integration tests**, **24 script passes / one platform skip**, build,
+smoke, bundle-check and docs (**104 Markdown files / 759 local links**). The four
+new rendering regressions detect the old markup; all prior routine ownership,
+focus and native authority/restart regressions pass in the full offline suite.
+Corrected-source Electron and final host gates/independent Review are still
+pending_host/unrun. No Electron runtime or Docker invocation was attempted here.

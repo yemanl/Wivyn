@@ -151,3 +151,11 @@ Ready-state deselection keeps focus on the current checkbox. Background changes,
 deliberately moved focus and later discovery replies cannot replay recovery.
 [Focused correction evidence](../../../../../docs/evidence/issue-109/README.md#focus-before-native-disabling)
 distinguishes controlled handler regressions from the authored mounted keyboard cases.
+
+
+The routine instructions textarea has a separate visible **Instructions** label
+associated through React's unique per-instance ID. Initial saved text and later
+controlled edits cannot become part of the label text. Clicking the label still
+focuses its textarea, including after panel remount. Static association/escaping
+regressions and the exact-label Electron recovery/due-confirmation assertions are
+mapped in the [label correction record](../../../../../docs/evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures).

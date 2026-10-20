@@ -760,3 +760,10 @@ its enabled Refresh control; ready-state deselection and deliberate owner focus
 movement retain their existing focus. Additions and review still wait for current
 successful discovery. The [focused correction record](../../docs/evidence/issue-109/README.md#focus-before-native-disabling)
 maps the handler regressions and pending actual Electron keyboard coverage.
+
+
+The routine modification instructions field uses a separate visible label and a
+unique React ID, preserving exact labelled lookup and label-click focus for saved,
+empty and edited instructions. The [label correction record](../../docs/evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures)
+records the supplied four Electron failures, detecting static regressions and
+pending corrected-source host reruns.
