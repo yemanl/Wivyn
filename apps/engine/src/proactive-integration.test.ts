@@ -992,3 +992,44 @@ test('routine repair confirmation of a paused once schedule within grace starts 
     await f.reopen(true); assert.deepEqual(await f.agent.proactive.tasks().history.result(completed.resultId!), result); assert.equal(f.sends(), 1);
   } finally { await f.close(); }
 });
+
+test('expired saved first review reauthorizes after native reopen, explicitly replaces/confirms/runs and recovers exact result keyless', { timeout: 30000 }, async () => {
+  const { seedExpiredRoutine } = await import('../../../tests/desktop/routine-expiry-setup.js');
+  const { createRepairSession, createRoutineRepair } = await import('../../renderer/src/features/routines/repair-controller.js');
+  const { createExpiredReview } = await import('../../renderer/src/features/routines/expired-review.js');
+  const f = await fixture(); try {
+    const conversationId = (await f.agent.snapshot()).conversationId;
+    await f.agent.close(); const { preview: original, input } = await seedExpiredRoutine(f.directory, conversationId);
+    await f.reopen(); await f.agent.proactive.wake();
+    const page = await until(() => f.agent.proactive.inbox().page({ hidden: false, limit: 32 }), p => p.items.some(i => i.target.kind === 'routine_proposal' && i.target.proposalId === original.proposalId));
+    const item = page.items.find(i => i.target.kind === 'routine_proposal' && i.target.proposalId === original.proposalId)!;
+    await f.reopen();
+    const authorized = await f.agent.proactive.inbox().get({ itemId: item.itemId }); assert.deepEqual(authorized, item);
+    const service = () => f.agent.proactive.routines(); const views: import('@wivyn/contracts').RoutineProposalView[] = [];
+    const client = { capabilities: () => f.agent.proactive.capabilities(), propose: (i: Parameters<ProactiveClient['propose']>[0]) => service().propose(i), proposal: async (i: { proposalId: string }) => (await service().proposal(i.proposalId))!, routine: async (i: { routineId: string }) => { const r = await service().routine(i.routineId); if (!r) throw new Error('not_found'); return r; } };
+    const session = createRepairSession(), repair = createRoutineRepair(client, session, v => views.push(v)), expired = createExpiredReview(client, repair, session);
+    const exact = (await service().proposal(original.proposalId))!; assert.equal(exact.state, 'expired');
+    assert.equal(await expired.prepare(exact), true); await repair.refresh();
+    assert.equal((await service().pendingProposals({ limit: 32 })).items.length, 0); assert.equal(f.sends(), 0);
+    repair.change({ ...repair.state().draft!.value, content: 'Explicit recovered work', schedule: { kind: 'once', zone: 'UTC', at: '2099-01-01T00:00:00.000Z' } });
+    const review = repair.review()!; await review.execute(); const replacement = views[0]!.proposal;
+    assert.equal(replacement.routineId, original.routineId); assert.equal(replacement.conversationId, conversationId); assert.equal(replacement.expectedRevision, 0);
+    assert.notEqual(replacement.proposalId, original.proposalId); assert.notEqual(replacement.digest, original.digest);
+    assert.equal(await service().routine(original.routineId), null); assert.equal(f.sends(), 0);
+    assert.deepEqual(await service().propose(input), original); await assert.rejects(service().confirm({ proposalId: original.proposalId, digest: original.digest, expectedRevision: 0 }), /proposal_expired/);
+    const confirmed = await service().confirm({ proposalId: replacement.proposalId, digest: replacement.digest, expectedRevision: 0 });
+    await assert.rejects(service().propose({ ...review.input, proposalId: randomUUID() }), /conflict/);
+    const occurrence = await service().runNow({ routineId: confirmed.routineId, expectedRevision: confirmed.revision, requestId: randomUUID() }); await f.agent.proactive.wake();
+    const runs = await until(() => service().occurrences({ routineId: confirmed.routineId, limit: 32 }), p => p.items.some(o => o.occurrenceId === occurrence.occurrenceId && o.taskId));
+    const bound = runs.items.find(o => o.occurrenceId === occurrence.occurrenceId)!;
+    const binding = { conversationId, taskId: bound.taskId! };
+    const detail = (await until(() => f.agent.proactive.tasks().history.task(binding), d => d?.task.status === 'completed'))!;
+    const result = (await f.agent.proactive.tasks().history.result(detail.resultId!))!;
+    assert.equal(result.answer, 'SYNTHETIC_COMMITTED_RESULT'); assert.equal(result.routineId, confirmed.routineId); assert.equal(result.occurrenceId, occurrence.occurrenceId);
+    assert.equal(detail.execution!.modelRequests, 1); assert.equal(detail.execution!.toolCalls, 0); await f.agent.proactive.wake();
+    const sends = f.sends(); await f.reopen(true);
+    assert.deepEqual(await service().routine(confirmed.routineId), confirmed); assert.deepEqual((await service().proposal(original.proposalId))!.proposal, original);
+    assert.deepEqual(await f.agent.proactive.tasks().history.task(binding), detail); assert.deepEqual(await f.agent.proactive.tasks().history.result(result.resultId), result);
+    assert.deepEqual(await f.agent.proactive.inbox().get({ itemId: item.itemId }), item); assert.equal(f.sends(), sends);
+  } finally { await f.close(); }
+});

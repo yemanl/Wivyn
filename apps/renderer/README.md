@@ -767,3 +767,39 @@ unique React ID, preserving exact labelled lookup and label-click focus for save
 empty and edited instructions. The [label correction record](../../docs/evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures)
 records the supplied four Electron failures, detecting static regressions and
 pending corrected-source host reruns.
+
+## Issue #111: resume an expired first-time routine review
+
+A saved Inbox preview with authoritative expired disposition and expected revision
+zero offers **Prepare a fresh review**. Fresh exact proposal/routine reads must
+verify the original binding and unconfirmed routine before copying its definition
+into the existing editable routine controls. Unavailable reads keep the original
+readable with explicit retry; they never imply absence. Editing/cancelling creates
+nothing. Explicit Review uses a new frozen proposal UUID with the same routine/
+source and revision zero; separate exact confirmation activates normal scheduling.
+The original preview/expiry remains unchanged and current Engine authority/conflict
+checks remain binding. Existing unknown-operation retries reuse the original
+payload. Navigation/connection/lifetime fences and enabled post-render focus protect
+newer edits/destinations and deliberate owner focus. See the [routines behavior](src/features/routines/README.md#fresh-review-of-an-expired-first-time-proposal-issue-111)
+and [A1–A6 evidence](../../docs/evidence/issue-111/README.md). Actual Electron and
+final exact-head verification/independent Review remain pending_host/unrun in Coding.
+
+
+Routine mutation errors are owned by the navigation/connection/mounted presentation
+that initiated them. Late failure and proposal-refresh failure keep newer saved
+destination messages intact while the exact original operation still settles or
+retains its immutable retry. [Review regression evidence](../../docs/evidence/issue-111/README.md#independent-review-correction-stale-mutation-failure-presentation)
+separates actual offline checks from authored, unrun Electron cases.
+
+
+Explicit routine proposal refresh owns its failures under the same current read,
+editor and presentation fences as success. A late read cannot replace a newer
+saved destination's error or preview, or publish after disconnect/unmount; current
+failures still announce safe retry guidance. See the [explicit-refresh evidence](../../docs/evidence/issue-111/README.md#independent-review-correction-explicit-proposal-refresh-ownership).
+
+
+The saved-navigation preservation tests require the specific safe destination
+refusal in the Inbox alert, matching the guarded production handler. Focus,
+keyboard and zero-effect assertions remain. [Supplied host failures and scoped
+assertion correction](../../docs/evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
+record the historical 204/206 Electron result and pending corrected-source gates.

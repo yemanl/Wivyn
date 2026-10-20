@@ -35,7 +35,7 @@ function fixture(failOld = false) {
     occurrenceBinding, routines: { items: [routine] }, occurrences: [run], routineRunSource, pendingRunFocus, reportMemory,
     setRoutineRun: () => {}, updateTab: (tab: string) => { reportMemory.tab = tab; }, panel: { current: null },
     alive, connection, busy: false, mutating: { current: false }, conversationId: id(99),
-    inboxSelection, navigationGeneration: { current: 0 }, navigationPending: { current: null }, navigationSource: { current: null }, failedSource: { current: null },
+    inboxSelection, repair: { invalidatePresentation() {} }, expiredReview: { invalidate() {} }, repairFocus: { current: null }, proposalGeneration: { current: 0 }, navigationGeneration: { current: 0 }, navigationPending: { current: null }, navigationSource: { current: null }, failedSource: { current: null },
     taskTargets: new Map(), setTaskTarget: (b: TaskBinding) => targets.push(b), setTaskNavigation: (n: number) => tokens.push(n), onTaskTarget: undefined, setError: (s: string) => errors.push(s) };
   const handlers = new Function(...Object.keys(ports), code + ';return { openRoutineRun, returnToRoutineRuns, navigate };')(...Object.values(ports)) as {
     openRoutineRun(r: Routine, o: Occurrence): void; returnToRoutineRuns(): void; navigate(id: string): Promise<void>;

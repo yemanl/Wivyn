@@ -2173,3 +2173,161 @@ new rendering regressions detect the old markup; all prior routine ownership,
 focus and native authority/restart regressions pass in the full offline suite.
 Corrected-source Electron and final host gates/independent Review are still
 pending_host/unrun. No Electron runtime or Docker invocation was attempted here.
+
+## Issue #111: fresh review from an expired first-time routine proposal
+
+Exact saved Inbox expired previews now offer **Prepare a fresh review** at expected
+revision zero. Fresh exact proposal/routine reads verify the unchanged expired
+preview and require authoritative not_found for the routine. Confirmed/superseded,
+changed/unknown or unavailable state cannot qualify. The original remains readable
+and immutable, with expired confirmation disabled and explicit retry guidance.
+
+Preparation copies only its definition into the existing editable routine controls,
+retaining routine/source/revision zero, including an obsolete once time. Only
+explicit Review persists a fresh frozen proposal UUID/digest/deadline; existing
+unknown-operation custody retains exact input for explicit retry. Separate exact
+confirmation activates normal scheduling, and Run now remains explicit. Current
+Engine authority and concurrent-confirmation conflicts remain binding. No Engine
+product, protocol/storage, dependency, manifest, trusted fixture/runner or policy
+change is included.
+
+Eligibility/read/editor/navigation/connection/lifetime fences protect newer state.
+Old proposal settlement and confirmation reload cannot replace newer saved
+navigation. One-use focus waits for the enabled editor, uses preventScroll and
+panel-only reveal, and respects deliberately moved focus and blur. Ordinary chat,
+drafts/reading and retained admission identity retain their existing owners.
+
+Detecting component and production-settlement regressions failed before correction.
+Default-discovered controller/component, deterministic native expiry and connected
+real Harness/SQLite tests now pass, including original immutable retry, exact
+boundary, authority/conflict refusal, saved Inbox recovery, explicit native run,
+committed result/accounting and keyless reopen without terminal dispatch. Two
+genuine Electron journeys and eight supplemental mounted ordering/focus cases are
+authored/typechecked using unchanged fixtures. Actual Electron, complete final
+exact-head/diff-bound host gates/fresh frozen preparation and fresh independent
+Review remain **pending_host/unrun**. Coding readiness is ready_for_validation,
+not Issue acceptance. [A1–A6 evidence and actual command record](evidence/issue-111/README.md)
+record counts, process statuses and limits. Existing in-window draft/operation and
+platform/durability limitations remain; no performance claim is made.
+
+Final #111 offline verification returned direct process status 0 for complete
+typecheck, **831 core/integration tests**, **24 script passes / one platform skip**,
+build, smoke, bundle-check and docs (**105 Markdown files / 777 local links**).
+The supplemental JSX bundle compiles without DOM/Electron execution. A final
+focus regression detects obsolete copied-editor identity fallback; disposal and
+connection fences run at layout commit, before asynchronous continuations can
+install stale view state. The native compact/cancel spec additionally compares
+retained ordinary admission payload and journal bytes. Current source/test hashes
+and measured command statuses are recorded in the linked evidence file. All ten
+new Electron cases, COMPLETE host validation and independent Review remain
+pending_host/unrun; no Electron or Issue acceptance pass is claimed.
+
+
+## Issue #111 independent Review correction: destination-owned failure messages
+
+Supplied Review at `cab3f31b4a3064ccd51b20b33de340aec828e609` reports
+passing ordinary gates (831 core/integration tests; 24 script passes/one skip)
+but identifies a P2/A5 stale-failure defect. Held mutation rejection and delayed
+proposal-refresh failure could overwrite a newer saved destination's error. The
+concurrent complete Electron result was not supplied; no outcome is inferred.
+
+Fourteen added production-handler regressions reproduce eight failures before the
+fix and pass afterward. Both catches now guard destination error publication with
+the existing navigation/connection/lifetime identity. Original operation settlement
+still releases definite refusals, retains ambiguous frozen UUID/payload retries,
+and leaves successful mutations settled despite failed refresh. Newer preview/error,
+local editor text and deliberately moved focus retain their owners. Current
+failures remain announced; no automatic resend, new global status, Engine/IPC/
+storage/authority, dependency, manifest or trusted harness change is included.
+
+All 23 mutation/layout and 145 affected renderer tests pass locally. Four more
+supplemental mounted Electron cases exercise older definite/ambiguous rejection
+after newer saved success/refusal, owner focus and exact retained payload. They
+are authored and pending_host/unrun, bringing feature coverage to two genuine
+native journeys and twelve supplemental mounted cases. Complete corrected-head
+host validation/isolated Electron, fresh frozen preparation and fresh independent
+Review remain pending_host/unrun; implementation and regressions remain
+ready_for_validation. The [Review evidence map](evidence/issue-111/README.md#independent-review-correction-stale-mutation-failure-presentation)
+and its separate command record distinguish corrected-source checks from the
+historical passing offline head.
+
+Final Review-correction offline checks returned direct status 0 for complete
+typecheck, **845 core/integration tests**, **24 script passes / one platform skip**,
+build, smoke, bundle-check and docs (**105 Markdown files / 782 local links**).
+The extended supplemental JSX compiles without DOM/Electron execution. The separate
+Review command record binds corrected source/test/doc inputs and actual output
+hashes; the earlier 831-test record remains historical. Actual Electron, COMPLETE
+same-head host validation/fresh preparation and fresh independent Review remain
+pending_host/unrun. No acceptance or corrected Electron pass is claimed.
+
+
+## Issue #111 independent Review correction: explicit refresh failure ownership
+
+Supplied Review at `ddd5ad50c4228e0441aff952ff4662748cbf915e` confirms the
+mutation-failure fix and reports successful offline gates (845 core/integration
+passes; 24 script passes/one skip). It finds a separate P2/A5 explicit proposal-
+refresh failure path that could overwrite newer saved-destination copy or publish
+after disconnect. No final concurrent Electron result was supplied.
+
+Nineteen new default-discovered tests execute the actual Refresh callback, loader
+and navigation/edit handlers, reproducing **14 failures / 5 passes** before the
+correction and passing **19/19** afterward. Both proposal-page and preview reads
+are covered through newer saved success/refusal, refresh success/failure, editor
+replacement/editing, disconnect and unmount. Failure publication now uses the
+loader's current request/navigation/draft/connection/lifetime identity, matching
+success. Stale pages start no obsolete preview reads; current failure remains
+announced. Retained mutation closure/payload ownership and zero automatic sends
+remain covered. All 164 related renderer tests pass locally.
+
+Two additional mounted cases preserve newer saved success/refusal and owner focus
+through late explicit-refresh rejection, bringing authored feature Electron
+coverage to two genuine native and fourteen supplemental cases. Actual execution,
+COMPLETE same-head validation/fresh preparation and fresh independent Review are
+pending_host/unrun. Implementation and regressions remain ready_for_validation;
+no Engine, IPC/storage, authority, manifest/dependency, policy or trusted fixture/
+runner change is included. The [explicit-refresh evidence](evidence/issue-111/README.md#independent-review-correction-explicit-proposal-refresh-ownership)
+and separate command record distinguish current offline checks from earlier heads.
+
+Final explicit-refresh correction checks returned direct status 0 for complete
+typecheck, **864 core/integration tests**, **24 script passes / one platform skip**,
+build, smoke, bundle-check and docs (**105 Markdown files / 787 local links**).
+The extended supplemental JSX compiles without DOM/Electron execution. Current
+source/test/doc hashes and measured process outcomes are in the separate refresh
+record. All sixteen authored feature Electron cases, COMPLETE final host gates/
+fresh preparation and fresh independent Review remain pending_host/unrun; no
+corrected Electron or acceptance pass is claimed.
+
+
+## Issue #111 supplied Electron validation: saved-navigation assertion correction
+
+Supplied host validation at `0d7707829cff390dded710fda5fe3d354a2d2745`
+passed all offline gates (864 core/integration tests, 24 script passes/one skip)
+and completed the four Electron shards with **204 passed / 2 failed**. All sixteen
+Issue #111 native/supplemental cases passed at that historical head. Both failures
+were existing Action-navigation assertions expecting generic operation copy while
+the guarded destination correctly preserved its specific safe saved-read refusal.
+This supplies the previously unavailable concurrent result; it is not full-suite
+acceptance or corrected-source validation.
+
+The two failed assertions now require the exact saved-destination message in the
+Inbox alert. All keyboard/Back/Escape, fallback/owner-moved focus, private-error
+and zero-effect checks remain, with an additional raw-error assertion after blur.
+Three new default-discovered connected handler/rendering/spec-expectation checks
+reproduce the stale assertions (1 pass / 2 failures) and pass after correction.
+All 52 related tests and complete typecheck pass locally. No product, dependency,
+manifest, authority, trusted fixture/runner, retry, timeout or policy changes.
+
+The host first reruns `tests/desktop/action-navigation.spec.ts`, then the COMPLETE
+same-head suite and final exact-head verification/fresh preparation and independent
+Review. Corrected actual Electron and those final gates remain pending_host/unrun;
+implementation and regressions remain ready_for_validation. The [supplied failures
+and exact command record](evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
+separate historical host results, current offline diagnostics and unavailable proof.
+
+Final saved-navigation assertion correction checks returned direct status 0 for
+complete typecheck, **867 core/integration tests**, **24 script passes / one platform
+skip**, build, smoke, bundle-check and docs (**105 Markdown files / 792 local links**).
+The affected Action-navigation JSX bundle compiles without DOM/Electron execution.
+The separate validation record binds actual command outcomes and current input
+hashes. Corrected focused/full Electron and final exact-head host verification/
+Review remain pending_host/unrun. This correction changes tests/docs/evidence only.

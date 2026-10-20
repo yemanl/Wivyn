@@ -220,3 +220,21 @@ Run now it observes one scheduled native task, the repaired revision/allowance,
 one physical send, and the same authoritative result after keyless reopen. This
 preserves existing scheduler behavior and supports the Renderer disclosure that
 confirmation may enable eligible due work immediately.
+
+## Expired first-time review recovery (Issue #111)
+
+The Renderer now explicitly copies an exact expired first-time preview after fresh
+proposal and absent-routine reads. Engine behavior is unchanged: same-ID proposal
+retry returns its immutable original, expired confirmation refuses, and a fresh
+UUID at expected revision zero resolves current authority and creates a new
+15-minute preview. Concurrent confirmed-routine creation conflicts; only separate
+exact confirmation activates scheduling. No automatic renewal or permission repair.
+
+New deterministic native tests exercise the exact deadline, read-only original
+inspection/discovery exclusion, immutable retry, replacement digest/deadline,
+authority refusal, concurrent revision conflict and graceful reopen. The connected
+production test uses a spec-owned stopped-Engine Harness setup, then production
+Inbox reauthorization, Renderer recovery controllers, native confirmation/Run now
+and real committed task/result identity across keyless reopen with no terminal
+redispatch. [Actual checks and pending host evidence](../../../../docs/evidence/issue-111/README.md)
+separate native passes from unrun actual Electron and independent Review.

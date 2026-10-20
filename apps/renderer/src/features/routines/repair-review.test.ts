@@ -2,15 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { createRepairSession } from './repair-controller.js';
+import { randomUUID } from 'node:crypto';
+import { createRepairSession, createRoutineRepair } from './repair-controller.js';
 import { ProactiveErrorSchema } from '@wivyn/contracts';
 // Execute production mutation/layout functions with controlled ports. Mounted
 // DOM/focus behavior has separate real-window tests; these do not simulate Engine execution.
 const source = ts.createSourceFile('ProactivePanel.tsx', readFileSync(new URL('../../ProactivePanel.tsx', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-let runCode = '', focusCode = '';
+let runCode = '', focusCode = '', navigateCode = '';
+
 function visit(node: ts.Node) {
   if (ts.isFunctionDeclaration(node) && node.name?.text === 'run') runCode = node.getText(source);
-  if (ts.isCallExpression(node) && node.expression.getText(source) === 'useLayoutEffect' && node.arguments[0]?.getText(source).includes('repairFocus.current')) focusCode = node.arguments[0].getText(source);
+  if (ts.isFunctionDeclaration(node) && node.name?.text === 'navigate') navigateCode = node.getText(source);
+  if (ts.isCallExpression(node) && node.expression.getText(source) === 'useLayoutEffect' && node.arguments[0]?.getText(source).includes('const pending = repairFocus.current')) focusCode = node.arguments[0].getText(source);
   ts.forEachChild(node, visit);
 }
 visit(source); assert.ok(runCode); assert.ok(focusCode);
@@ -24,11 +27,11 @@ function mutationFixture() {
   function mount() {
     const pending = { current: pendingWrites.get('origin') ?? null }; const alive = { current: true };
     let error = '', busy = false; const locks: boolean[] = [];
-    const ports = { pendingWrites, routineWrites, proposalWrites, repairSession, conversationId: 'origin', pending, alive,
+    const ports = { navigationGeneration: { current: 0 }, connection: { current: true }, pendingWrites, routineWrites, proposalWrites, repairSession, conversationId: 'origin', pending, alive,
       mutating: { current: false }, setBusy: (value: boolean) => { busy = value; }, setError: (value: string) => { error = value; }, onLocked: (value: boolean) => locks.push(value),
       ProactiveErrorSchema, routinePages: { invalidateReads() {}, async refresh() {} }, async loadProposals() {} };
     const run = executable(runCode + ';return run;', ports) as (operation: () => Promise<void>, write?: boolean, routine?: boolean) => Promise<void>;
-    return { run, alive, pending, locks, error: () => error, busy: () => busy, render() { pending.current = pendingWrites.get('origin') ?? null; } };
+    return { run, ports, alive, pending, locks, error: () => error, busy: () => busy, render() { pending.current = pendingWrites.get('origin') ?? null; } };
   }
   return { mount, pendingWrites, repairSession, proposalWrites };
 }
@@ -75,4 +78,109 @@ for (const outcome of ['success', 'failure']) test(`cancel during held routine-p
     effect(); assert.deepEqual(focused, moved ? [] : [{ preventScroll: true }]); assert.equal(finished, 1);
     effect(); assert.equal(finished, 1, 'page completion must not replay the consumed request');
   }
+});
+
+
+test('confirmation settlement cannot refresh proposals over a newer saved destination', async () => {
+  const f = mutationFixture(), view = f.mount(), held = deferred();
+  const navigationGeneration = { current: 1 }; let pages = 0, proposals = 0;
+  Object.assign(view.ports, { navigationGeneration, connection: { current: true }, routinePages: { invalidateReads() {}, async refresh() { pages++; } }, async loadProposals() { proposals++; } });
+  // Re-evaluate with the current production dependencies, keeping exact session ownership.
+  const run = executable(runCode + ';return run;', view.ports) as (operation: () => Promise<void>, write: boolean, routine: boolean) => Promise<void>;
+  const pending = run(() => held.promise, true, true); navigationGeneration.current++;
+  held.resolve(); await pending;
+  assert.equal(pages, 0); assert.equal(proposals, 0); assert.equal(f.pendingWrites.size, 0);
+});
+
+for (const moved of [false, true]) test(`copied expired editor focus waits for enabled commit, is consumed once and ${moved ? 'respects owner movement/blur' : 'reveals only the copied instructions'}`, () => {
+  const focused: unknown[] = [], revealed: unknown[] = [];
+  const target = { focus(options: unknown) { focused.push(options); } };
+  const request = { source: { finish: () => !moved, restore() { assert.fail('Entry must not restore another launcher'); } }, editorIdentity: 'exact-draft' };
+  const repairFocus = { current: request as unknown };
+  const ports = { repairFocus, busy: true, editor: { identity: 'exact-draft' }, alive: { current: true }, connection: { current: true }, panel: { current: { querySelector(selector: string) { assert.equal(selector, '[aria-label="Modify routine"] textarea:not(:disabled)'); return target; } } }, revealRoutineControl: (_panel: unknown, node: unknown) => revealed.push(node) };
+  const effect = () => executable('const effect = ' + focusCode + ';effect();', ports);
+  effect(); assert.equal(repairFocus.current, request); assert.equal(focused.length, 0);
+  ports.busy = false; effect(); assert.deepEqual(focused, moved ? [] : [{ preventScroll: true }]); assert.deepEqual(revealed, moved ? [] : [target]);
+  effect(); assert.equal(focused.length, moved ? 0 : 1);
+});
+test('copied-editor identity replacement retires obsolete focus without restoring into the newer editor', () => {
+  let finished = 0;
+  const ports = { repairFocus: { current: { editorIdentity: 'old', source: { finish() { finished++; return true; }, restore() { assert.fail('Obsolete entry must not steal focus'); } } } }, editor: { identity: 'new' }, busy: false, alive: { current: true }, connection: { current: true }, panel: { current: { querySelector() { return null; } } }, revealRoutineControl() {} };
+  executable('const effect = ' + focusCode + ';effect();', ports); assert.equal(finished, 1); assert.equal(ports.repairFocus.current, null);
+});
+
+
+// Execute both parent handlers and the real frozen-input repair controller. A
+// platform navigation can complete while a submission is held by run().
+for (const code of ['conflict', 'runtime_unavailable'] as const) for (const unavailable of [false, true]) test(`late ${code} preserves newer saved ${unavailable ? 'destination refusal' : 'preview'} and exact operation settlement`, async () => {
+  const f = mutationFixture(), view = f.mount(), held = deferred();
+  const proposalId = randomUUID(), routineId = randomUUID(), conversationId = randomUUID();
+  const original = { proposalId, routineId, conversationId, expectedRevision: 0, title: 'Original expired plan', content: 'Exact copied instructions', capabilities: [], schedule: { kind: 'once' as const, zone: 'UTC', at: '2099-01-01T00:00:00.000Z' }, budget: { modelRequests: 2, toolCalls: 0, durationMs: 120000 }, digest: 'a'.repeat(64), expiresAt: '2020-01-01T00:15:00.000Z' };
+  const sent: Parameters<Parameters<typeof createRoutineRepair>[0]['propose']>[0][] = [];
+  const client = {
+    async capabilities() { return []; },
+    async propose(input: typeof sent[number]) { sent.push(input); if (sent.length === 1) await held.promise; return { ...input, digest: 'b'.repeat(64), expiresAt: '2099-01-01T00:15:00.000Z' }; },
+    async proposal() { return { state: 'pending' as const, proposal: { ...sent.at(-1)!, digest: 'b'.repeat(64), expiresAt: '2099-01-01T00:15:00.000Z' } }; },
+  };
+  const presented: unknown[] = [];
+  const repair = createRoutineRepair(client, f.repairSession, value => presented.push(value));
+  repair.open(original); await repair.refresh(); const review = repair.review()!;
+  assert.ok(Object.isFrozen(review.input)); f.repairSession.retain(review.execute); f.proposalWrites.add(review.execute);
+  const pending = view.run(review.execute, true, true);
+  const newPreview = { ...original, proposalId: randomUUID(), routineId: randomUUID(), content: 'New destination instructions' };
+  const destination = { current: null as unknown }; const itemId = randomUUID();
+  const navPorts = { ...view.ports, expiredReview: { invalidate() {} }, repair, proposalGeneration: { current: 0 }, repairFocus: { current: null }, navigationPending: { current: null }, navigationSource: { current: null }, failedSource: { current: null }, inboxSelection: { async select() { return { conversationId, routineId: newPreview.routineId, target: { kind: 'routine_proposal', proposalId: newPreview.proposalId } }; } }, client: { async proposal() { if (unavailable) throw new Error('runtime_unavailable'); return { proposal: newPreview, state: 'expired' }; } }, setProposals: (value: unknown) => { destination.current = value; }, setTab() {} };
+  const navigate = executable(navigateCode + ';return navigate;', navPorts) as (itemId: string) => Promise<void>;
+  if (unavailable) await assert.rejects(navigate(itemId)); else await navigate(itemId);
+  const error = view.error(), displayed = destination.current;
+  assert.equal(error, unavailable ? 'Could not open saved destination. Refresh authoritative Engine state.' : '');
+  assert.deepEqual(sent, [review.input]);
+  held.reject(new Error(code)); await pending; view.render();
+  assert.equal(view.error(), error, 'an old operation must not replace the newer destination error'); assert.equal(destination.current, displayed);
+  assert.equal(f.repairSession.execution(), null); assert.equal(view.busy(), false); assert.deepEqual(presented, []);
+  if (code === 'conflict') {
+    assert.equal(f.pendingWrites.size, 0); assert.equal(f.repairSession.operation(), null); assert.ok(f.repairSession.draft(), 'definite refusal keeps editing available');
+  } else {
+    assert.equal(f.pendingWrites.get('origin'), review.execute); assert.equal(f.repairSession.operation(), review.execute); assert.equal(view.pending.current, review.execute);
+    // Returning or reading does not resend; only the explicit original retry uses
+    // the captured UUID and payload, even if the owner changes local editor text.
+    repair.change({ ...repair.state().draft!.value, content: 'Later local edit' });
+    assert.equal(sent.length, 1); await view.run(view.pending.current!, true); view.render();
+    assert.equal(sent[1], review.input); assert.equal(sent[1]!.proposalId, sent[0]!.proposalId); assert.equal(sent[1]!.content, 'Exact copied instructions');
+    assert.equal(f.pendingWrites.size, 0); assert.equal(f.repairSession.operation(), null); assert.equal(repair.state().draft!.value.content, 'Later local edit');
+  }
+  repair.dispose();
+});
+
+for (const code of ['conflict', 'runtime_unavailable'] as const) for (const transition of ['disconnect', 'unmount'] as const) test(`late ${code} after ${transition} keeps destination presentation and settles original bookkeeping`, async () => {
+  const f = mutationFixture(), view = f.mount(), held = deferred(); const operation = () => held.promise;
+  f.repairSession.retain(operation); f.proposalWrites.add(operation); const pending = view.run(operation, true, true);
+  view.ports.setError('Current destination status');
+  if (transition === 'disconnect') view.ports.connection.current = false; else view.alive.current = false;
+  held.reject(new Error(code)); await pending;
+  assert.equal(view.error(), 'Current destination status'); assert.equal(f.repairSession.execution(), null);
+  assert.equal(f.pendingWrites.get('origin'), code === 'runtime_unavailable' ? operation : undefined);
+  assert.equal(f.repairSession.operation(), code === 'runtime_unavailable' ? operation : null);
+});
+
+for (const transition of ['navigation', 'disconnect', 'unmount', 'none'] as const) test(`post-mutation proposal refresh failure respects ${transition} presentation while keeping the successful operation settled`, async () => {
+  const f = mutationFixture(), view = f.mount(), held = deferred(); let refreshes = 0;
+  const ports = { ...view.ports, async loadProposals() { refreshes++; await held.promise; } };
+  const run = executable(runCode + ';return run;', ports) as (operation: () => Promise<void>, write: boolean, routine: boolean) => Promise<void>;
+  const operation = async () => {}; f.repairSession.retain(operation); const pending = run(operation, true, true);
+  await new Promise<void>(resolve => setImmediate(resolve)); assert.equal(refreshes, 1);
+  assert.equal(f.pendingWrites.size, 0, 'the mutation succeeded before the independent refresh');
+  ports.setError('Current saved destination status');
+  if (transition === 'navigation') ports.navigationGeneration.current++;
+  if (transition === 'disconnect') ports.connection.current = false;
+  if (transition === 'unmount') ports.alive.current = false;
+  held.reject(new Error('runtime_unavailable')); await pending;
+  assert.equal(view.error(), transition === 'none' ? 'Could not refresh pending proposals. Refresh authoritative Engine state.' : 'Current saved destination status');
+  assert.equal(f.pendingWrites.size, 0); assert.equal(f.repairSession.operation(), null); assert.equal(f.repairSession.execution(), null);
+});
+
+for (const code of ['conflict', 'runtime_unavailable']) test(`current ${code} still announces its authoritative failure`, async () => {
+  const f = mutationFixture(), view = f.mount(), operation = async () => { throw new Error(code); };
+  f.repairSession.retain(operation); await view.run(operation, true, true);
+  assert.match(view.error(), code === 'conflict' ? /Could not complete the operation \(conflict\)/ : /Reply unknown/);
 });

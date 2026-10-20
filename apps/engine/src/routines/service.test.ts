@@ -414,3 +414,30 @@ test('fresh stores reject known-empty-key filtered cursors without commits or pr
     }
   } finally { for (const f of stores) await f.close(); }
 });
+
+test('expired first-time review: exact deadline, marker-free inspection, immutable retry, fresh UUID authority and concurrent-confirmation conflict survive reopen', async () => {
+  const f = await fixture(); try {
+    const input = { proposalId: randomUUID(), routineId: randomUUID(), schedule: { kind: 'once' as const, zone: 'UTC', at: f.time } };
+    const original = await f.propose(input);
+    f.time = new Date(Date.parse(original.expiresAt) - 1).toISOString();
+    assert.equal((await f.service.proposal(original.proposalId))!.state, 'pending');
+    f.time = original.expiresAt;
+    const before = await f.h.snapshot(Manifest, context); let commits = 0; const unsub = f.h.subscribeCommits(() => { commits++; });
+    assert.deepEqual(await f.service.proposal(original.proposalId), { proposal: original, state: 'expired' });
+    assert.equal(await f.service.routine(original.routineId), null);
+    assert.deepEqual((await f.service.pendingProposals({ limit: 32 })).items, []);
+    assert.equal(commits, 0); unsub(); assert.deepEqual(await f.h.snapshot(Manifest, context), before);
+    assert.deepEqual(await f.propose(input), original); await assert.rejects(f.confirm(original), { code: 'proposal_expired' });
+    await f.restart(); assert.deepEqual((await f.service.proposal(original.proposalId))!.proposal, original);
+    const replacement = await f.propose({ ...input, proposalId: randomUUID(), content: 'Edited definition', schedule: { kind: 'once', zone: 'Asia/Shanghai', at: '2099-01-01T00:00:00.000Z' } });
+    assert.notEqual(replacement.proposalId, original.proposalId); assert.notEqual(replacement.digest, original.digest);
+    assert.equal(Date.parse(replacement.expiresAt) - Date.parse(f.time), 900000); assert.equal(await f.service.routine(original.routineId), null);
+    f.grants = []; await assert.rejects(f.confirm(replacement), { code: 'policy_denied' }); assert.equal(await f.service.routine(original.routineId), null);
+    f.grants = ['read']; const confirmed = await f.confirm(replacement);
+    await assert.rejects(f.propose({ ...input, proposalId: randomUUID() }), { code: 'conflict' });
+    await assert.rejects(f.confirm(original), { code: 'proposal_expired' });
+    await f.restart(); assert.deepEqual(await f.service.routine(original.routineId), confirmed);
+    assert.deepEqual((await f.service.proposal(original.proposalId))!.proposal, original);
+    assert.equal((await f.rows()).length, 0);
+  } finally { await f.close(); }
+});

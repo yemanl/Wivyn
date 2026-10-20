@@ -482,3 +482,44 @@ client ACK. Its local pass does not reproduce or resolve Electron teardown.
 Host-first validation now targets `conversations.spec.ts`, then the COMPLETE
 same-head suite and fresh independent Review. Host traces and corrected Electron
 execution remain unavailable in Coding. See the [current diagnostic record](evidence/issue-107/README.md#current-validation-conversation-recovery-teardown-diagnostic).
+
+## Issue #111 expired routine review
+
+`routine-expired.spec.ts` authors two genuine journeys for saved expired first-time
+Inbox review after complete quit/reopen, fresh editing/preview, separate confirmation,
+explicit native Run now, committed task/result and keyless recovery. It also checks
+read/hidden decisions, original immutable preview/old-confirmation refusal,
+selected A while B owns work, retained ordinary draft, cancellation, concurrent
+confirmation refusal and compact keyboard/media focus. The spec-owned
+`routine-expiry-setup.ts` verifies Engine lock release before opening a temporary
+Harness and persisting an empty-capability proposal with the existing service
+clock seam; production reopen determines expiry and performs normal delivery.
+The connected default native regression executes this helper against installed APIs.
+
+`routine-expired-races.spec.ts` authors fourteen supplemental mounted production-panel
+cases for held exact reads, authoritative absence versus unavailable/existing/
+wrong bindings, superseding navigation/disconnect/unmount, deliberate focus and
+blur, enabled editor focus, and frozen unknown-operation retry through remount.
+Four cases specifically hold a replacement mutation through newer saved success/
+refusal and then reject it definitely or ambiguously, checking destination error,
+preview, focus and exact pending payload ownership. Two further cases hold an
+explicit proposal refresh through newer saved success/refusal, reject the old
+page and require unchanged destination error/preview and owner focus.
+These ports are ordering/focus diagnostics, not native expiry or execution evidence.
+Both new files, existing repair/run/navigation/admission coverage, the COMPLETE
+same-head isolated suite and fresh independent Review remain host validation work.
+Actual Electron is pending_host/unrun in Coding; [the acceptance map](evidence/issue-111/README.md)
+records executed offline checks and pending gates. No trusted fixture, runner,
+timeout, retry or sandbox input is changed.
+
+
+The supplied #111 full run at `0d7707829cff390dded710fda5fe3d354a2d2745`
+passed all sixteen expired-review cases but finished 204/206 overall. Two existing
+`action-navigation.spec.ts` journeys expected obsolete generic operation copy.
+Their failed-read assertions now require the exact specific safe Inbox alert;
+keyboard/Back/Escape, fallback/owner-moved focus, privacy and zero-effect checks
+remain. Three default-discovered diagnostics reproduce and detect the mismatch
+without Electron. The host-first file is `action-navigation.spec.ts`, followed by
+the COMPLETE corrected-head isolated suite and fresh independent Review. Corrected
+actual Electron remains pending_host/unrun; [the evidence record](evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
+distinguishes the supplied failed-head run and local offline results.

@@ -159,3 +159,54 @@ controlled edits cannot become part of the label text. Clicking the label still
 focuses its textarea, including after panel remount. Static association/escaping
 regressions and the exact-label Electron recovery/due-confirmation assertions are
 mapped in the [label correction record](../../../../../docs/evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures).
+
+## Fresh review of an expired first-time proposal (Issue #111)
+
+An exact expired proposal opened from saved Inbox offers **Prepare a fresh review**
+when its expected revision is zero. `expired-review.ts` re-reads that exact immutable
+preview/disposition and the named routine; only an authoritative not_found routine
+read establishes eligibility. Failed/unavailable reads retain the original preview
+and offer explicit retry. Confirmed/superseded or changed previews and confirmed
+routines cannot enter this path. No elapsed renderer clock or list membership
+establishes absence.
+
+Preparation copies only the definition into the existing repair editor, retaining
+the original routine/source and expected revision zero. Obsolete once instants,
+instructions/zone and existing capability/allowance fields are editable. Opening,
+editing/cancelling or reconnecting creates nothing. Only explicit Review submits
+a fresh frozen proposal UUID through the existing session; unknown replies keep
+its original input and retry closure. Only a separate exact confirmation activates
+normal scheduling. The original immutable preview stays addressable, with its
+expired confirmation still refused. Concurrent confirmation/current authority
+remain Engine checks, without revision switching or permission repair.
+
+Eligibility generations and draft ownership fence late success/failure through
+newer navigation/edit, disconnect and unmount. Navigation invalidates old proposal
+presentation, and post-confirmation page reloads cannot replace a newer saved
+destination. Keyboard preparation focuses the enabled copied instructions after
+render with preventScroll/panel-only reveal, respecting owner movement and blur;
+existing cancellation/review/confirmation focus remains. No protocol, storage,
+Engine scheduler or durable draft changes. [Acceptance and actual offline results](../../../../../docs/evidence/issue-111/README.md)
+distinguish passing native/controller tests from pending_host/unrun actual Electron,
+complete exact-head validation and fresh independent Review.
+
+
+Mutation failures use the same captured navigation/connection/lifetime presentation
+fence as successful reloads, including failed post-confirmation proposal refresh.
+A late old failure cannot replace the newer saved destination's refusal or preview.
+Exact settlement stays independent: definite refusal releases its original attempt,
+ambiguous replies retain its frozen retry input, and refresh failure cannot undo
+successful mutation settlement. Current-operation failures remain announced; no
+new global error status or automatic resend is added. The [Review correction and
+command evidence](../../../../../docs/evidence/issue-111/README.md#independent-review-correction-stale-mutation-failure-presentation)
+record the detecting production-handler tests and pending_host/unrun mounted cases.
+
+
+Explicit Refresh routines also keeps failure publication inside its proposal
+loader's current request/navigation/draft/connection/lifetime fence. Newer refresh,
+editor or saved navigation retires both old success and failure; a superseded page
+starts no exact-preview reads. Current failures remain announced. Retained mutation
+closures and reviewed payloads are independent of this read-only path. The
+[explicit-refresh correction record](../../../../../docs/evidence/issue-111/README.md#independent-review-correction-explicit-proposal-refresh-ownership)
+separates passing production-handler diagnostics from pending_host/unrun mounted
+Electron and final host verification/Review.

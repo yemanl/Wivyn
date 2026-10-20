@@ -1,0 +1,343 @@
+{
+  "previousAttempt": {
+    "previousAttempt": {
+      "issue": 111,
+      "environment": {
+        "node": "v22.22.3",
+        "platform": "linux",
+        "dependencies": "preinstalled frozen task dependencies; no install/network performed"
+      },
+      "commands": [
+        {
+          "command": "pnpm typecheck",
+          "exitCode": 0,
+          "signal": null,
+          "spawnError": null,
+          "outputSha256": "b48a9d4cadd79ecde3e36242daead8971c0727ef1d46c57e8d70d133c2518d0d",
+          "result": [
+            "apps/engine typecheck: Done",
+            "apps/desktop typecheck$ tsc --noEmit",
+            "apps/desktop typecheck: Done"
+          ]
+        },
+        {
+          "command": "pnpm test",
+          "exitCode": 1,
+          "signal": null,
+          "spawnError": null,
+          "outputSha256": "c5a171ef44684b516728a69d0902591001d5ab8c05eef17a31ee9327d4397de5",
+          "result": [
+            "# tests 828",
+            "# pass 828",
+            "# fail 0",
+            "# skipped 0",
+            "# tests 25",
+            "# pass 23",
+            "# fail 1",
+            "# skipped 1"
+          ]
+        }
+      ],
+      "inputs": [],
+      "host": {
+        "electron": "pending_host/unrun",
+        "independentReview": "pending_host/unrun",
+        "finalExactHeadVerification": "pending_host/unrun",
+        "freshFrozenPreparation": "pending_host/unrun"
+      }
+    },
+    "issue": 111,
+    "environment": {
+      "node": "v22.22.3",
+      "platform": "linux",
+      "dependencies": "preinstalled frozen task dependencies; no install/network performed"
+    },
+    "commands": [
+      {
+        "command": "pnpm typecheck",
+        "exitCode": 0,
+        "signal": null,
+        "spawnError": null,
+        "outputSha256": "fce1f5db154ec224ba9c61b2ef96ae49e10c18280abc34f2f5a6f6da917b059e",
+        "result": [
+          "apps/engine typecheck: Done",
+          "apps/desktop typecheck$ tsc --noEmit",
+          "apps/desktop typecheck: Done"
+        ]
+      },
+      {
+        "command": "pnpm test",
+        "exitCode": 0,
+        "signal": null,
+        "spawnError": null,
+        "outputSha256": "d0d1c4557d305ac2f1ed7fc4e69c8037a4040af868b729a04fa697f5ccedb59b",
+        "result": [
+          "# tests 828",
+          "# pass 828",
+          "# fail 0",
+          "# skipped 0",
+          "# tests 25",
+          "# pass 24",
+          "# fail 0",
+          "# skipped 1"
+        ]
+      },
+      {
+        "command": "pnpm build",
+        "exitCode": 0,
+        "signal": null,
+        "spawnError": null,
+        "outputSha256": "1eb2875084e52c80fcde952bb04794dcdd8d3ce6a442de68fa7ef0aaf8c21d7b",
+        "result": [
+          "apps/engine build: Done",
+          "apps/desktop build$ node build.mjs",
+          "apps/desktop build: Done"
+        ]
+      },
+      {
+        "command": "pnpm smoke",
+        "exitCode": 0,
+        "signal": null,
+        "spawnError": null,
+        "outputSha256": "484b118479ad0dee46cab646e9bbc45d2bc22451d3e3f3ac56cb9ba0d9cbf626",
+        "result": [
+          "API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified.",
+          "(node:10181) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+          "(Use `node --trace-warnings ...` to show where the warning was created)"
+        ]
+      },
+      {
+        "command": "pnpm bundle-check",
+        "exitCode": 0,
+        "signal": null,
+        "spawnError": null,
+        "outputSha256": "00ffd6977a37ace7e271bb53e69c33900b2e9ff4d42600b612a5b196ff800f0a",
+        "result": [
+          "> node scripts/check-web-bundle.mjs",
+          "",
+          "Both frontend bundles exclude provider secrets/runtime; production host excludes test flags."
+        ]
+      },
+      {
+        "command": "pnpm run docs",
+        "exitCode": 0,
+        "signal": null,
+        "spawnError": null,
+        "outputSha256": "de9893bca3877a95cbef4d9e08e9cb39e0721fd379dc77c77b1faa8d9508e138",
+        "result": [
+          "> node scripts/check-docs.mjs",
+          "",
+          "Documentation check passed: 105 Markdown files, 777 local links."
+        ]
+      }
+    ],
+    "inputs": [],
+    "host": {
+      "electron": "pending_host/unrun",
+      "independentReview": "pending_host/unrun",
+      "finalExactHeadVerification": "pending_host/unrun",
+      "freshFrozenPreparation": "pending_host/unrun"
+    },
+    "supplementalJsx": {
+      "command": "esbuild embedded routine-expired-races.spec.ts JSX using its existing options",
+      "exitCode": 0,
+      "bytes": 1764792,
+      "domExecution": "unrun",
+      "electron": "pending_host/unrun"
+    }
+  },
+  "issue": 111,
+  "environment": {
+    "node": "v22.22.3",
+    "platform": "linux",
+    "dependencies": "preinstalled frozen task dependencies; no install/network performed"
+  },
+  "commands": [
+    {
+      "command": "pnpm typecheck",
+      "exitCode": 0,
+      "signal": null,
+      "spawnError": null,
+      "outputSha256": "da7a7abe9952dd8cb2c10907e9a02d5c4166cbc8f32e36984f4fc956eec29b80",
+      "result": [
+        "apps/engine typecheck: Done",
+        "apps/desktop typecheck$ tsc --noEmit",
+        "apps/desktop typecheck: Done"
+      ]
+    },
+    {
+      "command": "pnpm test",
+      "exitCode": 0,
+      "signal": null,
+      "spawnError": null,
+      "outputSha256": "28f134f4d3c5dc17864f6262e51cd14b3d907a353629bf9274a1f0fc3c93f7e9",
+      "result": [
+        "# tests 831",
+        "# pass 831",
+        "# fail 0",
+        "# skipped 0",
+        "# tests 25",
+        "# pass 24",
+        "# fail 0",
+        "# skipped 1"
+      ]
+    },
+    {
+      "command": "pnpm build",
+      "exitCode": 0,
+      "signal": null,
+      "spawnError": null,
+      "outputSha256": "6d4c524b2ce520ff3091195a71f841d5fae0b0d2f244d81385ae5acfa78d4c88",
+      "result": [
+        "apps/engine build: Done",
+        "apps/desktop build$ node build.mjs",
+        "apps/desktop build: Done"
+      ]
+    },
+    {
+      "command": "pnpm smoke",
+      "exitCode": 0,
+      "signal": null,
+      "spawnError": null,
+      "outputSha256": "a3b2c01ee0d82addbe314bc84a555350947d332a65785877fe4c76da004a4da2",
+      "result": [
+        "API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified.",
+        "(node:13378) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+        "(Use `node --trace-warnings ...` to show where the warning was created)"
+      ]
+    },
+    {
+      "command": "pnpm bundle-check",
+      "exitCode": 0,
+      "signal": null,
+      "spawnError": null,
+      "outputSha256": "00ffd6977a37ace7e271bb53e69c33900b2e9ff4d42600b612a5b196ff800f0a",
+      "result": [
+        "> node scripts/check-web-bundle.mjs",
+        "",
+        "Both frontend bundles exclude provider secrets/runtime; production host excludes test flags."
+      ]
+    },
+    {
+      "command": "pnpm run docs",
+      "exitCode": 0,
+      "signal": null,
+      "spawnError": null,
+      "outputSha256": "de9893bca3877a95cbef4d9e08e9cb39e0721fd379dc77c77b1faa8d9508e138",
+      "result": [
+        "> node scripts/check-docs.mjs",
+        "",
+        "Documentation check passed: 105 Markdown files, 777 local links."
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "file": "apps/renderer/src/ProactivePanel.tsx",
+      "sha256": "dd9473b1f0e38c75991d86347ba33f1d35fcc1282340c6087cfd4a9f62b34ff9"
+    },
+    {
+      "file": "apps/renderer/src/features/routines/RoutineCenter.tsx",
+      "sha256": "a91c2660a3484141c09c68d4e65b63c72078a97afe168a6ab640b6c82ffc1a53"
+    },
+    {
+      "file": "apps/renderer/src/features/routines/expired-review.ts",
+      "sha256": "70b7f93afb3e2e5098d1c3321b93e0bfcbda366b3d36f3b047e72ce42d46b93d"
+    },
+    {
+      "file": "apps/renderer/src/features/routines/expired-review.test.ts",
+      "sha256": "e317b8f476571413b645a25a59b14551b0dfc79f5df6d27c3c76cf9b174d2a91"
+    },
+    {
+      "file": "apps/renderer/src/features/routines/repair-controller.ts",
+      "sha256": "7dcb93de5aec31fd977eb87c974b32301d2563d7b48f6fd78bd51dbdcd8f7a93"
+    },
+    {
+      "file": "apps/renderer/src/features/routines/repair-review.test.ts",
+      "sha256": "a8db2f3b7bb5f20a814e8c64d5856555833b75d2e51ab3a73be7e29c06b587eb"
+    },
+    {
+      "file": "apps/renderer/src/features/routines/occurrence-handoff.test.ts",
+      "sha256": "4acc3bce509f9a176169214e29ec6a5e6641bdfe632cb684340353b7537b0495"
+    },
+    {
+      "file": "apps/renderer/src/features/inbox/action-navigation.test.ts",
+      "sha256": "3c6b8b2759b9faa14c4279e4726111260161128c42cf094b8a5ca6e345c78b74"
+    },
+    {
+      "file": "apps/renderer/src/features/tasks/repeated-saved-navigation.test.ts",
+      "sha256": "91c515a182f7a66c1e80ec9ef3ac80793843670d246c3b2aaefa3095c76bc69e"
+    },
+    {
+      "file": "apps/renderer/src/features/tasks/saved-result-navigation.test.ts",
+      "sha256": "e974d5d87b0e1c7d0696228d043f285fa42c5c3724cd22d47205d5c78a15c796"
+    },
+    {
+      "file": "apps/engine/src/routines/service.test.ts",
+      "sha256": "d271c45f2fe20ede88fbc778bc2eeefb80ec4d4308ce25ad8cca9c5c7817a5af"
+    },
+    {
+      "file": "apps/engine/src/proactive-integration.test.ts",
+      "sha256": "eef9ed600c751cab17570eb8fe46f19eb985d4f08f16947bace399e24389499d"
+    },
+    {
+      "file": "tests/desktop/routine-expiry-setup.ts",
+      "sha256": "d552487e8988c7b9b0b12dff2c471805efe8ba9117867a15d109584a00dabc6b"
+    },
+    {
+      "file": "tests/desktop/routine-expired.spec.ts",
+      "sha256": "16b22042f1b3a9d1df2346be9dcec8869ba6999fe859b6940c3c7244458fb56c"
+    },
+    {
+      "file": "tests/desktop/routine-expired-races.spec.ts",
+      "sha256": "2fdf32f5241a2a204e037a6b037caa9804bdf7d40be77e0e1d17434094bab125"
+    },
+    {
+      "file": "apps/renderer/README.md",
+      "sha256": "17e0b81060ab06b7c9b4315fed63882870b9e0e8574b91a2ec73c34246bc7364"
+    },
+    {
+      "file": "apps/renderer/src/features/routines/README.md",
+      "sha256": "8572eb30bfe91de352b791b2215b19a901077cc1ac85651153224661d64eaf40"
+    },
+    {
+      "file": "apps/engine/src/routines/README.md",
+      "sha256": "2e8191b5429ec77247ce9c48647ef45cef6db80fa2be4b0a3c23fb6e24a76e81"
+    },
+    {
+      "file": "docs/E2E.md",
+      "sha256": "5f74065d16c3597acb4e553b6dcccd85057ca642a72a4f9971384f244efdb57e"
+    },
+    {
+      "file": "docs/STATUS.md",
+      "sha256": "f0ba0054cf05651694114cf4bf7f830f6390f2cc7266ebd7d76fe3befff1fa42"
+    },
+    {
+      "file": "docs/evidence/issue-111/README.md",
+      "sha256": "9431f433c5e228a775d922545aa953e730e2a70b1475f14d5da0be35c9b0724b"
+    }
+  ],
+  "host": {
+    "electron": "pending_host/unrun",
+    "independentReview": "pending_host/unrun",
+    "finalExactHeadVerification": "pending_host/unrun",
+    "freshFrozenPreparation": "pending_host/unrun"
+  },
+  "supplementalJsx": {
+    "command": "esbuild embedded routine-expired-races.spec.ts JSX using spec options",
+    "exitCode": 0,
+    "bytes": 1764895,
+    "outputSha256": "c61da5e76899e753ea3af97e36dbc43c61f7dbef3eadc73348cd6883e9cf40a4",
+    "domExecution": "unrun",
+    "electron": "pending_host/unrun"
+  },
+  "finalDocumentation": {
+    "command": "pnpm run docs",
+    "exitCode": 0,
+    "signal": null,
+    "spawnError": null,
+    "outputSha256": "de9893bca3877a95cbef4d9e08e9cb39e0721fd379dc77c77b1faa8d9508e138",
+    "output": "> wivyn@0.0.0 docs /workspace\n> node scripts/check-docs.mjs\n\nDocumentation check passed: 105 Markdown files, 777 local links."
+  },
+  "status": "offline_passed_ready_for_host_validation"
+}

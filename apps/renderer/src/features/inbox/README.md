@@ -140,3 +140,13 @@ open Find does not focus its old input. Consumed platform navigation and saved-t
 navigation generation also survive Back; a genuinely later saved navigation still
 starts fresh exact lookup. Ordinary draft/reference/admission ownership stays in
 the shell; no read, stage, send or mutation is replayed by restoration.
+
+
+Saved-destination read failures keep their specific safe Inbox alert through the
+outer operation handler. Failed reauthorization offers refresh guidance without
+opening an approval or changing read/hidden decisions. The connected regression
+executes the production callback, navigation and selection controller before
+rendering this alert, and compares both Action-navigation Electron expectations
+with that output. Existing mounted fallback and owner-moved-focus assertions stay
+in place. The [Issue #111 host correction record](../../../../../docs/evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
+separates the supplied failed full run from pending corrected-head Electron/Review.
