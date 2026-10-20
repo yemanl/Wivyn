@@ -1,0 +1,262 @@
+{
+  "issue": 109,
+  "phase": "Coding Review corrections",
+  "reviewedHead": "11f992299e85a53764dc4edc43fc3af5cc9a714d",
+  "environment": {
+    "node": "v22.22.3",
+    "platform": "linux",
+    "dependencies": "Preinstalled frozen task dependencies; no installation or network attempt"
+  },
+  "commands": [
+    {
+      "command": "pnpm typecheck",
+      "started": "2026-10-20T17:24:07.019Z",
+      "finished": "2026-10-20T17:24:19.663Z",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "log": "/tmp/issue109-review-typecheck.log",
+      "logSha256": "23c904dbc797a87b2ac3900b8cb581ce95da142780f3d7930bc55c309a9833b1",
+      "summary": [],
+      "inputHashes": {
+        "apps/renderer/src/ProactivePanel.tsx": "e09b54f1157bb479c711c385257cb5900b441e50ff847761d5e88925ee22cf90",
+        "apps/renderer/src/features/routines/repair-controller.ts": "3a536be44d682923e31d2436272a186b19aeebbdfe00021a84ad1df3742a5a4e",
+        "apps/renderer/src/features/routines/repair-controller.test.ts": "eaa35e5885bd05adb5fecd24b6928e8b94571fa35f01fb1670883a6b1129064b",
+        "apps/renderer/src/features/routines/repair-review.test.ts": "d31f1df6cb86d5e4c89a0d146e5b13677ae38bed2c633fbd8f6c96aa4bb04ebf",
+        "apps/renderer/src/features/routines/capability-focus.ts": "dbb2fcd1cc4d3101d65bda49a4d6c2458f294b3ef6e9055de73847ec30c04cd8",
+        "apps/renderer/src/features/routines/capability-focus.test.ts": "2b6ac82af5af49f90f987ecdadfb96a8d786743a5e4e686d1e37685dc53af7fd",
+        "apps/renderer/src/features/routines/RoutineCapabilities.tsx": "a192953805aa6b2c54525111b1bcff66d2cf582053b04df10b4107c315c03a71",
+        "apps/renderer/src/features/routines/RoutineCenter.tsx": "66c1dbca517488707432f648a6d22d7deee934b8bcc678f98cea6835285871a7",
+        "apps/renderer/src/features/routines/RoutineCenter.test.ts": "ee7f8f6de79b71b1b2474f5d6d083d60ca5782e596b4ebf719cdf28c82844693",
+        "apps/renderer/src/features/routines/RoutineEditor.tsx": "e393d98896537194556cf3e0145191e4e840019d57e6e962da7524f062d3e49a",
+        "apps/engine/src/proactive-integration.test.ts": "b99d879a4ea4e98f9e42fcc9fefdf56ee5492fc2d677eed11420bb973c64a313",
+        "tests/desktop/routine-repair.spec.ts": "ffd8b78f27a9f324a5f9693fc4b5e2e88ccb0597a1ca57ede971555742a5f1cd",
+        "tests/desktop/routine-repair-races.spec.ts": "909ebb453b3279749888702b87a7e45ff14883a8bf2c63e57cb82e91b1d26d48",
+        "apps/renderer/README.md": "5299f48919576a0e0d40c91eb5d2c32b57d66c73880d6b40b59f9a188e259e57",
+        "apps/renderer/src/features/routines/README.md": "0b448602d2de9d5cd3b705cfcff1c5fc19e7de189c2cd40cb66000ad6a47c131",
+        "apps/engine/src/routines/README.md": "bec312d1ed2ad295f21b4c6ae380f0592660711a09595d23b38b3729f8f244f7",
+        "docs/STATUS.md": "ba03db736c863eed321b554563f998243aa7958c209825460b51d7ea1fa2f06f",
+        "docs/evidence/issue-109/README.md": "7fe4e87e59522dc438850b5de3f076c793ce93db141a91e928f1f64a6a56ebd4"
+      }
+    },
+    {
+      "command": "pnpm test",
+      "started": "2026-10-20T17:24:26.275Z",
+      "finished": "2026-10-20T17:24:53.999Z",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "log": "/tmp/issue109-review-test.log",
+      "logSha256": "1a91cc8325d7757c0e6658dddfc37d52beaded9ee1e18f71fd935f944aa158d2",
+      "summary": [
+        "# tests 781",
+        "# pass 781",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# duration_ms 25882.73001",
+        "# tests 25",
+        "# pass 24",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 1",
+        "# duration_ms 1512.935123"
+      ],
+      "inputHashes": {
+        "apps/renderer/src/ProactivePanel.tsx": "e09b54f1157bb479c711c385257cb5900b441e50ff847761d5e88925ee22cf90",
+        "apps/renderer/src/features/routines/repair-controller.ts": "3a536be44d682923e31d2436272a186b19aeebbdfe00021a84ad1df3742a5a4e",
+        "apps/renderer/src/features/routines/repair-controller.test.ts": "eaa35e5885bd05adb5fecd24b6928e8b94571fa35f01fb1670883a6b1129064b",
+        "apps/renderer/src/features/routines/repair-review.test.ts": "d31f1df6cb86d5e4c89a0d146e5b13677ae38bed2c633fbd8f6c96aa4bb04ebf",
+        "apps/renderer/src/features/routines/capability-focus.ts": "dbb2fcd1cc4d3101d65bda49a4d6c2458f294b3ef6e9055de73847ec30c04cd8",
+        "apps/renderer/src/features/routines/capability-focus.test.ts": "2b6ac82af5af49f90f987ecdadfb96a8d786743a5e4e686d1e37685dc53af7fd",
+        "apps/renderer/src/features/routines/RoutineCapabilities.tsx": "a192953805aa6b2c54525111b1bcff66d2cf582053b04df10b4107c315c03a71",
+        "apps/renderer/src/features/routines/RoutineCenter.tsx": "66c1dbca517488707432f648a6d22d7deee934b8bcc678f98cea6835285871a7",
+        "apps/renderer/src/features/routines/RoutineCenter.test.ts": "ee7f8f6de79b71b1b2474f5d6d083d60ca5782e596b4ebf719cdf28c82844693",
+        "apps/renderer/src/features/routines/RoutineEditor.tsx": "e393d98896537194556cf3e0145191e4e840019d57e6e962da7524f062d3e49a",
+        "apps/engine/src/proactive-integration.test.ts": "b99d879a4ea4e98f9e42fcc9fefdf56ee5492fc2d677eed11420bb973c64a313",
+        "tests/desktop/routine-repair.spec.ts": "ffd8b78f27a9f324a5f9693fc4b5e2e88ccb0597a1ca57ede971555742a5f1cd",
+        "tests/desktop/routine-repair-races.spec.ts": "909ebb453b3279749888702b87a7e45ff14883a8bf2c63e57cb82e91b1d26d48",
+        "apps/renderer/README.md": "5299f48919576a0e0d40c91eb5d2c32b57d66c73880d6b40b59f9a188e259e57",
+        "apps/renderer/src/features/routines/README.md": "0b448602d2de9d5cd3b705cfcff1c5fc19e7de189c2cd40cb66000ad6a47c131",
+        "apps/engine/src/routines/README.md": "bec312d1ed2ad295f21b4c6ae380f0592660711a09595d23b38b3729f8f244f7",
+        "docs/STATUS.md": "ba03db736c863eed321b554563f998243aa7958c209825460b51d7ea1fa2f06f",
+        "docs/evidence/issue-109/README.md": "7fe4e87e59522dc438850b5de3f076c793ce93db141a91e928f1f64a6a56ebd4"
+      }
+    },
+    {
+      "command": "pnpm build",
+      "started": "2026-10-20T17:25:14.254Z",
+      "finished": "2026-10-20T17:25:20.108Z",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "log": "/tmp/issue109-review-build.log",
+      "logSha256": "627da071ea8de5dbefab27164dd09014418a517f4782a6e734f3bc6c3b4eddbb",
+      "summary": [],
+      "inputHashes": {
+        "apps/renderer/src/ProactivePanel.tsx": "e09b54f1157bb479c711c385257cb5900b441e50ff847761d5e88925ee22cf90",
+        "apps/renderer/src/features/routines/repair-controller.ts": "3a536be44d682923e31d2436272a186b19aeebbdfe00021a84ad1df3742a5a4e",
+        "apps/renderer/src/features/routines/repair-controller.test.ts": "eaa35e5885bd05adb5fecd24b6928e8b94571fa35f01fb1670883a6b1129064b",
+        "apps/renderer/src/features/routines/repair-review.test.ts": "d31f1df6cb86d5e4c89a0d146e5b13677ae38bed2c633fbd8f6c96aa4bb04ebf",
+        "apps/renderer/src/features/routines/capability-focus.ts": "dbb2fcd1cc4d3101d65bda49a4d6c2458f294b3ef6e9055de73847ec30c04cd8",
+        "apps/renderer/src/features/routines/capability-focus.test.ts": "2b6ac82af5af49f90f987ecdadfb96a8d786743a5e4e686d1e37685dc53af7fd",
+        "apps/renderer/src/features/routines/RoutineCapabilities.tsx": "a192953805aa6b2c54525111b1bcff66d2cf582053b04df10b4107c315c03a71",
+        "apps/renderer/src/features/routines/RoutineCenter.tsx": "66c1dbca517488707432f648a6d22d7deee934b8bcc678f98cea6835285871a7",
+        "apps/renderer/src/features/routines/RoutineCenter.test.ts": "ee7f8f6de79b71b1b2474f5d6d083d60ca5782e596b4ebf719cdf28c82844693",
+        "apps/renderer/src/features/routines/RoutineEditor.tsx": "e393d98896537194556cf3e0145191e4e840019d57e6e962da7524f062d3e49a",
+        "apps/engine/src/proactive-integration.test.ts": "b99d879a4ea4e98f9e42fcc9fefdf56ee5492fc2d677eed11420bb973c64a313",
+        "tests/desktop/routine-repair.spec.ts": "ffd8b78f27a9f324a5f9693fc4b5e2e88ccb0597a1ca57ede971555742a5f1cd",
+        "tests/desktop/routine-repair-races.spec.ts": "909ebb453b3279749888702b87a7e45ff14883a8bf2c63e57cb82e91b1d26d48",
+        "apps/renderer/README.md": "5299f48919576a0e0d40c91eb5d2c32b57d66c73880d6b40b59f9a188e259e57",
+        "apps/renderer/src/features/routines/README.md": "0b448602d2de9d5cd3b705cfcff1c5fc19e7de189c2cd40cb66000ad6a47c131",
+        "apps/engine/src/routines/README.md": "bec312d1ed2ad295f21b4c6ae380f0592660711a09595d23b38b3729f8f244f7",
+        "docs/STATUS.md": "ba03db736c863eed321b554563f998243aa7958c209825460b51d7ea1fa2f06f",
+        "docs/evidence/issue-109/README.md": "7fe4e87e59522dc438850b5de3f076c793ce93db141a91e928f1f64a6a56ebd4"
+      }
+    },
+    {
+      "command": "pnpm smoke",
+      "started": "2026-10-20T17:25:24.559Z",
+      "finished": "2026-10-20T17:25:25.287Z",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "log": "/tmp/issue109-review-smoke.log",
+      "logSha256": "55c17ade3ed4f493a88e3d80e35feef9bb9d64daaba6fafa7dfedf6bd22b7f13",
+      "summary": [
+        "API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified."
+      ],
+      "inputHashes": {
+        "apps/renderer/src/ProactivePanel.tsx": "e09b54f1157bb479c711c385257cb5900b441e50ff847761d5e88925ee22cf90",
+        "apps/renderer/src/features/routines/repair-controller.ts": "3a536be44d682923e31d2436272a186b19aeebbdfe00021a84ad1df3742a5a4e",
+        "apps/renderer/src/features/routines/repair-controller.test.ts": "eaa35e5885bd05adb5fecd24b6928e8b94571fa35f01fb1670883a6b1129064b",
+        "apps/renderer/src/features/routines/repair-review.test.ts": "d31f1df6cb86d5e4c89a0d146e5b13677ae38bed2c633fbd8f6c96aa4bb04ebf",
+        "apps/renderer/src/features/routines/capability-focus.ts": "dbb2fcd1cc4d3101d65bda49a4d6c2458f294b3ef6e9055de73847ec30c04cd8",
+        "apps/renderer/src/features/routines/capability-focus.test.ts": "2b6ac82af5af49f90f987ecdadfb96a8d786743a5e4e686d1e37685dc53af7fd",
+        "apps/renderer/src/features/routines/RoutineCapabilities.tsx": "a192953805aa6b2c54525111b1bcff66d2cf582053b04df10b4107c315c03a71",
+        "apps/renderer/src/features/routines/RoutineCenter.tsx": "66c1dbca517488707432f648a6d22d7deee934b8bcc678f98cea6835285871a7",
+        "apps/renderer/src/features/routines/RoutineCenter.test.ts": "ee7f8f6de79b71b1b2474f5d6d083d60ca5782e596b4ebf719cdf28c82844693",
+        "apps/renderer/src/features/routines/RoutineEditor.tsx": "e393d98896537194556cf3e0145191e4e840019d57e6e962da7524f062d3e49a",
+        "apps/engine/src/proactive-integration.test.ts": "b99d879a4ea4e98f9e42fcc9fefdf56ee5492fc2d677eed11420bb973c64a313",
+        "tests/desktop/routine-repair.spec.ts": "ffd8b78f27a9f324a5f9693fc4b5e2e88ccb0597a1ca57ede971555742a5f1cd",
+        "tests/desktop/routine-repair-races.spec.ts": "909ebb453b3279749888702b87a7e45ff14883a8bf2c63e57cb82e91b1d26d48",
+        "apps/renderer/README.md": "5299f48919576a0e0d40c91eb5d2c32b57d66c73880d6b40b59f9a188e259e57",
+        "apps/renderer/src/features/routines/README.md": "0b448602d2de9d5cd3b705cfcff1c5fc19e7de189c2cd40cb66000ad6a47c131",
+        "apps/engine/src/routines/README.md": "bec312d1ed2ad295f21b4c6ae380f0592660711a09595d23b38b3729f8f244f7",
+        "docs/STATUS.md": "ba03db736c863eed321b554563f998243aa7958c209825460b51d7ea1fa2f06f",
+        "docs/evidence/issue-109/README.md": "7fe4e87e59522dc438850b5de3f076c793ce93db141a91e928f1f64a6a56ebd4"
+      }
+    },
+    {
+      "command": "pnpm bundle-check",
+      "started": "2026-10-20T17:25:28.952Z",
+      "finished": "2026-10-20T17:25:29.102Z",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "log": "/tmp/issue109-review-bundle-check.log",
+      "logSha256": "00ffd6977a37ace7e271bb53e69c33900b2e9ff4d42600b612a5b196ff800f0a",
+      "summary": [
+        "Both frontend bundles exclude provider secrets/runtime; production host excludes test flags."
+      ],
+      "inputHashes": {
+        "apps/renderer/src/ProactivePanel.tsx": "e09b54f1157bb479c711c385257cb5900b441e50ff847761d5e88925ee22cf90",
+        "apps/renderer/src/features/routines/repair-controller.ts": "3a536be44d682923e31d2436272a186b19aeebbdfe00021a84ad1df3742a5a4e",
+        "apps/renderer/src/features/routines/repair-controller.test.ts": "eaa35e5885bd05adb5fecd24b6928e8b94571fa35f01fb1670883a6b1129064b",
+        "apps/renderer/src/features/routines/repair-review.test.ts": "d31f1df6cb86d5e4c89a0d146e5b13677ae38bed2c633fbd8f6c96aa4bb04ebf",
+        "apps/renderer/src/features/routines/capability-focus.ts": "dbb2fcd1cc4d3101d65bda49a4d6c2458f294b3ef6e9055de73847ec30c04cd8",
+        "apps/renderer/src/features/routines/capability-focus.test.ts": "2b6ac82af5af49f90f987ecdadfb96a8d786743a5e4e686d1e37685dc53af7fd",
+        "apps/renderer/src/features/routines/RoutineCapabilities.tsx": "a192953805aa6b2c54525111b1bcff66d2cf582053b04df10b4107c315c03a71",
+        "apps/renderer/src/features/routines/RoutineCenter.tsx": "66c1dbca517488707432f648a6d22d7deee934b8bcc678f98cea6835285871a7",
+        "apps/renderer/src/features/routines/RoutineCenter.test.ts": "ee7f8f6de79b71b1b2474f5d6d083d60ca5782e596b4ebf719cdf28c82844693",
+        "apps/renderer/src/features/routines/RoutineEditor.tsx": "e393d98896537194556cf3e0145191e4e840019d57e6e962da7524f062d3e49a",
+        "apps/engine/src/proactive-integration.test.ts": "b99d879a4ea4e98f9e42fcc9fefdf56ee5492fc2d677eed11420bb973c64a313",
+        "tests/desktop/routine-repair.spec.ts": "ffd8b78f27a9f324a5f9693fc4b5e2e88ccb0597a1ca57ede971555742a5f1cd",
+        "tests/desktop/routine-repair-races.spec.ts": "909ebb453b3279749888702b87a7e45ff14883a8bf2c63e57cb82e91b1d26d48",
+        "apps/renderer/README.md": "5299f48919576a0e0d40c91eb5d2c32b57d66c73880d6b40b59f9a188e259e57",
+        "apps/renderer/src/features/routines/README.md": "0b448602d2de9d5cd3b705cfcff1c5fc19e7de189c2cd40cb66000ad6a47c131",
+        "apps/engine/src/routines/README.md": "bec312d1ed2ad295f21b4c6ae380f0592660711a09595d23b38b3729f8f244f7",
+        "docs/STATUS.md": "ba03db736c863eed321b554563f998243aa7958c209825460b51d7ea1fa2f06f",
+        "docs/evidence/issue-109/README.md": "7fe4e87e59522dc438850b5de3f076c793ce93db141a91e928f1f64a6a56ebd4"
+      }
+    },
+    {
+      "command": "pnpm run docs",
+      "started": "2026-10-20T17:27:06.424Z",
+      "finished": "2026-10-20T17:27:06.590Z",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "log": "/tmp/issue109-review-run-docs.log",
+      "logSha256": "6e2f22d0af063b8a80be77065c65373a802440a1577e4fa275e9b786d6b09ed4",
+      "summary": [
+        "Documentation check passed: 104 Markdown files, 750 local links."
+      ],
+      "inputHashes": {
+        "apps/renderer/src/ProactivePanel.tsx": "e09b54f1157bb479c711c385257cb5900b441e50ff847761d5e88925ee22cf90",
+        "apps/renderer/src/features/routines/repair-controller.ts": "3a536be44d682923e31d2436272a186b19aeebbdfe00021a84ad1df3742a5a4e",
+        "apps/renderer/src/features/routines/repair-controller.test.ts": "eaa35e5885bd05adb5fecd24b6928e8b94571fa35f01fb1670883a6b1129064b",
+        "apps/renderer/src/features/routines/repair-review.test.ts": "d31f1df6cb86d5e4c89a0d146e5b13677ae38bed2c633fbd8f6c96aa4bb04ebf",
+        "apps/renderer/src/features/routines/capability-focus.ts": "dbb2fcd1cc4d3101d65bda49a4d6c2458f294b3ef6e9055de73847ec30c04cd8",
+        "apps/renderer/src/features/routines/capability-focus.test.ts": "2b6ac82af5af49f90f987ecdadfb96a8d786743a5e4e686d1e37685dc53af7fd",
+        "apps/renderer/src/features/routines/RoutineCapabilities.tsx": "a192953805aa6b2c54525111b1bcff66d2cf582053b04df10b4107c315c03a71",
+        "apps/renderer/src/features/routines/RoutineCenter.tsx": "66c1dbca517488707432f648a6d22d7deee934b8bcc678f98cea6835285871a7",
+        "apps/renderer/src/features/routines/RoutineCenter.test.ts": "ee7f8f6de79b71b1b2474f5d6d083d60ca5782e596b4ebf719cdf28c82844693",
+        "apps/renderer/src/features/routines/RoutineEditor.tsx": "e393d98896537194556cf3e0145191e4e840019d57e6e962da7524f062d3e49a",
+        "apps/engine/src/proactive-integration.test.ts": "b99d879a4ea4e98f9e42fcc9fefdf56ee5492fc2d677eed11420bb973c64a313",
+        "tests/desktop/routine-repair.spec.ts": "ffd8b78f27a9f324a5f9693fc4b5e2e88ccb0597a1ca57ede971555742a5f1cd",
+        "tests/desktop/routine-repair-races.spec.ts": "909ebb453b3279749888702b87a7e45ff14883a8bf2c63e57cb82e91b1d26d48",
+        "apps/renderer/README.md": "5299f48919576a0e0d40c91eb5d2c32b57d66c73880d6b40b59f9a188e259e57",
+        "apps/renderer/src/features/routines/README.md": "0b448602d2de9d5cd3b705cfcff1c5fc19e7de189c2cd40cb66000ad6a47c131",
+        "apps/engine/src/routines/README.md": "bec312d1ed2ad295f21b4c6ae380f0592660711a09595d23b38b3729f8f244f7",
+        "docs/STATUS.md": "4a41d32fd56dc73ca06c9842305e4ca1b54a197aeff095d03499540030c82542",
+        "docs/evidence/issue-109/README.md": "6b13eddc29e6134b87ab1b33e8bd0683ffe645ccf9708d89e5d975f97f5e2a0d"
+      }
+    }
+  ],
+  "pending_host": [
+    "fresh frozen preparation and final exact-head/diff-bound full verification",
+    "three genuine and eleven supplemental Electron cases and the COMPLETE isolated suite",
+    "fresh independent Review"
+  ],
+  "inputs": {
+    "apps/renderer/src/ProactivePanel.tsx": "e09b54f1157bb479c711c385257cb5900b441e50ff847761d5e88925ee22cf90",
+    "apps/renderer/src/features/routines/repair-controller.ts": "3a536be44d682923e31d2436272a186b19aeebbdfe00021a84ad1df3742a5a4e",
+    "apps/renderer/src/features/routines/repair-controller.test.ts": "eaa35e5885bd05adb5fecd24b6928e8b94571fa35f01fb1670883a6b1129064b",
+    "apps/renderer/src/features/routines/repair-review.test.ts": "d31f1df6cb86d5e4c89a0d146e5b13677ae38bed2c633fbd8f6c96aa4bb04ebf",
+    "apps/renderer/src/features/routines/capability-focus.ts": "dbb2fcd1cc4d3101d65bda49a4d6c2458f294b3ef6e9055de73847ec30c04cd8",
+    "apps/renderer/src/features/routines/capability-focus.test.ts": "2b6ac82af5af49f90f987ecdadfb96a8d786743a5e4e686d1e37685dc53af7fd",
+    "apps/renderer/src/features/routines/RoutineCapabilities.tsx": "a192953805aa6b2c54525111b1bcff66d2cf582053b04df10b4107c315c03a71",
+    "apps/renderer/src/features/routines/RoutineCenter.tsx": "66c1dbca517488707432f648a6d22d7deee934b8bcc678f98cea6835285871a7",
+    "apps/renderer/src/features/routines/RoutineCenter.test.ts": "ee7f8f6de79b71b1b2474f5d6d083d60ca5782e596b4ebf719cdf28c82844693",
+    "apps/renderer/src/features/routines/RoutineEditor.tsx": "e393d98896537194556cf3e0145191e4e840019d57e6e962da7524f062d3e49a",
+    "apps/engine/src/proactive-integration.test.ts": "b99d879a4ea4e98f9e42fcc9fefdf56ee5492fc2d677eed11420bb973c64a313",
+    "tests/desktop/routine-repair.spec.ts": "ffd8b78f27a9f324a5f9693fc4b5e2e88ccb0597a1ca57ede971555742a5f1cd",
+    "tests/desktop/routine-repair-races.spec.ts": "909ebb453b3279749888702b87a7e45ff14883a8bf2c63e57cb82e91b1d26d48",
+    "apps/renderer/README.md": "5299f48919576a0e0d40c91eb5d2c32b57d66c73880d6b40b59f9a188e259e57",
+    "apps/renderer/src/features/routines/README.md": "0b448602d2de9d5cd3b705cfcff1c5fc19e7de189c2cd40cb66000ad6a47c131",
+    "apps/engine/src/routines/README.md": "bec312d1ed2ad295f21b4c6ae380f0592660711a09595d23b38b3729f8f244f7",
+    "docs/STATUS.md": "4a41d32fd56dc73ca06c9842305e4ca1b54a197aeff095d03499540030c82542",
+    "docs/evidence/issue-109/README.md": "6b13eddc29e6134b87ab1b33e8bd0683ffe645ccf9708d89e5d975f97f5e2a0d"
+  },
+  "supplementalCompilation": {
+    "file": "tests/desktop/routine-repair-races.spec.ts",
+    "executedAt": "2026-10-20T17:25:41.272Z",
+    "success": true,
+    "bytes": 1758126,
+    "sha256": "dbaef147d501e935919a2f81b0d839de3c84e962025534fd8aa54a601298a31f",
+    "scope": "Embedded production React/controller JSX compilation only; DOM/Electron execution pending_host/unrun"
+  },
+  "diagnosticHistory": [
+    {
+      "log": "/tmp/109-review-before.log",
+      "sha256": "d34fbf0b794d6402728f61ae22f9018e6edd99e1c1d2cca1ab0fb07727103140",
+      "result": "Five production-function regressions failed before correction; these are controlled-port diagnostics, not Electron execution."
+    },
+    {
+      "log": "/tmp/109-copy-before.log",
+      "sha256": "52360b3e21425ed53f6545bf6e0544b27cad48a7114cc6912e73454a7674d362",
+      "result": "Due native scheduling case passed; new preview-copy regression failed before correction."
+    }
+  ]
+}

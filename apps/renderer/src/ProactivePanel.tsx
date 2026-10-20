@@ -123,7 +123,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     if (!pending || busy) return;
     repairFocus.current = null;
     if (!pending.source.finish() || !alive.current || !connection.current) return;
-    const target = pending.proposalId ? panel.current?.querySelector<HTMLElement>(`[data-proposal-confirm="${pending.proposalId}"]:not(:disabled)`) : !editor ? panel.current?.querySelector<HTMLElement>('[aria-label="Routines"] button:not(:disabled):not([aria-disabled="true"])') : null;
+    const target = pending.proposalId ? panel.current?.querySelector<HTMLElement>(`[data-proposal-confirm="${pending.proposalId}"]:not(:disabled)`) : !editor ? (panel.current?.querySelector<HTMLElement>('[aria-label="Routines"] button:not(:disabled):not([aria-disabled="true"])') ?? panel.current?.querySelector<HTMLElement>('[data-routine-tab]:not(:disabled)')) : null;
     if (target) { target.focus({ preventScroll: true }); revealRoutineControl(panel.current, target); } else if (pending.source.restore(() => panel.current?.querySelector<HTMLElement>('[aria-label="Tools for the modified plan"] button:not(:disabled)') ?? null)) {
       revealRoutineControl(panel.current, document.activeElement instanceof HTMLElement ? document.activeElement : null);
     }
@@ -141,6 +141,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
   const pending = useRef<(() => Promise<void>) | null>(pendingWrites.get(conversationId) ?? null);
   pending.current = pendingWrites.get(conversationId) ?? null;
   const mutating = useRef(false);
+  useEffect(() => { if (alive.current) onLocked(mutating.current || !!repairSession.execution()); }, [repairState, repairSession]);
   const lastNavigation = useRef<string | null>(reportMemory.lastNavigation);
   const navigationGeneration = useRef(reportMemory.taskNavigation);
   const navigationPending = useRef<number | null>(null);
@@ -218,7 +219,13 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
   }
   async function run(operation: () => Promise<void>, write = false, routineWrite = false) {
     if (mutating.current) return;
-    if (write && pending.current && pending.current !== operation) { setError('Resolve the retained original operation before starting another change.'); return; }
+    const retained = pendingWrites.get(conversationId);
+    if (write && retained && retained !== operation) { setError('Resolve the retained original operation before starting another change.'); return; }
+    // This window session survives remount. A retry waits for the previous attempt
+    // to settle; a view-local busy flag cannot serialize separate mounted instances.
+    const execution = write ? repairSession.beginExecution(operation) : null;
+    if (write && !execution) return;
+    const ownsExecution = () => !write || repairSession.execution() === execution;
     mutating.current = true;
     setBusy(true); setError(''); onLocked(true);
     if (routineWrite) routineWrites.add(operation);
@@ -226,20 +233,30 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     if (write) { pending.current = operation; pendingWrites.set(conversationId, operation); }
     try {
       await operation();
-      if (write) {
+      if (!ownsExecution()) return;
+      if (write && pendingWrites.get(conversationId) === operation) {
         pending.current = null; pendingWrites.delete(conversationId);
         if (routineWrites.delete(operation)) {
           await routinePages.refresh();
-          if (!proposalWrites.has(operation)) { try { await loadProposals(); } catch { if (alive.current) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); } }
+          if (!proposalWrites.has(operation) && ownsExecution()) { try { await loadProposals(); } catch { if (alive.current && ownsExecution()) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); } }
         }
       }
     }
     catch (error) {
+      if (!ownsExecution() || write && pendingWrites.get(conversationId) !== operation) return;
       const failure = ProactiveErrorSchema.safeParse(error instanceof Error ? error.message : '');
       if (write && failure.success && !['runtime_unavailable', 'corrupt_store'].includes(failure.data)) { pending.current = null; pendingWrites.delete(conversationId); routineWrites.delete(operation); proposalWrites.delete(operation); }
-      if (alive.current) setError(write && pending.current ? 'Reply unknown. Reconcile or retry the original operation; its identity is retained in this window.' : `Could not complete the operation${failure.success ? ` (${failure.data})` : ''}. Refresh authoritative Engine state.`);
+      if (alive.current) setError(write && pendingWrites.get(conversationId) === operation ? 'Reply unknown. Reconcile or retry the original operation; its identity is retained in this window.' : `Could not complete the operation${failure.success ? ` (${failure.data})` : ''}. Refresh authoritative Engine state.`);
     }
-    finally { if (pendingWrites.get(conversationId) !== operation) { repairSession.release(operation); proposalWrites.delete(operation); } mutating.current = false; if (alive.current) setBusy(false); onLocked(false); }
+    finally {
+      const owned = ownsExecution();
+      if (owned && write) {
+        if (pendingWrites.get(conversationId) !== operation) { repairSession.release(operation); proposalWrites.delete(operation); }
+        repairSession.finishExecution(execution!);
+      }
+      mutating.current = false;
+      if (alive.current) { setBusy(false); if (owned) onLocked(!!repairSession.execution()); }
+    }
   }
   useEffect(() => {
     if (connected && repair.state().draft) void repair.refresh();
@@ -281,7 +298,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
     {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
     {error && <p role="alert">{error}</p>}
-    {pending.current && <button disabled={busy || !connected} type="button" onClick={() => { if (connected && !busy) { if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
+    {pending.current && <button disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
     {(tab === 'routines' || routineRun) && <div hidden={tab !== 'routines'} inert={tab !== 'routines'} data-routine-source>
       <RoutineCenter onOpenOccurrence={openRoutineRun} activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
         occurrencesUnavailable={routineView.occurrencesUnavailable} onActiveOnly={value => { if (connected && !busy) void routinePages.filter(value); }}

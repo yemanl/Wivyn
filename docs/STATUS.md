@@ -2054,3 +2054,47 @@ statuses and source/test hashes are retained in the linked command record. All
 seven authored actual Electron cases, the COMPLETE final isolated suite, fresh
 frozen preparation, exact-head host verification and fresh independent Review
 remain **pending_host/unrun**. No current-head Electron acceptance is claimed.
+
+## Issue #109 independent Review corrections
+
+Supplied Review at `11f992299e85a53764dc4edc43fc3af5cc9a714d` reports all
+offline gates passing (768 core/integration, 24 script passes/one skip) but finds
+four P2 gaps. The concurrent Electron result is not supplied; it is not a current
+pass or failure. Five new production-function regressions reproduced mutation
+recovery loss and cancellation focus loss before correction. The due-preview copy
+assertion also failed while the connected Engine scheduling behavior passed.
+
+Shared window-session execution tokens now serialize mutations and original retries
+across remount. Exact operation/token ownership fences pending cleanup, error state
+and lock release, preserving a newer unknown proposal's original payload/UUID.
+Confirmation copy now explains that normal scheduling activates and eligible due
+work may start immediately, including for a paused revision; Run now is named as
+its separate explicit operation. A connected native regression confirms a repaired
+paused once plan within grace through private dispatch and observes one scheduled
+task without Run now, frozen allowance, one physical send and keyless result recovery.
+
+Cancellation during a held routine-page read falls back to the enabled persistent
+Routines tab. Current and unavailable capability pairs now share ref-detachment
+ownership capture and post-render enabled Refresh focus recovery, including UUID
+replacement/relabel and successful empty discovery. Owner-moved focus/blur,
+preventScroll, viewport reveal, unavailable controls and one-use consumption retain
+their guards. No Engine scheduler/authority, native format, dependency, manifest,
+fixture, runner, security or governance change is included.
+
+All **103 focused routine/native checks**, complete typecheck and the full offline
+suite (**781 core/integration passes; 24 script passes and one platform skip**) pass
+locally with frozen preinstalled dependencies. Final build/bundle/docs and direct
+status/hash evidence are in the [Review correction record](evidence/issue-109/README.md#independent-review-corrections).
+Three genuine native and eleven supplemental mounted Electron cases are authored;
+actual execution, the COMPLETE corrected-head isolated suite, final exact-head host
+verification/fresh preparation and fresh independent Review remain **pending_host/unrun**.
+Implementation and authored regressions remain ready_for_validation without an
+acceptance claim. Earlier #109 results above are historical implementation evidence.
+
+Final #109 Review-correction checks recorded direct process status 0 for typecheck,
+781 core/integration tests, 24 script passes/one platform skip, build, smoke,
+bundle-check and docs (**104 Markdown files / 750 local links**). The extended
+supplemental JSX bundle compiles only; DOM/Electron execution is pending_host/unrun.
+The [Review validation record](evidence/issue-109/review-validation.json) binds the
+actual command outputs and current source/test inputs without claiming final
+Git-SHA-bound host acceptance or independent Review.

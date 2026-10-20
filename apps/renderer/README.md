@@ -744,3 +744,12 @@ controller, production Engine and authored actual Electron repair journeys. Exis
 Engine authority, task allowance, admitted bindings, current revocation, occurrence
 navigation and ordinary chat/report/admission ownership remain unchanged. Complete
 isolated Electron and fresh independent Review remain pending_host/unrun in Coding.
+
+
+Routine repair confirmation enables normal scheduling; eligible due work may
+start immediately. Run now is its separate explicit operation. Shared execution
+ownership serializes mutation attempts across panel remount, and exact-operation
+cleanup preserves a newer unknown proposal. Focus recovery covers both current
+capability retirement during refresh and Cancel modifications during a held routine
+page read. [Review correction evidence](../../docs/evidence/issue-109/README.md#independent-review-corrections)
+records the default regressions and pending mounted/native Electron validation.

@@ -203,7 +203,7 @@ activates a modified paused routine. Already-admitted tasks keep original bindin
 content, ceilings, limits, consumption and deadlines; current dispatch revocation
 still applies and later grants cannot widen them.
 
-Two new connected `routine repair` regressions in
+Three connected `routine repair` regressions in
 [proactive-integration.test.ts](../proactive-integration.test.ts) use real
 Harness/SQLite/current authority and the production repair controller. They cover
 selected native workspace execution, omitted/empty refusal, physical sends,
@@ -212,3 +212,11 @@ refusal and actual admitted routine-row immutability before later revoked dispat
 No Engine product policy or persistence changes. The
 [feature evidence](../../../../docs/evidence/issue-109/README.md) distinguishes
 executed offline native checks from pending actual Electron/final Review.
+
+
+The due-confirmation regression repairs a paused one-time routine to an instant
+already within grace and confirms through production private dispatch. Without
+Run now it observes one scheduled native task, the repaired revision/allowance,
+one physical send, and the same authoritative result after keyless reopen. This
+preserves existing scheduler behavior and supports the Renderer disclosure that
+confirmation may enable eligible due work immediately.

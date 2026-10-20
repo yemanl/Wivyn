@@ -37,7 +37,7 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
         <h3>{p.title}</h3><p>{scheduleText(p.schedule)}</p>
         <p>Originating chat: {p.conversationId}</p><p style={text}>{p.content}</p>
         <p style={text}>Tools: {p.capabilities.map(c => `${c.label} (${c.id})`).join(', ') || 'None'}</p>
-        <p>Routine: {p.routineId}; expected revision {p.expectedRevision}. Digest: {p.digest}. Confirming activates this revision, including a previously paused plan. An immediate run still requires a separate explicit request.</p>
+        <p>Routine: {p.routineId}; expected revision {p.expectedRevision}. Digest: {p.digest}. Confirming activates normal scheduling for this revision, including a previously paused plan. Eligible due work may start immediately. Run now is a separate explicit operation.</p>
         <p>Limit: {p.budget.modelRequests} model requests, {p.budget.toolCalls} tool calls, {p.budget.durationMs / 1000} seconds. Your model provider receives the instructions.</p>
         <p>Missing local times are skipped; repeated times run at the earlier instant. The time zone stays fixed.</p>
         <p role="status">{state === 'pending' && !canConfirm && !blocked ? 'expired' : state}. Confirmation expires at {p.expiresAt}.</p>

@@ -12,11 +12,18 @@ export function createRepairSession() {
   let draft: RepairDraft | null = null;
   let presentation: symbol | null = null;
   let operation: (() => Promise<void>) | null = null;
+  let execution: symbol | null = null;
   const listeners = new Set<(settled?: { draft: RepairDraft; preview: RoutineProposalView; presentation: symbol | null }) => void>();
   return {
     draft: () => draft,
     presentation: () => presentation,
     operation: () => operation,
+    execution: () => execution,
+    beginExecution(value: () => Promise<void>) {
+      if (execution || operation && operation !== value) return null;
+      execution = Symbol('routine mutation execution'); for (const listener of listeners) listener(); return execution;
+    },
+    finishExecution(token: symbol) { if (execution === token) { execution = null; for (const listener of listeners) listener(); } },
     retain(value: () => Promise<void>) { if (operation && operation !== value) return false; operation = value; for (const listener of listeners) listener(); return true; },
     release(value: () => Promise<void>) { if (operation === value) { operation = null; for (const listener of listeners) listener(); } },
     attach(value: symbol | null) { presentation = value; },
@@ -37,7 +44,7 @@ export function createRoutineRepair(client: Pick<ProactiveClient, 'capabilities'
     if (show) present(settled.preview);
   });
   const editable = () => alive && connected && !!state.draft;
-  function valid() { return editable() && !session.operation() && state.status === 'ready' && !unavailableSelections(state).length && RoutineDefinitionSchema.safeParse(state.draft!.value).success; }
+  function valid() { return editable() && !session.operation() && !session.execution() && state.status === 'ready' && !unavailableSelections(state).length && RoutineDefinitionSchema.safeParse(state.draft!.value).success; }
   return {
     state: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },

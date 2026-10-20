@@ -123,3 +123,21 @@ owner movement. The [Issue #109 acceptance and actual checks](../../../../../doc
 separate default controller/native results from authored genuine and supplemental
 Electron journeys and mandatory pending host validation/Review. No durable draft
 journal, permission restoration or Engine enforcement change is added.
+
+
+Issue #109 Review corrections serialize mutation executions in the shared window
+session, including explicit retries after remount. Pending cleanup compares the
+exact operation and execution token; an old completion cannot clear another
+operation or unlock its current view. Retry stays disabled until the in-flight
+attempt settles, and a later explicit retry still uses the original immutable
+UUID/payload. Reads/reconnect/remount never resend.
+
+Confirmation activates normal scheduling, including for a paused revision, and
+eligible due work may start immediately. **Run now** is the separate explicit
+operation; it is not required for already eligible scheduled work. Cancellation
+uses the enabled Routines tab if a held routine-page refresh leaves ordinary
+controls unavailable. Current and unavailable capability controls share ownership
+capture at detachment and post-render focus recovery to enabled capability Refresh.
+Changing discovery cannot steal focus deliberately moved elsewhere, including blur.
+See the [Review corrections and actual checks](../../../../../docs/evidence/issue-109/README.md#independent-review-corrections)
+for the detecting regressions, native due-confirmation case and unrun mounted tests.

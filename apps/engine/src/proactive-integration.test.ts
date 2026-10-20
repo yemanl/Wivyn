@@ -960,3 +960,35 @@ test('routine repair stale revision and authority changes refuse exact confirmat
     assert.deepEqual(after.row.permissions, before.row.permissions); assert.deepEqual(after.row.tools, before.row.tools); assert.equal(after.row.nativeId, before.row.nativeId); assert.equal(after.row.content, before.row.content);
   } finally { await f.close(); }
 });
+
+test('routine repair confirmation of a paused once schedule within grace starts normal scheduled work without Run now', { timeout: 30000 }, async () => {
+  const { createRoutineRepair, createRepairSession } = await import('../../renderer/src/features/routines/repair-controller.js');
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { throw new Error('Omitted Web must not execute'); } } } });
+  try {
+    const conversationId = (await f.agent.snapshot()).conversationId, service = () => f.agent.proactive.routines();
+    const p = await service().propose({ conversationId, routineId: randomUUID(), proposalId: randomUUID(), expectedRevision: 0, title: 'Due paused repair', content: 'Synthetic due work', capabilities: await f.agent.proactive.capabilities(), budget,
+      schedule: { kind: 'once', zone: 'UTC', at: '2099-10-20T09:00:00.000Z' } });
+    const active = await service().confirm({ proposalId: p.proposalId, expectedRevision: 0, digest: p.digest });
+    const paused = await service().pause({ routineId: active.routineId, expectedRevision: active.revision, requestId: randomUUID() });
+    await f.agent.execution.revokeWeb();
+    const previews: import('@wivyn/contracts').RoutineProposalView[] = [];
+    const repair = createRoutineRepair({ capabilities: () => f.agent.proactive.capabilities(), propose: value => service().propose(value), proposal: async value => (await service().proposal(value.proposalId))! }, createRepairSession(), value => previews.push(value));
+    repair.open(paused); await repair.refresh(); repair.toggle(paused.capabilities[0]!, false);
+    repair.change({ ...repair.state().draft!.value, schedule: { kind: 'once', zone: 'UTC', at: new Date(Date.now() - 1000).toISOString() } });
+    await repair.review()!.execute();
+    const preview = previews[0]!;
+    assert.deepEqual(await service().routine(paused.routineId), paused); assert.equal(f.sends(), 0);
+    assert.equal((await f.agent.proactive.tasks().history.page({ conversationId })).items.length, 0);
+    const confirmed = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'routine_confirm', input: { proposalId: preview.proposal.proposalId, digest: preview.proposal.digest, expectedRevision: paused.revision } });
+    assert.equal(confirmed.kind, 'routine'); if (confirmed.kind !== 'routine') throw new Error('Missing confirmed routine');
+    assert.equal(confirmed.value.status, 'active'); assert.equal(confirmed.value.revision, paused.revision + 1);
+    const page = await until(() => service().occurrences({ routineId: paused.routineId, limit: 32 }), page => page.items.some(o => o.taskId !== null));
+    assert.equal(page.items.length, 1); const occurrence = page.items[0]!;
+    assert.equal(occurrence.kind, 'scheduled'); assert.equal(occurrence.revision, paused.revision + 1);
+    const binding = { conversationId, taskId: occurrence.taskId! };
+    const completed = (await until(() => f.agent.proactive.tasks().history.task(binding), value => value?.task.status === 'completed'))!;
+    const result = await f.agent.proactive.tasks().history.result(completed.resultId!);
+    assert.deepEqual(completed.execution!.limit, budget); assert.equal(completed.execution!.toolCalls, 0); assert.equal(f.sends(), 1);
+    await f.reopen(true); assert.deepEqual(await f.agent.proactive.tasks().history.result(completed.resultId!), result); assert.equal(f.sends(), 1);
+  } finally { await f.close(); }
+});

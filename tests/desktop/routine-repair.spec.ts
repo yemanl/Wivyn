@@ -129,3 +129,31 @@ test('repair refresh preserves none/new grants, compact keyboard/media usability
   expect(desktop.calls()).toBe(baseline); expect((await page.evaluate(conversationId => window.wivyn.proactive.tasks({ conversationId }), routine.conversationId)).items).toEqual([]);
   await desktop.capture('routine-repair-keyboard-media-separate-confirmation');
 });
+
+test('confirming a repaired paused once plan within grace truthfully permits immediate scheduled work without Run now', async ({ desktop }) => {
+  desktop.mode('execution'); const { page } = await desktop.launch({ execution: true, workspace: true });
+  const original = await seed(page); await page.evaluate(() => window.wivyn.execution.revokeWeb());
+  await open(page); await row(page, original).getByRole('button', { name: 'Modify plan', exact: true }).click();
+  const unavailable = tools(page).getByRole('checkbox', { name: /Unavailable saved selection: Web research/ });
+  await unavailable.focus(); await page.keyboard.press('Space');
+  const due = new Date(Date.now() - 1000).toISOString();
+  await editor(page).getByLabel('UTC instant (YYYY-MM-DDTHH:mm:ss.sssZ)', { exact: true }).fill(due);
+  await editor(page).getByLabel('Instructions', { exact: true }).fill('Inspect offered tools without requesting any');
+  const before = desktop.calls(); await review(page).click();
+  await expect(awaiting(page)).toContainText('Confirming activates normal scheduling');
+  await expect(awaiting(page)).toContainText('Eligible due work may start immediately'); await expect(awaiting(page)).toContainText('Run now is a separate explicit operation');
+  expect(await current(page, original)).toEqual(original); expect(desktop.calls()).toBe(before);
+  expect((await page.evaluate(conversationId => window.wivyn.proactive.tasks({ conversationId }), original.conversationId)).items).toEqual([]);
+  const confirm = awaiting(page).getByRole('button', { name: 'Confirm this exact plan', exact: true }); await confirm.focus(); await page.keyboard.press('Space');
+  await expect.poll(() => page.evaluate(async routineId => (await window.wivyn.proactive.occurrences({ routineId, limit: 32 })).items.find(o => o.taskId)?.taskId ?? null, original.routineId)).not.toBeNull();
+  const runs = await page.evaluate(routineId => window.wivyn.proactive.occurrences({ routineId, limit: 32 }), original.routineId);
+  expect(runs.items).toHaveLength(1); const occurrence = runs.items[0]!;
+  expect(occurrence).toMatchObject({ kind: 'scheduled', revision: original.revision + 1, scheduledAt: due });
+  const binding = { taskId: occurrence.taskId!, conversationId: original.conversationId };
+  await expect.poll(() => page.evaluate(b => window.wivyn.proactive.task(b).then(d => d.task.status), binding)).toBe('completed');
+  const completed = await page.evaluate(b => window.wivyn.proactive.task(b), binding);
+  expect(completed.execution).toMatchObject({ limit: original.budget, modelRequests: 1, toolCalls: 0 }); expect(desktop.calls() - before).toBe(1);
+  const result = await page.evaluate(resultId => window.wivyn.proactive.result({ resultId }), completed.resultId!);
+  expect(result).toMatchObject({ taskId: binding.taskId, routineId: original.routineId, occurrenceId: occurrence.occurrenceId });
+  await desktop.capture('routine-repair-due-confirmation-scheduled-work');
+});

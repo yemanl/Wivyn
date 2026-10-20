@@ -1,8 +1,8 @@
 # Issue #109: repair unavailable routine capabilities
 
 Coding implementation and authored regressions are ready for host validation.
-This record does not establish Issue acceptance. The assigned Issue has no prior
-Review or failed Electron file. Earlier #107 validation passages in STATUS are
+This record does not establish Issue acceptance. The initial implementation Issue had no prior
+Review or failed Electron file. The current rework Review is recorded below. Earlier #107 validation passages in STATUS are
 historical; the supplied Issue records #107/PR #108 completed/merged. No host logs
 or new upstream research were independently fetched in this offline phase.
 
@@ -115,10 +115,89 @@ settles behind a replacement editor returns retiring-control focus to its enable
 capability Refresh without altering that editor. All 18 new controller/static
 regressions pass locally; final post-edit suite results are recorded below.
 
-Final post-edit checks: `pnpm typecheck`, `pnpm test` (**768 core/integration** and
+Initial implementation checks (historical, before Review corrections): `pnpm typecheck`, `pnpm test` (**768 core/integration** and
 **24 script passes; one platform skip**), `pnpm build`, `pnpm smoke`,
 `pnpm bundle-check` and `pnpm run docs` all returned process status 0 with no signal
 or spawn error. Docs validated **104 Markdown files / 743 local links**. The
 supplemental component bundle compiles; no DOM/Electron case was executed.
 The command record preserves final command results and input hashes; earlier
 intermediate failures described above are diagnostic history, not passing evidence.
+
+## Independent Review corrections
+
+Supplied Review for `11f992299e85a53764dc4edc43fc3af5cc9a714d` reports successful
+frozen preparation and all offline gates (768 core/integration tests, 24 script
+passes/one skip), but returns REWORK for four P2/A3/A5 defects. Its concurrent
+Electron result was not supplied and is not treated as a failure or pass. The
+current Issue names no prior failed Electron file.
+
+1. **Mutation execution ownership:** a retained original and remounted retry could
+   overlap; an old success/refusal could delete a newer pending entry and lose its
+   unknown UUID/payload. Shared session execution tokens now serialize all mutation
+   attempts for the origin. Pending cleanup requires the exact current operation,
+   and completion/lock release requires the current execution token. Unmounted
+   executions cannot unlock a newer view. Retry is disabled while the original is
+   still in flight; after settlement, a deliberate original retry remains available
+   for an unknown outcome. Session subscription keeps current view locks accurate.
+2. **Activation copy:** preview and editor now name Run now explicitly and state
+   that confirmation activates normal scheduling, including a paused revision;
+   eligible due work may start immediately. Scheduler/admission policy is unchanged.
+   The new connected Harness/SQLite case repairs a paused one-time plan to an
+   instant within grace and confirms through private dispatch. It observes one
+   scheduled native task without Run now, unchanged reviewed allowance, one physical
+   model send and the same authoritative result after keyless reopen.
+3. **Cancellation focus:** when Refresh routines is waiting, Cancel modifications
+   can remove its focused control while ordinary routine controls are unavailable.
+   An enabled persistent Routines tab is now the fallback. The one-use source guard,
+   preventScroll and panel reveal remain; later page success/failure cannot replay it.
+4. **Current capability retirement:** current and unavailable pairs use the same
+   stable ref callback. Detachment captures only the control still owning focus;
+   the parent restores focus after rendering to enabled capability Refresh. Pair
+   identity keys cover removal, replaced UUID and changed label. Owner-moved focus
+   (including later blur), unavailable/hidden controls and ordinary polls are guarded.
+
+New [production-function regressions](../../../apps/renderer/src/features/routines/repair-review.test.ts)
+reproduced **five failures before correction**, covering overlapping original/retry,
+obsolete success/refusal cleanup and cancellation during held page reads. They pass
+with the corrected production functions. The new due-preview assertion failed before
+copy correction while its connected native scheduling test passed, confirming that
+copy—not scheduler policy—needed correction. A source diagnostic found zero current
+checkbox retirement refs before implementation. New
+[retirement helper regressions](../../../apps/renderer/src/features/routines/capability-focus.test.ts)
+cover commit ordering, removal/replacement/relabel, deliberate focus moves/blur and
+unavailable destinations. These are controlled-port/geometry/static diagnostics,
+not mounted Electron results. One new helper null-narrowing compiler error was
+corrected; complete subsequent typechecking passes.
+
+The existing two Electron files are extended without changing shared fixtures,
+runner/configuration, assertions, timeouts or retries. There are now **three genuine
+native repair journeys and eleven supplemental mounted cases**. New mounted cases
+cover serialized retries/remount, a newer unknown proposal's exact retry, cancellation
+through successful/failed held page reads, and focused current-checkbox retirement
+through empty/replaced/relabelled discovery with owner-moved focus. The new genuine
+native journey asserts the due-work warning before separate confirmation and then
+observes its scheduled task without Run now. These authored additions and the
+COMPLETE isolated suite remain **pending_host/unrun** in Coding.
+
+Related host targets are `tests/desktop/routine-repair-races.spec.ts` and
+`tests/desktop/routine-repair.spec.ts`, together with existing routine-run, active-page,
+proactive, TaskWorkspace/Inbox preservation and admission/Action/attention recovery
+coverage. There is no supplied failed Electron file to rerun first. The controller
+still owns complete exact-head/diff-bound verification and fresh independent Review.
+
+Current focused execution passed **103 routine controller/static/native integration
+checks**. Subsequent full offline execution passed **781 core/integration tests and
+24 script tests with one platform skip**, and full workspace/Desktop typechecking
+passed. Final direct command statuses, source/test hashes, build/bundle/docs and
+supplemental JSX compilation are recorded in
+[review-validation.json](review-validation.json). Earlier implementation evidence
+is retained separately and is not proof for the corrected source.
+
+Final Review-correction direct subprocess checks all returned exit status 0 with
+null signals/spawn errors: full `pnpm typecheck`, `pnpm test` (**781 core/integration
+passes; 24 script passes and one platform skip**), `pnpm build`, `pnpm smoke`,
+`pnpm bundle-check` and `pnpm run docs` (**104 Markdown files / 750 local links**).
+The extended supplemental JSX bundle compiles without DOM/Electron execution.
+All fourteen feature Electron cases, COMPLETE corrected-head isolated execution,
+fresh preparation/final SHA-bound host gates and fresh independent Review remain
+**pending_host/unrun**; the initial head's supplied offline passes do not waive them.

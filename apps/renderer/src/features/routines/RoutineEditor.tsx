@@ -26,7 +26,7 @@ export function RoutineEditor({ value, busy, error, canReview = true, onChange, 
       {(['modelRequests', 'toolCalls', 'durationMs'] as const).map(key => <label key={key}>{({ modelRequests: 'Model requests', toolCalls: 'Tool calls', durationMs: 'Duration in milliseconds' })[key]}<input type="number" min={key === 'toolCalls' ? 0 : key === 'durationMs' ? 1000 : 1} max={key === 'modelRequests' ? 32 : key === 'toolCalls' ? 128 : 3600000} value={value.budget[key]} onChange={e => set({ budget: { ...value.budget, [key]: Number(e.target.value) } })} /></label>)}
     </fieldset>
     {error && <p role="alert">{error}</p>}
-    <p>Saving creates a new preview. The current plan changes only after you confirm it. Confirming a modification activates that revision, including a previously paused plan. Run now is a separate request.</p>
+    <p>Saving creates a new preview. The current plan changes only after you confirm it. Confirming a modification activates normal scheduling for that revision, including a previously paused plan. Eligible due work may start immediately. Run now is a separate explicit operation.</p>
     <button type="submit" aria-disabled={busy || !valid || !canReview}>Review modified plan</button>
   </form>;
 }

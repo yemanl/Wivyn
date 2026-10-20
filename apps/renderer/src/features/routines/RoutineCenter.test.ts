@@ -17,7 +17,7 @@ test('exact plain-text preview, accessible native controls, time zone/budget/mis
   assert.match(html, /&lt;script&gt;Plan/); assert.doesNotMatch(html, /<script>|<img/);
   for (const label of ['UTC', '60 minutes', 'four tasks', '8', '16', '600', 'earlier instant', 'Originating chat', 'role="alert"', 'aria-busy="true"']) assert.ok(html.includes(label), label);
   assert.match(html, /disabled="">Confirm this exact plan/); assert.match(html, /disabled="">Modify plan/);
-  const ended = renderToStaticMarkup(createElement(RoutineCenter, { ...props, routines: [{ ...r, status: 'ended' }] })); assert.doesNotMatch(ended, /Run now|Modify plan/);
+  const ended = renderToStaticMarkup(createElement(RoutineCenter, { ...props, routines: [{ ...r, status: 'ended' }] })); assert.doesNotMatch(ended, />Run now<|>Modify plan</);
   assert.match(scheduleText({ kind: 'weekly', time: '09:00', zone: 'Asia/Shanghai', weekdays: [1, 5] }), /Monday, Friday/);
 });
 test('callback bindings preserve exact preview and parent identity; stale/expired/busy callbacks are guarded', () => {
@@ -53,4 +53,12 @@ test('active filter has native label and distinct loading/unavailable/empty cont
   assert.match(stale, /last confirmed page; it may be out of date/);
   const disconnected = renderToStaticMarkup(createElement(RoutineCenter, { ...props, connected: false }));
   assert.match(disconnected, /disabled=""[^>]*>Pause/); assert.match(disconnected, /disabled=""[^>]*>Refresh routines/);
+});
+
+test('a repaired due preview discloses that confirmation activates scheduling immediately and names the separate Run now operation', () => {
+  const preview = { ...p, proposal: { ...p.proposal, schedule: { kind: 'once' as const, zone: 'UTC', at: '2026-10-16T07:59:59.000Z' } } };
+  const html = renderToStaticMarkup(createElement(RoutineCenter, { ...props, routines: [{ ...r, status: 'paused' }], proposals: [preview] }));
+  assert.match(html, /Confirming activates normal scheduling/); assert.match(html, /including a previously paused plan/);
+  assert.match(html, /Eligible due work may start immediately/); assert.match(html, /Run now is a separate explicit operation/);
+  assert.doesNotMatch(html, /An immediate run still requires/);
 });

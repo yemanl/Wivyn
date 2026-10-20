@@ -15,10 +15,10 @@ async function mount(app: ElectronApplication, page: Page) {
     const a = { id: id(1), label: 'Duplicate <label>' }, b = { id: id(2), label: 'Duplicate <label>' };
     let r = { routineId: id(10), conversationId: id(11), title: 'Repair source', content: 'Saved exact instructions', revision: 3, status: 'paused', confirmedAt: '2026-10-20T00:00:00.000Z', nextAt: null,
       capabilities: [a, b], budget: { modelRequests: 3, toolCalls: 1, durationMs: 123457 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-20T09:00:00.000Z' } };
-    const reads = [], writes = [], previews = new Map(); let connected = true, show = true, mount = 0, rerender;
-    host.dataset.discovery = '0'; host.dataset.proposals = '0'; host.dataset.confirmations = '0'; host.dataset.payloads = '[]';
+    const reads = [], writes = [], pages = [], previews = new Map(); let connected = true, show = true, mount = 0, rerender, holdPages = false;
+    host.dataset.pages = '0'; host.dataset.locked = 'false'; host.dataset.discovery = '0'; host.dataset.proposals = '0'; host.dataset.confirmations = '0'; host.dataset.payloads = '[]';
     const client = { capabilities: () => new Promise((resolve, reject) => { reads.push({ resolve, reject }); host.dataset.discovery = String(reads.length); }),
-      routinesFiltered: async () => ({ items: [r], next: null }), routine: async () => r, occurrences: async () => ({ items: [], next: null }),
+      routinesFiltered: async () => { if (holdPages) await new Promise((resolve, reject) => { pages.push({ resolve, reject }); host.dataset.pages = String(pages.length); }); return { items: [r], next: null }; }, routine: async () => r, occurrences: async () => ({ items: [], next: null }),
       pendingProposals: async () => ({ items: [], next: null }), proposal: async ({ proposalId }) => { if (!previews.has(proposalId)) throw new Error('not_found'); return { proposal: previews.get(proposalId), state: 'pending' }; },
       propose: input => new Promise((resolve, reject) => { writes.push({ input, resolve, reject }); host.dataset.proposals = String(writes.length); host.dataset.payloads = JSON.stringify(writes.map(w => w.input)); }),
       confirm: async input => { host.dataset.confirmations = String(Number(host.dataset.confirmations) + 1); const p = previews.get(input.proposalId); r = { ...r, ...p, revision: r.revision + 1, status: 'active' }; return r; },
@@ -27,12 +27,14 @@ async function mount(app: ElectronApplication, page: Page) {
       const [, setVersion] = React.useState(0); rerender = () => setVersion(n => n + 1);
       return <><button>Owner focus choice</button><div className="memory-content" style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         {show && <ProactivePanel key={mount} conversationId={id(99)} client={client} connected={connected} readPlatform={async () => ({ resident: 'disabled', notification: 'disabled', navigation: null })}
-        onBack={() => { show = false; rerender(); }} onLocked={() => {}} onAction={() => {}} onReference={() => ({ status: 'refused', message: 'diagnostic' })} />}</div></>;
+        onBack={() => { show = false; rerender(); }} onLocked={value => { host.dataset.locked = String(value); }} onAction={() => {}} onReference={() => ({ status: 'refused', message: 'diagnostic' })} />}</div></>;
     }
     host.addEventListener('repair-control', e => {
       const v = e.detail;
       if (v.kind === 'discovery') { const read = reads[v.index]; if (v.failure) read.reject(new Error('private diagnostic')); else read.resolve(v.choices === 'empty' ? [] : v.choices === 'relabeled' ? [{ ...a, label: 'Changed current label' }, b] : v.choices === 'replaced' ? [{ ...a, id: id(4) }, b] : [a, b]); }
       if (v.kind === 'proposal') { const write = writes[v.index]; if (v.failure) write.reject(new Error(v.failure)); else { const p = { ...write.input, digest: 'a'.repeat(64), expiresAt: '2099-10-20T09:15:00.000Z' }; previews.set(p.proposalId, p); write.resolve(p); } }
+      if (v.kind === 'hold-page') holdPages = true;
+      if (v.kind === 'page') { holdPages = false; const read = pages[v.index]; if (v.failure) read.reject(new Error(v.failure)); else read.resolve(); }
       if (v.kind === 'disconnect') { connected = false; rerender(); }
       if (v.kind === 'reconnect') { connected = true; rerender(); }
       if (v.kind === 'remount') { mount++; show = true; rerender(); }
@@ -139,5 +141,77 @@ test('authoritative late proposal settlement retires the retained operation afte
     await expect(f.routines.getByRole('button', { name: 'Confirm this exact plan', exact: true })).toHaveCount(0); await expect(owner).toBeFocused();
     await expect(f.host).toHaveAttribute('data-proposals', '1'); await expect(f.host).toHaveAttribute('data-confirmations', '0');
     await f.routines.getByRole('button', { name: 'Modify plan', exact: true }).click(); await f.control({ kind: 'discovery', index: 2, choices: 'both' }); await expect(f.review).toHaveAttribute('aria-disabled', 'false');
+  } finally { await f.dispose(); }
+});
+
+
+test('mounted remount serializes the original proposal and retry, then preserves a newer unknown proposal and its exact explicit retry', async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  try {
+    await f.open(); await f.routines.getByRole('button', { name: 'Modify plan', exact: true }).click(); await f.control({ kind: 'discovery', index: 0, choices: 'both' });
+    await f.review.click(); await expect(f.host).toHaveAttribute('data-proposals', '1');
+    await f.control({ kind: 'remount' }); await f.open(); await f.control({ kind: 'discovery', index: 1, choices: 'both' });
+    const retry = f.host.getByRole('button', { name: 'Retry original operation', exact: true }); await expect(retry).toBeDisabled();
+    // Guard direct handler activation too; an unsettled original cannot be resent.
+    await retry.dispatchEvent('click'); await expect(f.host).toHaveAttribute('data-proposals', '1'); await expect(f.host).toHaveAttribute('data-locked', 'true');
+    await f.control({ kind: 'proposal', index: 0 }); await expect(retry).toHaveCount(0); await expect(f.host).toHaveAttribute('data-locked', 'false');
+    await f.routines.getByRole('button', { name: 'Modify plan', exact: true }).click(); await f.control({ kind: 'discovery', index: 2, choices: 'both' });
+    await f.editor.getByLabel('Title', { exact: true }).fill('Newer retained repair'); await f.review.click(); await expect(f.host).toHaveAttribute('data-proposals', '2');
+    const payload = JSON.parse((await f.host.getAttribute('data-payloads'))!)[1];
+    await f.control({ kind: 'proposal', index: 0 }); // An already-settled old response has no newer ownership.
+    await f.control({ kind: 'proposal', index: 1, failure: 'runtime_unavailable' }); await expect(retry).toBeEnabled();
+    await expect(f.editor.getByLabel('Title', { exact: true })).toHaveValue('Newer retained repair'); await expect(f.host).toHaveAttribute('data-locked', 'false');
+    await f.control({ kind: 'remount' }); await f.open(); await f.control({ kind: 'discovery', index: 3, choices: 'both' }); await expect(retry).toBeEnabled();
+    await retry.focus(); await page.keyboard.press('Enter'); await expect(f.host).toHaveAttribute('data-proposals', '3');
+    expect(JSON.parse((await f.host.getAttribute('data-payloads'))!).slice(1)).toEqual([payload, payload]);
+    await f.control({ kind: 'proposal', index: 2 }); await expect(retry).toHaveCount(0);
+    await expect(f.routines.getByRole('list', { name: 'Plans awaiting confirmation' })).toContainText('Newer retained repair'); await expect(f.host).toHaveAttribute('data-confirmations', '0');
+    expect(desktop.calls()).toBe(0);
+  } finally { await f.dispose(); }
+});
+
+for (const failure of [false, true]) test(`mounted cancellation during held routine-page ${failure ? 'failure' : 'success'} uses a persistent keyboard fallback and respects owner movement`, async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(760, 560));
+  try {
+    await f.open();
+    for (const moved of [false, true]) {
+      await f.routines.getByRole('button', { name: 'Modify plan', exact: true }).click(); await f.control({ kind: 'discovery', index: moved ? 1 : 0, choices: 'both' });
+      await f.control({ kind: 'hold-page' }); await f.routines.getByRole('button', { name: 'Refresh routines', exact: true }).click();
+      await expect(f.host).toHaveAttribute('data-pages', moved ? '2' : '1');
+      const cancel = f.host.getByRole('button', { name: 'Cancel modifications', exact: true });
+      await cancel.focus(); await page.keyboard.press(moved ? 'Space' : 'Enter'); await expect(f.editor).toHaveCount(0);
+      const tab = f.host.getByRole('navigation', { name: 'Proactive views' }).getByRole('button', { name: 'Routines', exact: true });
+      await expect(tab).toBeFocused(); await expect(tab).toBeInViewport();
+      const owner = f.host.getByRole('button', { name: 'Owner focus choice', exact: true }); if (moved) await owner.focus();
+      await f.control({ kind: 'page', index: moved ? 1 : 0, ...(failure ? { failure: 'runtime_unavailable' } : {}) });
+      await expect(moved ? owner : tab).toBeFocused(); await expect(f.host).toHaveAttribute('data-proposals', '0');
+      if (failure) { await f.routines.getByRole('button', { name: 'Refresh routines', exact: true }).click(); await expect(f.routines.getByRole('button', { name: 'Modify plan', exact: true })).toBeEnabled(); }
+    }
+    expect(desktop.calls()).toBe(0);
+  } finally { await f.dispose(); }
+});
+
+for (const choices of ['empty', 'replaced', 'relabeled']) test(`mounted current-checkbox retirement after ${choices} discovery restores focus after rendering without stealing owner movement`, async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(760, 560));
+  try {
+    await f.open();
+    for (const moved of ['stay', 'other', 'blur']) {
+      const base = moved === 'stay' ? 0 : moved === 'other' ? 2 : 4;
+      await f.routines.getByRole('button', { name: 'Modify plan', exact: true }).click(); await f.control({ kind: 'discovery', index: base, choices: 'both' });
+      await f.refresh.focus(); await page.keyboard.press('Enter');
+      const current = f.tools.getByRole('checkbox').nth(0); await current.focus(); await expect(current).toBeFocused();
+      const owner = f.host.getByRole('button', { name: 'Owner focus choice', exact: true });
+      if (moved !== 'stay') { await owner.focus(); if (moved === 'blur') await owner.evaluate(el => (el as HTMLElement).blur()); }
+      await f.control({ kind: 'discovery', index: base + 1, choices });
+      await expect(f.tools.getByRole('checkbox', { name: /Unavailable saved selection/ }).first()).toBeChecked();
+      if (moved === 'stay') { await expect(f.refresh).toBeFocused(); await expect(f.refresh).toBeInViewport(); }
+      if (moved === 'other') await expect(owner).toBeFocused();
+      if (moved === 'blur') expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+      await expect(f.review).toHaveAttribute('aria-disabled', 'true');
+      await f.host.getByRole('button', { name: 'Cancel modifications', exact: true }).click();
+    }
+    await expect(f.host).toHaveAttribute('data-proposals', '0'); await expect(f.host).toHaveAttribute('data-confirmations', '0'); expect(desktop.calls()).toBe(0);
   } finally { await f.dispose(); }
 });
