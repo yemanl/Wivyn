@@ -2331,3 +2331,43 @@ The affected Action-navigation JSX bundle compiles without DOM/Electron executio
 The separate validation record binds actual command outcomes and current input
 hashes. Corrected focused/full Electron and final exact-head host verification/
 Review remain pending_host/unrun. This correction changes tests/docs/evidence only.
+
+## Issue #113: exact routine execution allowance text (ready for host validation)
+
+Confirmed-routine modification, pending-plan revision and delivered #111 copied
+first-time definitions now retain all three allowance strings in the existing
+routine-owned window session. Unique explicit labels, units, digit/range guidance,
+associated announced errors and invalid state keep blank/invalid input correctable.
+The form and production review controller require decimal integer representation
+before conversion, preserving unchanged ranges/defaults and valid zero tools.
+Successful Review freezes exact supported limits and the complete definition with
+the original routine/source/revision into a fresh proposal; separate confirmation
+and original immutable-operation recovery retain their existing ownership. Refresh,
+supported remount, replacement and late replies cannot substitute another budget.
+
+Two detecting regressions failed against the original implementation and pass after
+correction. Ten new default-discovered allowance regressions and four new connected
+real Harness/SQLite cases cover invalid direct review, chosen physical request/tool
+exhaustion, zero tools, 1001 ms deadline refusal, later-edit immutability and accounting
+through keyless reopen. Existing successful repair/expiry native journeys now enter
+distinct chosen limits and retain exact results. All 211 affected renderer/native
+tests and complete workspace/Desktop-spec typecheck pass with preinstalled frozen
+offline dependencies. Final broader checks are recorded in the
+[A1–A6 evidence and command map](evidence/issue-113/README.md).
+
+Two new genuine Electron journeys, an added supplemental held-port journey and
+extended existing expiry/unknown-operation cases are authored/typechecked. Actual
+Electron, fresh dependency preparation, final exact-head/diff-bound full host gates,
+the COMPLETE isolated suite and fresh independent Review remain pending_host/unrun.
+Ready_for_validation establishes implementation readiness, not acceptance. Raw drafts
+remain window-only; Engine enforcement/storage, dependencies/manifests, security/
+governance and trusted harness inputs are unchanged. Earlier #109/#111 pending
+validation passages above remain their historical implementation records.
+
+Final #113 offline verification passed **881 core/integration tests**, **24 script
+tests / one platform skip**, complete typecheck, build, smoke, bundle-check and
+documentation validation. The extended supplemental JSX compiles after the normal
+contracts build, without DOM/Electron execution. Direct process statuses and input/
+output hashes are retained in the linked command record. Actual Electron and final
+exact-head host verification/fresh preparation and independent Review remain
+pending_host/unrun; no acceptance or current-head Electron pass is claimed.

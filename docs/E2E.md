@@ -523,3 +523,19 @@ without Electron. The host-first file is `action-navigation.spec.ts`, followed b
 the COMPLETE corrected-head isolated suite and fresh independent Review. Corrected
 actual Electron remains pending_host/unrun; [the evidence record](evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
 distinguishes the supplied failed-head run and local offline results.
+
+## Issue #113 exact routine allowances
+
+`routine-allowance.spec.ts` adds two genuine native journeys for confirmed modification
+and pending revision: retained invalid text, field-associated errors, mouse/Enter/form
+review refusal with zero proposal calls, keyboard correction, compact light/dark/media,
+cancellation, remount, fresh preview, separate confirmation, native selected Web or
+zero-tool refusal, and complete keyless Electron/Engine restart with exact task/result
+and accounting. Invalid mouse attempts use forced pointer clicks past Playwright's
+`aria-disabled` actionability wait to exercise the production handler. The existing
+expired-first-review journey now edits allowance in its delivered copied definition.
+Extended `routine-repair-races.spec.ts` cases use held public ports for reordered
+discovery, retained raw strings, refusal and original immutable retry through remount;
+those remain supplemental presentation evidence. All actual Electron execution and
+the COMPLETE same-head suite/fresh independent Review are pending_host/unrun in Coding.
+[The A1–A6 evidence map](evidence/issue-113/README.md) records actual offline results.

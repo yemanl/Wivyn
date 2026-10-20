@@ -353,7 +353,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       {proposalNext && <button type="button" disabled={busy || !connected} onClick={() => void run(() => loadProposals(proposalNext))}>Next proposal page</button>}
       {editor && <>
         <RoutineCapabilities controller={repair} state={repairState} disabled={busy || !connected} />
-        <RoutineEditor value={editor.value} busy={busy || !connected} canReview={repair.canReview() && !pending.current} onChange={value => repair.change(value)} onPropose={() => {
+        <RoutineEditor fields={editor.fields} onField={(key, text) => repair.field(key, text)} value={editor.value} busy={busy || !connected} canReview={repair.canReview() && !pending.current} onChange={value => repair.change(value)} onPropose={() => {
           if (!connected || busy || mutating.current || pending.current) return;
           const review = repair.review(); if (!review) return;
           repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) };

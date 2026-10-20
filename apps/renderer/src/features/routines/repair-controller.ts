@@ -1,8 +1,10 @@
 import { RoutineDefinitionSchema, CapabilitySelectionSchema, RoutineProposalSchema, RoutineProposalViewSchema } from '@wivyn/contracts';
+import { validateAllowance } from '../tasks/manual-configuration.js';
+import type { AllowanceText, AllowanceField } from '../tasks/manual-configuration.js';
 import type { ProactiveClient, Routine, RoutineProposalView } from '@wivyn/contracts';
 export type Definition = Pick<Routine, 'conversationId' | 'title' | 'content' | 'schedule' | 'capabilities' | 'budget'>;
 type Choice = Definition['capabilities'][number];
-export type RepairDraft = { value: Definition; routineId: string; expectedRevision: number; identity: string };
+export type RepairDraft = { value: Definition; fields: AllowanceText; routineId: string; expectedRevision: number; identity: string };
 export type RepairState = { draft: RepairDraft | null; choices: Choice[]; status: 'idle' | 'loading' | 'ready' | 'unavailable' };
 const copy = <T,>(value: T): T => structuredClone(value);
 export const sameCapability = (a: Choice, b: Choice) => a.id === b.id && a.label === b.label;
@@ -44,7 +46,14 @@ export function createRoutineRepair(client: Pick<ProactiveClient, 'capabilities'
     if (show) present(settled.preview);
   });
   const editable = () => alive && connected && !!state.draft;
-  function valid() { return editable() && !session.operation() && !session.execution() && state.status === 'ready' && !unavailableSelections(state).length && RoutineDefinitionSchema.safeParse(state.draft!.value).success; }
+  function valid() { return editable() && !session.operation() && !session.execution() && state.status === 'ready' && !unavailableSelections(state).length && !!validatedDefinition(); }
+  function validatedDefinition() {
+    const draft = state.draft; if (!draft) return null;
+    const { budget } = validateAllowance(draft.fields);
+    if (!budget) return null;
+    const result = RoutineDefinitionSchema.safeParse({ ...draft.value, budget });
+    return result.success ? result.data : null;
+  }
   return {
     state: () => state,
     invalidatePresentation() { view = Symbol('routine repair navigation'); session.attach(alive && connected ? view : null); },
@@ -53,12 +62,16 @@ export function createRoutineRepair(client: Pick<ProactiveClient, 'capabilities'
       if (!alive || !connected) return;
       epoch++;
       const { conversationId, title, content, schedule, capabilities, budget } = value;
-      session.set({ value: copy({ conversationId, title, content, schedule, capabilities, budget }), routineId: value.routineId, expectedRevision: 'revision' in value ? value.revision : value.expectedRevision, identity: crypto.randomUUID() });
+      session.set({ value: copy({ conversationId, title, content, schedule, capabilities, budget }), fields: { modelRequests: String(budget.modelRequests), toolCalls: String(budget.toolCalls), durationMs: String(budget.durationMs) }, routineId: value.routineId, expectedRevision: 'revision' in value ? value.revision : value.expectedRevision, identity: crypto.randomUUID() });
       publish({ choices: [], status: 'idle' });
     },
     change(value: Definition) {
       if (!editable() || value.conversationId !== state.draft!.value.conversationId) return;
       session.set({ ...state.draft!, value: copy(value) });
+    },
+    field(key: AllowanceField, text: string) {
+      if (!editable()) return;
+      session.set({ ...state.draft!, fields: { ...state.draft!.fields, [key]: text } });
     },
     toggle(choice: Choice, checked: boolean) {
       if (!editable()) return;
@@ -89,8 +102,9 @@ export function createRoutineRepair(client: Pick<ProactiveClient, 'capabilities'
     review() {
       if (!valid()) return null;
       const captured = state.draft!;
+      const definition = validatedDefinition(); if (!definition) return null;
       // Every deliberate review is fresh. Retained execute retries close over only this frozen input.
-      const input = copy({ ...captured.value, proposalId: crypto.randomUUID(), routineId: captured.routineId, expectedRevision: captured.expectedRevision });
+      const input = copy({ ...definition, proposalId: crypto.randomUUID(), routineId: captured.routineId, expectedRevision: captured.expectedRevision });
       Object.freeze(input.budget); Object.freeze(input.schedule);
       if (input.schedule.kind === 'weekly') Object.freeze(input.schedule.weekdays);
       input.capabilities.forEach(Object.freeze); Object.freeze(input.capabilities); Object.freeze(input);
@@ -102,7 +116,7 @@ export function createRoutineRepair(client: Pick<ProactiveClient, 'capabilities'
         try {
           const proposal = RoutineProposalSchema.parse(reply);
           const { digest: _digest, expiresAt: _expiry, proposalId, routineId, expectedRevision, ...value } = proposal;
-          const normalized = RoutineDefinitionSchema.parse(captured.value);
+          const normalized = RoutineDefinitionSchema.parse(definition);
           if (proposalId !== input.proposalId || routineId !== input.routineId || expectedRevision !== input.expectedRevision || JSON.stringify(value) !== JSON.stringify(normalized)) throw new Error();
           preview = RoutineProposalViewSchema.parse(await client.proposal({ proposalId: input.proposalId }));
           if (JSON.stringify(preview.proposal) !== JSON.stringify(proposal)) throw new Error();

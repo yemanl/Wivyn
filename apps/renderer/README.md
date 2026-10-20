@@ -803,3 +803,17 @@ refusal in the Inbox alert, matching the guarded production handler. Focus,
 keyboard and zero-effect assertions remain. [Supplied host failures and scoped
 assertion correction](../../docs/evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
 record the historical 204/206 Electron result and pending corrected-source gates.
+
+## Issue #113: retain exact routine execution allowance text
+
+Confirmed modification, pending revision and the delivered expired-first-review
+copy now retain all three allowance strings in the existing routine window session.
+Text controls expose unique labels, units and associated digit/range errors; invalid
+input remains editable through refresh/remount. Both form and production controller
+reject invalid decimal representations before proposing. Explicit Review freezes
+exact supported integers, including zero tools and nondefault milliseconds, with
+the original routine/source/revision into a fresh preview. Existing separate
+confirmation, unknown-operation retry and Engine accounting retain their owners.
+See [routine behavior](src/features/routines/README.md#exact-execution-allowance-text-issue-113)
+and [regressions/actual evidence](../../docs/evidence/issue-113/README.md). Actual
+Electron, final exact-head host validation and independent Review are pending_host/unrun.
