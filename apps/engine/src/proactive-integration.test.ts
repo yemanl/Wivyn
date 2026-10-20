@@ -858,3 +858,105 @@ test('saved scheduled/run-now occurrences resolve exact native task/results acro
     assert.equal(f.sends(), before, 'terminal navigation/reopen dispatches no provider work');
   } finally { await f.close(); }
 });
+
+test('routine repair narrows exact current authority, separately activates paused revision, runs native selected/omitted/empty tools and retains authoritative results keyless', { timeout: 30000 }, async () => {
+  const { createRoutineRepair, createRepairSession } = await import('../../renderer/src/features/routines/repair-controller.js');
+  const workspace = await mkdtemp(join(tmpdir(), 'wivyn-routine-repair-'));
+  await writeFile(join(workspace, 'report.txt'), 'REPAIRED_WORKSPACE_FACT');
+  let searches = 0;
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { searches++; return { sources: [], truncated: false }; } } } }, workspace);
+  try {
+    const conversationId = (await f.agent.snapshot()).conversationId;
+    const capabilities = await f.agent.proactive.capabilities(); assert.equal(capabilities.length, 2);
+    const service = () => f.agent.proactive.routines();
+    const definition = { conversationId, title: 'Repair this routine', content: 'Saved instructions', capabilities, budget: { modelRequests: 3, toolCalls: 1, durationMs: 123457 }, schedule: { kind: 'once' as const, zone: 'UTC', at: '2099-10-20T09:00:00.000Z' } };
+    const original = await service().propose({ ...definition, routineId: randomUUID(), proposalId: randomUUID(), expectedRevision: 0 });
+    let routine = await service().confirm({ proposalId: original.proposalId, digest: original.digest, expectedRevision: 0 });
+    routine = await service().pause({ routineId: routine.routineId, expectedRevision: routine.revision, requestId: randomUUID() });
+    const paused = routine; await f.agent.execution.revokeWeb();
+    const views: import('@wivyn/contracts').RoutineProposalView[] = [];
+    const repair = createRoutineRepair({ capabilities: () => f.agent.proactive.capabilities(), propose: input => service().propose(input), proposal: async input => (await service().proposal(input.proposalId))! }, createRepairSession(), value => views.push(value));
+    repair.open(routine); await repair.refresh(); assert.equal(repair.canReview(), false);
+    // Exact UUID alone is insufficient, and stale saved pairs are refused in Engine too.
+    await assert.rejects(service().propose({ ...definition, routineId: routine.routineId, proposalId: randomUUID(), expectedRevision: routine.revision }), /policy_denied/);
+    const remaining = capabilities.find(c => c.label.startsWith('Read workspace'))!;
+    await assert.rejects(service().propose({ ...definition, capabilities: [{ ...remaining, label: 'Changed label' }], routineId: routine.routineId, proposalId: randomUUID(), expectedRevision: routine.revision }), /policy_denied/);
+    repair.toggle(capabilities.find(c => c.label === 'Web research')!, false);
+    const review = repair.review()!; await review.execute(); const preview = views[0]!.proposal;
+    assert.deepEqual(preview.capabilities, [remaining]); assert.deepEqual(preview.budget, definition.budget);
+    assert.equal(preview.routineId, routine.routineId); assert.equal(preview.conversationId, conversationId); assert.equal(preview.expectedRevision, paused.revision);
+    assert.deepEqual(await service().routine(routine.routineId), paused); assert.equal((await f.agent.proactive.tasks().history.page({ conversationId })).items.length, 0); assert.equal(f.sends(), 0);
+    await assert.rejects(service().confirm({ proposalId: preview.proposalId, digest: 'f'.repeat(64), expectedRevision: paused.revision }), /conflict/);
+    routine = await service().confirm({ proposalId: preview.proposalId, digest: preview.digest, expectedRevision: paused.revision });
+    assert.equal(routine.status, 'active'); assert.equal(routine.revision, paused.revision + 1);
+    await f.agent.execution.setWeb(true); // A later grant cannot widen the confirmed revision.
+    const records: { binding: { conversationId: string; taskId: string }; detail: NonNullable<Awaited<ReturnType<ReturnType<typeof f.agent.proactive.tasks>['history']['task']>>>; result: TaskResult }[] = [];
+    async function run(tool: string) {
+      f.tool(tool, () => {}, tool === 'read_text_file' ? { path: 'report.txt' } : {});
+      await service().runNow({ routineId: routine.routineId, expectedRevision: routine.revision, requestId: randomUUID() });
+      await f.agent.proactive.wake();
+      const occurrence = await until(() => service().occurrences({ routineId: routine.routineId, limit: 32 }), p => p.items.some(o => o.taskId && !records.some(r => r.binding.taskId === o.taskId)));
+      const taskId = occurrence.items.find(o => o.taskId && !records.some(r => r.binding.taskId === o.taskId))!.taskId!;
+      const binding = { taskId, conversationId }; const detail = await until(() => f.agent.proactive.tasks().history.task(binding), d => d?.task.status === 'completed');
+      const result = (await f.agent.proactive.tasks().history.result(detail!.resultId!))!;
+      assert.deepEqual(detail!.execution!.limit, definition.budget); records.push({ binding, detail: detail!, result }); await f.agent.proactive.wake(); return detail!;
+    }
+    const selectedStart = f.requests.length; const selected = await run('read_text_file');
+    assert.equal(selected.execution!.toolCalls, 1); assert.equal(selected.execution!.modelRequests, 2); assert.equal(searches, 0);
+    assert.match(JSON.stringify(f.requests[selectedStart + 1]!.messages), /REPAIRED_WORKSPACE_FACT/);
+    for (const request of f.requests.slice(selectedStart)) { assert.ok(request.tools?.some(t => t.function.name === 'read_text_file')); assert.ok(!request.tools?.some(t => t.function.name === 'web_search')); }
+    const omittedStart = f.requests.length; const omitted = await run('web_search');
+    assert.equal(omitted.execution!.toolCalls, 0); assert.equal(omitted.execution!.modelRequests, 2); assert.equal(searches, 0);
+    assert.match(JSON.stringify(f.requests[omittedStart + 1]!.messages), /not available/);
+    repair.open(routine); await repair.refresh(); repair.toggle(remaining, false); const empty = repair.review()!; await empty.execute();
+    const emptyPreview = views.at(-1)!.proposal; assert.deepEqual(emptyPreview.capabilities, []);
+    routine = await service().confirm({ proposalId: emptyPreview.proposalId, digest: emptyPreview.digest, expectedRevision: routine.revision });
+    // Older admitted content, bindings, limits, consumption and absolute deadline are unchanged by narrowing.
+    for (const record of records) assert.deepEqual(await f.agent.proactive.tasks().history.task(record.binding), record.detail);
+    const emptyStart = f.requests.length; const emptyTask = await run('read_text_file');
+    assert.equal(emptyTask.execution!.toolCalls, 0); assert.ok(f.requests.slice(emptyStart).every(r => !r.tools?.length));
+    const sends = f.sends(); await f.reopen(true);
+    assert.deepEqual(await service().routine(routine.routineId), routine);
+    for (const record of records) { assert.deepEqual(await f.agent.proactive.tasks().history.task(record.binding), record.detail); assert.deepEqual(await f.agent.proactive.tasks().history.result(record.result.resultId), record.result); }
+    assert.equal(f.sends(), sends); assert.equal(searches, 0);
+  } finally { await f.close(); await rm(workspace, { recursive: true, force: true }); }
+});
+
+test('routine repair stale revision and authority changes refuse exact confirmation without altering existing admitted native bindings', { timeout: 30000 }, async t => {
+  const { TaskRecords } = await import('./tasks/storage.js');
+  const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
+  let harness!: Harness;
+  const open = Harness.open.bind(Harness); t.mock.method(Harness, 'open', async (...args: Parameters<typeof Harness.open>) => { harness = await open(...args); return harness; });
+  let searches = 0;
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { searches++; return { sources: [], truncated: false }; } } } });
+  try {
+    const conversationId = (await f.agent.snapshot()).conversationId; const capabilities = await f.agent.proactive.capabilities();
+    const definition = { conversationId, title: 'Authority race', content: 'Original admitted instructions', capabilities, budget: { modelRequests: 3, toolCalls: 1, durationMs: 120000 }, schedule: { kind: 'once' as const, zone: 'UTC', at: '2099-10-20T09:00:00.000Z' } };
+    const service = () => f.agent.proactive.routines();
+    const propose = (routineId: string = randomUUID(), expectedRevision = 0, selected = capabilities) => service().propose({ ...definition, capabilities: selected, routineId, expectedRevision, proposalId: randomUUID() });
+    const p = await propose(); const r = await service().confirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: 0 });
+    const authority = await propose(r.routineId, r.revision);
+    await f.agent.execution.revokeWeb(); await assert.rejects(service().confirm({ proposalId: authority.proposalId, digest: authority.digest, expectedRevision: r.revision }), /policy_denied/);
+    assert.deepEqual(await service().routine(r.routineId), r);
+    const narrow = await propose(r.routineId, r.revision, []);
+    const paused = await service().pause({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+    await assert.rejects(service().confirm({ proposalId: narrow.proposalId, digest: narrow.digest, expectedRevision: r.revision }), /conflict/);
+    assert.deepEqual(await service().routine(r.routineId), paused); assert.equal(f.sends(), 0);
+    await f.agent.execution.setWeb(true);
+    // Hold only native start/recovery. A and B still reserve and bind the real routine occurrence atomically.
+    t.mock.method(f.agent.proactive.tasks(), 'recover', async () => {});
+    const run = await service().runNow({ routineId: r.routineId, expectedRevision: paused.revision, requestId: randomUUID() });
+    await f.agent.proactive.wake();
+    const occurrences = await until(() => service().occurrences({ routineId: r.routineId, limit: 32 }), p => p.items.some(o => o.occurrenceId === run.occurrenceId && o.taskId !== null));
+    const old = { conversationId, taskId: occurrences.items.find(o => o.occurrenceId === run.occurrenceId)!.taskId! };
+    const before = structuredClone((await harness.snapshot(TaskRecords, old.taskId, context))!.value!);
+    assert.equal(before.routineId, r.routineId); assert.equal(before.row.status, 'queued'); assert.equal(f.sends(), 0);
+    const empty = await propose(r.routineId, paused.revision, []); await service().confirm({ proposalId: empty.proposalId, digest: empty.digest, expectedRevision: paused.revision });
+    assert.deepEqual((await harness.snapshot(TaskRecords, old.taskId, context))!.value, before);
+    await f.agent.execution.revokeWeb(); f.tool('web_search', () => {}); await f.reopen();
+    const stopped = await until(() => f.agent.proactive.tasks().history.task({ taskId: old.taskId, conversationId }), d => d?.task.status === 'needs_attention');
+    assert.equal(searches, 0); assert.equal(stopped!.execution!.deadline, before.lifecycle.execution!.deadline); assert.deepEqual(stopped!.execution!.limit, definition.budget);
+    const after = (await harness.snapshot(TaskRecords, old.taskId, context))!.value!;
+    assert.deepEqual(after.row.permissions, before.row.permissions); assert.deepEqual(after.row.tools, before.row.tools); assert.equal(after.row.nativeId, before.row.nativeId); assert.equal(after.row.content, before.row.content);
+  } finally { await f.close(); }
+});

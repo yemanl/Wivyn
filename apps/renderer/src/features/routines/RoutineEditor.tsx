@@ -3,13 +3,13 @@ import { RoutineDefinitionSchema } from '@wivyn/contracts';
 import type { Routine } from '@wivyn/contracts';
 type Definition = Pick<Routine, 'conversationId' | 'title' | 'content' | 'schedule' | 'capabilities' | 'budget'>;
 /** Parent keeps the original routine/revision and new proposal identity until a definitive reply. */
-export function RoutineEditor({ value, busy, error, onChange, onPropose }: {
-  value: Definition; busy: boolean; error?: string; onChange(value: Definition): void; onPropose(): void;
+export function RoutineEditor({ value, busy, error, canReview = true, onChange, onPropose }: {
+  value: Definition; busy: boolean; canReview?: boolean; error?: string; onChange(value: Definition): void; onPropose(): void;
 }) {
   const set = (patch: Partial<Definition>) => { if (!busy) onChange({ ...value, ...patch }); };
   const s = value.schedule;
   const valid = RoutineDefinitionSchema.safeParse(value).success;
-  return <form aria-label="Modify routine" aria-busy={busy} onSubmit={e => { e.preventDefault(); if (!busy && valid) onPropose(); }}>
+  return <form style={{ minWidth: 0, overflowWrap: 'anywhere' }} onKeyDown={e => { if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Modify routine" aria-busy={busy} onSubmit={e => { e.preventDefault(); if (!busy && valid && canReview) onPropose(); }}>
     <fieldset disabled={busy}><legend>Plan details</legend>
       <label>Title<input value={value.title} maxLength={120} onChange={e => set({ title: e.target.value })} /></label>
       <label>Instructions<textarea value={value.content} maxLength={8000} onChange={e => set({ content: e.target.value })} /></label>
@@ -26,7 +26,7 @@ export function RoutineEditor({ value, busy, error, onChange, onPropose }: {
       {(['modelRequests', 'toolCalls', 'durationMs'] as const).map(key => <label key={key}>{({ modelRequests: 'Model requests', toolCalls: 'Tool calls', durationMs: 'Duration in milliseconds' })[key]}<input type="number" min={key === 'toolCalls' ? 0 : key === 'durationMs' ? 1000 : 1} max={key === 'modelRequests' ? 32 : key === 'toolCalls' ? 128 : 3600000} value={value.budget[key]} onChange={e => set({ budget: { ...value.budget, [key]: Number(e.target.value) } })} /></label>)}
     </fieldset>
     {error && <p role="alert">{error}</p>}
-    <p>Saving creates a new preview. The current plan changes only after you confirm it.</p>
-    <button type="submit" disabled={busy || !valid}>Review modified plan</button>
+    <p>Saving creates a new preview. The current plan changes only after you confirm it. Confirming a modification activates that revision, including a previously paused plan. Run now is a separate request.</p>
+    <button type="submit" aria-disabled={busy || !valid || !canReview}>Review modified plan</button>
   </form>;
 }

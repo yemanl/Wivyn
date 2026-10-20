@@ -1,3 +1,5 @@
+import { createRepairSession, createRoutineRepair } from './features/routines/repair-controller';
+import { RoutineCapabilities } from './features/routines/RoutineCapabilities';
 import { occurrenceBinding, revealRoutineControl } from './features/routines/occurrence-navigation';
 import { createProactiveReportMemory, restoreInboxReport } from './features/tasks/report-memory';
 import type { ProactiveReportMemory } from './features/tasks/report-memory';
@@ -6,7 +8,7 @@ import type { StageResult } from './features/tasks/result-staging';
 import { captureActionSource } from './features/actions/action-source';
 import type { ActionSource } from './features/actions/action-source';
 import type { ActionTarget } from './features/actions/destination-controller';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { InboxItem, Occurrence, Routine, RoutineProposalView, ResidentSettings, DesktopPlatform, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { ProactiveErrorSchema } from '@wivyn/contracts';
 import { createRoutinePages, initialRoutinePage } from './features/routines/page-controller';
@@ -19,15 +21,11 @@ import { matchesResultTarget } from './features/tasks/result-lookup';
 import type { ResultLookupState } from './features/tasks/result-lookup';
 import { TaskWorkspace } from './TaskWorkspace';
 
-function definition(value: Routine | RoutineProposalView['proposal']): Definition {
-  const { conversationId, title, content, schedule, capabilities, budget } = value; return { conversationId, title, content, schedule, capabilities, budget };
-}
 const taskTargets = new Map<string, TaskBinding>();
 const routineWrites = new Set<() => Promise<void>>();
+const proposalWrites = new Set<() => Promise<void>>();
 const pendingWrites = new Map<string, () => Promise<void>>();
-type Editor = { value: Definition; routineId: string; expectedRevision: number; proposalId: string };
-const editors = new Map<string, Editor>();
-type Definition = Pick<Routine, 'conversationId' | 'title' | 'content' | 'schedule' | 'capabilities' | 'budget'>;
+const repairSessions = new Map<string, ReturnType<typeof createRepairSession>>();
 export function ProactivePanel({ conversationId, reportMemory: suppliedReportMemory, referenceDestination, onBack, onReference, onAction, onLocked, connected, onTaskTarget, client = window.wivyn.proactive, readPlatform = window.wivyn.desktopStatus }: {
   conversationId: string; reportMemory?: ProactiveReportMemory; referenceDestination?: string; connected: boolean; onBack(): void; onReference: StageResult; onAction(target: ActionTarget, source?: ActionSource): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void; client?: ProactiveClient; readPlatform?: () => Promise<DesktopPlatform>;
 }) {
@@ -101,15 +99,47 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
   const [inboxSelection] = useState(() => createInboxSelection(client, setSelected, setResultState, resultState));
   const [settings, setSettings] = useState<ResidentSettings>({ enabled: false, notifications: false });
   const [platform, setPlatform] = useState<DesktopPlatform>({ resident: 'disabled', notification: 'disabled', navigation: null });
-  const [editor, updateEditor] = useState<Editor | null>(editors.get(conversationId) ?? null);
-  function setEditor(value: Editor | null) { if (value) editors.set(conversationId, value); else editors.delete(conversationId); updateEditor(value); }
-  const [capabilities, setCapabilities] = useState<Awaited<ReturnType<typeof client.capabilities>>>([]);
+  const [repairSession] = useState(() => {
+    const session = repairSessions.get(conversationId) ?? createRepairSession();
+    repairSessions.set(conversationId, session); return session;
+  });
+  const repairFocus = useRef<{ source: ActionSource; proposalId?: string } | null>(null);
+  const proposalGeneration = useRef(0);
+  const [repair] = useState(() => createRoutineRepair(client, repairSession, value => {
+    if (alive.current && connection.current) { proposalGeneration.current++; setProposals([value]); if (repairFocus.current) repairFocus.current.proposalId = value.proposal.proposalId; }
+  }));
+  const repairState = useSyncExternalStore(repair.subscribe, repair.state, repair.state);
+  const editor = repairState.draft;
+  const previousRepairOperation = useRef(repairSession.operation());
+  useEffect(() => {
+    const previous = previousRepairOperation.current;
+    previousRepairOperation.current = repairSession.operation();
+    if (previous && !repairSession.operation() && !pendingWrites.has(conversationId)) {
+      setError(value => value.startsWith('A previous reply is unknown.') || value.startsWith('Reply unknown.') ? '' : value);
+    }
+  }, [repairState, repairSession, conversationId]);
+  useLayoutEffect(() => {
+    const pending = repairFocus.current;
+    if (!pending || busy) return;
+    repairFocus.current = null;
+    if (!pending.source.finish() || !alive.current || !connection.current) return;
+    const target = pending.proposalId ? panel.current?.querySelector<HTMLElement>(`[data-proposal-confirm="${pending.proposalId}"]:not(:disabled)`) : !editor ? panel.current?.querySelector<HTMLElement>('[aria-label="Routines"] button:not(:disabled):not([aria-disabled="true"])') : null;
+    if (target) { target.focus({ preventScroll: true }); revealRoutineControl(panel.current, target); } else if (pending.source.restore(() => panel.current?.querySelector<HTMLElement>('[aria-label="Tools for the modified plan"] button:not(:disabled)') ?? null)) {
+      revealRoutineControl(panel.current, document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    }
+  });
+  function editRoutine(value: Routine | RoutineProposalView['proposal']) {
+    if (!connection.current || busy || mutating.current) return;
+    repairFocus.current?.source.dispose(); repairFocus.current = null; proposalGeneration.current++;
+    repair.open(value); void repair.refresh();
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(pendingWrites.has(conversationId) ? 'A previous reply is unknown. Retry the retained original operation or refresh authoritative state.' : '');
   const panel = useRef<HTMLElement>(null);
   const alive = useRef(true);
   const connection = useRef(connected); connection.current = connected;
   const pending = useRef<(() => Promise<void>) | null>(pendingWrites.get(conversationId) ?? null);
+  pending.current = pendingWrites.get(conversationId) ?? null;
   const mutating = useRef(false);
   const lastNavigation = useRef<string | null>(reportMemory.lastNavigation);
   const navigationGeneration = useRef(reportMemory.taskNavigation);
@@ -124,9 +154,10 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     failed.source.dispose();
   }, [busy, error]);
   async function loadProposals(cursor?: string) {
+    const generation = ++proposalGeneration.current; const draft = repairSession.draft();
     const page = await client.pendingProposals({ limit: 16, ...(cursor ? { cursor } : {}) });
     const values = await Promise.all(page.items.map(p => client.proposal({ proposalId: p.proposalId })));
-    if (alive.current) { setProposals(values); setProposalNext(page.next); }
+    if (alive.current && connection.current && generation === proposalGeneration.current && repairSession.draft() === draft) { setProposals(values); setProposalNext(page.next); }
   }
   function retireSavedNavigation() {
     navigationGeneration.current++;
@@ -199,24 +230,29 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
         pending.current = null; pendingWrites.delete(conversationId);
         if (routineWrites.delete(operation)) {
           await routinePages.refresh();
-          try { await loadProposals(); } catch { if (alive.current) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); }
+          if (!proposalWrites.has(operation)) { try { await loadProposals(); } catch { if (alive.current) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); } }
         }
       }
     }
     catch (error) {
       const failure = ProactiveErrorSchema.safeParse(error instanceof Error ? error.message : '');
-      if (write && failure.success && !['runtime_unavailable', 'corrupt_store'].includes(failure.data)) { pending.current = null; pendingWrites.delete(conversationId); routineWrites.delete(operation); }
+      if (write && failure.success && !['runtime_unavailable', 'corrupt_store'].includes(failure.data)) { pending.current = null; pendingWrites.delete(conversationId); routineWrites.delete(operation); proposalWrites.delete(operation); }
       if (alive.current) setError(write && pending.current ? 'Reply unknown. Reconcile or retry the original operation; its identity is retained in this window.' : `Could not complete the operation${failure.success ? ` (${failure.data})` : ''}. Refresh authoritative Engine state.`);
     }
-    finally { mutating.current = false; if (alive.current) setBusy(false); onLocked(false); }
+    finally { if (pendingWrites.get(conversationId) !== operation) { repairSession.release(operation); proposalWrites.delete(operation); } mutating.current = false; if (alive.current) setBusy(false); onLocked(false); }
   }
+  useEffect(() => {
+    if (connected && repair.state().draft) void repair.refresh();
+    return () => { repairFocus.current?.source.dispose(); repairFocus.current = null; proposalGeneration.current++; repair.dispose(); };
+  }, [repair]);
+  useEffect(() => { repair.connection(connected); if (!connected) { proposalGeneration.current++; repairFocus.current?.source.dispose(); repairFocus.current = null; } }, [repair, connected]);
   useEffect(() => {
     alive.current = true;
     inboxPages.activate();
     routinePages.activate(); routinePages.connection(connected);
     if (connected) void routinePages.refresh();
     if (connected) void inboxPages.refresh();
-    void run(async () => { await loadProposals(); setSettings(await client.resident()); setCapabilities(await client.capabilities()); });
+    void run(async () => { await loadProposals(); if (alive.current) setSettings(await client.resident()); });
     let stopped = false; let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
@@ -245,25 +281,31 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
     {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
     {error && <p role="alert">{error}</p>}
-    {pending.current && <button disabled={busy || !connected} type="button" onClick={() => { if (connected && !busy) void run(pending.current!, true); }}>Retry original operation</button>}
+    {pending.current && <button disabled={busy || !connected} type="button" onClick={() => { if (connected && !busy) { if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
     {(tab === 'routines' || routineRun) && <div hidden={tab !== 'routines'} inert={tab !== 'routines'} data-routine-source>
       <RoutineCenter onOpenOccurrence={openRoutineRun} activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
         occurrencesUnavailable={routineView.occurrencesUnavailable} onActiveOnly={value => { if (connected && !busy) void routinePages.filter(value); }}
         routines={routines.items} proposals={proposals} occurrences={occurrences} busy={busy} now={new Date().toISOString()} error={error}
         onConfirm={input => void run(async () => { await client.confirm(input); }, true, true)}
         onControl={(operation, routine) => { const input = { routineId: routine.routineId, expectedRevision: routine.revision, requestId: crypto.randomUUID() }; void run(async () => { await client[operation](input); }, true, true); }}
-        onEdit={routine => setEditor({ value: definition(routine), routineId: routine.routineId, expectedRevision: routine.revision, proposalId: crypto.randomUUID() })}
+        onEdit={editRoutine}
         onReload={() => { if (connected && !busy) { void routinePages.refresh(); void loadProposals().catch(() => { if (alive.current) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); }); } }}
         {...(routines.next ? { onMore: () => { if (connected && !busy) void routinePages.next(); } } : {})} />
-      {proposals.filter(p => p.state === 'pending').map(({ proposal }) => <button key={proposal.proposalId} type="button" disabled={busy || !connected} onClick={() => setEditor({ value: definition(proposal), routineId: proposal.routineId, expectedRevision: proposal.expectedRevision, proposalId: crypto.randomUUID() })}>Revise proposed plan: {proposal.title}</button>)}
+      {proposals.filter(p => p.state === 'pending').map(({ proposal }) => <button key={proposal.proposalId} type="button" disabled={busy || !connected} onClick={() => editRoutine(proposal)}>Revise proposed plan: {proposal.title}</button>)}
       {routines.items.filter(r => occurrenceNext[r.routineId]).map(r => <button key={r.routineId} type="button" disabled={busy || !connected || routineView.status !== 'ready'} onClick={() => { if (connected && !busy) void routinePages.moreOccurrences(r.routineId); }}>More occurrences: {r.title}</button>)}
       {proposalNext && <button type="button" disabled={busy || !connected} onClick={() => void run(() => loadProposals(proposalNext))}>Next proposal page</button>}
       {editor && <>
-        <fieldset disabled={busy || !connected}><legend>Tools for the modified plan</legend>{capabilities.map(c => <label key={c.id}><input type="checkbox" checked={editor.value.capabilities.some(v => v.id === c.id)} onChange={event => setEditor({ ...editor, value: { ...editor.value, capabilities: event.target.checked ? [...editor.value.capabilities, c] : editor.value.capabilities.filter(v => v.id !== c.id) } })} />{c.label}</label>)}</fieldset>
-        <RoutineEditor value={editor.value} busy={busy || !connected} onChange={value => setEditor({ ...editor, value })} onPropose={() => {
-          const { value, proposalId, routineId, expectedRevision } = editor;
-          void run(async () => { const p = await client.propose({ ...value, proposalId, routineId, expectedRevision }); setProposals([await client.proposal({ proposalId: p.proposalId })]); setEditor(null); }, true, true);
+        <RoutineCapabilities controller={repair} state={repairState} disabled={busy || !connected} />
+        <RoutineEditor value={editor.value} busy={busy || !connected} canReview={repair.canReview() && !pending.current} onChange={value => repair.change(value)} onPropose={() => {
+          if (!connected || busy || mutating.current || pending.current) return;
+          const review = repair.review(); if (!review) return;
+          repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) };
+          proposalGeneration.current++;
+          if (!repairSession.retain(review.execute)) return;
+          proposalWrites.add(review.execute);
+          void run(review.execute, true, true);
         }} />
+        <button type="button" disabled={busy || !connected} onClick={() => { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; repair.cancel(); }}>Cancel modifications</button>
       </>}
     </div>}
     {tab === 'inbox' && <Inbox reading={reportMemory.reading} referenceError={referenceError} items={inboxView.page?.items ?? []} selected={selected} result={resultState.result} resultStatus={resultState.status}

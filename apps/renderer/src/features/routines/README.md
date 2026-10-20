@@ -96,3 +96,30 @@ ordinary polls, late reads and unavailable/hidden controls cannot replay it.
 Saved-routine heading reveal is consumed once per accepted page, so returning
 from a run cannot scroll that earlier heading over the restored occurrence. A
 new explicit saved lookup can still reveal the same routine again.
+
+## Repair unavailable capability selections (Issue #109)
+
+`repair-controller.ts` and `RoutineCapabilities` retain the exact saved definition
+when Modify plan opens. Current selections compare UUID **and** label; unavailable
+captured pairs remain visible and keyboard-removable, including all selections.
+A changed label cannot check its replacement, and duplicate labels retain separate
+UUIDs. Explicit Refresh preserves the latest choices/none and leaves later grants
+unchecked. Successful empty discovery permits empty review after deliberate removal;
+loading, unavailable/stale discovery and invalid retained pairs block review.
+
+The window-only routine session owns draft/origin/revision and retained proposal
+closure independently of view subscriptions. Every new review freezes a copied
+payload/fresh proposal UUID; original-operation retry cannot read another editor.
+Definite refusal preserves editing; uncertain persistence/lookup retains the
+operation. Discovery/editor/connection/mount fences and separate presentation tokens
+keep old replies from another draft while allowing authoritative exact settlement
+after unmount. Remount/reconnect never resend. Only separate exact confirmation
+activates the revision, including a paused routine; Run now remains explicit.
+
+Focused removal returns to enabled Refresh with preventScroll/panel reveal when
+the retired control still owns focus. Review completion waits for rendered enabled
+confirmation; failed review and cancellation retain usable recovery focus, respecting
+owner movement. The [Issue #109 acceptance and actual checks](../../../../../docs/evidence/issue-109/README.md)
+separate default controller/native results from authored genuine and supplemental
+Electron journeys and mandatory pending host validation/Review. No durable draft
+journal, permission restoration or Engine enforcement change is added.

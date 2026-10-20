@@ -726,3 +726,21 @@ ordinary polls, late reads and unavailable/hidden controls cannot replay it.
 Saved-routine heading reveal is consumed once per accepted page, so returning
 from a run cannot scroll that earlier heading over the restored occurrence. A
 new explicit saved lookup can still reveal the same routine again.
+
+## Issue #109: repair a confirmed routine after authority disappears
+
+Modify plan now preserves saved capability UUID/label pairs, displays unavailable
+ones with explicit removal controls, and supports removing every selection.
+Explicit routine-capability Refresh distinguishes failure/stale data from successful
+empty discovery, preserves deliberate choices/none and leaves later grants unchecked.
+Changed labels cannot masquerade as checked current choices. Review freezes a fresh
+exact operation under the original routine/origin/revision; only separate confirmation
+activates it, including a previously paused plan. Unknown operations retain their
+original closure across panel remount without automatic resend or replacement.
+
+[Routine ownership and accessibility](src/features/routines/README.md#repair-unavailable-capability-selections-issue-109)
+and the [acceptance/test record](../../docs/evidence/issue-109/README.md) map the
+controller, production Engine and authored actual Electron repair journeys. Existing
+Engine authority, task allowance, admitted bindings, current revocation, occurrence
+navigation and ordinary chat/report/admission ownership remain unchanged. Complete
+isolated Electron and fresh independent Review remain pending_host/unrun in Coding.

@@ -2004,3 +2004,53 @@ The current host-first target is `tests/desktop/conversations.spec.ts`, then the
 COMPLETE same-head isolated Electron suite, exact-head mandatory verification and
 fresh independent Review. Those host checks remain pending_host/unrun; the timeout
 cause is unresolved. Source and authored regressions remain ready_for_validation.
+
+## Issue #109: repair unavailable confirmed-routine capabilities (ready for host validation)
+
+Modify plan now retains the saved definition and exact capability UUID/label
+pairs, exposes unavailable pairs for explicit keyboard removal and supports any
+subset, including none. Same-UUID changed labels cannot appear checked as current
+choices; duplicate labels keep distinct identities. Explicit routine-capability
+Refresh preserves the latest deliberate selections and leaves later grants
+unchecked. Loading, unavailable/stale discovery and invalid retained pairs block
+review; successful empty discovery permits review after all saved pairs are removed.
+
+A routine-owned window session retains draft/origin/expected revision and original
+unknown-operation closure independently of mounted views. Fresh review freezes the
+complete copied proposal input/UUID; retries cannot rebuild from a newer editor.
+Exact authoritative preview identity/payload/digest/expiry is validated before
+presentation. Definite refusal keeps editing available; delayed settlement cannot
+clear a replacement draft, and discovery/proposal view tokens fence old replies
+across disconnect/remount. Reconnect/remount never resend. Separate confirmation
+activates the revision, explicitly disclosed for paused plans; Run now remains a
+separate operation. Keyboard removal/review/cancellation focus respects owner
+movement and reveals only accepted destinations inside the panel viewport.
+
+The source diagnostic reproduced the original UUID-only checked state and absent
+removal control. Default-discovered controller/component regressions and two new
+connected real Harness/SQLite tests cover repair, exact authority/confirmation,
+selected/omitted/empty native tools, frozen allowance, prior admitted routine
+immutability, revocation and keyless result/accounting identity. Two genuine
+Electron journeys and five supplemental held-port mounted cases are authored
+using unchanged fixtures/harness. The [A1–A6 map and actual command record](evidence/issue-109/README.md)
+separate executed offline checks from **pending_host/unrun** actual Electron,
+fresh dependency preparation, final exact-head full validation and independent
+Review. Implementation readiness does not establish acceptance or waive gates.
+
+No Engine product enforcement, native format, transport, dependency, manifest,
+security/governance or trusted harness change is included. Unsubmitted edits and
+routine unknown operations remain window-only. No performance, power-loss,
+exactly-once-effect or native OS accessibility/IME certification is claimed.
+The assigned Issue records #107 closed/PR #108 merged; earlier pending-validation
+entries above are historical, not new evidence for this implementation.
+
+Issue #109 final post-edit offline validation passed with preinstalled frozen
+dependencies: complete typecheck, **768 core/integration tests**, **24 script tests**
+(one additional platform skip), build, smoke and bundle-check. All 18 new
+controller/static tests and both connected native repair tests are included. The
+supplemental mounted JSX also compiles without DOM/Electron execution. Documentation
+validation passed for **104 Markdown files / 743 local links**; direct process
+statuses and source/test hashes are retained in the linked command record. All
+seven authored actual Electron cases, the COMPLETE final isolated suite, fresh
+frozen preparation, exact-head host verification and fresh independent Review
+remain **pending_host/unrun**. No current-head Electron acceptance is claimed.
