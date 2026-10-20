@@ -141,3 +141,13 @@ capture at detachment and post-render focus recovery to enabled capability Refre
 Changing discovery cannot steal focus deliberately moved elsewhere, including blur.
 See the [Review corrections and actual checks](../../../../../docs/evidence/issue-109/README.md#independent-review-corrections)
 for the detecting regressions, native due-confirmation case and unrun mounted tests.
+
+When Space deselects a current choice during loading or stale discovery, that
+same checkbox becomes natively disabled in place. Its change handler captures
+focus ownership before the selection update; the existing post-render recovery
+then focuses enabled capability Refresh with preventScroll and panel-only reveal.
+The checkbox keeps its UUID/label key and the original addition/review guards.
+Ready-state deselection keeps focus on the current checkbox. Background changes,
+deliberately moved focus and later discovery replies cannot replay recovery.
+[Focused correction evidence](../../../../../docs/evidence/issue-109/README.md#focus-before-native-disabling)
+distinguishes controlled handler regressions from the authored mounted keyboard cases.

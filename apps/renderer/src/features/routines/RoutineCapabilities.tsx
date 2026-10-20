@@ -1,13 +1,13 @@
 import React, { useCallback, useRef, useLayoutEffect, useMemo } from 'react';
 import { sameCapability, unavailableSelections } from './repair-controller';
 import type { createRoutineRepair, RepairState, Definition } from './repair-controller';
-import { createCapabilityRef, restoreCapabilityFocus } from './capability-focus';
-function CapabilityChoice({ choice, checked, disabled, unavailable = false, toggle, retire }: {
-  choice: Definition['capabilities'][number]; checked: boolean; disabled?: boolean; unavailable?: boolean;
+import { createCapabilityRef, captureCapabilityDeselect, restoreCapabilityFocus } from './capability-focus';
+function CapabilityChoice({ choice, checked, disabled, disableOnDeselect = false, unavailable = false, toggle, retire }: {
+  choice: Definition['capabilities'][number]; checked: boolean; disabled?: boolean; disableOnDeselect?: boolean; unavailable?: boolean;
   toggle(checked: boolean): void; retire(input: HTMLInputElement): void;
 }) {
   const capture = useMemo(() => createCapabilityRef(retire), [retire]);
-  return <label style={{ display: 'block' }}><input ref={capture} type="checkbox" checked={checked} disabled={disabled} onChange={event => toggle(event.target.checked)} />{unavailable ? 'Unavailable saved selection: ' : ''}{choice.label} ({choice.id}){unavailable ? '. Deselect to remove.' : ''}</label>;
+  return <label style={{ display: 'block' }}><input ref={capture} type="checkbox" checked={checked} disabled={disabled} onChange={event => { captureCapabilityDeselect(event.target, disableOnDeselect, retire); toggle(event.target.checked); }} />{unavailable ? 'Unavailable saved selection: ' : ''}{choice.label} ({choice.id}){unavailable ? '. Deselect to remove.' : ''}</label>;
 }
 export function RoutineCapabilities({ controller, state, disabled }: { controller: ReturnType<typeof createRoutineRepair>; state: RepairState; disabled: boolean }) {
   const refresh = useRef<HTMLButtonElement>(null);
@@ -27,7 +27,7 @@ export function RoutineCapabilities({ controller, state, disabled }: { controlle
       const checked = selected.some(c => sameCapability(c, choice));
       const obsolete = selected.some(c => c.id === choice.id && !sameCapability(c, choice));
       return <CapabilityChoice key={`current-${choice.id}-${choice.label}`} choice={choice} checked={checked} retire={retire}
-        disabled={obsolete || !checked && (state.status !== 'ready' || selected.length >= 64)}
+        disableOnDeselect={state.status !== 'ready'} disabled={obsolete || !checked && (state.status !== 'ready' || selected.length >= 64)}
         toggle={checked => controller.toggle(choice, checked)} />;
     })}
     {unavailableSelections(state).map(choice => <CapabilityChoice key={`saved-${choice.id}-${choice.label}`} choice={choice} checked unavailable retire={retire} toggle={() => controller.toggle(choice, false)} />)}

@@ -154,3 +154,14 @@ test('mounted current-choice controls permit deliberate narrowing during loading
   f.repair.toggle(b, false); await f.ready([a, b, { id: randomUUID(), label: 'Later grant' }]);
   assert.deepEqual(f.repair.review()!.input.capabilities, []);
 });
+
+for (const status of ['loading', 'unavailable'] as const) test(`deselection in ${status} discovery keeps additions and review refused until current success`, async () => {
+  const f = fixture(); await f.ready(); const reading = f.repair.refresh();
+  if (status === 'unavailable') { f.reads.at(-1)!.reject(new Error('runtime_unavailable')); await reading; }
+  assert.equal(f.repair.state().status, status);
+  f.repair.toggle(a, false); f.repair.toggle(a, true);
+  assert.deepEqual(f.repair.state().draft!.value.capabilities, [b]); assert.equal(f.repair.review(), null);
+  if (status === 'loading') { f.reads.at(-1)!.resolve([a, b]); await reading; }
+  else await f.ready();
+  assert.deepEqual(f.repair.state().draft!.value.capabilities, [b]); assert.equal(f.repair.canReview(), true);
+});

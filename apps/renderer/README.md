@@ -753,3 +753,10 @@ cleanup preserves a newer unknown proposal. Focus recovery covers both current
 capability retirement during refresh and Cancel modifications during a held routine
 page read. [Review correction evidence](../../docs/evidence/issue-109/README.md#independent-review-corrections)
 records the default regressions and pending mounted/native Electron validation.
+
+Routine capability deselection also captures focus before a loading/stale current
+checkbox becomes natively disabled without unmounting. Post-render recovery uses
+its enabled Refresh control; ready-state deselection and deliberate owner focus
+movement retain their existing focus. Additions and review still wait for current
+successful discovery. The [focused correction record](../../docs/evidence/issue-109/README.md#focus-before-native-disabling)
+maps the handler regressions and pending actual Electron keyboard coverage.

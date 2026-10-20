@@ -9,6 +9,10 @@ export function createCapabilityRef(retire: (input: HTMLInputElement) => void) {
     if (!node && old && old.ownerDocument.activeElement === old) retire(old);
   };
 }
+/** A selected current choice can become disabled in place when discovery is stale. */
+export function captureCapabilityDeselect(input: HTMLInputElement, disableOnDeselect: boolean, retire: (input: HTMLInputElement) => void) {
+  if (disableOnDeselect && !input.checked && input.ownerDocument.activeElement === input) retire(input);
+}
 export function restoreCapabilityFocus(retired: HTMLInputElement | null, refresh: HTMLButtonElement | null, disabled: boolean) {
   if (!retired || disabled || !usableActionSource(refresh)) return;
   const doc = retired.ownerDocument;

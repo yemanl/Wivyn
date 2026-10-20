@@ -201,3 +201,59 @@ The extended supplemental JSX bundle compiles without DOM/Electron execution.
 All fourteen feature Electron cases, COMPLETE corrected-head isolated execution,
 fresh preparation/final SHA-bound host gates and fresh independent Review remain
 **pending_host/unrun**; the initial head's supplied offline passes do not waive them.
+
+## Focus before native disabling
+
+Supplied Review at `fff5683bf0c1e188f3180fdc70e6f5b25a95650b` confirms the four
+previous findings are resolved and reports all offline gates passing (781
+core/integration tests, 24 script passes/one skip). It returns REWORK for one
+additional A5/P2 transition: Space deselection during loading or unavailable
+last-known discovery natively disables the same still-mounted current checkbox.
+Its stable ref receives no detachment, so the prior retirement-only path could
+not recover focus. The concurrent Electron result was not supplied and is not a
+failure or acceptance claim. No prior failed Electron file is named.
+
+Two new default-discovered tests execute the actual production choice handler
+with controlled hooks/focus ownership. Both failed before correction (**7 passed /
+2 failed** in that focus suite), reproducing zero recovery requests without ref
+detachment. The handler now captures ownership immediately before deselection can
+disable its input; the existing post-render helper restores enabled capability
+Refresh with preventScroll and viewport reveal. This preserves native disabling,
+selection narrowing, exact-pair keys, current-authority validation and fail-closed
+addition/review guards. No controller, Engine, transport, allowance or mutation
+ownership policy is changed.
+
+The corrected focus suite passes **9/9** and also guards ready-state deselection,
+background changes and deliberate focus movement before recovery. Two added
+production-controller regressions verify loading/unavailable deselection cannot
+re-add a choice or submit review before current discovery succeeds; success keeps
+the deliberate subset. All **74 routine tests** and complete typecheck pass.
+These local handler/geometry/static tests do not execute DOM or Electron.
+
+Four added cases in
+[routine-repair-races.spec.ts](../../../tests/desktop/routine-repair-races.spec.ts)
+use real Space on selected current inputs during held refresh and after discovery
+failure. They assert the same input survives unchecked/native-disabled, Refresh
+receives visible focus, review stays blocked, and subsequent successful/failed
+replies preserve the subset and respect focus left on Refresh, moved elsewhere
+or deliberately blurred. Both compact sizes are exercised. Native discovery
+retirement, explicit unknown retry, cancellation and existing genuine authority/
+restart journeys retain their assertions and shared fixture.
+
+There are now **three genuine native repair journeys and fifteen supplemental
+mounted cases**; all eighteen actual Electron cases and the COMPLETE isolated
+suite remain **pending_host/unrun** in Coding. Related host targets are
+`tests/desktop/routine-repair-races.spec.ts` and `tests/desktop/routine-repair.spec.ts`;
+there is no supplied prior failed file. Relevant offline coverage also includes
+`capability-focus.test.ts`, `repair-controller.test.ts`, routine pages/preview and
+connected native proactive authority/restart tests. The final direct check record
+is [focus-validation.json](focus-validation.json), separate from historical records.
+Fresh frozen preparation, final exact-head/diff-bound host verification and fresh
+independent Review remain mandatory and pending_host/unrun.
+
+Final focused-correction direct checks all returned status 0 with null signal and
+spawn error: `pnpm typecheck`, `pnpm test` (**786 core/integration passes; 24 script
+passes and one platform skip**), `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and
+`pnpm run docs` (**104 Markdown files / 755 local links**). Supplemental JSX
+compilation also passes. All eighteen feature Electron cases, complete final
+isolated execution and fresh independent Review remain pending_host/unrun.

@@ -2098,3 +2098,40 @@ supplemental JSX bundle compiles only; DOM/Electron execution is pending_host/un
 The [Review validation record](evidence/issue-109/review-validation.json) binds the
 actual command outputs and current source/test inputs without claiming final
 Git-SHA-bound host acceptance or independent Review.
+
+## Issue #109 Review correction: focused deselection before native disabling
+
+Supplied Review at `fff5683bf0c1e188f3180fdc70e6f5b25a95650b` confirms the
+previous four fixes and reports successful offline gates (781 core/integration
+passes; 24 script passes/one skip), but finds one A5/P2 keyboard gap. Unchecking a
+current selected choice during loading/stale discovery disabled the same mounted
+input; retirement-only focus capture did not run. The concurrent Electron result
+is not supplied and is not treated as a failure or pass.
+
+Two new production-handler diagnostics reproduced missing capture before correction
+(7 focus tests passed / 2 failed). The choice handler now records focus ownership
+before that deselection can disable the input. Existing post-render recovery
+focuses enabled capability Refresh with preventScroll/panel reveal. Exact-pair
+keys, native disabling, narrowing and fail-closed addition/review remain unchanged;
+ready-state deselection, background changes and deliberate focus moves cannot
+trigger or replay recovery. Controller, Engine, mutation ownership, allowance,
+transport, dependencies, manifests, policy and trusted harness remain unchanged.
+
+All 9 focus-handler/geometry tests, 2 added discovery-guard tests, all 74 routine
+regressions and complete workspace/Desktop typecheck pass locally. Four new
+supplemental mounted Space cases cover held/failed discovery, later success/failure,
+same-node disabling, visible recovery focus and owner movement/blur. Three genuine
+and fifteen supplemental feature Electron cases are now authored. Actual Electron,
+the COMPLETE corrected-head isolated suite, final exact-head host verification/
+fresh preparation and fresh independent Review remain **pending_host/unrun**.
+Implementation remains ready_for_validation; see the
+[focused correction and direct command evidence](evidence/issue-109/README.md#focus-before-native-disabling).
+
+Final deselection-focus correction checks passed with direct status 0: complete
+typecheck, **786 core/integration tests**, **24 script passes/one platform skip**,
+build, smoke, bundle-check and docs (**104 Markdown files / 755 local links**).
+The supplemental JSX bundle compiles without DOM/Electron execution. Current
+input hashes and command/log outcomes are recorded in the focused evidence file;
+all eighteen feature Electron cases and final host verification/Review remain
+pending_host/unrun. These corrected-source checks are distinct from the earlier
+supplied passing head and do not establish acceptance.

@@ -215,3 +215,41 @@ for (const choices of ['empty', 'replaced', 'relabeled']) test(`mounted current-
     await expect(f.host).toHaveAttribute('data-proposals', '0'); await expect(f.host).toHaveAttribute('data-confirmations', '0'); expect(desktop.calls()).toBe(0);
   } finally { await f.dispose(); }
 });
+
+for (const status of ['loading', 'unavailable'] as const) for (const failure of [false, true]) test(`mounted Space deselection during ${status} discovery recovers focus through later ${failure ? 'failure' : 'success'} and respects deliberate focus movement`, async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0]!.setSize(width, width === 760 ? 560 : 700), failure ? 760 : 900);
+  try {
+    await f.open(); let nextRead = 0;
+    for (const moved of ['stay', 'other', 'blur']) {
+      await f.routines.getByRole('button', { name: 'Modify plan', exact: true }).click(); await f.control({ kind: 'discovery', index: nextRead++, choices: 'both' });
+      await f.refresh.click(); let held = nextRead++;
+      await expect(f.host).toHaveAttribute('data-discovery', String(nextRead));
+      if (status === 'unavailable') {
+        await f.control({ kind: 'discovery', index: held, failure: 'runtime_unavailable' });
+        await expect(f.tools.getByRole('alert')).toContainText('Routine capability discovery unavailable');
+      } else await expect(f.tools.getByRole('status')).toContainText('Reading current routine capabilities');
+      const current = f.tools.getByRole('checkbox').nth(0);
+      await expect(current).toBeChecked(); await expect(current).toBeEnabled();
+      await current.evaluate(el => el.setAttribute('data-deselect-probe', 'same-current-input'));
+      await current.focus(); await page.keyboard.press('Space');
+      await expect(current).not.toBeChecked(); await expect(current).toBeDisabled();
+      await expect(current).toHaveAttribute('data-deselect-probe', 'same-current-input');
+      await expect(f.refresh).toBeFocused(); await expect(f.refresh).toBeInViewport();
+      await expect(f.review).toHaveAttribute('aria-disabled', 'true');
+      if (status === 'unavailable') { await f.refresh.click(); held = nextRead++; await expect(f.host).toHaveAttribute('data-discovery', String(nextRead)); }
+      const owner = f.host.getByRole('button', { name: 'Owner focus choice', exact: true });
+      if (moved !== 'stay') { await owner.focus(); if (moved === 'blur') await owner.evaluate(el => (el as HTMLElement).blur()); }
+      await f.control({ kind: 'discovery', index: held, choices: 'both', ...(failure ? { failure: 'runtime_unavailable' } : {}) });
+      await expect(f.review).toHaveAttribute('aria-disabled', failure ? 'true' : 'false');
+      await expect(current).not.toBeChecked(); await expect(f.tools.getByRole('checkbox').nth(1)).toBeChecked();
+      await expect(current).toHaveAttribute('data-deselect-probe', 'same-current-input');
+      if (failure) await expect(current).toBeDisabled(); else await expect(current).toBeEnabled();
+      if (moved === 'stay') await expect(f.refresh).toBeFocused();
+      if (moved === 'other') await expect(owner).toBeFocused();
+      if (moved === 'blur') expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+      await f.host.getByRole('button', { name: 'Cancel modifications', exact: true }).click();
+    }
+    await expect(f.host).toHaveAttribute('data-proposals', '0'); await expect(f.host).toHaveAttribute('data-confirmations', '0'); expect(desktop.calls()).toBe(0);
+  } finally { await f.dispose(); }
+});
