@@ -89,7 +89,7 @@ test('held keyboard Inbox Open restores its remounted control after Back and Esc
     await control('hold'); await open.focus(); await page.keyboard.press('Enter'); await expect(host).toHaveAttribute('data-held', '3');
     await expect(open).toHaveCount(0); await control('reply', 2, true);
     await expect(exact).toHaveCount(0); await expect(inbox.getByRole('button', { name: 'Refresh inbox', exact: true })).toBeFocused();
-    await expect(inbox).toContainText('Could not complete the operation'); await expect(host).not.toContainText('private raw failure');
+    await expect(inbox.getByRole('alert')).toHaveText('Could not open saved destination. Refresh authoritative Engine state.'); await expect(host).not.toContainText('private raw failure');
     await expect(host).toHaveAttribute('data-mutations', '0'); expect(desktop.calls()).toBe(0);
     await desktop.capture('saved-action-held-authorization-return-failure');
   } finally { await dispose(); }
@@ -108,7 +108,7 @@ test('held authorization respects deliberate focus movement through success and 
     await exact.getByRole('button', { name: 'Back to source', exact: true }).click(); await expect(other).toBeFocused();
     await expect(open).toHaveAttribute('aria-disabled', 'false'); await control('hold'); await open.focus(); await page.keyboard.press('Space');
     await expect(host).toHaveAttribute('data-held', '2'); await other.focus(); await other.evaluate(el => el.blur()); await control('reply', 1, true);
-    await expect(inbox).toContainText('Could not complete the operation'); await expect(exact).toHaveCount(0);
+    await expect(inbox.getByRole('alert')).toHaveText('Could not open saved destination. Refresh authoritative Engine state.'); await expect(exact).toHaveCount(0); await expect(host).not.toContainText('private raw failure');
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     await expect(host).toHaveAttribute('data-mutations', '0'); expect(desktop.calls()).toBe(0);
     await desktop.capture('saved-action-deliberate-focus-retained');

@@ -232,3 +232,60 @@ output digests and current source/test/doc hashes. This is Coding offline
 evidence; all sixteen authored feature Electron cases, COMPLETE final isolated
 execution/exact-head host gates and fresh independent Review remain
 pending_host/unrun.
+
+
+## Supplied full Electron validation: saved-navigation alert assertions
+
+The supplied host run at `0d7707829cff390dded710fda5fe3d354a2d2745` passed
+frozen preparation and all offline gates (864 core/integration tests, 24 script
+passes/one skip, docs/typecheck/smoke/build/bundle-check). Its four complete Electron
+shards reported 46/46, 44/44, 65/65 and 49/51: **204 passed / 2 failed** overall.
+Both failures are in `tests/desktop/action-navigation.spec.ts`, at the generic-error
+expectations in its held keyboard Open/fallback and deliberate-focus/blur journeys.
+All sixteen Issue #111 native and supplemental Electron cases passed in that
+supplied failed-head run. These actual host results supersede earlier statements
+that no concurrent Electron result was available, but establish no complete-suite
+acceptance or corrected-source pass.
+
+The guarded saved navigation correctly preserves **Could not open saved destination.
+Refresh authoritative Engine state.** Its outer operation handler no longer
+replaces this specific safe refusal with generic operation copy after navigation.
+The two tests still expected that obsolete generic error. Their assertions now
+require the exact safe text in the Inbox alert. Enter/Space, Back/Escape, remounted
+launcher/fallback focus, owner-moved focus/blur, raw-error suppression and zero
+mutations/provider calls retain their assertions. The failed-blur case additionally
+checks raw diagnostic suppression. Product code and authority remain unchanged.
+
+A new default-discovered diagnostic executes the actual parent Inbox callback,
+`run()`/`navigate()` and selection controller with held read rejection, then renders
+the real controlled Inbox. It verifies the specific alert survives the outer
+handler, the focus-recovery source remains captured, the read unlocks, and no
+Action/mutation starts. Two companion checks compare the literal expectations in
+both real Electron journeys with that connected output. They reproduce **1 pass /
+2 failures** before the assertion correction and pass **3/3** after it. The first
+local fixture attempt lacked the production error schema port; providing the
+actual shared schema enabled this detecting reproduction. No production failure
+or Electron execution is claimed by the diagnostic.
+
+All **52 focused navigation/source-focus/mutation/refresh tests** and complete
+typecheck pass locally with frozen dependencies. Final serial process results,
+log hashes and source/test inputs are recorded separately in
+[action-navigation-validation.json](action-navigation-validation.json). The affected
+spec's embedded JSX is compiled as a syntax/bundling check only.
+
+The host-first rerun target is **tests/desktop/action-navigation.spec.ts**, followed
+by the COMPLETE same-head isolated Electron suite, final exact-head/diff-bound
+verification/fresh preparation and fresh independent Review. Those corrected-source
+checks are **pending_host/unrun**. Prior supplied passing feature cases and focused
+Coding checks do not replace full final evidence. Implementation and authored
+regressions remain ready_for_validation. No dependency, manifest, protocol,
+Engine/runtime, harness/fixture, timeout, retry or policy change is included.
+
+Final assertion-correction serial checks all returned status 0: complete typecheck,
+**867 core/integration passes; 24 script passes/one skip**, build, smoke,
+bundle-check and docs (**105 Markdown files / 792 local links**). The unchanged
+embedded Action-navigation JSX compiles with its spec options; this is not DOM
+or Electron execution. Current source/test/doc hashes and actual process outputs
+are bound in the separate validation record. Corrected focused/full isolated
+Electron, final exact-head host verification and fresh independent Review remain
+pending_host/unrun. Only regression tests and docs/evidence change in this phase.

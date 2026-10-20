@@ -2296,3 +2296,38 @@ source/test/doc hashes and measured process outcomes are in the separate refresh
 record. All sixteen authored feature Electron cases, COMPLETE final host gates/
 fresh preparation and fresh independent Review remain pending_host/unrun; no
 corrected Electron or acceptance pass is claimed.
+
+
+## Issue #111 supplied Electron validation: saved-navigation assertion correction
+
+Supplied host validation at `0d7707829cff390dded710fda5fe3d354a2d2745`
+passed all offline gates (864 core/integration tests, 24 script passes/one skip)
+and completed the four Electron shards with **204 passed / 2 failed**. All sixteen
+Issue #111 native/supplemental cases passed at that historical head. Both failures
+were existing Action-navigation assertions expecting generic operation copy while
+the guarded destination correctly preserved its specific safe saved-read refusal.
+This supplies the previously unavailable concurrent result; it is not full-suite
+acceptance or corrected-source validation.
+
+The two failed assertions now require the exact saved-destination message in the
+Inbox alert. All keyboard/Back/Escape, fallback/owner-moved focus, private-error
+and zero-effect checks remain, with an additional raw-error assertion after blur.
+Three new default-discovered connected handler/rendering/spec-expectation checks
+reproduce the stale assertions (1 pass / 2 failures) and pass after correction.
+All 52 related tests and complete typecheck pass locally. No product, dependency,
+manifest, authority, trusted fixture/runner, retry, timeout or policy changes.
+
+The host first reruns `tests/desktop/action-navigation.spec.ts`, then the COMPLETE
+same-head suite and final exact-head verification/fresh preparation and independent
+Review. Corrected actual Electron and those final gates remain pending_host/unrun;
+implementation and regressions remain ready_for_validation. The [supplied failures
+and exact command record](evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
+separate historical host results, current offline diagnostics and unavailable proof.
+
+Final saved-navigation assertion correction checks returned direct status 0 for
+complete typecheck, **867 core/integration tests**, **24 script passes / one platform
+skip**, build, smoke, bundle-check and docs (**105 Markdown files / 792 local links**).
+The affected Action-navigation JSX bundle compiles without DOM/Electron execution.
+The separate validation record binds actual command outcomes and current input
+hashes. Corrected focused/full Electron and final exact-head host verification/
+Review remain pending_host/unrun. This correction changes tests/docs/evidence only.

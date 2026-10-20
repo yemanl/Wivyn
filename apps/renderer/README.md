@@ -796,3 +796,10 @@ Explicit routine proposal refresh owns its failures under the same current read,
 editor and presentation fences as success. A late read cannot replace a newer
 saved destination's error or preview, or publish after disconnect/unmount; current
 failures still announce safe retry guidance. See the [explicit-refresh evidence](../../docs/evidence/issue-111/README.md#independent-review-correction-explicit-proposal-refresh-ownership).
+
+
+The saved-navigation preservation tests require the specific safe destination
+refusal in the Inbox alert, matching the guarded production handler. Focus,
+keyboard and zero-effect assertions remain. [Supplied host failures and scoped
+assertion correction](../../docs/evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
+record the historical 204/206 Electron result and pending corrected-source gates.

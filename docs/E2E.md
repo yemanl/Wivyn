@@ -511,3 +511,15 @@ same-head isolated suite and fresh independent Review remain host validation wor
 Actual Electron is pending_host/unrun in Coding; [the acceptance map](evidence/issue-111/README.md)
 records executed offline checks and pending gates. No trusted fixture, runner,
 timeout, retry or sandbox input is changed.
+
+
+The supplied #111 full run at `0d7707829cff390dded710fda5fe3d354a2d2745`
+passed all sixteen expired-review cases but finished 204/206 overall. Two existing
+`action-navigation.spec.ts` journeys expected obsolete generic operation copy.
+Their failed-read assertions now require the exact specific safe Inbox alert;
+keyboard/Back/Escape, fallback/owner-moved focus, privacy and zero-effect checks
+remain. Three default-discovered diagnostics reproduce and detect the mismatch
+without Electron. The host-first file is `action-navigation.spec.ts`, followed by
+the COMPLETE corrected-head isolated suite and fresh independent Review. Corrected
+actual Electron remains pending_host/unrun; [the evidence record](evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
+distinguishes the supplied failed-head run and local offline results.
