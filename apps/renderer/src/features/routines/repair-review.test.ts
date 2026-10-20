@@ -10,7 +10,7 @@ const source = ts.createSourceFile('ProactivePanel.tsx', readFileSync(new URL('.
 let runCode = '', focusCode = '';
 function visit(node: ts.Node) {
   if (ts.isFunctionDeclaration(node) && node.name?.text === 'run') runCode = node.getText(source);
-  if (ts.isCallExpression(node) && node.expression.getText(source) === 'useLayoutEffect' && node.arguments[0]?.getText(source).includes('repairFocus.current')) focusCode = node.arguments[0].getText(source);
+  if (ts.isCallExpression(node) && node.expression.getText(source) === 'useLayoutEffect' && node.arguments[0]?.getText(source).includes('const pending = repairFocus.current')) focusCode = node.arguments[0].getText(source);
   ts.forEachChild(node, visit);
 }
 visit(source); assert.ok(runCode); assert.ok(focusCode);
@@ -24,11 +24,11 @@ function mutationFixture() {
   function mount() {
     const pending = { current: pendingWrites.get('origin') ?? null }; const alive = { current: true };
     let error = '', busy = false; const locks: boolean[] = [];
-    const ports = { pendingWrites, routineWrites, proposalWrites, repairSession, conversationId: 'origin', pending, alive,
+    const ports = { navigationGeneration: { current: 0 }, connection: { current: true }, pendingWrites, routineWrites, proposalWrites, repairSession, conversationId: 'origin', pending, alive,
       mutating: { current: false }, setBusy: (value: boolean) => { busy = value; }, setError: (value: string) => { error = value; }, onLocked: (value: boolean) => locks.push(value),
       ProactiveErrorSchema, routinePages: { invalidateReads() {}, async refresh() {} }, async loadProposals() {} };
     const run = executable(runCode + ';return run;', ports) as (operation: () => Promise<void>, write?: boolean, routine?: boolean) => Promise<void>;
-    return { run, alive, pending, locks, error: () => error, busy: () => busy, render() { pending.current = pendingWrites.get('origin') ?? null; } };
+    return { run, ports, alive, pending, locks, error: () => error, busy: () => busy, render() { pending.current = pendingWrites.get('origin') ?? null; } };
   }
   return { mount, pendingWrites, repairSession, proposalWrites };
 }
@@ -75,4 +75,33 @@ for (const outcome of ['success', 'failure']) test(`cancel during held routine-p
     effect(); assert.deepEqual(focused, moved ? [] : [{ preventScroll: true }]); assert.equal(finished, 1);
     effect(); assert.equal(finished, 1, 'page completion must not replay the consumed request');
   }
+});
+
+
+test('confirmation settlement cannot refresh proposals over a newer saved destination', async () => {
+  const f = mutationFixture(), view = f.mount(), held = deferred();
+  const navigationGeneration = { current: 1 }; let pages = 0, proposals = 0;
+  Object.assign(view.ports, { navigationGeneration, connection: { current: true }, routinePages: { invalidateReads() {}, async refresh() { pages++; } }, async loadProposals() { proposals++; } });
+  // Re-evaluate with the current production dependencies, keeping exact session ownership.
+  const run = executable(runCode + ';return run;', view.ports) as (operation: () => Promise<void>, write: boolean, routine: boolean) => Promise<void>;
+  const pending = run(() => held.promise, true, true); navigationGeneration.current++;
+  held.resolve(); await pending;
+  assert.equal(pages, 0); assert.equal(proposals, 0); assert.equal(f.pendingWrites.size, 0);
+});
+
+for (const moved of [false, true]) test(`copied expired editor focus waits for enabled commit, is consumed once and ${moved ? 'respects owner movement/blur' : 'reveals only the copied instructions'}`, () => {
+  const focused: unknown[] = [], revealed: unknown[] = [];
+  const target = { focus(options: unknown) { focused.push(options); } };
+  const request = { source: { finish: () => !moved, restore() { assert.fail('Entry must not restore another launcher'); } }, editorIdentity: 'exact-draft' };
+  const repairFocus = { current: request as unknown };
+  const ports = { repairFocus, busy: true, editor: { identity: 'exact-draft' }, alive: { current: true }, connection: { current: true }, panel: { current: { querySelector(selector: string) { assert.equal(selector, '[aria-label="Modify routine"] textarea:not(:disabled)'); return target; } } }, revealRoutineControl: (_panel: unknown, node: unknown) => revealed.push(node) };
+  const effect = () => executable('const effect = ' + focusCode + ';effect();', ports);
+  effect(); assert.equal(repairFocus.current, request); assert.equal(focused.length, 0);
+  ports.busy = false; effect(); assert.deepEqual(focused, moved ? [] : [{ preventScroll: true }]); assert.deepEqual(revealed, moved ? [] : [target]);
+  effect(); assert.equal(focused.length, moved ? 0 : 1);
+});
+test('copied-editor identity replacement retires obsolete focus without restoring into the newer editor', () => {
+  let finished = 0;
+  const ports = { repairFocus: { current: { editorIdentity: 'old', source: { finish() { finished++; return true; }, restore() { assert.fail('Obsolete entry must not steal focus'); } } } }, editor: { identity: 'new' }, busy: false, alive: { current: true }, connection: { current: true }, panel: { current: { querySelector() { return null; } } }, revealRoutineControl() {} };
+  executable('const effect = ' + focusCode + ';effect();', ports); assert.equal(finished, 1); assert.equal(ports.repairFocus.current, null);
 });

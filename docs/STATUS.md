@@ -2173,3 +2173,51 @@ new rendering regressions detect the old markup; all prior routine ownership,
 focus and native authority/restart regressions pass in the full offline suite.
 Corrected-source Electron and final host gates/independent Review are still
 pending_host/unrun. No Electron runtime or Docker invocation was attempted here.
+
+## Issue #111: fresh review from an expired first-time routine proposal
+
+Exact saved Inbox expired previews now offer **Prepare a fresh review** at expected
+revision zero. Fresh exact proposal/routine reads verify the unchanged expired
+preview and require authoritative not_found for the routine. Confirmed/superseded,
+changed/unknown or unavailable state cannot qualify. The original remains readable
+and immutable, with expired confirmation disabled and explicit retry guidance.
+
+Preparation copies only its definition into the existing editable routine controls,
+retaining routine/source/revision zero, including an obsolete once time. Only
+explicit Review persists a fresh frozen proposal UUID/digest/deadline; existing
+unknown-operation custody retains exact input for explicit retry. Separate exact
+confirmation activates normal scheduling, and Run now remains explicit. Current
+Engine authority and concurrent-confirmation conflicts remain binding. No Engine
+product, protocol/storage, dependency, manifest, trusted fixture/runner or policy
+change is included.
+
+Eligibility/read/editor/navigation/connection/lifetime fences protect newer state.
+Old proposal settlement and confirmation reload cannot replace newer saved
+navigation. One-use focus waits for the enabled editor, uses preventScroll and
+panel-only reveal, and respects deliberately moved focus and blur. Ordinary chat,
+drafts/reading and retained admission identity retain their existing owners.
+
+Detecting component and production-settlement regressions failed before correction.
+Default-discovered controller/component, deterministic native expiry and connected
+real Harness/SQLite tests now pass, including original immutable retry, exact
+boundary, authority/conflict refusal, saved Inbox recovery, explicit native run,
+committed result/accounting and keyless reopen without terminal dispatch. Two
+genuine Electron journeys and eight supplemental mounted ordering/focus cases are
+authored/typechecked using unchanged fixtures. Actual Electron, complete final
+exact-head/diff-bound host gates/fresh frozen preparation and fresh independent
+Review remain **pending_host/unrun**. Coding readiness is ready_for_validation,
+not Issue acceptance. [A1–A6 evidence and actual command record](evidence/issue-111/README.md)
+record counts, process statuses and limits. Existing in-window draft/operation and
+platform/durability limitations remain; no performance claim is made.
+
+Final #111 offline verification returned direct process status 0 for complete
+typecheck, **831 core/integration tests**, **24 script passes / one platform skip**,
+build, smoke, bundle-check and docs (**105 Markdown files / 777 local links**).
+The supplemental JSX bundle compiles without DOM/Electron execution. A final
+focus regression detects obsolete copied-editor identity fallback; disposal and
+connection fences run at layout commit, before asynchronous continuations can
+install stale view state. The native compact/cancel spec additionally compares
+retained ordinary admission payload and journal bytes. Current source/test hashes
+and measured command statuses are recorded in the linked evidence file. All ten
+new Electron cases, COMPLETE host validation and independent Review remain
+pending_host/unrun; no Electron or Issue acceptance pass is claimed.

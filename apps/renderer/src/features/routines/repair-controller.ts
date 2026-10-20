@@ -47,6 +47,7 @@ export function createRoutineRepair(client: Pick<ProactiveClient, 'capabilities'
   function valid() { return editable() && !session.operation() && !session.execution() && state.status === 'ready' && !unavailableSelections(state).length && RoutineDefinitionSchema.safeParse(state.draft!.value).success; }
   return {
     state: () => state,
+    invalidatePresentation() { view = Symbol('routine repair navigation'); session.attach(alive && connected ? view : null); },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     open(value: Routine | RoutineProposalView['proposal']) {
       if (!alive || !connected) return;

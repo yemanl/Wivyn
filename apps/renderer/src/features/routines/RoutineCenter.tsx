@@ -14,7 +14,8 @@ export function scheduleText(s: Routine['schedule']) {
   return `${s.kind === 'daily' ? 'Every day' : s.weekdays.map(d => days[d - 1]).join(', ')} at ${s.time} (${s.zone})`;
 }
 /** Parent owns IDs, drafts, expiry clock, pagination and unresolved replies. No IPC/storage/timers here. */
-export function RoutineCenter({ routines, proposals, occurrences, busy, now, error, onConfirm, onControl, onEdit, onReload, onMore, activeOnly = false, onActiveOnly, pageStatus = 'ready', hasPage = true, connected = true, occurrencesUnavailable = false, onOpenOccurrence }: {
+export function RoutineCenter({ routines, proposals, occurrences, busy, now, error, onConfirm, onControl, onEdit, onReload, onMore, activeOnly = false, onActiveOnly, pageStatus = 'ready', hasPage = true, connected = true, occurrencesUnavailable = false, onOpenOccurrence, onPrepareExpired }: {
+  onPrepareExpired?(value: RoutineProposalView): void;
   onOpenOccurrence?(routine: Routine, occurrence: Occurrence): void;
   activeOnly?: boolean; onActiveOnly?(value: boolean): void; pageStatus?: 'idle' | 'loading' | 'ready' | 'unavailable'; hasPage?: boolean; connected?: boolean; occurrencesUnavailable?: boolean;
   routines: readonly Routine[]; proposals: readonly RoutineProposalView[]; occurrences: readonly Occurrence[];
@@ -34,7 +35,7 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
     <ul aria-label="Plans awaiting confirmation">{proposals.map(({ proposal: p, state }) => {
       const canConfirm = !blocked && state === 'pending' && Date.parse(now) < Date.parse(p.expiresAt);
       return <li key={p.proposalId}>
-        <h3>{p.title}</h3><p>{scheduleText(p.schedule)}</p>
+        <h3>{p.title}</h3><p>Proposal: {p.proposalId}</p><p>{scheduleText(p.schedule)}</p>
         <p>Originating chat: {p.conversationId}</p><p style={text}>{p.content}</p>
         <p style={text}>Tools: {p.capabilities.map(c => `${c.label} (${c.id})`).join(', ') || 'None'}</p>
         <p>Routine: {p.routineId}; expected revision {p.expectedRevision}. Digest: {p.digest}. Confirming activates normal scheduling for this revision, including a previously paused plan. Eligible due work may start immediately. Run now is a separate explicit operation.</p>
@@ -42,6 +43,10 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
         <p>Missing local times are skipped; repeated times run at the earlier instant. The time zone stays fixed.</p>
         <p role="status">{state === 'pending' && !canConfirm && !blocked ? 'expired' : state}. Confirmation expires at {p.expiresAt}.</p>
         <button type="button" data-proposal-confirm={p.proposalId} disabled={!canConfirm} onClick={() => { if (canConfirm) onConfirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: p.expectedRevision }); }}>Confirm this exact plan</button>
+        {state === 'expired' && p.expectedRevision === 0 && onPrepareExpired && <>
+          <p>The original confirmation expired. Preparing a fresh review copies this definition for editing and does not activate work. Review creates a new preview; separate confirmation is required.</p>
+          <button type="button" data-expired-prepare={p.proposalId} disabled={blocked} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={() => { if (!blocked) onPrepareExpired({ proposal: p, state }); }}>Prepare a fresh review</button>
+        </>}
       </li>;
     })}</ul>
     <label><input type="checkbox" checked={activeOnly} disabled={!connected} aria-disabled={busy} onChange={event => { if (!blocked) onActiveOnly?.(event.target.checked); }} />Show only active routines</label>

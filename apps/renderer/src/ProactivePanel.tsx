@@ -1,3 +1,4 @@
+import { createExpiredReview } from './features/routines/expired-review';
 import { createRepairSession, createRoutineRepair } from './features/routines/repair-controller';
 import { RoutineCapabilities } from './features/routines/RoutineCapabilities';
 import { occurrenceBinding, revealRoutineControl } from './features/routines/occurrence-navigation';
@@ -103,11 +104,13 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     const session = repairSessions.get(conversationId) ?? createRepairSession();
     repairSessions.set(conversationId, session); return session;
   });
-  const repairFocus = useRef<{ source: ActionSource; proposalId?: string } | null>(null);
+  const repairFocus = useRef<{ source: ActionSource; proposalId?: string; editorIdentity?: string | undefined } | null>(null);
   const proposalGeneration = useRef(0);
   const [repair] = useState(() => createRoutineRepair(client, repairSession, value => {
     if (alive.current && connection.current) { proposalGeneration.current++; setProposals([value]); if (repairFocus.current) repairFocus.current.proposalId = value.proposal.proposalId; }
   }));
+  const [expiredReview] = useState(() => createExpiredReview(client, repair, repairSession));
+  const expiredState = useSyncExternalStore(expiredReview.subscribe, expiredReview.state, expiredReview.state);
   const repairState = useSyncExternalStore(repair.subscribe, repair.state, repair.state);
   const editor = repairState.draft;
   const previousRepairOperation = useRef(repairSession.operation());
@@ -123,15 +126,30 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     if (!pending || busy) return;
     repairFocus.current = null;
     if (!pending.source.finish() || !alive.current || !connection.current) return;
-    const target = pending.proposalId ? panel.current?.querySelector<HTMLElement>(`[data-proposal-confirm="${pending.proposalId}"]:not(:disabled)`) : !editor ? (panel.current?.querySelector<HTMLElement>('[aria-label="Routines"] button:not(:disabled):not([aria-disabled="true"])') ?? panel.current?.querySelector<HTMLElement>('[data-routine-tab]:not(:disabled)')) : null;
+    if (pending.editorIdentity && editor?.identity !== pending.editorIdentity) return;
+    const target = pending.editorIdentity && editor?.identity === pending.editorIdentity ? panel.current?.querySelector<HTMLElement>('[aria-label="Modify routine"] textarea:not(:disabled)') : pending.proposalId ? panel.current?.querySelector<HTMLElement>(`[data-proposal-confirm="${pending.proposalId}"]:not(:disabled)`) : !editor ? (panel.current?.querySelector<HTMLElement>('[aria-label="Routines"] button:not(:disabled):not([aria-disabled="true"])') ?? panel.current?.querySelector<HTMLElement>('[data-routine-tab]:not(:disabled)')) : null;
     if (target) { target.focus({ preventScroll: true }); revealRoutineControl(panel.current, target); } else if (pending.source.restore(() => panel.current?.querySelector<HTMLElement>('[aria-label="Tools for the modified plan"] button:not(:disabled)') ?? null)) {
       revealRoutineControl(panel.current, document.activeElement instanceof HTMLElement ? document.activeElement : null);
     }
   });
   function editRoutine(value: Routine | RoutineProposalView['proposal']) {
     if (!connection.current || busy || mutating.current) return;
+    expiredReview.invalidate(); repair.invalidatePresentation();
     repairFocus.current?.source.dispose(); repairFocus.current = null; proposalGeneration.current++;
     repair.open(value); void repair.refresh();
+  }
+  function prepareExpired(value: RoutineProposalView) {
+    if (!connection.current || busy || mutating.current || pending.current || repairSession.execution()) return;
+    retireSavedNavigation(); proposalGeneration.current++;
+    repairFocus.current?.source.dispose();
+    const focus = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), editorIdentity: undefined as string | undefined };
+    repairFocus.current = focus;
+    void run(async () => {
+      if (await expiredReview.prepare(value)) {
+        focus.editorIdentity = repairSession.draft()?.identity;
+        await repair.refresh();
+      }
+    });
   }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(pendingWrites.has(conversationId) ? 'A previous reply is unknown. Retry the retained original operation or refresh authoritative state.' : '');
@@ -161,6 +179,8 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     if (alive.current && connection.current && generation === proposalGeneration.current && repairSession.draft() === draft) { setProposals(values); setProposalNext(page.next); }
   }
   function retireSavedNavigation() {
+    expiredReview.invalidate(); repair.invalidatePresentation();
+    repairFocus.current?.source.dispose(); repairFocus.current = null;
     navigationGeneration.current++;
     // Cancel a pending handoff without discarding an idle, confirmed Inbox result.
     if (navigationPending.current !== null) { navigationPending.current = null; inboxSelection.invalidate(); }
@@ -179,6 +199,8 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     });
   }
   async function navigate(itemId: string, source?: ActionSource) {
+    expiredReview.invalidate(); repair.invalidatePresentation(); proposalGeneration.current++;
+    repairFocus.current?.source.dispose(); repairFocus.current = null;
     const version = ++navigationGeneration.current;
     navigationPending.current = version;
     navigationSource.current?.dispose(); navigationSource.current = source ?? null;
@@ -189,6 +211,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       switch (item.target.kind) {
         case 'routine_proposal': {
           const value = await client.proposal({ proposalId: item.target.proposalId });
+          if (value.proposal.proposalId !== item.target.proposalId || value.proposal.conversationId !== item.conversationId || item.routineId !== null && value.proposal.routineId !== item.routineId) throw new Error('unavailable');
           if (alive.current && connection.current && version === navigationGeneration.current) { setProposals([value]); setTab('routines'); } break;
         }
         case 'routine': {
@@ -219,6 +242,8 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
   }
   async function run(operation: () => Promise<void>, write = false, routineWrite = false) {
     if (mutating.current) return;
+    const presentationVersion = navigationGeneration.current;
+    const currentPresentation = () => alive.current && connection.current && presentationVersion === navigationGeneration.current;
     const retained = pendingWrites.get(conversationId);
     if (write && retained && retained !== operation) { setError('Resolve the retained original operation before starting another change.'); return; }
     // This window session survives remount. A retry waits for the previous attempt
@@ -236,9 +261,9 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       if (!ownsExecution()) return;
       if (write && pendingWrites.get(conversationId) === operation) {
         pending.current = null; pendingWrites.delete(conversationId);
-        if (routineWrites.delete(operation)) {
+        if (routineWrites.delete(operation) && currentPresentation()) {
           await routinePages.refresh();
-          if (!proposalWrites.has(operation) && ownsExecution()) { try { await loadProposals(); } catch { if (alive.current && ownsExecution()) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); } }
+          if (!proposalWrites.has(operation) && ownsExecution() && currentPresentation()) { try { await loadProposals(); } catch { if (alive.current && ownsExecution()) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); } }
         }
       }
     }
@@ -258,11 +283,11 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       if (alive.current) { setBusy(false); if (owned) onLocked(!!repairSession.execution()); }
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (connected && repair.state().draft) void repair.refresh();
-    return () => { repairFocus.current?.source.dispose(); repairFocus.current = null; proposalGeneration.current++; repair.dispose(); };
+    return () => { repairFocus.current?.source.dispose(); repairFocus.current = null; proposalGeneration.current++; expiredReview.dispose(); repair.dispose(); };
   }, [repair]);
-  useEffect(() => { repair.connection(connected); if (!connected) { proposalGeneration.current++; repairFocus.current?.source.dispose(); repairFocus.current = null; } }, [repair, connected]);
+  useLayoutEffect(() => { repair.connection(connected); expiredReview.connection(connected); if (!connected) { proposalGeneration.current++; repairFocus.current?.source.dispose(); repairFocus.current = null; } }, [repair, connected]);
   useEffect(() => {
     alive.current = true;
     inboxPages.activate();
@@ -300,7 +325,8 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     {error && <p role="alert">{error}</p>}
     {pending.current && <button disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
     {(tab === 'routines' || routineRun) && <div hidden={tab !== 'routines'} inert={tab !== 'routines'} data-routine-source>
-      <RoutineCenter onOpenOccurrence={openRoutineRun} activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
+      {expiredState.message && <p role={expiredState.status === 'unavailable' ? 'alert' : 'status'}>{expiredState.message}</p>}
+      <RoutineCenter onPrepareExpired={prepareExpired} onOpenOccurrence={openRoutineRun} activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
         occurrencesUnavailable={routineView.occurrencesUnavailable} onActiveOnly={value => { if (connected && !busy) void routinePages.filter(value); }}
         routines={routines.items} proposals={proposals} occurrences={occurrences} busy={busy} now={new Date().toISOString()} error={error}
         onConfirm={input => void run(async () => { await client.confirm(input); }, true, true)}
@@ -322,7 +348,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
           proposalWrites.add(review.execute);
           void run(review.execute, true, true);
         }} />
-        <button type="button" disabled={busy || !connected} onClick={() => { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; repair.cancel(); }}>Cancel modifications</button>
+        <button type="button" disabled={busy || !connected} onClick={() => { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; expiredReview.invalidate(); repair.cancel(); }}>Cancel modifications</button>
       </>}
     </div>}
     {tab === 'inbox' && <Inbox reading={reportMemory.reading} referenceError={referenceError} items={inboxView.page?.items ?? []} selected={selected} result={resultState.result} resultStatus={resultState.status}

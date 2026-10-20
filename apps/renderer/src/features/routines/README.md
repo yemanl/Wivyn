@@ -159,3 +159,33 @@ controlled edits cannot become part of the label text. Clicking the label still
 focuses its textarea, including after panel remount. Static association/escaping
 regressions and the exact-label Electron recovery/due-confirmation assertions are
 mapped in the [label correction record](../../../../../docs/evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures).
+
+## Fresh review of an expired first-time proposal (Issue #111)
+
+An exact expired proposal opened from saved Inbox offers **Prepare a fresh review**
+when its expected revision is zero. `expired-review.ts` re-reads that exact immutable
+preview/disposition and the named routine; only an authoritative not_found routine
+read establishes eligibility. Failed/unavailable reads retain the original preview
+and offer explicit retry. Confirmed/superseded or changed previews and confirmed
+routines cannot enter this path. No elapsed renderer clock or list membership
+establishes absence.
+
+Preparation copies only the definition into the existing repair editor, retaining
+the original routine/source and expected revision zero. Obsolete once instants,
+instructions/zone and existing capability/allowance fields are editable. Opening,
+editing/cancelling or reconnecting creates nothing. Only explicit Review submits
+a fresh frozen proposal UUID through the existing session; unknown replies keep
+its original input and retry closure. Only a separate exact confirmation activates
+normal scheduling. The original immutable preview stays addressable, with its
+expired confirmation still refused. Concurrent confirmation/current authority
+remain Engine checks, without revision switching or permission repair.
+
+Eligibility generations and draft ownership fence late success/failure through
+newer navigation/edit, disconnect and unmount. Navigation invalidates old proposal
+presentation, and post-confirmation page reloads cannot replace a newer saved
+destination. Keyboard preparation focuses the enabled copied instructions after
+render with preventScroll/panel-only reveal, respecting owner movement and blur;
+existing cancellation/review/confirmation focus remains. No protocol, storage,
+Engine scheduler or durable draft changes. [Acceptance and actual offline results](../../../../../docs/evidence/issue-111/README.md)
+distinguish passing native/controller tests from pending_host/unrun actual Electron,
+complete exact-head validation and fresh independent Review.

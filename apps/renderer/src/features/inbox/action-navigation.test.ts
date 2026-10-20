@@ -31,7 +31,7 @@ function fixture() {
   const held = new Promise<InboxItem>((yes, no) => { resolve = yes; reject = no; });
   const calls: string[] = [], selected: (InboxItem | null)[] = [], errors: string[] = [];
   const selection = createInboxSelection({ inboxItem: () => held, result: async () => { throw new Error('unexpected result read'); } }, item => selected.push(item), () => {});
-  const handlers = panelHandlers({ inboxSelection: selection, navigationGeneration: { current: 0 }, navigationPending: { current: null }, navigationSource: { current: null }, failedSource: { current: null }, alive: { current: true }, connection: { current: true }, onAction: (t: { proposalId: string }) => calls.push(t.proposalId), setError: (message: string) => errors.push(message), requestAnimationFrame: (fn: () => void) => fn() });
+  const handlers = panelHandlers({ inboxSelection: selection, repair: { invalidatePresentation() {} }, expiredReview: { invalidate() {} }, repairFocus: { current: null }, proposalGeneration: { current: 0 }, navigationGeneration: { current: 0 }, navigationPending: { current: null }, navigationSource: { current: null }, failedSource: { current: null }, alive: { current: true }, connection: { current: true }, onAction: (t: { proposalId: string }) => calls.push(t.proposalId), setError: (message: string) => errors.push(message), requestAnimationFrame: (fn: () => void) => fn() });
   const item: InboxItem = { itemId: 'saved', eventId: 'event', conversationId: 'B', taskId: null, routineId: null, createdAt: '2026-10-19T00:00:00.000Z', read: false, hidden: false, target: { kind: 'action_approval', proposalId: 'older' } };
   return { ...handlers, resolve, reject, calls, selected, errors, item };
 }
