@@ -441,3 +441,52 @@ window-only operation session preserves unknown outcomes across view lifetimes;
 reads and reconnect never replay mutations. Consent/outcome ACK and read freshness
 remain separate, and only authoritative applied confirms publication. No wire or
 storage format changes. [Implementation and validation limits](evidence/issue-103/README.md).
+
+## Private exact routine occurrence v13 (Issue #115)
+
+`proactive.occurrence({conversationId, routineId, occurrenceId})` is the sole new
+method; all three identifiers are strict public UUIDs with no additional fields.
+It is optional only for supplied legacy clients; production Desktop provides it.
+Absent support is explicit unavailable/unsupported, without history traversal or
+mutation fallback. The strict request is `{schemaVersion:13,id:UUID,operation:
+"occurrence_get",input}` and success is `{schemaVersion:13,id,kind:
+"occurrence_get",value:{conversationId,occurrence}}`. Errors use the existing
+fixed proactive allowlist. V1–v12, cursors and native formats remain unchanged.
+
+Both complete serialized UTF-8 envelopes are capped at **4,096 bytes**. Preload
+requires exactly one method argument and generates correlation. Main requires
+exactly one full envelope on `wivyn:occurrence_get`, with the existing owning
+sender/top-frame/app-URL validation. Worker repeats strict byte/schema validation
+and joins the existing private-operation shutdown drain. Main/preload validate
+reply bytes, correlation, kind and exact conversation/routine/occurrence binding;
+the existing bounded worker map and timeout remain. No generic IPC, HTTP route,
+model tool or host persistence is added.
+
+Every call checks private read access and current ordinary source registration:
+the existing registry mapping, a disposable native metadata view (matching ID,
+owner and parent omitted/null only), and matching admission ledger. Archive is
+metadata. The directly keyed routine and occurrence records validate row/key
+integrity, association and frozen occurrence source against the routine/request.
+A later revision, pause/end or removed capability does not revoke historical read
+authority. Missing/unauthorized bindings return `not_found`; corrupt present rows
+fail closed. Current execution grants are never discovered or restored by reads.
+
+Each invocation uses at most **8 application snapshots/native view reads plus
+1 native conversation-handle lookup**, including authorization. The current
+successful path uses five reads: registry, native metadata view, ledger, routine,
+occurrence. It never traverses catalog/entries/transcripts or refreshes task detail,
+and creates no document, commit, reconciliation, wake, admission or dispatch.
+Empty reads create no private marker. These are per-call read bounds, not memory,
+latency or retention claims.
+
+The window-only receipt retains immutable acknowledgement/source/revision/control
+request identity separately from last-confirmed status. `scheduledAt` labels the
+Engine-saved reservation request time. An identical mutation retry returns the
+original acknowledgement and cannot downgrade status or masquerade as a status
+read. Explicit refresh uses only the retained triple and additionally validates
+all immutable occurrence fields and any established task UUID. Failed refresh
+retains labelled last-confirmed content and disables Open; disconnect invalidates
+pending reads and live controls. Reconnect/remount never resends, refreshes or opens
+work. Only an explicit validated saved task binding reaches the existing exact
+TaskWorkspace and return path. Settlement alone never claims successful execution.
+See [implementation and evidence limits](evidence/issue-115/README.md).

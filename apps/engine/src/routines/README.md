@@ -252,3 +252,17 @@ Existing successful repair and expired-review native tests now enter distinct
 owner limits and retain their committed result identities across reopen.
 [Evidence and host limits](../../../../docs/evidence/issue-113/README.md) distinguish
 executed native tests from pending_host/unrun actual Electron and independent Review.
+
+## Direct occurrence status (Issue #115)
+
+`occurrence(input)` serializes a read of only the directly keyed routine and
+occurrence records after the production `registeredRead` provenance callback.
+It requires exact source/association/key integrity, permits historical revisions,
+and returns public conversation attribution with the saved occurrence. It does
+not read catalogs, create manifests/documents, reconcile or invoke B. Native tests
+instrument the complete production authorization/read path and prove zero commits,
+marker-free absence, frozen-source corruption refusal, a genuine 33rd occurrence,
+original mutation retry and keyless task/result recovery. The
+[v13 contract](../../../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115)
+sets 8 reads plus 1 handle lookup; [feature evidence](../../../../docs/evidence/issue-115/README.md)
+separates offline native execution from pending Electron/Review.

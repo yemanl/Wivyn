@@ -824,3 +824,25 @@ journal/source/request, report/Find, same-ID retry, full restart and provider ch
 remain; product focus/admission ownership is unchanged. The supplied allowance/
 expiry/repair journeys passed in a 208/209 host run; corrected full validation is
 pending_host/unrun. [Failure reproduction and current evidence](../../docs/evidence/issue-113/README.md#supplied-electron-failure-ordinary-admission-setup-after-back).
+
+## Run now acknowledgement and exact status (Issue #115)
+
+An explicit Run now retains a **Requested routine run** receipt independently of
+routine and occurrence pages, including the first-32 boundary. It shows immutable
+source/routine/occurrence/revision/kind, control request identity and Engine-saved
+request time; reservation, current scheduling state and task outcome are separate.
+**Refresh run status** reads only that exact triple through v13. Unavailable reads
+retain labelled last-confirmed content with Open disabled. A validated saved task
+enables **Open requested run task**, using the existing TaskWorkspace, accepted
+navigation token and **Back to routine runs** path without selecting another chat.
+Source page/editor/preview and raw allowance text retain their owners.
+
+The receipt and original mutation closure survive supported panel remount in the
+window. Explicit identical retry validates the original acknowledgement without
+downgrading newer status. Read/navigation/connection/lifetime fences reject old
+replies; reconnect/remount performs no automatic refresh, resend or opening. New
+receipt/retry focus waits for enabled rendered controls, uses preventScroll and
+panel-only reveal, and respects deliberate owner focus movement. Full Renderer
+loss clears the ephemeral receipt; durable work remains in explicit saved history.
+See [routine controller behavior](src/features/routines/README.md#run-now-receipt-issue-115)
+and [actual checks/host acceptance limits](../../docs/evidence/issue-115/README.md).

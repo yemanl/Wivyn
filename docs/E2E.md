@@ -551,3 +551,38 @@ production-callback/spec-setup diagnostic detects the ordering gap; corrected ac
 Electron remains pending_host/unrun. The host first reruns `result-find.spec.ts`,
 then the COMPLETE same-head suite and fresh independent Review. See the
 [scoped reproduction and evidence](evidence/issue-113/README.md#supplied-electron-failure-ordinary-admission-setup-after-back).
+
+## Issue #115 Run now receipt and exact task handoff
+
+`run-receipt.spec.ts` authors two genuine native Electron journeys. Spec-owned
+`routine-run-setup.ts` opens a temporary stopped-Engine Harness, creates 32 valid
+expired run-now occurrences through production service operations/clock seam,
+and closes it before Desktop starts. The 33rd request is initiated through the
+actual UI and executes through Main/preload/utilityProcess/Harness/SQLite. The
+journey checks independent acknowledgement, explicit v13 refresh, exact archived B
+task/result with ordinary A selected, editor raw text/Back focus, full quit/keyless
+reopen and explicit saved-history pagination to identical public result IDs with
+zero extra terminal provider sends. The second covers paused/taskless requests,
+strict Main/preload arguments, compact sizes, keyboard/composition, themes/media
+and truthful disconnected last-confirmed content.
+
+`run-receipt-races.spec.ts` separately authors two supplemental mounted production
+panel journeys with held public ports for unknown/malformed acknowledgements,
+original immutable retry across remount/off-page revision changes, shared execution
+ownership, stale status success/failure/navigation/disconnect and deliberate focus.
+These controlled ports do not prove native persistence. Both specs are typechecked;
+actual execution and the COMPLETE same-head isolated suite/fresh independent Review
+remain pending_host/unrun in Coding. [Evidence and available offline results](evidence/issue-115/README.md).
+
+The supplied #115 host run at `99b07eff1598c619f607b36a3af8ee42db509291`
+completed 212/213 cases. The native 33rd-run receipt case failed at its mutation
+counter because TaskWorkspace's existing read-only custody discovery shares the
+`task_confirmation` channel with mutations. The spec observer now records custody
+operations individually, preserves original forwarding and counts only confirm,
+retry, acknowledge and release as mutations. All prior assertions remain, with
+additional observed-discovery and keyless-restart zero-mutation checks. Two new
+default-discovered diagnostics execute the actual observer, reproducing the old
+failure and checking production recovery reads plus every mutation. These are
+controlled-port evidence; corrected actual Electron is pending_host/unrun. The
+host first reruns `run-receipt.spec.ts`, then the COMPLETE same-head suite and fresh
+independent Review. See [the supplied failure and rework record](evidence/issue-115/README.md#supplied-host-failure-custody-discovery-counted-as-a-mutation).

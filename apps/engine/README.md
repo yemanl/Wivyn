@@ -189,3 +189,17 @@ survive; subsequent keyless inspection and close add no provider sends. Default
 automatic memory remains enabled. This native test passes locally; it does not
 reproduce the separately supplied Electron fixture teardown timeout or test Main's
 lost IPC reply. See the [current evidence and host limits](../../docs/evidence/issue-107/README.md#current-validation-conversation-recovery-teardown-diagnostic).
+
+## Exact occurrence inspection (Issue #115)
+
+Private v13 `occurrence-get-service.ts` checks read access and delegates to the
+routine service's direct `occurrence` method. Shared read-only source authorization
+uses registry/native metadata/ledger, with disposal and omitted/null owner/parent
+semantics. Routine/occurrence native schemas retain key/frozen-source validation;
+historical revision/end/archive and current execution permission removal do not
+prevent authorized inspection. At most 8 snapshot/view reads plus 1 native handle
+lookup are allowed (current success: five reads). No commit, marker creation,
+reconciliation, task refresh, wake or execution occurs. Worker validates strict
+4,096-byte complete envelopes and drains the read before shutdown. See
+[contract](../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115) and
+[actual offline checks/pending host evidence](../../docs/evidence/issue-115/README.md).

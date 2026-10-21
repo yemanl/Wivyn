@@ -380,16 +380,18 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
           ceiling: { tools: allowed.map(t => t.name), identities: authority } };
       },
     };
+    // Shared read-only provenance: registry, one disposable native view and matching ledger.
+    async function registeredRoutineSource(id: string) {
+      const entry = (await index()).conversations.find(e => e.conversationId === id);
+      if (!entry) return false;
+      const native = await ordinaryNativeConversation(harness, entry.nativeId as ConversationId, context);
+      const stored = await harness.snapshot(Admissions, entry.nativeId as ConversationId, context);
+      return !!native && stored !== undefined && LedgerSchema.parse(stored).conversationId === id;
+    }
     if (transport === 'private') {
       tasks = createTaskLifecycleService({ harness, policy: taskPolicy,
         authority: { async verifyAndBind(tx, input) { if (closing || sealed) throw new TaskLifecycleError('policy_denied'); await routines.verifyAndBind(tx, input); } }, coordinate: serializeHttpAdmission,
-      }, { registeredRead: async id => {
-        const entry = (await index()).conversations.find(e => e.conversationId === id);
-        if (!entry) return false;
-        const native = await ordinaryNativeConversation(harness, entry.nativeId as ConversationId, context);
-        const stored = await harness.snapshot(Admissions, entry.nativeId as ConversationId, context);
-        return !!native && stored !== undefined && LedgerSchema.parse(stored).conversationId === id;
-      }, admissionCeiling: async tx => ({ tools: taskTools.map(t => t.name), identities: await permissions(tx) }),
+      }, { registeredRead: registeredRoutineSource, admissionCeiling: async tx => ({ tools: taskTools.map(t => t.name), identities: await permissions(tx) }),
         async attentionSafe(tx, binding, nativeScope) {
           for (const action of validateActions(await tx.doc(ActionsDoc)).records) {
             if (action.result.proposal.conversationId !== binding.conversationId || !['proposed', 'approved', 'executing', 'uncertain'].includes(action.result.status)) continue;
@@ -406,7 +408,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
           if (!await taskPolicy.registered(tx, preview.conversationId)) throw new TaskLifecycleError('not_found');
           return resolveCapabilities(tx, preview.capabilities);
         },
-      });
+      }, { registeredRead: registeredRoutineSource });
       inbox = createInboxService({ harness, coordinate: serializeHttpAdmission,
         sources: createDeliverySource(harness, tasks.delivery, routines, serializeHttpAdmission),
         notifications: desktop?.notifications ?? { async notify() { return 'unavailable'; } },

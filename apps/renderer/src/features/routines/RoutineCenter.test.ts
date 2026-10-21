@@ -10,7 +10,7 @@ const id = '12345678-1234-4234-8234-123456789abc';
 const r: Routine = { routineId: id, conversationId: id, title: '<script>Plan</script>', content: '<img src=x>', revision: 2, status: 'active', confirmedAt: '2026-10-16T08:00:00.000Z', nextAt: '2026-10-17T09:00:00.000Z', schedule: { kind: 'daily', time: '09:00', zone: 'UTC' }, capabilities: [], budget: DEFAULT_EXECUTION_BUDGET };
 const p: RoutineProposalView = { proposal: { conversationId: id, title: r.title, content: r.content, schedule: r.schedule, capabilities: [], budget: r.budget, routineId: id, proposalId: id, expectedRevision: 2, digest: 'a'.repeat(64), expiresAt: '2026-10-16T08:15:00.000Z' }, state: 'pending' };
 const props = { routines: [r], proposals: [p], occurrences: [], now: '2026-10-16T08:00:00.000Z', busy: false, onConfirm() {}, onControl() {}, onEdit() {}, onReload() {} };
-type Node = { type?: string; props?: { children?: unknown; disabled?: boolean; onClick?: () => void; onSubmit?: (event: { preventDefault(): void }) => void } };
+type Node = { type?: string; props?: { children?: unknown; disabled?: boolean; onClick?: () => void; onKeyDown?: (event: { nativeEvent: { isComposing?: boolean; keyCode?: number }; preventDefault(): void }) => void; onSubmit?: (event: { preventDefault(): void }) => void } };
 function nodes(n: unknown): Node[] { if (Array.isArray(n)) return n.flatMap(nodes); if (!n || typeof n !== 'object') return []; const node = n as Node; return [node, ...nodes(node.props?.children)]; }
 const allowanceProps = { fields: { modelRequests: String(r.budget.modelRequests), toolCalls: String(r.budget.toolCalls), durationMs: String(r.budget.durationMs) }, onField() {} };
 test('exact plain-text preview, accessible native controls, time zone/budget/missed/permission disclosure and pending/conflict', () => {
@@ -86,4 +86,16 @@ test('coexisting routine editors associate instructions labels with distinct tex
   const targets = [...html.matchAll(/<label for="([^"]+)">Instructions<\/label>/g)].map(match => match[1]);
   assert.equal(targets.length, 2); assert.equal(new Set(targets).size, 2);
   for (const target of targets) assert.equal([...html.matchAll(/<textarea\b[^>]*\bid="([^"]+)"/g)].filter(match => match[1] === target).length, 1);
+});
+
+
+test('Run now entry prevents composition and 229 activation while retaining exact explicit callback binding', () => {
+  const calls: unknown[] = [];
+  const tree = RoutineCenter({ ...props, onControl: (operation, routine) => calls.push([operation, routine]) });
+  const run = nodes(tree).find(n => n.props?.children === 'Run now')!;
+  assert.ok(run.props?.onKeyDown);
+  for (const nativeEvent of [{ isComposing: true }, { keyCode: 229 }]) {
+    let prevented = false; run.props.onKeyDown({ nativeEvent, preventDefault() { prevented = true; } }); assert.equal(prevented, true);
+  }
+  assert.deepEqual(calls, []); run.props.onClick!(); assert.deepEqual(calls, [['runNow', r]]);
 });

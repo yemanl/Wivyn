@@ -1,0 +1,357 @@
+{
+  "previousAttempt": {
+    "previousAttempt": {
+      "issue": 115,
+      "environment": {
+        "node": "v22.22.3",
+        "dependencies": "preinstalled frozen offline snapshot",
+        "electron": "pending_host/unrun",
+        "freshFrozenPreparation": "pending_host/unrun",
+        "finalExactHeadValidation": "pending_host/unrun",
+        "independentReview": "pending_host/unrun"
+      },
+      "commands": [
+        {
+          "command": "pnpm typecheck",
+          "exitCode": 0,
+          "signal": null,
+          "error": null,
+          "durationMs": 12998,
+          "outputSha256": "da7a7abe9952dd8cb2c10907e9a02d5c4166cbc8f32e36984f4fc956eec29b80",
+          "summary": []
+        },
+        {
+          "command": "pnpm test",
+          "exitCode": 1,
+          "signal": null,
+          "error": null,
+          "durationMs": 30621,
+          "outputSha256": "b05ddb27983e074de4f9a0284f8fc7356563d9bf7f773d3a8bb90e33dd23cb13",
+          "summary": [
+            "# Subtest: native modelTools/default installation cannot be bypassed (false)",
+            "ok 416 - native modelTools/default installation cannot be bypassed (false)",
+            "# Subtest: native modelTools/default installation cannot be bypassed (true)",
+            "ok 417 - native modelTools/default installation cannot be bypassed (true)",
+            "# Subtest: malformed mutation reply retains uncertainty until exact validated read",
+            "ok 459 - malformed mutation reply retains uncertainty until exact validated read",
+            "# tests 902",
+            "# pass 902",
+            "# fail 0",
+            "# skipped 0",
+            "# Subtest: isolated runner: pass",
+            "ok 7 - isolated runner: pass",
+            "# tests 25",
+            "# pass 23",
+            "# fail 1",
+            "# skipped 1"
+          ]
+        }
+      ]
+    },
+    "issue": 115,
+    "environment": {
+      "node": "v22.22.3",
+      "dependencies": "preinstalled frozen offline snapshot",
+      "electron": "pending_host/unrun",
+      "freshFrozenPreparation": "pending_host/unrun",
+      "finalExactHeadValidation": "pending_host/unrun",
+      "independentReview": "pending_host/unrun"
+    },
+    "commands": [
+      {
+        "command": "pnpm typecheck",
+        "exitCode": 0,
+        "signal": null,
+        "error": null,
+        "durationMs": 13123,
+        "outputSha256": "23c904dbc797a87b2ac3900b8cb581ce95da142780f3d7930bc55c309a9833b1",
+        "summary": []
+      },
+      {
+        "command": "pnpm test",
+        "exitCode": 0,
+        "signal": null,
+        "error": null,
+        "durationMs": 29020,
+        "outputSha256": "ec0f797a563bdf2f2d48ab2b809d394b0fe4df09227ac88f7deb3606d2b60127",
+        "summary": [
+          "# Subtest: native modelTools/default installation cannot be bypassed (false)",
+          "ok 416 - native modelTools/default installation cannot be bypassed (false)",
+          "# Subtest: native modelTools/default installation cannot be bypassed (true)",
+          "ok 417 - native modelTools/default installation cannot be bypassed (true)",
+          "# Subtest: malformed mutation reply retains uncertainty until exact validated read",
+          "ok 459 - malformed mutation reply retains uncertainty until exact validated read",
+          "# tests 902",
+          "# pass 902",
+          "# fail 0",
+          "# skipped 0",
+          "# Subtest: isolated runner: pass",
+          "ok 7 - isolated runner: pass",
+          "# tests 25",
+          "# pass 24",
+          "# fail 0",
+          "# skipped 1"
+        ]
+      },
+      {
+        "command": "pnpm build",
+        "exitCode": 0,
+        "signal": null,
+        "error": null,
+        "durationMs": 5948,
+        "outputSha256": "31227033a0f6dfece836cb256c492bd940f80c287a9d4bbbc26a0f6ee38653ae",
+        "summary": []
+      },
+      {
+        "command": "pnpm smoke",
+        "exitCode": 0,
+        "signal": null,
+        "error": null,
+        "durationMs": 727,
+        "outputSha256": "3f2d26a685df735eb96d7e8df3461cc337384f2780e32b5ece42aec6c010f60f",
+        "summary": [
+          "API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified."
+        ]
+      },
+      {
+        "command": "pnpm bundle-check",
+        "exitCode": 0,
+        "signal": null,
+        "error": null,
+        "durationMs": 148,
+        "outputSha256": "00ffd6977a37ace7e271bb53e69c33900b2e9ff4d42600b612a5b196ff800f0a",
+        "summary": []
+      },
+      {
+        "command": "pnpm run docs",
+        "exitCode": 0,
+        "signal": null,
+        "error": null,
+        "durationMs": 152,
+        "outputSha256": "a309717511e5af9f49ce94fe95649bcbe2c7d25cf6a878f98bead0e23af73f08",
+        "summary": [
+          "Documentation check passed: 107 Markdown files, 820 local links."
+        ]
+      }
+    ],
+    "postEditChecks": [
+      {
+        "command": "pnpm typecheck",
+        "exitCode": 0,
+        "signal": null,
+        "error": null,
+        "outputSha256": "fce1f5db154ec224ba9c61b2ef96ae49e10c18280abc34f2f5a6f6da917b059e",
+        "tail": [
+          "apps/renderer typecheck: Done",
+          "apps/engine typecheck: Done",
+          "apps/desktop typecheck$ tsc --noEmit",
+          "apps/desktop typecheck: Done"
+        ]
+      },
+      {
+        "command": "pnpm run docs",
+        "exitCode": 0,
+        "signal": null,
+        "error": null,
+        "outputSha256": "a309717511e5af9f49ce94fe95649bcbe2c7d25cf6a878f98bead0e23af73f08",
+        "tail": [
+          "> wivyn@0.0.0 docs /workspace",
+          "> node scripts/check-docs.mjs",
+          "",
+          "Documentation check passed: 107 Markdown files, 820 local links."
+        ]
+      }
+    ],
+    "inputs": {
+      "packages/contracts/src/occurrence-get.ts": "e358776abab2847bc3ca00b71d65c84f92b4653ac5e6a0aea80210e262d9b0a6",
+      "packages/contracts/src/occurrence-get.test.ts": "92ce4bee6fc0e1a6a1e462645eaf92b57108b7c9b85422cb9bef6d30859a6181",
+      "packages/contracts/src/index.ts": "19813c01cd1db30a1fe17696c8023a66d160c28b5bab644152c041aaaec64792",
+      "packages/contracts/src/proactive.ts": "4fc9de9442b9cdb545ac7cacc15498b881d7ed6756f0d0aaeee91997714dddfa",
+      "apps/engine/src/routines/service.ts": "3d0603d3224e0cc9a7f6ddc0acb7429bd8bf945603620f8e82bc419afe831251",
+      "apps/engine/src/agent.ts": "39532ea360e66fb6341b706f916950b9f10ded7924cbf730282da1c76f32f57a",
+      "apps/engine/src/desktop-service.ts": "d26639836e05c5223e59fcbddf16fc73a579d509d49f9d88af80578eff4a30b9",
+      "apps/engine/src/occurrence-get-service.ts": "1a4af5da6a6d03092782fb6468802b9cb396fabe606a3925ff247779e6ac1374",
+      "apps/engine/src/occurrence-get-service.test.ts": "ded676cd7e54e27d1e053bd5f0e120bf2679a7527709dcef4dcf7068e57037a3",
+      "apps/engine/src/proactive-integration.test.ts": "34ef4dfa05408c91047d4a5e32923b029d112b3e5721798bb6eedf542c521db1",
+      "apps/engine/src/task-confirmation-service.test.ts": "312f7f2470ff1f416ff4eb1aa15ad9c5a6df63b46f334db0b4983e04a12dd218",
+      "apps/desktop/src/main.ts": "1ac6128fd0c37e001008f2b52d26b611268d4c988fdb51c6326bd2d1d7101527",
+      "apps/desktop/src/preload.ts": "059e33a2eead4e7de181271c0c6db9ce01278dfd6d9ae834e1178891f7ee93aa",
+      "apps/renderer/src/ProactivePanel.tsx": "4f255fd038caea47d7dbd407649b83c64fdce8721f540a53723c4fc6cfe2b510",
+      "apps/renderer/src/features/routines/run-receipt.ts": "710ad8a36b86dfb4d818a0ea344355aeaa809e044ada910c21f23caa1c7d020c",
+      "apps/renderer/src/features/routines/RunReceipt.tsx": "d43e5669515dc297920ca42db8e519ea5a7172195d598d02ce589c49538f8847",
+      "apps/renderer/src/features/routines/run-receipt.test.ts": "25b1df379d2843b354a2ab971e48a06b65711deed5a2cb441ae499b5bd726672",
+      "apps/renderer/src/features/routines/RunReceipt.test.ts": "90d87436a2722b726c013294d4b1b30655e809480eba352591ef9c0c2f6a6c4f",
+      "apps/renderer/src/features/routines/run-receipt-wiring.test.ts": "6c4e0c6aa08c85049886a4838b40cbabe0514d60b6b99c1a053830869ab7642a",
+      "apps/renderer/src/features/routines/occurrence-transport.test.ts": "965b82e625ffd9b0dc51d8245623cc9a1b77326bd4ee73006ae72a448916880e",
+      "tests/desktop/desktop.spec.ts": "92a84348f95a720e95b04fed6675fe50e4913edfe2350e67f25b75db6d1ab4f7",
+      "tests/desktop/run-receipt.spec.ts": "0c0980a5ce2d2c16dd124ff20e4efdb1bd6b97ccc232c1af978b2169d7df8234",
+      "tests/desktop/run-receipt-races.spec.ts": "56c5ae0b7b1fd64d020bb4361ee4896876bb73fdf99364407d77e6f13497d82e",
+      "tests/desktop/routine-run-setup.ts": "973ec5e74fa4efb0232ee86e36f369d0271f29b52ad42998918c18a7ce1fce19",
+      "packages/contracts/README.md": "746e684a955f5bb6e045cc1133771a467c57cef4e9f5fc720eed9ad4aef89f83",
+      "apps/engine/README.md": "35ee50b81f88919900e24d9e2c9e268c5dd526c565b4bef143df7b67d1c48927",
+      "apps/engine/src/routines/README.md": "d3914bb2ef3c141d42960c994ae7b65bdc6b6ea54eb9042555976aa91c63ec7f",
+      "apps/desktop/README.md": "e943e6af217694c27f9c59b3fc60b36025e51f910d0e600ff756a2e12876d690",
+      "apps/renderer/README.md": "f92a91640891e80e55a3195bec67cf7846f530f0e1ae35da5fe97f3a2f827d07",
+      "apps/renderer/src/features/routines/README.md": "0b98bf4167ca6fbb3581828cb9d6e49996df14244e9678f957631e5887978689",
+      "docs/CONTRACTS.md": "b845252f988c0b6802e19c4dc92609fa8d564ae2b4931a737f357487154ac3d0",
+      "docs/P1-006-CONTRACT.md": "6bc9dd2a43c42ac3f52da7acc794fd02e593f4b634836e1fecca510561df5118",
+      "docs/E2E.md": "0a5cfaea99600f1ff13a7b18fbe7f628aeaccf561cf79086ecfbacbc1981d8d6",
+      "docs/STATUS.md": "04aca69331949994a0339fb25695794759e4ca05ab41c0a967defd5893b18a81",
+      "docs/evidence/issue-115/README.md": "4a770d1acbcf60db41b61cd36a7cfe53b592b679b3c0c87ccff46aae4a1a9ce0"
+    },
+    "supplementalJsx": {
+      "status": "compiled with esbuild; DOM/Electron pending_host/unrun",
+      "file": "tests/desktop/run-receipt-races.spec.ts"
+    }
+  },
+  "issue": 115,
+  "environment": {
+    "node": "v22.22.3",
+    "dependencies": "preinstalled frozen offline snapshot",
+    "electron": "pending_host/unrun",
+    "freshFrozenPreparation": "pending_host/unrun",
+    "finalExactHeadValidation": "pending_host/unrun",
+    "independentReview": "pending_host/unrun"
+  },
+  "commands": [
+    {
+      "command": "pnpm typecheck",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "durationMs": 13031,
+      "outputSha256": "da7a7abe9952dd8cb2c10907e9a02d5c4166cbc8f32e36984f4fc956eec29b80",
+      "summary": []
+    },
+    {
+      "command": "pnpm test",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "durationMs": 29921,
+      "outputSha256": "45094f43201dbe0ce0b26c8c3f88d5015fdbeed3f86405e04d3a03b340ac2c14",
+      "summary": [
+        "# Subtest: native modelTools/default installation cannot be bypassed (false)",
+        "ok 416 - native modelTools/default installation cannot be bypassed (false)",
+        "# Subtest: native modelTools/default installation cannot be bypassed (true)",
+        "ok 417 - native modelTools/default installation cannot be bypassed (true)",
+        "# Subtest: malformed mutation reply retains uncertainty until exact validated read",
+        "ok 459 - malformed mutation reply retains uncertainty until exact validated read",
+        "# tests 903",
+        "# pass 903",
+        "# fail 0",
+        "# skipped 0",
+        "# Subtest: isolated runner: pass",
+        "ok 7 - isolated runner: pass",
+        "# tests 25",
+        "# pass 24",
+        "# fail 0",
+        "# skipped 1"
+      ]
+    },
+    {
+      "command": "pnpm build",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "durationMs": 6022,
+      "outputSha256": "552dc0d8f75c5afed4e890450a75ada4d83bd9907fae082893eaef084ebba613",
+      "summary": []
+    },
+    {
+      "command": "pnpm smoke",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "durationMs": 726,
+      "outputSha256": "d9715ab8bee3c8a7c15fe05f6e311c9fd541e6c85ca170b028273f5b367e5cd8",
+      "summary": [
+        "API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified."
+      ]
+    },
+    {
+      "command": "pnpm bundle-check",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "durationMs": 142,
+      "outputSha256": "00ffd6977a37ace7e271bb53e69c33900b2e9ff4d42600b612a5b196ff800f0a",
+      "summary": []
+    },
+    {
+      "command": "pnpm run docs",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "durationMs": 154,
+      "outputSha256": "a309717511e5af9f49ce94fe95649bcbe2c7d25cf6a878f98bead0e23af73f08",
+      "summary": [
+        "Documentation check passed: 107 Markdown files, 820 local links."
+      ]
+    }
+  ],
+  "finalDocumentationCheck": {
+    "command": "pnpm run docs",
+    "exitCode": 0,
+    "signal": null,
+    "error": null,
+    "outputSha256": "a309717511e5af9f49ce94fe95649bcbe2c7d25cf6a878f98bead0e23af73f08",
+    "summary": "Documentation check passed: 107 Markdown files, 820 local links."
+  },
+  "inputs": {
+    "packages/contracts/src/occurrence-get.ts": "e358776abab2847bc3ca00b71d65c84f92b4653ac5e6a0aea80210e262d9b0a6",
+    "packages/contracts/src/occurrence-get.test.ts": "92ce4bee6fc0e1a6a1e462645eaf92b57108b7c9b85422cb9bef6d30859a6181",
+    "packages/contracts/src/index.ts": "19813c01cd1db30a1fe17696c8023a66d160c28b5bab644152c041aaaec64792",
+    "packages/contracts/src/proactive.ts": "4fc9de9442b9cdb545ac7cacc15498b881d7ed6756f0d0aaeee91997714dddfa",
+    "apps/engine/src/routines/service.ts": "3d0603d3224e0cc9a7f6ddc0acb7429bd8bf945603620f8e82bc419afe831251",
+    "apps/engine/src/agent.ts": "39532ea360e66fb6341b706f916950b9f10ded7924cbf730282da1c76f32f57a",
+    "apps/engine/src/desktop-service.ts": "d26639836e05c5223e59fcbddf16fc73a579d509d49f9d88af80578eff4a30b9",
+    "apps/engine/src/occurrence-get-service.ts": "1a4af5da6a6d03092782fb6468802b9cb396fabe606a3925ff247779e6ac1374",
+    "apps/engine/src/occurrence-get-service.test.ts": "ded676cd7e54e27d1e053bd5f0e120bf2679a7527709dcef4dcf7068e57037a3",
+    "apps/engine/src/proactive-integration.test.ts": "34ef4dfa05408c91047d4a5e32923b029d112b3e5721798bb6eedf542c521db1",
+    "apps/engine/src/task-confirmation-service.test.ts": "312f7f2470ff1f416ff4eb1aa15ad9c5a6df63b46f334db0b4983e04a12dd218",
+    "apps/desktop/src/main.ts": "1ac6128fd0c37e001008f2b52d26b611268d4c988fdb51c6326bd2d1d7101527",
+    "apps/desktop/src/preload.ts": "059e33a2eead4e7de181271c0c6db9ce01278dfd6d9ae834e1178891f7ee93aa",
+    "apps/renderer/src/ProactivePanel.tsx": "4f255fd038caea47d7dbd407649b83c64fdce8721f540a53723c4fc6cfe2b510",
+    "apps/renderer/src/features/routines/run-receipt.ts": "710ad8a36b86dfb4d818a0ea344355aeaa809e044ada910c21f23caa1c7d020c",
+    "apps/renderer/src/features/routines/RunReceipt.tsx": "d43e5669515dc297920ca42db8e519ea5a7172195d598d02ce589c49538f8847",
+    "apps/renderer/src/features/routines/run-receipt.test.ts": "25b1df379d2843b354a2ab971e48a06b65711deed5a2cb441ae499b5bd726672",
+    "apps/renderer/src/features/routines/RunReceipt.test.ts": "90d87436a2722b726c013294d4b1b30655e809480eba352591ef9c0c2f6a6c4f",
+    "apps/renderer/src/features/routines/run-receipt-wiring.test.ts": "6c4e0c6aa08c85049886a4838b40cbabe0514d60b6b99c1a053830869ab7642a",
+    "apps/renderer/src/features/routines/occurrence-transport.test.ts": "965b82e625ffd9b0dc51d8245623cc9a1b77326bd4ee73006ae72a448916880e",
+    "tests/desktop/desktop.spec.ts": "92a84348f95a720e95b04fed6675fe50e4913edfe2350e67f25b75db6d1ab4f7",
+    "tests/desktop/run-receipt.spec.ts": "1f721060895c910c3df63c8d987c20fe5b621d042ce615ab32ed9a2215e7160b",
+    "tests/desktop/run-receipt-races.spec.ts": "56c5ae0b7b1fd64d020bb4361ee4896876bb73fdf99364407d77e6f13497d82e",
+    "tests/desktop/routine-run-setup.ts": "973ec5e74fa4efb0232ee86e36f369d0271f29b52ad42998918c18a7ce1fce19",
+    "packages/contracts/README.md": "746e684a955f5bb6e045cc1133771a467c57cef4e9f5fc720eed9ad4aef89f83",
+    "apps/engine/README.md": "35ee50b81f88919900e24d9e2c9e268c5dd526c565b4bef143df7b67d1c48927",
+    "apps/engine/src/routines/README.md": "d3914bb2ef3c141d42960c994ae7b65bdc6b6ea54eb9042555976aa91c63ec7f",
+    "apps/desktop/README.md": "e943e6af217694c27f9c59b3fc60b36025e51f910d0e600ff756a2e12876d690",
+    "apps/renderer/README.md": "f92a91640891e80e55a3195bec67cf7846f530f0e1ae35da5fe97f3a2f827d07",
+    "apps/renderer/src/features/routines/README.md": "0b98bf4167ca6fbb3581828cb9d6e49996df14244e9678f957631e5887978689",
+    "docs/CONTRACTS.md": "b845252f988c0b6802e19c4dc92609fa8d564ae2b4931a737f357487154ac3d0",
+    "docs/P1-006-CONTRACT.md": "6bc9dd2a43c42ac3f52da7acc794fd02e593f4b634836e1fecca510561df5118",
+    "docs/E2E.md": "0a5cfaea99600f1ff13a7b18fbe7f628aeaccf561cf79086ecfbacbc1981d8d6",
+    "docs/STATUS.md": "645c4df708cd629f7546ccb1806d1ae69f04c9e3448da0d37acd59ba66161372",
+    "docs/evidence/issue-115/README.md": "2802c0c281729ae464155204fe556a80846ac8f82933179d066196025cd68141",
+    "apps/renderer/src/features/routines/RoutineCenter.tsx": "e5091b201ef3ec1f0d18fd0026564ffe945b48ad17a5149b3ed3d20f1d1b6d32",
+    "apps/renderer/src/features/routines/RoutineCenter.test.ts": "26b3a4e965e4a1972b308daf4e69302f1c4a90789184c094f756fec97886f77b"
+  },
+  "supplementalJsx": {
+    "status": "compiled with esbuild; DOM/Electron pending_host/unrun",
+    "file": "tests/desktop/run-receipt-races.spec.ts"
+  },
+  "results": {
+    "coreIntegration": {
+      "passed": 903,
+      "failed": 0
+    },
+    "scripts": {
+      "passed": 24,
+      "failed": 0,
+      "skipped": 1
+    },
+    "electron": "pending_host/unrun",
+    "independentReview": "pending_host/unrun"
+  }
+}

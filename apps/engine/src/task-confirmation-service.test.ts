@@ -60,6 +60,9 @@ test('production source registration refuses owned/forked native chats despite e
   const Ledger = defineDoc<{ conversationId: string; requests: { requestId: string; message: string }[] }>({ kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ conversationId: randomUUID(), requests: [] }) });
   let agent = await openAgent({ dataDirectory: directory, provider: providerFromEnvironment({}) });
   const source = (await agent.createConversation()).conversationId;
+  const proposal = await agent.proactive.routines().propose({ proposalId: randomUUID(), routineId: randomUUID(), conversationId: source, expectedRevision: 0, title: 'Provenance read', content: 'Saved original source', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 60000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' } });
+  const routine = await agent.proactive.routines().confirm({ proposalId: proposal.proposalId, digest: proposal.digest, expectedRevision: 0 });
+  const occurrence = await agent.proactive.routines().runNow({ routineId: routine.routineId, expectedRevision: routine.revision, requestId: randomUUID() });
   await agent.close();
   let harness = await Harness.open(await openNodeSqliteStorage(join(directory, 'session.sqlite')), { registry: createRegistry(), models: provider.models, onReport() {} }, context);
   try {
@@ -88,6 +91,9 @@ test('production source registration refuses owned/forked native chats despite e
       const request = TaskAdmissionCompareRequestSchema.parse({ schemaVersion: 12, id: randomUUID(), operation: 'task_admission_compare', input });
       const baseline = calls; const reply = await taskAdmissionCompareRequest(agent, request);
       assert.equal(reply.kind, 'error'); if (reply.kind === 'error') assert.equal(reply.code, 'not_found');
+      const { occurrenceGetRequest } = await import('./occurrence-get-service.js');
+      const exact = await occurrenceGetRequest(agent, { schemaVersion: 13, id: randomUUID(), operation: 'occurrence_get', input: { conversationId: source, routineId: routine.routineId, occurrenceId: occurrence.occurrenceId } });
+      assert.equal(exact.kind, 'error'); if (exact.kind === 'error') assert.equal(exact.code, 'not_found');
       assert.equal(calls, baseline); await agent.close();
       harness = await Harness.open(await openNodeSqliteStorage(join(directory, 'session.sqlite')), { registry: createRegistry(), models: provider.models, onReport() {} }, context);
     }

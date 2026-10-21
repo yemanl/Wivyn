@@ -108,3 +108,13 @@ an exact-review-bound preflight result proving `admission: "not_attempted"` and
 the original complete review before reporting the fixed rejection. V7's existing
 schemas/error set and the public `ProactiveClient.admit` summary return type are
 unchanged; persistence/forward uncertainty remains an error without that proof.
+
+## Exact occurrence inspection v13 (Issue #115)
+
+`occurrence-get.ts` exports strict request/input/value/reply schemas and
+`validateOccurrenceGetReply` through the existing entrypoint. The only input is
+the public conversation/routine/occurrence UUID triple; both full envelopes have
+4,096-byte UTF-8 limits, fixed proactive failures and exact correlation/kind/binding
+checks. Desktop unions add v13 without changing v1–v12. Optional legacy-client
+`ProactiveClient.occurrence` has explicit unsupported behavior; production supplies
+it. [Protocol and read-only authority](../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115).
