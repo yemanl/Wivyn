@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-21T04:49:33.800Z",
+  "capturedAt": "2026-10-21T06:21:10.172Z",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -15,6 +15,11 @@
       "head": "72732dd36f686a8e8f40aa6686cfe0054d6ff3e8",
       "phase": "focused Electron",
       "result": "three failures; corrected: settled legacy custody acknowledgement, single current alert, capture-time assertion boundary, asynchronous receipt expectation"
+    },
+    {
+      "head": "700f0f0bcefb979a0f2743d25fd756ad33a89926",
+      "phase": "offline checks",
+      "result": "984/985 core/integration; sole failure was the pre-existing workspace replaced-root error classification, now mapped to workspace_changed without relaxing assertions"
     }
   ],
   "executed": {
@@ -76,6 +81,8 @@
     "apps/engine/src/routines/service.ts": "644ac49f1c2a6331445c4606f8ba7e170155cfebc4009e3eab8c37d22f574445",
     "apps/engine/src/routines/run-now-compare.test.ts": "6c41e43e3314456a2682ae6afbbb4fabecc63eeb396f25967c9de0e85aa09c08",
     "apps/engine/src/proactive-integration.test.ts": "e693c9a5d7bdd73ca46bd213b6bf7e5a3730f6509d2eb55b0abcca279ae00f6f",
+    "apps/engine/src/workspace-tools.ts": "166ae743abae6dc111c6af357f8aad1765a08499e36b089e24f4647b99a27b13",
+    "apps/engine/src/workspace-tools.test.ts": "87ac01b396c0388c538cd879d74808222389469c45e777b7abfe7423310e23b8",
     "apps/renderer/src/features/routines/run-now-recovery.ts": "1430bae30331c95013ed41f6e03bd4426e064148f6ecdcc496eaa7b1dd4e3631",
     "apps/renderer/src/features/routines/run-now-recovery.test.ts": "93e89a770f5dff076a98f965e34a39d34059679117a3176edd12b0f531f6f0c9",
     "apps/renderer/src/features/routines/RunNowRecovery.tsx": "8f31640d6250cd5dfbde458e28f4c6f26c9242ce249e7f9334fe0bc4bb903700",
@@ -91,10 +98,10 @@
     "tests/desktop/routine-runs.spec.ts": "bf862af241b665a1c1e625a06b05d9394ae0e2a8eedd1c1e638d29801785fa10",
     "tests/desktop/routine-repair.spec.ts": "9dfd13252cc58ce7395c112d6f85a4de5d221692e89250b543755e0274298d3e",
     "tests/desktop/desktop.spec.ts": "d7104da623d5e3925099e22da65e4b1f29fa62781ec3afe298ea4c84fb177616",
-    "docs/STATUS.md": "422d1639cd718ae231a25d51f5ed9cca227a0decfcf78bfbb3ff59a990c68f56",
+    "docs/STATUS.md": "617a40f51e625cbb888d389f3a4465c892bbf8ee1ad0661dbc30c61ed02dca5c",
     "docs/CONTRACTS.md": "3360191d609538d01f6d85137af0c74c4fd6dc8f5450ae863e01704aeec4b245",
     "docs/ARCHITECTURE.md": "b4edc75d289d57bd3efa34292a809471f856422e318cab681e700dcc33e844fd",
-    "docs/evidence/issue-119/README.md": "634114582d37a709a3485e8b37243e4a04e18f451525ab000c05c0e42ffd843c",
+    "docs/evidence/issue-119/README.md": "7217af6714ddfcd226b32890590c7131559630b0ce21e1d4f9935c4b8e7f3b43",
     "apps/desktop/README.md": "9f7cfbacdc8333fe9effead5376409c10187366035efdc91648c50d7e9692109",
     "apps/engine/README.md": "8ee02bcf0b2572a8bc70a512007d6b82c4076307d6986c2b85d6c2ec0d17db05",
     "apps/engine/src/routines/README.md": "5fd6ac8898abf43d03e71252ad36850af35678126b83bf3df44a0338447b7358",

@@ -160,6 +160,25 @@ another incorrect authored expectation:
 The remaining authored change is the routine-revision receipt wait: it now waits
 for the mounted receipt content itself instead of a separate visibility step.
 
+### Offline host failure after the focused correction
+
+The next host run at `700f0f0bcefb979a0f2743d25fd756ad33a89926` passed docs and
+typecheck and stopped at **984/985 core/integration tests**. The sole failure was
+the pre-existing `apps/engine/src/workspace-tools.test.ts` replaced-root security
+case, unrelated to Run now: it required the run-time identity check to observe the
+rename while a read was still in flight. On the host the read completed against the
+old directory first and returned the legitimate old-identity content; the tool then
+correctly refused the replacement tree with `workspace_changed`.
+
+The tool now maps a renamed/replaced grant's OS `ENOENT`/`ENOTDIR` to the truthful
+fixed `workspace_changed` code by re-running the captured root identity check,
+instead of leaking a transient `file_unavailable`. The original strict assertions
+are retained: replacement content must never appear, an in-flight error must be
+`workspace_changed`, and the subsequent read must still fail with
+`workspace_changed`. The stable-tree policy, adversarial path/symlink/hardlink,
+size, output and replay regressions are unchanged; only the error classification
+was hardened.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |

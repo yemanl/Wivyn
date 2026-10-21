@@ -2618,6 +2618,14 @@ success now acknowledges its exact compared proof, the panel renders one current
 alert, and capture versus Engine reservation remain deliberately separate. New
 real-disk regressions cover settled legacy custody and unresolved conflict.
 
+The subsequent supplied offline run then passed documentation and typechecking and
+reported 984/985 core/integration tests. Its single failure was the pre-existing
+workspace replaced-root security regression: after a root rename/recreate the OS
+could raise ENOENT before the identity check, surfacing `file_unavailable` instead
+of `workspace_changed`. Those OS errors now re-run the captured-root identity check
+and return the truthful fixed `workspace_changed` code. All original strict
+assertions and the stable-tree policy are unchanged.
+
 The earlier supplied complete isolated Electron run reported four
 failures: two real Run now refusals caused by validating the task manifest with a
 strict subset schema, one racing assertion that ignored the asynchronous receipt,

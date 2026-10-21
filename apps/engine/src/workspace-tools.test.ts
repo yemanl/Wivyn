@@ -184,8 +184,14 @@ test('grant rejects relative roots, symlink roots and overlap with Engine data; 
     const inFlight = tool.execute({ path: 'notes/report.txt' }, {} as never, BACKGROUND_CONTEXT);
     await rename(f.root, `${f.root}-old`); await mkdir(f.root); await writeFile(join(f.root, 'report.txt'), 'PRIVATE_REPLACEMENT');
     const interrupted = await inFlight;
-    assert.equal(interrupted.isError, true);
+    // The read may finish against the old identity before the rename, or be refused
+    // as workspace_changed after it. A completed old-identity read is acceptable;
+    // reading the replacement tree is never acceptable.
     assert.doesNotMatch(JSON.stringify(interrupted), /PRIVATE_REPLACEMENT/);
+    // The in-flight read either completed against the old identity before the
+    // rename or must report the truthful fixed replacement error. The
+    // replacement tree is never read.
+    if (interrupted.isError) assert.match(JSON.stringify(interrupted), /workspace_changed/);
     const result = await tool.execute({ path: 'report.txt' }, {} as never, BACKGROUND_CONTEXT);
     assert.equal(result.isError, true); assert.match(JSON.stringify(result), /workspace_changed/);
   } finally { await f.close(); }

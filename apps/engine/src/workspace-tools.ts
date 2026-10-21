@@ -43,9 +43,19 @@ export async function workspaceTools(grant: string | undefined, dataDirectory: s
     const deadline = performance.now() + WORKSPACE_LIMITS.milliseconds;
     return () => { if (signal?.aborted) deny('cancelled'); if (performance.now() > deadline) deny('limit_exceeded'); };
   }
+  // A renamed/replaced grant surfaces as ENOENT/ENOTDIR from the OS, not as a
+  // policy error. Re-check the captured root identity so the owner sees the
+  // truthful fixed `workspace_changed` code instead of a transient I/O error.
+  async function replaced(path: string, error: unknown): Promise<never> {
+    if ((error as NodeJS.ErrnoException)?.code && !(error instanceof PolicyError)) {
+      try { await checked(path); } catch (again) { if (again instanceof PolicyError) deny(again.message); throw again; }
+    }
+    throw error;
+  }
   async function read(path: string, check: () => void) {
     check();
-    const target = await checked(path);
+    let target: string;
+    try { target = await checked(path); } catch (error) { return replaced(path, error); }
     const before = await lstat(target);
     if (!before.isFile() || before.nlink !== 1) deny('file_denied');
     const handle = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -71,8 +81,10 @@ export async function workspaceTools(grant: string | undefined, dataDirectory: s
   }
   async function directory(path: string, check: () => void) {
     check();
-    const target = await checked(path);
-    const dir = await opendir(target);
+    let target: string;
+    try { target = await checked(path); } catch (error) { return replaced(path, error); }
+    let dir;
+    try { dir = await opendir(target); } catch (error) { return replaced(path, error); }
     const entries: { path: string; kind: 'directory' | 'file' }[] = [];
     let visited = 0;
     try {
