@@ -407,3 +407,27 @@ test('the removal announcement is one-shot: later shared-session changes cannot 
   assert.equal(recovery.state().removed, false);
   assert.equal(recovery.state().entry, null);
 });
+test('recovery removal alone retires a finished unknown parent operation; omitting the callback would leave it retained', async () => {
+  const i = input(); const entry: RunNowEntry = { input: i, capturedAt: '2026-10-21T01:00:00.000Z' }; const savedAck = ack(i);
+  const client: RunNowCustodyClient = { async summaries() { return [entry]; }, async read() { return entry; },
+    async reconcile(v) { return { input: v, disposition: 'accepted', acknowledgement: savedAck }; },
+    async acknowledge() {}, async release() {}, async retry() { throw new Error(); }, async capture() { return savedAck; }, async legacyAck() {} };
+  const session = createRunNowRecoverySession();
+  // Model the parent panel: a receipt write finished with an unknown reply, so its
+  // pending operation remains and only a registered settlement can clear it.
+  const pending = new Map<string, string>();
+  pending.set(i.conversationId, 'run-now');
+  session.register(i, () => { if (pending.get(i.conversationId) === 'run-now') pending.delete(i.conversationId); });
+  const recovery = createRunNowRecovery(client, session);
+  await recovery.refresh(); await recovery.inspect(i); await recovery.compare();
+  // The reply already failed: nothing else will complete this operation.
+  assert.equal(pending.has(i.conversationId), true, 'the operation is still retained before removal');
+  await recovery.acknowledge();
+  assert.equal(pending.has(i.conversationId), false, 'recovery removal itself must retire the retained operation');
+  assert.equal(session.fact(i), null);
+  // A mismatched tuple must never retire a different retained operation.
+  const other = input(); session.register(other, () => { pending.delete('other'); });
+  pending.set('other', 'run-now');
+  session.retire(i);
+  assert.equal(pending.get('other'), 'run-now', 'only the exactly matching operation is settled');
+});

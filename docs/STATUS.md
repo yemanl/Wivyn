@@ -2686,6 +2686,20 @@ positive control, and new mounted journeys hold successful and failed
 inspection/comparison replies through a direct blur, asserting unchanged owner focus,
 no panel scroll and no later focus replay.
 
+A Review at `77af0961` confirmed the shared-settlement, removal-focus, cleanup-evidence
+and API-documentation corrections, and returned REWORK for two P2 defects in the mounted
+regressions. The parent-settlement journey had inspected the stale seeded tuple because
+its harness changed custody without re-running discovery; it now explicitly refreshes
+discovery and awaits the exact captured binding, and a new case drives a writer Run now
+that already finished with an unknown reply so only recovery removal can retire it (a
+controller-level regression models the same pending map, including the mismatched-tuple
+case). Direct-blur coverage now focuses the real Inspect/Compare initiator, blurs it
+while the reply is held, asserts `document.activeElement` is the body, and checks that
+completion and later commits leave body focus, outer scroll and panel position unchanged;
+removal is split into a deliberate move (focus and scroll preserved) and intentional
+control removal (one-shot discovery restoration), with body identity asserted directly.
+Current prose also reports the actual 1,021 core/integration passes.
+
 A further Review at `346a549d` returned REWORK for four P2 findings, all corrected in
 source. Shared settlement now invalidates a displayed detail, proof and action
 eligibility in every mounted controller (not just the one performing the removal),
@@ -2705,7 +2719,7 @@ replacement ownership.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **1019 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **1021 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts`, the corrected
 `run-now-recovery-races.spec.ts` and the updated `run-receipt.spec.ts`, `routine-runs.spec.ts` and `routine-revision.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart

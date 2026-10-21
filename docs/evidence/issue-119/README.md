@@ -409,6 +409,42 @@ The P3 note was also corrected: current guidance names
 `proactive.runNowRequests.legacyAck` and describes receiver-initiated retirement, with
 the earlier top-level route marked as historical.
 
+## Sixth Review round (head 77af0961)
+
+Review at `77af0961` confirmed findings 1-3 and the API-documentation note as
+corrected, and returned REWORK for two remaining P2 defects in the mounted regressions
+plus a documentation count. Both were reproduced before correction:
+
+1. **Parent-settlement journey inspected the wrong tuple.** The harness replaced the
+   retained tuple with the writer's captured binding but only rerendered, so the
+   recovery discovery effect never re-ran; `inspectAndResolve()` then clicked the old
+   seeded control while the held read resolved the new tuple. Executing the production
+   controller with that ordering reproduced `entries=[seed], phase=unavailable,
+   entry=null`. Independently, resolving the original capture successfully let normal
+   operation success clear ownership, so the assertion could not detect the earlier
+   callback-loss defect. The journey now exposes the exact captured routine and control,
+   explicitly refreshes discovery, awaits the captured binding, and inspects that exact
+   entry. A new case drives a writer Run now that *already finished with an unknown
+   reply* (no held completion can retire it) and asserts that recovery removal alone
+   retires the retained operation before a replacement starts. A separate case keeps the
+   held-completion/deferred-settlement variant, and remount/non-replay coverage remains.
+   A controller-level regression models the same pending map and asserts that removal
+   clears it while a mismatched tuple never does.
+2. **Direct-blur coverage was ineffective.** The held read/compare cases only focused a
+   foreign control and never blurred the still-mounted initiator; the removal cases
+   blurred after `act()` had already unmounted the action control, so the active element
+   was the body either way, and the blur assertion compared `body.textContent` with an
+   empty string. The mounted cases now: focus the actual Inspect/Compare initiator and
+   press Enter, assert it owns focus, blur it directly, assert `document.activeElement`
+   *is* `document.body`, and then verify completion and later commits leave body focus,
+   the outer scroll offset and the panel's bounding position unchanged. Removal is split
+   into the two distinct behaviours — a deliberate move to a still-mounted owner control
+   preserves focus/scroll, while the intentional removal of the initiating control (which
+   unmounts when the action starts) restores discovery focus exactly once and is not
+   replayed — with body identity asserted directly instead of via `textContent`.
+3. **Documentation count.** The current Issue #119 prose now reports the actual
+   **1,021** core/integration passes; historical counts stay attached to their own heads.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -478,7 +514,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **1019 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **1021 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure

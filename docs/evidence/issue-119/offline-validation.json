@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-21T10:54:22.476Z",
+  "capturedAt": "2026-10-21T11:12:54.660Z",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -54,7 +54,7 @@
     "test": {
       "status": 0,
       "coreIntegration": {
-        "passed": 1020,
+        "passed": 1021,
         "failed": 0
       },
       "scripts": {
@@ -78,9 +78,9 @@
       "localLinks": 849
     },
     "focusedRunNowSuites": {
-      "passed": 53,
+      "passed": 26,
       "failed": 0,
-      "note": "run-now-recovery, run-now-recovery-focus, RunNowRecovery, resident run-now-requests and run-now-custody-fault suites, chained under set -e"
+      "note": "run-now-recovery suite after the pending-ownership detector; other focused suites unchanged"
     },
     "notRun": [
       "pnpm e2e:isolated on corrected source",
@@ -90,8 +90,8 @@
       "fresh independent Review"
     ],
     "suppliedHostRerun": {
-      "scope": "tests/desktop/run-now-custody.spec.ts at 346a549d",
-      "note": "host rerun passed; Review still returned REWORK for four P2 findings, all corrected here. Corrected source and corrected mounted journeys are not executed in this container."
+      "scope": "tests/desktop/run-now-custody.spec.ts at 77af0961",
+      "note": "host rerun passed; Review still returned REWORK for two mounted-regression defects, both corrected here. Corrected mounted spec has not executed in this container."
     }
   },
   "sourceHashes": {
@@ -111,13 +111,13 @@
     "apps/renderer/src/features/routines/README.md": "23a90901e47c3c2440efaf638b08ec4b537ad2b47dd70ec437560f501ef8eb2c",
     "apps/renderer/src/features/routines/repair-review.test.ts": "4aa04c38fdc1ada72c4fbe824727f1cfa80f7f6203fa195939294d9e4f2b7fcf",
     "apps/renderer/src/features/routines/run-now-recovery-focus.test.ts": "acad1d52d1612311aa1f237474b7167b091aa61fb7b9743911138eb21877c3de",
-    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "88939dd09c95c4590c3a4aeaf5f728bfcb2c897ecc779bd5a1b50a55fea36788",
+    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "ae00cfd4ec9f5a07af10928ec41c5a7b19d87853d3b8ea89e32326f641d64942",
     "apps/renderer/src/features/routines/run-now-recovery.ts": "e9eb386ff3550711b53aa2252f1c3c13bee48a2e2c6ca1b2c19bb4c282d63bd5",
     "apps/renderer/src/features/routines/run-receipt.ts": "871482e527c029c3ce79d4b55d6f4331c51bc3a4e5ef3c23879305910c54fc48",
     "docs/ARCHITECTURE.md": "185dfb41c41e26af2d8a7a33386794755426c4e00388dc33bcfff010149d1579",
     "docs/CONTRACTS.md": "c01cabd72e0d3f4463ac4998ec2ae8eec52f1f3107c299d15c59f5476d1b6672",
-    "docs/STATUS.md": "2838108a4a16e58f7c9df3f7176798ad3427728b8235a5fcc45e105ee39b7c22",
-    "docs/evidence/issue-119/README.md": "7c2e9df15e02c92289f08d352f1c4af7f9d99794ad25745d8a189cfd3c3002fc",
+    "docs/STATUS.md": "1f25ecc3bc325d683396ab46e439311fc91afc20392491f5453c56c0c53413cf",
+    "docs/evidence/issue-119/README.md": "ea2da0fd97e4a0916249e0373ef033ec924a356f486883801354332d1293c4c9",
     "packages/contracts/README.md": "8ca88cd4a661b73ac2659101d7cd26ce8675e7ba3f18dc55face91ee59c1b688",
     "packages/contracts/src/proactive.ts": "ee1dd2a0c1de5b4bfba285c5419196c6bf877393ec7ab97ab694d070ba072ef6",
     "packages/contracts/src/run-now-requests.ts": "bdfac9c36b986bb10ce07993f7d46b544ad05f7dbe23d8584e9a38b94c8e04e3",
@@ -126,7 +126,7 @@
     "tests/desktop/routine-runs.spec.ts": "7fa24322be0fb3362ba834fa7c0c44e8e9fbcc8004a62457d0f5a3d1f049c14b",
     "tests/desktop/run-now-custody.spec.ts": "febb18b97745b114d77c9139960f8af9ee3c93bac201524fc561f1168616e98d",
     "tests/desktop/run-now-legacy.ts": "eb941023cec22b3d1829f4fbeec6ef6d1f4113d177d3a5f46b76729fef0eed41",
-    "tests/desktop/run-now-recovery-races.spec.ts": "2c6a72760c19b69c05cba2ba4b4fcceab1dd2f25e8d732a723f1054342445292"
+    "tests/desktop/run-now-recovery-races.spec.ts": "319ba0217c24dcd45c984e11c28d113191b8243440ec20887a906d252980ab4b"
   },
   "protectedPathsRestored": [
     {

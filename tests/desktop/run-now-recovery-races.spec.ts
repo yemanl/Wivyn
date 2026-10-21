@@ -17,6 +17,7 @@ async function mount(app: ElectronApplication, page: Page) {
     let current = { input: { conversationId: id(1), routineId: id(2), requestId: id(3), expectedRevision: 3 }, capturedAt: '2026-10-21T00:00:00.000Z' };
     const ackOf = value => ({ occurrenceId: id(4), routineId: value.routineId, revision: value.expectedRevision, kind: 'run_now', scheduledAt: '2026-10-21T00:00:05.000Z', taskId: null, status: 'reserved', reason: 'none' });
     let connected = true, show = true, mount = 0, rerender, entries = [current], auto = false;
+    let captureHeld = true;
     const reads = [], compares = [], actions = [], parentWrites = [];
     host.dataset.reads = '0'; host.dataset.compares = '0'; host.dataset.actions = '0'; host.dataset.summaries = '0'; host.dataset.parentWrites = '0';
     const routine = { routineId: id(50), conversationId: id(1), title: 'Connected parent plan', content: 'Saved parent instructions', revision: 1, status: 'active',
@@ -29,8 +30,15 @@ async function mount(app: ElectronApplication, page: Page) {
         summaries: async () => { host.dataset.summaries = String(Number(host.dataset.summaries) + 1); return entries; },
         // A genuine connected parent Run now: custody capture is held, so the parent panel
         // owns an unresolved operation registered for exactly this tuple.
-        capture: value => new Promise((resolve, reject) => { current = { input: value, capturedAt: '2026-10-21T00:00:00.000Z' }; entries = [current]; host.dataset.capturedRoutineId = value.routineId;
-          parentWrites.push({ value, resolve, reject }); host.dataset.parentWrites = String(parentWrites.length); rerender(); }),
+        // A genuine connected parent Run now. Its custody capture replaces the retained
+        // tuple with the exact captured binding. The reply may be held (default) or made
+        // to fail immediately, which is the realistic unknown-reply state after which only
+        // recovery settlement can retire the owning operation.
+        capture: value => { current = { input: value, capturedAt: '2026-10-21T00:00:00.000Z' }; entries = [current];
+          host.dataset.capturedRoutineId = value.routineId; host.dataset.capturedRequestId = value.requestId;
+          host.dataset.parentWrites = String(Number(host.dataset.parentWrites) + 1);
+          if (!captureHeld) return Promise.reject(new Error('runtime_unavailable'));
+          return new Promise((resolve, reject) => { parentWrites.push({ value, resolve, reject }); }); },
         read: () => new Promise((resolve, reject) => { reads.push({ resolve, reject }); host.dataset.reads = String(reads.length); }),
         reconcile: value => { const proof = { input: value, disposition: 'accepted', acknowledgement: ackOf(value) };
           if (auto) return Promise.resolve(proof);
@@ -62,6 +70,8 @@ async function mount(app: ElectronApplication, page: Page) {
         else compare.resolve(compare.proof); }
       if (v.kind === 'action') { const action = actions[v.index]; if (v.failure) action.reject(new Error(v.failure)); else { entries = []; action.resolve(); } }
       if (v.kind === 'parent') { const write = parentWrites[v.index]; if (v.failure) write.reject(new Error(v.failure)); else write.resolve(ackOf(write.value)); }
+      if (v.kind === 'capture-held') { captureHeld = v.value !== false; }
+      if (v.kind === 'discover') { entries = [current]; rerender(); }
       if (v.kind === 'auto') { auto = true; }
       if (v.kind === 'disconnect') { connected = false; rerender(); } if (v.kind === 'reconnect') { connected = true; rerender(); }
       if (v.kind === 'remount') { mount++; show = true; rerender(); } if (v.kind === 'unmount') { show = false; rerender(); }
@@ -93,8 +103,62 @@ async function mount(app: ElectronApplication, page: Page) {
   return { host, region, recoveryPanel, writerPanel, control, open, owner, outer, detail, inspectAndResolve, dispose: () => host.evaluate(el => el.dispatchEvent(new Event('recovery-dispose'))) };
 }
 const OWNER = 'Owner focus choice';
-const active = (page: Page) => page.evaluate(() => document.activeElement!.textContent ?? '');
-for (const held of ['read', 'compare'] as const) for (const outcome of ['accepted', 'failed'] as const) test(`mounted held ${held} completion cannot steal deliberately moved focus or scroll (${outcome})`, async ({ desktop }) => {
+const activeText = (page: Page) => page.evaluate(() => document.activeElement!.textContent ?? '');
+const isBody = (page: Page) => page.evaluate(() => document.activeElement === document.body);
+for (const held of ['read', 'compare'] as const) for (const outcome of ['success', 'failure'] as const) test(`mounted held ${held} ${outcome} after a direct blur keeps body focus, the panel and outer scroll`, async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  try {
+    await f.open();
+    // Resolve the prerequisite inspection, then hold the reply that is under test.
+    if (held === 'compare') {
+      await f.inspectAndResolve();
+      await f.detail.getByRole('button', { name: 'Compare retained request', exact: true }).focus();
+      expect(await activeText(page)).toBe('Compare retained request');
+      await page.keyboard.press('Enter');
+      await expect(f.host).toHaveAttribute('data-compares', '1');
+    } else {
+      const inspect = f.region.getByRole('button', { name: /^Inspect retained Run now: /u });
+      await inspect.focus(); expect(await activeText(page)).toMatch(/^Inspect retained Run now: /u);
+      await page.keyboard.press('Enter');
+      await expect(f.host).toHaveAttribute('data-reads', '1');
+    }
+    // A real scrollable outer container with content taller than its viewport.
+    const scrolled = await f.outer.evaluate(el => { el.scrollTop = 200; return el.scrollTop; });
+    expect(scrolled).toBeGreaterThan(0);
+    const panelTop = await f.region.evaluate(el => el.getBoundingClientRect().top);
+    const before = await f.region.innerText();
+    // The initiator is still mounted and still owns focus; blur it directly to
+    // nonfocusable content while the reply is held.
+    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    expect(await isBody(page)).toBe(true);
+    if (held === 'compare') await f.control({ kind: 'compare', index: 0, disposition: outcome === 'success' ? 'accepted' : 'absent', failure: outcome === 'failure' ? 'runtime_unavailable' : undefined });
+    else await f.control({ kind: 'read', index: 0, failure: outcome === 'failure' ? 'runtime_unavailable' : undefined });
+    await expect(f.region).toContainText(held === 'compare'
+      ? (outcome === 'failure' ? 'unresolved' : 'Verified')
+      : (outcome === 'failure' ? 'unresolved' : 'Request captured locally'));
+    // The completion must not steal focus back to the panel or scroll the owner away.
+    expect(await isBody(page)).toBe(true);
+    expect(await f.outer.evaluate(el => el.scrollTop)).toBe(scrolled);
+    expect(await f.region.evaluate(el => el.getBoundingClientRect().top)).toBe(panelTop);
+    if (held === 'compare') {
+      // The already-rendered detail is unchanged by the held comparison outcome.
+      expect(before).toContain('Exact retained request');
+      await expect(f.detail).toContainText('00000000-0000-4000-8000-000000000003');
+    } else if (outcome === 'success') {
+      // A successful inspection legitimately renders the detail, but focus stays put.
+      await expect(f.detail).toContainText('00000000-0000-4000-8000-000000000003');
+      expect(await isBody(page)).toBe(true);
+    } else {
+      await expect(f.detail).toHaveCount(0);
+    }
+    // Later commits cannot replay the retired focus either.
+    await f.control({ kind: 'disconnect' }); await f.control({ kind: 'reconnect' });
+    expect(await isBody(page)).toBe(true);
+    expect(await f.outer.evaluate(el => el.scrollTop)).toBe(scrolled);
+  } finally { await f.dispose(); }
+});
+for (const held of ['read', 'compare'] as const) test(`mounted held ${held} completion keeps a deliberate owner focus move (${held})`, async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
   try {
     await f.open();
@@ -106,102 +170,152 @@ for (const held of ['read', 'compare'] as const) for (const outcome of ['accepte
       await f.region.getByRole('button', { name: /^Inspect retained Run now: /u }).click();
       await expect(f.host).toHaveAttribute('data-reads', '1');
     }
-    // A real scrollable outer container with content taller than its viewport.
     const scrolled = await f.outer.evaluate(el => { el.scrollTop = 200; return el.scrollTop; });
     expect(scrolled).toBeGreaterThan(0);
     const panelTop = await f.region.evaluate(el => el.getBoundingClientRect().top);
-    // The owner deliberately moves focus to a non-recovery control while the reply holds.
-    await f.owner.focus(); expect(await active(page)).toBe(OWNER);
-    if (held === 'compare') await f.control({ kind: 'compare', index: 0, disposition: outcome === 'accepted' ? 'accepted' : 'absent', failure: outcome === 'failed' ? 'runtime_unavailable' : undefined });
-    else await f.control({ kind: 'read', index: 0, failure: outcome === 'failed' ? 'runtime_unavailable' : undefined });
-    await expect(f.region).toContainText(held === 'compare'
-      ? (outcome === 'failed' ? 'unresolved' : outcome === 'accepted' ? 'Verified accepted' : 'Verified absent')
-      : (outcome === 'failed' ? 'unresolved' : 'Request captured locally'));
-    expect(await active(page)).toBe(OWNER);
+    await f.owner.focus(); expect(await activeText(page)).toBe(OWNER);
+    if (held === 'compare') await f.control({ kind: 'compare', index: 0, disposition: 'accepted' });
+    else await f.control({ kind: 'read', index: 0 });
+    await expect(f.region).toContainText(held === 'compare' ? 'Verified accepted' : 'Request captured locally');
+    expect(await activeText(page)).toBe(OWNER);
     expect(await f.outer.evaluate(el => el.scrollTop)).toBe(scrolled);
     expect(await f.region.evaluate(el => el.getBoundingClientRect().top)).toBe(panelTop);
-    // No later commit replays focus onto a recovery control either.
     await f.control({ kind: 'disconnect' }); await f.control({ kind: 'reconnect' });
-    expect(await active(page)).toBe(OWNER);
+    expect(await activeText(page)).toBe(OWNER);
   } finally { await f.dispose(); }
 });
-for (const kind of ['acknowledge', 'release'] as const) for (const moved of ['focus', 'blur'] as const) test(`mounted held ${kind} removal keeps a deliberate ${moved} instead of stealing focus`, async ({ desktop }) => {
+for (const kind of ['acknowledge', 'release'] as const) test(`mounted held ${kind} removal preserves a deliberate owner focus move (${kind})`, async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
   try {
     await f.open(); await f.inspectAndResolve();
     await f.detail.getByRole('button', { name: 'Compare retained request', exact: true }).click();
     await f.control({ kind: 'compare', index: 0, disposition: kind === 'acknowledge' ? 'accepted' : 'absent' });
     await expect(f.region).toContainText(kind === 'acknowledge' ? 'Verified accepted' : 'Verified absent');
-    await f.region.getByRole('button', { name: kind === 'acknowledge' ? 'Acknowledge accepted request' : 'Release retained request', exact: true }).click();
+    const action = f.region.getByRole('button', { name: kind === 'acknowledge' ? 'Acknowledge accepted request' : 'Release retained request', exact: true });
+    await action.focus();
+    expect(await activeText(page)).toBe(kind === 'acknowledge' ? 'Acknowledge accepted request' : 'Release retained request');
+    await page.keyboard.press('Enter');
     await expect(f.host).toHaveAttribute('data-actions', '1');
     const scrolled = await f.outer.evaluate(el => { el.scrollTop = 200; return el.scrollTop; });
     expect(scrolled).toBeGreaterThan(0);
-    // The owner deliberately moves focus or directly blurs while cleanup is still held.
-    if (moved === 'focus') { await f.owner.focus(); expect(await active(page)).toBe(OWNER); }
-    else await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    // The owner deliberately moves focus to a still-mounted control while cleanup is held.
+    await f.owner.focus(); expect(await activeText(page)).toBe(OWNER);
     const panelTop = await f.region.evaluate(el => el.getBoundingClientRect().top);
     await f.control({ kind: 'action', index: 0 });
     await expect(f.region).toContainText('Matching local request removed');
-    if (moved === 'focus') expect(await active(page)).toBe(OWNER);
-    else expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    // Removal must not steal the moved focus and must not scroll the owner away.
+    expect(await activeText(page)).toBe(OWNER);
     expect(await f.outer.evaluate(el => el.scrollTop)).toBe(scrolled);
     expect(await f.region.evaluate(el => el.getBoundingClientRect().top)).toBe(panelTop);
+    // Later commits cannot replay it either, and a later direct blur is left alone.
     await f.control({ kind: 'disconnect' }); await f.control({ kind: 'reconnect' });
-    expect(await active(page)).toBe(moved === 'focus' ? OWNER : '');
+    expect(await activeText(page)).toBe(OWNER);
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await f.control({ kind: 'disconnect' }); await f.control({ kind: 'reconnect' });
+    expect(await isBody(page)).toBe(true);
   } finally { await f.dispose(); }
 });
-test('mounted removal returns focus to discovery when the initiating action still owns it', async ({ desktop }) => {
+for (const kind of ['acknowledge', 'release'] as const) test(`mounted held ${kind} removal restores discovery only because its own control was removed (${kind})`, async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
   try {
     await f.open(); await f.inspectAndResolve();
     await f.detail.getByRole('button', { name: 'Compare retained request', exact: true }).click();
-    await f.control({ kind: 'compare', index: 0, disposition: 'accepted' });
-    await f.region.getByRole('button', { name: 'Acknowledge accepted request', exact: true }).click();
+    await f.control({ kind: 'compare', index: 0, disposition: kind === 'acknowledge' ? 'accepted' : 'absent' });
+    const action = f.region.getByRole('button', { name: kind === 'acknowledge' ? 'Acknowledge accepted request' : 'Release retained request', exact: true });
+    await action.focus(); await page.keyboard.press('Enter');
     await expect(f.host).toHaveAttribute('data-actions', '1');
+    // Starting the action clears proof, so this very control unmounts while cleanup is
+    // still held: the owner has not moved anywhere, and focus is lost to the body.
+    await expect(f.region.getByRole('button', { name: kind === 'acknowledge' ? 'Acknowledge accepted request' : 'Release retained request', exact: true })).toHaveCount(0);
+    expect(await isBody(page)).toBe(true);
+    const scrolled = await f.outer.evaluate(el => { el.scrollTop = 200; return el.scrollTop; });
+    expect(scrolled).toBeGreaterThan(0);
+    const panelTop = await f.region.evaluate(el => el.getBoundingClientRect().top);
     await f.control({ kind: 'action', index: 0 });
     await expect(f.region).toContainText('Matching local request removed');
+    // Focus returns to discovery because the initiating control itself was removed, and
+    // the panel does not scroll the owner's position away.
     await expect(f.region.getByRole('button', { name: 'Refresh retained Run now requests', exact: true })).toBeFocused();
-    await expect(f.detail).toHaveCount(0);
-    // Remount without any intervening navigation: the earlier restoration is not replayed.
-    await f.owner.focus(); expect(await active(page)).toBe(OWNER);
-    const summariesBefore = Number(await f.host.getAttribute('data-summaries'));
-    await f.control({ kind: 'remount' });
-    // The remounted view really re-read discovery, then left the owner's focus alone.
-    await expect.poll(async () => Number(await f.host.getAttribute('data-summaries'))).toBeGreaterThan(summariesBefore);
-    expect(await active(page)).toBe(OWNER);
-    await expect(f.detail).toHaveCount(0);
+    expect(await f.outer.evaluate(el => el.scrollTop)).toBe(scrolled);
+    expect(await f.region.evaluate(el => el.getBoundingClientRect().top)).toBe(panelTop);
+    // That restoration is one-shot: a later commit does not replay it.
+    await f.owner.focus(); expect(await activeText(page)).toBe(OWNER);
+    await f.control({ kind: 'disconnect' }); await f.control({ kind: 'reconnect' });
+    expect(await activeText(page)).toBe(OWNER);
   } finally { await f.dispose(); }
 });
-test('mounted authoritative removal settles a genuine connected parent operation and preserves replacement ownership', async ({ desktop }) => {
+test('mounted recovery removal retires a finished unknown parent operation and preserves replacement ownership', async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
   try {
     await f.open();
-    // A genuine connected parent Run now in the independent writer panel: its custody
-    // capture is held, so that panel owns an unresolved operation registered for exactly
-    // this retained tuple while the recovery view stays interactive.
+    // The writer's genuine Run now finishes with an unknown reply: no held completion can
+    // retire the operation later, so only authoritative recovery removal can.
+    await f.control({ kind: 'capture-held', value: false });
     await f.writerPanel.getByRole('button', { name: 'Run now', exact: true }).first().click();
     await expect(f.host).toHaveAttribute('data-parent-writes', '1');
-    await f.inspectAndResolve();
+    await expect(f.writerPanel.getByRole('button', { name: 'Retry original operation', exact: true })).toBeVisible();
+    // The captured binding is a different tuple than the seeded one, so discovery must be
+    // explicitly refreshed and the exact captured routine awaited before inspection.
+    const capturedRoutine = (await f.host.getAttribute('data-captured-routine-id'))!;
+    const capturedControl = (await f.host.getAttribute('data-captured-request-id'))!;
+    const summariesBefore = Number(await f.host.getAttribute('data-summaries'));
+    await f.region.getByRole('button', { name: 'Refresh retained Run now requests', exact: true }).click();
+    await expect.poll(async () => Number(await f.host.getAttribute('data-summaries'))).toBeGreaterThan(summariesBefore);
+    const inspect = f.region.getByRole('button', { name: `Inspect retained Run now: ${capturedRoutine}`, exact: true });
+    await expect(inspect).toBeEnabled(); await inspect.click();
+    await expect(f.host).toHaveAttribute('data-reads', '1');
+    await f.control({ kind: 'read', index: 0 });
+    await expect(f.detail).toBeVisible();
+    // The displayed detail is the exact captured binding, not the earlier seed.
+    await expect(f.detail).toContainText(capturedRoutine);
+    await expect(f.detail).toContainText(capturedControl);
     await f.detail.getByRole('button', { name: 'Compare retained request', exact: true }).click();
     await f.control({ kind: 'compare', index: 0, disposition: 'accepted' });
     await expect(f.region).toContainText('Verified accepted');
-    // Authoritative removal in the recovery view settles that exact registered operation.
     await f.region.getByRole('button', { name: 'Acknowledge accepted request', exact: true }).click();
     await expect(f.host).toHaveAttribute('data-actions', '1');
     await f.control({ kind: 'action', index: 0 });
     await expect(f.region).toContainText('Matching local request removed');
-    // The held parent reply now arrives. Because removal settled that exact operation,
-    // its completion retires the owning write instead of leaving it retained forever.
-    await f.control({ kind: 'auto' });
-    await f.control({ kind: 'parent', index: 0 });
+    // Recovery removal itself retired that exact registered operation: the retained
+    // unknown-reply control is gone without any held completion being resolved.
     await expect(f.writerPanel.getByRole('button', { name: 'Retry original operation', exact: true })).toHaveCount(0);
-    // A replacement write is owned independently and is not refused as a retained
-    // operation: the earlier settlement neither blocks nor steals the newer one.
+    // A replacement write is owned independently, is not refused as a retained operation,
+    // and its own completion does not resurrect the earlier one.
     const runNow = f.writerPanel.getByRole('button', { name: 'Run now', exact: true }).first();
     await expect(runNow).toBeEnabled(); await runNow.click();
     await expect(f.host).toHaveAttribute('data-parent-writes', '2');
     await expect(f.writerPanel).not.toContainText('Resolve the retained original operation');
-    await f.control({ kind: 'parent', index: 1 });
+    await expect(f.writerPanel.getByRole('button', { name: 'Retry original operation', exact: true })).toBeVisible();
+  } finally { await f.dispose(); }
+});
+test('mounted recovery removal settles a held parent completion without blocking a replacement', async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  try {
+    await f.open();
+    // Held-completion variant: the parent reply is still in flight when removal runs, so
+    // its settlement must be deferred to its own completion rather than dropped.
+    await f.writerPanel.getByRole('button', { name: 'Run now', exact: true }).first().click();
+    await expect(f.host).toHaveAttribute('data-parent-writes', '1');
+    const capturedRoutine = (await f.host.getAttribute('data-captured-routine-id'))!;
+    const summariesBefore = Number(await f.host.getAttribute('data-summaries'));
+    await f.region.getByRole('button', { name: 'Refresh retained Run now requests', exact: true }).click();
+    await expect.poll(async () => Number(await f.host.getAttribute('data-summaries'))).toBeGreaterThan(summariesBefore);
+    await f.region.getByRole('button', { name: `Inspect retained Run now: ${capturedRoutine}`, exact: true }).click();
+    await expect(f.host).toHaveAttribute('data-reads', '1');
+    await f.control({ kind: 'read', index: 0 });
+    await f.detail.getByRole('button', { name: 'Compare retained request', exact: true }).click();
+    await f.control({ kind: 'compare', index: 0, disposition: 'accepted' });
+    await f.region.getByRole('button', { name: 'Acknowledge accepted request', exact: true }).click();
+    await expect(f.host).toHaveAttribute('data-actions', '1');
+    await f.control({ kind: 'action', index: 0 });
+    await expect(f.region).toContainText('Matching local request removed');
+    // The held parent reply completes: its post-success path consumes the deferred
+    // settlement and retires the owning operation.
+    await f.control({ kind: 'auto' });
+    await f.control({ kind: 'parent', index: 0 });
     await expect(f.writerPanel.getByRole('button', { name: 'Retry original operation', exact: true })).toHaveCount(0);
+    const runNow = f.writerPanel.getByRole('button', { name: 'Run now', exact: true }).first();
+    await expect(runNow).toBeEnabled(); await runNow.click();
+    await expect(f.host).toHaveAttribute('data-parent-writes', '2');
   } finally { await f.dispose(); }
 });
