@@ -427,3 +427,33 @@ the full multi-feature startup sequence and HTTP race with actual production wir
 D registers the frozen strict v7 operations and adds controlled read-only `routine_get`, `routine_capabilities` and `inbox_get`, with `routine`, `capabilities` and `inbox_item` replies. Saved-ID reads do not mutate private markers, confirmation, read state or expiry. Inbox destination resolution checks current Engine result/task/routine/proposal/Action bindings rather than list membership.
 
 V7 `task_admit` additionally requires the owner's reviewed public capability selections. A digest of that immutable review joins the existing task/request definition hash; new admissions resolve the exact Engine ceiling in B's native transaction. Existing identical retries converge without requiring a revoked grant to be re-enabled. Legacy v1–v6 TaskCreate/TaskView formats stay unchanged. Main-only host/lifecycle envelopes and `desktopStatus` report actual platform state independently of desired settings. See [production transport](CONTRACTS.md#private-proactive-v7-p1-006d) and [review-branch evidence](evidence/p1-006d/README.md).
+
+## Additive exact occurrence read and Run now receipt (Issue #115)
+
+Private schema v13 freezes `occurrence_get` with the sole strict UUID triple
+`{conversationId,routineId,occurrenceId}` and success kind `occurrence_get`, value
+`{conversationId,occurrence:Occurrence}`. Both complete serialized UTF-8 envelopes
+are limited to 4,096 bytes; existing fixed proactive errors apply. Production
+`ProactiveClient.occurrence` reaches only this read. V1–v12 and all existing native
+formats/cursors retain their shapes. Full boundary checks and authorization are
+specified in [the v13 transport contract](CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115).
+
+Engine reauthorizes current ordinary registry/native ownerless-unforked identity
+and matching ledger on every call. Only directly addressed native routine and
+occurrence records are read; the occurrence's frozen source must match its
+routine's immutable source and requested conversation. A historical occurrence
+need not have the routine's current revision. Archive/end and removed execution
+capabilities do not prevent an otherwise authorized read. Unknown/unauthorized
+bindings return not_found; corrupt present state is preserved and fails closed.
+The ceiling is 8 application snapshot/native-view reads plus 1 handle lookup,
+with no catalog/entry traversal, task refresh, commit, marker creation, wake,
+admission, submission or dispatch.
+
+Run-now control receipts remain original mutation acknowledgements even after
+the occurrence advances; they are never current-status lookups. Renderer retains
+one current receipt per source panel session independently of page membership,
+validates the acknowledgement against its captured routine/revision/run-now
+operation and keeps newer exact status separate. Explicit Open uses the saved
+non-null task binding and existing task outcome/attention/Action semantics.
+Unacknowledged operations retain only existing in-window original retry custody;
+no complete-app-loss journal or new execution permission is introduced.

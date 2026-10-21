@@ -236,3 +236,24 @@ immediately, and Run now stays separate. Delivered #111 uses this same editor.
 map default controller/component and real Harness/SQLite regressions to authored
 Electron correction/confirmation/run/restart journeys. Actual isolated Electron,
 final exact-head host validation and fresh independent Review remain pending_host/unrun.
+
+## Run now receipt (Issue #115)
+
+`run-receipt.ts` retains validated immutable acknowledgement/source/control UUID
+in a window session, independently of history arrays. The existing shared mutation
+execution token still serializes original retries across remount; settlement
+updates the session even when its initiating view is gone. Invalid or mismatched
+acknowledgement stays unknown. Later revision/editor state cannot rebuild inputs.
+A mutation retry never replaces the last successfully read status.
+
+Explicit refresh calls only optional legacy-compatible `client.occurrence` with
+the captured conversation/routine/occurrence triple. Strict DTO and immutable
+revision/kind/time/task checks, generation/navigation/connection/mounted fences
+protect status. Unsupported and unavailable are explicit; failed reads retain
+last-confirmed content with Open disabled. Remount/reconnect never replay work.
+`RunReceipt` renders bounded inert attribution and truthful reservation/admission
+copy. Explicit saved-task Open reuses TaskWorkspace and the existing one-use
+entry/return focus and panel reveal, independent of page membership. Receipt entry
+and original-retry focus also wait for enabled controls, respect owner movement
+and composition/229, and use preventScroll. Full Renderer loss clears presentation;
+existing history recovers durable identities. [Acceptance and actual checks](../../../../../docs/evidence/issue-115/README.md).

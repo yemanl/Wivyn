@@ -1091,3 +1091,67 @@ for (const kind of ['request', 'zero_tools', 'tool', 'deadline'] as const) test(
     assert.deepEqual((await service().proposal(preview.proposalId))!.proposal, preview); assert.equal(f.sends(), sends); assert.equal(implementations, tools); repair.dispose();
   } finally { await f.close(); }
 });
+
+test('exact occurrence v13 uses direct bounded zero-commit reads for a genuine 33rd reservation, admission, result and keyless reopen', { timeout: 30_000 }, async t => {
+  const { seedRunHistory } = await import('../../../tests/desktop/routine-run-setup.js');
+  const { occurrenceGetRequest } = await import('./occurrence-get-service.js');
+  const { OccurrenceGetRequestSchema, validateOccurrenceGetReply } = await import('@wivyn/contracts');
+  const { MessageChannel } = await import('node:worker_threads');
+  const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
+  const { Documents } = await import('./routines/storage.js');
+  let harness!: Harness; const open = Harness.open.bind(Harness);
+  t.mock.method(Harness, 'open', async (...args: Parameters<typeof Harness.open>) => { harness = await open(...args); return harness; });
+  const f = await fixture();
+  try {
+    const conversationId = (await f.agent.snapshot()).conversationId;
+    await f.agent.close(); const seeded = await seedRunHistory(f.directory, conversationId);
+    // fixture.reopen closes an already-closed Agent idempotently, then opens the same native store.
+    await f.reopen();
+    const service = () => f.agent.proactive.routines();
+    const control = { routineId: seeded.routine.routineId, expectedRevision: 1, requestId: randomUUID() };
+    const ack = await service().runNow(control);
+    assert.equal(ack.status, 'reserved'); assert.equal(ack.taskId, null);
+    const page = await service().occurrences({ routineId: control.routineId, limit: 32 });
+    assert.equal(page.items.length, 32); assert.ok(page.next); assert.ok(!page.items.some(o => o.occurrenceId === ack.occurrenceId));
+    const request = OccurrenceGetRequestSchema.parse({ schemaVersion: 13, id: randomUUID(), operation: 'occurrence_get', input: { conversationId, routineId: control.routineId, occurrenceId: ack.occurrenceId } });
+    await f.agent.proactive.wake();
+    const task = await until(() => f.agent.proactive.tasks().history.page({ conversationId }), p => p.items[0]?.status === 'completed');
+    const binding = { conversationId, taskId: task.items[0]!.taskId };
+    const report = (await f.agent.proactive.tasks().history.result(task.items[0]!.resultId!))!;
+    assert.equal(report.occurrenceId, ack.occurrenceId); assert.equal(report.routineId, control.routineId);
+    await f.agent.proactive.tasks().archive({ ...binding, archived: true });
+    const ended = await service().end({ routineId: control.routineId, expectedRevision: 1, requestId: randomUUID() }); assert.equal(ended.status, 'ended');
+    await f.agent.updateConversation({ action: 'archive', conversationId, archived: true });
+    await f.agent.proactive.wake(); f.agent.proactive.seal();
+    assert.deepEqual(await service().runNow(control), ack, 'mutation retry returns original reservation rather than refreshed state');
+    let reads = 0, lookups = 0, commits = 0;
+    const snapshot = harness.snapshot.bind(harness);
+    t.mock.method(harness, 'snapshot', (async (...args: unknown[]) => { reads++; if (args[0] === Documents) assert.match(String(args[1]), /^(routine|occurrence)\//); return (snapshot as (...a: unknown[]) => Promise<unknown>)(...args); }) as typeof harness.snapshot);
+    const conversation = harness.conversation.bind(harness); const seen = new WeakSet<object>();
+    t.mock.method(harness, 'conversation', async (...args: Parameters<typeof conversation>) => {
+      lookups++; const handle = await conversation(...args);
+      if (handle && !seen.has(handle)) { seen.add(handle); const view = handle.viewState.bind(handle); t.mock.method(handle, 'viewState', async (...args: Parameters<typeof view>) => { reads++; return view(...args); }); }
+      return handle;
+    });
+    const unsub = harness.subscribeCommits(() => { commits++; }); const sends = f.sends();
+    const read = async (raw = request) => { reads = 0; lookups = 0;
+      const { port1, port2 } = new MessageChannel();
+      let result: Awaited<ReturnType<typeof occurrenceGetRequest>>;
+      try {
+        port2.once('message', async input => { port2.postMessage(await occurrenceGetRequest(f.agent, input)); });
+        result = await new Promise((resolve, reject) => { port1.once('message', reply => { try { resolve(validateOccurrenceGetReply(reply, raw)); } catch (error) { reject(error); } }); port1.postMessage(raw); });
+      } finally { port1.close(); port2.close(); } assert.ok(reads <= 8, `reads=${reads}`); assert.ok(lookups <= 1); assert.equal(commits, 0); assert.equal(f.sends(), sends); return result; };
+    const exact = await read(); assert.equal(exact.kind, 'occurrence_get'); if (exact.kind !== 'occurrence_get') throw new Error('missing exact');
+    assert.equal(exact.value.occurrence.taskId, binding.taskId); assert.equal(exact.value.occurrence.revision, 1);
+    for (const changed of [{ conversationId: randomUUID() }, { routineId: randomUUID() }, { occurrenceId: randomUUID() }]) { const reply = await read({ ...request, input: { ...request.input, ...changed } }); assert.equal(reply.kind, 'error'); if (reply.kind === 'error') assert.equal(reply.code, 'not_found'); }
+    unsub(); t.mock.restoreAll();
+    t.mock.method(Harness, 'open', async (...args: Parameters<typeof Harness.open>) => { harness = await open(...args); return harness; });
+    await f.reopen(true); const reopened = await occurrenceGetRequest(f.agent, request); assert.equal(reopened.kind, 'occurrence_get'); if (reopened.kind === 'occurrence_get') assert.equal(reopened.value.occurrence.taskId, binding.taskId);
+    assert.deepEqual(await f.agent.proactive.tasks().history.result(report.resultId), report); assert.equal(f.sends(), sends);
+    const later = await service().occurrences({ routineId: control.routineId, limit: 32, cursor: (await service().occurrences({ routineId: control.routineId, limit: 32 })).next! });
+    assert.equal(later.items[0]!.occurrenceId, ack.occurrenceId);
+    // Preserve and safely reject a present corrupt keyed row.
+    await harness.commit(async tx => { (await tx.doc(Documents, `occurrence/${ack.occurrenceId}`, null)).json = '{}'; }, context);
+    const corrupt = await occurrenceGetRequest(f.agent, request); assert.equal(corrupt.kind, 'error'); if (corrupt.kind === 'error') assert.equal(corrupt.code, 'corrupt_store');
+  } finally { await f.close(); }
+});

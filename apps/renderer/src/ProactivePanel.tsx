@@ -1,3 +1,6 @@
+import type { RunReceiptState } from './features/routines/run-receipt';
+import { createRunReceipt, createRunReceiptSession } from './features/routines/run-receipt';
+import { RunReceipt } from './features/routines/RunReceipt';
 import { createExpiredReview } from './features/routines/expired-review';
 import { createRepairSession, createRoutineRepair } from './features/routines/repair-controller';
 import { RoutineCapabilities } from './features/routines/RoutineCapabilities';
@@ -22,6 +25,8 @@ import { matchesResultTarget } from './features/tasks/result-lookup';
 import type { ResultLookupState } from './features/tasks/result-lookup';
 import { TaskWorkspace } from './TaskWorkspace';
 
+const runReceiptWrites = new WeakSet<() => Promise<void>>();
+const runReceipts = new Map<string, ReturnType<typeof createRunReceiptSession>>();
 const taskTargets = new Map<string, TaskBinding>();
 const routineWrites = new Set<() => Promise<void>>();
 const proposalWrites = new Set<() => Promise<void>>();
@@ -30,6 +35,13 @@ const repairSessions = new Map<string, ReturnType<typeof createRepairSession>>()
 export function ProactivePanel({ conversationId, reportMemory: suppliedReportMemory, referenceDestination, onBack, onReference, onAction, onLocked, connected, onTaskTarget, client = window.wivyn.proactive, readPlatform = window.wivyn.desktopStatus }: {
   conversationId: string; reportMemory?: ProactiveReportMemory; referenceDestination?: string; connected: boolean; onBack(): void; onReference: StageResult; onAction(target: ActionTarget, source?: ActionSource): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void; client?: ProactiveClient; readPlatform?: () => Promise<DesktopPlatform>;
 }) {
+  const [receipt] = useState(() => {
+    const session = runReceipts.get(conversationId) ?? createRunReceiptSession();
+    runReceipts.set(conversationId, session); return createRunReceipt(client, session, { navigation: () => navigationGeneration.current });
+  });
+  const receiptState = useSyncExternalStore(receipt.subscribe, receipt.state, receipt.state);
+  useLayoutEffect(() => { receipt.connection(connected); }, [receipt, connected]);
+  useLayoutEffect(() => () => { receiptFocus.current?.source.dispose(); receiptFocus.current = null; receipt.dispose(); }, [receipt]);
   const [reportMemory] = useState(() => suppliedReportMemory ?? createProactiveReportMemory());
   const [taskTarget, setTaskTarget] = useState<TaskBinding | undefined>(taskTargets.get(conversationId));
   const [taskNavigation, updateTaskNavigation] = useState(reportMemory.taskNavigation);
@@ -61,6 +73,35 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       pending.source.dispose();
     }
   }, [routineRun, tab]);
+  const receiptFocus = useRef<{ source: ActionSource; before: RunReceiptState['receipt']; navigation: number } | null>(null);
+  useLayoutEffect(() => {
+    const focus = receiptFocus.current;
+    if (!focus || busy) return;
+    receiptFocus.current = null;
+    if (focus.source.finish() && alive.current && connection.current && focus.navigation === navigationGeneration.current) {
+      const target = receiptState.receipt !== focus.before ? panel.current?.querySelector<HTMLElement>('[data-receipt-refresh]:not(:disabled)')
+        : panel.current?.querySelector<HTMLElement>('[data-original-operation]:not(:disabled)');
+      if (target) { target.focus({ preventScroll: true }); revealRoutineControl(panel.current, target); }
+      else if (focus.source.restore(() => panel.current?.querySelector<HTMLElement>('[data-routine-tab]') ?? null)) revealRoutineControl(panel.current, document.activeElement as HTMLElement);
+    }
+  });
+  function requestRunNow(routine: Routine) {
+    if (!alive.current || !connection.current || busy || mutating.current || repairSession.execution()) return;
+    receiptFocus.current?.source.dispose();
+    receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: receipt.state().receipt, navigation: navigationGeneration.current };
+    const operation = receipt.operation(routine); runReceiptWrites.add(operation);
+    void run(operation, true, true);
+  }
+  function openReceipt() {
+    const state = receipt.state(); const binding = receipt.binding();
+    if (!binding || !state.receipt || !state.confirmed || busy || mutating.current) return;
+    const source = captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null, () => panel.current?.querySelector<HTMLElement>('[data-receipt-open]') ?? null);
+    retireSavedNavigation(); setTab('tasks');
+    routineRunSource.current = source; pendingRunFocus.current = { kind: 'destination', source };
+    setRoutineRun({ binding, occurrence: { ...state.confirmed }, title: state.receipt.title });
+    taskTargets.set(conversationId, binding); setTaskTarget(binding);
+    setTaskNavigation(navigationGeneration.current); onTaskTarget?.(binding);
+  }
   function openRoutineRun(routine: Routine, occurrence: Occurrence) {
     if (!alive.current || !connection.current || busy || mutating.current) return;
     const binding = occurrenceBinding(routines.items, occurrences, routine, occurrence);
@@ -162,6 +203,13 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
   useEffect(() => { if (alive.current) onLocked(mutating.current || !!repairSession.execution()); }, [repairState, repairSession]);
   const lastNavigation = useRef<string | null>(reportMemory.lastNavigation);
   const navigationGeneration = useRef(reportMemory.taskNavigation);
+  const receiptNavigation = useRef(navigationGeneration.current);
+  useLayoutEffect(() => {
+    if (receiptNavigation.current === navigationGeneration.current) return;
+    receiptNavigation.current = navigationGeneration.current;
+    receipt.invalidate();
+    receiptFocus.current?.source.dispose(); receiptFocus.current = null;
+  });
   const navigationPending = useRef<number | null>(null);
   const navigationSource = useRef<ActionSource | null>(null);
   const failedSource = useRef<{ version: number; source: ActionSource } | null>(null);
@@ -337,14 +385,15 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
     {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
     {error && <p role="alert">{error}</p>}
-    {pending.current && <button disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
+    {pending.current && <button data-original-operation="" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (runReceiptWrites.has(pending.current!)) { receiptFocus.current?.source.dispose(); receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: receipt.state().receipt, navigation: navigationGeneration.current }; } if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
     {(tab === 'routines' || routineRun) && <div hidden={tab !== 'routines'} inert={tab !== 'routines'} data-routine-source>
       {expiredState.message && <p role={expiredState.status === 'unavailable' ? 'alert' : 'status'}>{expiredState.message}</p>}
+      <RunReceipt state={receiptState} connected={connected} busy={busy} onRefresh={() => void receipt.refresh()} onOpen={openReceipt} />
       <RoutineCenter onPrepareExpired={prepareExpired} onOpenOccurrence={openRoutineRun} activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
         occurrencesUnavailable={routineView.occurrencesUnavailable} onActiveOnly={value => { if (connected && !busy) void routinePages.filter(value); }}
         routines={routines.items} proposals={proposals} occurrences={occurrences} busy={busy} now={new Date().toISOString()} error={error}
         onConfirm={input => void run(async () => { await client.confirm(input); }, true, true)}
-        onControl={(operation, routine) => { const input = { routineId: routine.routineId, expectedRevision: routine.revision, requestId: crypto.randomUUID() }; void run(async () => { await client[operation](input); }, true, true); }}
+        onControl={(operation, routine) => { if (operation === 'runNow') { requestRunNow(routine); return; } const input = { routineId: routine.routineId, expectedRevision: routine.revision, requestId: crypto.randomUUID() }; void run(async () => { await client[operation](input); }, true, true); }}
         onEdit={editRoutine}
         onReload={() => { if (connected && !busy) { void routinePages.refresh(); void loadProposals(undefined, true); } }}
         {...(routines.next ? { onMore: () => { if (connected && !busy) void routinePages.next(); } } : {})} />

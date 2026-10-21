@@ -1,3 +1,4 @@
+import { OccurrenceGetRequestSchema, validateOccurrenceGetReply } from '@wivyn/contracts';
 import { TaskCustodyRequestSchema, TaskCustodyReplySchema, validateTaskConfirmationAdmissionResult } from '@wivyn/contracts';
 import { RoutineFilteredRequestSchema, validateRoutineFilteredReply } from '@wivyn/contracts';
 import { InboxFilteredRequestSchema, validateInboxFilteredReply } from '@wivyn/contracts';
@@ -61,6 +62,15 @@ const bridge: DesktopBridge = {
   pins: { read: () => pinsCall('pins_read', {}), set: input => pinsCall('pins_set', input) },
   desktopStatus: async () => DesktopPlatformSchema.parse(await ipcRenderer.invoke('wivyn:desktop_status')),
   proactive: {
+    occurrence: async (...args: [import('@wivyn/contracts').OccurrenceGetInput]) => {
+      if (args.length !== 1) throw new Error('invalid_input');
+      const parsed = OccurrenceGetRequestSchema.safeParse({ schemaVersion: 13, id: globalThis.crypto.randomUUID(), operation: 'occurrence_get', input: args[0] });
+      if (!parsed.success) throw new Error('invalid_input');
+      const request = parsed.data;
+      const reply = validateOccurrenceGetReply(await ipcRenderer.invoke('wivyn:occurrence_get', request), request);
+      if (reply.kind === 'error') throw new Error(reply.code);
+      return reply.value;
+    },
     confirmations: {
       summaries: async (...args: []) => { if (args.length) throw new Error('invalid_input'); return await custodyCall('summaries', {}) as Awaited<ReturnType<import('@wivyn/contracts').TaskConfirmationClient['summaries']>>; },
       read: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await custodyCall('read', args[0]) as import('@wivyn/contracts').ReviewedTaskAdmission; },

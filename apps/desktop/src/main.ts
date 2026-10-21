@@ -1,3 +1,4 @@
+import { OccurrenceGetRequestSchema, validateOccurrenceGetReply, MAX_OCCURRENCE_BYTES } from '@wivyn/contracts';
 import { TaskAdmissionCompareRequestSchema, validateTaskAdmissionCompareReply, TaskCustodyRequestSchema, TaskCustodyReplySchema, TaskCustodyErrorSchema, ProactiveErrorSchema } from '@wivyn/contracts';
 import { captureTaskConfirmation } from './task-confirmation-admission.js';
 import { createTaskCustody } from './task-confirmations.js';
@@ -166,7 +167,7 @@ async function start() {
     }
     let parsed;
     try {
-      if ((data?.schemaVersion === 12 || data?.schemaVersion === 11 || data?.schemaVersion === 10 || data?.schemaVersion === 9 || data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 12 ? 131_072 : data.schemaVersion === 11 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 10 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 9 ? MAX_SKILL_REPLY_BYTES : data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
+      if ((data?.schemaVersion === 13 || data?.schemaVersion === 12 || data?.schemaVersion === 11 || data?.schemaVersion === 10 || data?.schemaVersion === 9 || data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 13 ? MAX_OCCURRENCE_BYTES : data.schemaVersion === 12 ? 131_072 : data.schemaVersion === 11 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 10 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 9 ? MAX_SKILL_REPLY_BYTES : data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
       parsed = DesktopReplySchema.safeParse(data);
     } catch { rejectRequests(); return; }
     if (!parsed.success) { rejectRequests(); return; }
@@ -355,6 +356,16 @@ async function start() {
       }
     });
   }
+  ipcMain.handle('wivyn:occurrence_get', async (event, ...args: unknown[]) => {
+    let request: import('@wivyn/contracts').OccurrenceGetRequest;
+    try {
+      trusted(event, args, true);
+      if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_OCCURRENCE_BYTES) throw new Error();
+      request = OccurrenceGetRequestSchema.parse(args[0]);
+    } catch { throw new Error('invalid_input'); }
+    try { return validateOccurrenceGetReply(await call(request), request); }
+    catch { return { schemaVersion: 13, id: request.id, kind: 'error', code: 'runtime_unavailable' }; }
+  });
   ipcMain.handle('wivyn:routine_page_filtered', async (event, ...args: unknown[]) => {
     let request: import('@wivyn/contracts').RoutineFilteredRequest;
     try {

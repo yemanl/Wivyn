@@ -2403,3 +2403,56 @@ Correction-local verification returned direct status 0 for complete typecheck,
 (**106 Markdown files / 804 local links**). The separate admission-validation record
 binds current inputs and measured outputs. No production bundling change is included;
 corrected focused/full Electron and fresh independent Review remain pending_host/unrun.
+
+## Issue #115: connect an acknowledged Run now to its exact run and task
+
+Explicit Run now now retains a window-session receipt independently of routine
+and occurrence pages. It identifies the validated source/routine/occurrence,
+saved revision, run-now kind, control UUID and Engine-saved request time, keeping
+original acknowledgement separate from refreshed scheduling status and task
+outcome. Explicit Refresh run status uses only a strict private v13 exact-occurrence
+read. Validated saved task bindings open the existing TaskWorkspace/Back path,
+including archive/later pages with ordinary chat unchanged. Source editor/page/
+preview/raw allowance and existing attention/Action/follow-up retain their owners.
+
+The additive UUID-triple read checks current ordinary registry/native metadata/
+ledger provenance and directly keyed routine/occurrence integrity. Both full
+serialized UTF-8 envelopes are capped at 4096 bytes; each call uses at most eight
+application snapshot/native-view reads plus one handle lookup (current success:
+five reads). Native regressions instrument bounds and zero commits/provider sends,
+marker-free absence, taskless states, corrupt source, owned/forked rejection,
+historical revision/end/archive and genuine 33rd-occurrence result/keyless recovery.
+The read does no catalog/entry traversal, task refresh, document creation,
+reconciliation, wake, admission or dispatch. Original mutation retry remains
+immutable and serialized across supported remount; it cannot downgrade newer
+status. Failed/mismatched status and disconnect disable Open while preserving
+labelled confirmed content. Remount/reconnect never resend/refresh/open work.
+
+Default contract/controller/component/private-boundary and connected native
+regressions plus two genuine and two supplemental Electron journeys are authored.
+The [A1–A6 evidence and actual command record](evidence/issue-115/README.md) separates
+executed offline checks from **pending_host/unrun** actual Electron, fresh frozen
+preparation, final exact-head/diff-bound full gates and fresh independent Review.
+Implementation readiness is ready_for_validation, not acceptance or milestone
+completion. Full Renderer loss clears the receipt; existing explicit history
+recovers durable identities. No dependency, manifest, native format, scheduling,
+permission/accounting policy or trusted harness change is included.
+
+Issue #115 offline checks passed with direct process status 0: complete typecheck,
+**902 core/integration tests**, **24 script passes / one platform skip**, build,
+smoke, bundle-check and docs (**107 Markdown files / 820 local links**). The
+supplemental JSX bundle compiles without DOM/Electron execution. The command
+record retains the earlier script-docs failure separately from the successful
+complete rerun, with post-edit source/test/doc hashes. A final spec-only addition
+to the existing exact preload allowlist expects the authorized `occurrence`
+method; the separate final typecheck/docs record covers it. Actual Electron,
+complete final host validation and fresh independent Review remain pending_host/unrun.
+
+Final entry-keyboard verification also guards Run now against composition/229
+before its exact callback. The component regression and genuine UI journey retain
+ordinary explicit activation. All offline commands again returned status 0 after
+this addition: typecheck, **903 core/integration passes**, **24 script passes / one
+platform skip**, build, smoke, bundle-check and docs (**107 files / 820 links**).
+The latest command record binds this source and its final documentation update;
+actual Electron and all mandatory final host gates/independent Review remain
+pending_host/unrun.

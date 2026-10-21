@@ -126,3 +126,14 @@ uncertain file operation or forwarded failure cannot. Preload validates it befor
 reporting `confirmation_not_attempted`, allowing the exact rejected draft to stay
 editable. The legacy v7 protocol and its error set retain their shapes. See
 [review regressions and pending host checks](../../docs/evidence/issue-99/README.md#independent-review-r1r5-corrections).
+
+## Exact run status v13 (Issue #115)
+
+The fixed `proactive.occurrence(input)` method generates correlation and accepts
+exactly one strict UUID triple. Main accepts exactly one full envelope on
+`wivyn:occurrence_get`, validates owning sender/top-frame/app URL and forwards over
+the existing bounded worker transport. Both full envelopes are capped at 4,096
+UTF-8 bytes; Main and preload validate correlation/kind/exact returned triple.
+There is no journal or generic IPC. [Protocol](../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115)
+and [executed boundary tests/pending Electron proof](../../docs/evidence/issue-115/README.md)
+record the scope and limits.

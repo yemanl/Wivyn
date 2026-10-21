@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import type { Tx } from '@earendil-works/pi-durable';
-import { RoutineFilteredInputSchema, RoutineDefinitionSchema, RoutineDecisionSchema, RoutineControlSchema, PublicTimeSchema, RoutineSchema, OccurrenceSchema, RoutineProposalSummarySchema, TaskSummarySchema } from '@wivyn/contracts';
+import { OccurrenceGetInputSchema, RoutineFilteredInputSchema, RoutineDefinitionSchema, RoutineDecisionSchema, RoutineControlSchema, PublicTimeSchema, RoutineSchema, OccurrenceSchema, RoutineProposalSummarySchema, TaskSummarySchema } from '@wivyn/contracts';
 import type { Routine, RoutineProposal, Occurrence, ProactiveClient, ProactiveRequest } from '@wivyn/contracts';
 import type { RoutineModule, RoutineModulePorts, OccurrenceAuthorityPort, OccurrenceAdmission, PermissionCeiling, DurableEvent } from '../proactive-contracts/ports.js';
 import { due, next } from './calendar.js';
@@ -21,10 +21,11 @@ const occurrence = (o: O): Occurrence => OccurrenceSchema.parse(o.view);
 const subset = (a: PermissionCeiling, b: PermissionCeiling) => a.tools.every(t => b.tools.includes(t)) && a.identities.every(t => b.identities.includes(t));
 const definition = (p: RoutineProposal | Routine) => RoutineDefinitionSchema.parse(Object.fromEntries(Object.keys(RoutineDefinitionSchema.shape).map(k => [k, p[k as keyof typeof p]])));
 export type RoutineService = RoutineModule & OccurrenceAuthorityPort & Pick<ProactiveClient, 'propose' | 'confirm' | 'pause' | 'resume' | 'end' | 'runNow' | 'routines' | 'routinesFiltered'> & {
+  occurrence(input: import('@wivyn/contracts').OccurrenceGetInput): Promise<import('@wivyn/contracts').OccurrenceGetValue>;
   events(input: { source: 'routines' | 'tasks'; after: number; limit: number }): Promise<{ items: DurableEvent[]; through: number; more: boolean }>;
 };
 /** Owner methods are Engine-private. A tool receives ONLY propose, never this object. */
-export function createRoutineService(ports: RoutineModulePorts, options: { now?: () => string } = {}): RoutineService {
+export function createRoutineService(ports: RoutineModulePorts, options: { now?: () => string; registeredRead?: (id: string) => Promise<boolean> } = {}): RoutineService {
   const h = ports.harness;
   const now = () => parse(PublicTimeSchema, options.now?.() ?? new Date().toISOString());
   let queue = Promise.resolve();
@@ -137,6 +138,17 @@ export function createRoutineService(ports: RoutineModulePorts, options: { now?:
     }
   }
   const service: RoutineService = {
+    occurrence(raw) { return serial(async () => {
+      const input = parse(OccurrenceGetInputSchema, raw);
+      if (!options.registeredRead || !await options.registeredRead(input.conversationId)) fail('not_found');
+      const r = await row(input.routineId);
+      const o = await read(h, `occurrence/${input.occurrenceId}`, occurrenceRow);
+      if (!r || !o) fail('not_found');
+      // A present row with contradictory frozen provenance is corruption, not absence.
+      if (o.input.conversationId !== r.view.conversationId && o.view.routineId === r.view.routineId) fail('corrupt_store');
+      if (r.view.conversationId !== input.conversationId || o.view.routineId !== input.routineId || o.input.conversationId !== input.conversationId) fail('not_found');
+      return { conversationId: input.conversationId, occurrence: occurrence(o) };
+    }); },
     propose(raw: Propose) { return serial(async () => {
       const input = parse(proposeSchema, raw); const old = await read(h, `proposal/${input.proposalId}`, proposalRow);
       if (old) { if (old.inputHash !== hash(input)) fail('conflict'); return old.preview; }

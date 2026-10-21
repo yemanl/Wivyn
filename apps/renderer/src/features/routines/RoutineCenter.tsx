@@ -59,7 +59,7 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
       <p role="status">{r.status}; revision {r.revision}. Next: {r.nextAt ?? 'No scheduled run'}.</p>
       {r.status !== 'ended' && <>
         <button type="button" disabled={paging} onClick={() => { if (!paging) onControl(r.status === 'active' ? 'pause' : 'resume', r); }}>{r.status === 'active' ? 'Pause' : 'Resume'}</button>
-        <button type="button" disabled={paging} onClick={() => { if (!paging) onControl('runNow', r); }}>Run now</button>
+        <button type="button" disabled={paging} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={() => { if (!paging) onControl('runNow', r); }}>Run now</button>
         <button type="button" disabled={paging} onClick={() => { if (!paging) onEdit(r); }}>Modify plan</button>
         <button type="button" disabled={paging} onClick={() => { if (!paging) onControl('end', r); }}>End plan</button>
       </>}
