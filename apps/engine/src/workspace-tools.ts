@@ -47,15 +47,19 @@ export async function workspaceTools(grant: string | undefined, dataDirectory: s
   // policy error. Re-check the captured root identity so the owner sees the
   // truthful fixed `workspace_changed` code instead of a transient I/O error.
   async function replaced(path: string, error: unknown): Promise<never> {
-    if ((error as NodeJS.ErrnoException)?.code && !(error instanceof PolicyError)) {
-      try { await checked(path); } catch (again) { if (again instanceof PolicyError) deny(again.message); throw again; }
+    // Only OS-level failures are candidates; policy failures pass through unchanged.
+    if (!(error instanceof PolicyError) && (error as NodeJS.ErrnoException)?.code) {
+      try { await checked(path); } catch (again) { if (again instanceof PolicyError) deny(again.message); }
     }
     throw error;
   }
   async function read(path: string, check: () => void) {
+    try { return await readFile(path, check); }
+    catch (error) { return replaced(path, error); }
+  }
+  async function readFile(path: string, check: () => void) {
     check();
-    let target: string;
-    try { target = await checked(path); } catch (error) { return replaced(path, error); }
+    const target = await checked(path);
     const before = await lstat(target);
     if (!before.isFile() || before.nlink !== 1) deny('file_denied');
     const handle = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);

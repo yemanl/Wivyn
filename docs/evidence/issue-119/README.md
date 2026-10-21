@@ -170,14 +170,16 @@ rename while a read was still in flight. On the host the read completed against 
 old directory first and returned the legitimate old-identity content; the tool then
 correctly refused the replacement tree with `workspace_changed`.
 
-The tool now maps a renamed/replaced grant's OS `ENOENT`/`ENOTDIR` to the truthful
-fixed `workspace_changed` code by re-running the captured root identity check,
-instead of leaking a transient `file_unavailable`. The original strict assertions
-are retained: replacement content must never appear, an in-flight error must be
-`workspace_changed`, and the subsequent read must still fail with
-`workspace_changed`. The stable-tree policy, adversarial path/symlink/hardlink,
-size, output and replay regressions are unchanged; only the error classification
-was hardened.
+A follow-up host run at `05de86c1ebd46ec7c2052e5e985a984022f1cf6d` failed the same
+regression again, showing `file_unavailable`: the OS error occurred during open or
+read, after the initial check, so it was not yet mapped. The read path now wraps the
+entire read body and maps **only** OS-level errors (`ENOENT`/`ENOTDIR`) by re-running
+the captured root identity check; a genuine missing file with an intact root still
+reports `file_unavailable`, and policy codes (`file_too_large`, `not_utf8_text`,
+`cancelled`, `limit_exceeded`) pass through untouched. A new default-discovered
+regression covers both classifications and repeated replaced-root reads, in addition
+to the retained original strict assertions: replacement content must never appear,
+an in-flight error must be `workspace_changed`, and the following read must too.
 
 ## Bounds and failure semantics
 
@@ -229,7 +231,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **985 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **986 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure

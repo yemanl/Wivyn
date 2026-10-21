@@ -2621,10 +2621,15 @@ real-disk regressions cover settled legacy custody and unresolved conflict.
 The subsequent supplied offline run then passed documentation and typechecking and
 reported 984/985 core/integration tests. Its single failure was the pre-existing
 workspace replaced-root security regression: after a root rename/recreate the OS
-could raise ENOENT before the identity check, surfacing `file_unavailable` instead
-of `workspace_changed`. Those OS errors now re-run the captured-root identity check
-and return the truthful fixed `workspace_changed` code. All original strict
-assertions and the stable-tree policy are unchanged.
+could raise ENOENT before or during the read, surfacing `file_unavailable` instead
+of `workspace_changed`. The read path now maps only OS-level errors by re-running the
+captured-root identity check, so a replaced root reports `workspace_changed`
+regardless of timing, while a genuinely missing file with an intact root still
+reports `file_unavailable` and policy codes are untouched. A follow-up offline run
+at `05de86c1ebd46ec7c2052e5e985a984022f1cf6d` failed the same regression before this
+completion. A new default-discovered regression covers both classifications and
+repeated replaced-root reads. All original strict assertions and the stable-tree
+policy are unchanged.
 
 The earlier supplied complete isolated Electron run reported four
 failures: two real Run now refusals caused by validating the task manifest with a
@@ -2638,7 +2643,7 @@ assertions. Corrected-source Electron execution remains pending_host/unrun.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **985 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **986 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts` and the updated `run-receipt.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart
 journeys. Actual Electron, fresh frozen preparation, final exact-head/diff-bound
