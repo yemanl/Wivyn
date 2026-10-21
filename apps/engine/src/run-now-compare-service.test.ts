@@ -11,7 +11,7 @@ import { openAgent } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
 import { runNowCompareRequest } from './run-now-compare-service.js';
 import { Documents, Manifest, hash, identity } from './routines/storage.js';
-import { TaskIdentities } from './tasks/storage.js';
+import { TaskIdentities, TaskManifestDoc } from './tasks/storage.js';
 test('strict comparison authorization precedes all native reads; invalid requests and unavailable runtime never prove absence', async () => {
   const request = RunNowCompareRequestSchema.parse({ schemaVersion: 14, id: randomUUID(), operation: 'run_now_compare', input: { conversationId: randomUUID(), routineId: randomUUID(), requestId: randomUUID(), expectedRevision: 1 } });
   const denied = { proactive: { check(write: boolean) { assert.equal(write, false); throw { code: 'policy_denied' }; }, routines(): never { throw new Error('must not read'); } } };
@@ -54,5 +54,24 @@ test('real native comparison proves only exact control/occurrence associations; 
     const absent = { ...input, requestId: randomUUID() }; const key = [absent.routineId, absent.expectedRevision, absent.requestId].join('/');
     await harness.commit(async tx => { (await tx.doc(TaskIdentities, 'occurrence/' + identity('occurrence', key), null)).taskId = identity('task', key); }, context);
     await assert.rejects(agent.proactive.routines().compareRunNow(absent), /corrupt_store/);
+  } finally { await agent.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test('real B task manifest with its full schema fields never makes an exact Run now look corrupt', async t => {
+  let harness!: Harness; const open = Harness.open.bind(Harness);
+  t.mock.method(Harness, 'open', async (...args: Parameters<typeof Harness.open>) => { harness = await open(...args); return harness; });
+  const directory = await mkdtemp(join(tmpdir(), 'wivyn-run-manifest-'));
+  let agent = await openAgent({ dataDirectory: directory, provider: providerFromEnvironment({}) });
+  try {
+    const conversationId = (await agent.snapshot()).conversationId; agent.proactive.seal();
+    const service = agent.proactive.routines();
+    const p = await service.propose({ conversationId, routineId: randomUUID(), proposalId: randomUUID(), expectedRevision: 0, title: 'Manifest proof', content: 'No provider', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 1000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' } });
+    const r = await service.confirm({ proposalId: p.proposalId, expectedRevision: 0, digest: p.digest });
+    const input = { conversationId, routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() };
+    const { conversationId: _source, ...control } = input; const acknowledgement = await service.runNow(control);
+    // The task store's manifest is present with version/key/store/count/events/active.
+    const manifest = await harness.snapshot(TaskManifestDoc, context);
+    if (manifest) { assert.deepEqual(Object.keys(manifest).sort(), ['active', 'count', 'events', 'key', 'store', 'version']); }
+    assert.deepEqual(await service.compareRunNow(input), { input, disposition: 'accepted', acknowledgement });
   } finally { await agent.close(); await rm(directory, { recursive: true, force: true }); }
 });

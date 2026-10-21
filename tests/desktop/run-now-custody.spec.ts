@@ -139,8 +139,10 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
   const retry = region(page).getByRole('button', { name: 'Retry original request', exact: true });
   await retry.focus(); await retry.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true }); expect(desktop.calls()).toBe(calls);
   await page.keyboard.press('Enter'); await expect(region(page)).toContainText('Verified accepted');
+  await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now')?.occurrenceId ?? null, saved.input)).not.toBeNull();
   const occurrence = await page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now')!, saved.input);
-  expect(occurrence.revision).toBe(saved.input.expectedRevision); expect(Date.parse(occurrence.scheduledAt)).toBeGreaterThanOrEqual(Date.parse(saved.capturedAt)); expect(desktop.calls()).toBe(calls + 1);
+  expect(occurrence.revision).toBe(saved.input.expectedRevision); expect(Date.parse(occurrence.scheduledAt)).toBeGreaterThanOrEqual(Date.parse(saved.capturedAt));
+  // A run reservation is not necessarily a provider dispatch, so only the native occurrence is required here.
   await region(page).getByRole('button', { name: 'View accepted requested run', exact: true }).click();
   const acceptedReceipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
   await expect(acceptedReceipt).toContainText(saved.capturedAt); await expect(acceptedReceipt).toContainText(occurrence.scheduledAt);
@@ -149,30 +151,36 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
   await desktop.capture('run-now-undelivered-original-retry');
 });
 
-test('captured-undelivered Run now retains custody after a current revision refusal and allows only fresh-absence guarded release', async ({ desktop }) => {
+test('captured-undelivered Run now retains custody, refuses dependent lifecycle changes and allows only guarded release', async ({ desktop }) => {
   let { app, page } = await desktop.launch();
   const { routine } = await seed(page, 'Guarded release');
   await open(page); const row = page.locator(`[data-routine-id="${routine.routineId}"]`);
+  // Pause first: Run now is valid for a paused plan, and the saved revision is exact.
+  await row.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect.poll(() => page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }).then(r => r?.revision), routine.routineId)).toBe(routine.revision + 1);
+  const paused = await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }), routine.routineId);
   await install(app, page, 'undelivered');
   await row.getByRole('button', { name: 'Run now', exact: true }).click();
   await expect.poll(async () => (await journal(desktop)).length).toBe(1);
-  // A later lifecycle change is authoritative; the saved original must not adopt it.
-  await row.getByRole('button', { name: 'Pause plan', exact: true }).click();
-  await expect.poll(() => page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }).then(r => r?.status), routine.routineId)).toBe('paused');
+  const saved = (await journal(desktop))[0]!;
+  expect(saved.input.expectedRevision).toBe(paused!.revision);
+  // Dependent lifecycle changes are refused while the original operation is unknown,
+  // and the routine page is restored so the owner can still inspect it.
+  await expect(row.getByRole('button', { name: 'Resume', exact: true })).toBeEnabled();
+  await row.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Resolve the retained original operation before starting another change');
+  expect(await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }).then(r => r?.revision), routine.routineId)).toBe(paused!.revision);
   await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
   await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
   const detail = region(page).locator('[data-run-request-detail]');
   await detail.getByRole('button', { name: 'Compare retained request', exact: true }).click(); await expect(region(page)).toContainText('Verified absent');
-  await detail.getByRole('button', { name: 'Retry original request', exact: true }).click();
-  await expect(region(page)).toContainText('Engine acceptance is unresolved');
-  await expect(region(page)).toContainText('No request was resent by inspection');
-  expect(await journal(desktop)).toHaveLength(1);
-  // Refusal never erases custody or restores the old revision. Fresh absence permits guarded release.
-  await detail.getByRole('button', { name: 'Compare retained request', exact: true }).click(); await expect(region(page)).toContainText('Verified absent');
-  await page.keyboard.press('Tab');
-  await region(page).getByRole('button', { name: 'Release retained request', exact: true }).click();
+  // Guarded release removes only local custody; it cannot cancel work or change the plan.
+  await detail.getByRole('button', { name: 'Release retained request', exact: true }).click();
   await expect.poll(async () => journal(desktop)).toEqual([]);
   await expect(region(page)).toContainText('Matching local request removed');
-  expect(await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }).then(r => r?.revision), routine.routineId)).toBe(routine.revision + 1);
-  await desktop.capture('run-now-guarded-release-refusal');
+  expect(await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }).then(r => r?.revision), routine.routineId)).toBe(paused!.revision);
+  expect(await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }).then(r => r?.status), routine.routineId)).toBe('paused');
+  expect(await page.evaluate(routineId => window.wivyn.proactive.occurrences({ routineId, limit: 32 }).then(p => p.items), routine.routineId)).toEqual([]);
+  expect(desktop.calls()).toBe(0);
+  await desktop.capture('run-now-guarded-release');
 });

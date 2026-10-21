@@ -137,6 +137,6 @@ test('paused UI Run now receipt uses strict private arguments; compact keyboard/
   }
   const { readFile } = await import('node:fs/promises'); const { join } = await import('node:path');
   process.kill(Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8')), 'SIGTERM');
-  await expect(refresh).toBeDisabled(); await expect(receipt(page)).toContainText('Last confirmed'); await expect(receipt(page)).toContainText(occurrenceId); await expect(page.getByRole('region', { name: 'Retained Run now requests', exact: true })).toContainText('Do not assume there are no retained requests'); expect(desktop.calls()).toBe(0);
+  await expect(refresh).toBeDisabled(); await expect(receipt(page)).toContainText('Last confirmed'); await expect(receipt(page)).toContainText(occurrenceId); await expect(page.getByRole('region', { name: 'Retained Run now requests', exact: true })).toContainText('Local request discovery unavailable or pending. Do not assume there are no retained requests'); expect(desktop.calls()).toBe(0);
   await desktop.capture('run-receipt-taskless-disconnected');
 });

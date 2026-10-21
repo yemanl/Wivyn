@@ -80,7 +80,10 @@ test('native Pause conflict retains edits through inspect/cancel/adopt, fresh se
   await page.keyboard.press('Space'); await expect(row).toContainText('active; revision 3');
   const confirmed = await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }), setup.r.routineId);
   await row.getByRole('button', { name: 'Run now', exact: true }).click();
+  // Run now is routed through Main custody and completes asynchronously through real
+  // Engine authorization/comparison/acknowledgement; wait for the exact receipt.
   const receipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
+  await expect(receipt).toBeVisible();
   await expect(receipt).toContainText('Saved revision 3', { ignoreCase: true });
   const occurrenceId = (await receipt.getAttribute('data-receipt-occurrence'))!;
   const input = { conversationId: setup.b, routineId: setup.r.routineId, occurrenceId };

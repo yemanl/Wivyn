@@ -1,9 +1,21 @@
 {
-  "capturedAt": "2026-10-21T03:38:33.891Z",
+  "capturedAt": "2026-10-21T04:23:02.824Z",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
     "dependencies": "preinstalled frozen offline node_modules"
+  },
+  "suppliedHostFailure": {
+    "head": "1aa0a223887dd7431c699d6998b6dbe92aca2f25",
+    "result": "complete isolated Electron run: 4 failed / 44 passed in shard 1, 2 failed / 66 passed in shard 3, 2 failed / 51 passed in shard 4",
+    "corrected": [
+      "complete pinned task-manifest validation",
+      "asynchronous receipt wait",
+      "legacy retry restoration",
+      "disconnect discovery invalidation",
+      "unknown routine write page restore",
+      "authored occurrence/lifecycle expectations"
+    ]
   },
   "executed": {
     "typecheck": {
@@ -12,7 +24,7 @@
     "test": {
       "status": 0,
       "coreIntegration": {
-        "passed": 981,
+        "passed": 983,
         "failed": 0
       },
       "scripts": {
@@ -33,14 +45,14 @@
     "docs": {
       "status": 0,
       "markdownFiles": 109,
-      "localLinks": 848
+      "localLinks": 849
     },
     "focusedRunNowSuites": {
-      "passed": 39,
+      "passed": 51,
       "failed": 0
     },
     "notRun": [
-      "pnpm e2e:isolated",
+      "pnpm e2e:isolated on corrected source",
       "actual Electron/Playwright",
       "fresh dependency installation",
       "exact Git SHA/diff-bound host validation",
@@ -57,26 +69,32 @@
     "apps/desktop/src/main.ts": "2e836bfc93b54940827b2ea64399f3378dd64b8e3710d977c6a317a35e82b45d",
     "apps/desktop/src/preload.ts": "1201133f7d59aeedc8a842f0d0e9f6cb813f4a1c5009aa02c61993ee025db841",
     "apps/engine/src/run-now-compare-service.ts": "88b9174a23eb92469e66031eca9a2e309e91787299463c3d0bb8c55e19c431f8",
-    "apps/engine/src/run-now-compare-service.test.ts": "e79f92be0866cc1c0e9c94e3500ed59d187cb1d2dcf9950609931103c45bfec1",
+    "apps/engine/src/run-now-compare-service.test.ts": "ee42980e96f07ae12bdc28ed773fb9a9ef000ff7fcb40766cc2a07e2c0daf32c",
     "apps/engine/src/run-now-order.ts": "e01b4f713bf1cc05e70046c00295e96fc917364f9bd73fd1167a215304b562e6",
     "apps/engine/src/run-now-order.test.ts": "ebbe559e86c2a258f82c8923fa9f3190d34338663697b68cb966028942c96f4d",
     "apps/engine/src/desktop-service.ts": "020a1117910efa59707b76354caec653a22dad7fe9f4a1f7c20099bd605047ab",
-    "apps/engine/src/routines/service.ts": "58bc7f499bddc2f482f38b56edb530776964bb642c3ab8ec65f8a1380055cd01",
+    "apps/engine/src/routines/service.ts": "644ac49f1c2a6331445c4606f8ba7e170155cfebc4009e3eab8c37d22f574445",
     "apps/engine/src/routines/run-now-compare.test.ts": "6c41e43e3314456a2682ae6afbbb4fabecc63eeb396f25967c9de0e85aa09c08",
     "apps/engine/src/proactive-integration.test.ts": "e693c9a5d7bdd73ca46bd213b6bf7e5a3730f6509d2eb55b0abcca279ae00f6f",
-    "apps/renderer/src/features/routines/run-now-recovery.ts": "3e7ead9ce6609a61891dc9b80d13b160cb7489904ef40aab53cdd122f2b62033",
-    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "ef3a88e8860ad202acde453a5415b7a31ca8683a566fc7362becc66a2f59436b",
+    "apps/renderer/src/features/routines/run-now-recovery.ts": "1430bae30331c95013ed41f6e03bd4426e064148f6ecdcc496eaa7b1dd4e3631",
+    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "93e89a770f5dff076a98f965e34a39d34059679117a3176edd12b0f531f6f0c9",
     "apps/renderer/src/features/routines/RunNowRecovery.tsx": "7890eb5d789db1deb4e86e4049541cf3d6a79839de7d91c8f07ff3458f6dc44b",
     "apps/renderer/src/features/routines/RunNowRecovery.test.ts": "43234b8ed747de08ba6a5ec78c6adf8f48f737c24a4cee8c0bc5c2c29e8afdf0",
     "apps/renderer/src/features/routines/run-receipt.ts": "eb76e8f82eab3bc4ff0397f73f2dec8b52c183c751fa43239e8241524785290c",
-    "apps/renderer/src/ProactivePanel.tsx": "6e544fea6af3ceffa7a2324e68073fb5901f9997190e59d3bbb068819fe55dbc",
-    "tests/desktop/run-now-custody.spec.ts": "dd41767b89b4aff67d4617ecd1158bf300e498fb30f2d68272070b93b76a47f8",
-    "tests/desktop/run-receipt.spec.ts": "f8f8b5ce60fd2034fc59b87f113442aa4dbf9509da33df9303fab5d83e5a2bee",
+    "apps/renderer/src/features/routines/run-receipt-observer.test.ts": "71ec48be155378f6ba02ea62cce38d54137ec59498d05a8763994195a73e08e1",
+    "apps/renderer/src/features/routines/repair-review.test.ts": "9bb6ae68f914cb92dd0624630e826a2758e6f232c1d97b7f45fa8b79c5b2f6da",
+    "apps/renderer/src/ProactivePanel.tsx": "1b3314ef61ae615bf7239935933de4af10b300dd198bb1f951f9c2cc2f9f264d",
+    "tests/desktop/run-now-custody.spec.ts": "1251d535e3203c2abdfb6d49d2258b4671b0bab431cfea0a00da053b75a23413",
+    "tests/desktop/run-receipt.spec.ts": "b11b787b7fed486642e14c966b69abdb71ef8ebd8627b66d7540475103db58e6",
+    "tests/desktop/run-receipt-races.spec.ts": "0377512edd945dbfde852dd8cdbbd449957edb441d1234a2952dd4040ffb73aa",
+    "tests/desktop/routine-revision.spec.ts": "7aae4a5194125ae7b83e3d0bf5c999283da14f29540fffe128f1ca6a5bb29bf1",
+    "tests/desktop/routine-runs.spec.ts": "bf862af241b665a1c1e625a06b05d9394ae0e2a8eedd1c1e638d29801785fa10",
+    "tests/desktop/routine-repair.spec.ts": "9dfd13252cc58ce7395c112d6f85a4de5d221692e89250b543755e0274298d3e",
     "tests/desktop/desktop.spec.ts": "d7104da623d5e3925099e22da65e4b1f29fa62781ec3afe298ea4c84fb177616",
-    "docs/STATUS.md": "03c523cbcb911f8d1f6ea01f7b54be8c5bfda0157f8b01498cea3773b2506162",
+    "docs/STATUS.md": "8c8d063c20c4426feda321f2d3cfa1045411c54d2b9ab52f4474102f597d909e",
     "docs/CONTRACTS.md": "3360191d609538d01f6d85137af0c74c4fd6dc8f5450ae863e01704aeec4b245",
     "docs/ARCHITECTURE.md": "b4edc75d289d57bd3efa34292a809471f856422e318cab681e700dcc33e844fd",
-    "docs/evidence/issue-119/README.md": "40a9a5289f07b940aaffb03ec4c6fa4061bdcf92acbe2405f4349aa39ec032f7",
+    "docs/evidence/issue-119/README.md": "9e44b1d3c6fbafc88cb716278c6944d53b27fa685548476a883b749c519fffc5",
     "apps/desktop/README.md": "9f7cfbacdc8333fe9effead5376409c10187366035efdc91648c50d7e9692109",
     "apps/engine/README.md": "8ee02bcf0b2572a8bc70a512007d6b82c4076307d6986c2b85d6c2ec0d17db05",
     "apps/engine/src/routines/README.md": "5fd6ac8898abf43d03e71252ad36850af35678126b83bf3df44a0338447b7358",

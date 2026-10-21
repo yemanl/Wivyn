@@ -93,3 +93,13 @@ test('session settlement retires only its exact request and never a newer custod
   session.settle({ ...first, expectedRevision: first.expectedRevision + 1 }); assert.equal(settled, 0); assert.deepEqual(session.fact(first), firstProof); assert.deepEqual(session.fact(second), secondProof);
   session.settle(first); assert.equal(settled, 1); assert.equal(session.fact(first), null); assert.deepEqual(session.fact(second), secondProof);
 });
+test('disconnect invalidates completed discovery so retained requests are never claimed absent or stale', async () => {
+  const saved: RunNowEntry = { input: input(), capturedAt: '2026-10-21T01:00:00.000Z' }; const f = fake([saved]);
+  const recovery = createRunNowRecovery(f.client); await recovery.refresh();
+  assert.equal(recovery.state().ready, true);
+  recovery.connection(false);
+  assert.equal(recovery.state().ready, false, 'disconnected state must not keep an authoritative-looking discovery');
+  assert.match(recovery.state().message, /Refresh and compare before another decision/);
+  assert.equal(recovery.state().accepted?.disposition, 'accepted');
+  recovery.connection(true); await recovery.refresh(); assert.equal(recovery.state().ready, true);
+});

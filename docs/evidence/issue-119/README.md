@@ -99,6 +99,44 @@ production path now reads the persisted file instead of the discarded session.
 | A5 | Committed lost-ACK and captured-undelivered restart journeys, cleanup failure retained status, ordering/focus guards, compact/media layouts and disconnect behavior. `tests/desktop/run-now-custody.spec.ts` and updated `run-receipt.spec.ts`. | Authored and typechecked; Docker/Electron unavailable in Coding. Host must run prior/new Electron files and the complete suite. |
 | A6 | Default-discovered contract/disk/order/native/controller/UI tests; `docs/STATUS.md`, contracts, architecture, Desktop/Renderer/Engine/routines READMEs and this evidence record updated. | Local full offline gates passed; fresh preparation, exact SHA/diff host gates, COMPLETE isolated Electron and independent Review remain pending_host/unrun. |
 
+## Supplied Electron validation and corrections
+
+The host ran the complete isolated suite at `1aa0a223887dd7431c699d6998b6dbe92aca2f25`
+and reported four failures. Offline gates had passed on that head. The failures
+exposed three production defects and two incorrect authored expectations:
+
+1. `routine-runs.spec.ts` (two cases) received `corrupt_store` from real legacy
+   `proactive.runNow`. Engine comparison validated the task manifest with a local
+   strict subset (`{active}`), while the real pinned manifest has
+   `version/key/store/count/events/active`; this made accepted requests look
+   corrupt. It now validates the task store's complete `ManifestSchema`. A new
+   native regression reads a real manifest and requires exact accepted proof.
+2. `routine-revision.spec.ts` waited synchronously for the run receipt. The
+   receipt is created only after Main capture, Engine authorization/comparison and
+   custody acknowledgement complete, so the assertion raced the real path. It now
+   waits for the mounted receipt before reading its exact occurrence.
+3. `run-receipt-races.spec.ts` lost the legacy **Retry original operation**
+   affordance because the panel hid it whenever a custody client existed. Only
+   custody-owned operations should suppress that control; legacy unknown replies
+   must keep their explicit retry and focus. Restored with a focused regression.
+4. `run-receipt.spec.ts` expected the retained region's unresolved copy after a
+   real Engine disconnect, but the controller still reported completed discovery.
+   Disconnect now invalidates the ready flag so the UI cannot imply an
+   authoritative empty discovery; a controller regression covers it.
+
+The authored `run-now-custody.spec.ts` journeys had two further defects. The
+undelivered case compared provider calls after a successful retry even though a
+Run now reservation need not dispatch a provider; it now waits for the exact
+native occurrence and asserts capture/reservation separation. The guarded-release
+case attempted Pause while the same unresolved operation correctly blocked
+dependent lifecycle changes; it now pauses first, verifies the dependent Resume
+refusal and restored read-only page, then performs guarded release and verifies
+the plan and absence are unchanged.
+
+Unknown/failed routine writes now restore a current read-only routine page instead
+of leaving the invalidated page permanently unavailable; retained mutation custody
+still blocks dependent writes and keeps its original operation alert.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -149,13 +187,16 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **981 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **983 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
-- The focused Run now suites passed **39/39** after their final corrections; the
-  connected native comparison/accounting case passed separately.
+- The focused Run now/custody suites passed **67/67** after the host-failure
+  corrections; the connected native comparison/accounting case passed separately.
+  The [offline command record](offline-validation.json) also retains the supplied
+  Electron failure identities and the correction list; those host results are
+  historical and are not corrected-source Electron passes.
 
-The [offline command record](offline-validation.json) binds 35 current source, test
+The [offline command record](offline-validation.json) binds current source, test
 and documentation hashes to these process outcomes. Docker, Electron and actual
 isolated display execution are unavailable in this Coding container and were not
 attempted. The new Desktop specs are typechecked and

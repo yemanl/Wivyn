@@ -2606,11 +2606,23 @@ request may first reserve on explicit retry, so its later Engine reservation tim
 shown separately from capture. An exact repeated control returns its original
 acknowledgement without another forward; a different tuple conflicts. A newer
 explicit receipt is never replaced by a recovered request. No automatic retry,
-replacement UUID, permission restoration or execution replay is introduced.
+replacement UUID, permission restoration or execution replay is introduced. A stale completion cannot retire a
+newer custody fact, and an unknown/failed routine write restores a current
+read-only routine page while its retained mutation still blocks dependent writes.
+
+The supplied complete isolated Electron run at the prior head reported four
+failures: two real Run now refusals caused by validating the task manifest with a
+strict subset schema, one racing assertion that ignored the asynchronous receipt,
+and one legacy over-send guard that hid the retained retry control. Comparison now
+validates the complete pinned task manifest; unknown routine writes restore a
+current read-only page; disconnect invalidates retained-discovery readiness; legacy
+retry stays visible and focused. Authored journey expectations for exact native
+occurrence and dependent lifecycle refusal were corrected without weakening
+assertions. Corrected-source Electron execution remains pending_host/unrun.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **981 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **983 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts` and the updated `run-receipt.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart
 journeys. Actual Electron, fresh frozen preparation, final exact-head/diff-bound

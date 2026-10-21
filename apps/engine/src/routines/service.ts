@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { RunNowInputSchema, RunNowComparisonSchema } from '@wivyn/contracts';
-import { TaskRecords, TaskIdentities, TaskManifestDoc, RecordSchema } from '../tasks/storage.js';
+import { TaskRecords, TaskIdentities, TaskManifestDoc, RecordSchema, ManifestSchema as TaskManifestSchema } from '../tasks/storage.js';
 import { BindingDoc } from '../tasks/service.js';
 import { z } from 'zod';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
@@ -164,7 +164,7 @@ export function createRoutineService(ports: RoutineModulePorts, options: { now?:
       const task = saved === undefined ? null : checked(z.strictObject({ value: RecordSchema }), saved).value;
       // Absent task records need manifest evidence that no stale active slot survived.
       const taskManifest = task ? undefined : await h.snapshot(TaskManifestDoc, context);
-      const activeTask = taskManifest === undefined ? false : taskManifest === null ? false : checked(z.strictObject({ active: z.array(z.uuid()).max(4) }), taskManifest).active.includes(taskId);
+      const activeTask = taskManifest === undefined ? false : taskManifest === null ? false : checked(TaskManifestSchema, taskManifest).active.includes(taskId);
       if (!receipt && !o) {
         if (r.unresolved === occurrenceId || ids.some(id => id !== null) || task || activeTask || r.occurrences === 0 && r.unresolved !== null) fail('corrupt_store');
         return { input, disposition: 'absent' };

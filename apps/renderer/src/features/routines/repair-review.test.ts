@@ -27,7 +27,7 @@ function mutationFixture() {
   function mount() {
     const pending = { current: pendingWrites.get('origin') ?? null }; const alive = { current: true };
     let error = '', busy = false; const locks: boolean[] = [];
-    const ports = { navigationGeneration: { current: 0 }, connection: { current: true }, pendingWrites, routineWrites, proposalWrites, runReceiptWrites, repairSession, conversationId: 'origin', pending, alive,
+    const ports = { client: {} as { runNowRequests?: unknown }, receipt: { state: () => ({ receipt: null }) } as { state(): { receipt: null } }, navigationGeneration: { current: 0 }, connection: { current: true }, pendingWrites, routineWrites, proposalWrites, runReceiptWrites, repairSession, conversationId: 'origin', pending, alive,
       mutating: { current: false }, setBusy: (value: boolean) => { busy = value; }, setError: (value: string) => { error = value; }, onLocked: (value: boolean) => locks.push(value),
       ProactiveErrorSchema, routinePages: { invalidateReads() {}, async refresh() {} }, async loadProposals() {} };
     const run = executable(runCode + ';return run;', ports) as (operation: () => Promise<void>, write?: boolean, routine?: boolean) => Promise<void>;

@@ -105,7 +105,7 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
   return {
     state: () => state, subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
     refresh, inspect, compare, retry: () => act('retry'), acknowledge: () => act('acknowledge'), release: () => act('release'),
-    connection(value: boolean) { if (connected === value) return; connected = value; generation++; discovery++; set({ proof: null, busy: acting, phase: uncertain ? 'uncertain' : 'unavailable' }); failure(new Error()); },
+    connection(value: boolean) { if (connected === value) return; connected = value; generation++; discovery++; set({ proof: null, ready: value ? state.ready : false, busy: acting, phase: uncertain ? 'uncertain' : 'unavailable' }); failure(new Error()); },
     invalidate() { generation++; set({ busy: acting, proof: null, phase: 'unavailable' }); },
     dispose() { alive = false; generation++; discovery++; },
   };
