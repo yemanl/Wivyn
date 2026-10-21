@@ -10,6 +10,8 @@ Status: **owner-selected reference (2026-10-21); not implemented.** It supersede
 
 ## How to build: libraries first, the demo as visual reference
 
+**Function first.** The demo predates much of the implemented product, and its screens and flows differ from what the app actually does. The implemented features decide **what** each screen contains and how it behaves: its structure, navigation, flows, states and copy. The demo only guides **how it looks**: colour, type, density, spacing, surfaces and component styling. When they differ, follow the implemented feature and give it the demo's look. Never drop, hide, reorder or reshape a working feature to match the demo, and never add a demo element the product doesn't back.
+
 [`wisteria-elements.html`](wisteria-elements.html) is a **visual reference**, not a pixel spec. It is one self-contained HTML demo with a Conversation view and a Components sheet; open it in a browser, it loads nothing remote. It shows the intended layout, density, colour and component states. Its sample content (Kyoto trip, calendar, model names, routines) is illustration only. Never ship a fictitious panel, control or number that the Engine does not back.
 
 1. Compose every screen from the libraries in the stack below. Install components through the shadcn CLI and its registries, so their source lives in the repo and stays editable.
@@ -43,6 +45,8 @@ Dependency rules:
 - Every new dependency needs the owner's `deps` grant on that task.
 
 ## What the demo shows
+
+These are visual patterns to reuse where an implemented feature needs them, not a feature list.
 
 - **Layout:** an inset sidebar on the left (wordmark, New conversation, Inbox, conversation groups, and Memories and Settings at the foot) and one main area. A 54px top bar, a centred 760px reading column and a docked composer at the bottom. No top tab bar.
 - **Agent work as a trace:** every step is one line: an icon, a title in the right tense, a quiet description and an expandable body. Reasoning, Chain of thought, Subagent, Plan and Queue reuse that row.
