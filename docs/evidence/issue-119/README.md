@@ -505,6 +505,27 @@ New default-discovered modeled regressions, all executing the production callbac
 - the earlier removal-with-blur, removal-without-blur, direct-blur and held-completion
   cases continue to pass.
 
+## Ninth host round (head aed95b49)
+
+The complete isolated Electron suite failed three mounted cases in
+`tests/desktop/routine-expired-races.spec.ts` (two late-conflict/late-unavailable
+destination cases and the explicit routine-refresh failure case), each expecting
+`Could not open saved destination. Refresh authoritative Engine state.` inside the
+Routines region. The focused custody file passed 6/6.
+
+Root cause was a pre-existing wiring defect, not the recovery controller: `RoutineCenter`
+already accepts and renders `error` as its own alert (as `Inbox` and `TaskWorkspace` do),
+but `ProactivePanel` never passed the shared `error` into it, while still rendering a
+panel-level alert. On the Routines tab the refusal therefore existed only as the
+panel-level paragraph outside the Routines region, so the region-scoped expectation could
+never match. The panel now passes `error` to `RoutineCenter` and suppresses its own
+duplicate alert while the Routines tab is shown, keeping exactly one alert per visible
+surface. New default-discovered regressions
+(`apps/renderer/src/features/routines/panel-alert-routing.test.ts`) assert the wiring in
+both directions: the region receives the shared error, the panel does not duplicate it on
+that tab, and `RoutineCenter` renders it as an alert. This changes no custody, settlement
+or focus behavior.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -574,7 +595,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **1027 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **1029 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure

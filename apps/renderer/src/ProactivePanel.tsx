@@ -422,7 +422,8 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     <button type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</button>
     <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
     {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
-    {error && <p role="alert">{error}</p>}
+    {/* The Routines region renders this error itself, so the panel does not duplicate it. */}
+    {error && tab !== 'routines' && <p role="alert">{error}</p>}
     {pending.current && <button data-original-operation="" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (runReceiptWrites.has(pending.current!)) { receiptFocus.current?.source.dispose(); receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: receipt.state().receipt, navigation: navigationGeneration.current }; } if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
     {client.runNowRequests && !routineRun && <RunNowRecovery client={client.runNowRequests} connected={connected} busy={busy} activeReceipt={receiptState.receipt?.requestId ?? null} navigation={() => navigationGeneration.current} onAccepted={proof => { if (receipt.recover(proof)) receipt.connection(connected); }} onReceipt={proof => {
       // Explicit owner choice establishes this exact receipt, replacing an older one.
@@ -434,7 +435,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     {(tab === 'routines' || routineRun) && <div hidden={tab !== 'routines'} inert={tab !== 'routines'} data-routine-source>
       {expiredState.message && <p role={expiredState.status === 'unavailable' ? 'alert' : 'status'}>{expiredState.message}</p>}
       <RunReceipt state={receiptState} connected={connected} busy={busy} onRefresh={() => void receipt.refresh()} onOpen={openReceipt} />
-      <RoutineCenter onPrepareExpired={prepareExpired} onOpenOccurrence={openRoutineRun} activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
+      <RoutineCenter error={error} onPrepareExpired={prepareExpired} onOpenOccurrence={openRoutineRun} activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
         occurrencesUnavailable={routineView.occurrencesUnavailable} onActiveOnly={value => { if (connected && !busy) void routinePages.filter(value); }}
         routines={routines.items} proposals={proposals} occurrences={occurrences} busy={busy} now={new Date().toISOString()}
         onConfirm={input => void run(async () => { await client.confirm(input); }, true, true)}

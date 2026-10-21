@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-21T11:41:07.886Z",
+  "capturedAt": "2026-10-21T12:09:52.479Z",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -54,7 +54,7 @@
     "test": {
       "status": 0,
       "coreIntegration": {
-        "passed": 1027,
+        "passed": 1029,
         "failed": 0
       },
       "scripts": {
@@ -78,9 +78,9 @@
       "localLinks": 849
     },
     "focusedRunNowSuites": {
-      "passed": 13,
+      "passed": 2,
       "failed": 0,
-      "note": "run-now-recovery-focus suite: 13 modeled focus regressions including removal blur followed by deliberate movement"
+      "note": "panel-alert-routing wiring regressions (region receives error; panel does not duplicate on Routines tab)"
     },
     "notRun": [
       "pnpm e2e:isolated on corrected source",
@@ -90,8 +90,10 @@
       "fresh independent Review"
     ],
     "suppliedHostRerun": {
-      "scope": "Review at 10ebc2c1",
-      "note": "Review returned REWORK for one P2 focus regression (removal-triggered blur stopped movement observation); corrected in RunNowRecovery.tsx with new modeled regressions. Corrected source not executed as Electron in this container."
+      "scope": "full isolated suite at aed95b49",
+      "passed": 4,
+      "failed": 3,
+      "note": "host failure in tests/desktop/routine-expired-races.spec.ts: Routines-region alert missing because ProactivePanel never passed error to RoutineCenter. Fixed by wiring the prop and suppressing the duplicate panel alert on that tab; focused custody file passed 6/6 at that head. Corrected Electron has not executed in this container."
     }
   },
   "sourceHashes": {
@@ -106,10 +108,11 @@
     "apps/engine/src/run-now-compare-service.test.ts": "a1586f7e978611835340951965813c5de65ac72002ce8c640f8c854a32c44d7f",
     "apps/engine/src/workspace-tools.test.ts": "ff7664ba439a89405d98daf52e0c9bbf8b8aceaf699628197187e36b666a382e",
     "apps/engine/src/workspace-tools.ts": "674fee11fadeb6c66639f55e19cbca5251e8e6d14c7cb65bf3a6fa9a9abf9283",
-    "apps/renderer/src/ProactivePanel.tsx": "8d1f2b952ea159ef325c6c2af998156d0d1a340cefafaab24dabbe65fb67b529",
+    "apps/renderer/src/ProactivePanel.tsx": "a1a7def160eb0f3885ced1e59ae1352118f6730cdce3e9399769d9d967f716cf",
     "apps/renderer/src/features/inbox/action-navigation-copy.test.ts": "22e0c8c33eadab29b2347a3f7607ce0cb03075920aecfe7429a3bdbe294771da",
     "apps/renderer/src/features/routines/README.md": "5ab374f444e9b45ce7afb131e883797ff33effb23045cb66e52bc467d11a373f",
     "apps/renderer/src/features/routines/RunNowRecovery.tsx": "4eabc9e53425ce0767cfbdf136166eb697bc084dd9a11da2b2589cd6f233a8ca",
+    "apps/renderer/src/features/routines/panel-alert-routing.test.ts": "7f8af4aa7f31f8e82b0f2cabd2752738acb5a411a0564ec432b41aaee3b5e70d",
     "apps/renderer/src/features/routines/repair-review.test.ts": "4aa04c38fdc1ada72c4fbe824727f1cfa80f7f6203fa195939294d9e4f2b7fcf",
     "apps/renderer/src/features/routines/run-now-recovery-focus.test.ts": "ad1dbd118b9512244e1551a112c9694741fddcbe2772ecff8929b10a966e7c0d",
     "apps/renderer/src/features/routines/run-now-recovery.test.ts": "ae00cfd4ec9f5a07af10928ec41c5a7b19d87853d3b8ea89e32326f641d64942",
@@ -117,8 +120,8 @@
     "apps/renderer/src/features/routines/run-receipt.ts": "871482e527c029c3ce79d4b55d6f4331c51bc3a4e5ef3c23879305910c54fc48",
     "docs/ARCHITECTURE.md": "185dfb41c41e26af2d8a7a33386794755426c4e00388dc33bcfff010149d1579",
     "docs/CONTRACTS.md": "c01cabd72e0d3f4463ac4998ec2ae8eec52f1f3107c299d15c59f5476d1b6672",
-    "docs/STATUS.md": "be8c1e2cae4d9e1229244b0b253079aeacb7551991c9fb66705cf755378073a8",
-    "docs/evidence/issue-119/README.md": "429fcd8451b137f178d793f4a6ede13cbc2d47b3eaa70052332814f9994f49bf",
+    "docs/STATUS.md": "353ffd594fbec3c008179bb3c4ed4c1a5f1a92485ff4187e5c92b173144bba09",
+    "docs/evidence/issue-119/README.md": "e0b69baf79038ca62f92c9d2ed1fc0f5b992f2864fdf42c1f91ae8154706bf4b",
     "packages/contracts/README.md": "8ca88cd4a661b73ac2659101d7cd26ce8675e7ba3f18dc55face91ee59c1b688",
     "packages/contracts/src/proactive.ts": "ee1dd2a0c1de5b4bfba285c5419196c6bf877393ec7ab97ab694d070ba072ef6",
     "packages/contracts/src/run-now-requests.ts": "bdfac9c36b986bb10ce07993f7d46b544ad05f7dbe23d8584e9a38b94c8e04e3",

@@ -2686,6 +2686,16 @@ positive control, and new mounted journeys hold successful and failed
 inspection/comparison replies through a direct blur, asserting unchanged owner focus,
 no panel scroll and no later focus replay.
 
+The complete isolated suite at `aed95b49` then failed three mounted cases in
+`routine-expired-races.spec.ts` that expect the saved-destination refusal inside the
+Routines region. The cause was a pre-existing wiring gap: `RoutineCenter` already accepts
+and renders the shared error as its own alert, but `ProactivePanel` never passed it in and
+still rendered a panel-level alert, so on the Routines tab the message existed only
+outside the region. The panel now passes the error to `RoutineCenter` and suppresses its
+duplicate alert on that tab, keeping exactly one alert per visible surface; new
+default-discovered regressions assert the wiring in both directions. The focused custody
+file passed 6/6 at that head.
+
 Review at `10ebc2c1` confirmed the mounted parent-settlement, direct-blur and count
 corrections, and returned REWORK for one P2 regression introduced by the previous focus
 fix: the removal-triggered blur handler disposed the movement observer, so a deliberate
@@ -2743,7 +2753,7 @@ replacement ownership.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **1027 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **1029 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts`, the corrected
 `run-now-recovery-races.spec.ts` and the updated `run-receipt.spec.ts`, `routine-runs.spec.ts` and `routine-revision.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart
