@@ -1,3 +1,5 @@
+import { RunNowRecovery } from './features/routines/RunNowRecovery';
+import { runNowRecoverySession } from './features/routines/run-now-recovery';
 import type { RunReceiptState } from './features/routines/run-receipt';
 import { createRunReceipt, createRunReceiptSession } from './features/routines/run-receipt';
 import { RunReceipt } from './features/routines/RunReceipt';
@@ -36,9 +38,14 @@ const repairSessions = new Map<string, ReturnType<typeof createRepairSession>>()
 export function ProactivePanel({ conversationId, reportMemory: suppliedReportMemory, referenceDestination, onBack, onReference, onAction, onLocked, connected, onTaskTarget, client = window.wivyn.proactive, readPlatform = window.wivyn.desktopStatus }: {
   conversationId: string; reportMemory?: ProactiveReportMemory; referenceDestination?: string; connected: boolean; onBack(): void; onReference: StageResult; onAction(target: ActionTarget, source?: ActionSource): void; onLocked(value: boolean): void; onTaskTarget?(target: TaskBinding): void; client?: ProactiveClient; readPlatform?: () => Promise<DesktopPlatform>;
 }) {
+  useSyncExternalStore(runNowRecoverySession.subscribe, runNowRecoverySession.version, runNowRecoverySession.version);
   const [receipt] = useState(() => {
     const session = runReceipts.get(conversationId) ?? createRunReceiptSession();
-    runReceipts.set(conversationId, session); return createRunReceipt(client, session, { navigation: () => navigationGeneration.current });
+    runReceipts.set(conversationId, session); return createRunReceipt(client, session, { navigation: () => navigationGeneration.current, settled: operation => {
+      if (pendingWrites.get(conversationId) !== operation) return;
+      pendingWrites.delete(conversationId); routineWrites.delete(operation);
+      repairSessions.get(conversationId)?.release(operation);
+    } });
   });
   const receiptState = useSyncExternalStore(receipt.subscribe, receipt.state, receipt.state);
   useLayoutEffect(() => { receipt.connection(connected); }, [receipt, connected]);
@@ -331,10 +338,12 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     catch (error) {
       if (!ownsExecution() || write && pendingWrites.get(conversationId) !== operation) return;
       const failure = ProactiveErrorSchema.safeParse(error instanceof Error ? error.message : '');
-      if (write && failure.success && !['runtime_unavailable', 'corrupt_store'].includes(failure.data)) { pending.current = null; pendingWrites.delete(conversationId); routineWrites.delete(operation); proposalWrites.delete(operation); }
+      const runReceiptWrite = write && runReceiptWrites.has(operation);
+      if (runReceiptWrite && error instanceof Error && error.message === 'run_now_not_attempted') { pending.current = null; pendingWrites.delete(conversationId); routineWrites.delete(operation); }
+      if (write && !runReceiptWrite && failure.success && !['runtime_unavailable', 'corrupt_store'].includes(failure.data)) { pending.current = null; pendingWrites.delete(conversationId); routineWrites.delete(operation); proposalWrites.delete(operation); }
       // Settlement above belongs to the original operation even after navigation.
       // Its error copy belongs only to the presentation that started it.
-      if (currentPresentation()) setError(write && pendingWrites.get(conversationId) === operation ? 'Reply unknown. Reconcile or retry the original operation; its identity is retained in this window.' : `Could not complete the operation${failure.success ? ` (${failure.data})` : ''}. Refresh authoritative Engine state.`);
+      if (currentPresentation()) setError(runReceiptWrite && error instanceof Error && error.message === 'run_now_not_attempted' ? 'Request was not sent or saved: retained request capacity or size bound was reached. The unsaved request will not survive quit.' : runReceiptWrite && error instanceof Error && ['run_now_conflict', 'run_now_unavailable', 'run_now_uncertain'].includes(error.message) ? 'Run now acceptance or local request cleanup is unresolved. Inspect retained Run now requests before another action; do not resend.' : write && pendingWrites.get(conversationId) === operation ? 'Reply unknown. Reconcile or retry the original operation; its identity is retained in this window.' : `Could not complete the operation${failure.success ? ` (${failure.data})` : ''}. Refresh authoritative Engine state.`);
     }
     finally {
       const owned = ownsExecution();
@@ -386,7 +395,13 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
     {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
     {error && <p role="alert">{error}</p>}
-    {pending.current && <button data-original-operation="" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (runReceiptWrites.has(pending.current!)) { receiptFocus.current?.source.dispose(); receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: receipt.state().receipt, navigation: navigationGeneration.current }; } if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
+    {pending.current && !runReceiptWrites.has(pending.current) && <button data-original-operation="" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (runReceiptWrites.has(pending.current!)) { receiptFocus.current?.source.dispose(); receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: receipt.state().receipt, navigation: navigationGeneration.current }; } if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
+    {client.runNowRequests && !routineRun && <RunNowRecovery client={client.runNowRequests} connected={connected} busy={busy} activeReceipt={receiptState.receipt?.requestId ?? null} navigation={() => navigationGeneration.current} onAccepted={proof => { if (receipt.recover(proof)) receipt.connection(connected); }} onReceipt={proof => {
+      const current = receipt.state().receipt;
+      if (!current || current.requestId !== proof.input.requestId) return;
+      retireSavedNavigation(); setTab('routines');
+      receiptFocus.current?.source.dispose(); receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: null, navigation: navigationGeneration.current };
+    }} />}
     {(tab === 'routines' || routineRun) && <div hidden={tab !== 'routines'} inert={tab !== 'routines'} data-routine-source>
       {expiredState.message && <p role={expiredState.status === 'unavailable' ? 'alert' : 'status'}>{expiredState.message}</p>}
       <RunReceipt state={receiptState} connected={connected} busy={busy} onRefresh={() => void receipt.refresh()} onOpen={openReceipt} />

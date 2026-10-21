@@ -15,10 +15,16 @@ async function observe(app: ElectronApplication) {
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
     const counts: Record<string, number> = {}; const inputs: unknown[] = [];
     const confirmationOperations: Record<string, number> = {};
-    for (const op of ['occurrence_get', 'routine_run_now', 'routine_confirm', 'task_confirmation', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) {
+    const runNowOperations: Record<string, number> = {};
+    for (const op of ['run_now_request', 'occurrence_get', 'routine_run_now', 'routine_confirm', 'task_confirmation', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) {
       const key = `wivyn:${op}`, original = handlers.get(key); if (!original) throw new Error(key);
       counts[op] = 0; ipcMain.removeHandler(key); ipcMain.handle(key, (event, ...args) => {
         let mutation = true;
+        if (op === 'run_now_request') {
+          const operation = (args[0] as { operation: string }).operation; runNowOperations[operation] = (runNowOperations[operation] ?? 0) + 1;
+          mutation = ['capture', 'retry', 'acknowledge', 'release'].includes(operation);
+          if (operation === 'capture') counts.routine_run_now = (counts.routine_run_now ?? 0) + 1;
+        }
         if (op === 'task_confirmation') {
           const operation = (args[0] as { operation: string }).operation;
           confirmationOperations[operation] = (confirmationOperations[operation] ?? 0) + 1;
@@ -30,10 +36,10 @@ async function observe(app: ElectronApplication) {
         return original(event, ...args);
       });
     }
-    (globalThis as unknown as { __receiptEvidence: { counts: typeof counts; inputs: unknown[]; confirmationOperations: typeof confirmationOperations } }).__receiptEvidence = { counts, inputs, confirmationOperations };
+    (globalThis as unknown as { __receiptEvidence: { counts: typeof counts; inputs: unknown[]; confirmationOperations: typeof confirmationOperations; runNowOperations: typeof runNowOperations } }).__receiptEvidence = { counts, inputs, confirmationOperations, runNowOperations };
   });
 }
-const evidence = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __receiptEvidence: { counts: Record<string, number>; confirmationOperations: Record<string, number>; inputs: { schemaVersion: number; operation: string; input: object }[] } }).__receiptEvidence);
+const evidence = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __receiptEvidence: { counts: Record<string, number>; confirmationOperations: Record<string, number>; runNowOperations: Record<string, number>; inputs: { schemaVersion: number; operation: string; input: object }[] } }).__receiptEvidence);
 
 test('UI Run now retains the genuine 33rd occurrence, exact refresh/open/return and original committed result after complete keyless restart', async ({ desktop }) => {
   desktop.answer('Native acknowledged result needle\n' + 'Committed saved report\n'.repeat(60));
@@ -90,7 +96,7 @@ test('UI Run now retains the genuine 33rd occurrence, exact refresh/open/return 
   expect(result).toMatchObject({ occurrenceId, taskId: binding.taskId, routineId: seeded.routine.routineId, conversationId: b }); expect(desktop.calls()).toBe(calls + 1);
   const reopened = await evidence(app);
   for (const op of ['routine_run_now', 'routine_confirm', 'task_confirmation', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) expect(reopened.counts[op], `keyless reopen: ${op}`).toBe(0);
-  expect(reopened.confirmationOperations.summaries).toBeGreaterThan(0);
+  expect(reopened.confirmationOperations.summaries).toBeGreaterThan(0); expect(reopened.runNowOperations.summaries).toBeGreaterThan(0);
   await desktop.capture('run-receipt-33rd-native-restart');
 });
 
@@ -131,6 +137,6 @@ test('paused UI Run now receipt uses strict private arguments; compact keyboard/
   }
   const { readFile } = await import('node:fs/promises'); const { join } = await import('node:path');
   process.kill(Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8')), 'SIGTERM');
-  await expect(refresh).toBeDisabled(); await expect(receipt(page)).toContainText('Last confirmed'); await expect(receipt(page)).toContainText(occurrenceId); expect(desktop.calls()).toBe(0);
+  await expect(refresh).toBeDisabled(); await expect(receipt(page)).toContainText('Last confirmed'); await expect(receipt(page)).toContainText(occurrenceId); await expect(page.getByRole('region', { name: 'Retained Run now requests', exact: true })).toContainText('Do not assume there are no retained requests'); expect(desktop.calls()).toBe(0);
   await desktop.capture('run-receipt-taskless-disconnected');
 });

@@ -1,3 +1,4 @@
+import { RunNowCustodyRequestSchema, validateRunNowCustodyReply } from '@wivyn/contracts';
 import { OccurrenceGetRequestSchema, validateOccurrenceGetReply } from '@wivyn/contracts';
 import { TaskCustodyRequestSchema, TaskCustodyReplySchema, validateTaskConfirmationAdmissionResult } from '@wivyn/contracts';
 import { RoutineFilteredRequestSchema, validateRoutineFilteredReply } from '@wivyn/contracts';
@@ -58,10 +59,28 @@ async function custodyCall(operation: string, input: unknown): Promise<unknown> 
   if (request.operation === 'read' && reply.kind === 'read' && (reply.value.conversationId !== request.input.conversationId || reply.value.taskId !== request.input.taskId || reply.value.requestId !== request.input.requestId)) throw new Error('runtime_unavailable');
   return reply.value;
 }
+async function runNowCall(operation: string, input: unknown): Promise<unknown> {
+  const request = RunNowCustodyRequestSchema.parse({ schemaVersion: 14, id: globalThis.crypto.randomUUID(), operation, input });
+  const reply = validateRunNowCustodyReply(await ipcRenderer.invoke('wivyn:run_now_request', request), request);
+  if (reply.kind === 'error') throw new Error(reply.code); return reply.value;
+}
 const bridge: DesktopBridge = {
   pins: { read: () => pinsCall('pins_read', {}), set: input => pinsCall('pins_set', input) },
   desktopStatus: async () => DesktopPlatformSchema.parse(await ipcRenderer.invoke('wivyn:desktop_status')),
   proactive: {
+    runNowRequests: {
+      capture: async (...args) => {
+        if (args.length !== 1) throw new Error('invalid_input');
+        const value = await runNowCall('capture', args[0]) as import('@wivyn/contracts').Occurrence | { admission: string };
+        if ('admission' in value) throw new Error('run_now_not_attempted'); return value;
+      },
+      summaries: async (...args: []) => { if (args.length) throw new Error('invalid_input'); return await runNowCall('summaries', {}) as import('@wivyn/contracts').RunNowEntry[]; },
+      read: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('read', args[0]) as import('@wivyn/contracts').RunNowEntry; },
+      reconcile: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('reconcile', args[0]) as import('@wivyn/contracts').RunNowComparison; },
+      retry: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('retry', args[0]) as import('@wivyn/contracts').RunNowComparison; },
+      acknowledge: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await runNowCall('acknowledge', args[0]); },
+      release: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await runNowCall('release', args[0]); },
+    },
     occurrence: async (...args: [import('@wivyn/contracts').OccurrenceGetInput]) => {
       if (args.length !== 1) throw new Error('invalid_input');
       const parsed = OccurrenceGetRequestSchema.safeParse({ schemaVersion: 13, id: globalThis.crypto.randomUUID(), operation: 'occurrence_get', input: args[0] });

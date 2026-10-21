@@ -291,3 +291,22 @@ transfers. Disconnect discards the inspected candidate/adoption action and retai
 the complete draft and expected revision. The [Review corrections and regressions](../../../../../docs/evidence/issue-117/README.md#independent-review-direct-inspection-blur-and-disconnect-expectations)
 map production capture/layout/static tests and authored mounted coverage, whose
 actual Electron execution remains pending_host/unrun in Coding.
+
+## Retained Run now requests (Issue #119)
+
+`run-now-recovery.ts` gives the panel an independent window controller for Main's
+retained Run now tuples. Discovery, exact inspection and comparison are read-only;
+the controller checks the strict tuple, generation, navigation, connection and mount
+before publishing. It retains a verified-accepted fact in the shared window session
+before cleanup, so a failed removal remains distinct from unknown acceptance and
+cannot be replaced by a new send. Only matched proof permits acknowledgement; only
+fresh absence permits explicit unchanged original retry or guarded release.
+
+`RunNowRecovery` renders bounded inert identities, local capture time, verified
+acceptance/occurrence and truthful unavailable/uncertain states. Inspection never
+opens or resends work. One-use focus waits for enabled controls, uses
+`preventScroll`/panel-only reveal and respects deliberate owner movement; keyboard
+composition/229 is guarded. The delivered run receipt remains the accepted
+status/task handoff. No persistence, automatic replay or execution permission is
+added. See the [v14 contract](../../../../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
+and [evidence](../../../../../docs/evidence/issue-119/README.md).

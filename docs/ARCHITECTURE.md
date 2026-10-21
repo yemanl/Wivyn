@@ -389,3 +389,27 @@ lookup instead of its Back-restoration path. Failed fresh lookup cannot fall bac
 to an unrelated cached report. Back alone does not invoke that handoff and retains
 presentation. Existing authorization/lifetime fences still precede acceptance;
 no IPC, ordinary draft/admission ownership or execution authority changes.
+
+## Run now custody across complete app loss (Issue #119)
+
+Main owns a separate bounded private Run now transport file alongside the existing
+chat and manual-task custody. It retains only the immutable public routine/source/
+revision/control tuple and Main-generated capture time, saving it before any v7
+`routine_run_now` forward. This is transport evidence, not a scheduler or permission
+source. Engine remains the only SQLite owner and current execution authority.
+
+One additive worker read (v14 `run_now_compare`) directly validates the existing
+deterministic control receipt, occurrence, frozen provenance and established B
+task association. Worker arrival ordering includes Run now and this comparison, so
+the comparison cannot pass an earlier accepted mutation after a lost reply. The
+routine service's existing serialization owns the consistent read; there is no
+catalog/history scan, second database or task refresh. Accepted proof returns the
+original occurrence acknowledgement; verified absence has no execution effect.
+
+The Renderer keeps a window recovery controller for discovery, explicit comparison
+and conditional actions, while durable custody settlement is Main-owned and
+survives unmount. Accepted proof is copied into the delivered #115 receipt session
+before cleanup, so failed removal retains verified acceptance separately from
+uncertain local cleanup. Exact v13 status and the existing task/result/Back path
+remain unchanged. Conditions/bounds are in the
+[v14 contract](CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119).

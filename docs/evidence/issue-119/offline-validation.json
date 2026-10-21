@@ -1,0 +1,87 @@
+{
+  "capturedAt": "2026-10-21T03:38:33.891Z",
+  "environment": {
+    "node": "v22.22.3",
+    "platform": "linux",
+    "dependencies": "preinstalled frozen offline node_modules"
+  },
+  "executed": {
+    "typecheck": {
+      "status": 0
+    },
+    "test": {
+      "status": 0,
+      "coreIntegration": {
+        "passed": 981,
+        "failed": 0
+      },
+      "scripts": {
+        "passed": 24,
+        "failed": 0,
+        "skipped": 1
+      }
+    },
+    "build": {
+      "status": 0
+    },
+    "smoke": {
+      "status": 0
+    },
+    "bundleCheck": {
+      "status": 0
+    },
+    "docs": {
+      "status": 0,
+      "markdownFiles": 109,
+      "localLinks": 848
+    },
+    "focusedRunNowSuites": {
+      "passed": 39,
+      "failed": 0
+    },
+    "notRun": [
+      "pnpm e2e:isolated",
+      "actual Electron/Playwright",
+      "fresh dependency installation",
+      "exact Git SHA/diff-bound host validation",
+      "fresh independent Review"
+    ]
+  },
+  "sourceHashes": {
+    "packages/contracts/src/run-now-requests.ts": "10f44c0492bbaaa6bcf1a18dca80e43d306ba67d90aba6d1fa78ca7c34515ce4",
+    "packages/contracts/src/run-now-requests.test.ts": "8e3da572bc27ae1a0fa94c766cc34ed963a81a80c62521556b7b60b05908cb5d",
+    "packages/contracts/src/index.ts": "d78247d63007cfc0d2b2ff379dd139ef28226abd18a59b6703e704975848afad",
+    "packages/contracts/src/proactive.ts": "4e8c4121173ec0a92da08ef5af132402128765bd8635fa019f081bd20e665da3",
+    "apps/desktop/src/run-now-requests.ts": "2a35b7a829066d657e371dd70ed465d376149e152aa50ff319f14eb6aa5db87e",
+    "apps/desktop/src/resident/run-now-requests.test.ts": "040651a179ad2beddbfabfedb359881407cc6e273a366dabcb6b118a6fb71df0",
+    "apps/desktop/src/main.ts": "2e836bfc93b54940827b2ea64399f3378dd64b8e3710d977c6a317a35e82b45d",
+    "apps/desktop/src/preload.ts": "1201133f7d59aeedc8a842f0d0e9f6cb813f4a1c5009aa02c61993ee025db841",
+    "apps/engine/src/run-now-compare-service.ts": "88b9174a23eb92469e66031eca9a2e309e91787299463c3d0bb8c55e19c431f8",
+    "apps/engine/src/run-now-compare-service.test.ts": "e79f92be0866cc1c0e9c94e3500ed59d187cb1d2dcf9950609931103c45bfec1",
+    "apps/engine/src/run-now-order.ts": "e01b4f713bf1cc05e70046c00295e96fc917364f9bd73fd1167a215304b562e6",
+    "apps/engine/src/run-now-order.test.ts": "ebbe559e86c2a258f82c8923fa9f3190d34338663697b68cb966028942c96f4d",
+    "apps/engine/src/desktop-service.ts": "020a1117910efa59707b76354caec653a22dad7fe9f4a1f7c20099bd605047ab",
+    "apps/engine/src/routines/service.ts": "58bc7f499bddc2f482f38b56edb530776964bb642c3ab8ec65f8a1380055cd01",
+    "apps/engine/src/routines/run-now-compare.test.ts": "6c41e43e3314456a2682ae6afbbb4fabecc63eeb396f25967c9de0e85aa09c08",
+    "apps/engine/src/proactive-integration.test.ts": "e693c9a5d7bdd73ca46bd213b6bf7e5a3730f6509d2eb55b0abcca279ae00f6f",
+    "apps/renderer/src/features/routines/run-now-recovery.ts": "3e7ead9ce6609a61891dc9b80d13b160cb7489904ef40aab53cdd122f2b62033",
+    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "ef3a88e8860ad202acde453a5415b7a31ca8683a566fc7362becc66a2f59436b",
+    "apps/renderer/src/features/routines/RunNowRecovery.tsx": "7890eb5d789db1deb4e86e4049541cf3d6a79839de7d91c8f07ff3458f6dc44b",
+    "apps/renderer/src/features/routines/RunNowRecovery.test.ts": "43234b8ed747de08ba6a5ec78c6adf8f48f737c24a4cee8c0bc5c2c29e8afdf0",
+    "apps/renderer/src/features/routines/run-receipt.ts": "eb76e8f82eab3bc4ff0397f73f2dec8b52c183c751fa43239e8241524785290c",
+    "apps/renderer/src/ProactivePanel.tsx": "6e544fea6af3ceffa7a2324e68073fb5901f9997190e59d3bbb068819fe55dbc",
+    "tests/desktop/run-now-custody.spec.ts": "dd41767b89b4aff67d4617ecd1158bf300e498fb30f2d68272070b93b76a47f8",
+    "tests/desktop/run-receipt.spec.ts": "f8f8b5ce60fd2034fc59b87f113442aa4dbf9509da33df9303fab5d83e5a2bee",
+    "tests/desktop/desktop.spec.ts": "d7104da623d5e3925099e22da65e4b1f29fa62781ec3afe298ea4c84fb177616",
+    "docs/STATUS.md": "03c523cbcb911f8d1f6ea01f7b54be8c5bfda0157f8b01498cea3773b2506162",
+    "docs/CONTRACTS.md": "3360191d609538d01f6d85137af0c74c4fd6dc8f5450ae863e01704aeec4b245",
+    "docs/ARCHITECTURE.md": "b4edc75d289d57bd3efa34292a809471f856422e318cab681e700dcc33e844fd",
+    "docs/evidence/issue-119/README.md": "40a9a5289f07b940aaffb03ec4c6fa4061bdcf92acbe2405f4349aa39ec032f7",
+    "apps/desktop/README.md": "9f7cfbacdc8333fe9effead5376409c10187366035efdc91648c50d7e9692109",
+    "apps/engine/README.md": "8ee02bcf0b2572a8bc70a512007d6b82c4076307d6986c2b85d6c2ec0d17db05",
+    "apps/engine/src/routines/README.md": "5fd6ac8898abf43d03e71252ad36850af35678126b83bf3df44a0338447b7358",
+    "apps/renderer/README.md": "b3323f0e8bc770a85f7c002da66a3390854fa1fd0e14a08542ac5dd421096490",
+    "apps/renderer/src/features/routines/README.md": "2c03ebbaaf27509a00b8c20a39b732a53d8e3b5cb5b57a733e197e881585dfc2",
+    "packages/contracts/README.md": "8ca88cd4a661b73ac2659101d7cd26ce8675e7ba3f18dc55face91ee59c1b688"
+  }
+}

@@ -118,3 +118,15 @@ the public conversation/routine/occurrence UUID triple; both full envelopes have
 checks. Desktop unions add v13 without changing v1–v12. Optional legacy-client
 `ProactiveClient.occurrence` has explicit unsupported behavior; production supplies
 it. [Protocol and read-only authority](../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115).
+
+## Exact Run now custody v14 (Issue #119)
+
+`run-now-requests.ts` exports the strict public tuple and Main-generated capture
+entry, bounded summary/journal schemas, accepted-or-absent comparison, additive
+private v14 `run_now_compare`, fixed Main custody operations/replies/errors and
+request-bound validators. The file allows 65,536 complete UTF-8 bytes; custody
+envelopes allow 32,768 and worker comparison envelopes 4,096. Comparison must echo
+the exact tuple; accepted proof must contain a valid original run-now occurrence
+acknowledgement. No native handle, permission fingerprint or current capability
+definition crosses this boundary. V1-v13 retain their existing shapes. See the
+[v14 protocol](../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119).

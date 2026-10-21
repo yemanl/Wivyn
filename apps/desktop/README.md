@@ -137,3 +137,29 @@ UTF-8 bytes; Main and preload validate correlation/kind/exact returned triple.
 There is no journal or generic IPC. [Protocol](../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115)
 and [executed boundary tests/pending Electron proof](../../docs/evidence/issue-115/README.md)
 record the scope and limits.
+
+## Retained Run now custody (Issue #119)
+
+Main keeps a separate version-1 private `desktop-run-now-requests.json` with at most
+one unresolved explicit Run now per routine and 64 total. Each entry holds only the
+public conversation/routine/expected-revision/control tuple and Main's UTC capture
+time. Source is resolved through the existing exact routine read; the tuple is
+saved with mode-0600 temporary/chmod/atomic rename before the unchanged v7 mutation
+forwards. Corrupt or oversized records and uncertain filesystem outcomes preserve
+bytes and fail custody closed until relaunch rereads disk. The file is unrelated to
+`desktop-pending.json` and `desktop-task-confirmations.json`.
+
+The fixed `proactive.runNowRequests` bridge supports capture, summary/read,
+read-only comparison, original retry, accepted acknowledgement and verified-absence
+release. Main repeats ordered comparison before retry/removal and seals then drains
+custody before Engine shutdown. Complete custody envelopes are 32,768 bytes; the
+worker comparison is 4,096 bytes each way. No generic IPC, storage bridge or
+provider/native detail is exposed. See the
+[v14 contract](../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
+and [validation limits](../../docs/evidence/issue-119/README.md).
+
+Legacy allowlisted v7 `proactive.runNow` also enters custody: Main resolves the
+immutable source with the existing exact routine read, captures it, compares the
+committed acknowledgement and returns the unchanged v7 occurrence reply. Custody
+is not removed merely because the legacy client received an ACK, so an
+unacknowledged original remains discoverable.

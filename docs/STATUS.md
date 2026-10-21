@@ -2571,3 +2571,51 @@ documentation results are retained in the separate Review validation record.
 Compilation and modeled focus diagnostics do not execute DOM or Electron; all
 corrected feature journeys, COMPLETE final host validation and fresh independent
 Review remain pending_host/unrun.
+
+## Issue #119: recover an unretained Run now request after complete app loss
+
+Explicit Run now now captures the exact public
+`{conversationId, routineId, expectedRevision, requestId}` tuple and Main-owned UTC
+capture time before forwarding. The separate mode-0600 version-1
+`desktop-run-now-requests.json` holds at most one unresolved request per routine
+and 64 globally within 65,536 serialized UTF-8 bytes. `O_NOFOLLOW` regular-file
+reads with fatal UTF-8, private temporary writes/chmod/atomic rename, and preserved
+corrupt/oversized/unsupported data retain the existing transport-custody discipline.
+A definite typed preflight may report `not_attempted`; filesystem failures latch
+custody closed until relaunch and never claim the request was unsaved.
+
+Routines & inbox now exposes **Retained Run now requests** independently of routine
+pages, selected ordinary chat and task/report/archive membership. It shows exact
+source, routine, revision and control UUID plus local capture time as inert text,
+which is explicitly distinct from Engine acceptance and the later Engine
+`scheduledAt`. Inspect/compare never resend. Strict additive private v14
+`run_now_compare` performs an authorized directly keyed read of the existing
+control/occurrence/task records; worker receipt ordering keeps it behind an earlier
+Run now mutation even after caller timeout. Complete comparison envelopes are
+4,096 bytes, custody envelopes 32,768 bytes, and the production comparison is
+bounded to 12 application/native-view reads plus one handle lookup. It commits
+nothing and creates no marker; absent reads remain marker-free.
+
+Accepted proof installs the original acknowledgement into the delivered #115 receipt
+path before cleanup, and an explicit v13 status read and existing task/report/Back
+path remain available. Cleanup failure retains the verified-accepted identity and
+uncertain local removal separately; it never offers another send. Verified absence
+permits only explicit unchanged original retry or guarded release, both after Main
+repeats ordered comparison and exact ownership checks. A captured-but-undelivered
+request may first reserve on explicit retry, so its later Engine reservation time is
+shown separately from capture. An exact repeated control returns its original
+acknowledgement without another forward; a different tuple conflicts. A newer
+explicit receipt is never replaced by a recovered request. No automatic retry,
+replacement UUID, permission restoration or execution replay is introduced.
+
+Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
+Engine ordering/comparison and connected real Harness/SQLite regressions pass the
+offline suite: **981 core/integration tests; 24 script tests with one platform skip**,
+plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts` and the updated `run-receipt.spec.ts`
+author genuine committed-lost-ACK and captured-undelivered complete-process restart
+journeys. Actual Electron, fresh frozen preparation, final exact-head/diff-bound
+host gates, the COMPLETE isolated suite and fresh independent Review remain
+pending_host/unrun. The custody file is unencrypted local transport state, not a
+power-loss or exactly-once-effect guarantee. See the
+[Issue #119 acceptance/evidence record](evidence/issue-119/README.md).
+

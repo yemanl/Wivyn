@@ -1,3 +1,6 @@
+import { createRunNowArrivalOrder } from './run-now-order.js';
+import { runNowCompareRequest } from './run-now-compare-service.js';
+import { MAX_RUN_NOW_COMPARE_BYTES } from '@wivyn/contracts';
 import { occurrenceGetRequest } from './occurrence-get-service.js';
 import { MAX_OCCURRENCE_BYTES } from '@wivyn/contracts';
 import { taskAdmissionCompareRequest } from './task-confirmation-service.js';
@@ -60,18 +63,20 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
     resident: { async apply(input) { if (!await hostCall('settings', input)) throw new Error('runtime_unavailable'); }, async quit() {} },
   } }); } catch (error) { configurationFailure = error instanceof ExecutionConfigurationError; /* Fail closed. */ }
   let queue = Promise.resolve();
+  const orderRunNow = createRunNowArrivalOrder();
   let confirmationQueue = Promise.resolve();
   const memoryOperations = new Set<Promise<void>>();
   port.on('message', event => {
     let parsed;
     try {
-      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 13 ? MAX_OCCURRENCE_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 12 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 11 ? MAX_ROUTINE_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 10 ? MAX_INBOX_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 9 ? MAX_SKILL_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 8 ? MAX_PIN_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
+      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 14 ? MAX_RUN_NOW_COMPARE_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 13 ? MAX_OCCURRENCE_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 12 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 11 ? MAX_ROUTINE_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 10 ? MAX_INBOX_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 9 ? MAX_SKILL_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 8 ? MAX_PIN_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
       parsed = DesktopRequestSchema.safeParse(event.data);
     } catch { return; }
     if (!parsed.success) return;
     const request = parsed.data;
     if (request.operation === 'close') agent?.proactive.seal();
     const run = async () => {
+      if (request.schemaVersion === 14) { port.postMessage(await runNowCompareRequest(agent, request)); return; }
       if (request.schemaVersion === 13) { port.postMessage(await occurrenceGetRequest(agent, request)); return; }
       if (request.schemaVersion === 12) { port.postMessage(await taskAdmissionCompareRequest(agent, request)); return; }
       if (request.schemaVersion === 11) { port.postMessage(await routineFilteredRequest(agent, request)); return; }
@@ -182,6 +187,14 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
         port.postMessage({ ...base, kind: 'error', code: safe });
       }
     };
+    // Register at receipt, before run() can await authorization or native reads.
+    if (request.schemaVersion === 14 || request.schemaVersion === 7 && request.operation === 'routine_run_now') {
+      const key = request.input.routineId;
+      const operation = orderRunNow(key, run);
+      const tail = operation.catch(() => {});
+      memoryOperations.add(operation);
+      void tail.then(() => { memoryOperations.delete(operation); }); return;
+    }
     if (request.schemaVersion === 12 || request.schemaVersion === 7 && request.operation === 'task_admit') {
       const operation = confirmationQueue.then(run); confirmationQueue = operation.catch(() => {});
       memoryOperations.add(operation); void operation.finally(() => memoryOperations.delete(operation)); return;

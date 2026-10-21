@@ -1,0 +1,165 @@
+# Issue #119: recover an unacknowledged Run now request after complete app loss
+
+Implementation and authored regressions are ready for host validation. This is
+Coding evidence, not Issue acceptance, a Git-SHA-bound host pass or independent
+Review. The assigned snapshot supplied no Review findings and no prior failed
+Electron files. The supplied repository guidance and delivered #99/#115/#117
+source were read before editing; this slice extends the existing durable custody
+and exact-occurrence patterns without a migration.
+
+## Gap reproduced in connected source
+
+The delivered `run-receipt.ts` allocated the original
+`{routineId, expectedRevision, requestId}` closure but retained its accepted
+receipt only in the Renderer window session. `ProactivePanel` kept unknown
+operations in module-level maps, and production Main forwarded
+`routine_run_now` directly. A complete Electron/Engine quit therefore discarded
+the caller's transport identity even when Engine had committed its deterministic
+control/occurrence. The delivered v13 status read requires the occurrence UUID,
+which cannot be discovered from a lost in-window receipt.
+
+The new real-disk custody regression first forwards `capture` into a synthetic
+commit whose client ACK is lost, destroys the old Renderer session and proves its
+receipt is empty. Recreating the Main custody controller from the same file
+restores the exact tuple, compares accepted proof and acknowledges only that
+entry. That regression is also the detection for the original loss: the current
+production path now reads the persisted file instead of the discarded session.
+
+## Implementation
+
+- `desktop-run-now-requests.json` version 1 is a separate Mode-0600 private file.
+  It stores only `{ input: {conversationId, routineId, expectedRevision,
+  requestId}, capturedAt }`. Both public UUIDs and the existing revision are
+  strict; `capturedAt` is Main-generated UTC time. No credentials, native handles,
+  permission fingerprints or current capability definitions are stored.
+- The file bounds are one unresolved request per routine, 64 entries globally,
+  unique routine and control IDs, and a 65,536-byte complete UTF-8 file. Reads use
+  a regular-file check, fatal UTF-8 decoding and `O_NOFOLLOW`; writes use a private
+  temporary file, chmod 0600 and atomic rename under a short shared queue.
+  Duplicates, changed reuse, unsupported formats, overflow and malformed data are
+  preserved and reject without eviction. No automatic expiry exists.
+- Production Run now captures through a new fixed Main-only custody bridge. Main
+  resolves the immutable source through the existing exact routine read, validates
+  the exact admission/revision/source, persists before forwarding, then sends the
+  unchanged v7 `routine_run_now` control. Legacy allowlisted v7 calls enter the
+  same capture boundary; they do not bypass persistence.
+- The protocol is additive strict private v14. Worker `run_now_compare` accepts
+  only the exact tuple and returns accepted proof with the original occurrence
+  acknowledgement, or verified absence. The reply echoes the complete compared
+  tuple. Requests/replies are capped at 4,096 bytes. Main custody requests/replies
+  are capped at 32,768 bytes. The existing v1-v13 envelopes retain their shapes.
+- Worker receipt ordering registers Run now and comparison before async checks, so
+  comparison cannot overtake an earlier received request after caller timeout.
+  Main per-routine ordering and the custody file's short mutation queue keep
+  unrelated routines and ordinary chat independent.
+- Engine comparison reauthorizes private read access and current ordinary
+  source registry/native ownerless-unforked metadata/matching ledger. It directly
+  keys the deterministic `control/<requestId>` receipt, `occurrence/<derived>`
+  record and B task identities/record/binding. It validates frozen source,
+  operation hash, original acknowledgement, key/row integrity, schedule time,
+  task association, tool/allowance ceiling and manifest evidence. Historical
+  revision/end/archive and removed execution capabilities do not invalidate a
+  historical accepted read. Wrong operation/control reuse, mismatched ids,
+  contradictory task/manifest evidence and corrupt rows stay unresolved.
+- The complete production comparison path uses at most 12 application/native-view
+  reads and one native handle lookup. A connected 33rd-style native regression
+  instruments the spy, proves zero commits/provider sends and marker-free absence,
+  and recovers the original ACK/task/result/accounting across keyless reopen.
+- Main permits acknowledgement only for exact retained custody after a fresh
+  ordered accepted comparison. Verified absence permits only explicit unchanged
+  original retry or guarded release, each after Main repeats comparison and checks
+  exact ownership. The captured tuple's capture time is never copied over the
+  later Engine `scheduledAt`. An exact repeated legacy control returns its
+  committed acknowledgement without a second forward; a changed tuple conflicts,
+  and recovery never overwrites a newer explicit receipt. A stale acknowledgement
+  or settlement for another tuple cannot retire the newer fact.
+- Accepted proof is installed into the delivered receipt path before cleanup. If
+  cleanup fails, accepted status, exact occurrence/source and local-removal
+  uncertainty remain visible and another admission send is disabled. Settlement
+  is session-owned, so an unmounted destination cannot settle a newer request.
+- `RunNowRecovery` discovers retained tuples independently of routine pages,
+  selected chat and history/archive membership. It renders the source, routine,
+  revision, control UUID and Main capture time as inert selectable text, labels
+  capture versus Engine acceptance/reservation, and exposes only explicit
+  inspect/compare/acknowledge/retry/release actions. Late outcomes are fenced by
+  navigation, generation, connection and mounted lifetime; reconnect/remount never
+  resends. Enabled focus uses `preventScroll` and panel-only reveal.
+- Delivery, retry and release never create another intentional run. The original
+  `RoutineControl` is forwarded unchanged and remains subject to current Engine
+  revision/capacity/plan/permission refusal.
+
+## Acceptance mapping
+
+| Criterion | Connected implementation and regressions | Coding result / remaining proof |
+| --- | --- | --- |
+| A1 | New custody file and bridge, strict contract, pre-forward save, capacity/byte/uniqueness bounds, `O_NOFOLLOW`/0600/atomic rename, definite-preflight vs uncertainty. Contracts + resident disk tests + authored Electron lost-ACK/undelivered journeys. | Contract/disk/controller tests pass locally. Actual Electron capture ordering pending_host/unrun. |
+| A2 | Discovery/inspection independent of pages/history, exact source/routine/revision/control/capturedAt, distinct Engine time. Renderer recovery controller/static tests, real-disk recreation test and authored keyless Electron reopen. | Local controller/renderer checks pass. Complete Electron/Engine quit and keyless UI inspection pending_host/unrun. |
+| A3 | Ordered v14 comparison under worker receipt and routine serialization, exact accepted/absence dispositions, fixed 4096-byte wire/12-read+1-lookup bounds, zero commits/sends, correct historical and corruption refusals. `run-now-order.test.ts`, `run-now-compare-service.test.ts`, `proactive-integration.test.ts`. | Real Harness/SQLite comparison, ordering and keyless accounting pass locally. Complete native host/full Electron proof pending. |
+| A4 | Accepted proof → delivered immutable receipt/v13 status/task path without replay; exact cleanup; conditional unchanged retry; guarded release; capture/reservation time distinction. `run-now-recovery.test.ts`, receipt tests and authored native Electron journeys. | Controller receipt-before-cleanup and conditional actions pass locally. Actual Electron v13/task/report/Back journey pending_host/unrun. |
+| A5 | Committed lost-ACK and captured-undelivered restart journeys, cleanup failure retained status, ordering/focus guards, compact/media layouts and disconnect behavior. `tests/desktop/run-now-custody.spec.ts` and updated `run-receipt.spec.ts`. | Authored and typechecked; Docker/Electron unavailable in Coding. Host must run prior/new Electron files and the complete suite. |
+| A6 | Default-discovered contract/disk/order/native/controller/UI tests; `docs/STATUS.md`, contracts, architecture, Desktop/Renderer/Engine/routines READMEs and this evidence record updated. | Local full offline gates passed; fresh preparation, exact SHA/diff host gates, COMPLETE isolated Electron and independent Review remain pending_host/unrun. |
+
+## Bounds and failure semantics
+
+| Item | Frozen value/behavior |
+| --- | --- |
+| Custody entries | At most 64 globally, one unresolved per routine |
+| Custody file | 65,536 serialized UTF-8 bytes; version 1 only |
+| Main custody envelope | 32,768 serialized UTF-8 bytes |
+| Engine comparison envelope | 4,096 serialized UTF-8 bytes each direction |
+| Engine comparison reads | At most 12 application/native-view reads + 1 handle lookup |
+| Capture time | Main `capturedAt`; Engine reservation is later `scheduledAt` |
+| Definite capture failure | `not_attempted`/`persisted:false` only from typed preflight before file/forward |
+| Filesystem uncertainty | Preserve bytes, latch mutations closed until relaunch reread |
+| Unknown acceptance | Keep tuple; no dependent send/replacement until ordered proof |
+| Accepted cleanup failure | Retained accepted fact; local removal uncertain; no resend |
+| Verified absence | Only explicit unchanged original retry or guarded release |
+
+No raw OS/native/provider diagnostics or private paths cross the bridge. The file is
+unencrypted private transport custody, not a queue, execution authority, permission
+source or power-loss/exactly-once guarantee. Reading/releasing never approves,
+resumes, cancels or undoes work.
+
+## Tests and actual commands
+
+New/extended default-discovered paths:
+
+- `packages/contracts/src/run-now-requests.test.ts`: strict tuple/time/file/count,
+  duplicate/overflow, both complete envelope limits, correlation/kind/tuple,
+  dispositions, v1-v13 compatibility.
+- `apps/desktop/src/resident/run-now-requests.test.ts`: real-disk lost-ACK recovery,
+  recreation, independent routines, save/rename/read failure, malformed/truncated/
+  unsupported/oversize data, capacity, changed reuse, latch and seal/drain.
+- `apps/engine/src/run-now-order.test.ts` and
+  `apps/engine/src/run-now-compare-service.test.ts`: receipt ordering after caller
+  timeout, strict authorization before reads, real keyed control/occurrence/task
+  integrity, wrong-source/revision/operation/corruption and historical/end/archive.
+- `apps/engine/src/proactive-integration.test.ts` (new focused case): complete
+  production private path read-count, zero commits/sends, original ACK/accounting
+  and keyless reopen.
+- `apps/renderer/src/features/routines/run-now-recovery.test.ts`,
+  `RunNowRecovery.test.ts` and extended receipt tests: discovery/remount, accepted
+  before cleanup, failure/uncertainty, conditional actions, stale-read fences,
+  newer-receipt protection, exact settlement ownership and truthful static copy.
+- `tests/desktop/run-now-custody.spec.ts` (new) and `run-receipt.spec.ts` (updated
+  custody observer): authored genuine Electron committed-lost-ACK,
+  captured-undelivered restart and current-revision-refusal/guarded-release
+  journeys using the unchanged shared fixture.
+
+Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
+
+- `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
+- `pnpm test` passed **981 core/integration tests** and **24 script tests**, with
+  one platform-only script skip.
+- `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
+- The focused Run now suites passed **39/39** after their final corrections; the
+  connected native comparison/accounting case passed separately.
+
+The [offline command record](offline-validation.json) binds 35 current source, test
+and documentation hashes to these process outcomes. Docker, Electron and actual
+isolated display execution are unavailable in this Coding container and were not
+attempted. The new Desktop specs are typechecked and
+default-discovered but have not executed. Fresh dependency preparation, final exact
+head/diff-bound full host gates, the COMPLETE OrbStack/Linux/Xvfb Electron suite and
+fresh independent Review remain **pending_host/unrun**. No acceptance, performance,
+power-loss or exactly-once claim is made.

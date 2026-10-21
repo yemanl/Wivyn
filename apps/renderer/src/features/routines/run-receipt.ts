@@ -1,4 +1,5 @@
-import { OccurrenceSchema, OccurrenceGetValueSchema, RoutineSchema } from '@wivyn/contracts';
+import { runNowRecoverySession } from './run-now-recovery.js';
+import { RunNowComparisonSchema, sameRunNowInput, OccurrenceSchema, OccurrenceGetValueSchema, RoutineSchema } from '@wivyn/contracts';
 import type { Occurrence, ProactiveClient, Routine, TaskBinding } from '@wivyn/contracts';
 export type RunReceipt = { requestId: string; conversationId: string; routineId: string; title: string; acknowledgement: Occurrence };
 export type RunReceiptState = { receipt: RunReceipt | null; confirmed: Occurrence | null; status: 'idle' | 'loading' | 'ready' | 'unavailable'; message: string };
@@ -16,8 +17,9 @@ export function createRunReceiptSession() {
   };
 }
 const matches = (a: Occurrence, b: Occurrence) => a.occurrenceId === b.occurrenceId && a.routineId === b.routineId && a.revision === b.revision && a.kind === b.kind && a.scheduledAt === b.scheduledAt;
+const sameOccurrence = (a: Occurrence, b: Occurrence) => matches(a, b) && a.taskId === b.taskId && a.status === b.status && a.reason === b.reason;
 /** Mutation settlement lives in the window session; read publications belong to a mounted destination. */
-export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occurrence'>, session: ReturnType<typeof createRunReceiptSession>, options: { navigation?: () => number } = {}) {
+export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occurrence' | 'runNowRequests'>, session: ReturnType<typeof createRunReceiptSession>, options: { navigation?: () => number; settled?: (operation: () => Promise<void>) => void } = {}) {
   let alive = true, connected = true, generation = 0;
   function invalidate(message: string, force = false) {
     generation++;
@@ -25,13 +27,29 @@ export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occur
   }
   return {
     state: session.state, subscribe: session.subscribe,
+    recover(proof: import('@wivyn/contracts').RunNowComparison) {
+      if (proof.disposition !== 'accepted' || !alive || !connected) return false;
+      const previous = session.state().receipt;
+      // Same request can be re-published only with its exact acknowledgement; never
+      // let a mismatched correlation masquerade as the retained original.
+      if (previous?.requestId === proof.input.requestId) return sameOccurrence(previous.acknowledgement, proof.acknowledgement);
+      // A different receipt is a newer explicit destination in this window. Recovery
+      // must not replace it or downgrade its last-confirmed status read.
+      if (previous) return false;
+      session.next(); generation++;
+      session.publish({ receipt: { requestId: proof.input.requestId, conversationId: proof.input.conversationId, routineId: proof.input.routineId, title: 'Recovered requested run', acknowledgement: proof.acknowledgement }, confirmed: null, status: 'idle', message: '' });
+      return true;
+    },
     operation(raw: Routine) {
       const routine = RoutineSchema.parse(raw);
       const input = Object.freeze({ routineId: routine.routineId, expectedRevision: routine.revision, requestId: crypto.randomUUID() });
+      const retainedInput = { ...input, conversationId: routine.conversationId };
       let version: number | undefined;
-      return async () => {
+      const operation = async () => {
         version ??= session.next();
-        const reply = await client.runNow(input);
+        let reply;
+        try { reply = client.runNowRequests ? await client.runNowRequests.capture(retainedInput) : await client.runNow(input); }
+        finally { if (client.runNowRequests) runNowRecoverySession.touch(); }
         const parsed = OccurrenceSchema.safeParse(reply);
         if (!parsed.success || parsed.data.routineId !== input.routineId || parsed.data.revision !== input.expectedRevision || parsed.data.kind !== 'run_now') throw new Error('runtime_unavailable');
         const acknowledgement = Object.freeze(parsed.data);
@@ -42,9 +60,25 @@ export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occur
           if (JSON.stringify(previous.acknowledgement) !== JSON.stringify(acknowledgement)) throw new Error('runtime_unavailable');
           return;
         }
+        // The exact Engine acknowledgement reaches the receipt path before cleanup.
         generation++;
         session.publish({ receipt: Object.freeze({ requestId: input.requestId, routineId: input.routineId, conversationId: routine.conversationId, title: routine.title, acknowledgement }), confirmed: null, status: 'idle', message: '' });
+        if (client.runNowRequests) {
+          let proof: import('@wivyn/contracts').RunNowComparison;
+          try {
+            proof = RunNowComparisonSchema.parse(await client.runNowRequests.reconcile(retainedInput));
+            if (!sameRunNowInput(proof.input, retainedInput) || proof.disposition !== 'accepted' || JSON.stringify(proof.acknowledgement) !== JSON.stringify(acknowledgement)) throw new Error('runtime_unavailable');
+          } catch (error) { session.publish({ message: 'The Engine acknowledged this exact request. Authoritative comparison is unavailable, so local cleanup remains unresolved; do not resend.' }); throw error; }
+          runNowRecoverySession.accept(proof);
+          try { await client.runNowRequests.acknowledge(proof); runNowRecoverySession.settle(retainedInput); }
+          catch (error) {
+            // A new intentional request is still not permitted: verified acceptance remains discoverable.
+            session.publish({ status: 'unavailable', message: 'Verified accepted. Local request cleanup is unresolved; do not resend. Inspect retained Run now requests.' }); throw error;
+          }
+        }
       };
+      if (client.runNowRequests) runNowRecoverySession.register(retainedInput, () => options.settled?.(operation));
+      return operation;
     },
     invalidate() { invalidate('Run status freshness unavailable. Refresh run status explicitly.'); },
     connection(value: boolean) { if (connected !== value) { connected = value; invalidate('Engine connection changed. Showing last confirmed content; refresh run status explicitly.', true); } },

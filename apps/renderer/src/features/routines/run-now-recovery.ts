@@ -1,0 +1,112 @@
+import { RunNowEntrySchema, RunNowSummariesSchema, RunNowComparisonSchema, sameRunNowInput } from '@wivyn/contracts';
+import type { RunNowEntry, RunNowInput, RunNowComparison, RunNowCustodyClient } from '@wivyn/contracts';
+export function createRunNowRecoverySession() {
+  const accepted = new Map<string, RunNowComparison>();
+  const settlements = new Map<string, { input: RunNowInput; settle(): void }>();
+  const listeners = new Set<() => void>();
+  let version = 0;
+  const touch = () => { version++; for (const l of listeners) l(); };
+  return {
+    version: () => version, touch,
+    latest(): Extract<RunNowComparison, { disposition: 'accepted' }> | null { const proof = [...accepted.values()].at(-1); return proof?.disposition === 'accepted' ? proof : null; },
+    subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+    fact(input: RunNowInput): Extract<RunNowComparison, { disposition: 'accepted' }> | null { const proof = accepted.get(input.requestId); return proof?.disposition === 'accepted' && sameRunNowInput(proof.input, input) ? proof : null; },
+    accept(proof: RunNowComparison) { if (proof.disposition !== 'accepted') throw new Error('runtime_unavailable'); accepted.set(proof.input.requestId, structuredClone(proof)); touch(); },
+    register(input: RunNowInput, settle: () => void) { settlements.set(input.requestId, { input, settle }); },
+    settle(input: RunNowInput) {
+      const proof = accepted.get(input.requestId);
+      // A delayed cleanup completion can only retire the exact fact it observed.
+      if (!proof || !sameRunNowInput(proof.input, input)) return;
+      accepted.delete(input.requestId);
+      const entry = settlements.get(input.requestId);
+      if (entry && sameRunNowInput(entry.input, input)) { settlements.delete(input.requestId); entry.settle(); }
+      touch();
+    },
+  };
+}
+export const runNowRecoverySession = createRunNowRecoverySession();
+export type AcceptedRunNow = Extract<RunNowComparison, { disposition: 'accepted' }>;
+export type RunNowRecoveryState = { entries: RunNowEntry[]; entry: RunNowEntry | null; proof: RunNowComparison | null; accepted: AcceptedRunNow | null; phase: 'idle' | 'checking' | 'accepted' | 'absent' | 'unavailable' | 'uncertain'; ready: boolean; busy: boolean; lastDisposition: 'accepted' | 'absent' | null; message: string };
+export function createRunNowRecovery(client: RunNowCustodyClient, session = runNowRecoverySession, onAccepted: (proof: RunNowComparison) => void = () => {}, navigation: () => number = () => 0) {
+  let state: RunNowRecoveryState = { entries: [], entry: null, proof: null, accepted: session.latest(), phase: 'idle', ready: false, busy: false, lastDisposition: null, message: '' };
+  let generation = 0, discovery = 0, alive = true, connected = true, uncertain = false, acting = false;
+  const listeners = new Set<() => void>();
+  const set = (patch: Partial<RunNowRecoveryState>) => { state = { ...state, ...patch }; for (const l of listeners) l(); };
+  function failure(error: unknown) {
+    const retained = state.entry ? session.fact(state.entry.input) : session.latest();
+    state = { ...state, accepted: retained ?? state.accepted };
+    // Only a local-persistence failure has uncertain disk state; transient reads/cleanup do not erase known acceptance.
+    uncertain ||= error instanceof Error && error.message === 'run_now_uncertain';
+    const accepted = state.entry ? session.fact(state.entry.input) : session.latest() ?? state.accepted;
+    // A failed cleanup after a verified match retains the known accepted fact even after custody reads fail.
+    const retainedAccepted = accepted?.disposition === 'accepted' ? accepted : state.accepted?.disposition === 'accepted' ? state.accepted : null;
+    set({ accepted: retainedAccepted, phase: uncertain ? 'uncertain' : 'unavailable', proof: null, message: (retainedAccepted?.disposition === 'accepted' ? `Verified accepted. Occurrence: ${retainedAccepted.acknowledgement.occurrenceId}. Source: ${retainedAccepted.input.conversationId}. Local cleanup remains unresolved. ` : 'Engine acceptance is unresolved. ') + (uncertain ? 'Local persistence is uncertain; quit and reopen Wivyn to reread custody.' : 'Refresh and compare before another decision. No request was resent by inspection.') });
+  }
+  async function refresh() {
+    if (!alive || !connected) return;
+    const token = ++discovery;
+    try {
+      const entries = RunNowSummariesSchema.parse(await client.summaries());
+      if (!alive || !connected || token !== discovery) return;
+      const accepted = state.entry ? session.fact(state.entry.input) : session.latest();
+      set({ entries, ready: true, accepted });
+    } catch (error) { if (alive && connected && token === discovery) { generation++; set({ ready: false }); failure(error); } }
+  }
+  const valid = (token: number, nav: number) => alive && connected && generation === token && navigation() === nav;
+  async function inspect(input: RunNowInput) {
+    if (!alive || !connected || acting || uncertain) return;
+    const token = ++generation, nav = navigation();
+    set({ entry: null, proof: null, lastDisposition: null, accepted: session.fact(input), busy: true, phase: 'checking', message: 'Reading the retained request. Local capture alone does not establish Engine acceptance.' });
+    try {
+      const entry = RunNowEntrySchema.parse(await client.read(input));
+      if (!valid(token, nav)) return;
+      if (!sameRunNowInput(entry.input, input)) throw new Error();
+      const accepted = session.fact(input);
+      set({ entry, accepted, proof: null, lastDisposition: accepted ? 'accepted' : null, phase: accepted ? 'accepted' : 'idle', message: accepted ? `Verified accepted. Occurrence: ${accepted.acknowledgement.occurrenceId}. Source: ${accepted.input.conversationId}. Local cleanup remains unresolved. No request was resent.` : 'Request captured locally. Compare with Engine explicitly; inspection never sends work.' });
+    } catch (error) { if (valid(token, nav)) failure(error); }
+    finally { if (valid(token, nav)) set({ busy: false }); }
+  }
+  async function compare() {
+    const entry = state.entry;
+    if (!entry || !alive || !connected || state.busy || acting || uncertain) return;
+    const token = ++generation, nav = navigation(); set({ busy: true, proof: null, phase: 'checking', message: 'Comparing the exact request without resending…' });
+    try {
+      const proof = RunNowComparisonSchema.parse(await client.reconcile(entry.input));
+      if (!sameRunNowInput(proof.input, entry.input) || proof.disposition === 'absent' && session.fact(entry.input)) throw new Error();
+      if (proof.disposition === 'accepted') session.accept(proof);
+      if (!valid(token, nav)) return;
+      set({ proof, lastDisposition: proof.disposition, accepted: session.fact(entry.input), phase: proof.disposition, message: proof.disposition === 'accepted' ? 'Verified accepted. Reservation is not successful task execution. Acknowledge removes only local custody.' : 'Verified absent. Retry original request or release retained request explicitly. Capture time is not an Engine reservation.' });
+      if (proof.disposition === 'accepted') onAccepted(proof);
+    } catch (error) { if (valid(token, nav)) failure(error); }
+    finally { if (valid(token, nav)) set({ busy: false }); }
+  }
+  async function act(kind: 'retry' | 'acknowledge' | 'release') {
+    const entry = state.entry, proof = state.proof;
+    if (!entry || !proof || !alive || !connected || state.busy || acting || uncertain || (kind === 'acknowledge' ? proof.disposition !== 'accepted' : proof.disposition !== 'absent')) return;
+    acting = true; const token = ++generation, nav = navigation(); set({ busy: true, proof: null, phase: 'checking', message: 'Rechecking authority and ordering before the explicit action…' });
+    try {
+      if (kind === 'retry') {
+        const result = RunNowComparisonSchema.parse(await client.retry(entry.input));
+        if (!sameRunNowInput(result.input, entry.input) || result.disposition !== 'accepted') throw new Error();
+        session.accept(result);
+        if (valid(token, nav)) { set({ proof: result, lastDisposition: 'accepted', accepted: result, phase: 'accepted', message: 'Verified accepted. The Engine reservation time is shown in the requested run receipt, separately from local capture.' }); onAccepted(result); }
+      } else {
+        if (kind === 'acknowledge') {
+          // Record exact accepted proof before cleanup, so failure cannot downgrade it.
+          session.accept(proof);
+          await client.acknowledge(proof);
+        } else await client.release(entry.input);
+        session.settle(entry.input); // Durable settlement is independent of the initiating mounted view.
+        if (valid(token, nav)) set({ entry: null, proof: null, accepted: null, phase: 'idle', entries: state.entries.filter(e => !sameRunNowInput(e.input, entry.input)), message: 'Matching local request removed. This does not cancel work or undo effects.' });
+      }
+    } catch (error) { if (valid(token, nav)) failure(error); }
+    finally { acting = false; if (alive) set({ busy: false }); }
+  }
+  return {
+    state: () => state, subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+    refresh, inspect, compare, retry: () => act('retry'), acknowledge: () => act('acknowledge'), release: () => act('release'),
+    connection(value: boolean) { if (connected === value) return; connected = value; generation++; discovery++; set({ proof: null, busy: acting, phase: uncertain ? 'uncertain' : 'unavailable' }); failure(new Error()); },
+    invalidate() { generation++; set({ busy: acting, proof: null, phase: 'unavailable' }); },
+    dispose() { alive = false; generation++; discovery++; },
+  };
+}
