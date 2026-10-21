@@ -27,15 +27,15 @@ export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occur
   }
   return {
     state: session.state, subscribe: session.subscribe,
-    recover(proof: import('@wivyn/contracts').RunNowComparison) {
+    recover(proof: import('@wivyn/contracts').RunNowComparison, options: { replace?: boolean } = {}) {
       if (proof.disposition !== 'accepted' || !alive || !connected) return false;
       const previous = session.state().receipt;
       // Same request can be re-published only with its exact acknowledgement; never
       // let a mismatched correlation masquerade as the retained original.
       if (previous?.requestId === proof.input.requestId) return sameOccurrence(previous.acknowledgement, proof.acknowledgement);
-      // A different receipt is a newer explicit destination in this window. Recovery
-      // must not replace it or downgrade its last-confirmed status read.
-      if (previous) return false;
+      // Automatic publication never replaces a newer destination. Only the owner's
+      // explicit View action establishes a different exact receipt.
+      if (previous && !options.replace) return false;
       session.next(); generation++;
       session.publish({ receipt: { requestId: proof.input.requestId, conversationId: proof.input.conversationId, routineId: proof.input.routineId, title: 'Recovered requested run', acknowledgement: proof.acknowledgement }, confirmed: null, status: 'idle', message: '' });
       return true;
@@ -53,16 +53,17 @@ export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occur
         const parsed = OccurrenceSchema.safeParse(reply);
         if (!parsed.success || parsed.data.routineId !== input.routineId || parsed.data.revision !== input.expectedRevision || parsed.data.kind !== 'run_now') throw new Error('runtime_unavailable');
         const acknowledgement = Object.freeze(parsed.data);
-        if (!session.current(version)) return;
-        const previous = session.state().receipt;
-        if (previous?.requestId === input.requestId) {
-          // A mutation retry is the original reservation ACK, never a status read.
-          if (JSON.stringify(previous.acknowledgement) !== JSON.stringify(acknowledgement)) throw new Error('runtime_unavailable');
-          return;
+        const current = session.state().receipt;
+        const reusing = current?.requestId === input.requestId;
+        if (reusing && !sameOccurrence(current!.acknowledgement, acknowledgement)) throw new Error('runtime_unavailable');
+        // Presentation (an existing receipt or a newer status read) is separate from
+        // custody settlement: an exact retry must still finish comparison/cleanup.
+        if (!reusing) {
+          if (!session.current(version)) return;
+          generation++;
+          // The exact Engine acknowledgement reaches the receipt path before cleanup.
+          session.publish({ receipt: Object.freeze({ requestId: input.requestId, routineId: input.routineId, conversationId: routine.conversationId, title: routine.title, acknowledgement }), confirmed: null, status: 'idle', message: '' });
         }
-        // The exact Engine acknowledgement reaches the receipt path before cleanup.
-        generation++;
-        session.publish({ receipt: Object.freeze({ requestId: input.requestId, routineId: input.routineId, conversationId: routine.conversationId, title: routine.title, acknowledgement }), confirmed: null, status: 'idle', message: '' });
         if (client.runNowRequests) {
           let proof: import('@wivyn/contracts').RunNowComparison;
           try {
@@ -72,8 +73,13 @@ export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occur
           runNowRecoverySession.accept(proof);
           try { await client.runNowRequests.acknowledge(proof); runNowRecoverySession.settle(retainedInput); }
           catch (error) {
-            // A new intentional request is still not permitted: verified acceptance remains discoverable.
-            session.publish({ status: 'unavailable', message: 'Verified accepted. Local request cleanup is unresolved; do not resend. Inspect retained Run now requests.' }); throw error;
+            // Keep local cleanup uncertainty separate from authoritative status
+            // freshness: never downgrade a newer ready read for this same receipt.
+            const now = session.state();
+            if (now.receipt?.requestId !== input.requestId || now.status !== 'ready') {
+              session.publish({ status: 'unavailable', message: 'Verified accepted. Local request cleanup is unresolved; do not resend. Inspect retained Run now requests.' });
+            }
+            throw error;
           }
         }
       };

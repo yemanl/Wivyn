@@ -16,6 +16,7 @@ function fake(initial: RunNowEntry[]) {
     async retry(i) { sends++; accepted = true; return { input: i, disposition: 'accepted', acknowledgement: ack(i, '2026-10-22T00:00:00.000Z') }; },
     async acknowledge(_proof) { if (cleanupFailure) throw new Error('run_now_uncertain'); const p = observed[0]!.input; entries = entries.filter(e => e.input.requestId !== p.requestId); },
     async release(i) { if (cleanupFailure) throw new Error('run_now_uncertain'); entries = entries.filter(e => e.input.requestId !== i.requestId); },
+    async legacyAck(i) { entries = entries.filter(e => e.input.requestId !== i.requestId); },
   };
   return { client, entries: () => entries, sends: () => sends, failCleanup() { cleanupFailure = true; }, accept() { accepted = true; }, last: () => observed.at(-1)!, isAccepted: () => accepted };
 }
@@ -40,7 +41,8 @@ test('verified absence permits only explicit unchanged retry or guarded release;
   await recovery.retry(); assert.equal(f.sends(), 1); assert.equal(recovery.state().phase, 'accepted'); assert.equal(recovery.state().proof!.disposition, 'accepted');
   await recovery.acknowledge(); assert.deepEqual(f.entries(), []);
   const released = fake([{ input: saved.input, capturedAt: saved.capturedAt }]);
-  const second = createRunNowRecovery(released.client); await second.refresh(); await second.inspect(saved.input); await second.compare(); await second.release();
+  const second = createRunNowRecovery(released.client, createRunNowRecoverySession()); await second.refresh(); await second.inspect(saved.input); await second.compare();
+  assert.equal(second.state().phase, 'absent', second.state().message); await second.release();
   assert.deepEqual(released.entries(), []); assert.equal(released.sends(), 0);
 });
 test('original Run now acknowledgement reaches receipt before cleanup failure and later mutation retry cannot replace it', async () => {
@@ -102,4 +104,91 @@ test('disconnect invalidates completed discovery so retained requests are never 
   assert.match(recovery.state().message, /Refresh and compare before another decision/);
   assert.equal(recovery.state().accepted?.disposition, 'accepted');
   recovery.connection(true); await recovery.refresh(); assert.equal(recovery.state().ready, true);
+});
+
+test('verified-absent release retires its exact registered operation independently of an accepted fact', async () => {
+  const first = input(), second = input();
+  const session = createRunNowRecoverySession(); let settled: RunNowInput[] = [];
+  session.register(first, () => settled.push(first));
+  // No accept() for either request: release must still settle exactly its own tuple.
+  session.settle({ ...first, expectedRevision: first.expectedRevision + 1 });
+  assert.deepEqual(settled, []);
+  session.settle(first); assert.deepEqual(settled, [first]);
+  session.settle(second); assert.deepEqual(settled, [first], 'a different tuple cannot settle');
+});
+test('a redirected inspection releases its own busy state instead of staying disabled', async () => {
+  const saved: RunNowEntry = { input: input(), capturedAt: '2026-10-21T01:00:00.000Z' };
+  let release!: (v: RunNowEntry) => void; const base = fake([saved]);
+  const client: RunNowCustodyClient = { ...base.client, read: () => new Promise(r => { release = r; }) };
+  const recovery = createRunNowRecovery(client); await recovery.refresh();
+  const pending = recovery.inspect(saved.input); assert.equal(recovery.state().busy, true);
+  recovery.invalidate(); release(saved); await pending;
+  assert.equal(recovery.state().busy, false, 'the owning read must clear busy after navigation');
+});
+test('a disposed comparison cannot resurrect an accepted fact settled by a newer acknowledgement', async () => {
+  const saved: RunNowEntry = { input: input(), capturedAt: '2026-10-21T01:00:00.000Z' };
+  let release!: (v: unknown) => void; let compared = false;
+  const base = fake([saved]);
+  const client: RunNowCustodyClient = { ...base.client, async reconcile(i) { if (!compared) { compared = true; return new Promise(r => { release = r; }) as never; } return { input: i, disposition: 'accepted', acknowledgement: ack(i) }; } };
+  const session = createRunNowRecoverySession(); const recovery = createRunNowRecovery(client, session);
+  await recovery.refresh(); await recovery.inspect(saved.input); const pending = recovery.compare();
+  // A newer controller of the same exact request settles it while the old read is held.
+  const proofAck = ack(saved.input); const newer = { input: saved.input, disposition: 'accepted' as const, acknowledgement: proofAck };
+  session.accept(newer); session.settle(saved.input); assert.equal(session.fact(saved.input), null);
+  release(newer); await pending;
+  assert.equal(session.fact(saved.input), null, 'stale comparison must not resurrect the settled fact');
+});
+test('a receipt that already holds this request retries and completes cleanup instead of returning early', async () => {
+  const { createRunReceipt, createRunReceiptSession } = await import('./run-receipt.js');
+  const i = input();
+  let captures = 0, acks = 0, cleans = 0, captured: RunNowInput | undefined, savedAck: ReturnType<typeof ack> | undefined;
+  const client: RunNowCustodyClient = {
+    async capture(value) { captures++; captured ??= value; savedAck ??= ack(captured); return savedAck; },
+    async reconcile(value) { return { input: value, disposition: 'accepted', acknowledgement: savedAck! }; },
+    async acknowledge() { acks++; if (acks === 1) throw new Error('run_now_uncertain'); cleans++; },
+    async summaries() { return []; }, async read() { throw new Error(); }, async retry() { throw new Error(); }, async release() { throw new Error(); }, async legacyAck() {},
+  };
+  const session = createRunReceiptSession(); const receipt = createRunReceipt({ runNow: async () => savedAck!, runNowRequests: client } as never, session);
+  const routine = { routineId: i.routineId, revision: i.expectedRevision, conversationId: i.conversationId, title: 'Saved', content: 'Saved', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 1000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' }, status: 'active', confirmedAt: '2026-10-21T00:00:00.000Z', nextAt: null };
+  const operation = receipt.operation(routine as never);
+  await assert.rejects(operation()); assert.equal(session.state().receipt?.requestId, captured!.requestId);
+  // Retrying the same operation must repeat comparison/cleanup, not return early.
+  await operation();
+  assert.equal(captures, 2); assert.equal(acks, 2); assert.equal(cleans, 1);
+  assert.equal(session.state().receipt?.requestId, captured!.requestId, 'the retained acknowledgement is preserved');
+});
+test('an explicit owner View can establish a different retained receipt while automatic publication cannot', async () => {
+  const { createRunReceipt, createRunReceiptSession } = await import('./run-receipt.js');
+  const first = input(), second = input();
+  let firstAck: ReturnType<typeof ack> | undefined;
+  const client = { async capture(value: RunNowInput) { firstAck = ack(value); return firstAck; }, async reconcile(value: RunNowInput) { return { input: value, disposition: 'accepted' as const, acknowledgement: firstAck! }; }, async acknowledge() {}, async summaries() { return []; }, async read() { throw new Error(); }, async retry() { throw new Error(); }, async release() { throw new Error(); }, async legacyAck() {} };
+  const session = createRunReceiptSession(); const receipt = createRunReceipt({ runNow: async () => firstAck!, runNowRequests: client } as never, session);
+  const routine = (x: RunNowInput) => ({ routineId: x.routineId, revision: x.expectedRevision, conversationId: x.conversationId, title: 'Saved', content: 'Saved', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 1000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' }, status: 'active', confirmedAt: '2026-10-21T00:00:00.000Z', nextAt: null });
+  await receipt.operation(routine(first) as never)();
+  const secondProof = { input: second, disposition: 'accepted' as const, acknowledgement: ack(second) };
+  assert.equal(receipt.recover(secondProof), false, 'automatic publication cannot replace a newer destination');
+  assert.equal(receipt.recover(secondProof, { replace: true }), true, 'explicit owner View establishes the exact receipt');
+  assert.equal(session.state().receipt?.requestId, second.requestId);
+});
+test('late cleanup failure keeps a newer ready status and its task binding for the same receipt', async () => {
+  const { createRunReceipt, createRunReceiptSession } = await import('./run-receipt.js');
+  let release!: () => void; let savedAck: ReturnType<typeof ack> | undefined, ready: ReturnType<typeof ack> | undefined;
+  const client: RunNowCustodyClient = {
+    async capture(value) { savedAck = ack(value); ready = { ...savedAck, status: 'settled', taskId: randomUUID() }; return savedAck; },
+    async reconcile(value) { return { input: value, disposition: 'accepted', acknowledgement: savedAck! }; },
+    async acknowledge() { await new Promise<void>(r => { release = r; }); throw new Error('run_now_uncertain'); },
+    async summaries() { return []; }, async read() { throw new Error(); }, async retry() { throw new Error(); }, async release() { throw new Error(); }, async legacyAck() {},
+  };
+  const session = createRunReceiptSession();
+  const occurrence = async (value: { conversationId: string }) => ({ conversationId: value.conversationId, occurrence: ready! });
+  const receipt = createRunReceipt({ runNow: async () => savedAck!, runNowRequests: client, occurrence } as never, session);
+  const routine = { routineId: '00000000-0000-4000-8000-000000000010', revision: 2, conversationId: '00000000-0000-4000-8000-000000000011', title: 'Saved', content: 'Saved', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 1000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' }, status: 'active', confirmedAt: '2026-10-21T00:00:00.000Z', nextAt: null };
+  const pending = receipt.operation(routine as never)();
+  while (!release) await new Promise(r => setImmediate(r));
+  // A remounted controller publishes a newer authoritative ready status.
+  const remount = createRunReceipt({ runNow: async () => savedAck!, runNowRequests: client, occurrence } as never, session);
+  await remount.refresh(); assert.equal(session.state().status, 'ready'); assert.ok(remount.binding());
+  release(); await assert.rejects(pending);
+  assert.equal(session.state().status, 'ready', 'older cleanup cannot downgrade a newer ready status');
+  assert.equal(remount.binding()?.taskId, ready!.taskId);
 });

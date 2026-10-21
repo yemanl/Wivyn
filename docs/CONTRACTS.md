@@ -528,13 +528,24 @@ uses at most 12 application/native-view reads plus one handle lookup, with no
 commit, marker creation, catalog/entry/transcript scan, task refresh, wake,
 admission or dispatch. V1-v13 retain their formats and behavior.
 
+Legacy v7 `routine_run_now` resolves its immutable source **inside** the per-routine
+custody queue, so a comparison or release cannot overtake an older forward. Its
+committed reply is retained until the receiver calls `legacy_ack` with the exact
+control tuple; the receiver does so only after the reply was delivered, so a lost
+legacy reply remains recoverable while an acknowledged one is retired.
+
 Main repeats ordered exact comparison before acknowledgement, original retry or
 release. An exact repeated capture returns the committed original acknowledgement
-without another Engine forward; a changed tuple conflicts. A recovered receipt
-never replaces a different newer explicit receipt. Accepted cleanup removes only the matching entry and is independent of
-view lifetime. Retry forwards the saved RoutineControl unchanged under current
-Engine refusal rules. Release requires fresh absence. A later failure cannot
-settle a replacement or another routine. The Renderer discovers the tuple without
+without another Engine forward; a changed tuple conflicts. Automatic recovery never
+replaces a different receipt; an explicit owner View is the only way to establish a
+new exact receipt destination. Accepted cleanup removes only the matching entry and
+is independent of view lifetime. Retry forwards the saved RoutineControl unchanged
+under current Engine refusal rules. Release requires fresh absence. A later failure
+cannot settle a replacement or another routine. Reader state is fenced so a
+superseded comparison cannot resurrect a settled fact, a redirected read releases
+its own busy flag, and cleanup failure never downgrades a newer ready status. A
+present-but-null task manifest is corrupt evidence, not absence; only an absent
+manifest proves no stale active slot survived. The Renderer discovers the tuple without
 source-chat/history membership, labels local capture separately from Engine
 acceptance/reservation, and never resends from inspection, remount or reconnect.
 See the [A1-A6 evidence record](evidence/issue-119/README.md).

@@ -51,12 +51,7 @@ export async function createRunNowCustody(path: string, ports: {
   }
   async function forward(input: RunNowInput) { if (sealed) throw new Error('runtime_unavailable'); return ports.forward(exact(input).input); }
   async function remove(input: RunNowInput) { await mutate(async () => { const saved = exact(input); await persist(entries.filter(e => e !== saved)); }); }
-  return {
-    seal() { sealed = true; },
-    async drain() { await Promise.allSettled([...routines.values()]); await mutations; },
-    async summaries() { await mutations; check(); return structuredClone(entries); },
-    async read(raw: RunNowInput) { const input = RunNowInputSchema.parse(raw); await mutations; return structuredClone(exact(input)); },
-    capture(raw: RunNowInput) { return order(raw, async input => {
+  async function captureOrdered(input: RunNowInput) {
       check();
       const retained = entries.find(e => e.input.routineId === input.routineId);
       if (retained && !sameRunNowInput(retained.input, input)) throw new Error('run_now_conflict');
@@ -74,7 +69,23 @@ export async function createRunNowCustody(path: string, ports: {
       // absence permits the legacy retry to forward the saved control unchanged.
       if (authority.disposition === 'accepted') return authority.acknowledgement;
       return forward(input);
-    }); },
+  }
+
+  return {
+    seal() { sealed = true; },
+    async drain() { await Promise.allSettled([...routines.values()]); await mutations; },
+    async summaries() { await mutations; check(); return structuredClone(entries); },
+    async read(raw: RunNowInput) { const input = RunNowInputSchema.parse(raw); await mutations; return structuredClone(exact(input)); },
+    /** Legacy v7 entry: resolve the immutable source inside per-routine ordering. */
+    legacyCapture(raw: RunNowInput, resolveSource: () => Promise<string>) {
+      return order(raw, async input => {
+        const conversationId = await resolveSource();
+        const resolved = { ...input, conversationId };
+        const acknowledgement = await captureOrdered(resolved);
+        return { input: resolved, acknowledgement };
+      });
+    },
+    capture(raw: RunNowInput) { return order(raw, captureOrdered); },
     reconcile(raw: RunNowInput) { return order(raw, compare); },
     retry(raw: RunNowInput) { return order(raw, async input => {
       const proof = await compare(input); if (proof.disposition === 'accepted') return proof;
@@ -97,5 +108,13 @@ export async function createRunNowCustody(path: string, ports: {
     release(raw: RunNowInput) { return order(raw, async input => {
       if ((await compare(input)).disposition !== 'absent') throw new Error('run_now_conflict'); await remove(input);
     }); },
+    // A legacy v7 reply carries no custody proof. The receiver-supplied exact tuple
+    // retires only the matching entry, and it joins the same per-routine ordering so
+    // it cannot race a newer forward or a recovery action for that routine.
+    legacyAck(raw: { routineId: string; expectedRevision: number; requestId: string }) {
+      const retained = entries.find(e => e.input.routineId === raw.routineId && e.input.expectedRevision === raw.expectedRevision && e.input.requestId === raw.requestId);
+      if (!retained) return Promise.resolve();
+      return order(retained.input, async input => { await remove(input); });
+    },
   };
 }

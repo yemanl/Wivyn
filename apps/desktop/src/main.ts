@@ -353,6 +353,7 @@ async function start() {
         case 'retry': value = await runNowCustody.retry(request.input); break;
         case 'acknowledge': await runNowCustody.acknowledge(request.input); break;
         case 'release': await runNowCustody.release(request.input); break;
+        case 'legacy_ack': await runNowCustody.legacyAck(request.input); break;
       }
       return RunNowCustodyReplySchema.parse({ schemaVersion: 14, id: request.id, kind: request.operation, value });
     } catch (error) {
@@ -390,15 +391,18 @@ async function start() {
         const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id, operation, input: args[0] });
         const reply = request.operation === 'routine_run_now'
           ? await (async () => {
-            const source = await call(ProactiveRequestSchema.parse({ schemaVersion: 7, id: randomUUID(), operation: 'routine_get', input: { routineId: request.input.routineId } }));
-            if (source.kind !== 'routine') throw new Error('runtime_unavailable');
-            const input = { ...request.input, conversationId: source.value.conversationId };
-            const acknowledgement = await runNowCustody.capture(input);
-            const proof = await runNowCustody.reconcile(input);
+            // The immutable source lookup happens inside per-routine custody
+            // ordering, so a comparison/release cannot overtake an older forward.
+            const resolved = await runNowCustody.legacyCapture({ ...request.input, conversationId: '00000000-0000-4000-8000-000000000000' }, async () => {
+              const source = await call(ProactiveRequestSchema.parse({ schemaVersion: 7, id: randomUUID(), operation: 'routine_get', input: { routineId: request.input.routineId } }));
+              if (source.kind !== 'routine') throw new Error('runtime_unavailable');
+              return source.value.conversationId;
+            });
+            const acknowledgement = resolved.acknowledgement;
+            const proof = await runNowCustody.reconcile(resolved.input);
             if (proof.disposition !== 'accepted' || proof.acknowledgement.occurrenceId !== acknowledgement.occurrenceId) throw new Error('runtime_unavailable');
-            // The legacy caller receives the exact committed ACK, so this custody entry is
-            // settled. A lost legacy reply is still recoverable by the same exact control.
-            await runNowCustody.acknowledge(proof);
+            // Custody remains until the receiver acknowledges this exact tuple, so a
+            // reply lost after commit is still recoverable across restart.
             return ProactiveReplySchema.parse({ schemaVersion: 7, id, kind: 'occurrence', value: acknowledgement });
           })()
           : request.operation === 'task_admit'

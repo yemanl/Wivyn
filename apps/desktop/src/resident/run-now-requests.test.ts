@@ -139,3 +139,22 @@ test('an unacknowledged legacy custody entry still conflicts with a changed requ
     assert.equal(sends, 1); assert.equal((await c.summaries()).length, 1);
   } finally { await f.close(); }
 });
+test('legacy acknowledgement joins per-routine ordering and retires only its exact tuple', async () => {
+  const f = await fixture(); const a = input(), b = input(); let release!: () => void; let accepted = false;
+  const ports = { compare: async (i: RunNowInput) => ({ input: i, disposition: 'absent' as const }),
+    forward: async (i: RunNowInput) => { if (i.requestId === a.requestId) { await new Promise<void>(r => { release = r; }); accepted = true; } return ack(i); } };
+  try {
+    const c = await createRunNowCustody(f.path, ports); const first = c.capture(a);
+    while (!release) await new Promise(r => setImmediate(r));
+    // A legacy ACK for A must queue behind A's own forward, not race it.
+    const ack = c.legacyAck({ routineId: a.routineId, expectedRevision: a.expectedRevision, requestId: a.requestId });
+    // B is independent and remains usable while A is held.
+    await c.capture(b); assert.equal((await c.summaries()).length, 2);
+    // A different tuple never retires A.
+    await c.legacyAck({ routineId: b.routineId, expectedRevision: b.expectedRevision, requestId: a.requestId });
+    assert.equal((await c.summaries()).length, 2);
+    release(); await first; await ack;
+    assert.deepEqual((await c.summaries()).map(e => e.input.requestId), [b.requestId]);
+    assert.equal(accepted, true);
+  } finally { await f.close(); }
+});

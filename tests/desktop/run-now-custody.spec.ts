@@ -25,6 +25,17 @@ async function seed(page: Page, title: string) {
   }, { conversationId: source, title });
   return { source, routine };
 }
+/** Archive the source chat and select an unrelated ordinary chat, so discovery cannot
+ *  rely on the originating selection or any history/page membership. */
+async function detachSource(page: Page, source: string) {
+  const other = await page.evaluate(async source => {
+    const id = crypto.randomUUID(); await window.wivyn.createConversation(id);
+    await window.wivyn.updateConversation({ action: 'archive', conversationId: source as never, archived: true });
+    await window.wivyn.selectConversation(id); return id;
+  }, source);
+  await expect.poll(() => page.evaluate(() => window.wivyn.listConversations().then(v => v.selectedConversationId))).toBe(other);
+  return other;
+}
 
 /**
  * Spec-local Main transport seam. It records the exact v7 Run now request id and
@@ -90,6 +101,7 @@ test('committed lost-ACK Run now survives complete Electron/Engine quit; keyless
   expect(saved.input.conversationId).toBe(source); expect(saved.input.routineId).toBe(routine.routineId); expect(saved.input.requestId).toBeTruthy(); expect(saved.input.expectedRevision).toBe(routine.revision);
   expect(new Date(saved.capturedAt).toISOString()).toBe(saved.capturedAt); expect((await seam(app)).dropped).toBe(1);
   // Main's caller timeout has elapsed by teardown; Engine committed the exact control/occurrence.
+  const other = await detachSource(page, source);
   await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
   const occurrence = await page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now' && o.revision === input.expectedRevision)!, saved.input);
   expect(occurrence.kind).toBe('run_now'); expect(occurrence.revision).toBe(routine.revision);
@@ -105,11 +117,27 @@ test('committed lost-ACK Run now survives complete Electron/Engine quit; keyless
   await expect(view).toBeEnabled(); await view.click();
   const receipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
   await expect(receipt).toContainText(occurrence.scheduledAt);
+  // Recovered v13 status, exact task/result and the delivered Back path.
+  await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrence!(input)).occurrence.status, { conversationId: source, routineId: routine.routineId, occurrenceId: occurrence.occurrenceId })).toBe('admitted');
+  const current = await page.evaluate(async input => (await window.wivyn.proactive.occurrence!(input)).occurrence, { conversationId: source, routineId: routine.routineId, occurrenceId: occurrence.occurrenceId });
+  expect(current.taskId).toBeTruthy(); expect(current.revision).toBe(routine.revision); expect(current.scheduledAt).toBe(occurrence.scheduledAt);
+  const binding = { conversationId: source, taskId: current.taskId! };
+  await expect.poll(() => page.evaluate(b => window.wivyn.proactive.task(b).then(d => d.task.status), binding)).toBe('completed');
+  const opened = await page.evaluate(b => window.wivyn.proactive.task(b), binding);
+  const result = await page.evaluate(id => window.wivyn.proactive.result({ resultId: id }), opened.resultId!);
+  expect(result).toMatchObject({ taskId: binding.taskId, conversationId: source, occurrenceId: occurrence.occurrenceId, routineId: routine.routineId });
+  await receipt.getByRole('button', { name: 'Open requested run task', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Task details', exact: true })).toContainText(binding.taskId);
+  await expect(page.getByRole('region', { name: 'Scrollable committed answer', exact: true })).toContainText(result.answer);
+  await page.getByRole('button', { name: 'Back to routine runs', exact: true }).click();
+  await expect(receipt).toContainText(occurrence.scheduledAt);
+  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
   await region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true }).click();
   await expect.poll(async () => journal(desktop)).toEqual([]);
   await expect(region(page).getByRole('button', { name: 'Refresh retained Run now requests', exact: true })).toBeFocused();
   await expect(region(page)).toContainText('Matching local request removed');
-  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(source);
+  // Another unrelated, unarchived chat remains selected throughout recovery.
+  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
   await desktop.capture('run-now-committed-lost-ack-keyless-recovery');
 });
 
@@ -125,6 +153,7 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
   expect((await seam(app)).dropped).toBe(1);
   expect((await page.evaluate(routineId => window.wivyn.proactive.occurrences({ routineId, limit: 32 }), routine.routineId)).items).toEqual([]);
   expect(desktop.calls()).toBe(calls);
+  const other = await detachSource(page, source);
   await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
   await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
   const detail = region(page).locator('[data-run-request-detail]');
@@ -154,6 +183,7 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
   await expect(status(page)).toContainText('Verified accepted');
   await expect(region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true })).toBeFocused();
   await region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true }).click(); await expect.poll(async () => journal(desktop)).toEqual([]);
+  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
   await desktop.capture('run-now-undelivered-original-retry');
 });
 
@@ -191,4 +221,88 @@ test('captured-undelivered Run now retains custody, refuses dependent lifecycle 
   expect(await page.evaluate(routineId => window.wivyn.proactive.occurrences({ routineId, limit: 32 }).then(p => p.items), routine.routineId)).toEqual([]);
   expect(desktop.calls()).toBe(0);
   await desktop.capture('run-now-guarded-release');
+});
+
+test('retained original retry is refused after a real revision change and keeps custody; only absence permits it', async ({ desktop }) => {
+  let { app, page } = await desktop.launch();
+  const { routine } = await seed(page, 'Revision refused retry');
+  await open(page); const row = page.locator(`[data-routine-id="${routine.routineId}"]`);
+  await install(app, page, 'undelivered');
+  await row.getByRole('button', { name: 'Run now', exact: true }).click();
+  await expect.poll(async () => (await journal(desktop)).length).toBe(1);
+  const saved = (await journal(desktop))[0]!;
+  // The plan advances after capture: the saved original revision must not be adopted.
+  const revised = await page.evaluate(async r => {
+    const { conversationId, title, capabilities, budget, schedule } = r;
+    const p = await window.wivyn.proactive.propose({ conversationId, title, capabilities, budget, schedule, content: 'Revised after capture', routineId: r.routineId, expectedRevision: r.revision, proposalId: crypto.randomUUID() });
+    return window.wivyn.proactive.confirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: r.revision });
+  }, routine);
+  expect(revised.revision).toBe(routine.revision + 1);
+  await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
+  await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
+  const detail = region(page).locator('[data-run-request-detail]');
+  await detail.getByRole('button', { name: 'Compare retained request', exact: true }).click(); await expect(region(page)).toContainText('Verified absent');
+  await detail.getByRole('button', { name: 'Retry original request', exact: true }).click();
+  // The Engine refuses the stale expected revision; custody stays and the plan is unchanged.
+  await expect(region(page)).toContainText('Engine acceptance is unresolved');
+  expect(await journal(desktop)).toEqual([saved]);
+  expect(await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }).then(r => r?.revision), routine.routineId)).toBe(revised.revision);
+  // Refusal never erases custody; a fresh absent proof still permits guarded release only.
+  await detail.getByRole('button', { name: 'Compare retained request', exact: true }).click(); await expect(region(page)).toContainText('Verified absent');
+  await detail.getByRole('button', { name: 'Release retained request', exact: true }).click();
+  await expect.poll(async () => journal(desktop)).toEqual([]);
+  expect(await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }).then(r => r?.revision), routine.routineId)).toBe(revised.revision);
+  expect((await page.evaluate(routineId => window.wivyn.proactive.occurrences({ routineId, limit: 32 }), routine.routineId)).items).toEqual([]);
+  expect(desktop.calls()).toBe(0);
+  await desktop.capture('run-now-revision-refused-retry-guarded-release');
+});
+
+test('failed local cleanup keeps verified acceptance, blocks resend and survives remount and a full keyless restart', async ({ desktop }) => {
+  let { app, page } = await desktop.launch();
+  const { source, routine } = await seed(page, 'Cleanup failure custody');
+  await open(page); const row = page.locator(`[data-routine-id="${routine.routineId}"]`);
+  await install(app, page, 'lost');
+  await row.getByRole('button', { name: 'Run now', exact: true }).click();
+  await expect.poll(async () => (await journal(desktop)).length).toBe(1);
+  const saved = (await journal(desktop))[0]!;
+  await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true }));
+  const other = await detachSource(page, source);
+  await open(page);
+  // Spec-local Main seam: fail only the custody acknowledgement, leaving comparison,
+  // files, Engine authority and every other channel real.
+  await app.evaluate(({ ipcMain }) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
+    const key = 'wivyn:run_now_request', original = handlers.get(key)!;
+    ipcMain.removeHandler(key);
+    ipcMain.handle(key, async (event, ...args) => {
+      const request = args[0] as { id: string; operation: string };
+      if (request.operation === 'acknowledge') return { schemaVersion: 14, id: request.id, kind: 'error', code: 'run_now_uncertain' };
+      return original(event, ...args);
+    });
+  });
+  await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
+  const detail = region(page).locator('[data-run-request-detail]');
+  await detail.getByRole('button', { name: 'Compare retained request', exact: true }).click();
+  await expect(region(page)).toContainText('Verified accepted');
+  await detail.getByRole('button', { name: 'Acknowledge accepted request', exact: true }).click();
+  // Verdict stays truthful: accepted, with local removal unresolved, and no resend action.
+  await expect(region(page)).toContainText('Verified accepted');
+  await expect(region(page)).toContainText('Local persistence is uncertain');
+  await expect(region(page).getByRole('button', { name: 'Retry original request', exact: true })).toHaveCount(0);
+  await expect(region(page).getByRole('button', { name: 'Release retained request', exact: true })).toHaveCount(0);
+  expect(await journal(desktop)).toEqual([saved]);
+  // Remount the panel: the retained accepted identity is re-read from Main, not memory.
+  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
+  await expect(region(page)).toContainText('Verified accepted');
+  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
+  const calls = desktop.calls();
+  await desktop.capture('run-now-cleanup-failure-retained');
+  // Full quit and keyless reopen: custody bytes are preserved and nothing is resent.
+  await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
+  await expect(region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true })).toBeEnabled();
+  await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
+  await expect(region(page).locator('[data-run-request-detail]')).toContainText(saved.input.requestId);
+  expect(await journal(desktop)).toEqual([saved]); expect(desktop.calls()).toBe(calls);
 });

@@ -163,8 +163,9 @@ export function createRoutineService(ports: RoutineModulePorts, options: { now?:
       const saved = await h.snapshot(TaskRecords, taskId, context);
       const task = saved === undefined ? null : checked(z.strictObject({ value: RecordSchema }), saved).value;
       // Absent task records need manifest evidence that no stale active slot survived.
+      // Only an absent document proves absence; a present null/malformed manifest is corrupt.
       const taskManifest = task ? undefined : await h.snapshot(TaskManifestDoc, context);
-      const activeTask = taskManifest === undefined ? false : taskManifest === null ? false : checked(TaskManifestSchema, taskManifest).active.includes(taskId);
+      const activeTask = taskManifest === undefined ? false : checked(TaskManifestSchema, taskManifest).active.includes(taskId);
       if (!receipt && !o) {
         if (r.unresolved === occurrenceId || ids.some(id => id !== null) || task || activeTask || r.occurrences === 0 && r.unresolved !== null) fail('corrupt_store');
         return { input, disposition: 'absent' };

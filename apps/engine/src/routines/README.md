@@ -293,8 +293,10 @@ ordinary source authorization, exact `control/<requestId>` operation hash, deriv
 occurrence/revision/kind/reserved acknowledgement and frozen provenance. Present
 occurrence/task evidence without its required proof, changed operation reuse,
 wrong source/revision, malformed rows or contradictory task associations fail
-closed. A later revision, pause/end or archive does not invalidate an otherwise
-authorized historical accepted read.
+closed. Only an absent task manifest proves no stale active slot; any present
+document is validated, so a null or malformed manifest is corrupt evidence rather
+than absence. A later revision, pause/end or archive does not invalidate an
+otherwise authorized historical accepted read.
 
 The path performs no catalog scan, task refresh, commit, marker/document creation,
 wake, admission or dispatch. It is bounded to 12 application/native-view reads plus

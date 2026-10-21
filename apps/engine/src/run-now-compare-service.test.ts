@@ -75,3 +75,30 @@ test('real B task manifest with its full schema fields never makes an exact Run 
     assert.deepEqual(await service.compareRunNow(input), { input, disposition: 'accepted', acknowledgement });
   } finally { await agent.close(); await rm(directory, { recursive: true, force: true }); }
 });
+
+test('a present null task manifest is corrupt evidence and can never yield absence', async t => {
+  let harness!: Harness; const open = Harness.open.bind(Harness);
+  t.mock.method(Harness, 'open', async (...args: Parameters<typeof Harness.open>) => { harness = await open(...args); return harness; });
+  const directory = await mkdtemp(join(tmpdir(), 'wivyn-run-null-manifest-'));
+  const agent = await openAgent({ dataDirectory: directory, provider: providerFromEnvironment({}) });
+  try {
+    const conversationId = (await agent.snapshot()).conversationId; agent.proactive.seal();
+    const service = agent.proactive.routines();
+    const p = await service.propose({ conversationId, routineId: randomUUID(), proposalId: randomUUID(), expectedRevision: 0, title: 'Null manifest', content: 'No provider', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 1000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' } });
+    const r = await service.confirm({ proposalId: p.proposalId, expectedRevision: 0, digest: p.digest });
+    // Absent exact request, but the task manifest document is present as null.
+    const input = { conversationId, routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() };
+    let writes = 0; const unsubscribe = harness.subscribeCommits(() => { writes++; });
+    // Force a present but null manifest through the same Session family the task
+    // store reads, without touching any production corruption-repair path.
+    await harness.commit(async tx => {
+      const doc = await tx.doc(TaskManifestDoc);
+      // @ts-expect-error deliberately corrupt the present document for this regression.
+      Object.keys(doc).forEach(key => delete doc[key]); Object.assign(doc, null);
+    }, context);
+    const before = writes;
+    await assert.rejects(service.compareRunNow(input), /corrupt_store/);
+    assert.equal(writes, before, 'comparison performs no write');
+    unsubscribe();
+  } finally { await agent.close(); await rm(directory, { recursive: true, force: true }); }
+});

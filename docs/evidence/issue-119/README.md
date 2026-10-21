@@ -181,6 +181,55 @@ regression covers both classifications and repeated replaced-root reads, in addi
 to the retained original strict assertions: replacement content must never appear,
 an in-flight error must be `workspace_changed`, and the following read must too.
 
+## Independent Review corrections (head 21424df4)
+
+The independent Review returned REWORK for substantiated defects. All are addressed:
+
+- **Legacy ACK ordering (A1).** `routine_run_now` no longer removes custody before
+  its reply is delivered, and source resolution now happens inside the per-routine
+  custody queue (`legacyCapture`), so a release or comparison cannot overtake an
+  older forward. A new receiver-side `legacy_ack` (exact control tuple) retires the
+  entry only after the Renderer actually received the acknowledgement, and it joins
+  the same per-routine ordering so it cannot race a newer forward. Preload sends it
+  after the reply and ignores its own failure so custody stays recoverable. A
+  regression holds A's forward and proves the ACK queues behind it, B stays
+  independent, and a mismatched tuple retires nothing.
+- **Present null task manifest (A3).** Only an absent manifest proves absence; any
+  present document is validated, so null/malformed evidence is `corrupt_store`. A
+  native regression forces a present-null manifest and requires comparison to fail
+  with no writes.
+- **Verified-absent settlement (A4).** Session settlement no longer requires an
+  accepted fact; it retires an exactly matching registered operation, and an
+  unmatched tuple cannot touch another request. A regression covers release with no
+  accepted fact and mismatched-tuple rejection.
+- **Receipt retry and cleanup (A4).** An existing receipt is presentation only: the
+  exact retry still runs comparison and acknowledgement, and only then reports
+  success. A regression observes two captures, two acknowledgements and one
+  successful cleanup.
+- **Receipt replacement (A4).** Automatic recovery still never replaces a
+  different receipt, but an explicit owner **View** now establishes a fresh exact
+  receipt destination across two retained accepted requests.
+- **Cleanup versus freshness (A5).** Cleanup failure publishes uncertainty only when
+  this receipt is not already `ready`, so a remounted controller's newer v13 status
+  and task binding survive a late failure. A regression holds the cleanup reply.
+- **Stuck busy and fact resurrection (A5).** Read ownership releases its own busy
+  flag even after navigation, and accepted facts are published only while the
+  comparison is current; settlement is monotone per request, so a disposed
+  comparison cannot resurrect a settled fact. Both are covered by regressions.
+- **Recovery focus blur (A5).** The recovery view now retires focus ownership on a
+  direct blur of the still-mounted initiator, matching the retained-edit inspector.
+- **Post-success refresh (A5).** Custody settlement defers retiring the in-flight
+  owner until the owning destination's ordinary routine/proposal refresh has run,
+  and still settles when the view was unmounted.
+
+Authored Electron coverage now also archives the source chat and selects an
+unrelated ordinary chat before reopen (both restart journeys), walks the recovered
+v13 status, exact task/result and Back path, retries the original request after a
+real revision change (refused, custody retained, guarded release only), and holds a
+Main-only acknowledgement failure to prove verified acceptance, blocked resend,
+remount and full keyless restart. These are authored and typechecked here; actual
+Electron execution remains pending_host/unrun.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -231,7 +280,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **986 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **994 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure

@@ -303,7 +303,13 @@ cannot be replaced by a new send. Only matched proof permits acknowledgement; on
 fresh absence permits explicit unchanged original retry or guarded release.
 
 `RunNowRecovery` renders bounded inert identities, local capture time, verified
-acceptance/occurrence and truthful unavailable/uncertain states. Inspection never
+acceptance/occurrence and truthful unavailable/uncertain states. Read ownership is
+tracked separately from presentation, so a redirected or superseded read still
+releases its own busy flag while never clearing a newer operation's. Accepted facts
+are published only while their comparison is current and are never resurrected after
+exact settlement. Verified-absent release settles its registered operation exactly
+like acknowledged cleanup. The recovery focus capture also retires on direct blur of
+the still-mounted initiator, like the retained-edit inspector. Inspection never
 opens or resends work. One-use focus waits for enabled controls, uses
 `preventScroll`/panel-only reveal and respects deliberate owner movement; keyboard
 composition/229 is guarded. The delivered run receipt remains the accepted

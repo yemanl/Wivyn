@@ -159,7 +159,8 @@ provider/native detail is exposed. See the
 and [validation limits](../../docs/evidence/issue-119/README.md).
 
 Legacy allowlisted v7 `proactive.runNow` also enters custody: Main resolves the
-immutable source with the existing exact routine read, captures it, compares the
-committed acknowledgement and returns the unchanged v7 occurrence reply. Custody
-is not removed merely because the legacy client received an ACK, so an
-unacknowledged original remains discoverable.
+immutable source inside per-routine custody ordering, captures it, compares the
+committed acknowledgement and returns the unchanged v7 occurrence reply. Custody is
+removed only by a receiver-side `legacy_ack` carrying the exact control tuple, sent
+after the reply is delivered; a lost legacy reply therefore remains discoverable
+across restart.

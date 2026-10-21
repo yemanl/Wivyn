@@ -29,6 +29,8 @@ import type { ResultLookupState } from './features/tasks/result-lookup';
 import { TaskWorkspace } from './TaskWorkspace';
 
 const runReceiptWrites = new WeakSet<() => Promise<void>>();
+// Custody settlement defers retiring the in-flight owner until its post-success refresh.
+const settledRefreshes = new WeakMap<() => Promise<void>, () => void>();
 const runReceipts = new Map<string, ReturnType<typeof createRunReceiptSession>>();
 const taskTargets = new Map<string, TaskBinding>();
 const routineWrites = new Set<() => Promise<void>>();
@@ -43,8 +45,14 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     const session = runReceipts.get(conversationId) ?? createRunReceiptSession();
     runReceipts.set(conversationId, session); return createRunReceipt(client, session, { navigation: () => navigationGeneration.current, settled: operation => {
       if (pendingWrites.get(conversationId) !== operation) return;
-      pendingWrites.delete(conversationId); routineWrites.delete(operation);
-      repairSessions.get(conversationId)?.release(operation);
+      // Hold the in-flight ownership until the owning destination finishes its normal
+      // post-success refresh. Clearing it early would skip routine/proposal refresh.
+      const finish = () => {
+        pendingWrites.delete(conversationId); routineWrites.delete(operation);
+        repairSessions.get(conversationId)?.release(operation);
+      };
+      if (operation === pendingWrites.get(conversationId) && !alive.current) { finish(); return; }
+      settledRefreshes.set(operation, finish);
     } });
   });
   const receiptState = useSyncExternalStore(receipt.subscribe, receipt.state, receipt.state);
@@ -330,9 +338,11 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       if (write && pendingWrites.get(conversationId) === operation) {
         pending.current = null; pendingWrites.delete(conversationId);
         if (routineWrites.delete(operation) && currentPresentation()) {
+          if (!alive.current || !connection.current) settledRefreshes.get(operation)?.();
           await routinePages.refresh();
           if (!proposalWrites.has(operation) && ownsExecution() && currentPresentation()) { try { await loadProposals(); } catch { if (currentPresentation() && ownsExecution()) setError('Could not refresh pending proposals. Refresh authoritative Engine state.'); } }
         }
+        const settle = settledRefreshes.get(operation); if (settle) { settledRefreshes.delete(operation); settle(); }
       }
     }
     catch (error) {
@@ -352,6 +362,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       }
     }
     finally {
+      const deferred = settledRefreshes.get(operation); if (deferred && !alive.current) { settledRefreshes.delete(operation); deferred(); }
       const owned = ownsExecution();
       if (owned && write) {
         if (pendingWrites.get(conversationId) !== operation) { repairSession.release(operation); proposalWrites.delete(operation); }
@@ -403,8 +414,9 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     {error && <p role="alert">{error}</p>}
     {pending.current && <button data-original-operation="" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (runReceiptWrites.has(pending.current!)) { receiptFocus.current?.source.dispose(); receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: receipt.state().receipt, navigation: navigationGeneration.current }; } if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
     {client.runNowRequests && !routineRun && <RunNowRecovery client={client.runNowRequests} connected={connected} busy={busy} activeReceipt={receiptState.receipt?.requestId ?? null} navigation={() => navigationGeneration.current} onAccepted={proof => { if (receipt.recover(proof)) receipt.connection(connected); }} onReceipt={proof => {
-      const current = receipt.state().receipt;
-      if (!current || current.requestId !== proof.input.requestId) return;
+      // Explicit owner choice establishes this exact receipt, replacing an older one.
+      if (!receipt.recover(proof, { replace: true })) return;
+      receipt.connection(connected);
       retireSavedNavigation(); setTab('routines');
       receiptFocus.current?.source.dispose(); receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: null, navigation: navigationGeneration.current };
     }} />}

@@ -2631,6 +2631,22 @@ completion. A new default-discovered regression covers both classifications and
 repeated replaced-root reads. All original strict assertions and the stable-tree
 policy are unchanged.
 
+Independent Review at `21424df4d0bf08881e1785984ae86fb108fbb2cc` returned REWORK
+for substantiated defects, all now corrected: legacy Run now removed custody before
+delivering its reply and resolved its source outside custody ordering; a present
+null task manifest was treated as absence; verified-absent release did not retire its
+in-window operation; receipt retries could report success without cleanup; an
+existing receipt blocked viewing another retained request; a disposed comparison
+could resurrect a settled fact; redirected reads could leave the view permanently
+busy; late cleanup failure downgraded a newer ready status; recovery focus ignored
+direct blur; and custody settlement skipped the owning destination's post-success
+refresh. Legacy custody now retires only through a receiver-side exact
+acknowledgement, source resolution runs inside per-routine ordering, and only absent
+manifests prove absence. Authored Electron coverage adds another selected chat with
+an archived source, recovered status/task/result/Back, revision-refused original
+retry, and a held acknowledgement-cleanup failure. Corrected-source Electron and
+fresh independent Review remain pending_host/unrun.
+
 The earlier supplied complete isolated Electron run reported four
 failures: two real Run now refusals caused by validating the task manifest with a
 strict subset schema, one racing assertion that ignored the asynchronous receipt,
@@ -2643,7 +2659,7 @@ assertions. Corrected-source Electron execution remains pending_host/unrun.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **986 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **994 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts` and the updated `run-receipt.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart
 journeys. Actual Electron, fresh frozen preparation, final exact-head/diff-bound

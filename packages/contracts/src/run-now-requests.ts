@@ -37,6 +37,10 @@ export const RunNowCustodyRequestSchema = z.discriminatedUnion('operation', [
   z.strictObject({ ...base, operation: z.literal('summaries'), input: z.strictObject({}) }),
   ...(['read', 'reconcile', 'retry', 'release'] as const).map(operation => z.strictObject({ ...base, operation: z.literal(operation), input: RunNowInputSchema })),
   z.strictObject({ ...base, operation: z.literal('acknowledge'), input: RunNowComparisonSchema }),
+  // Receiver-side acknowledgement of a legacy v7 reply: the sender only calls this
+  // after it received the exact occurrence acknowledgement, so custody can be
+  // retired without losing a committed request whose reply never arrived.
+  z.strictObject({ ...base, operation: z.literal('legacy_ack'), input: RoutineControlSchema }),
 ]).refine(v => serializedBytes(v) <= MAX_RUN_NOW_CUSTODY_BYTES);
 export const RunNowCustodyErrorSchema = z.enum(['run_now_conflict', 'run_now_unavailable', 'run_now_uncertain', ...ProactiveErrorSchema.options]);
 export const RunNowCustodyReplySchema = z.discriminatedUnion('kind', [
@@ -44,7 +48,7 @@ export const RunNowCustodyReplySchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('summaries'), value: RunNowSummariesSchema }),
   z.strictObject({ ...base, kind: z.literal('read'), value: RunNowEntrySchema }),
   ...(['reconcile', 'retry'] as const).map(kind => z.strictObject({ ...base, kind: z.literal(kind), value: RunNowComparisonSchema })),
-  ...(['acknowledge', 'release'] as const).map(kind => z.strictObject({ ...base, kind: z.literal(kind), value: z.null() })),
+  ...(['acknowledge', 'release', 'legacy_ack'] as const).map(kind => z.strictObject({ ...base, kind: z.literal(kind), value: z.null() })),
   z.strictObject({ ...base, kind: z.literal('error'), code: RunNowCustodyErrorSchema }),
 ]).refine(v => serializedBytes(v) <= MAX_RUN_NOW_CUSTODY_BYTES);
 export function validateRunNowCustodyReply(raw: unknown, request: z.infer<typeof RunNowCustodyRequestSchema>) {
@@ -66,4 +70,6 @@ export interface RunNowCustodyClient {
   retry(input: RunNowInput): Promise<RunNowComparison>;
   acknowledge(input: RunNowComparison): Promise<void>;
   release(input: RunNowInput): Promise<void>;
+  /** Receiver-side retirement of a legacy v7 reply after it was actually delivered. */
+  legacyAck(input: { routineId: string; expectedRevision: number; requestId: string }): Promise<void>;
 }

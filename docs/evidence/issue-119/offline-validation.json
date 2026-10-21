@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-21T06:30:51.098Z",
+  "capturedAt": "2026-10-21T07:13:24.343Z",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -9,22 +9,27 @@
     {
       "head": "1aa0a223887dd7431c699d6998b6dbe92aca2f25",
       "phase": "complete isolated Electron",
-      "result": "four failures; corrected: complete pinned task manifest validation, asynchronous receipt wait, legacy retry restoration, disconnect discovery invalidation, unknown routine write page restore, authored occurrence/lifecycle expectations"
+      "result": "four failures: task-manifest subset validation, racing receipt assertion, hidden legacy retry, disconnect discovery copy; all corrected"
     },
     {
       "head": "72732dd36f686a8e8f40aa6686cfe0054d6ff3e8",
       "phase": "focused Electron",
-      "result": "three failures; corrected: settled legacy custody acknowledgement, single current alert, capture-time assertion boundary, asynchronous receipt expectation"
+      "result": "three failures: settled legacy custody, duplicate error alert, capture-time assertion boundary; corrected"
     },
     {
       "head": "700f0f0bcefb979a0f2743d25fd756ad33a89926",
       "phase": "offline checks",
-      "result": "984/985 core/integration; sole failure was the pre-existing workspace replaced-root error classification, now mapped to workspace_changed without relaxing assertions"
+      "result": "984/985 core/integration; workspace replaced-root error classification; corrected"
     },
     {
       "head": "05de86c1ebd46ec7c2052e5e985a984022f1cf6d",
       "phase": "offline checks",
-      "result": "984/985 core/integration; sole failure was the workspace replaced-root read returning file_unavailable when the OS error occurred during open/read; now mapped to workspace_changed for a replaced root while a missing file with an intact root remains file_unavailable"
+      "result": "same workspace classification when the OS error occurred during open/read; corrected for the full read body"
+    },
+    {
+      "head": "21424df4d0bf08881e1785984ae86fb108fbb2cc",
+      "phase": "offline and focused Electron with independent Review",
+      "result": "all offline gates passed; focused Electron failed one focus assertion (outdated expectation, corrected). Review returned REWORK for legacy ACK ordering, source lookup ordering, null manifest, absent-release settlement, receipt retry/replacement, stuck busy, fact resurrection, cleanup-vs-freshness, direct blur, skipped refresh and authored coverage gaps; all addressed"
     }
   ],
   "executed": {
@@ -34,7 +39,7 @@
     "test": {
       "status": 0,
       "coreIntegration": {
-        "passed": 986,
+        "passed": 994,
         "failed": 0
       },
       "scripts": {
@@ -58,7 +63,7 @@
       "localLinks": 849
     },
     "focusedRunNowSuites": {
-      "passed": 69,
+      "passed": 79,
       "failed": 0
     },
     "notRun": [
@@ -70,48 +75,48 @@
     ]
   },
   "sourceHashes": {
-    "packages/contracts/src/run-now-requests.ts": "10f44c0492bbaaa6bcf1a18dca80e43d306ba67d90aba6d1fa78ca7c34515ce4",
+    "packages/contracts/src/run-now-requests.ts": "ce304a12ac356a99de32927ec3e1676696b43f7270fb08f14ab0e2b702b8b1dc",
     "packages/contracts/src/run-now-requests.test.ts": "8e3da572bc27ae1a0fa94c766cc34ed963a81a80c62521556b7b60b05908cb5d",
     "packages/contracts/src/index.ts": "d78247d63007cfc0d2b2ff379dd139ef28226abd18a59b6703e704975848afad",
     "packages/contracts/src/proactive.ts": "4e8c4121173ec0a92da08ef5af132402128765bd8635fa019f081bd20e665da3",
-    "apps/desktop/src/run-now-requests.ts": "2a35b7a829066d657e371dd70ed465d376149e152aa50ff319f14eb6aa5db87e",
-    "apps/desktop/src/resident/run-now-requests.test.ts": "6da400aa35958f60bdd05b7797cad7736d5da63b65db84976423a980c06548a2",
-    "apps/desktop/src/main.ts": "c381cc06dcc26995b1a63aecce25fb18bb19a382bcb302b7e7b22c1aff4e6e45",
-    "apps/desktop/src/preload.ts": "1201133f7d59aeedc8a842f0d0e9f6cb813f4a1c5009aa02c61993ee025db841",
+    "apps/desktop/src/run-now-requests.ts": "0b8791621475ea5c296004da412580fb201af93710c797be4d5084edf6645a00",
+    "apps/desktop/src/resident/run-now-requests.test.ts": "1889551d934c598231448183c44c482c88bd7a11427033713ddb7404574da351",
+    "apps/desktop/src/main.ts": "67cddcd1d73647986a633dc43cd3178a395c2c6d497181cfb101078b51a626db",
+    "apps/desktop/src/preload.ts": "a125ca5320d6ef3e37f0afce49a03da84c65aa6cfe8f7b994353cae9bfcf7350",
     "apps/engine/src/run-now-compare-service.ts": "88b9174a23eb92469e66031eca9a2e309e91787299463c3d0bb8c55e19c431f8",
-    "apps/engine/src/run-now-compare-service.test.ts": "ee42980e96f07ae12bdc28ed773fb9a9ef000ff7fcb40766cc2a07e2c0daf32c",
+    "apps/engine/src/run-now-compare-service.test.ts": "a1586f7e978611835340951965813c5de65ac72002ce8c640f8c854a32c44d7f",
     "apps/engine/src/run-now-order.ts": "e01b4f713bf1cc05e70046c00295e96fc917364f9bd73fd1167a215304b562e6",
     "apps/engine/src/run-now-order.test.ts": "ebbe559e86c2a258f82c8923fa9f3190d34338663697b68cb966028942c96f4d",
     "apps/engine/src/desktop-service.ts": "020a1117910efa59707b76354caec653a22dad7fe9f4a1f7c20099bd605047ab",
-    "apps/engine/src/routines/service.ts": "644ac49f1c2a6331445c4606f8ba7e170155cfebc4009e3eab8c37d22f574445",
+    "apps/engine/src/routines/service.ts": "a2aeefa30cf28efb21e47ace28ee7e35e979fc54c97ab5f340b5240c61a8bf93",
     "apps/engine/src/routines/run-now-compare.test.ts": "6c41e43e3314456a2682ae6afbbb4fabecc63eeb396f25967c9de0e85aa09c08",
     "apps/engine/src/proactive-integration.test.ts": "e693c9a5d7bdd73ca46bd213b6bf7e5a3730f6509d2eb55b0abcca279ae00f6f",
     "apps/engine/src/workspace-tools.ts": "791b748ebeb2fe4ab82bc4694efc2eaf9201369e167b3629a02ccefd5f9f058d",
     "apps/engine/src/workspace-tools.test.ts": "2fffffbba6e42ab882050eeab558eb770c9c916bf649a69e70609ef1fc842085",
-    "apps/renderer/src/features/routines/run-now-recovery.ts": "1430bae30331c95013ed41f6e03bd4426e064148f6ecdcc496eaa7b1dd4e3631",
-    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "93e89a770f5dff076a98f965e34a39d34059679117a3176edd12b0f531f6f0c9",
-    "apps/renderer/src/features/routines/RunNowRecovery.tsx": "8f31640d6250cd5dfbde458e28f4c6f26c9242ce249e7f9334fe0bc4bb903700",
+    "apps/renderer/src/features/routines/run-now-recovery.ts": "33a184bf4f527aac16132fd356fa3ff89b09bc32a90cb27e1d18e0642cfe3ec1",
+    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "df71297559cce1bdf6fd2085dbed1b36d5ac461552061100f5fb2698196fb3eb",
+    "apps/renderer/src/features/routines/RunNowRecovery.tsx": "b43b72a7e857047da9125c66c822fbea39e5e5e51c40f6277e3b1dc8d945f29e",
     "apps/renderer/src/features/routines/RunNowRecovery.test.ts": "43234b8ed747de08ba6a5ec78c6adf8f48f737c24a4cee8c0bc5c2c29e8afdf0",
-    "apps/renderer/src/features/routines/run-receipt.ts": "eb76e8f82eab3bc4ff0397f73f2dec8b52c183c751fa43239e8241524785290c",
+    "apps/renderer/src/features/routines/run-receipt.ts": "58c9d258eec5056f06a730ef33e4ad11f73cae7a2bde9b544b4b79feccd3b72b",
     "apps/renderer/src/features/routines/run-receipt-observer.test.ts": "71ec48be155378f6ba02ea62cce38d54137ec59498d05a8763994195a73e08e1",
-    "apps/renderer/src/features/routines/repair-review.test.ts": "9bb6ae68f914cb92dd0624630e826a2758e6f232c1d97b7f45fa8b79c5b2f6da",
-    "apps/renderer/src/ProactivePanel.tsx": "f906f8d6bd5743a99fec864f0449c223389d65da662d9ed96b5c003ba5dcd6cf",
-    "tests/desktop/run-now-custody.spec.ts": "4144c665c2ab992b7c0f98b61e5f686e14f2a4d724193388bf1265a1660caf84",
+    "apps/renderer/src/features/routines/repair-review.test.ts": "74ececfaada1e94597cc6608280c2916933de1bb7f36cb81c6c2bdc0a99f1e7f",
+    "apps/renderer/src/ProactivePanel.tsx": "8f3352a8eb09a4de870ce69c883b27d21a06be2bbf5ff5f9a7b232702452f3ca",
+    "tests/desktop/run-now-custody.spec.ts": "c0536bf5505af5c45319c068d0a51ee793300dca67723154cc21622effcce1f6",
     "tests/desktop/run-receipt.spec.ts": "b11b787b7fed486642e14c966b69abdb71ef8ebd8627b66d7540475103db58e6",
     "tests/desktop/run-receipt-races.spec.ts": "0377512edd945dbfde852dd8cdbbd449957edb441d1234a2952dd4040ffb73aa",
     "tests/desktop/routine-revision.spec.ts": "1ac15b295eb22bab967a65d39d60f9aea6d338be7f4c5d51eccb3d7b12717959",
     "tests/desktop/routine-runs.spec.ts": "bf862af241b665a1c1e625a06b05d9394ae0e2a8eedd1c1e638d29801785fa10",
     "tests/desktop/routine-repair.spec.ts": "9dfd13252cc58ce7395c112d6f85a4de5d221692e89250b543755e0274298d3e",
     "tests/desktop/desktop.spec.ts": "d7104da623d5e3925099e22da65e4b1f29fa62781ec3afe298ea4c84fb177616",
-    "docs/STATUS.md": "119f579fd0ceb3962e60ba4250a3be3d6f0d540cdf6431ac2fbb54958dd225a2",
-    "docs/CONTRACTS.md": "3360191d609538d01f6d85137af0c74c4fd6dc8f5450ae863e01704aeec4b245",
+    "docs/STATUS.md": "7a695db6acce1ecf44c18cefd2f182d9a3173b4f4d48d19e7abbfb79dc1cf0dd",
+    "docs/CONTRACTS.md": "6d74264631f0ba3920d1bdec5be8a32e121720af9673147ae1ed33360c0ae703",
     "docs/ARCHITECTURE.md": "b4edc75d289d57bd3efa34292a809471f856422e318cab681e700dcc33e844fd",
-    "docs/evidence/issue-119/README.md": "28eeaed7334e6e4beeca88e7edc6b3095226800b17307149d53d8f38de65a880",
-    "apps/desktop/README.md": "9f7cfbacdc8333fe9effead5376409c10187366035efdc91648c50d7e9692109",
+    "docs/evidence/issue-119/README.md": "32c245b2702a6dbde343b2ddd04f5086f9939be37cfbcf224e3bae3dd6660e8b",
+    "apps/desktop/README.md": "1ab55809335bdf894f8eea016aa0bce13ae7acece98460b832a6f58cf1fdba4d",
     "apps/engine/README.md": "8ee02bcf0b2572a8bc70a512007d6b82c4076307d6986c2b85d6c2ec0d17db05",
-    "apps/engine/src/routines/README.md": "5fd6ac8898abf43d03e71252ad36850af35678126b83bf3df44a0338447b7358",
+    "apps/engine/src/routines/README.md": "8371eb6719122b5cf5fe33e2a0bc03dee0b9ea735bd8d890d713e7cc0dff83d9",
     "apps/renderer/README.md": "b3323f0e8bc770a85f7c002da66a3390854fa1fd0e14a08542ac5dd421096490",
-    "apps/renderer/src/features/routines/README.md": "2c03ebbaaf27509a00b8c20a39b732a53d8e3b5cb5b57a733e197e881585dfc2",
+    "apps/renderer/src/features/routines/README.md": "ad57c4b3293d3167c2a6f89fc0713c5f1dc6d7f87d95cf40b57ad8d08bebfbb3",
     "packages/contracts/README.md": "8ca88cd4a661b73ac2659101d7cd26ce8675e7ba3f18dc55face91ee59c1b688"
   }
 }

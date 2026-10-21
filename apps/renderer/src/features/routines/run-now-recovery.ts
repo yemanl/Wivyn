@@ -3,6 +3,8 @@ import type { RunNowEntry, RunNowInput, RunNowComparison, RunNowCustodyClient } 
 export function createRunNowRecoverySession() {
   const accepted = new Map<string, RunNowComparison>();
   const settlements = new Map<string, { input: RunNowInput; settle(): void }>();
+  // Monotone per-request settlement marker; survives remount and blocks stale facts.
+  const settledAt = new Map<string, number>();
   const listeners = new Set<() => void>();
   let version = 0;
   const touch = () => { version++; for (const l of listeners) l(); };
@@ -11,15 +13,26 @@ export function createRunNowRecoverySession() {
     latest(): Extract<RunNowComparison, { disposition: 'accepted' }> | null { const proof = [...accepted.values()].at(-1); return proof?.disposition === 'accepted' ? proof : null; },
     subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
     fact(input: RunNowInput): Extract<RunNowComparison, { disposition: 'accepted' }> | null { const proof = accepted.get(input.requestId); return proof?.disposition === 'accepted' && sameRunNowInput(proof.input, input) ? proof : null; },
-    accept(proof: RunNowComparison) { if (proof.disposition !== 'accepted') throw new Error('runtime_unavailable'); accepted.set(proof.input.requestId, structuredClone(proof)); touch(); },
+    accept(proof: RunNowComparison) {
+      if (proof.disposition !== 'accepted') throw new Error('runtime_unavailable');
+      // A comparison issued before this exact operation settled must not resurrect it.
+      if (settledAt.get(proof.input.requestId) !== undefined) return;
+      accepted.set(proof.input.requestId, structuredClone(proof)); touch();
+    },
     register(input: RunNowInput, settle: () => void) { settlements.set(input.requestId, { input, settle }); },
     settle(input: RunNowInput) {
+      // A delayed completion retires only its exact operation. Release has no accepted
+      // fact, so settlement must not depend on one being present, and an unmatched
+      // tuple must never touch another request's fact or callback.
       const proof = accepted.get(input.requestId);
-      // A delayed cleanup completion can only retire the exact fact it observed.
-      if (!proof || !sameRunNowInput(proof.input, input)) return;
-      accepted.delete(input.requestId);
+      const factMatches = !!proof && sameRunNowInput(proof.input, input);
       const entry = settlements.get(input.requestId);
-      if (entry && sameRunNowInput(entry.input, input)) { settlements.delete(input.requestId); entry.settle(); }
+      const operationMatches = !!entry && sameRunNowInput(entry.input, input);
+      if (!factMatches && !operationMatches) return;
+      if (factMatches) accepted.delete(input.requestId);
+      if (operationMatches) { settlements.delete(input.requestId); }
+      settledAt.set(input.requestId, (settledAt.get(input.requestId) ?? 0) + 1);
+      if (operationMatches) entry!.settle();
       touch();
     },
   };
@@ -30,6 +43,10 @@ export type RunNowRecoveryState = { entries: RunNowEntry[]; entry: RunNowEntry |
 export function createRunNowRecovery(client: RunNowCustodyClient, session = runNowRecoverySession, onAccepted: (proof: RunNowComparison) => void = () => {}, navigation: () => number = () => 0) {
   let state: RunNowRecoveryState = { entries: [], entry: null, proof: null, accepted: session.latest(), phase: 'idle', ready: false, busy: false, lastDisposition: null, message: '' };
   let generation = 0, discovery = 0, alive = true, connected = true, uncertain = false, acting = false;
+  // The owning read releases its own busy flag even when navigation makes it stale.
+  let busyOwner: number | null = null;
+  const startBusy = (token: number) => { busyOwner = token; set({ busy: true }); };
+  const endBusy = (token: number) => { if (busyOwner === token) { busyOwner = null; if (alive) set({ busy: acting }); } };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<RunNowRecoveryState>) => { state = { ...state, ...patch }; for (const l of listeners) l(); };
   function failure(error: unknown) {
@@ -56,7 +73,8 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
   async function inspect(input: RunNowInput) {
     if (!alive || !connected || acting || uncertain) return;
     const token = ++generation, nav = navigation();
-    set({ entry: null, proof: null, lastDisposition: null, accepted: session.fact(input), busy: true, phase: 'checking', message: 'Reading the retained request. Local capture alone does not establish Engine acceptance.' });
+    set({ entry: null, proof: null, lastDisposition: null, accepted: session.fact(input), phase: 'checking', message: 'Reading the retained request. Local capture alone does not establish Engine acceptance.' });
+    startBusy(token);
     try {
       const entry = RunNowEntrySchema.parse(await client.read(input));
       if (!valid(token, nav)) return;
@@ -64,26 +82,28 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
       const accepted = session.fact(input);
       set({ entry, accepted, proof: null, lastDisposition: accepted ? 'accepted' : null, phase: accepted ? 'accepted' : 'idle', message: accepted ? `Verified accepted. Occurrence: ${accepted.acknowledgement.occurrenceId}. Source: ${accepted.input.conversationId}. Local cleanup remains unresolved. No request was resent.` : 'Request captured locally. Compare with Engine explicitly; inspection never sends work.' });
     } catch (error) { if (valid(token, nav)) failure(error); }
-    finally { if (valid(token, nav)) set({ busy: false }); }
+    finally { endBusy(token); }
   }
   async function compare() {
     const entry = state.entry;
     if (!entry || !alive || !connected || state.busy || acting || uncertain) return;
-    const token = ++generation, nav = navigation(); set({ busy: true, proof: null, phase: 'checking', message: 'Comparing the exact request without resending…' });
+    const token = ++generation, nav = navigation(); set({ proof: null, phase: 'checking', message: 'Comparing the exact request without resending…' }); startBusy(token);
     try {
       const proof = RunNowComparisonSchema.parse(await client.reconcile(entry.input));
       if (!sameRunNowInput(proof.input, entry.input) || proof.disposition === 'absent' && session.fact(entry.input)) throw new Error();
-      if (proof.disposition === 'accepted') session.accept(proof);
+      // Publication of the accepted fact is fenced by this read's ownership: a
+      // disposed or superseded comparison must not resurrect it after settlement.
       if (!valid(token, nav)) return;
+      if (proof.disposition === 'accepted') session.accept(proof);
       set({ proof, lastDisposition: proof.disposition, accepted: session.fact(entry.input), phase: proof.disposition, message: proof.disposition === 'accepted' ? 'Verified accepted. Reservation is not successful task execution. Acknowledge removes only local custody.' : 'Verified absent. Retry original request or release retained request explicitly. Capture time is not an Engine reservation.' });
       if (proof.disposition === 'accepted') onAccepted(proof);
     } catch (error) { if (valid(token, nav)) failure(error); }
-    finally { if (valid(token, nav)) set({ busy: false }); }
+    finally { endBusy(token); }
   }
   async function act(kind: 'retry' | 'acknowledge' | 'release') {
     const entry = state.entry, proof = state.proof;
     if (!entry || !proof || !alive || !connected || state.busy || acting || uncertain || (kind === 'acknowledge' ? proof.disposition !== 'accepted' : proof.disposition !== 'absent')) return;
-    acting = true; const token = ++generation, nav = navigation(); set({ busy: true, proof: null, phase: 'checking', message: 'Rechecking authority and ordering before the explicit action…' });
+    acting = true; const token = ++generation, nav = navigation(); set({ proof: null, phase: 'checking', message: 'Rechecking authority and ordering before the explicit action…' }); startBusy(token);
     try {
       if (kind === 'retry') {
         const result = RunNowComparisonSchema.parse(await client.retry(entry.input));
@@ -100,13 +120,13 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
         if (valid(token, nav)) set({ entry: null, proof: null, accepted: null, phase: 'idle', entries: state.entries.filter(e => !sameRunNowInput(e.input, entry.input)), message: 'Matching local request removed. This does not cancel work or undo effects.' });
       }
     } catch (error) { if (valid(token, nav)) failure(error); }
-    finally { acting = false; if (alive) set({ busy: false }); }
+    finally { acting = false; endBusy(token); }
   }
   return {
     state: () => state, subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
     refresh, inspect, compare, retry: () => act('retry'), acknowledge: () => act('acknowledge'), release: () => act('release'),
-    connection(value: boolean) { if (connected === value) return; connected = value; generation++; discovery++; set({ proof: null, ready: value ? state.ready : false, busy: acting, phase: uncertain ? 'uncertain' : 'unavailable' }); failure(new Error()); },
-    invalidate() { generation++; set({ busy: acting, proof: null, phase: 'unavailable' }); },
+    connection(value: boolean) { if (connected === value) return; connected = value; generation++; discovery++; set({ proof: null, ready: value ? state.ready : false, phase: uncertain ? 'uncertain' : 'unavailable' }); failure(new Error()); },
+    invalidate() { generation++; set({ proof: null, phase: 'unavailable' }); },
     dispose() { alive = false; generation++; discovery++; },
   };
 }

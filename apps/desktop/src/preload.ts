@@ -80,6 +80,7 @@ const bridge: DesktopBridge = {
       retry: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('retry', args[0]) as import('@wivyn/contracts').RunNowComparison; },
       acknowledge: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await runNowCall('acknowledge', args[0]); },
       release: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await runNowCall('release', args[0]); },
+      legacyAck: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await runNowCall('legacy_ack', args[0]); },
     },
     occurrence: async (...args: [import('@wivyn/contracts').OccurrenceGetInput]) => {
       if (args.length !== 1) throw new Error('invalid_input');
@@ -120,7 +121,10 @@ const bridge: DesktopBridge = {
     propose: input => proactiveCall('routine_propose', input), proposal: input => proactiveCall('routine_proposal_get', input),
     pendingProposals: input => proactiveCall('routine_proposal_page', input), confirm: input => proactiveCall('routine_confirm', input),
     pause: input => proactiveCall('routine_pause', input), resume: input => proactiveCall('routine_resume', input),
-    end: input => proactiveCall('routine_end', input), runNow: input => proactiveCall('routine_run_now', input),
+    end: input => proactiveCall('routine_end', input),
+    // Receiver-side retirement: only after this caller actually received the exact
+    // v7 acknowledgement is the corresponding Main custody entry removed.
+    runNow: async input => { const value = await proactiveCall('routine_run_now', input); try { await runNowCall('legacy_ack', { routineId: input.routineId, expectedRevision: input.expectedRevision, requestId: input.requestId }); } catch { /* custody stays recoverable */ } return value; },
     routine: input => proactiveCall('routine_get', input), routines: input => proactiveCall('routine_page', input), occurrences: input => proactiveCall('occurrence_page', input),
     admit: async (...args) => {
       if (args.length !== 1) throw new Error('invalid_input');
