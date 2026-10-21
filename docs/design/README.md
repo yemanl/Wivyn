@@ -2,59 +2,80 @@
 
 Status: **owner-selected reference (2026-10-21); not implemented.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
-The reference is [`wisteria-elements.html`](wisteria-elements.html): one self-contained HTML demo with a Conversation view and a Components sheet. Open it in a browser; it loads nothing remote. It shows layout, tokens, component shapes and states. Its sample content (Kyoto trip, calendar, model names, routines) is illustration only. Never ship a fictitious panel, control or number that the Engine does not back.
+## Scope
 
-## What to take from the demo
+- **Dark theme only.** Do not build a light theme or a theme switcher.
+- **Desktop Electron only.** No mobile or tablet layouts. Do not add breakpoints below the desktop minimum window.
+- **Library-first, branding later.** Build the product from mature component libraries. Deep branding is a later, separate phase: the crest, the raceme and bud glyphs, and bespoke motion. Until then, use the text wordmark and Lucide icons as placeholders.
 
-- **Layout:** an inset lacquer sidebar on the left (crest, wordmark, New conversation, Inbox, conversation groups, Memories and Settings at the foot) and one main area. A 54px top bar, a centred 760px reading column and a docked composer at the bottom. No top tab bar.
-- **Agent work as a trace:** every step is one Trace line (icon, title in the right tense, quiet description, expandable body). Reasoning, Chain of thought, Subagent, Plan and Queue reuse that row.
-- **Confirmation card:** one shape for every restricted action. It has a source chip, a title and summary, an inset well listing effects (`+` add, `~` change, `−` remove), and a footer. Reversible answers use a click or ⌘↵. Irreversible answers use press and hold. Nothing is approved on a timer.
-- **Inbox, Memories, Settings:** the same row component, opening in place. Unread is a pale bud, never an edge line.
-- **Composer:** the avatar orb, attachments as chips, the model menu, the Context ring with a hover card, and send ↔ stop crossfade.
-- **Thinking orb:** a dotted canvas sphere with four states: working, searching, composing and breathing.
+## How to build: libraries first, the demo as visual reference
+
+[`wisteria-elements.html`](wisteria-elements.html) is a **visual reference**, not a pixel spec. It is one self-contained HTML demo with a Conversation view and a Components sheet; open it in a browser, it loads nothing remote. It shows the intended layout, density, colour and component states. Its sample content (Kyoto trip, calendar, model names, routines) is illustration only. Never ship a fictitious panel, control or number that the Engine does not back.
+
+1. Compose every screen from the libraries in the stack below. Install components through the shadcn CLI and its registries, so their source lives in the repo and stays editable.
+2. Keep a library component's structure, behaviour and accessibility. Make it look like the demo through theme tokens and Tailwind classes, not by rewriting it.
+3. When the demo and a library component disagree, the library component wins. Match the demo's look as closely as tokens allow.
+4. Hand-write a component only when no listed library has one that fits. Say why in the PR.
+5. Never add a second library for a job that the stack already covers.
+
+## Stack (one library per job)
+
+| Job | Library | Used for |
+| --- | --- | --- |
+| Base components | [shadcn/ui](https://ui.shadcn.com), Nova style | Buttons, inputs, menus, dialogs, popovers, tooltips, switches, scroll areas, sidebar |
+| Agent components | [AI Elements](https://ai-sdk.dev/elements) (shadcn registry) | Message, Conversation, Reasoning, Chain of Thought, Tool, Task, Plan, Queue, Confirmation, Checkpoint, Context, Prompt Input, Suggestion, Inline citation |
+| Agent components | [prompt-kit](https://www.prompt-kit.com) (shadcn registry) | Text shimmer, Thinking bar, System message, Scroll button, Source |
+| Composer and effects | [Cult UI](https://www.cult-ui.com) (shadcn registry) | Prompt composer patterns: staggered placeholder, send ↔ stop crossfade |
+| Effects catalogue | [libraries.dev](https://libraries.dev) | Thinking orb and border beam, only through a listed library or copied component source |
+| Styling | Tailwind CSS v4 | The tokens below as CSS variables in one theme file |
+| Icons | Lucide (`lucide-react`) | Every icon; no other icon set |
+| Motion | Motion (`motion`) | `MotionConfig reducedMotion="user"`; animate opacity and transform only |
+| Layout | `react-resizable-panels` | The sidebar / main split |
+| Drag and drop | `dnd-kit` | Conversation pin reordering |
+| Client state | Zustand | UI state only; Engine data stays in the existing hooks and IPC |
+| Toasts | Sonner | Drop its `next-themes` peer; there is one theme |
+
+Dependency rules:
+
+- Pin exact versions.
+- Run `pnpm list --prod` after every addition and check for duplicate versions.
+- Registry components may pull their own dependencies. Check each one against the table first, and keep only what is needed.
+- Every new dependency needs the owner's `deps` grant on that task.
+
+## What the demo shows
+
+- **Layout:** an inset sidebar on the left (wordmark, New conversation, Inbox, conversation groups, and Memories and Settings at the foot) and one main area. A 54px top bar, a centred 760px reading column and a docked composer at the bottom. No top tab bar.
+- **Agent work as a trace:** every step is one line: an icon, a title in the right tense, a quiet description and an expandable body. Reasoning, Chain of thought, Subagent, Plan and Queue reuse that row.
+- **Confirmation:** one card shape for every restricted action. It has a source chip, a title and summary, an inset list of effects (`+` add, `~` change, `−` remove), and a footer with the answers.
+- **Inbox, Memories, Settings:** the same row component, opening in place. Unread is a pale dot, never an edge line.
+- **Composer:** attachments as chips, the model menu, a Context indicator and send ↔ stop.
 
 ## Tokens
 
-Dark theme first. Follow the system font only (SF Pro / PingFang SC), with no remote fonts.
+The system font only (SF Pro / PingFang SC). No remote fonts.
 
 | Token | Value | Role |
 | --- | --- | --- |
 | night | `#0D0A13` → `#110C15` | App background (flat vertical gradient only) |
 | lacquer | `#16111D` / `#1C1625` / `#221B2C` | Sidebar, raised surfaces, popovers |
-| wisteria | `#8E7DC4` | Live work, crest, settled checks, focus ring, border beam |
-| wisteria-pale | `#CFC3EE` | Orb highlights, shimmer, waiting state, quiet links |
-| ivory | `#EFE6D6` (hover `#F6F0E6`, hold `#D9CFBF`) | The one primary action per view; memories you wrote yourself |
+| wisteria | `#8E7DC4` | Live work, settled checks, focus ring |
+| wisteria-pale | `#CFC3EE` | Highlights, shimmer, waiting state, quiet links |
+| ivory | `#EFE6D6` (hover `#F6F0E6`, pressed `#D9CFBF`) | The one primary action per view; memories you wrote yourself |
 | moon | `#E8E3EE` / `#B9B1C6` | Primary text / secondary text and the user's words |
 | mute | `#7D758C` / `#5A5366` | Tertiary text, labels |
 | rose | `#D29A98` | Errors, risk, unknown outcome |
 | hair | `rgba(255,255,255,.07)` / `.11` | Hairlines and inset borders |
 
-The agent and the user share one reading size (15px, line-height 1.75). They are told apart by colour only.
+Map these onto the shadcn theme variables (`--background`, `--card`, `--primary`, `--muted`, `--border`, `--ring`, `--destructive` and so on) instead of inventing a parallel set. The agent and the user share one reading size (15px, line-height 1.75). They are told apart by colour only.
 
 ## Banned (墨紫 rules, kept by the owner)
 
 - Gold, amber or "lamp" warmth in any form.
 - Photos, illustrations, textures, noise overlays and decorative backdrops.
-- Glow: blurred halos, radial light, rim glow and pulsing shadows. The border beam is a thin 1px line with no halo.
+- Glow: blurred halos, radial light, rim glow and pulsing shadows. A border beam, if used, is a thin 1px line with no halo.
 - Glass: `backdrop-filter` blur. Surfaces are opaque.
 - Chat bubbles, pills (fully rounded buttons) and coloured left-edge stripes.
 - Message action rows and feedback widgets (copy, thumbs, regenerate under every message).
-
-## Stack (one library per job)
-
-| Job | Library | Notes |
-| --- | --- | --- |
-| Components | [shadcn/ui](https://ui.shadcn.com), Nova style | Source copied into the repo; restyle tokens, don't fork the look per screen |
-| Agent components | shadcn registries [AI Elements](https://ai-sdk.dev/elements) and [prompt-kit](https://www.prompt-kit.com) | Copy source, the same as shadcn; no runtime SDK they don't need |
-| Styling | Tailwind CSS v4 | Tokens above as CSS variables in one theme file |
-| Icons | Lucide (`lucide-react`) | No other icon set, no hand-drawn SVG icons except the crest and the bud |
-| Motion | Motion (`motion`) | `MotionConfig reducedMotion="user"`; opacity and transform only |
-| Layout | `react-resizable-panels` | Sidebar / main split |
-| Drag and drop | `dnd-kit` | Conversation pin reordering |
-| Client state | Zustand | UI state only; Engine data stays in the existing hooks/IPC |
-| Toasts | Sonner | Drop its `next-themes` peer if unused |
-
-Dependency rules: pin exact versions. Check `pnpm list --prod` for duplicate versions after every addition. Never add a second library for a job above. Every new dependency needs the owner's `deps` grant on the task.
 
 ## Preserved behaviour
 
