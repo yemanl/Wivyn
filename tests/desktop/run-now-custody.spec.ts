@@ -6,6 +6,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import type { EventEmitter } from 'node:events';
 type Seam = { installed: boolean; dropped: number; restore(): void };
 const region = (page: Page) => page.getByRole('region', { name: 'Retained Run now requests', exact: true });
+const status = (page: Page) => page.locator('[data-run-request-status]');
 const seam = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __runNowSeam: Seam }).__runNowSeam);
 async function open(page: Page) {
   await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
@@ -143,9 +144,14 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
   const occurrence = await page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now')!, saved.input);
   expect(occurrence.revision).toBe(saved.input.expectedRevision); expect(Date.parse(occurrence.scheduledAt)).toBeGreaterThanOrEqual(Date.parse(saved.capturedAt));
   // A run reservation is not necessarily a provider dispatch, so only the native occurrence is required here.
+  // Local capture stays in the retained region while the receipt shows only the later
+  // Engine reservation timestamp, keeping the two times distinguishable.
+  await expect(detail).toContainText(saved.capturedAt);
   await region(page).getByRole('button', { name: 'View accepted requested run', exact: true }).click();
   const acceptedReceipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
-  await expect(acceptedReceipt).toContainText(saved.capturedAt); await expect(acceptedReceipt).toContainText(occurrence.scheduledAt);
+  await expect(acceptedReceipt).toContainText(occurrence.scheduledAt);
+  await expect(acceptedReceipt).not.toContainText(saved.capturedAt);
+  await expect(status(page)).toContainText('Verified accepted');
   await expect(region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true })).toBeFocused();
   await region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true }).click(); await expect.poll(async () => journal(desktop)).toEqual([]);
   await desktop.capture('run-now-undelivered-original-retry');
@@ -168,6 +174,8 @@ test('captured-undelivered Run now retains custody, refuses dependent lifecycle 
   // and the routine page is restored so the owner can still inspect it.
   await expect(row.getByRole('button', { name: 'Resume', exact: true })).toBeEnabled();
   await row.getByRole('button', { name: 'Resume', exact: true }).click();
+  // Exactly one alert announces the refusal; the routine page must not duplicate it.
+  await expect(page.getByRole('alert')).toHaveCount(1);
   await expect(page.getByRole('alert')).toContainText('Resolve the retained original operation before starting another change');
   expect(await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }).then(r => r?.revision), routine.routineId)).toBe(paused!.revision);
   await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);

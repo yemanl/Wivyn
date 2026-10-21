@@ -112,3 +112,30 @@ test('acknowledge compares complete retained proof by structure, not object prop
     await c.acknowledge(reordered); assert.deepEqual(await c.summaries(), []);
   } finally { await f.close(); }
 });
+test('a successful legacy forward is acknowledged so the same routine can run again, while a lost reply keeps custody', async () => {
+  const f = await fixture(); const first = input(); let sends = 0; const committed = new Map<string, ReturnType<typeof ack>>();
+  const ports = { compare: async (i: RunNowInput) => { const saved = committed.get(i.requestId); return saved ? { input: i, disposition: 'accepted' as const, acknowledgement: saved } : { input: i, disposition: 'absent' as const }; },
+    forward: async (i: RunNowInput) => { sends++; const saved = ack(i); committed.set(i.requestId, saved); return saved; } };
+  try {
+    const c = await createRunNowCustody(f.path, ports);
+    const firstAck = await c.capture(first);
+    // The production legacy path compares the committed ACK and then acknowledges it.
+    const proof = await c.reconcile(first); if (proof.disposition !== 'accepted') throw new Error();
+    assert.equal(proof.acknowledgement.occurrenceId, firstAck.occurrenceId);
+    await c.acknowledge(proof);
+    assert.deepEqual(await c.summaries(), []);
+    // A later explicit request for the same routine is a new operation, not a conflict.
+    const second = { ...input(), routineId: first.routineId };
+    await c.capture(second);
+    assert.equal(sends, 2); assert.equal((await c.summaries())[0]!.input.requestId, second.requestId);
+  } finally { await f.close(); }
+});
+test('an unacknowledged legacy custody entry still conflicts with a changed request and is never silently replaced', async () => {
+  const f = await fixture(); const first = input(); let sends = 0;
+  const ports = { compare: async (i: RunNowInput) => ({ input: i, disposition: 'absent' as const }), forward: async () => { sends++; throw new Error('runtime_unavailable'); } };
+  try {
+    const c = await createRunNowCustody(f.path, ports); await assert.rejects(c.capture(first), /runtime_unavailable/);
+    await assert.rejects(c.capture({ ...input(), routineId: first.routineId }), /run_now_conflict/);
+    assert.equal(sends, 1); assert.equal((await c.summaries()).length, 1);
+  } finally { await f.close(); }
+});

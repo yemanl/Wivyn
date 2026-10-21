@@ -2610,7 +2610,15 @@ replacement UUID, permission restoration or execution replay is introduced. A st
 newer custody fact, and an unknown/failed routine write restores a current
 read-only routine page while its retained mutation still blocks dependent writes.
 
-The supplied complete isolated Electron run at the prior head reported four
+A focused host rerun of the six prior-failing files then reported three failures:
+the legacy Run now path left settled custody behind and blocked the next run of the
+same routine, the current error was announced twice, and one authored assertion
+looked for capture time in the receipt instead of the retained-request view. Legacy
+success now acknowledges its exact compared proof, the panel renders one current
+alert, and capture versus Engine reservation remain deliberately separate. New
+real-disk regressions cover settled legacy custody and unresolved conflict.
+
+The earlier supplied complete isolated Electron run reported four
 failures: two real Run now refusals caused by validating the task manifest with a
 strict subset schema, one racing assertion that ignored the asynchronous receipt,
 and one legacy over-send guard that hid the retained retry control. Comparison now
@@ -2622,7 +2630,7 @@ assertions. Corrected-source Electron execution remains pending_host/unrun.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **983 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **985 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts` and the updated `run-receipt.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart
 journeys. Actual Electron, fresh frozen preparation, final exact-head/diff-bound

@@ -83,8 +83,8 @@ test('native Pause conflict retains edits through inspect/cancel/adopt, fresh se
   // Run now is routed through Main custody and completes asynchronously through real
   // Engine authorization/comparison/acknowledgement; wait for the exact receipt.
   const receipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
-  await expect(receipt).toBeVisible();
   await expect(receipt).toContainText('Saved revision 3', { ignoreCase: true });
+  await expect(receipt.getByRole('button', { name: 'Refresh run status', exact: true })).toBeVisible();
   const occurrenceId = (await receipt.getAttribute('data-receipt-occurrence'))!;
   const input = { conversationId: setup.b, routineId: setup.r.routineId, occurrenceId };
   await expect.poll(() => page.evaluate(i => window.wivyn.proactive.occurrence!(i).then(v => v.occurrence.taskId), input)).not.toBeNull();

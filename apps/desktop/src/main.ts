@@ -395,8 +395,10 @@ async function start() {
             const input = { ...request.input, conversationId: source.value.conversationId };
             const acknowledgement = await runNowCustody.capture(input);
             const proof = await runNowCustody.reconcile(input);
-            if (proof.disposition !== 'accepted') throw new Error('runtime_unavailable');
-            // Keep custody until the legacy caller receives its ACK; a lost reply must remain recoverable.
+            if (proof.disposition !== 'accepted' || proof.acknowledgement.occurrenceId !== acknowledgement.occurrenceId) throw new Error('runtime_unavailable');
+            // The legacy caller receives the exact committed ACK, so this custody entry is
+            // settled. A lost legacy reply is still recoverable by the same exact control.
+            await runNowCustody.acknowledge(proof);
             return ProactiveReplySchema.parse({ schemaVersion: 7, id, kind: 'occurrence', value: acknowledgement });
           })()
           : request.operation === 'task_admit'

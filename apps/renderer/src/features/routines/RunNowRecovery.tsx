@@ -44,7 +44,7 @@ export function RunNowRecovery({ client, connected, busy, activeReceipt, onAccep
       void controller.inspect(entry.input);
     }}>Inspect retained Run now: {entry.input.routineId}</button> Control: {entry.input.requestId}. Captured locally: {entry.capturedAt}.</p>)}
     {input && state.accepted?.input.requestId === input.requestId && <p role="status">Verified accepted. Occurrence: {state.accepted.acknowledgement.occurrenceId}. Source conversation: {state.accepted.input.conversationId}. Local custody cleanup is separate from acceptance.{state.proof?.disposition !== 'accepted' ? ' Compare this exact retained request again before acknowledgement.' : ''}</p>}
-    <p role={state.phase === 'unavailable' || state.phase === 'uncertain' ? 'alert' : 'status'} aria-live="polite">{state.message}</p>
+    <p data-run-request-status role={state.phase === 'unavailable' || state.phase === 'uncertain' ? 'alert' : 'status'} aria-live="polite">{state.message}</p>
     {input && <div data-run-request-detail ref={detailRef}>
       <h3>Exact retained request</h3>
       <p>Source conversation: {input.conversationId}. Routine: {input.routineId}. Expected revision: {input.expectedRevision}. Control request: {input.requestId}.</p>

@@ -413,7 +413,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       <RunReceipt state={receiptState} connected={connected} busy={busy} onRefresh={() => void receipt.refresh()} onOpen={openReceipt} />
       <RoutineCenter onPrepareExpired={prepareExpired} onOpenOccurrence={openRoutineRun} activeOnly={routineView.activeOnly} pageStatus={routineView.status} hasPage={routineView.page !== null} connected={connected}
         occurrencesUnavailable={routineView.occurrencesUnavailable} onActiveOnly={value => { if (connected && !busy) void routinePages.filter(value); }}
-        routines={routines.items} proposals={proposals} occurrences={occurrences} busy={busy} now={new Date().toISOString()} error={error}
+        routines={routines.items} proposals={proposals} occurrences={occurrences} busy={busy} now={new Date().toISOString()}
         onConfirm={input => void run(async () => { await client.confirm(input); }, true, true)}
         onControl={(operation, routine) => { if (operation === 'runNow') { requestRunNow(routine); return; } const input = { routineId: routine.routineId, expectedRevision: routine.revision, requestId: crypto.randomUUID() }; void run(async () => { await client[operation](input); }, true, true); }}
         onEdit={editRoutine}

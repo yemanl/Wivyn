@@ -137,6 +137,29 @@ Unknown/failed routine writes now restore a current read-only routine page inste
 of leaving the invalidated page permanently unavailable; retained mutation custody
 still blocks dependent writes and keeps its original operation alert.
 
+### Focused host validation after those corrections
+
+The host then reran the six named files at `72732dd36f686a8e8f40aa6686cfe0054d6ff3e8`:
+**12 passed / 3 failed**. Two failures were real production issues and one was
+another incorrect authored expectation:
+
+1. The legacy `proactive.runNow` path compared its committed ACK but left the
+   custody entry in place, so a second Run now for the same routine later failed
+   with `run_now_conflict` (`routine-revision.spec.ts`). The legacy path now
+   acknowledges the exact compared proof before returning its unchanged v7 ACK;
+   a lost legacy reply still leaves custody recoverable. New real-disk
+   regressions cover both the settled repeat and the unresolved conflict.
+2. The current error was rendered twice (`ProactivePanel` and `RoutineCenter`),
+   producing a strict-mode alert ambiguity. There is now one current alert; the
+   retained operation message still blocks dependent changes.
+3. The undelivered journey asserted that Main's `capturedAt` appears in the
+   delivered receipt. The receipt intentionally shows only the Engine reservation
+   time; capture time belongs to the retained-request view. The assertion now
+   requires the two times to remain distinct rather than identical locations.
+
+The remaining authored change is the routine-revision receipt wait: it now waits
+for the mounted receipt content itself instead of a separate visibility step.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -187,10 +210,10 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **983 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **985 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
-- The focused Run now/custody suites passed **67/67** after the host-failure
+- The focused Run now/custody suites passed **69/69** after the host-failure
   corrections; the connected native comparison/accounting case passed separately.
   The [offline command record](offline-validation.json) also retains the supplied
   Electron failure identities and the correction list; those host results are
