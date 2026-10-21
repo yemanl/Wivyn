@@ -445,6 +445,28 @@ plus a documentation count. Both were reproduced before correction:
 3. **Documentation count.** The current Issue #119 prose now reports the actual
    **1,021** core/integration passes; historical counts stay attached to their own heads.
 
+## Seventh host round (head afc7fdf8)
+
+The focused Electron rerun of `tests/desktop/run-now-custody.spec.ts` failed two of six
+journeys; both were reproduced and corrected in source and tests:
+
+1. **Removal did not return focus to discovery** (`committed lost-ACK`, expected the
+   discovery control to be focused after acknowledgement). Focus ownership was decided
+   from a blur-event flag, so an initiator that React removed while still focused — with
+   or without the blur Chromium dispatches on removal — was treated as a deliberate
+   owner move. `captureFocus` now decides ownership from the DOM at commit time: an
+   origin that is no longer connected had its own control intentionally taken away (so
+   focus and reveal return to discovery once), while a connected-but-unfocused origin is
+   a real owner blur and keeps the position. Two new modeled regressions cover
+   removal-with-blur and removal-without-blur, and the existing deliberate-blur case
+   still asserts no transfer.
+2. **The guarded-release journey aborted on a journal read** with
+   `ENOENT ... desktop-run-now-requests.json`. The spec helper threw that error straight
+   through `expect.poll`, so a not-yet-written (or already removed) file failed the
+   journey instead of being an intermediate state. `journal()` now reports absence as an
+   empty journal so polling retries, while malformed content still throws as a genuine
+   integrity failure. This matches how the other custody journeys poll the same file.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -514,7 +536,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **1021 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **1024 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure

@@ -18,12 +18,17 @@ visit(source); assert.ok(captureCode, 'captureFocus must exist'); assert.ok(effe
 function fixture() {
   const doc = new EventTarget() as EventTarget & { activeElement: object; body: object };
   doc.body = {}; const transfers: unknown[] = [], reveals: unknown[] = [];
+  let active: object;
+  Object.defineProperty(doc, 'activeElement', { get: () => active, set: value => { active = value; }, configurable: true });
   class Control extends EventTarget {
     isConnected = true; tabIndex = 0; textContent = 'control';
+    get ownerDocument() { return doc; }
     matches() { return false; }
     getClientRects() { return [{ width: 10, height: 10 }]; }
     focus(options?: unknown) { doc.activeElement = this; transfers.push({ node: this, options }); }
     blur() { doc.activeElement = doc.body; this.dispatchEvent(new Event('blur')); }
+    /** Models React unmounting this control (it leaves the document). */
+    remove() { this.isConnected = false; }
   }
   const origin = new Control(), target = new Control(), refreshControl = new Control(); doc.activeElement = origin;
   // Every ref referenced by the extracted layout callback is supplied explicitly.
@@ -99,4 +104,35 @@ test('removal whose own focused control disappeared still returns focus (modeled
   const f = fixture(); f.capture(); f.ports.removedFocus = { current: true }; f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
   assert.equal(f.transfers.length, 1, 'a removed focused control returns focus to discovery');
   assert.equal(f.reveals.length, 1);
+});
+test('removal whose initiating control unmounted without a blur still restores discovery (modeled)', () => {
+  // The host failure: the action clears proof, so the focused control is removed by
+  // React and no blur event is dispatched to the still-referenced node. Ownership must
+  // therefore be decided from the DOM at commit time, not from blur-event ordering.
+  const f = fixture(); f.capture();
+  f.origin.remove();
+  f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+  assert.equal(f.transfers.length, 1, 'an intentionally removed control returns focus to discovery');
+  assert.equal((f.transfers[0] as { node: unknown }).node, (f as unknown as { ports: { refresh: { current: unknown } } }).ports.refresh.current);
+  assert.equal(f.reveals.length, 1, 'removal reveals the control to the owner');
+  f.commit(); assert.equal(f.transfers.length, 1, 'a later commit cannot replay the removal focus');
+});
+test('removal whose initiating control unmounted while a blur event fired still restores discovery (modeled)', () => {
+  // Chromium dispatches blur when a focused element is removed from the document. That
+  // is not an owner decision, so ownership must not depend on the blur event at all.
+  const f = fixture(); f.capture();
+  f.origin.blur();          // browser-dispatched blur during removal
+  f.origin.remove();        // ...and the element leaves the document
+  f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+  assert.equal(f.transfers.length, 1, 'a removed focused control returns focus to discovery');
+  assert.equal((f.transfers[0] as { node: unknown }).node, (f as unknown as { ports: { refresh: { current: unknown } } }).ports.refresh.current);
+  assert.equal(f.reveals.length, 1);
+});
+test('a direct blur of a still-mounted initiator is an owner decision even after a removal (modeled)', () => {
+  const f = fixture(); f.capture();
+  f.origin.blur();          // direct blur to nonfocusable content, element stays mounted
+  f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+  assert.equal(f.transfers.length, 0, 'a deliberate blur keeps the owner position');
+  assert.equal(f.reveals.length, 0);
+  assert.equal(f.doc.activeElement, f.doc.body);
 });

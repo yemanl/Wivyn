@@ -19,8 +19,17 @@ async function openLatched(page: Page) {
   await page.getByRole('navigation', { name: 'Proactive views' }).getByRole('button', { name: 'Routines', exact: true }).click();
   await expect(region(page)).toContainText('Local persistence is uncertain');
 }
+/**
+ * Reads the live retained journal. It is poll-safe: a not-yet-written (or already
+ * removed) file is an ordinary intermediate state, so absence is reported as an empty
+ * journal instead of throwing ENOENT through `expect.poll`. Malformed content still
+ * throws, because that is a real integrity failure rather than a timing state.
+ */
 async function journal(desktop: { directory: string }) {
-  return RunNowJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-run-now-requests.json'), 'utf8'))).entries;
+  let bytes: string;
+  try { bytes = await readFile(join(desktop.directory, 'desktop-run-now-requests.json'), 'utf8'); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
+  return RunNowJournalSchema.parse(JSON.parse(bytes)).entries;
 }
 /**
  * Reads the retained journal without assuming the live path is readable. While a

@@ -2686,6 +2686,16 @@ positive control, and new mounted journeys hold successful and failed
 inspection/comparison replies through a direct blur, asserting unchanged owner focus,
 no panel scroll and no later focus replay.
 
+The focused host rerun at `afc7fdf8` then failed two of six custody journeys, both
+corrected. Removal focus ownership is now decided from the DOM at commit time instead of
+from a blur-event flag, so an initiator that React removed while still focused — with or
+without the blur Chromium dispatches on removal — returns focus and reveal to discovery
+exactly once, while a connected-but-unfocused initiator remains a deliberate owner blur
+that keeps the position; modeled regressions cover both removal orderings and the
+deliberate-blur case. The guarded-release journey's journal helper now reports an absent
+file as an empty journal so `expect.poll` retries instead of aborting with ENOENT, while
+malformed content still fails as an integrity error.
+
 A Review at `77af0961` confirmed the shared-settlement, removal-focus, cleanup-evidence
 and API-documentation corrections, and returned REWORK for two P2 defects in the mounted
 regressions. The parent-settlement journey had inspected the stale seeded tuple because
@@ -2719,7 +2729,7 @@ replacement ownership.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **1021 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **1024 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts`, the corrected
 `run-now-recovery-races.spec.ts` and the updated `run-receipt.spec.ts`, `routine-runs.spec.ts` and `routine-revision.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart

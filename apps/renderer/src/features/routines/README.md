@@ -320,7 +320,10 @@ detail and comparison publication are gated on that same shared settlement: a re
 held past exact removal publishes the removal instead of proof, detail or an
 acceptance callback, and settled facts are never resurrected. Verified-absent release
 settles its registered operation exactly like acknowledged cleanup. The recovery focus capture also retires on direct blur of
-the still-mounted initiator, like the retained-edit inspector. Inspection never
+the still-mounted initiator, like the retained-edit inspector. Ownership is decided from
+the DOM at commit time rather than from blur-event ordering: an initiator removed while
+focused returns focus and reveal to discovery once, while a connected-but-unfocused
+initiator is a deliberate owner blur that keeps the owner's position. Inspection never
 opens or resends work. One-use focus waits for enabled controls, uses
 `preventScroll`/panel-only reveal and respects deliberate owner movement; keyboard
 composition/229 is guarded. The delivered run receipt remains the accepted

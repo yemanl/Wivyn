@@ -16,12 +16,18 @@ export function RunNowRecovery({ client, connected, busy, activeReceipt, onAccep
   function captureFocus(origin: HTMLElement | null) {
     if (!origin) return;
     const source = captureActionSource(origin);
-    let blurred = false;
-    const onBlur = () => {
-      if (!origin.isConnected) return;
-      blurred = true; origin.removeEventListener('blur', onBlur); source.dispose();
+    const onBlur = () => { origin.removeEventListener('blur', onBlur); source.dispose(); };
+    /**
+     * Ownership is decided from the DOM at commit time, not from blur-event ordering: an
+     * element React removed reports `isConnected === false` (its own control was
+     * intentionally taken away), while a direct blur leaves it connected but unfocused.
+     * Only the latter is a deliberate owner move to nonfocusable content.
+     */
+    const finish = () => {
+      origin.removeEventListener('blur', onBlur);
+      if (!source.finish()) return false;
+      return !origin.isConnected || origin.ownerDocument.activeElement === origin;
     };
-    const finish = () => { origin.removeEventListener('blur', onBlur); return source.finish() && !blurred; };
     origin.addEventListener('blur', onBlur);
     focus.current?.dispose();
     focus.current = { ...source, finish, dispose: finish };
