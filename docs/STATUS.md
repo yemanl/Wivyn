@@ -2784,9 +2784,9 @@ One root MotionConfig respects the user's reduced-motion preference, and one dar
 Sonner host remains independent of panel navigation. No automatic toast/demo is
 shipped. Sonner's supported local CSS export is bundled; the renderer Rollup build
 removes its redundant runtime injection helper under the unchanged strict CSP.
-Exact renderer manifest pins are granted; the original lockfile is unchanged for
-host regeneration. Renderer production audit has 90 packages and zero version
-duplicates. Three pre-existing Engine-side duplicate names in the wider workspace
+Exact renderer manifest pins are granted; the host owns lockfile generation
+and frozen verification. The initial renderer production audit has 90 packages
+and zero version duplicates. Three pre-existing Engine-side duplicate names in the wider workspace
 are candidly recorded, without unrelated package changes.
 
 Current local verification passes complete typecheck, **1,029 core/integration
@@ -2803,3 +2803,26 @@ frozen preparation/lockfile audit, complete exact-head gates and fresh independe
 Review remain **pending_host/unrun**. Readiness is not Issue acceptance. See the
 [A1–A6 evidence and provenance](evidence/issue-124/README.md) for source/check
 hashes, package/CLI versions, dependency caveats and remaining platform limits.
+
+
+### Issue #124 clean-install verification correction
+
+Supplied host validation at `010379145263de7f28beefad4b1638bd4c27a828`
+passed frozen installation, docs, complete typecheck and all 1,029 core/integration
+tests, then failed one script regression (29 passed / 1 failed / 1 platform skip).
+That Vite test depended on compiled contracts from an earlier local build, while
+host ordering runs tests before build. No later gate passed in that supplied run.
+
+The focused regression reproduced the same missing production export locally.
+It now awaits the existing contracts build before Vite, preserving all generated
+utility, CSS, CSP-injection and Preflight assertions and production resolution.
+All six focused checks pass. A full `pnpm test` started with contracts `dist`
+absent passes **1,029 core/integration tests and 30 script tests**, with one platform
+skip and process exit 0. Product source, dependencies/manifests/lockfile, test
+scripts and trusted harness inputs are unchanged in this correction.
+
+The [correction evidence](evidence/issue-124/README.md#clean-install-regression-prerequisite-correction)
+records actual local checks separately from the historical failed host head.
+Corrected-head exact host verification, COMPLETE isolated Electron, comparable
+screenshots and fresh independent Review remain **pending_host/unrun**;
+implementation and authored regressions remain ready_for_validation.

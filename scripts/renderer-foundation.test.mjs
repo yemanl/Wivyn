@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import {test} from 'node:test';
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url),'utf8');
 
@@ -31,7 +34,12 @@ test('Nova registry configuration resolves renderer source and configures offici
 
 test('production Vite pipeline generates utilities and bundles Sonner CSS without its runtime style injection', async () => {
   const { build } = await import('vite');
-  const { fileURLToPath } = await import('node:url');
+  // pnpm test precedes pnpm build in a clean host snapshot. Prepare the actual
+  // production exports rather than relying on dist left by an earlier command.
+  // A failed prerequisite rejects this test before Vite or any assertions run.
+  await promisify(execFile)('pnpm', ['--filter', '@wivyn/contracts', 'build'], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+  });
   const result = await build({ root: fileURLToPath(new URL('../apps/renderer', import.meta.url)), logLevel:'error', build:{write:false,minify:false} });
   const outputs = (Array.isArray(result)?result:[result]).flatMap(item=>item.output);
   const js = outputs.filter(item=>item.type==='chunk').map(item=>item.code).join('\n');

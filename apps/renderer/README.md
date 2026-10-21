@@ -904,6 +904,8 @@ and keeps one dark Sonner Toaster mounted across panels. It adds no automatic
 toast or demonstration control. Sonner's exported stylesheet is bundled locally;
 the renderer's Rollup configuration removes its redundant `__insertCSS` call.
 A production-build regression verifies the CSS and absence of runtime injection.
+It builds the contracts production export before invoking Vite, so it also runs
+from a clean install before the normal root build.
 The CSP, renderer network restrictions and Engine boundaries remain unchanged.
 
 All added renderer dependencies are exact pins under the Issue deps grant. The

@@ -49,14 +49,15 @@ network description was an implementation-time limitation and no longer applies.
   forced-color overrides. Motion uses its documented user preference policy.
   No next-themes, remote assets, renderer network API or additional product flow.
 
-Renderer `pnpm list --prod --depth Infinity` reports **90 packages and zero
+The initial Coding dependency audit (`pnpm list --prod --depth Infinity`) reports **90 packages and zero
 version duplicates**. Recursive workspace audit also reports three existing
 Engine-side duplicate names: agent-base, https-proxy-agent and
 @aws-sdk/token-providers. All three already occur in the original lockfile.
 The sandbox's no-lockfile installation resolves the newer token-providers branch
 as 3.1153.0 rather than the original 3.1150.0. No unrelated manifests or pnpm
-configuration changed. The checked-in lockfile remains byte-identical; the host
-must independently regenerate it and record the final frozen graph. A claim of
+configuration changed. The initial Coding phase left the lockfile byte-identical for host regeneration.
+The supplied host run at `010379145263de7f28beefad4b1638bd4c27a828` subsequently
+passed frozen installation. Final host verification must record its frozen graph. A claim of
 zero duplicates across the entire workspace is **not** made.
 
 ## Connected implementation and regression map
@@ -113,8 +114,10 @@ current source/test hashes. Commands ran with Node 22.22.3 and pnpm 10.6.0.
 | `pnpm run docs` | Final result in command record. |
 | COMPLETE isolated Electron and fresh independent Review | pending_host/unrun. |
 
-An initial renderer-only build lacked the normally preceding contracts build;
-the root `pnpm build` fixed build ordering. Supplemental compilation caught that
+The production renderer build requires compiled contracts. An earlier local root
+build provided those artifacts, masking the script regression's missing setup.
+The [clean-install correction](#clean-install-regression-prerequisite-correction)
+now builds that dependency inside the regression itself. Supplemental compilation caught that
 esbuild's pure option did not remove Sonner's locally bound helper; the authored
 exercise now uses the production Vite/Rollup pipeline. Typecheck also caught and
 corrected an authored snapshot-shape assumption and Vite watch-result narrowing.
@@ -132,3 +135,35 @@ and isolated environment. No screenshot/source-SHA evidence is invented.
 Linux/Xvfb verification still does not certify native macOS IME/screen readers,
 Windows, packaging or installer behavior. No performance, power-loss or
 exactly-once-effect claim is made.
+
+## Clean-install regression prerequisite correction
+
+Supplied host validation at `010379145263de7f28beefad4b1638bd4c27a828` passed
+frozen installation, docs, complete typecheck and all 1,029 core/integration tests.
+The script suite finished 29 passed / 1 failed / 1 skipped. Its production Vite
+regression could not resolve `@wivyn/contracts`: `pnpm test` runs before the root
+build, and the contracts production export points to ignored `dist/index.js`.
+Smoke/build/bundle and Electron were not reached in that supplied failed run.
+
+The same focused regression failed locally with compiled contracts absent:
+3 passed / 1 failed in renderer-foundation.test.mjs. The regression now awaits
+`pnpm --filter @wivyn/contracts build` before invoking the unchanged production
+Vite configuration. A prerequisite failure rejects the test before Vite starts.
+It keeps every utility, local Sonner CSS, absent injection, compiled CSS and omitted
+Preflight assertion. No source alias, development resolution condition, product
+code, manifest, lockfile, test script or trusted harness change is introduced.
+
+All six focused foundation/theme checks pass. To reproduce host ordering, Coding
+then removed only the ignored contracts output created by that focused check and
+ran `pnpm test` with `packages/contracts/dist` absent: **1,029 core/integration
+passes and 30 script passes, one platform skip**, exit 0. This demonstrates the
+regression prepares its own production prerequisite after a clean installation;
+a preceding manual build is unnecessary. The [separate correction record](rework-validation.json)
+binds actual process results, output hashes and corrected source inputs.
+
+Related native files remain `renderer-foundation.spec.ts`, `renderer-theme.spec.ts`
+and `workspace.spec.ts`, alongside the unchanged conversation/Find/panel/recovery
+suite. No prior failed Electron file was supplied. Complete corrected-head host
+verification, actual Electron, comparable screenshots and fresh independent Review
+remain **pending_host/unrun**. The earlier local record is historical and does not
+establish acceptance of this corrected source.
