@@ -238,3 +238,17 @@ Inbox reauthorization, Renderer recovery controllers, native confirmation/Run no
 and real committed task/result identity across keyless reopen with no terminal
 redispatch. [Actual checks and pending host evidence](../../../../docs/evidence/issue-111/README.md)
 separate native passes from unrun actual Electron and independent Review.
+
+## Exact owner-entered allowance (Issue #113)
+
+Renderer review now validates retained raw allowance text before creating a fresh
+proposal; numeric Engine validation and enforcement remain unchanged. Four new
+connected `routine raw` regressions use the production repair controller, real
+proposal/separate confirmation/occurrence admission and Harness/SQLite to prove
+physical request exhaustion, zero-tool refusal, actual tool exhaustion and an
+original 1001 ms deadline with zero expired dispatch. Later confirmed allowance
+changes and keyless reopen preserve the earlier task's accounting and deadline.
+Existing successful repair and expired-review native tests now enter distinct
+owner limits and retain their committed result identities across reopen.
+[Evidence and host limits](../../../../docs/evidence/issue-113/README.md) distinguish
+executed native tests from pending_host/unrun actual Electron and independent Review.

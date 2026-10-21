@@ -25,6 +25,7 @@ function fixture() {
   const settle = () => { const input = sends.at(-1)!; proposals.at(-1)!.resolve({ ...input, digest: 'a'.repeat(64), expiresAt: '2099-10-20T00:15:00.000Z' }); };
   return { repair, ready, reads, sends, proposals, shown, session, client, settle };
 }
+const allowanceProps = { fields: { modelRequests: String(r.budget.modelRequests), toolCalls: String(r.budget.toolCalls), durationMs: String(r.budget.durationMs) }, onField() {} };
 test('saved unavailable pairs are removable, including all, and changed-label UUID never checks a current choice', async () => {
   const f = fixture(); await f.ready([{ ...a, label: 'Replacement label' }, b]);
   assert.deepEqual(f.repair.state().draft!.value.capabilities, r.capabilities);
@@ -97,10 +98,10 @@ test('failed preview lookup keeps immutable operation even after persistence; ma
 });
 test('discovery guard applies to direct form submission and activation semantics are explicit', () => {
   let count = 0; let tree!: ReturnType<typeof RoutineEditor>;
-  function Capture() { tree = RoutineEditor({ value: r, busy: false, canReview: false, onChange() {}, onPropose() { count++; } }); return tree; }
+  function Capture() { tree = RoutineEditor({ ...allowanceProps, value: r, busy: false, canReview: false, onChange() {}, onPropose() { count++; } }); return tree; }
   renderToStaticMarkup(createElement(Capture));
   tree.props.onSubmit({ preventDefault() {} }); assert.equal(count, 0);
-  const html = renderToStaticMarkup(createElement(RoutineEditor, { value: r, busy: false, canReview: false, onChange() {}, onPropose() {} }));
+  const html = renderToStaticMarkup(createElement(RoutineEditor, { ...allowanceProps, value: r, busy: false, canReview: false, onChange() {}, onPropose() {} }));
   assert.match(html, /aria-disabled="true">Review modified plan/); assert.match(html, /including a previously paused plan/);
 });
 

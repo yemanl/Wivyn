@@ -2331,3 +2331,75 @@ The affected Action-navigation JSX bundle compiles without DOM/Electron executio
 The separate validation record binds actual command outcomes and current input
 hashes. Corrected focused/full Electron and final exact-head host verification/
 Review remain pending_host/unrun. This correction changes tests/docs/evidence only.
+
+## Issue #113: exact routine execution allowance text (ready for host validation)
+
+Confirmed-routine modification, pending-plan revision and delivered #111 copied
+first-time definitions now retain all three allowance strings in the existing
+routine-owned window session. Unique explicit labels, units, digit/range guidance,
+associated announced errors and invalid state keep blank/invalid input correctable.
+The form and production review controller require decimal integer representation
+before conversion, preserving unchanged ranges/defaults and valid zero tools.
+Successful Review freezes exact supported limits and the complete definition with
+the original routine/source/revision into a fresh proposal; separate confirmation
+and original immutable-operation recovery retain their existing ownership. Refresh,
+supported remount, replacement and late replies cannot substitute another budget.
+
+Two detecting regressions failed against the original implementation and pass after
+correction. Ten new default-discovered allowance regressions and four new connected
+real Harness/SQLite cases cover invalid direct review, chosen physical request/tool
+exhaustion, zero tools, 1001 ms deadline refusal, later-edit immutability and accounting
+through keyless reopen. Existing successful repair/expiry native journeys now enter
+distinct chosen limits and retain exact results. All 211 affected renderer/native
+tests and complete workspace/Desktop-spec typecheck pass with preinstalled frozen
+offline dependencies. Final broader checks are recorded in the
+[A1–A6 evidence and command map](evidence/issue-113/README.md).
+
+Two new genuine Electron journeys, an added supplemental held-port journey and
+extended existing expiry/unknown-operation cases are authored/typechecked. Actual
+Electron, fresh dependency preparation, final exact-head/diff-bound full host gates,
+the COMPLETE isolated suite and fresh independent Review remain pending_host/unrun.
+Ready_for_validation establishes implementation readiness, not acceptance. Raw drafts
+remain window-only; Engine enforcement/storage, dependencies/manifests, security/
+governance and trusted harness inputs are unchanged. Earlier #109/#111 pending
+validation passages above remain their historical implementation records.
+
+Final #113 offline verification passed **881 core/integration tests**, **24 script
+tests / one platform skip**, complete typecheck, build, smoke, bundle-check and
+documentation validation. The extended supplemental JSX compiles after the normal
+contracts build, without DOM/Electron execution. Direct process statuses and input/
+output hashes are retained in the linked command record. Actual Electron and final
+exact-head host verification/fresh preparation and independent Review remain
+pending_host/unrun; no acceptance or current-head Electron pass is claimed.
+
+## Issue #113 host validation correction: ordinary admission after Back
+
+Supplied validation at `bc01a9b9c8641731f3e676569c541c58e34a2a29` passed
+all offline gates (881 core/integration tests; 24 script passes / one platform skip)
+and **208/209 isolated Electron cases**. Allowance, repair and expired-review journeys
+passed; the existing Result Find retained ordinary-admission case failed to observe
+`Admission unknown` after immediate Back → type → Enter. These supplied host results
+supersede the earlier unavailable-Electron statements for that historical head.
+
+A new default-discovered diagnostic executes the actual shell Back callback and
+spec setup, reproducing a scheduled launcher-focus return interrupting ordinary
+Enter before submission. The spec now awaits that focus return and panel removal
+before typing. The required admission alert and all original journal/identity/Find/
+full-restart/retry/provider assertions remain, with added exact message/source,
+single-entry journal and authoritative absent-history checks. This controlled
+ordering reproduction is not a definitive runtime diagnosis or an Electron pass;
+host traces are unavailable here. No product, fixture, harness, timeout, retry,
+dependency or manifest change is included.
+
+All 19 focused diagnostics/presentation tests pass locally. Final offline commands
+are recorded in the [host failure evidence](evidence/issue-113/README.md#supplied-electron-failure-ordinary-admission-setup-after-back).
+The host-first file is `tests/desktop/result-find.spec.ts`, followed by the COMPLETE
+same-head suite, final exact-head/diff-bound verification/fresh preparation and fresh
+independent Review. Those checks remain pending_host/unrun; implementation and
+authored regressions remain ready_for_validation without an acceptance claim.
+
+Correction-local verification returned direct status 0 for complete typecheck,
+**882 core/integration tests**, **24 script passes / one platform skip**, and docs
+(**106 Markdown files / 804 local links**). The separate admission-validation record
+binds current inputs and measured outputs. No production bundling change is included;
+corrected focused/full Electron and fresh independent Review remain pending_host/unrun.

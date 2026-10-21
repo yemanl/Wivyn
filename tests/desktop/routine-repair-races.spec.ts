@@ -96,22 +96,30 @@ for (const replacement of [false, true]) test(`mounted unknown proposal retains 
     await instructions.fill(''); await expect(instructions).toHaveValue(''); await expect(instructions).toHaveAccessibleName('Instructions');
     await instructions.fill('Frozen original repair'); await expect(instructions).toHaveValue('Frozen original repair');
     await expect(instructions).toHaveAttribute('id', instructionsId!); await expect(instructions).toHaveAccessibleName('Instructions');
+    await f.editor.getByLabel('Model requests', { exact: true }).fill('4');
+    await f.editor.getByLabel('Tool calls', { exact: true }).fill('0');
+    await f.editor.getByLabel('Duration in milliseconds', { exact: true }).fill('100001');
     await f.review.click(); await expect(f.host).toHaveAttribute('data-proposals', '1'); const frozen = JSON.parse((await f.host.getAttribute('data-payloads'))!)[0];
     await f.control({ kind: 'disconnect' }); await f.control({ kind: 'proposal', index: 0, failure: 'runtime_unavailable' });
     await f.control({ kind: 'reconnect' }); await expect(f.host).toHaveAttribute('data-proposals', '1');
     await f.control({ kind: 'remount' }); await f.open(); await expect(f.host).toHaveAttribute('data-discovery', '2');
     await f.control({ kind: 'discovery', index: 1, choices: 'both' });
     await expect(f.editor.getByLabel('Instructions', { exact: true })).toHaveValue('Frozen original repair');
+    await expect(f.editor.getByLabel('Duration in milliseconds', { exact: true })).toHaveValue('100001');
+    expect(frozen.budget).toEqual({ modelRequests: 4, toolCalls: 0, durationMs: 100001 });
     if (replacement) {
       await f.control({ kind: 'revision' }); await f.routines.getByRole('button', { name: 'Refresh routines', exact: true }).click();
       await f.routines.getByRole('button', { name: 'Modify plan', exact: true }).click(); await f.control({ kind: 'discovery', index: 2, choices: 'replaced' });
       await f.editor.getByLabel('Title', { exact: true }).fill('Replacement editor survives');
+      await expect(f.editor.getByLabel('Duration in milliseconds', { exact: true })).toHaveValue('123457');
+      await f.editor.getByLabel('Tool calls', { exact: true }).fill('');
+      await f.editor.getByLabel('Duration in milliseconds', { exact: true }).fill('1001');
     }
     await expect(f.review).toHaveAttribute('aria-disabled', 'true');
     const retry = f.host.getByRole('button', { name: 'Retry original operation', exact: true }); await retry.focus(); await page.keyboard.press('Space'); await expect(f.host).toHaveAttribute('data-proposals', '2');
     expect(JSON.parse((await f.host.getAttribute('data-payloads'))!)).toEqual([frozen, frozen]);
     await f.control({ kind: 'proposal', index: 1 }); await expect(retry).toHaveCount(0);
-    if (replacement) { await expect(f.editor.getByLabel('Title', { exact: true })).toHaveValue('Replacement editor survives'); await expect(f.refresh).toBeFocused(); await expect(f.refresh).toBeInViewport(); await expect(f.routines.getByRole('button', { name: 'Confirm this exact plan', exact: true })).toHaveCount(0); }
+    if (replacement) { await expect(f.editor.getByLabel('Tool calls', { exact: true })).toHaveValue(''); await expect(f.editor.getByLabel('Duration in milliseconds', { exact: true })).toHaveValue('1001'); await expect(f.editor.getByLabel('Title', { exact: true })).toHaveValue('Replacement editor survives'); await expect(f.refresh).toBeFocused(); await expect(f.refresh).toBeInViewport(); await expect(f.routines.getByRole('button', { name: 'Confirm this exact plan', exact: true })).toHaveCount(0); }
     else { await expect(f.editor).toHaveCount(0); await expect(f.routines.getByRole('button', { name: 'Confirm this exact plan', exact: true })).toBeFocused(); }
     await expect(f.host).toHaveAttribute('data-confirmations', '0'); expect(desktop.calls()).toBe(0);
   } finally { await f.dispose(); }
@@ -258,5 +266,35 @@ for (const status of ['loading', 'unavailable'] as const) for (const failure of 
       await f.host.getByRole('button', { name: 'Cancel modifications', exact: true }).click();
     }
     await expect(f.host).toHaveAttribute('data-proposals', '0'); await expect(f.host).toHaveAttribute('data-confirmations', '0'); expect(desktop.calls()).toBe(0);
+  } finally { await f.dispose(); }
+});
+
+test('mounted raw allowance errors survive reordered discovery and remount; definite refusal retains correction and fresh review captures exact integers', async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  try {
+    await f.open(); await f.routines.getByRole('button', { name: 'Modify plan', exact: true }).click();
+    const requests = f.editor.getByLabel('Model requests', { exact: true }), tools = f.editor.getByLabel('Tool calls', { exact: true }), duration = f.editor.getByLabel('Duration in milliseconds', { exact: true });
+    await requests.fill('32.000000000000001'); await tools.fill(''); await duration.fill('1000.00000000000001');
+    const ids = await Promise.all([requests, tools, duration].map(input => input.getAttribute('id'))); expect(new Set(ids).size).toBe(3);
+    await f.refresh.click(); await duration.fill('123457'); await f.control({ kind: 'discovery', index: 1, choices: 'both' });
+    await f.control({ kind: 'discovery', index: 0, failure: 'runtime_unavailable' });
+    await expect(requests).toHaveValue('32.000000000000001'); await expect(tools).toHaveValue(''); await expect(duration).toHaveValue('123457');
+    await expect(duration).toHaveAttribute('aria-invalid', 'false'); await expect(requests).toHaveAttribute('aria-invalid', 'true');
+    await f.review.click({ force: true }); await f.review.focus(); await page.keyboard.press('Enter'); await f.editor.evaluate(form => (form as HTMLFormElement).requestSubmit());
+    await expect(f.host).toHaveAttribute('data-proposals', '0');
+    await f.control({ kind: 'remount' }); await f.open(); await f.control({ kind: 'discovery', index: 2, choices: 'both' });
+    await expect(requests).toHaveValue('32.000000000000001'); await expect(tools).toHaveValue('');
+    await requests.fill('3'); await tools.fill('0'); await expect(f.editor.getByRole('alert')).toHaveCount(0);
+    await f.review.focus(); await page.keyboard.press('Enter'); await expect(f.host).toHaveAttribute('data-proposals', '1');
+    const original = JSON.parse((await f.host.getAttribute('data-payloads'))!)[0]; expect(original.budget).toEqual({ modelRequests: 3, toolCalls: 0, durationMs: 123457 });
+    await f.control({ kind: 'proposal', index: 0, failure: 'policy_denied' });
+    await expect(requests).toHaveValue('3'); await expect(tools).toHaveValue('0'); await expect(duration).toHaveValue('123457'); await expect(f.review).toBeFocused();
+    await duration.fill('1001'); await f.review.click(); await expect(f.host).toHaveAttribute('data-proposals', '2');
+    const next = JSON.parse((await f.host.getAttribute('data-payloads'))!)[1]; expect(next.budget.durationMs).toBe(1001); expect(next.proposalId).not.toBe(original.proposalId);
+    expect(next.routineId).toBe(original.routineId); expect(next.expectedRevision).toBe(original.expectedRevision);
+    const owner = f.host.getByRole('button', { name: 'Owner focus choice', exact: true }); await owner.focus();
+    await f.control({ kind: 'proposal', index: 1 }); await expect(owner).toBeFocused(); await expect(f.editor).toHaveCount(0);
+    await expect(f.routines.getByRole('list', { name: 'Plans awaiting confirmation' })).toContainText('1.001 seconds');
+    await expect(f.host).toHaveAttribute('data-confirmations', '0'); expect(desktop.calls()).toBe(0);
   } finally { await f.dispose(); }
 });

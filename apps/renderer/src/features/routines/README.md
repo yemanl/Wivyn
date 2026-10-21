@@ -210,3 +210,29 @@ closures and reviewed payloads are independent of this read-only path. The
 [explicit-refresh correction record](../../../../../docs/evidence/issue-111/README.md#independent-review-correction-explicit-proposal-refresh-ownership)
 separates passing production-handler diagnostics from pending_host/unrun mounted
 Electron and final host verification/Review.
+
+## Exact execution allowance text (Issue #113)
+
+The routine-owned `RepairDraft.fields` holds model requests, tool calls and duration
+as raw strings, initialized once when a confirmed/pending/copied definition opens.
+Same-editor changes, capability refresh and supported panel remount retain the
+latest strings; replacement initializes its own values. Unsubmitted text remains
+window-only. `RoutineEditor` receives those strings and explicit field callbacks,
+uses uniquely labelled text inputs with numeric input hints and announces associated
+representation/range errors. Correction clears errors without moving owner focus.
+
+Both form submission and `repair.review()` reuse the manual configuration's pure
+allowance validator without sharing its admission state. Trimmed decimal digits
+must represent safe integers within unchanged bounds: 1–32 model requests,
+0–128 tool executions and 1000–3600000 milliseconds. Blank, fraction, exponent,
+signed/nonfinite and alternate-base input cannot select defaults or the previous
+numeric budget. Zero tools and exact 1001/123457 ms remain valid. Successful explicit
+Review copies the validated budget with the full definition into the existing fresh
+frozen operation. Later text edits cannot change a preview or its original retry.
+Separate exact confirmation still activates normal scheduling; due work may start
+immediately, and Run now stays separate. Delivered #111 uses this same editor.
+
+[Acceptance and actual offline results](../../../../../docs/evidence/issue-113/README.md)
+map default controller/component and real Harness/SQLite regressions to authored
+Electron correction/confirmation/run/restart journeys. Actual isolated Electron,
+final exact-head host validation and fresh independent Review remain pending_host/unrun.

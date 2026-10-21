@@ -523,3 +523,31 @@ without Electron. The host-first file is `action-navigation.spec.ts`, followed b
 the COMPLETE corrected-head isolated suite and fresh independent Review. Corrected
 actual Electron remains pending_host/unrun; [the evidence record](evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
 distinguishes the supplied failed-head run and local offline results.
+
+## Issue #113 exact routine allowances
+
+`routine-allowance.spec.ts` adds two genuine native journeys for confirmed modification
+and pending revision: retained invalid text, field-associated errors, mouse/Enter/form
+review refusal with zero proposal calls, keyboard correction, compact light/dark/media,
+cancellation, remount, fresh preview, separate confirmation, native selected Web or
+zero-tool refusal, and complete keyless Electron/Engine restart with exact task/result
+and accounting. Invalid mouse attempts use forced pointer clicks past Playwright's
+`aria-disabled` actionability wait to exercise the production handler. The existing
+expired-first-review journey now edits allowance in its delivered copied definition.
+Extended `routine-repair-races.spec.ts` cases use held public ports for reordered
+discovery, retained raw strings, refusal and original immutable retry through remount;
+those remain supplemental presentation evidence. All actual Electron execution and
+the COMPLETE same-head suite/fresh independent Review are pending_host/unrun in Coding.
+[The A1–A6 evidence map](evidence/issue-113/README.md) records actual offline results.
+
+The supplied #113 host run at `bc01a9b9c8641731f3e676569c541c58e34a2a29`
+passed 208/209 cases, including the allowance/repair/expired journeys above. The sole
+failure was Result Find's ordinary absent-admission setup immediately after Back.
+That journey now observes the shell's scheduled launcher-focus return and panel
+removal before keyboard typing. Its original admission-alert, exact journal,
+Result Find, complete restart, same-ID retry and provider checks remain, with added
+single-input/message/source and absent-history assertions. A default-discovered
+production-callback/spec-setup diagnostic detects the ordering gap; corrected actual
+Electron remains pending_host/unrun. The host first reruns `result-find.spec.ts`,
+then the COMPLETE same-head suite and fresh independent Review. See the
+[scoped reproduction and evidence](evidence/issue-113/README.md#supplied-electron-failure-ordinary-admission-setup-after-back).
