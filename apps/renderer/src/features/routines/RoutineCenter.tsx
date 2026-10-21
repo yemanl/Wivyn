@@ -1,4 +1,6 @@
 import React from 'react';
+import { CalendarClock, FileCheck, History } from 'lucide-react';
+import { WorkRow } from '../../components/WorkRow';
 import type { Occurrence, Routine, RoutineProposalView } from '@wivyn/contracts';
 import { RoutineDecisionSchema } from '@wivyn/contracts';
 const text = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } as const;
@@ -25,7 +27,7 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
 }) {
   const blocked = busy || !connected;
   const paging = blocked || pageStatus === 'loading';
-  return <section aria-label="Routines" aria-busy={busy}>
+  return <section className="work-surface" aria-label="Routines" aria-busy={busy}>
     <h2>Routines</h2>
     <p>Review a plan proposed in chat before it can run. Changes need a new confirmation.</p>
     <p>Wivyn must be running. Sleep and full Quit stop execution. On return, only the latest run within 60 minutes can start. One unfinished run per plan; four tasks at most.</p>
@@ -34,8 +36,8 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
     <button type="button" disabled={!connected} aria-disabled={paging} onClick={() => { if (!paging) onReload(); }}>Refresh routines</button>
     <ul aria-label="Plans awaiting confirmation">{proposals.map(({ proposal: p, state }) => {
       const canConfirm = !blocked && state === 'pending' && Date.parse(now) < Date.parse(p.expiresAt);
-      return <li key={p.proposalId}>
-        <h3>{p.title}</h3><p>Proposal: {p.proposalId}</p><p>{scheduleText(p.schedule)}</p>
+      return <WorkRow key={p.proposalId} icon={FileCheck} title={<h3>{p.title}</h3>}>
+        <p>Proposal: {p.proposalId}</p><p>{scheduleText(p.schedule)}</p>
         <p>Originating chat: {p.conversationId}</p><p style={text}>{p.content}</p>
         <p style={text}>Tools: {p.capabilities.map(c => `${c.label} (${c.id})`).join(', ') || 'None'}</p>
         <p>Routine: {p.routineId}; expected revision {p.expectedRevision}. Digest: {p.digest}. Confirming activates normal scheduling for this revision, including a previously paused plan. Eligible due work may start immediately. Run now is a separate explicit operation.</p>
@@ -47,15 +49,15 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
           <p>The original confirmation expired. Preparing a fresh review copies this definition for editing and does not activate work. Review creates a new preview; separate confirmation is required.</p>
           <button type="button" data-expired-prepare={p.proposalId} disabled={blocked} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={() => { if (!blocked) onPrepareExpired({ proposal: p, state }); }}>Prepare a fresh review</button>
         </>}
-      </li>;
+      </WorkRow>;
     })}</ul>
     <label><input type="checkbox" checked={activeOnly} disabled={!connected} aria-disabled={busy} onChange={event => { if (!blocked) onActiveOnly?.(event.target.checked); }} />Show only active routines</label>
     <p>Active means the saved plan is active; it does not guarantee dispatch or available tools and provider. Refresh from the beginning to see later additions or status changes behind this page.</p>
     <p role="status" aria-live="polite">{pageStatus === 'loading' ? 'Loading routine page…' : pageStatus === 'ready' ? routines.length ? `${routines.length} routines on this page.` : onMore ? 'No matching routines were found on this page. Continue to the next page.' : 'No matching routines were found on this page.' : ''}</p>
     {pageStatus === 'unavailable' && <p role="alert">Could not read routine page. {hasPage ? 'Showing the last confirmed page; it may be out of date. ' : ''}Use Refresh routines to retry from the beginning.</p>}
     {occurrencesUnavailable && <p role="alert">Could not read routine occurrences. Refresh authoritative Engine state.</p>}
-    <ol aria-label="Confirmed routines" aria-busy={pageStatus === 'loading'}>{routines.map(r => <li key={r.routineId} data-routine-id={r.routineId}>
-      <h3>{r.title}</h3><p>{scheduleText(r.schedule)}</p><p style={text}>{r.content}</p>
+    <ol aria-label="Confirmed routines" aria-busy={pageStatus === 'loading'}>{routines.map(r => <WorkRow key={r.routineId} icon={CalendarClock} data-routine-id={r.routineId} title={<h3>{r.title}</h3>}>
+      <p>{scheduleText(r.schedule)}</p><p style={text}>{r.content}</p>
       <p role="status">{r.status}; revision {r.revision}. Next: {r.nextAt ?? 'No scheduled run'}.</p>
       {r.status !== 'ended' && <>
         <button type="button" disabled={paging} onClick={() => { if (!paging) onControl(r.status === 'active' ? 'pause' : 'resume', r); }}>{r.status === 'active' ? 'Pause' : 'Resume'}</button>
@@ -63,15 +65,15 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
         <button type="button" disabled={paging} onClick={() => { if (!paging) onEdit(r); }}>Modify plan</button>
         <button type="button" disabled={paging} onClick={() => { if (!paging) onControl('end', r); }}>End plan</button>
       </>}
-      <ul aria-label={`Runs for ${r.title}`}>{occurrences.filter(o => o.routineId === r.routineId).map(o => <li key={o.occurrenceId} data-occurrence-id={o.occurrenceId} style={text}>
+      <ul aria-label={`Runs for ${r.title}`}>{occurrences.filter(o => o.routineId === r.routineId).map(o => <WorkRow key={o.occurrenceId} icon={History} data-occurrence-id={o.occurrenceId} style={text}>
         <p><time dateTime={o.scheduledAt}>{o.scheduledAt}</time>. {o.kind === 'scheduled' ? 'Scheduled' : 'Run now'}; saved revision {o.revision}.</p>
         <p>Scheduling state: {o.status}{o.reason === 'none' ? '' : ` (${reasonText[o.reason]})`}. Scheduling settlement does not establish the task outcome.</p>
         {o.taskId ? <button type="button" data-occurrence-open={o.occurrenceId} disabled={blocked || !onOpenOccurrence}
           aria-label={`Open run task: ${o.scheduledAt}, ${o.kind === 'scheduled' ? 'Scheduled' : 'Run now'}, revision ${o.revision}`}
           onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }}
           onClick={() => { if (!blocked) onOpenOccurrence?.(r, o); }}>Open run task</button> : <p>No task is available for this run.</p>}
-      </li>)}</ul>
-    </li>)}</ol>
+      </WorkRow>)}</ul>
+    </WorkRow>)}</ol>
     {onMore && <button type="button" disabled={paging || pageStatus !== 'ready'} onClick={() => { if (!paging && pageStatus === 'ready') onMore(); }}>Load more routines</button>}
   </section>;
 }

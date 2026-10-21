@@ -2886,3 +2886,42 @@ resolve or waive the missing screenshot proof.
 ### Issue #124 host screenshot evidence collected
 
 The host has completed the previously missing 26 baseline/final screenshot pairs in actual isolated Linux/Xvfb Electron. Baseline eb30e122 and product candidate 22254cb7 use identical comparison test source and unchanged trusted fixtures, with a separately hashed test-only baseline overlay. The [completed evidence index](evidence/issue-124/comparison-plan.json) and [visual comparison record](evidence/issue-124/README.md#host-completed-comparison-evidence-2026-10-21) retain all 52 PNGs, source/runtime identities, verified hashes and candid observations including asynchronous frame differences. Product candidate 22254cb7 passed all ordinary gates and the complete 243-test Electron suite. Screenshot collection is no longer pending; this evidence-only final head still requires complete exact-head verification and independent Review. Earlier Coding pending statements above are historical.
+
+## Issue #126: shared Nova background-work rows (ready for host validation)
+
+Inbox saved updates, routine/proposal/nested occurrence lists, task summaries in
+both entry points and existing Activity rows now use one presentation-only
+WorkRow composed from pinned-CLI-generated Nova Item primitives. Native li/nesting,
+keys, exact public data hooks/refs, controls and callbacks remain. Pale unread dots
+retain Read/Unread text. Canonical dark tokens, opaque surfaces/hairlines, compact
+controls and unclamped wrapped content also style task detail/report surroundings
+and existing receipt/recovery surfaces. Result Find/reading, final-answer Activity
+suppression, pagination/order/filters, immutable operations and every controller/
+transport/execution authority retain their existing owners.
+
+Four new default-discovered rendering/Slot tests and the existing affected suites
+pass locally with frozen preinstalled dependencies. The initial three tests failed
+against the old markup; the first full run also caught attribute-order sensitivity
+in an existing static assertion, corrected without changing the assertion. The
+subsequent full suite passes 1,033 core/integration tests and 30 script tests with
+one platform skip. Actual final command statuses/input hashes and exact CLI/source
+provenance are in the [acceptance/evidence map](evidence/issue-126/README.md).
+No dependency, manifest/lockfile/workspace, Engine/Main/preload, web, policy or
+trusted fixture/runner change is included.
+
+Three native Electron journeys are authored/typechecked for Inbox decisions/
+filtering, routine receipt/task/Back, both committed reports/Find, real tool Activity,
+compact focus and accessibility media. Two are baseline-compatible collectors for
+24 comparable state/size pairs with source/spec/runtime and actual PNG hash indices.
+No Electron or screenshots executed here. Actual captures/comparison, fresh frozen
+preparation, final exact-head/diff-bound full host gates, COMPLETE isolated Electron
+and fresh independent Review remain **pending_host/unrun**. Implementation and
+authored regressions are ready_for_validation; acceptance is not claimed.
+
+Issue #126 final offline commands returned status 0 for full typecheck, **1,033
+core/integration tests**, **30 script passes / one platform skip**, build, smoke,
+bundle-check and docs (**112 Markdown files / 901 local links**). Retained
+production listings show 90 external renderer package names plus the contracts
+workspace link, with zero version duplicates and identical installed/repository
+lockfile hashes. Actual Electron/screenshot comparison and final host gates/Review
+remain pending_host/unrun.

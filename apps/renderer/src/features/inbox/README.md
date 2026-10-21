@@ -150,3 +150,11 @@ rendering this alert, and compares both Action-navigation Electron expectations
 with that output. Existing mounted fallback and owner-moved-focus assertions stay
 in place. The [Issue #111 host correction record](../../../../../docs/evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
 separates the supplied failed full run from pending corrected-head Electron/Review.
+
+Issue #126 gives saved-update rows the shared presentation-only Nova WorkRow.
+The native ordered list/direct li, original item order, explicit read/hidden
+controls, exact saved-ID selection and outside-filter detail remain. A decorative
+pale dot accompanies Unread; opening/Find never changes decisions. Scoped dark
+controls and full wrapped metadata preserve disconnected/busy guards. See the
+[shared-row evidence](../../../../../docs/evidence/issue-126/README.md); actual
+Electron comparison and final validation remain pending_host/unrun.

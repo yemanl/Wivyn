@@ -1,6 +1,8 @@
 import type { ResultReadingMemory } from './report-memory';
 import type { ActionTarget } from '../actions/destination-controller';
 import React from 'react';
+import { ClipboardList } from 'lucide-react';
+import { WorkRow } from '../../components/WorkRow';
 import { ResultAnswer } from './ResultAnswer';
 import type { PublicPage, TaskBinding, TaskLifecycle, TaskResult, TaskSummary } from '@wivyn/contracts';
 
@@ -26,7 +28,7 @@ function Attention({ task, busy, onCloseAttention, onRetry }: { task: TaskSummar
 }
 export function TaskDetails({ detail, busy, onCloseAttention, onRetry }: { detail: TaskLifecycle } & LifecycleControls) {
   const summary: TaskSummary = { ...detail, ...detail.task, preview: detail.task.content.slice(0, 240) };
-  return <section aria-label="Task details" className="task-exact-detail" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }}><h3>Task details</h3>
+  return <section aria-label="Task details" className="task-exact-detail work-surface" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }}><h3>Task details</h3>
     <p style={textStyle}>Task: {detail.task.taskId}. Source conversation: {detail.task.conversationId}. Request: {detail.task.requestId}.</p>
     <div role="region" aria-label="Saved task instructions" tabIndex={0} className="task-detail-instructions">{detail.task.content}</div><p>Status: {detail.task.status.replaceAll('_', ' ')}. {detail.archived ? 'Archived display.' : 'Unarchived display.'}</p>
     <Execution execution={detail.execution} />
@@ -43,7 +45,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
   /** Parent obtains fresh task/request IDs and asks for current permission/budget confirmation. */
   onRetry(binding: TaskBinding): void; onResult(resultId: string, binding: TaskBinding): void;
 }) {
-  return <section aria-label="Task history" aria-busy={busy}>
+  return <section className="work-surface" aria-label="Task history" aria-busy={busy}>
     <h2>Task history</h2>
     {detail && <TaskDetails detail={detail} busy={busy} onCloseAttention={onCloseAttention} onRetry={onRetry} />}
     <p>Work continues when you switch chats. Quitting stops execution until reopen. Archiving changes display only.</p>
@@ -53,7 +55,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
     {page.items.length === 0 && <p>No matching tasks on this page.{page.next ? ' Continue to the next page.' : ''}</p>}
     <ol aria-label="Task summaries">{page.items.map(task => {
       const binding = { taskId: task.taskId, conversationId: task.conversationId };
-      return <li key={task.taskId}>
+      return <WorkRow key={task.taskId} icon={ClipboardList}>
         <p style={textStyle}>{task.preview}</p><p>Status: {task.status.replaceAll('_', ' ')}. {task.cancelRequested && 'Cancellation requested.'}</p>
         <Execution execution={task.execution} />
         <button type="button" disabled={busy} onClick={() => onDetail(binding)}>Task details</button>
@@ -61,7 +63,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
         {task.resultId && <button type="button" disabled={busy} onClick={() => onResult(task.resultId!, binding)}>View committed result</button>}
         {(task.status === 'queued' || task.status === 'running') && <button type="button" disabled={busy || task.cancelRequested} onClick={() => onCancel(binding)}>Cancel task</button>}
         <Attention task={task} busy={busy || !!unavailableTaskIds?.includes(task.taskId)} onCloseAttention={onCloseAttention} onRetry={onRetry} />
-      </li>;
+      </WorkRow>;
     })}</ol>
     <button type="button" disabled={busy || !page.next} onClick={() => { if (page.next) onNext(page.next); }}>Next page</button>
     <p>New tasks appear after refresh. Status and archive fields show current values during paging.</p>
@@ -71,7 +73,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
 export function TaskResultView({ result, reading, busy, onReference, onAction, referenceError }: {
   result: TaskResult; reading?: ResultReadingMemory | undefined; busy: boolean; referenceError?: string; onReference(result: TaskResult): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
-  return <section aria-label="Committed task result" onKeyDown={event => { if (event.target instanceof HTMLButtonElement && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault(); }}><h3>Committed task result</h3>
+  return <section aria-label="Committed task result" className="work-surface work-result" onKeyDown={event => { if (event.target instanceof HTMLButtonElement && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault(); }}><h3>Committed task result</h3>
     <ResultAnswer result={result} reading={reading} />
     <p>Committed time: {result.committedAt ?? 'unknown'}. Task: {result.taskId}.</p>
     {!result.sourcesKnown && <p>Historical sources are unknown.</p>}

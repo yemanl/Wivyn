@@ -1,4 +1,6 @@
 import React from 'react';
+import { Wrench, MessageSquare } from 'lucide-react';
+import { WorkRow } from '../../components/WorkRow';
 import type { ActivityClientState } from './reducer.js';
 
 /** Pure private-desktop view: no transport, command authority, auto-focus, scrolling or animation. */
@@ -14,16 +16,16 @@ export function ActivityView({ state, showCommitted = true }: { state: ActivityC
       <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{projection.provisional.text}</p>
       {projection.provisional.truncated && <p>Partial text shortened.</p>}
     </div>}
-    {!!projection?.tools.length && <ul aria-label="Tool activity">{projection.tools.map(tool => <li key={tool.id}>
+    {!!projection?.tools.length && <ul aria-label="Tool activity">{projection.tools.map(tool => <WorkRow key={tool.id} icon={Wrench}>
       {tool.name === 'tool' ? 'Tool' : tool.name}: {connected ? tool.status : `${tool.status} (last observed)`}
-    </li>)}</ul>}
-    {showCommitted && !!projection?.requests.length && <ol aria-label="Recent request outcomes">{projection.requests.map(request => <li key={request.requestId}>
+    </WorkRow>)}</ul>}
+    {showCommitted && !!projection?.requests.length && <ol aria-label="Recent request outcomes">{projection.requests.map(request => <WorkRow key={request.requestId} icon={MessageSquare}>
       {request.status === 'committed' ? <><strong>Committed answer</strong>
         <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{request.answer.text}</p>
         {request.answer.truncated && <p>Answer shortened. Full answer is in conversation history.</p>}</>
         : request.status === 'failed' ? 'Request failed.' : request.status === 'cancelled' ? 'Request cancelled.'
           : connected ? 'Request pending.' : 'Request pending (last observed).'}
-    </li>)}</ol>}
+    </WorkRow>)}</ol>}
     {projection?.windowed && <p>Showing recent activity only. Conversation history remains authoritative.</p>}
   </section>;
 }

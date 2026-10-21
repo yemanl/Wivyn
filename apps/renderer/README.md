@@ -926,3 +926,16 @@ native comparison spec now authors the same 26 screenshot states at both desktop
 sizes, attaching PNG/source/spec hashes and runtime metadata when run. The capture
 plan contains no invented paths or source identities: actual baseline/final capture,
 visual comparison and final independent Review remain pending_host/unrun.
+
+## Issue #126: shared Nova rows for background work
+
+Inbox, routine/proposal/occurrence lists, task summaries in both task workspaces,
+and Activity rows compose `components/WorkRow` from CLI-generated Nova Item
+primitives. Native direct `li` children, nesting, stable IDs/hooks/refs, control
+names/handlers and existing state owners remain. Unread has a decorative pale dot
+beside its text. Scoped canonical dark tokens style rows, task detail/report
+surroundings and receipt/recovery surfaces with full wrapping and no clamping,
+new scrolling, clickable ancestor or hidden actions. Committed-result Find/reading,
+Activity final-answer suppression and recovery/permission authority are unchanged.
+See [CLI provenance, acceptance and actual checks](../../docs/evidence/issue-126/README.md).
+Actual comparable Electron captures and final host gates/Review remain pending_host/unrun.

@@ -333,3 +333,13 @@ composition/229 is guarded. The delivered run receipt remains the accepted
 status/task handoff. No persistence, automatic replay or execution permission is
 added. See the [v14 contract](../../../../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
 and [evidence](../../../../../docs/evidence/issue-119/README.md).
+
+Issue #126 composes proposal, confirmed-routine and nested occurrence rows from
+the shared Nova WorkRow. Exact routine/occurrence/confirmation hooks and native
+list nesting remain, with full unclamped instructions, provenance and warnings.
+Existing receipt/retained-request surfaces receive compatible dark classes;
+mutation/discovery/recovery controllers, raw edits, immutable retry identities and
+conditional focus/viewport owners are unchanged. The
+[shared-row acceptance record](../../../../../docs/evidence/issue-126/README.md)
+separates offline coverage from pending_host/unrun actual Electron comparisons
+and complete validation/Review.

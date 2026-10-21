@@ -303,14 +303,14 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
   ];
   return <>
     {!connected && <p role="status">Engine connection unavailable. Loaded task history and results may be stale. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
-    {detailState.binding && <section aria-label="Selected task state" style={{ overflowWrap: 'anywhere' }}>
+    {detailState.binding && <section className="work-surface" aria-label="Selected task state" style={{ overflowWrap: 'anywhere' }}>
       <p>Selected task: {detailState.binding.taskId}. Source conversation: {detailState.binding.conversationId}.</p>
       {detailState.status === 'loading' && <p role="status">Reading authoritative task detail…</p>}
       {(detailState.status === 'unavailable' || (detail && detailState.status !== 'ready') || !connected) && <p role="status">Current task detail unavailable. Loaded content is last confirmed and may be stale. Refresh the exact detail before another lifecycle decision.</p>}
       <button type="button" disabled={locked || detailState.status === 'loading'} onClick={() => void detailController.refresh()}>Refresh selected task detail</button>
       {detail && <TaskDetails detail={detail} busy={locked || detailState.status !== 'ready' || (!!operation && operation.status !== 'confirmed')} onCloseAttention={closeAttention} onRetry={binding => void run(() => reviewRetry(binding))} />}
     </section>}
-    {operation && <section aria-label="Attention closure operation" style={{ overflowWrap: 'anywhere' }}>
+    {operation && <section className="work-surface" aria-label="Attention closure operation" style={{ overflowWrap: 'anywhere' }}>
       <p>Closure target: {operation.input.taskId}. Source conversation: {operation.input.conversationId}. Request: {operation.input.requestId}.</p>
       <p role={operation.status === 'unknown' || operation.status === 'refused' ? 'alert' : 'status'}>{operation.message}</p>
       {['unknown', 'refused'].includes(operation.status) && <>
@@ -319,7 +319,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
       </>}
     </section>}
     {recovery && <TaskConfirmationRecovery controller={recovery} connected={connected} />}
-    <section aria-label="Background tasks"><h2>Background tasks</h2>
+    <section className="work-surface" aria-label="Background tasks"><h2>Background tasks</h2>
       {target && <p>Task source conversation: {target.conversationId}. Task: {target.taskId}.</p>}
       <p>Review instructions and allowance before creating a hidden task. Current owner grants apply; file publication still needs exact approval.</p>
       <label htmlFor={instructionsId}>Task instructions</label><textarea id={instructionsId} value={configurationState.source.retryOf ? configurationState.source.content : content} maxLength={8000} disabled={!!attempt || locked || !!configurationState.source.retryOf} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); configuration.content(e.target.value); }} />
@@ -334,7 +334,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
       </div>}
       {attempt && <button type="button" disabled>Review task</button>}
       {admissionBusy && <p role="status">Confirming the retained task admission…</p>}
-      {attempt && <section ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
+      {attempt && <section ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} className="work-surface" aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
         <p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs} milliseconds. Counters survive restart.</p>
         <p>Tools: {attempt.capabilities.map(c => c.label).join(', ') || 'None'}. New grants are not inherited.</p>
         <ol aria-label="Ordered reviewed capabilities">{attempt.capabilities.map(c => <li key={c.id}>{c.label} ({c.id})</li>)}</ol>
