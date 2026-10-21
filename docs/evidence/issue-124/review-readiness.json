@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "issue": 124,
+  "status": "ready_for_validation",
+  "suppliedReview": {
+    "head": "b6c556fe40b391a9ccac17d01a4f973de6ddb7f2",
+    "verdict": "REWORK",
+    "acceptedCriteria": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5"
+    ],
+    "remainingFinding": {
+      "priority": "P2",
+      "criterion": "A6",
+      "description": "Comparable source-bound baseline/final real Electron screenshots missing",
+      "requires": "Host validation evidence; no speculative product-code change"
+    },
+    "reportedChecks": {
+      "frozenInstallation": "passed",
+      "docs": "passed",
+      "typecheck": "passed",
+      "coreIntegrationPassed": 1029,
+      "scriptPassed": 30,
+      "platformSkipped": 1,
+      "smoke": "passed",
+      "build": "passed",
+      "bundleCheck": "passed",
+      "completeElectron": "concurrent result not supplied"
+    },
+    "dependencyAuditConclusion": "Reviewer independently verified listing/product/lockfile hashes and reconstructed baseline lockfile from full diff; prior audit finding resolved at reviewed head."
+  },
+  "currentReadiness": {
+    "artifactCounts": {
+      "pairs": 26,
+      "baseline": 0,
+      "final": 0,
+      "observations": 0
+    },
+    "baselineSourceSha": null,
+    "finalSourceSha": null,
+    "productInputHashesMatch": true,
+    "retainedListingHashesMatch": true,
+    "repositoryAndInstalledLockfilesMatch": true,
+    "lockfileSha256": "298920929cfcf7ad4329452f26b6fbaac82f762fd11774609d238f2746eee1fa",
+    "captureSpecHashMatches": true
+  },
+  "checks": [
+    {
+      "command": "pnpm typecheck",
+      "exitCode": 0,
+      "log": "/tmp/issue124-latest-review-typecheck.log",
+      "logSha256": "b48a9d4cadd79ecde3e36242daead8971c0727ef1d46c57e8d70d133c2518d0d"
+    },
+    {
+      "command": "node --test scripts/renderer-foundation.test.mjs scripts/renderer-theme.test.mjs",
+      "exitCode": 0,
+      "passed": 6,
+      "failed": 0,
+      "log": "/tmp/issue124-latest-review-focused.log",
+      "logSha256": "b4f662299b2578130e9488319d9dfd3b1a3f757d331ead12082a37a22694c294"
+    },
+    {
+      "command": "pnpm run docs",
+      "exitCode": 0,
+      "markdownFiles": 111,
+      "localLinks": 881,
+      "log": "/tmp/issue124-latest-review-docs.log",
+      "logSha256": "621ca17283992df7cc8889da263cfc5ab0bf8c04b4dea1dc6f126de4daf53ea9"
+    }
+  ],
+  "changes": {
+    "documentation": true,
+    "reviewEvidence": true,
+    "productCode": false,
+    "tests": false,
+    "manifests": false,
+    "lockfile": false,
+    "trustedHarness": false
+  },
+  "inputHashes": [
+    {
+      "path": "docs/STATUS.md",
+      "sha256": "24223d082d5ea369ad525176ae0e74242afae7906549584fb99c34a8cdb9f884"
+    },
+    {
+      "path": "docs/evidence/issue-124/README.md",
+      "sha256": "eeee99fd64c2d9c37361e3cb1d9da3104a146de0e6dd1c8b3f239c145eef6ce0"
+    },
+    {
+      "path": "docs/evidence/issue-124/comparison-plan.json",
+      "sha256": "43ef4ac23ead58375a7d50702a095bfd82ceee0fa4275bf96eb920f19af98002"
+    },
+    {
+      "path": "tests/desktop/renderer-comparison.spec.ts",
+      "sha256": "d9cc568fff6cb2d6c2e9b51069ee429930b9a10fa66b6645b0465107085b72d2"
+    },
+    {
+      "path": "docs/evidence/issue-124/frozen-production-audit.json",
+      "sha256": "2cc2e39e6b1bb628a21e21866680eefb59ae39a8cac138cb15da4dfc30d00cd1"
+    }
+  ],
+  "remainingFindingResolved": false,
+  "regressionDecision": "No new product regression for absent host screenshots. Existing comparison journey and substantive assertions preserved.",
+  "pendingHost": [
+    "Capture identical synthetic baseline/final states in isolated Electron at both desktop sizes",
+    "Retain baseline/final SHA/diff, environment, commands and any test-only overlay identity",
+    "Supply actual PNG paths/hashes and comparison observations for all required pairs",
+    "Provide COMPLETE final isolated Electron result",
+    "Final exact-head verification and fresh independent Review"
+  ],
+  "limits": [
+    "No new screenshot or final Electron execution result was supplied or produced in this phase.",
+    "Historical screenshots from unrelated feature snapshots are not substituted for comparable baseline/final evidence.",
+    "Source hashes, a capture plan, documentation and offline checks do not resolve A6."
+  ]
+}

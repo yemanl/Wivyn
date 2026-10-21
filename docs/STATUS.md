@@ -2856,3 +2856,27 @@ runners remain unchanged. See the [retained audit, capture plan and exact eviden
 Implementation and authored regressions remain ready_for_validation. Both missing
 host proofs, the COMPLETE final isolated suite and fresh independent Review remain
 **pending_host/unrun**, not accepted or waived by this evidence preparation.
+
+
+### Issue #124 latest Review: A5 accepted; A6 screenshot collection pending host
+
+Supplied independent Review at `b6c556fe40b391a9ccac17d01a4f973de6ddb7f2`
+passes A1–A5 and reports successful frozen installation and all ordinary gates.
+It verifies the retained frozen listings and their lockfile/product hashes and
+reconstructs the baseline graph from the full diff, confirming the wider Engine
+duplicates predate this Issue. The earlier dependency-audit finding is resolved
+for that reviewed head; no unrelated dependency change is required.
+
+A6's comparable isolated-Electron baseline/final screenshots remain the sole P2.
+No new capture artifacts, source-bound comparison index, baseline checkout or final
+concurrent Electron result were supplied to Coding. The existing 26-pair capture
+journey/plan is preserved. Old screenshots from other feature snapshots are not
+claimed as equivalent evidence. Product source, tests, manifests/lockfiles and
+trusted harness inputs are unchanged in this documentation/evidence phase.
+
+The [latest evidence record](evidence/issue-124/README.md#latest-review-dependency-proof-accepted-screenshot-proof-still-required)
+keeps the screenshot finding explicitly open. Host capture, source/artifact binding
+and comparison observations, COMPLETE final Electron, final exact-head verification
+and fresh independent Review remain **pending_host/unrun**. Source and authored
+regressions remain ready_for_validation; documentation and offline checks do not
+resolve or waive the missing screenshot proof.

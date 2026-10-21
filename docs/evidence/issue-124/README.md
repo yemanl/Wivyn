@@ -78,7 +78,7 @@ the entire workspace is **not** made.
 | A2 | One theme.css palette and Tailwind bindings; semantic text/surface separation, opaque panel colors, fixed dark mode, common system 15px/1.75 reading, pale/wisteria Find, single focus outline. | Script palette/contrast tests pass. Native OS light/dark, both sizes, computed text, Find distinction/forced colors and memory inheritance are authored; pending_host/unrun. |
 | A3 | Presentation wraps the existing App independently of panels; one MotionConfig and dark Toaster, no automatic toast. | Root wiring/build tests pass. Native host identity/navigation test plus supplemental production presentation/Motion context/reduced-motion/toast/keyboard/CSP exercise authored; pending_host/unrun. |
 | A4 | Existing state controllers/transport unchanged; native Button forwards original type/disabled semantics; CSS preserves compact layout and stable selectors. | All 1,029 core/integration tests pass. Existing workspace theme/IME/229/clipboard/4000-character/growth/focus/scroll assertions retained. Full Electron preservation remains pending_host/unrun. |
-| A5 | Exact renderer-only dependency pins and retained actual frozen snapshot listings, tied to matching repository/installed lockfile hashes. | Renderer has zero duplicate versions. Wider duplicates match the supplied Review description; direct baseline graph comparison and final SHA-bound host audit remain pending_host. |
+| A5 | Exact renderer-only dependency pins and retained actual frozen snapshot listings, tied to matching repository/installed lockfile hashes. | Review at b6c556fe40b391a9ccac17d01a4f973de6ddb7f2 accepts A5 after verifying retained hashes and reconstructing the baseline graph from the full diff. Renderer has zero duplicate versions; wider duplicates predate this Issue. |
 | A6 | This evidence map, provenance, actual command/source hashes and one baseline-compatible native comparison spec with a pending 26-pair capture index. | No baseline/final screenshots were supplied or executed here. Exact-head host gates, actual capture/comparison and fresh independent Review remain pending_host/unrun. |
 
 [Foundation script tests](../../../scripts/renderer-foundation.test.mjs) were
@@ -240,3 +240,40 @@ spec typecheck and all six affected foundation/theme script checks pass locally.
 No new product regression is justified by an evidence-only finding; all existing
 behavioral assertions remain intact. No product, manifest, lockfile, trusted
 harness, test-discovery script or policy change is made.
+
+## Latest Review: dependency proof accepted; screenshot proof still required
+
+Supplied independent Review at `b6c556fe40b391a9ccac17d01a4f973de6ddb7f2`
+passes **A1–A5**. It verifies the compressed/uncompressed dependency listing hashes,
+product input hashes and exact lockfile identity, and reconstructs the baseline
+lockfile from the full diff. All versions of the three wider-workspace duplicate
+names already existed before this Issue. This supersedes the earlier pending
+baseline/audit statements for that reviewed head. The original measurements remain
+unchanged; this is a supplied Review conclusion, not a new baseline reconstruction
+performed by Coding.
+
+The sole remaining P2 is **A6's actual screenshot comparison**. Review explicitly
+states that validation evidence, rather than speculative product code, is required.
+The existing [comparison plan](comparison-plan.json) still has 26 planned pairs,
+zero baseline artifacts, zero final artifacts and no baseline/final source SHA or
+diff identity. No new Issue #124 captures, attached state indexes, baseline source
+checkout or final Electron result were supplied in this phase. Historical images
+under other Issues depict different feature/source snapshots and are not substituted
+for an equivalent pre-#124 baseline or a final comparison.
+
+The [native comparison journey](../../../tests/desktop/renderer-comparison.spec.ts)
+and its collection procedure above are already concrete and remain unchanged.
+The controller must execute the same capture source on its actual baseline and
+final isolated Electron snapshots, retain their source SHA/diff, environment,
+commands, any test-only overlay and actual PNG paths/hashes, and report comparison
+observations. Its concurrent complete-suite result remains separate and unknown
+here. The final complete suite, final exact-head verification and fresh independent
+Review remain mandatory.
+
+Coding preserves product code, tests, manifests, lockfiles, capture-plan nulls and
+all substantive assertions. No new regression is warranted for absent host artifacts;
+a test or documentation edit cannot demonstrate those images. Actual capture and
+comparison remain **pending_host/unrun**, and the P2 finding is **not resolved**.
+Implementation remains **ready_for_validation** under the assigned Coding/host
+boundary. The [latest Review-readiness record](review-readiness.json) separates
+supplied Review facts, newly executed checks and the unchanged missing evidence.
