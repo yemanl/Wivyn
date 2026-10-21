@@ -2659,7 +2659,7 @@ assertions. Corrected-source Electron execution remains pending_host/unrun.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **995 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **1002 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts` and the updated `run-receipt.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart
 journeys. Actual Electron, fresh frozen preparation, final exact-head/diff-bound

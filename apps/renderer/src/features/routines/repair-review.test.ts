@@ -22,12 +22,12 @@ function executable(code: string, ports: Record<string, unknown>) {
 }
 function deferred() { let resolve!: () => void, reject!: (e: Error) => void; const promise = new Promise<void>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 function mutationFixture() {
-  const pendingWrites = new Map<string, () => Promise<void>>(), routineWrites = new Set<() => Promise<void>>(), proposalWrites = new Set<() => Promise<void>>(), runReceiptWrites = new WeakSet<() => Promise<void>>(), settledRefreshes = new WeakMap<() => Promise<void>, () => void>();
+  const pendingWrites = new Map<string, () => Promise<void>>(), routineWrites = new Set<() => Promise<void>>(), proposalWrites = new Set<() => Promise<void>>(), runReceiptWrites = new WeakSet<() => Promise<void>>(), settledRefreshes = new WeakMap<() => Promise<void>, () => void>(), runningOperations = new WeakSet<() => Promise<void>>();
   const repairSession = createRepairSession();
   function mount() {
     const pending = { current: pendingWrites.get('origin') ?? null }; const alive = { current: true };
     let error = '', busy = false; const locks: boolean[] = [];
-    const ports = { client: {} as { runNowRequests?: unknown }, receipt: { state: () => ({ receipt: null }) } as { state(): { receipt: null } }, navigationGeneration: { current: 0 }, connection: { current: true }, pendingWrites, routineWrites, proposalWrites, runReceiptWrites, settledRefreshes, repairSession, conversationId: 'origin', pending, alive,
+    const ports = { client: {} as { runNowRequests?: unknown }, receipt: { state: () => ({ receipt: null }) } as { state(): { receipt: null } }, navigationGeneration: { current: 0 }, connection: { current: true }, pendingWrites, routineWrites, proposalWrites, runReceiptWrites, settledRefreshes, runningOperations, repairSession, conversationId: 'origin', pending, alive,
       mutating: { current: false }, setBusy: (value: boolean) => { busy = value; }, setError: (value: string) => { error = value; }, onLocked: (value: boolean) => locks.push(value),
       ProactiveErrorSchema, routinePages: { invalidateReads() {}, async refresh() {} }, async loadProposals() {} };
     const run = executable(runCode + ';return run;', ports) as (operation: () => Promise<void>, write?: boolean, routine?: boolean) => Promise<void>;

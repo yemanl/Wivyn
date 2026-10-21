@@ -108,13 +108,19 @@ export async function createRunNowCustody(path: string, ports: {
     release(raw: RunNowInput) { return order(raw, async input => {
       if ((await compare(input)).disposition !== 'absent') throw new Error('run_now_conflict'); await remove(input);
     }); },
-    // A legacy v7 reply carries no custody proof. The receiver-supplied exact tuple
-    // retires only the matching entry, and it joins the same per-routine ordering so
-    // it cannot race a newer forward or a recovery action for that routine.
-    legacyAck(raw: { routineId: string; expectedRevision: number; requestId: string }) {
-      const retained = entries.find(e => e.input.routineId === raw.routineId && e.input.expectedRevision === raw.expectedRevision && e.input.requestId === raw.requestId);
-      if (!retained) return Promise.resolve();
-      return order(retained.input, async input => { await remove(input); });
+    /**
+     * Receiver-side retirement of a legacy v7 reply. It is a conditional cleanup, not
+     * a bypass: the exact retained tuple must still be proven accepted by a fresh
+     * ordered comparison, and the supplied occurrence acknowledgement must match.
+     */
+    legacyAck(raw: RunNowInput & { occurrenceId: string }) {
+      const retained = entries.find(e => sameRunNowInput(e.input, raw));
+      if (!retained) throw new Error('run_now_conflict');
+      return order(retained.input, async input => {
+        const proof = await compare(input);
+        if (proof.disposition !== 'accepted' || proof.acknowledgement.occurrenceId !== raw.occurrenceId) throw new Error('run_now_conflict');
+        await remove(input);
+      });
     },
   };
 }

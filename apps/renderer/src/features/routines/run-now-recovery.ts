@@ -10,6 +10,13 @@ export function createRunNowRecoverySession() {
   const touch = () => { version++; for (const l of listeners) l(); };
   return {
     version: () => version, touch,
+    settled: (input: RunNowInput) => settledAt.get(input.requestId),
+    /** Records an authoritative local removal, even without an in-window operation. */
+    retire(input: RunNowInput) {
+      accepted.delete(input.requestId); settlements.delete(input.requestId);
+      settledAt.set(input.requestId, (settledAt.get(input.requestId) ?? 0) + 1); touch();
+    },
+    filter(entries: RunNowEntry[]) { return entries.filter(e => settledAt.get(e.input.requestId) === undefined); },
     latest(): Extract<RunNowComparison, { disposition: 'accepted' }> | null { const proof = [...accepted.values()].at(-1); return proof?.disposition === 'accepted' ? proof : null; },
     subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
     fact(input: RunNowInput): Extract<RunNowComparison, { disposition: 'accepted' }> | null { const proof = accepted.get(input.requestId); return proof?.disposition === 'accepted' && sameRunNowInput(proof.input, input) ? proof : null; },
@@ -65,8 +72,10 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
     try {
       const entries = RunNowSummariesSchema.parse(await client.summaries());
       if (!alive || !connected || token !== discovery) return;
+      // A stale snapshot must never reinstate an exactly settled tuple.
+      const current = session.filter(entries);
       const accepted = state.entry ? session.fact(state.entry.input) : session.latest();
-      set({ entries, ready: true, accepted });
+      set({ entries: current, ready: true, accepted });
     } catch (error) { if (alive && connected && token === discovery) { generation++; set({ ready: false }); failure(error); } }
   }
   const valid = (token: number, nav: number) => alive && connected && generation === token && navigation() === nav;
@@ -116,7 +125,12 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
           session.accept(proof);
           await client.acknowledge(proof);
         } else await client.release(entry.input);
-        session.settle(entry.input); // Durable settlement is independent of the initiating mounted view.
+        // Removal invalidates any discovery already in flight, and the settled tuple
+        // is recorded even when there is no registered in-window operation.
+        discovery++;
+        // Durable settlement is independent of the initiating mounted view, and an
+        // authoritative removal is recorded even without a registered operation.
+        session.retire(entry.input);
         if (valid(token, nav)) set({ entry: null, proof: null, accepted: null, phase: 'idle', entries: state.entries.filter(e => !sameRunNowInput(e.input, entry.input)), message: 'Matching local request removed. This does not cancel work or undo effects.' });
       }
     } catch (error) { if (valid(token, nav)) failure(error); }

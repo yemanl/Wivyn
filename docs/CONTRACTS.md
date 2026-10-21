@@ -529,10 +529,14 @@ commit, marker creation, catalog/entry/transcript scan, task refresh, wake,
 admission or dispatch. V1-v13 retain their formats and behavior.
 
 Legacy v7 `routine_run_now` resolves its immutable source **inside** the per-routine
-custody queue, so a comparison or release cannot overtake an older forward. Its
-committed reply is retained until the receiver calls `legacy_ack` with the exact
-control tuple; the receiver does so only after the reply was delivered, so a lost
-legacy reply remains recoverable while an acknowledged one is retired.
+custody queue, so a comparison or release cannot overtake an older forward. The v7
+occurrence reply is returned immediately and custody stays; the Renderer then calls
+`legacy_ack` with the exact tuple and occurrence UUID only after retaining the
+acknowledgement, so a lost delivery keeps custody. `legacy_ack` is a conditional
+cleanup, not a bypass: it requires the exact retained tuple and a fresh ordered
+comparison yielding accepted proof whose occurrence UUID matches, and it joins the
+same per-routine ordering. Absent, uncertain, unauthorized or unavailable evidence
+removes nothing.
 
 Main repeats ordered exact comparison before acknowledgement, original retry or
 release. An exact repeated capture returns the committed original acknowledgement

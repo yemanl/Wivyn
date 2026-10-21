@@ -128,12 +128,22 @@ test('committed lost-ACK Run now survives complete Electron/Engine quit; keyless
   const opened = await page.evaluate(b => window.wivyn.proactive.task(b), binding);
   const result = await page.evaluate(id => window.wivyn.proactive.result({ resultId: id }), opened.resultId!);
   expect(result).toMatchObject({ taskId: binding.taskId, conversationId: source, occurrenceId: occurrence.occurrenceId, routineId: routine.routineId });
-  await receipt.getByRole('button', { name: 'Open requested run task', exact: true }).click();
+  // Recovery installs confirmed=null: the actual Refresh run status control is what
+  // publishes the exact task binding that enables Open requested run task.
+  const refreshStatus = receipt.getByRole('button', { name: 'Refresh run status', exact: true });
+  await expect(refreshStatus).toBeEnabled(); await refreshStatus.click();
+  const openTask = receipt.getByRole('button', { name: 'Open requested run task', exact: true });
+  await expect(openTask).toHaveAttribute('aria-disabled', 'false'); await openTask.click();
   await expect(page.getByRole('region', { name: 'Task details', exact: true })).toContainText(binding.taskId);
   await expect(page.getByRole('region', { name: 'Scrollable committed answer', exact: true })).toContainText(result.answer);
   await page.getByRole('button', { name: 'Back to routine runs', exact: true }).click();
   await expect(receipt).toContainText(occurrence.scheduledAt);
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
+  // Returning from the task unmounts the recovery detail: reinspect and re-compare
+  // the exact retained tuple before acknowledging, with no automatic resend.
+  await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
+  await region(page).locator('[data-run-request-detail]').getByRole('button', { name: 'Compare retained request', exact: true }).click();
+  await expect(region(page)).toContainText('Verified accepted');
   await region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true }).click();
   await expect.poll(async () => journal(desktop)).toEqual([]);
   await expect(region(page).getByRole('button', { name: 'Refresh retained Run now requests', exact: true })).toBeFocused();
@@ -174,7 +184,18 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
   await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now')?.occurrenceId ?? null, saved.input)).not.toBeNull();
   const occurrence = await page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now')!, saved.input);
   expect(occurrence.revision).toBe(saved.input.expectedRevision); expect(Date.parse(occurrence.scheduledAt)).toBeGreaterThanOrEqual(Date.parse(saved.capturedAt));
-  // A run reservation is not necessarily a provider dispatch, so only the native occurrence is required here.
+  // Configured Engine work continues the explicit original retry to exactly one exact
+  // task, preserving the frozen allowance and consuming accounting exactly once.
+  await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.filter(o => o.kind === 'run_now').length, saved.input)).toBe(1);
+  await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrence!({ conversationId: source, routineId: input.routineId, occurrenceId: input.occurrenceId })).occurrence.taskId, occurrence)).not.toBeNull();
+  const retried = await page.evaluate(async ({ input, source }) => (await window.wivyn.proactive.occurrence!({ conversationId: source, routineId: input.routineId, occurrenceId: input.occurrenceId })).occurrence, { input: occurrence, source });
+  expect(retried.revision).toBe(saved.input.expectedRevision); expect(retried.scheduledAt).toBe(occurrence.scheduledAt);
+  const retriedBinding = { conversationId: source, taskId: retried.taskId! };
+  await expect.poll(() => page.evaluate(b => window.wivyn.proactive.task(b).then(d => d.task.status), retriedBinding)).toBe('completed');
+  const retriedTask = await page.evaluate(b => window.wivyn.proactive.task(b), retriedBinding);
+  expect(retriedTask.task.requestId).toBeTruthy(); expect(retriedTask.execution?.limit).toEqual(routine.budget);
+  expect(retriedTask.execution?.modelRequests).toBeGreaterThanOrEqual(0);
+  expect((await page.evaluate(conversationId => window.wivyn.proactive.tasks({ conversationId, limit: 16 }), source)).items.filter(t => t.taskId === retriedBinding.taskId)).toHaveLength(1);
   // Local capture stays in the retained region while the receipt shows only the later
   // Engine reservation timestamp, keeping the two times distinguishable.
   await expect(detail).toContainText(saved.capturedAt);
@@ -313,4 +334,39 @@ test('failed local cleanup keeps verified acceptance, blocks resend and survives
   await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
   await expect(region(page).locator('[data-run-request-detail]')).toContainText(saved.input.requestId);
   expect(await journal(desktop)).toEqual([saved]); expect(desktop.calls()).toBe(calls);
+});
+
+test('genuine normal Run now with an automatic cleanup persistence failure latches custody, keeps acceptance and survives failed reads plus keyless reopen', async ({ desktop }) => {
+  let { app, page } = await desktop.launch();
+  const { source, routine } = await seed(page, 'Automatic cleanup failure');
+  await open(page); const row = page.locator(`[data-routine-id="${routine.routineId}"]`);
+  const calls = desktop.calls();
+  // Real filesystem latch: make the atomic rename target unusable while retaining the
+  // exact on-disk bytes, so cleanup fails for a persistence reason, not a transport one.
+  await app.evaluate(async ({ app: electronApp }) => {
+    const { mkdir, rename } = process.getBuiltinModule('node:fs/promises');
+    const { join: pathJoin } = process.getBuiltinModule('node:path');
+    const path = pathJoin(electronApp.getPath('userData'), '../engine/desktop-run-now-requests.json');
+    try { await rename(path, path + '.preserved'); } catch { /* no file yet */ }
+    await mkdir(path);
+  });
+  await row.getByRole('button', { name: 'Run now', exact: true }).click();
+  // Normal success commits the occurrence, but custody persistence is uncertain.
+  await expect(page.getByRole('alert').first()).toContainText('Verified accepted', { timeout: 30_000 });
+  await expect(page.getByRole('region', { name: 'Requested routine run', exact: true })).toContainText('Verified accepted');
+  const occurrence = await page.evaluate(async routineId => (await window.wivyn.proactive.occurrences({ routineId, limit: 32 })).items.find(o => o.kind === 'run_now')!, routine.routineId);
+  expect(occurrence).toBeTruthy();
+  expect(desktop.calls()).toBe(calls + 1);
+  // The subsequent custody reads are latched closed: acceptance stays, removal is unresolved.
+  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  const regionAfter = page.getByRole('region', { name: 'Retained Run now requests', exact: true });
+  await expect(regionAfter).toContainText('uncertain');
+  await expect(regionAfter.getByRole('button', { name: 'Refresh retained Run now requests', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await expect(regionAfter.getByRole('button', { name: /Retry original request|Release retained request|Acknowledge accepted request/ })).toHaveCount(0);
+  // The latched state survives a full quit; relaunch rereads disk and reports it.
+  await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
+  await expect(page.getByRole('region', { name: 'Retained Run now requests', exact: true })).toContainText('unavailable');
+  expect(desktop.calls()).toBe(calls + 1);
+  await desktop.capture('run-now-automatic-cleanup-persistence-failure');
 });

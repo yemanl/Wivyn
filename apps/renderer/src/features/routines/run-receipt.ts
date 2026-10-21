@@ -19,7 +19,7 @@ export function createRunReceiptSession() {
 const matches = (a: Occurrence, b: Occurrence) => a.occurrenceId === b.occurrenceId && a.routineId === b.routineId && a.revision === b.revision && a.kind === b.kind && a.scheduledAt === b.scheduledAt;
 const sameOccurrence = (a: Occurrence, b: Occurrence) => matches(a, b) && a.taskId === b.taskId && a.status === b.status && a.reason === b.reason;
 /** Mutation settlement lives in the window session; read publications belong to a mounted destination. */
-export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occurrence' | 'runNowRequests'>, session: ReturnType<typeof createRunReceiptSession>, options: { navigation?: () => number; settled?: (operation: () => Promise<void>) => void } = {}) {
+export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occurrence' | 'runNowRequests'> & { legacyAck?: (input: import('@wivyn/contracts').RunNowInput & { occurrenceId: string }) => Promise<void> }, session: ReturnType<typeof createRunReceiptSession>, options: { navigation?: () => number; settled?: (operation: () => Promise<void>) => void } = {}) {
   let alive = true, connected = true, generation = 0;
   function invalidate(message: string, force = false) {
     generation++;
@@ -54,12 +54,21 @@ export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occur
         if (!parsed.success || parsed.data.routineId !== input.routineId || parsed.data.revision !== input.expectedRevision || parsed.data.kind !== 'run_now') throw new Error('runtime_unavailable');
         const acknowledgement = Object.freeze(parsed.data);
         const current = session.state().receipt;
+        // Retire legacy custody only now: the exact acknowledgement is in hand and
+        // will be retained in the session below, so a lost Renderer delivery to the
+        // caller cannot erase the recovery identity in Main.
+        if (!client.runNowRequests && client.legacyAck) {
+          try { await client.legacyAck({ ...retainedInput, occurrenceId: acknowledgement.occurrenceId }); }
+          catch { /* custody stays recoverable; the retained receipt remains authoritative */ }
+        }
         const reusing = current?.requestId === input.requestId;
         if (reusing && !sameOccurrence(current!.acknowledgement, acknowledgement)) throw new Error('runtime_unavailable');
         // Presentation (an existing receipt or a newer status read) is separate from
         // custody settlement: an exact retry must still finish comparison/cleanup.
-        if (!reusing) {
-          if (!session.current(version)) return;
+        // Publication is fenced by presentation ownership; durable comparison/cleanup
+        // below is not, so a superseded view still settles its own captured tuple.
+        const ownsPresentation = session.current(version);
+        if (!reusing && ownsPresentation) {
           generation++;
           // The exact Engine acknowledgement reaches the receipt path before cleanup.
           session.publish({ receipt: Object.freeze({ requestId: input.requestId, routineId: input.routineId, conversationId: routine.conversationId, title: routine.title, acknowledgement }), confirmed: null, status: 'idle', message: '' });
@@ -69,14 +78,20 @@ export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occur
           try {
             proof = RunNowComparisonSchema.parse(await client.runNowRequests.reconcile(retainedInput));
             if (!sameRunNowInput(proof.input, retainedInput) || proof.disposition !== 'accepted' || JSON.stringify(proof.acknowledgement) !== JSON.stringify(acknowledgement)) throw new Error('runtime_unavailable');
-          } catch (error) { session.publish({ message: 'The Engine acknowledged this exact request. Authoritative comparison is unavailable, so local cleanup remains unresolved; do not resend.' }); throw error; }
+          } catch (error) {
+            // Presentation belongs to this exact receipt destination only.
+            if (session.state().receipt?.requestId === input.requestId) session.publish({ message: 'The Engine acknowledged this exact request. Authoritative comparison is unavailable, so local cleanup remains unresolved; do not resend.' });
+            throw error;
+          }
           runNowRecoverySession.accept(proof);
           try { await client.runNowRequests.acknowledge(proof); runNowRecoverySession.settle(retainedInput); }
           catch (error) {
             // Keep local cleanup uncertainty separate from authoritative status
             // freshness: never downgrade a newer ready read for this same receipt.
+            // Never let this receipt's cleanup failure alter another destination's
+            // status/message, and never downgrade this receipt's newer ready read.
             const now = session.state();
-            if (now.receipt?.requestId !== input.requestId || now.status !== 'ready') {
+            if (now.receipt?.requestId === input.requestId && now.status !== 'ready') {
               session.publish({ status: 'unavailable', message: 'Verified accepted. Local request cleanup is unresolved; do not resend. Inspect retained Run now requests.' });
             }
             throw error;

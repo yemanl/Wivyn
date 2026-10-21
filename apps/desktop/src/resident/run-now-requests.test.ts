@@ -139,23 +139,38 @@ test('an unacknowledged legacy custody entry still conflicts with a changed requ
     assert.equal(sends, 1); assert.equal((await c.summaries()).length, 1);
   } finally { await f.close(); }
 });
-test('legacy acknowledgement joins per-routine ordering and retires only its exact tuple', async () => {
-  const f = await fixture(); const a = input(), b = input(); let release!: () => void; let accepted = false;
-  const ports = { compare: async (i: RunNowInput) => ({ input: i, disposition: 'absent' as const }),
-    forward: async (i: RunNowInput) => { if (i.requestId === a.requestId) { await new Promise<void>(r => { release = r; }); accepted = true; } return ack(i); } };
+test('legacy acknowledgement requires exact retained identity and accepted evidence, and retires only its tuple', async () => {
+  const f = await fixture(); const a = input(), b = input(); let release!: () => void;
+  const committed = new Map<string, ReturnType<typeof ack>>(); let compares = 0;
+  const ports = { compare: async (i: RunNowInput) => { compares++; const saved = committed.get(i.requestId); return saved ? { input: i, disposition: 'accepted' as const, acknowledgement: saved } : { input: i, disposition: 'absent' as const }; },
+    forward: async (i: RunNowInput) => { const value = ack(i); committed.set(i.requestId, value); if (i.requestId === a.requestId) await new Promise<void>(r => { release = r; }); return value; } };
   try {
     const c = await createRunNowCustody(f.path, ports); const first = c.capture(a);
     while (!release) await new Promise(r => setImmediate(r));
-    // A legacy ACK for A must queue behind A's own forward, not race it.
-    const ack = c.legacyAck({ routineId: a.routineId, expectedRevision: a.expectedRevision, requestId: a.requestId });
-    // B is independent and remains usable while A is held.
-    await c.capture(b); assert.equal((await c.summaries()).length, 2);
-    // A different tuple never retires A.
-    await c.legacyAck({ routineId: b.routineId, expectedRevision: b.expectedRevision, requestId: a.requestId });
+    const proofForA = committed.get(a.requestId)!;
+    // B is independent and stays usable while A's forward is held.
+    await c.capture(b);
+    // A different routine's tuple never retires A (B is not held, so this resolves).
+    await assert.rejects(c.legacyAck({ ...b, occurrenceId: proofForA.occurrenceId }), /run_now_conflict/);
     assert.equal((await c.summaries()).length, 2);
-    release(); await first; await ack;
+    // Queue the exact ACK behind A's own held forward, then release.
+    const ackA = c.legacyAck({ ...a, occurrenceId: proofForA.occurrenceId });
+    release(); await first; await ackA;
+    assert.ok(compares >= 1);
     assert.deepEqual((await c.summaries()).map(e => e.input.requestId), [b.requestId]);
-    assert.equal(accepted, true);
+    // A wrong occurrence acknowledgement for the retained B entry removes nothing.
+    await assert.rejects(c.legacyAck({ ...b, occurrenceId: randomUUID() }), /run_now_conflict/);
+    assert.equal((await c.summaries()).length, 1);
+  } finally { await f.close(); }
+});
+test('direct legacy acknowledgement cannot bypass accepted comparison: absent evidence removes nothing', async () => {
+  const f = await fixture(); const a = input(); let sends = 0;
+  const ports = { compare: async (i: RunNowInput) => ({ input: i, disposition: 'absent' as const }), forward: async () => { sends++; throw new Error('runtime_unavailable'); } };
+  try {
+    const c = await createRunNowCustody(f.path, ports); await assert.rejects(c.capture(a), /runtime_unavailable/);
+    // The forward failed and Engine has no evidence: a fabricated ACK must not clear.
+    await assert.rejects(c.legacyAck({ ...a, occurrenceId: randomUUID() }), /run_now_conflict/);
+    assert.equal((await c.summaries()).length, 1); assert.equal(sends, 1);
   } finally { await f.close(); }
 });
 test('a legacy reply withheld after commit keeps custody recoverable across controller recreation', async () => {
@@ -175,5 +190,17 @@ test('a legacy reply withheld after commit keeps custody recoverable across cont
     if (proof.disposition !== 'accepted') throw new Error();
     await c.acknowledge(proof); assert.deepEqual(await c.summaries(), []);
     assert.equal(sends, 1, 'recovery never re-forwarded the committed request');
+  } finally { await f.close(); }
+});
+test('a legacy acknowledgement for a held routine cannot resolve before that forward completes', async () => {
+  const f = await fixture(); const a = input(); let release!: () => void; const committed = new Map<string, ReturnType<typeof ack>>();
+  const ports = { compare: async (i: RunNowInput) => { const saved = committed.get(i.requestId); return saved ? { input: i, disposition: 'accepted' as const, acknowledgement: saved } : { input: i, disposition: 'absent' as const }; },
+    forward: async (i: RunNowInput) => { const value = ack(i); committed.set(i.requestId, value); await new Promise<void>(r => { release = r; }); return value; } };
+  try {
+    const c = await createRunNowCustody(f.path, ports); const first = c.capture(a);
+    while (!release) await new Promise(r => setImmediate(r));
+    let settled = false; const ack = c.legacyAck({ ...a, occurrenceId: committed.get(a.requestId)!.occurrenceId }).finally(() => { settled = true; });
+    await new Promise(r => setImmediate(r)); assert.equal(settled, false, 'the ACK must not overtake the held forward');
+    release(); await first; await ack; assert.equal(settled, true);
   } finally { await f.close(); }
 });

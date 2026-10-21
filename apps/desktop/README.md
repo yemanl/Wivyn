@@ -160,7 +160,9 @@ and [validation limits](../../docs/evidence/issue-119/README.md).
 
 Legacy allowlisted v7 `proactive.runNow` also enters custody: Main resolves the
 immutable source inside per-routine custody ordering, captures it, compares the
-committed acknowledgement and returns the unchanged v7 occurrence reply. Custody is
-removed only by a receiver-side `legacy_ack` carrying the exact control tuple, sent
-after the reply is delivered; a lost legacy reply therefore remains discoverable
-across restart.
+committed acknowledgement and returns the unchanged v7 occurrence reply immediately.
+The Renderer later retires it with `proactive.legacyAck({conversationId, routineId,
+expectedRevision, requestId, occurrenceId})` only after retaining that exact
+acknowledgement. Main requires the exact tuple plus a fresh ordered accepted
+comparison before removal, so a lost reply — and any absent or mismatched evidence —
+leaves custody intact and discoverable across restart.

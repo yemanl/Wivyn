@@ -233,6 +233,48 @@ Main-only acknowledgement failure to prove verified acceptance, blocked resend,
 remount and full keyless restart. These are authored and typechecked here; actual
 Electron execution remains pending_host/unrun.
 
+## Second independent Review corrections (head fcc8fd02)
+
+Review at `fcc8fd02e681603277932631631708c22ebed68c` returned REWORK again. Its
+findings and the corrected implementation:
+
+- **P1 preload awaited legacy_ack before returning the v7 reply (A1).** `runNow` now
+  returns the unchanged v7 occurrence immediately; the Renderer retires custody with
+  the narrow `proactive.legacyAck` only after it holds the exact acknowledgement. A
+  lost Renderer delivery therefore keeps custody, and preload no longer removes it
+  while the caller's promise is unresolved. Docs corrected accordingly.
+- **P1 legacyAck bypassed conditional cleanup authority (A1).** It now requires the
+  exact retained tuple **and** a fresh ordered comparison yielding accepted proof
+  whose occurrence UUID matches the supplied acknowledgement; absent/uncertain/
+  unavailable evidence removes nothing. New real-disk regressions cover absent
+  evidence, wrong occurrence and ordering behind a held forward.
+- **P2 settlement could defer forever after an unknown reply (A5).** Settlement
+  defers only while that exact `run()` is still executing; otherwise it retires the
+  matching pending operation immediately, rechecking ownership so a newer operation
+  survives.
+- **P2 a superseded capture returned before cleanup (A4).** Publication is fenced by
+  presentation ownership, but durable comparison/cleanup still runs for the captured
+  tuple, so a newer receipt is not replaced and custody is still settled.
+- **P2 stale comparison/cleanup failure altered another receipt (A4/A5).** Both
+  catches now publish only for the exact receipt destination and never downgrade that
+  receipt's newer ready status. Regressions hold A's comparison while B becomes
+  ready with a task binding.
+- **P2 stale discovery reinstated a removed entry (A5).** Successful removal advances
+  discover generation and records settlement even without an in-window operation;
+  summaries are filtered against settled identities. A held-summary regression covers
+  release after reopen.
+- **P2 lost-ACK journey never activated Refresh (A4/A5).** The journey now clicks
+  Refresh run status before Open requested run task and reinspects/re-compares after
+  Back before acknowledging.
+- **P2 undelivered journey stopped before task convergence (A6).** It now proves one
+  exact run-now occurrence continues to one exact completed task with the frozen
+  allowance and single catalog entry.
+
+New coverage also includes genuine normal Run now with a real filesystem cleanup
+persistence failure (latch, retained acceptance, blocked actions, keyless reread),
+and mounted direct-blur success/failure focus for RunNowRecovery using the production
+capture/effect code.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -283,7 +325,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **995 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **1002 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure

@@ -31,6 +31,8 @@ import { TaskWorkspace } from './TaskWorkspace';
 const runReceiptWrites = new WeakSet<() => Promise<void>>();
 // Custody settlement defers retiring the in-flight owner until its post-success refresh.
 const settledRefreshes = new WeakMap<() => Promise<void>, () => void>();
+// True while a run() invocation still owns the operation and can refresh afterwards.
+const runningOperations = new WeakSet<() => Promise<void>>();
 const runReceipts = new Map<string, ReturnType<typeof createRunReceiptSession>>();
 const taskTargets = new Map<string, TaskBinding>();
 const routineWrites = new Set<() => Promise<void>>();
@@ -45,14 +47,18 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     const session = runReceipts.get(conversationId) ?? createRunReceiptSession();
     runReceipts.set(conversationId, session); return createRunReceipt(client, session, { navigation: () => navigationGeneration.current, settled: operation => {
       if (pendingWrites.get(conversationId) !== operation) return;
-      // Hold the in-flight ownership until the owning destination finishes its normal
-      // post-success refresh. Clearing it early would skip routine/proposal refresh.
       const finish = () => {
-        pendingWrites.delete(conversationId); routineWrites.delete(operation);
+        // Recheck ownership: a newer operation for this conversation must survive.
+        if (pendingWrites.get(conversationId) !== operation) return;
+        pending.current = null; pendingWrites.delete(conversationId); routineWrites.delete(operation);
         repairSessions.get(conversationId)?.release(operation);
       };
-      if (operation === pendingWrites.get(conversationId) && !alive.current) { finish(); return; }
-      settledRefreshes.set(operation, finish);
+      // Only defer while that very run() is still executing and will refresh; a
+      // settlement arriving after an unknown reply has already finished must retire
+      // immediately, otherwise the stale pending operation would block later work.
+      if (runningOperations.has(operation)) { settledRefreshes.set(operation, finish); return; }
+      finish();
+      if (alive.current) onLocked(!!repairSession.execution());
     } });
   });
   const receiptState = useSyncExternalStore(receipt.subscribe, receipt.state, receipt.state);
@@ -332,6 +338,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
     if (routineWrite) routineWrites.add(operation);
     if (write && routineWrites.has(operation)) routinePages.invalidateReads();
     if (write) { pending.current = operation; pendingWrites.set(conversationId, operation); }
+    runningOperations.add(operation);
     try {
       await operation();
       if (!ownsExecution()) return;
@@ -362,7 +369,11 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       }
     }
     finally {
-      const deferred = settledRefreshes.get(operation); if (deferred && !alive.current) { settledRefreshes.delete(operation); deferred(); }
+      runningOperations.delete(operation);
+      // A settlement arriving while this run is still executing stays deferred to the
+      // normal success refresh, or to the initial settlement path when unmounted.
+      const deferred = settledRefreshes.get(operation);
+      if (deferred && !alive.current) { settledRefreshes.delete(operation); deferred(); }
       const owned = ownsExecution();
       if (owned && write) {
         if (pendingWrites.get(conversationId) !== operation) { repairSession.release(operation); proposalWrites.delete(operation); }

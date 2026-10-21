@@ -303,7 +303,10 @@ cannot be replaced by a new send. Only matched proof permits acknowledgement; on
 fresh absence permits explicit unchanged original retry or guarded release.
 
 `RunNowRecovery` renders bounded inert identities, local capture time, verified
-acceptance/occurrence and truthful unavailable/uncertain states. Read ownership is
+acceptance/occurrence and truthful unavailable/uncertain states. A successful
+conditional removal advances discovery and records settlement even when no in-window
+operation is registered, and stale summaries are filtered against settled identities
+so a removed tuple cannot reappear. Read ownership is
 tracked separately from presentation, so a redirected or superseded read still
 releases its own busy flag while never clearing a newer operation's. Accepted facts
 are published only while their comparison is current and are never resurrected after

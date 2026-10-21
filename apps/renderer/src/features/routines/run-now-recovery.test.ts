@@ -192,3 +192,82 @@ test('late cleanup failure keeps a newer ready status and its task binding for t
   assert.equal(session.state().status, 'ready', 'older cleanup cannot downgrade a newer ready status');
   assert.equal(remount.binding()?.taskId, ready!.taskId);
 });
+test('a superseded capture still settles its own tuple and only publishes for its own presentation', async () => {
+  const { createRunReceipt, createRunReceiptSession } = await import('./run-receipt.js');
+  let releaseCapture!: (v: ReturnType<typeof ack>) => void; let savedAck: ReturnType<typeof ack> | undefined;
+  let reconciles = 0, acks = 0, acked = 0; let acknowledges = 0;
+  const client: RunNowCustodyClient = {
+    capture(value) { savedAck = ack(value); return new Promise(r => { releaseCapture = r; }); },
+    async reconcile(value) { reconciles++; return { input: value, disposition: 'accepted', acknowledgement: savedAck! }; },
+    async acknowledge() { acks++; acknowledges++; },
+    async summaries() { return []; }, async read() { throw new Error(); }, async retry() { throw new Error(); }, async release() { throw new Error(); }, async legacyAck() {},
+  };
+  const session = createRunReceiptSession();
+  const receipt = createRunReceipt({ runNow: async () => savedAck!, runNowRequests: client } as never, session);
+  const routine = { routineId: '00000000-0000-4000-8000-000000000010', revision: 2, conversationId: '00000000-0000-4000-8000-000000000011', title: 'Saved', content: 'Saved', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 1000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' }, status: 'active', confirmedAt: '2026-10-21T00:00:00.000Z', nextAt: null };
+  const pending = receipt.operation(routine as never)();
+  while (!releaseCapture) await new Promise(r => setImmediate(r));
+  // A different receipt advances the session while this capture is still pending.
+  const other = { input: input(), disposition: 'accepted' as const, acknowledgement: ack(input()) };
+  assert.equal(receipt.recover(other, { replace: true }), true);
+  const otherRequest = session.state().receipt!.requestId;
+  releaseCapture(savedAck!); await pending;
+  // Durable settlement for the original tuple still happened...
+  assert.equal(reconciles, 1); assert.equal(acks, 1); assert.equal(acked, 0);
+  // ...without replacing the newer destination's presentation.
+  assert.equal(session.state().receipt?.requestId, otherRequest);
+  assert.equal(acknowledges, 1);
+});
+test('a comparison failure for one receipt never modifies another ready receipt or its binding', async () => {
+  const { createRunReceipt, createRunReceiptSession } = await import('./run-receipt.js');
+  const a = input(), b = input();
+  const stored = new Map<string, ReturnType<typeof ack>>();
+  let releaseCompare!: () => void, heldCompare = false;
+  const client: RunNowCustodyClient = {
+    async capture(value) { const saved = stored.get(value.routineId) ?? ack(value); stored.set(value.routineId, saved); return saved; },
+    async reconcile(value) {
+      const saved = stored.get(value.routineId)!;
+      if (value.routineId === a.routineId && heldCompare) { await new Promise<void>(r => { releaseCompare = r; }); throw new Error('runtime_unavailable'); }
+      return { input: value, disposition: 'accepted', acknowledgement: saved };
+    },
+    async acknowledge() {}, async summaries() { return []; }, async read() { throw new Error(); }, async retry() { throw new Error(); }, async release() { throw new Error(); }, async legacyAck() {},
+  };
+  const session = createRunReceiptSession();
+  const receipt = createRunReceipt({ runNow: async () => ack(a), runNowRequests: client } as never, session);
+  const routine = (x: RunNowInput) => ({ routineId: x.routineId, revision: x.expectedRevision, conversationId: x.conversationId, title: 'Saved', content: 'Saved', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 1000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' }, status: 'active', confirmedAt: '2026-10-21T00:00:00.000Z', nextAt: null });
+  heldCompare = true;
+  const held = receipt.operation(routine(a) as never)();
+  const observed = held.then(() => 'resolved', () => 'rejected');
+  while (!releaseCompare) await new Promise(r => setImmediate(r));
+  // Replace with B, then give B a newer ready status and a task binding.
+  const bAck = await client.capture(b);
+  const ready = { ...bAck, status: 'settled' as const, taskId: randomUUID() };
+  const remount = createRunReceipt({ runNow: async () => bAck, runNowRequests: client, occurrence: async (v: { conversationId: string }) => ({ conversationId: v.conversationId, occurrence: ready }) } as never, session);
+  assert.equal(remount.recover({ input: b, disposition: 'accepted', acknowledgement: bAck }, { replace: true }), true);
+  await remount.refresh(); assert.equal(session.state().status, 'ready');
+  releaseCompare(); assert.equal(await observed, 'rejected');
+  assert.equal(session.state().receipt?.requestId, b.requestId, 'A cannot replace B');
+  assert.equal(session.state().status, 'ready', 'A failure cannot downgrade B status');
+  assert.equal(remount.binding()?.taskId, ready.taskId);
+});
+test('a held summary reply cannot reinstate a tuple released after reopen', async () => {
+  const saved: RunNowEntry = { input: input(), capturedAt: '2026-10-21T01:00:00.000Z' };
+  let resolveSummaries!: (v: RunNowEntry[]) => void; let first = true;
+  const base = fake([saved]);
+  const client: RunNowCustodyClient = { ...base.client,
+    summaries() { if (first) { first = false; return new Promise(r => { resolveSummaries = r; }); } return base.client.summaries(); } };
+  const session = createRunNowRecoverySession();
+  const recovery = createRunNowRecovery(client, session);
+  const versionBefore = session.version();
+  const held = recovery.refresh();
+  // Reopen-style controller: no registered operation for this tuple.
+  const reopened = createRunNowRecovery(base.client, session);
+  await reopened.refresh(); await reopened.inspect(saved.input); await reopened.compare();
+  assert.equal(reopened.state().phase, 'absent');
+  await reopened.release(); assert.deepEqual(base.entries(), []);
+  // Now the older held summary arrives; it must not restore the removed entry.
+  resolveSummaries(await base.client.summaries());
+  await held;
+  assert.ok(session.version() > versionBefore, 'release advances session version');
+  assert.deepEqual(recovery.state().entries, []);
+});

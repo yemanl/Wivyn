@@ -40,7 +40,7 @@ export const RunNowCustodyRequestSchema = z.discriminatedUnion('operation', [
   // Receiver-side acknowledgement of a legacy v7 reply: the sender only calls this
   // after it received the exact occurrence acknowledgement, so custody can be
   // retired without losing a committed request whose reply never arrived.
-  z.strictObject({ ...base, operation: z.literal('legacy_ack'), input: RoutineControlSchema }),
+  z.strictObject({ ...base, operation: z.literal('legacy_ack'), input: RunNowInputSchema.extend({ occurrenceId: z.uuid() }) }),
 ]).refine(v => serializedBytes(v) <= MAX_RUN_NOW_CUSTODY_BYTES);
 export const RunNowCustodyErrorSchema = z.enum(['run_now_conflict', 'run_now_unavailable', 'run_now_uncertain', ...ProactiveErrorSchema.options]);
 export const RunNowCustodyReplySchema = z.discriminatedUnion('kind', [
@@ -71,5 +71,5 @@ export interface RunNowCustodyClient {
   acknowledge(input: RunNowComparison): Promise<void>;
   release(input: RunNowInput): Promise<void>;
   /** Receiver-side retirement of a legacy v7 reply after it was actually delivered. */
-  legacyAck(input: { routineId: string; expectedRevision: number; requestId: string }): Promise<void>;
+  legacyAck(input: RunNowInput & { occurrenceId: string }): Promise<void>;
 }
