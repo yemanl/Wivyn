@@ -1,0 +1,386 @@
+{
+  "schemaVersion": 1,
+  "nativeElectron": true,
+  "syntheticData": true,
+  "captureSpecSha256": "d9cc568fff6cb2d6c2e9b51069ee429930b9a10fa66b6645b0465107085b72d2",
+  "sourceFiles": [
+    {
+      "path": "apps/renderer/src/main.tsx",
+      "sha256": "82d6220b948be52e8fd1b36f3efc0a87310c0da5dc3c9670f32f46bb99661d30"
+    },
+    {
+      "path": "apps/renderer/src/style.css",
+      "sha256": "a32efc084cfb4fc483610aff9a5a1a98b6a49e01cab506e9a5976557e6f4e94a"
+    },
+    {
+      "path": "apps/renderer/src/memory/memory-ui.css",
+      "sha256": "1abf83f33b58585638db2de15d972d87716be3adae812fad76bba1d84eff3ed5"
+    },
+    {
+      "path": "apps/renderer/src/features/mcp/mcp.css",
+      "sha256": "a0b32cbe8d839fbd42d87611ae36803e6eb8b77371297b0e2ce2d76dfc1fb720"
+    },
+    {
+      "path": "apps/renderer/package.json",
+      "sha256": "7d9f0fb54cd94ae5dc0db3dd625deb67dc6cdcff47361be39aeaadc4e0eb0792"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "b36142ba734d13ad253d707777b30d1ec08e283283c75246de6729e1cfd1c3ed"
+    }
+  ],
+  "environment": {
+    "platform": "linux",
+    "arch": "arm64",
+    "versions": {
+      "node": "24.21.0",
+      "acorn": "8.18.0",
+      "ada": "4.0.0",
+      "amaro": "1.1.11",
+      "ares": "1.34.8",
+      "brotli": "1.2.0",
+      "cldr": "48.0",
+      "icu": "78.2",
+      "llhttp": "9.4.3",
+      "merve": "1.2.2",
+      "modules": "149",
+      "napi": "10",
+      "nbytes": "0.1.4",
+      "ncrypto": "0.0.1",
+      "nghttp2": "1.70.0",
+      "nghttp3": "",
+      "ngtcp2": "",
+      "openssl": "0.0.0",
+      "simdjson": "4.6.7",
+      "simdutf": "7.7.0",
+      "sqlite": "3.53.4",
+      "tz": "2026d",
+      "undici": "7.29.1",
+      "unicode": "17.0",
+      "uv": "1.52.1",
+      "uvwasi": "0.0.23",
+      "v8": "15.2.124.37-electron.0",
+      "zlib": "1.3.2.1-motley",
+      "zstd": "1.6.0",
+      "electron": "44.7.2",
+      "chrome": "152.0.7977.149"
+    }
+  },
+  "sourceSha": "eb30e122763bbcd8a8a69e06c5b7af1ec413fb47",
+  "diffDigest": null,
+  "sourceBinding": "Host verified every indexed source-file hash against the exact committed source snapshot; later evidence-only commits must preserve these inputs.",
+  "captures": [
+    {
+      "name": "comparison-ready-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-ready-900.png",
+      "sha256": "f8294a532cc7e036a83aed253b424d429091a529fe25cd4fb608237b6cea35ce",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-ready-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-ready-760.png",
+      "sha256": "d3f0b44016a60839ccb84d759674759c532dc5cbb7dc6758487c79fe48fa8ae3",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-expanded-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-expanded-900.png",
+      "sha256": "53195bf19247af721691396fa96aaa342ecbf9b51a2ac529b4f665a825ee97cd",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-expanded-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-expanded-760.png",
+      "sha256": "1b336146d42af7b73d4d45fcd290e9fb7d04b669710518ccbb8d438ee736eb31",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-pending-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-pending-900.png",
+      "sha256": "232833768cdb44aaa8b732dae9cc05196c42c908349ae8d822f8bce8d1f33792",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-pending-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-pending-760.png",
+      "sha256": "edd63c3766ff8e9f62b64416b07bdaca0c5f014f880cb04498f7b631f3144d56",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-answered-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-answered-900.png",
+      "sha256": "516bcb3d63282a860737fbf10ab8f8a6246904d87dc60da8a4aa6b3a2c948e2d",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-answered-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-answered-760.png",
+      "sha256": "1196bee2f4e8d7e64872f35397e47d256f21f0e4beb80bafcb02afb80dbb6c0b",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-find-dark-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-find-dark-900.png",
+      "sha256": "a91a8ff3a76b3500aa77e5055f2121a930bfd7592ea5db1a1234858b04fe3d89",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-find-dark-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-find-dark-760.png",
+      "sha256": "a62db6e947e2c1bdf7a2c984924b7a7b6f17b6e110861bece8c8fb393218918a",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-find-light-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-find-light-900.png",
+      "sha256": "bba6aa5d8965522c4d023ade3f62e30e4ceb75ed16ed2ffc46eb83214e43c468",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": false,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-find-light-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-find-light-760.png",
+      "sha256": "b083b3849e0f64db2b1654a6e8c806128758cabfa858d6dc83d33ebd41cfd14d",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": false,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-find-forced-reduced-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-find-forced-reduced-900.png",
+      "sha256": "173623277e36165a6fc4549a67b6071ae9a660e2eb21ce42c56680f1d83426d4",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": true,
+      "reducedMotion": true
+    },
+    {
+      "name": "comparison-find-forced-reduced-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-find-forced-reduced-760.png",
+      "sha256": "415f3879a0f77ccfcbc3c658fced8791961e9a5035639900da57ceb48ab70b22",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": true,
+      "reducedMotion": true
+    },
+    {
+      "name": "comparison-find-reduced-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-find-reduced-900.png",
+      "sha256": "a91a8ff3a76b3500aa77e5055f2121a930bfd7592ea5db1a1234858b04fe3d89",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": true
+    },
+    {
+      "name": "comparison-find-reduced-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-find-reduced-760.png",
+      "sha256": "4c0c48938baf71b09d3c2b83a9daea6a710e812e1076e0a04bd4372bbea8d7e2",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": true
+    },
+    {
+      "name": "comparison-composer-focus-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-composer-focus-900.png",
+      "sha256": "f7bd47d29ea371e398c492952f6765ff102fddb3730d0c9d69cd6468ccd4aa45",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-composer-focus-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-composer-focus-760.png",
+      "sha256": "2d54cafa248bc6f6c99f15069d8283e1cc450c63077b8569ad64213de6e8b18d",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-memories-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-memories-900.png",
+      "sha256": "b743880f26f097c5921f102adabac3bfaccf3f1fe7ce805ce1538629bb365623",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-memories-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-memories-760.png",
+      "sha256": "5f3c4eddf8f0efa48b4da4eb006efd086ee13910f3686462657e2c9c2355456f",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-skills-mcp-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-skills-mcp-900.png",
+      "sha256": "4047307ccb17bfbafe3769cbe6c6659d32da976c437fb7840d32fe4da1519ec3",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-skills-mcp-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-skills-mcp-760.png",
+      "sha256": "66ff27d6bbd40fbee34c119b955892f8282603c42385aed1df0f73babfb9d506",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-inbox-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-inbox-900.png",
+      "sha256": "54da144bbac60f8f68285976463e565a032304701ff18e40530792f177e21d35",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-inbox-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-inbox-760.png",
+      "sha256": "ca19d326652e2f07f4cef301cdcc1ed8130c6b0d8fc970bdddbd50f0ced49dc2",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-failed-900",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-failed-900.png",
+      "sha256": "4713f9d5b3a0266d8ac7705d26d4188be5ffdae1641b941753b8e201f8a9571a",
+      "viewport": {
+        "width": 900,
+        "height": 673
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    },
+    {
+      "name": "comparison-failed-760",
+      "path": "/work/test-results/desktop/renderer-comparison-render-d2001-tures-at-both-desktop-sizes/comparison-failed-760.png",
+      "sha256": "b2c5ee94506363f7b95e8bb8b7b749d39fa2290ce22ebb8f24fd190b926c8ffc",
+      "viewport": {
+        "width": 760,
+        "height": 533
+      },
+      "darkPreference": true,
+      "forcedColors": false,
+      "reducedMotion": false
+    }
+  ]
+}

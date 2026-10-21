@@ -2881,3 +2881,8 @@ and comparison observations, COMPLETE final Electron, final exact-head verificat
 and fresh independent Review remain **pending_host/unrun**. Source and authored
 regressions remain ready_for_validation; documentation and offline checks do not
 resolve or waive the missing screenshot proof.
+
+
+### Issue #124 host screenshot evidence collected
+
+The host has completed the previously missing 26 baseline/final screenshot pairs in actual isolated Linux/Xvfb Electron. Baseline eb30e122 and product candidate 22254cb7 use identical comparison test source and unchanged trusted fixtures, with a separately hashed test-only baseline overlay. The [completed evidence index](evidence/issue-124/comparison-plan.json) and [visual comparison record](evidence/issue-124/README.md#host-completed-comparison-evidence-2026-10-21) retain all 52 PNGs, source/runtime identities, verified hashes and candid observations including asynchronous frame differences. Product candidate 22254cb7 passed all ordinary gates and the complete 243-test Electron suite. Screenshot collection is no longer pending; this evidence-only final head still requires complete exact-head verification and independent Review. Earlier Coding pending statements above are historical.

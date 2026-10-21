@@ -35,12 +35,12 @@
   "currentReadiness": {
     "artifactCounts": {
       "pairs": 26,
-      "baseline": 0,
-      "final": 0,
-      "observations": 0
+      "baseline": 26,
+      "final": 26,
+      "observations": 26
     },
-    "baselineSourceSha": null,
-    "finalSourceSha": null,
+    "baselineSourceSha": "eb30e122763bbcd8a8a69e06c5b7af1ec413fb47",
+    "finalSourceSha": "22254cb7f1b453e84d99fe9dc7cf57eec13ea96e",
     "productInputHashesMatch": true,
     "retainedListingHashesMatch": true,
     "repositoryAndInstalledLockfilesMatch": true,
@@ -83,15 +83,15 @@
   "inputHashes": [
     {
       "path": "docs/STATUS.md",
-      "sha256": "1de7e952333b3cd7ee40f530377ac19c235826c2ec640d98fa6e7bb687bf31c4"
+      "sha256": "29972e1131dee1329ead174d8b371e5d65c5f12437fdf6f0084a4a7d0a77d26f"
     },
     {
       "path": "docs/evidence/issue-124/README.md",
-      "sha256": "914406352183b98a790e4a81901aaa92ae5dee03c0f18f8aa7536f2144f91c23"
+      "sha256": "ca553405a7aa93f3a7d77d4d90b1ead5f82241c9adb2f6ccb4f99cc85c812d3d"
     },
     {
       "path": "docs/evidence/issue-124/comparison-plan.json",
-      "sha256": "43ef4ac23ead58375a7d50702a095bfd82ceee0fa4275bf96eb920f19af98002"
+      "sha256": "d2126a4bba3ae92aec4044dbc75464053c92ac87c240299cbd0899b54e7eaea5"
     },
     {
       "path": "tests/desktop/renderer-comparison.spec.ts",
@@ -102,19 +102,14 @@
       "sha256": "2cc2e39e6b1bb628a21e21866680eefb59ae39a8cac138cb15da4dfc30d00cd1"
     }
   ],
-  "remainingFindingResolved": false,
+  "remainingFindingResolved": "Host collection completed; subject to fresh independent Review",
   "regressionDecision": "Review reconfirms no production defect. Missing baseline/final screenshot evidence cannot be reproduced as a product regression. Preserve existing comparison journey and all assertions; actual collection is pending_host/unrun.",
   "pendingHost": [
-    "Capture identical synthetic baseline/final states in isolated Electron at both desktop sizes",
-    "Retain baseline/final SHA/diff, environment, commands and any test-only overlay identity",
-    "Supply actual PNG paths/hashes and comparison observations for all required pairs",
-    "Provide COMPLETE final isolated Electron result",
-    "Final exact-head verification and fresh independent Review"
+    "Repeat complete final-head verification and fresh independent Review"
   ],
   "limits": [
-    "No new screenshot or final Electron execution result was supplied or produced in this phase.",
-    "Historical screenshots from unrelated feature snapshots are not substituted for comparable baseline/final evidence.",
-    "Source hashes, a capture plan, documentation and offline checks do not resolve A6."
+    "All images use public synthetic fixtures in Linux/Xvfb Electron, not native macOS certification.",
+    "Asynchronous streaming and Agent-status frame differences are recorded in the comparison index."
   ],
   "previousReviewHeads": [
     "b6c556fe40b391a9ccac17d01a4f973de6ddb7f2"

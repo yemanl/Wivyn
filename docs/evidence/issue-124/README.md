@@ -277,3 +277,16 @@ comparison remain **pending_host/unrun**, and the P2 finding is **not resolved**
 Implementation remains **ready_for_validation** under the assigned Coding/host
 boundary. The [latest Review-readiness record](review-readiness.json) separates
 supplied Review facts, newly executed checks and the unchanged missing evidence.
+
+
+## Host-completed comparison evidence (2026-10-21)
+
+This section supersedes the earlier pending screenshot statements, which record what Coding had available before host collection. The host has now run the exact same comparison spec on baseline `eb30e122763bbcd8a8a69e06c5b7af1ec413fb47` and product candidate `22254cb7f1b453e84d99fe9dc7cf57eec13ea96e` using the trusted isolated Linux/Xvfb Electron runner. Only the comparison test was overlaid onto the baseline; its SHA-256 is `d9cc568fff6cb2d6c2e9b51069ee429930b9a10fa66b6645b0465107085b72d2`. No baseline product, dependency or fixture was changed.
+
+All **26 pairs / 52 real PNGs** are retained in [the completed index](comparison-plan.json), with source identities, host artifact paths, measured viewport/media, exact PNG hashes and per-state observations. Both runs use the same Linux/arm64 Electron 44.7.2 / Chromium 152.0.7977.149; requested outer windows are 900×700 and 760×560, measured content viewports 900×673 and 760×533. Hashes in both attached state indexes were verified against committed source snapshots.
+
+[Ready/expanded/pending/answered](comparison/contact-1.png) · [Find and accessibility media](comparison/contact-2.png) · [Focus and panels](comparison/contact-3.png) · [Failure states](comparison/contact-4.png). Individual unscaled images and their hashes are linked in the JSON index. All content is synthetic fixture data.
+
+Visual inspection found the expected dark-token/typography/icon changes, retained navigation/composer/status, focus outlines, Find distinction and panel scroll. Native OS-light intentionally leaves the final renderer dark. Two timing differences are recorded rather than hidden: provisional streaming text has arrived in one final pending frame, and the Agent label differs in the failed frames. These are not pixel-identical snapshots or a claim of identical event timing. Static reduced-motion screenshots do not independently prove animation suppression. Behavioral/media assertions and the complete Electron suite remain separate gates.
+
+Candidate `22254cb7f1b453e84d99fe9dc7cf57eec13ea96e` passed docs/typecheck/1,029 core-integration tests/30 script tests (one platform skip)/smoke/build/bundle-check and **243 complete isolated Electron tests**. The capture collection is complete; the new evidence-only head still requires final exact-head verification and fresh independent Review. No implementation, dependency, fixture or test assertion changes were made for this evidence completion.
