@@ -22,6 +22,17 @@ async function openLatched(page: Page) {
 async function journal(desktop: { directory: string }) {
   return RunNowJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-run-now-requests.json'), 'utf8'))).entries;
 }
+/**
+ * Reads the retained journal without assuming the live path is readable. While a
+ * test obstruction replaces it with a directory, the exact preserved bytes live at
+ * `<journal>.original`; after restoration they are back at the live path. This keeps
+ * evidence-reading ordering explicit instead of failing with EISDIR.
+ */
+async function journalEvidence(desktop: { directory: string }, where: 'live' | 'preserved') {
+  const base = join(desktop.directory, 'desktop-run-now-requests.json');
+  const bytes = await readFile(where === 'live' ? base : base + '.original', 'utf8');
+  return { entries: RunNowJournalSchema.parse(JSON.parse(bytes)).entries, bytes };
+}
 async function seed(page: Page, title: string, options: { capabilities?: boolean; budget?: { modelRequests: number; toolCalls: number; durationMs: number } } = {}) {
   const source = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
@@ -438,11 +449,17 @@ test('genuine normal Run now with an automatic cleanup persistence failure latch
   await expect(receiptRegion).toBeVisible({ timeout: 30_000 });
   // The receipt's own alert keeps the authoritative verdict truthful and actionable.
   await expect(receiptRegion).toContainText('Verified accepted. Local request cleanup is unresolved');
-  const saved = (await journal(desktop))[0]!;
+  // The obstruction is active, so evidence is read from the byte-identical preserved
+  // copy rather than the now-unreadable live path.
+  const preserved = await journalEvidence(desktop, 'preserved');
+  expect(preserved.entries).toHaveLength(1);
+  const saved = preserved.entries[0]!;
   expect(saved.input.conversationId).toBe(source); expect(saved.input.routineId).toBe(routine.routineId);
   const fault = await app.evaluate(() => (globalThis as unknown as { __cleanupFault: { fired: boolean; preserved: string } }).__cleanupFault);
   expect(fault.fired).toBe(true);
   expect(fault.preserved).toContain(saved.input.requestId);
+  // The bytes the fault preserved are exactly the bytes on disk before the obstruction.
+  expect(JSON.parse(fault.preserved).entries).toEqual(preserved.entries);
   expect(desktop.calls()).toBeGreaterThan(calls);
   const occurrence = await page.evaluate(async routineId => (await window.wivyn.proactive.occurrences({ routineId, limit: 32 })).items.find(o => o.kind === 'run_now')!, routine.routineId);
   expect(occurrence.revision).toBe(saved.input.expectedRevision);
@@ -471,7 +488,11 @@ test('genuine normal Run now with an automatic cleanup persistence failure latch
     await rm(file, { recursive: true, force: true });
     await rename(file + '.original', file);
   });
-  expect(await journal(desktop)).toEqual([saved]);
+  // After restoring only the test obstruction, the live journal equals the snapshot
+  // taken before it and is byte-identical to the preserved copy.
+  const restored = await journalEvidence(desktop, 'live');
+  expect(restored.entries).toEqual(preserved.entries);
+  expect(restored.bytes).toBe(preserved.bytes);
   // Full quit and keyless reopen: the retained request is re-read from disk and still
   // proves the same acceptance, with no provider configured and nothing resent.
   const reopenedCalls = desktop.calls();

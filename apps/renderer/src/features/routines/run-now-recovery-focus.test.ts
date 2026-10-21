@@ -69,11 +69,34 @@ test('a held layout callback leaves a deliberately moved focus untouched (modele
   assert.equal(f.doc.activeElement, elsewhere, 'a held completion must not steal moved focus');
   assert.equal(f.transfers.length, 0, 'no later focus replay may target a moved owner');
 });
-test('an authoritative removal without a mounted detail still focuses discovery once (modeled)', () => {
-  const f = fixture(); f.ports.state = { removed: true }; f.ports.removedFocus = { current: false }; f.ports.blocked = false; f.commit();
-  // The explicit removal flag is what moves focus: no captured source is involved.
-  assert.equal(f.transfers.length, 1);
+test('removal focus returns to discovery only while the initiator still owns focus (modeled)', () => {
+  const f = fixture(); f.capture(); f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+  assert.equal(f.transfers.length, 1, 'an owning initiator returns focus to discovery');
   assert.equal((f.transfers[0] as { node: unknown }).node, (f as unknown as { ports: { refresh: { current: unknown } } }).ports.refresh.current);
   assert.equal(f.reveals.length, 1, 'removal reveals the control to the owner');
   f.commit(); assert.equal(f.transfers.length, 1, 'a later commit cannot replay the removal focus');
+});
+test('removal after a deliberate move or a direct blur keeps the owner position (modeled)', () => {
+  for (const moved of ['focusin', 'blur'] as const) {
+    const f = fixture(); f.capture();
+    if (moved === 'focusin') {
+      const elsewhere = new (f.origin.constructor as new () => { focus(): void })();
+      elsewhere.focus();
+      // The owner's move is delivered as a focusin on the document, exactly as a real
+      // browser would; the capture listener records it as deliberate movement.
+      const focusin = new Event('focusin'); Object.defineProperty(focusin, 'target', { value: elsewhere });
+      f.doc.dispatchEvent(focusin);
+      f.transfers.length = 0;
+    } else { f.origin.blur(); }
+    f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+    assert.equal(f.transfers.length, 0, `${moved}: removal must not steal focus`);
+    assert.equal(f.reveals.length, 0, `${moved}: removal must not scroll/reveal`);
+    if (moved === 'blur') assert.equal(f.doc.activeElement, f.doc.body, 'blur leaves focus on nonfocusable content');
+    f.commit(); assert.equal(f.transfers.length, 0, `${moved}: no later replay`);
+  }
+});
+test('removal whose own focused control disappeared still returns focus (modeled)', () => {
+  const f = fixture(); f.capture(); f.ports.removedFocus = { current: true }; f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+  assert.equal(f.transfers.length, 1, 'a removed focused control returns focus to discovery');
+  assert.equal(f.reveals.length, 1);
 });

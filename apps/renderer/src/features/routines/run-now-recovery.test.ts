@@ -317,3 +317,93 @@ test('a held comparison or read cannot publish detail, proof or acceptance after
   assert.equal(recovery2.state().entry, null); assert.equal(recovery2.state().phase, 'idle');
   assert.equal(recovery2.state().busy, false);
 });
+test('shared authoritative cleanup invalidates an already displayed detail, proof and actions in every controller', async () => {
+  const i = input(); const entry: RunNowEntry = { input: i, capturedAt: '2026-10-21T01:00:00.000Z' }; const savedAck = ack(i);
+  let listed = true; let callbacks = 0;
+  const client: RunNowCustodyClient = { async summaries() { return listed ? [entry] : []; }, async read() { return entry; },
+    async reconcile(v) { return { input: v, disposition: 'accepted', acknowledgement: savedAck }; },
+    async acknowledge() {}, async release() {}, async retry() { throw new Error(); }, async capture() { return savedAck; }, async legacyAck() {} };
+  const session = createRunNowRecoverySession();
+  const shown = createRunNowRecovery(client, session, () => callbacks++);
+  await shown.refresh(); await shown.inspect(i); await shown.compare();
+  assert.equal(shown.state().phase, 'accepted');
+  // Normal cleanup elsewhere (the receipt's own path) removes the tuple.
+  session.retire(i); listed = false; await shown.refresh();
+  assert.deepEqual(shown.state().entries, []);
+  assert.equal(shown.state().entry, null, 'a removed request must not stay displayed');
+  assert.equal(shown.state().proof, null, 'accepted proof must not survive removal');
+  assert.equal(shown.state().phase, 'idle');
+  assert.equal(shown.state().accepted, null);
+  // Even without a subsequent discovery read, the shared settlement invalidates it.
+  const second = createRunNowRecovery(client, session, () => callbacks++);
+  listed = true; await second.refresh(); await second.inspect(i);
+  session.retire(i);
+  assert.equal(second.state().entry, null); assert.equal(second.state().proof, null);
+  assert.equal(second.state().removed, true);
+  second.consumeRemoval(); shown.consumeRemoval();
+  assert.equal(second.state().removed, false, 'the removal announcement is consumed once');
+});
+for (const held of ['read', 'comparison'] as const) test(`a held ${held} rejection after authoritative removal resolves to the removal, never a stuck checking phase`, async () => {
+  const i = input(); const entry: RunNowEntry = { input: i, capturedAt: '2026-10-21T01:00:00.000Z' }; const savedAck = ack(i);
+  let reject!: (e: Error) => void; let callbacks = 0;
+  const client: RunNowCustodyClient = { async summaries() { return [entry]; },
+    read: held === 'read' ? () => new Promise((_, r) => { reject = r; }) : async () => entry,
+    reconcile: held === 'comparison' ? () => new Promise<RunNowComparison>((_, r) => { reject = r; }) : async v => ({ input: v, disposition: 'accepted' as const, acknowledgement: savedAck }),
+    async acknowledge() {}, async release() {}, async retry() { throw new Error(); }, async capture() { return savedAck; }, async legacyAck() {} };
+  const session = createRunNowRecoverySession(); const recovery = createRunNowRecovery(client, session, () => callbacks++);
+  await recovery.refresh();
+  let pending: Promise<void>;
+  if (held === 'read') pending = recovery.inspect(i);
+  else { await recovery.inspect(i); pending = recovery.compare(); }
+  pending.catch(() => {});
+  while (!reject!) await new Promise(r => setImmediate(r));
+  session.retire(i); reject(new Error('runtime_unavailable')); await pending;
+  assert.equal(recovery.state().entry, null, 'the removed entry is not still displayed');
+  assert.equal(recovery.state().proof, null); assert.equal(recovery.state().phase, 'idle');
+  assert.equal(recovery.state().busy, false); assert.equal(callbacks, 0);
+});
+test('a retry result held past matching cleanup cannot republish accepted proof or invoke the acceptance callback', async () => {
+  const i = input(); const entry: RunNowEntry = { input: i, capturedAt: '2026-10-21T01:00:00.000Z' }; const savedAck = ack(i);
+  let release!: (v: RunNowComparison) => void; let callbacks = 0;
+  const client: RunNowCustodyClient = { async summaries() { return [entry]; }, async read() { return entry; },
+    async reconcile(v) { return { input: v, disposition: 'absent' }; }, async acknowledge() {}, async release() {},
+    retry: () => new Promise<RunNowComparison>(r => { release = r; }), async capture() { return savedAck; }, async legacyAck() {} };
+  const session = createRunNowRecoverySession(); const recovery = createRunNowRecovery(client, session, () => callbacks++);
+  await recovery.refresh(); await recovery.inspect(i); await recovery.compare();
+  const pending = recovery.retry(); pending.catch(() => {});
+  while (!release!) await new Promise(r => setImmediate(r));
+  // The tuple is settled by cleanup while the retry reply is in flight.
+  session.retire(i);
+  release({ input: i, disposition: 'accepted', acknowledgement: savedAck });
+  await pending;
+  assert.equal(recovery.state().proof, null, 'a settled retry reply must not publish proof');
+  assert.equal(recovery.state().phase, 'idle');
+  assert.equal(callbacks, 0, 'a settled retry reply must not invoke onAccepted');
+  assert.equal(session.fact(i), null);
+  // Durable settlement after unmount is preserved: the shared record still blocks resurrection.
+  recovery.dispose();
+  const after = createRunNowRecovery(client, session, () => callbacks++);
+  await after.refresh(); assert.deepEqual(after.state().entries, []); assert.equal(session.fact(i), null);
+});
+test('the removal announcement is one-shot: later shared-session changes cannot re-announce or replay it', async () => {
+  const i = input(); const entry: RunNowEntry = { input: i, capturedAt: '2026-10-21T01:00:00.000Z' }; const savedAck = ack(i);
+  const client: RunNowCustodyClient = { async summaries() { return [entry]; }, async read() { return entry; },
+    async reconcile(v) { return { input: v, disposition: 'accepted', acknowledgement: savedAck }; },
+    async acknowledge() {}, async release() {}, async retry() { throw new Error(); }, async capture() { return savedAck; }, async legacyAck() {} };
+  const session = createRunNowRecoverySession(); const recovery = createRunNowRecovery(client, session);
+  let announcements = 0;
+  recovery.subscribe(() => { if (recovery.state().removed) announcements++; });
+  await recovery.refresh(); await recovery.inspect(i); await recovery.compare();
+  session.retire(i);
+  assert.equal(announcements, 1, 'removal is announced exactly once');
+  recovery.consumeRemoval();
+  // Unrelated shared-session activity, including touching the same settled tuple again,
+  // must not resurrect the announcement.
+  const other = input();
+  session.accept({ input: other, disposition: 'accepted', acknowledgement: savedAck });
+  session.settle(i);
+  await recovery.refresh();
+  assert.equal(announcements, 1);
+  assert.equal(recovery.state().removed, false);
+  assert.equal(recovery.state().entry, null);
+});

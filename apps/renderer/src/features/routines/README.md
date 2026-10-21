@@ -307,9 +307,13 @@ acceptance/occurrence and truthful unavailable/uncertain states. A successful
 conditional removal advances discovery, records settlement even when no in-window
 operation is registered, and settles an exactly matching registered operation so its
 owning write finishes; stale summaries are filtered against settled identities so a
-removed tuple cannot reappear. Removal publishes a one-shot signal that returns focus
-and reveal to discovery exactly once, consumed on the first eligible commit and never
-replayed. Read ownership is
+removed tuple cannot reappear. Removal publishes a one-shot signal, consumed on the first eligible commit and never
+replayed, that returns focus and reveal to discovery only while the initiating action
+still owns focus (or its own focused control disappeared without later owner movement);
+a deliberate move or direct blur keeps the owner's position and scroll. Every mounted
+controller drops a displayed entry, proof and action eligibility as soon as the shared
+record settles that tuple, and held read, comparison or retry replies for it resolve to
+the removal. Read ownership is
 tracked separately from presentation, so a redirected or superseded read still
 releases its own busy flag while never clearing a newer operation's. Accepted facts,
 detail and comparison publication are gated on that same shared settlement: a reply

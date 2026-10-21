@@ -59,12 +59,32 @@ export type RunNowRecoveryState = { entries: RunNowEntry[]; entry: RunNowEntry |
 export function createRunNowRecovery(client: RunNowCustodyClient, session = runNowRecoverySession, onAccepted: (proof: RunNowComparison) => void = () => {}, navigation: () => number = () => 0) {
   let state: RunNowRecoveryState = { entries: [], entry: null, proof: null, accepted: session.latest(), phase: 'idle', ready: false, busy: false, lastDisposition: null, message: '', removed: false };
   let generation = 0, discovery = 0, alive = true, connected = true, uncertain = false, acting = false;
+  // The exact tuple this controller is presenting or currently reading. Shared
+  // settlement is checked against it so a held reply for a removed request cannot
+  // leave the view stuck in a pending phase.
+  let focused: RunNowInput | null = null;
   // The owning read releases its own busy flag even when navigation makes it stale.
   let busyOwner: number | null = null;
   const startBusy = (token: number) => { busyOwner = token; set({ busy: true }); };
   const endBusy = (token: number) => { if (busyOwner === token) { busyOwner = null; if (alive) set({ busy: acting }); } };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<RunNowRecoveryState>) => { state = { ...state, ...patch }; for (const l of listeners) l(); };
+  /**
+   * Authoritative settlement can happen in any controller (automatic cleanup, the
+   * receipt's own cleanup, another mounted view). The shared record is the only source
+   * of truth, so a matching displayed entry/detail/proof is invalidated immediately
+   * rather than waiting for the next discovery read.
+   */
+  const invalidateSettled = () => {
+    const target = state.entry?.input ?? focused;
+    if (!target || session.settled(target) === undefined) return;
+    // Consume the tracked tuple so a later shared-session change cannot re-announce the
+    // same removal and replay its focus transfer.
+    focused = null;
+    // Nothing about a removed request stays actionable or displayed in any controller.
+    set({ entry: null, proof: null, accepted: null, lastDisposition: null, phase: 'idle', removed: true, entries: state.entries.filter(e => !sameRunNowInput(e.input, target)), message: 'This retained request was removed locally. Nothing was resent.' });
+  };
+  const unsubscribeSettlement = session.subscribe(invalidateSettled);
   function failure(error: unknown) {
     const retained = state.entry ? session.fact(state.entry.input) : session.latest();
     state = { ...state, accepted: retained ?? state.accepted };
@@ -81,10 +101,15 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
     try {
       const entries = RunNowSummariesSchema.parse(await client.summaries());
       if (!alive || !connected || token !== discovery) return;
-      // A stale snapshot must never reinstate an exactly settled tuple.
+      // A stale snapshot must never reinstate an exactly settled tuple, and a settled
+      // detail/proof must not survive discovery.
       const current = session.filter(entries);
-      const accepted = state.entry ? session.fact(state.entry.input) : session.latest();
-      set({ entries: current, ready: true, accepted });
+      const shown = state.entry;
+      const settledEntry = !!shown && session.settled(shown.input) !== undefined;
+      const accepted = shown && !settledEntry ? session.fact(shown.input) : session.latest();
+      set(settledEntry
+        ? { entries: current, ready: true, entry: null, proof: null, accepted, lastDisposition: null, phase: 'idle', removed: true, message: 'This retained request was removed locally. Nothing was resent.' }
+        : { entries: current, ready: true, accepted });
     } catch (error) { if (alive && connected && token === discovery) { generation++; set({ ready: false }); failure(error); } }
   }
   // A read is publishable only while it is current AND its exact tuple has not been
@@ -94,7 +119,7 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
     && (!input || session.settled(input) === undefined);
   async function inspect(input: RunNowInput) {
     if (!alive || !connected || acting || uncertain) return;
-    const token = ++generation, nav = navigation();
+    const token = ++generation, nav = navigation(); focused = input;
     set({ entry: null, proof: null, lastDisposition: null, accepted: session.fact(input), phase: 'checking', message: 'Reading the retained request. Local capture alone does not establish Engine acceptance.' });
     startBusy(token);
     try {
@@ -108,13 +133,18 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
       if (!sameRunNowInput(entry.input, input)) throw new Error();
       const accepted = session.fact(input);
       set({ entry, accepted, proof: null, lastDisposition: accepted ? 'accepted' : null, phase: accepted ? 'accepted' : 'idle', message: accepted ? `Verified accepted. Occurrence: ${accepted.acknowledgement.occurrenceId}. Source: ${accepted.input.conversationId}. Local cleanup remains unresolved. No request was resent.` : 'Request captured locally. Compare with Engine explicitly; inspection never sends work.' });
-    } catch (error) { if (valid(token, nav, input)) failure(error); }
+    } catch (error) {
+      // A rejected read for an authoritatively removed tuple resolves to the removal,
+      // never to an unresolved 'checking' phase that still shows the entry.
+      if (session.settled(input) !== undefined && alive && connected && generation === token) { invalidateSettled(); return; }
+      if (valid(token, nav, input)) failure(error);
+    }
     finally { endBusy(token); }
   }
   async function compare() {
     const entry = state.entry;
     if (!entry || !alive || !connected || state.busy || acting || uncertain) return;
-    const token = ++generation, nav = navigation(); set({ proof: null, phase: 'checking', message: 'Comparing the exact request without resending…' }); startBusy(token);
+    const token = ++generation, nav = navigation(); focused = entry.input; set({ proof: null, phase: 'checking', message: 'Comparing the exact request without resending…' }); startBusy(token);
     try {
       const proof = RunNowComparisonSchema.parse(await client.reconcile(entry.input));
       if (!sameRunNowInput(proof.input, entry.input) || proof.disposition === 'absent' && session.fact(entry.input)) throw new Error();
@@ -142,8 +172,11 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
       if (kind === 'retry') {
         const result = RunNowComparisonSchema.parse(await client.retry(entry.input));
         if (!sameRunNowInput(result.input, entry.input) || result.disposition !== 'accepted') throw new Error();
+        // A retry reply held past authoritative removal must not republish accepted
+        // proof, display actions or invoke the acceptance callback.
+        if (session.settled(entry.input) !== undefined) return;
         session.accept(result);
-        if (valid(token, nav)) { set({ proof: result, lastDisposition: 'accepted', accepted: result, phase: 'accepted', message: 'Verified accepted. The Engine reservation time is shown in the requested run receipt, separately from local capture.' }); onAccepted(result); }
+        if (valid(token, nav, entry.input)) { set({ proof: result, lastDisposition: 'accepted', accepted: result, phase: 'accepted', message: 'Verified accepted. The Engine reservation time is shown in the requested run receipt, separately from local capture.' }); onAccepted(result); }
       } else {
         if (kind === 'acknowledge') {
           // Record exact accepted proof before cleanup, so failure cannot downgrade it.
@@ -156,9 +189,9 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
         // Durable settlement is independent of the initiating mounted view, and an
         // authoritative removal is recorded even without a registered operation.
         session.retire(entry.input);
-        if (valid(token, nav)) set({ entry: null, proof: null, accepted: null, phase: 'idle', removed: true, entries: state.entries.filter(e => !sameRunNowInput(e.input, entry.input)), message: 'Matching local request removed. This does not cancel work or undo effects.' });
+        if (valid(token, nav)) set({ entry: null, proof: null, accepted: null, lastDisposition: null, phase: 'idle', removed: true, entries: state.entries.filter(e => !sameRunNowInput(e.input, entry.input)), message: 'Matching local request removed. This does not cancel work or undo effects.' });
       }
-    } catch (error) { if (valid(token, nav)) failure(error); }
+    } catch (error) { if (valid(token, nav, entry.input)) failure(error); }
     finally { acting = false; endBusy(token); }
   }
   return {
@@ -168,6 +201,6 @@ export function createRunNowRecovery(client: RunNowCustodyClient, session = runN
     refresh, inspect, compare, retry: () => act('retry'), acknowledge: () => act('acknowledge'), release: () => act('release'),
     connection(value: boolean) { if (connected === value) return; connected = value; generation++; discovery++; set({ proof: null, ready: value ? state.ready : false, phase: uncertain ? 'uncertain' : 'unavailable' }); failure(new Error()); },
     invalidate() { generation++; set({ proof: null, phase: 'unavailable' }); },
-    dispose() { alive = false; generation++; discovery++; },
+    dispose() { alive = false; generation++; discovery++; unsubscribeSettlement(); },
   };
 }

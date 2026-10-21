@@ -2686,10 +2686,27 @@ positive control, and new mounted journeys hold successful and failed
 inspection/comparison replies through a direct blur, asserting unchanged owner focus,
 no panel scroll and no later focus replay.
 
+A further Review at `346a549d` returned REWORK for four P2 findings, all corrected in
+source. Shared settlement now invalidates a displayed detail, proof and action
+eligibility in every mounted controller (not just the one performing the removal),
+`refresh()` never retains a settled detail, and held read, comparison and retry replies
+for a settled tuple resolve to the removal instead of a pending phase, stale proof or an
+acceptance callback. Removal focus and reveal transfer only while the initiating action
+still owns focus, so a deliberate move or direct blur keeps the owner's position and
+scroll. The normal-cleanup Electron journey snapshots the genuine entry from the
+preserved byte-identical copy instead of reading the obstructed live path, and compares
+restored bytes with that snapshot after restoring only the obstruction; a new
+default-discovered diagnostic covers that fault-helper and evidence-read ordering. The
+mounted focus journeys now resolve their held inspection first, use a real scrollable
+outer container with measured panel and outer offsets, exercise direct blur as well as a
+focus move, remount without an intervening tab click, and start a genuine connected
+parent Run now in an independent mounted panel before asserting settlement and
+replacement ownership.
+
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **1011 core/integration tests; 24 script tests with one platform skip**,
-plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts`, the new
+offline suite: **1019 core/integration tests; 24 script tests with one platform skip**,
+plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts`, the corrected
 `run-now-recovery-races.spec.ts` and the updated `run-receipt.spec.ts`, `routine-runs.spec.ts` and `routine-revision.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart
 journeys plus mounted held-reply focus coverage. Actual Electron, fresh frozen preparation, final exact-head/diff-bound

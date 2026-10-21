@@ -161,8 +161,10 @@ and [validation limits](../../docs/evidence/issue-119/README.md).
 Legacy allowlisted v7 `proactive.runNow` also enters custody: Main resolves the
 immutable source inside per-routine custody ordering, captures it, compares the
 committed acknowledgement and returns the unchanged v7 occurrence reply immediately.
-The Renderer later retires it with `proactive.legacyAck({conversationId, routineId,
-expectedRevision, requestId, occurrenceId})` only after retaining that exact
-acknowledgement. Main requires the exact tuple plus a fresh ordered accepted
+The Renderer later retires it with the receiver-initiated
+`proactive.runNowRequests.legacyAck({conversationId, routineId, expectedRevision,
+requestId, occurrenceId})` only after retaining that exact acknowledgement. There is
+no separate top-level acknowledgement route: preload simply returns the v7 reply, so
+retirement is always a later explicit Renderer call. Main requires the exact tuple plus a fresh ordered accepted
 comparison before removal, so a lost reply — and any absent or mismatched evidence —
 leaves custody intact and discoverable across restart.

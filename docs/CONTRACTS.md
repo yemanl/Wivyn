@@ -549,8 +549,14 @@ removal (automatic cleanup, recovery acknowledgement or guarded release) invokes
 exactly matching registered parent settlement callback before discarding it, so the
 owning write finishes and cannot block a later change; removal is still recorded when
 no in-window operation exists, and a mismatched or replacement tuple is never settled.
-A removal also publishes a one-shot announcement/focus signal that a later commit
-cannot replay. A later failure cannot settle a replacement or another routine. Reader state is fenced
+A removal also publishes a one-shot announcement that a later commit cannot replay;
+focus returns to discovery only while the initiating action still owns focus, or when
+its own focused control was removed without later owner movement, so a deliberate move
+or direct blur keeps the owner's position and scroll. Shared settlement invalidates
+matching detail, proof and action eligibility in every mounted controller (including
+ones that did not perform the removal), and held read, comparison and retry replies for
+a settled tuple resolve to the removal rather than republishing proof, leaving a
+pending phase or invoking the acceptance callback. A later failure cannot settle a replacement or another routine. Reader state is fenced
 by both read ownership and exact shared settlement: a held comparison or exact-read
 reply arriving after its tuple settled publishes the removal and never accepted proof,
 detail or the acceptance callback. A redirected read releases its own busy flag, and

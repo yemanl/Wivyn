@@ -240,9 +240,11 @@ findings and the corrected implementation:
 
 - **P1 preload awaited legacy_ack before returning the v7 reply (A1).** `runNow` now
   returns the unchanged v7 occurrence immediately; the Renderer retires custody with
-  the narrow `proactive.legacyAck` only after it holds the exact acknowledgement. A
-  lost Renderer delivery therefore keeps custody, and preload no longer removes it
-  while the caller's promise is unresolved. Docs corrected accordingly.
+  the narrow `proactive.runNowRequests.legacyAck` only after it holds the exact
+  acknowledgement. (At this historical head that route was briefly also exposed at
+  the top level; the current preload exposes it only on the custody client.) A lost
+  Renderer delivery therefore keeps custody, and preload never removes it while the
+  caller's promise is unresolved. Docs corrected accordingly.
 - **P1 legacyAck bypassed conditional cleanup authority (A1).** It now requires the
   exact retained tuple **and** a fresh ordered comparison yielding accepted proof
   whose occurrence UUID matches the supplied acknowledgement; absent/uncertain/
@@ -361,6 +363,52 @@ reproduced through the connected production path and corrected in source:
    unchanged, the panel does not scroll and no later commit replays focus; a further
    case covers removal settlement and non-replay across remount.
 
+## Fifth host/Review round (head 346a549d)
+
+The focused Electron rerun passed the corrected journeys, and Review returned REWORK
+with four P2 findings; each was reproduced through connected production code and
+corrected in source:
+
+1. **Shared settlement left stale recovery presentation.** `refresh()` filtered settled
+   summaries but kept `state.entry`, `state.proof` and the phase, so a displayed
+   accepted detail survived removal by the receipt's own cleanup path; held failures
+   after removal left `phase=checking`; and a retry reply held past matching cleanup
+   republished proof and invoked `onAccepted`. Reproduced with the production
+   controller (`entry=true, proof=true, phase=accepted` after cleanup; `phase=checking`
+   on held rejection; `callbacks=1, sharedFact=null` for the held retry). The controller
+   now tracks its exact focused tuple, subscribes to the shared settlement record and
+   immediately invalidates the matching entry, proof, action eligibility and pending
+   phase; `refresh()` never keeps a settled detail; and read, comparison and retry
+   outcomes are all fenced by exact settlement, resolving to the removal instead of a
+   pending phase or a stale callback. Durable settlement after unmount and newer-request
+   ownership are unchanged.
+2. **Removal focus ignored the owner's position.** `state.removed` unconditionally
+   focused discovery and revealed it, even after a deliberate move or direct blur while
+   cleanup was pending. Focus and reveal now transfer only while the captured initiator
+   still owns focus, or when its own focused control disappeared without later owner
+   movement; the announcement is still consumed once and never replayed.
+3. **The normal-cleanup journey read the obstructed journal.** It called the live-path
+   reader after the obstruction made that path a directory (EISDIR). It now snapshots
+   the genuine entry from the preserved byte-identical copy, asserts the fault's
+   preserved bytes equal that snapshot, keeps the real persistence failure and Main
+   latch assertions, restores only the obstruction, and compares the restored live
+   bytes with the snapshot before the keyless reopen. A new default-discovered
+   diagnostic (`apps/desktop/src/resident/run-now-custody-fault.test.ts`) covers the
+   fault-helper and evidence-read ordering, including the EISDIR live read and the
+   latched reads afterwards.
+4. **The mounted focus journeys could not reach their prerequisites.** They now
+   resolve the held exact inspection before any comparison or action, mount a real
+   scrollable outer container with content taller than its viewport and assert both the
+   outer offset and the panel's position, exercise a direct blur as well as a
+   deliberate focus move, remount without an intervening tab click, and start a genuine
+   connected parent Run now in an independent mounted panel before asserting that
+   authoritative removal settles that operation and that a replacement write is still
+   owned independently.
+
+The P3 note was also corrected: current guidance names
+`proactive.runNowRequests.legacyAck` and describes receiver-initiated retirement, with
+the earlier top-level route marked as historical.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -411,10 +459,18 @@ New/extended default-discovered paths:
   keyless absence/inspection and then proves the original retry reaches one exact
   completed task under configured execution; both cleanup-failure journeys obstruct
   only the real acknowledgement persistence step and preserve the actual bytes.
-- `tests/desktop/run-now-recovery-races.spec.ts` (new): mounted production panel with
-  held inspection and comparison ports, asserting unchanged owner focus, no panel
-  scroll and no later focus replay for successful and failed completions, plus
-  removal settlement and non-replay across remount.
+- `tests/desktop/run-now-recovery-races.spec.ts` (new): mounted production panels with
+  held inspection/comparison/action ports and a real scrollable outer container,
+  asserting unchanged owner focus, unchanged outer offset and panel position, direct
+  blur, no later focus replay for successful and failed completions, one-shot removal
+  focus only while the initiator still owns it, remount without an intervening
+  navigation, and settlement of a genuine connected parent operation in an independent
+  mounted panel.
+- `apps/desktop/src/resident/run-now-custody-fault.test.ts` (new): default-discovered
+  coverage of the cleanup fault-helper and evidence-read ordering — preserved bytes
+  equal the pre-obstruction journal, the live read fails with EISDIR while obstructed,
+  the latch rejects every later read/action, and restoring only the obstruction makes
+  the live bytes identical again for a fresh custody instance.
 - `tests/desktop/run-now-legacy.ts` (new spec helper) with `routine-runs.spec.ts` and
   `routine-revision.spec.ts`: the legacy setup reply is retained and acknowledged
   through the guarded receiver method before any later intentional request.
@@ -422,7 +478,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **1011 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **1019 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure
