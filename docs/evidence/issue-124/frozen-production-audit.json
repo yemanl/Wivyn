@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "issue": 124,
+  "status": "measured_frozen_task_snapshot; final SHA binding pending_host",
+  "suppliedReviewedHead": "bc811ce8bddd2cfc30b18c3bb4abdaa41b94193b",
+  "executedSourceSha": null,
+  "executedDiffDigest": null,
+  "environment": {
+    "node": "v22.22.3",
+    "pnpm": "10.6.0",
+    "platform": "linux",
+    "arch": "arm64"
+  },
+  "lockfile": {
+    "path": "pnpm-lock.yaml",
+    "sha256": "298920929cfcf7ad4329452f26b6fbaac82f762fd11774609d238f2746eee1fa",
+    "installedLockfileSha256": "298920929cfcf7ad4329452f26b6fbaac82f762fd11774609d238f2746eee1fa",
+    "match": true,
+    "dependencyInstallation": "preinstalled frozen task snapshot; no install or lockfile edits in this phase"
+  },
+  "commands": [
+    {
+      "command": "pnpm list --filter @wivyn/renderer --prod --depth Infinity --json",
+      "exitCode": 0,
+      "artifact": "frozen-renderer-list.json.gz"
+    },
+    {
+      "command": "pnpm list -r --prod --depth Infinity --json",
+      "exitCode": 0,
+      "artifact": "frozen-workspace-list.json.gz"
+    }
+  ],
+  "artifacts": [
+    {
+      "scope": "renderer",
+      "path": "frozen-renderer-list.json.gz",
+      "compression": "gzip",
+      "uncompressedSha256": "cc6303f3d47ac22cda6127e54b99f1026d2b1a9de367333388344b30c1523f52",
+      "sha256": "3580feb640062af16ed5dd8c4e5f50124ffe16f7f4f414c2c717f3c6a46fde1d",
+      "uncompressedBytes": 3252376,
+      "bytes": 88046
+    },
+    {
+      "scope": "workspace",
+      "path": "frozen-workspace-list.json.gz",
+      "compression": "gzip",
+      "uncompressedSha256": "265982fa190ba78136a10bf516a9982a95ff142c5c17b803cf6cb9a27453261b",
+      "sha256": "8cc27ea968c773959e8b37b085ea110c0b18172217f83495d2dc19bbf7f0a21b",
+      "uncompressedBytes": 11863766,
+      "bytes": 306194
+    }
+  ],
+  "renderer": {
+    "packageNames": 90,
+    "duplicateVersions": []
+  },
+  "workspace": {
+    "packageNames": 192,
+    "duplicateVersions": [
+      {
+        "name": "agent-base",
+        "versions": [
+          "7.1.4",
+          "9.0.0"
+        ]
+      },
+      {
+        "name": "https-proxy-agent",
+        "versions": [
+          "7.0.6",
+          "9.1.0"
+        ]
+      },
+      {
+        "name": "@aws-sdk/token-providers",
+        "versions": [
+          "3.1127.0",
+          "3.1150.0"
+        ]
+      }
+    ]
+  },
+  "baselineComparison": {
+    "status": "consistent with supplied Review; direct baseline audit pending_host",
+    "basis": "Supplied independent Review inspected the full diff and reports existing package versions preserved, all three duplicate names pre-existing, and token-providers 3.1150.0 in the frozen lockfile.",
+    "baselineSourceSha": null,
+    "baselineLockfileSha256": null,
+    "baselineListingArtifact": null,
+    "earlierNoLockfileTokenProviders": "3.1153.0",
+    "currentFrozenTokenProviders": [
+      "3.1127.0",
+      "3.1150.0"
+    ],
+    "newRendererDuplicateNames": []
+  },
+  "productInputHashes": [
+    {
+      "path": "apps/renderer/package.json",
+      "sha256": "ea8779ac9d69a6d0d46271f49eecfa0d6f10ed1f5b58d1696181ea76c90a7efd"
+    },
+    {
+      "path": "apps/renderer/vite.config.ts",
+      "sha256": "ec5cb6478b89705c38b54f3e89867ae8e92f3c47ea24f07bbfbfa27cc3f6ff0e"
+    },
+    {
+      "path": "apps/renderer/tsconfig.json",
+      "sha256": "61c9b77fff7eee5446e0fa5665ec27d44f33f4ece6a278aecc6b97e9f09bfd84"
+    },
+    {
+      "path": "apps/renderer/components.json",
+      "sha256": "cc57b58cd6760f23e518fec7ac890b9becd5e09b9d93fa8c8daf772c17835e36"
+    },
+    {
+      "path": "apps/renderer/src/main.tsx",
+      "sha256": "a429b27b42edae89781212a76851552d9658c4a46dae32cb4a7362f640d323b5"
+    },
+    {
+      "path": "apps/renderer/src/Presentation.tsx",
+      "sha256": "b7b3f3159997b0ab44df26b31a467a1c310381bc789beac254536d74bf26f5eb"
+    },
+    {
+      "path": "apps/renderer/src/theme.css",
+      "sha256": "d189ac5b1eac75da1a6245ffe016dd149c53a6f616b0b5593ebdf7c750230b0e"
+    },
+    {
+      "path": "apps/renderer/src/style.css",
+      "sha256": "c532a3d4b82d277e24ae129c1f213c8399bcfe28d52eac9b9ce817f504a668ea"
+    }
+  ],
+  "remaining": "Host must retain final-head listings and bind the result to final SHA/diff/lockfile, and provide a direct baseline listing comparison. These Coding measurements do not claim final acceptance."
+}

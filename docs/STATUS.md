@@ -2826,3 +2826,33 @@ records actual local checks separately from the historical failed host head.
 Corrected-head exact host verification, COMPLETE isolated Electron, comparable
 screenshots and fresh independent Review remain **pending_host/unrun**;
 implementation and authored regressions remain ready_for_validation.
+
+
+### Issue #124 independent Review: frozen audit and screenshot evidence
+
+Supplied Review at `bc811ce8bddd2cfc30b18c3bb4abdaa41b94193b` passes A1–A4
+and all ordinary verification, but returns REWORK for missing final frozen graph
+and comparable source-bound baseline/final Electron screenshot evidence. It finds
+no substantiated product defect; the concurrent Electron outcome was not supplied.
+
+Coding now retains the actual preinstalled frozen renderer/workspace production
+listings and matching installed/repository lockfile hashes. Renderer audit:
+90 package names, zero duplicate versions. Workspace audit: 192 names, with the
+three documented Engine-side duplicates. The actual token-providers pair is
+3.1127.0 / 3.1150.0; the earlier 3.1153.0 no-lockfile audit is historical. A direct
+baseline listing comparison and final SHA/diff binding remain pending_host.
+
+One new baseline-compatible native capture journey authors 26 matched state/size
+pairs across ready/answered, pending/failed, expanded draft, representative panels,
+Find/focus and accessibility media. At execution it records actual PNG hashes,
+viewport/media, source-file and spec hashes and runtime environment. The companion
+comparison plan keeps baseline/final source identities, artifact paths and outcomes
+null until host execution. No screenshots or baseline source were supplied here,
+and none were captured in Coding; the screenshot finding remains open.
+
+Complete typecheck and all six affected foundation/theme script regressions pass
+locally. Product source, dependency manifests, lockfiles and trusted fixtures/
+runners remain unchanged. See the [retained audit, capture plan and exact evidence](evidence/issue-124/README.md#independent-review-frozen-graph-and-comparable-captures).
+Implementation and authored regressions remain ready_for_validation. Both missing
+host proofs, the COMPLETE final isolated suite and fresh independent Review remain
+**pending_host/unrun**, not accepted or waived by this evidence preparation.

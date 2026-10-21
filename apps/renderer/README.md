@@ -916,3 +916,13 @@ The host independently regenerates the unchanged lockfile. Actual Electron,
 comparable screenshots, final exact-head validation and fresh independent Review
 remain pending_host/unrun; implementation and authored regressions are
 ready_for_validation. Earlier light/dark shell descriptions here are historical.
+
+
+Issue #124's [Review evidence follow-up](../../docs/evidence/issue-124/README.md#independent-review-frozen-graph-and-comparable-captures)
+retains the actual frozen dependency listings separately from the earlier no-lockfile
+audit. The renderer graph has zero duplicate versions; broader existing Engine
+duplicates and final host source binding remain explicit. A baseline-compatible
+native comparison spec now authors the same 26 screenshot states at both desktop
+sizes, attaching PNG/source/spec hashes and runtime metadata when run. The capture
+plan contains no invented paths or source identities: actual baseline/final capture,
+visual comparison and final independent Review remain pending_host/unrun.

@@ -49,7 +49,7 @@ network description was an implementation-time limitation and no longer applies.
   forced-color overrides. Motion uses its documented user preference policy.
   No next-themes, remote assets, renderer network API or additional product flow.
 
-The initial Coding dependency audit (`pnpm list --prod --depth Infinity`) reports **90 packages and zero
+The historical no-lockfile Coding audit (`pnpm list --prod --depth Infinity`) reports **90 packages and zero
 version duplicates**. Recursive workspace audit also reports three existing
 Engine-side duplicate names: agent-base, https-proxy-agent and
 @aws-sdk/token-providers. All three already occur in the original lockfile.
@@ -57,8 +57,18 @@ The sandbox's no-lockfile installation resolves the newer token-providers branch
 as 3.1153.0 rather than the original 3.1150.0. No unrelated manifests or pnpm
 configuration changed. The initial Coding phase left the lockfile byte-identical for host regeneration.
 The supplied host run at `010379145263de7f28beefad4b1638bd4c27a828` subsequently
-passed frozen installation. Final host verification must record its frozen graph. A claim of
-zero duplicates across the entire workspace is **not** made.
+passed frozen installation. This phase has now retained an actual
+[frozen snapshot audit](frozen-production-audit.json) and compressed raw
+[renderer listing](frozen-renderer-list.json.gz) /
+[workspace listing](frozen-workspace-list.json.gz). The repository and installed
+lockfiles have identical SHA-256
+`298920929cfcf7ad4329452f26b6fbaac82f762fd11774609d238f2746eee1fa`.
+The renderer has 90 package names and zero duplicate versions; the wider graph
+has 192 package names and the same three duplicate names. The frozen
+token-providers pair is **3.1127.0 / 3.1150.0**, correcting the earlier
+no-lockfile measurement of 3.1153.0. Final host SHA/diff binding and a direct
+baseline graph comparison remain pending. A claim of zero duplicates across
+the entire workspace is **not** made.
 
 ## Connected implementation and regression map
 
@@ -68,8 +78,8 @@ zero duplicates across the entire workspace is **not** made.
 | A2 | One theme.css palette and Tailwind bindings; semantic text/surface separation, opaque panel colors, fixed dark mode, common system 15px/1.75 reading, pale/wisteria Find, single focus outline. | Script palette/contrast tests pass. Native OS light/dark, both sizes, computed text, Find distinction/forced colors and memory inheritance are authored; pending_host/unrun. |
 | A3 | Presentation wraps the existing App independently of panels; one MotionConfig and dark Toaster, no automatic toast. | Root wiring/build tests pass. Native host identity/navigation test plus supplemental production presentation/Motion context/reduced-motion/toast/keyboard/CSP exercise authored; pending_host/unrun. |
 | A4 | Existing state controllers/transport unchanged; native Button forwards original type/disabled semantics; CSS preserves compact layout and stable selectors. | All 1,029 core/integration tests pass. Existing workspace theme/IME/229/clipboard/4000-character/growth/focus/scroll assertions retained. Full Electron preservation remains pending_host/unrun. |
-| A5 | Exact renderer-only dependency pins; original lockfile unchanged for independent host regeneration. | Build and bundle-check pass. Renderer graph has no duplicates; broader existing duplicates disclosed above. Final host frozen install/audit pending_host/unrun. |
-| A6 | This evidence map, provenance and actual command/source hashes. | Local checks below pass. Complete exact-head host verification, real screenshots and fresh independent Review pending_host/unrun. |
+| A5 | Exact renderer-only dependency pins and retained actual frozen snapshot listings, tied to matching repository/installed lockfile hashes. | Renderer has zero duplicate versions. Wider duplicates match the supplied Review description; direct baseline graph comparison and final SHA-bound host audit remain pending_host. |
+| A6 | This evidence map, provenance, actual command/source hashes and one baseline-compatible native comparison spec with a pending 26-pair capture index. | No baseline/final screenshots were supplied or executed here. Exact-head host gates, actual capture/comparison and fresh independent Review remain pending_host/unrun. |
 
 [Foundation script tests](../../../scripts/renderer-foundation.test.mjs) were
 added before implementation and failed 0/2 on the missing root/config. They now
@@ -99,8 +109,10 @@ Run now custody/recovery. No prior failed Electron files were supplied.
 
 ## Actual checks and limits
 
-[Command/input record](offline-validation.json) contains actual logs' hashes and
-current source/test hashes. Commands ran with Node 22.22.3 and pnpm 10.6.0.
+[Initial command/input record](offline-validation.json) retains historical command
+results and input hashes from implementation. The clean-install and Review
+evidence records below describe their later source snapshots separately. Commands
+used Node 22.22.3 and pnpm 10.6.0; the table below is historical implementation evidence.
 
 | Check | Result |
 | --- | --- |
@@ -167,3 +179,64 @@ suite. No prior failed Electron file was supplied. Complete corrected-head host
 verification, actual Electron, comparable screenshots and fresh independent Review
 remain **pending_host/unrun**. The earlier local record is historical and does not
 establish acceptance of this corrected source.
+
+## Independent Review: frozen graph and comparable captures
+
+Review at `bc811ce8bddd2cfc30b18c3bb4abdaa41b94193b` passes A1–A4 and
+reports frozen installation and all ordinary checks passing (1,029 core/integration
+passes; 30 script passes / one platform skip). It returns REWORK for two P2 evidence
+gaps: the final frozen dependency audit and comparable source-bound baseline/final
+Electron screenshots. The concurrently running Electron suite is not a finding;
+no result for it was supplied to this phase. No production defect was identified.
+
+The old audit mismatch is directly observable: the actual frozen graph lists
+3.1150.0 where the earlier no-lockfile record lists 3.1153.0. The new frozen record
+retains both raw listings, their compressed/uncompressed hashes, actual commands
+and exit codes, matching installed/repository lockfile hashes and product input
+hashes. It separates zero renderer duplicates from the three wider duplicates.
+The supplied Review confirms those names and existing versions predate this Issue;
+a direct baseline listing and final SHA/diff association still require the host.
+The earlier audit remains explicitly historical rather than being relabelled as
+final evidence. No dependencies or lockfiles were modified in this phase.
+
+The screenshot gap remains **open pending host execution**. No baseline checkout,
+Git metadata, PNG artifacts or comparison index was supplied in the Coding snapshot.
+A read-only request for the public PR API returned 404, so no baseline ancestry or
+artifact identity was inferred from it. Docker and Electron execution are unavailable
+here. Documentation, new capture calls and typechecking do not resolve this finding.
+
+To make the required host execution concrete, one new default-discovered
+[comparison journey](../../../tests/desktop/renderer-comparison.spec.ts) uses only
+pre-existing public UI/bridge APIs, enabling the same test source to be applied to
+both baseline and final isolated snapshots. It asserts readiness, native pending →
+answered/failed states, two Find matches, panel readiness, visible composer/status,
+keyboard focus and unchanged expected provider count. It captures 26 state/size pairs:
+ready, expanded draft, pending, answered, Find under native dark/light, Find with
+forced colors/reduced motion, composer focus, Memories, Skills/MCP, Inbox and failure,
+each at 900×700 and 760×560. No presentation-specific expected color, Nova import,
+Toaster assumption or changed fixture is needed on the baseline. Baseline execution
+has not been demonstrated in Coding.
+
+When executed, that spec attaches `renderer-comparison-state-index.json` with each
+actual PNG path and SHA-256, measured viewport/media preferences, capture-spec hash,
+selected renderer/lockfile source hashes and Electron/Node/platform versions. The
+[comparison plan](comparison-plan.json) supplies all 26 pair names with **null**
+baseline/final paths, SHA/diff identities and comparison outcomes until the host
+collects them. It is a plan, not a completed artifact index or visual pass.
+
+Host completion requires selecting the real pre-#124 base from PR ancestry, recording
+any test-only overlay separately, and running the identical comparison spec through
+the unchanged `pnpm e2e:isolated` protocol on baseline and final. Retain both runs'
+actual `environment.json`, PNGs and attached state indexes in controller storage;
+record baseline/final source SHA/diff, full commands and paths in the pair index.
+Capture-specific runs are diagnostic; the COMPLETE final suite and fresh Review
+remain mandatory. The host also retains final-head production listings and a direct
+baseline comparison. These two Review findings are not declared accepted/resolved
+by this Coding phase.
+
+Current checks and source/artifact hashes are recorded in the
+[evidence-readiness record](evidence-readiness.json). Complete workspace/Desktop
+spec typecheck and all six affected foundation/theme script checks pass locally.
+No new product regression is justified by an evidence-only finding; all existing
+behavioral assertions remain intact. No product, manifest, lockfile, trusted
+harness, test-discovery script or policy change is made.

@@ -175,5 +175,21 @@
     "upstreamStylesUnmodified": true,
     "cspUnchanged": true
   },
-  "lockfile": "Unchanged; host regenerates independently from exact renderer manifest."
+  "lockfile": "Unchanged; host regenerates independently from exact renderer manifest.",
+  "initialAuditStatus": "Historical no-lockfile installation; not final frozen acceptance evidence.",
+  "frozenAudit": {
+    "record": "frozen-production-audit.json",
+    "lockfileSha256": "298920929cfcf7ad4329452f26b6fbaac82f762fd11774609d238f2746eee1fa",
+    "rendererDuplicateNames": [],
+    "workspaceDuplicateNames": [
+      "agent-base",
+      "https-proxy-agent",
+      "@aws-sdk/token-providers"
+    ],
+    "frozenTokenProviderVersions": [
+      "3.1127.0",
+      "3.1150.0"
+    ],
+    "finalShaAndBaselineComparison": "pending_host"
+  }
 }

@@ -1,0 +1,396 @@
+{
+  "schemaVersion": 1,
+  "issue": 124,
+  "status": "pending_host/unrun",
+  "spec": "tests/desktop/renderer-comparison.spec.ts",
+  "specSha256": "d9cc568fff6cb2d6c2e9b51069ee429930b9a10fa66b6645b0465107085b72d2",
+  "purpose": "Run identical native capture source on baseline and final isolated Electron; all actual artifact paths and source identities remain unset until host execution.",
+  "baseline": {
+    "sourceSha": null,
+    "diffDigest": null,
+    "environmentArtifact": null,
+    "runArtifactRoot": null,
+    "stateIndexArtifact": null
+  },
+  "final": {
+    "sourceSha": null,
+    "diffDigest": null,
+    "environmentArtifact": null,
+    "runArtifactRoot": null,
+    "stateIndexArtifact": null
+  },
+  "requiredProcedure": [
+    "Host selects and records pre-#124 base SHA from PR ancestry; no baseline checkout or Git metadata is present in Coding.",
+    "Use the identical comparison spec and existing fixture in baseline and final source snapshots; preserve product differences. Record any test-only baseline overlay and its hash/diff separately.",
+    "Run through the unchanged pnpm e2e:isolated runner in OrbStack/Linux/Xvfb for both sources. Do not use native macOS or a browser substitute.",
+    "Retain actual environment.json, source SHA/diff, fixture/spec hashes and renderer-comparison-state-index.json attachments with PNG hashes from each run.",
+    "Pair each state/size below and report observations using actual paths; do not infer visual equivalence from source or authored tests.",
+    "Run the COMPLETE final suite at the same final head; obtain fresh independent Review."
+  ],
+  "captures": [
+    {
+      "state": "ready",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-ready-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "ready",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-ready-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "expanded",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-expanded-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "expanded",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-expanded-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "pending",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-pending-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "pending",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-pending-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "answered",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-answered-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "answered",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-answered-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "find-dark",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-find-dark-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "find-dark",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-find-dark-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "find-light",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-find-light-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "find-light",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-find-light-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "find-forced-reduced",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-find-forced-reduced-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "find-forced-reduced",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-find-forced-reduced-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "find-reduced",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-find-reduced-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "find-reduced",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-find-reduced-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "composer-focus",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-composer-focus-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "composer-focus",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-composer-focus-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "memories",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-memories-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "memories",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-memories-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "skills-mcp",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-skills-mcp-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "skills-mcp",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-skills-mcp-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "inbox",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-inbox-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "inbox",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-inbox-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "failed",
+      "window": {
+        "width": 900,
+        "height": 700
+      },
+      "captureName": "comparison-failed-900.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    },
+    {
+      "state": "failed",
+      "window": {
+        "width": 760,
+        "height": 560
+      },
+      "captureName": "comparison-failed-760.png",
+      "baselineArtifact": null,
+      "finalArtifact": null,
+      "baselineSha256": null,
+      "finalSha256": null,
+      "comparison": null,
+      "status": "pending_host/unrun"
+    }
+  ]
+}
