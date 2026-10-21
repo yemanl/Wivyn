@@ -2763,3 +2763,126 @@ pending_host/unrun. The custody file is unencrypted local transport state, not a
 power-loss or exactly-once-effect guarantee. See the
 [Issue #119 acceptance/evidence record](evidence/issue-119/README.md).
 
+
+## Issue #124: Tailwind v4 / Nova dark foundation (ready for host validation)
+
+The existing renderer now builds through renderer-local Tailwind v4, with official
+shadcn `radix-nova` configuration, Lucide and the three official agent registries.
+CLI 4.22.1 generated the Button/class utility; both match upstream byte-for-byte.
+The existing Send/Retry admission control uses that Button and decorative Lucide
+icons, retaining its text, accessible name, form submission and original state
+owners. No screen layout, navigation, flow, copy, Engine or transport change.
+
+One canonical theme maps the supplied dark palette to semantic variables and
+Tailwind bindings, including shell/memory/MCP consumers and pale/wisteria Find.
+Text consumers no longer use surface-valued `--muted`. Both native OS preferences
+keep dark presentation; reading text shares 15px/1.75 system typography. Opaque
+surfaces, compact controls, active Find distinction and forced-color focus remain.
+Tailwind Preflight is omitted to preserve native control resets and geometry.
+
+One root MotionConfig respects the user's reduced-motion preference, and one dark
+Sonner host remains independent of panel navigation. No automatic toast/demo is
+shipped. Sonner's supported local CSS export is bundled; the renderer Rollup build
+removes its redundant runtime injection helper under the unchanged strict CSP.
+Exact renderer manifest pins are granted; the host owns lockfile generation
+and frozen verification. The initial renderer production audit has 90 packages
+and zero version duplicates. Three pre-existing Engine-side duplicate names in the wider workspace
+are candidly recorded, without unrelated package changes.
+
+Current local verification passes complete typecheck, **1,029 core/integration
+and 30 script tests** (one platform skip), smoke, build, bundle-check and six
+focused foundation/theme regressions. The supplemental presentation bundle also
+compiles through the actual Vite configuration; this is not DOM/Electron execution.
+Four actual Electron cases are authored across the theme/foundation files, including
+three genuine native journeys and one supplemental provider/toast exercise.
+Existing workspace OS-preference, IME/229, clipboard/4000-character, growth,
+geometry, focus and independent history assertions are retained.
+
+Actual Electron, comparable source-bound before/after screenshots, final host
+frozen preparation/lockfile audit, complete exact-head gates and fresh independent
+Review remain **pending_host/unrun**. Readiness is not Issue acceptance. See the
+[A1–A6 evidence and provenance](evidence/issue-124/README.md) for source/check
+hashes, package/CLI versions, dependency caveats and remaining platform limits.
+
+
+### Issue #124 clean-install verification correction
+
+Supplied host validation at `010379145263de7f28beefad4b1638bd4c27a828`
+passed frozen installation, docs, complete typecheck and all 1,029 core/integration
+tests, then failed one script regression (29 passed / 1 failed / 1 platform skip).
+That Vite test depended on compiled contracts from an earlier local build, while
+host ordering runs tests before build. No later gate passed in that supplied run.
+
+The focused regression reproduced the same missing production export locally.
+It now awaits the existing contracts build before Vite, preserving all generated
+utility, CSS, CSP-injection and Preflight assertions and production resolution.
+All six focused checks pass. A full `pnpm test` started with contracts `dist`
+absent passes **1,029 core/integration tests and 30 script tests**, with one platform
+skip and process exit 0. Product source, dependencies/manifests/lockfile, test
+scripts and trusted harness inputs are unchanged in this correction.
+
+The [correction evidence](evidence/issue-124/README.md#clean-install-regression-prerequisite-correction)
+records actual local checks separately from the historical failed host head.
+Corrected-head exact host verification, COMPLETE isolated Electron, comparable
+screenshots and fresh independent Review remain **pending_host/unrun**;
+implementation and authored regressions remain ready_for_validation.
+
+
+### Issue #124 independent Review: frozen audit and screenshot evidence
+
+Supplied Review at `bc811ce8bddd2cfc30b18c3bb4abdaa41b94193b` passes A1–A4
+and all ordinary verification, but returns REWORK for missing final frozen graph
+and comparable source-bound baseline/final Electron screenshot evidence. It finds
+no substantiated product defect; the concurrent Electron outcome was not supplied.
+
+Coding now retains the actual preinstalled frozen renderer/workspace production
+listings and matching installed/repository lockfile hashes. Renderer audit:
+90 package names, zero duplicate versions. Workspace audit: 192 names, with the
+three documented Engine-side duplicates. The actual token-providers pair is
+3.1127.0 / 3.1150.0; the earlier 3.1153.0 no-lockfile audit is historical. A direct
+baseline listing comparison and final SHA/diff binding remain pending_host.
+
+One new baseline-compatible native capture journey authors 26 matched state/size
+pairs across ready/answered, pending/failed, expanded draft, representative panels,
+Find/focus and accessibility media. At execution it records actual PNG hashes,
+viewport/media, source-file and spec hashes and runtime environment. The companion
+comparison plan keeps baseline/final source identities, artifact paths and outcomes
+null until host execution. No screenshots or baseline source were supplied here,
+and none were captured in Coding; the screenshot finding remains open.
+
+Complete typecheck and all six affected foundation/theme script regressions pass
+locally. Product source, dependency manifests, lockfiles and trusted fixtures/
+runners remain unchanged. See the [retained audit, capture plan and exact evidence](evidence/issue-124/README.md#independent-review-frozen-graph-and-comparable-captures).
+Implementation and authored regressions remain ready_for_validation. Both missing
+host proofs, the COMPLETE final isolated suite and fresh independent Review remain
+**pending_host/unrun**, not accepted or waived by this evidence preparation.
+
+
+### Issue #124 latest Review: A5 accepted; A6 screenshot collection pending host
+
+Supplied independent Review at `c1d427554134a29f6d850f7e843421d14902990d`
+again passes A1–A5, repeats the sole screenshot-evidence P2, and reports
+successful frozen installation and all ordinary gates.
+It verifies the retained frozen listings and their lockfile/product hashes and
+reconstructs the baseline graph from the full diff, confirming the wider Engine
+duplicates predate this Issue. The earlier dependency-audit finding is resolved
+for that reviewed head; no unrelated dependency change is required.
+
+A6's comparable isolated-Electron baseline/final screenshots remain the sole P2.
+No new capture artifacts, source-bound comparison index, baseline checkout or final
+concurrent Electron result were supplied to Coding. The existing 26-pair capture
+journey/plan is preserved. Old screenshots from other feature snapshots are not
+claimed as equivalent evidence. Product source, tests, manifests/lockfiles and
+trusted harness inputs are unchanged in this documentation/evidence phase.
+
+The [latest evidence record](evidence/issue-124/README.md#latest-review-dependency-proof-accepted-screenshot-proof-still-required)
+keeps the screenshot finding explicitly open. Host capture, source/artifact binding
+and comparison observations, COMPLETE final Electron, final exact-head verification
+and fresh independent Review remain **pending_host/unrun**. Source and authored
+regressions remain ready_for_validation; documentation and offline checks do not
+resolve or waive the missing screenshot proof.
+
+
+### Issue #124 host screenshot evidence collected
+
+The host has completed the previously missing 26 baseline/final screenshot pairs in actual isolated Linux/Xvfb Electron. Baseline eb30e122 and product candidate 22254cb7 use identical comparison test source and unchanged trusted fixtures, with a separately hashed test-only baseline overlay. The [completed evidence index](evidence/issue-124/comparison-plan.json) and [visual comparison record](evidence/issue-124/README.md#host-completed-comparison-evidence-2026-10-21) retain all 52 PNGs, source/runtime identities, verified hashes and candid observations including asynchronous frame differences. Product candidate 22254cb7 passed all ordinary gates and the complete 243-test Electron suite. Screenshot collection is no longer pending; this evidence-only final head still requires complete exact-head verification and independent Review. Earlier Coding pending statements above are historical.

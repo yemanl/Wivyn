@@ -1,3 +1,6 @@
+import { Presentation } from './Presentation';
+import { Button } from '@/components/ui/button';
+import { ArrowUp, RotateCcw } from 'lucide-react';
 import { createTaskReportMemory, createProactiveReportMemory } from './features/tasks/report-memory';
 import { ActionDestination } from './features/actions/ActionDestination';
 import { useActionNavigation } from './features/actions/use-action-navigation';
@@ -138,7 +141,7 @@ function App() {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); void submit(); }
           }} />
           <div className="composer-actions"><span id="composer-help">{unknown ? 'Original message retained for safe retry' : 'Enter to send · Shift+Enter for a new line'}</span>
-            <button type="submit" disabled={!ready || sending || !draft.trim()}>{unknown ? 'Retry admission' : 'Send'}<span aria-hidden="true">{unknown ? '↻' : '↑'}</span></button>
+            <Button type="submit" disabled={!ready || sending || !draft.trim()}>{unknown ? 'Retry admission' : 'Send'}{unknown ? <RotateCcw aria-hidden="true" size={12} /> : <ArrowUp aria-hidden="true" size={12} />}</Button>
           </div>
         </form>
         {error && <p className="error" role="alert">{error}</p>}
@@ -146,4 +149,4 @@ function App() {
     </footer></div>
   </main>;
 }
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<Presentation><App /></Presentation>);

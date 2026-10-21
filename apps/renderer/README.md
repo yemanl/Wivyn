@@ -880,3 +880,49 @@ mount; remount/reconnect performs no send. Reveal/focus is one-use and
 `preventScroll`, respecting deliberate owner focus movement. See the
 [v14 protocol](../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
 and [A1-A6 evidence](../../docs/evidence/issue-119/README.md).
+
+## Issue #124: Tailwind v4 / Nova presentation foundation
+
+The renderer now builds with Tailwind v4 through its local Vite configuration.
+`components.json` selects the official `radix-nova` style and Lucide, resolves UI
+source under `src/components/ui`, and configures the official AI Elements,
+prompt-kit and Cult UI registries for later ordered cards. Only the generated
+Button and class utility are installed; existing Send/Retry uses that Button with
+decorative Lucide icons and unchanged admission handlers/disabled/read-only rules.
+TypeScript and Vite share the `@/` source alias.
+
+`src/theme.css` owns the dark semantic palette and Tailwind bindings. Legacy
+aliases derive from it. `--muted` is a surface; text uses `--muted-foreground`.
+OS light/dark preferences keep the same dark application. User/agent messages
+and committed result reading share 15px/1.75 system typography, with SF Pro and
+PingFang SC fallbacks. Pale/wisteria Find highlights retain active distinction and
+forced-color handling. Existing desktop geometry and native control resets stay
+in charge: Tailwind Preflight is omitted, and existing CSS remains unlayered.
+
+`Presentation.tsx` wraps the existing App in one `MotionConfig reducedMotion="user"`
+and keeps one dark Sonner Toaster mounted across panels. It adds no automatic
+toast or demonstration control. Sonner's exported stylesheet is bundled locally;
+the renderer's Rollup configuration removes its redundant `__insertCSS` call.
+A production-build regression verifies the CSS and absence of runtime injection.
+It builds the contracts production export before invoking Vite, so it also runs
+from a clean install before the normal root build.
+The CSP, renderer network restrictions and Engine boundaries remain unchanged.
+
+All added renderer dependencies are exact pins under the Issue deps grant. The
+[provenance and acceptance map](../../docs/evidence/issue-124/README.md) records CLI
+4.22.1 generation, official-source hashes, package versions, the dependency audit
+and actual checks. Current generated Button/utils match upstream byte-for-byte.
+The host independently regenerates the unchanged lockfile. Actual Electron,
+comparable screenshots, final exact-head validation and fresh independent Review
+remain pending_host/unrun; implementation and authored regressions are
+ready_for_validation. Earlier light/dark shell descriptions here are historical.
+
+
+Issue #124's [Review evidence follow-up](../../docs/evidence/issue-124/README.md#independent-review-frozen-graph-and-comparable-captures)
+retains the actual frozen dependency listings separately from the earlier no-lockfile
+audit. The renderer graph has zero duplicate versions; broader existing Engine
+duplicates and final host source binding remain explicit. A baseline-compatible
+native comparison spec now authors the same 26 screenshot states at both desktop
+sizes, attaching PNG/source/spec hashes and runtime metadata when run. The capture
+plan contains no invented paths or source identities: actual baseline/final capture,
+visual comparison and final independent Review remain pending_host/unrun.
