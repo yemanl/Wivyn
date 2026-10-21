@@ -2631,6 +2631,13 @@ completion. A new default-discovered regression covers both classifications and
 repeated replaced-root reads. All original strict assertions and the stable-tree
 policy are unchanged.
 
+A further host run at `87332d5da0457f43deb553d73766efa38091caed` failed one
+offline test: a replaced workspace grant was still reported as `file_unavailable`
+when the momentary identity re-check itself observed the root as absent. The
+classification now derives from captured root identity (missing, unreadable,
+symlinked, dev/ino or `realpath` changed) rather than from a transient OS error code,
+with a regression that removes the root and then recreates a replacement tree.
+
 Independent Review at `21424df4d0bf08881e1785984ae86fb108fbb2cc` returned REWORK
 for substantiated defects, all now corrected: legacy Run now removed custody before
 delivering its reply and resolved its source outside custody ordering; a present
@@ -2659,7 +2666,7 @@ assertions. Corrected-source Electron execution remains pending_host/unrun.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **1002 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **1004 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts` and the updated `run-receipt.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart
 journeys. Actual Electron, fresh frozen preparation, final exact-head/diff-bound

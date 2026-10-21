@@ -54,13 +54,6 @@ export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occur
         if (!parsed.success || parsed.data.routineId !== input.routineId || parsed.data.revision !== input.expectedRevision || parsed.data.kind !== 'run_now') throw new Error('runtime_unavailable');
         const acknowledgement = Object.freeze(parsed.data);
         const current = session.state().receipt;
-        // Retire legacy custody only now: the exact acknowledgement is in hand and
-        // will be retained in the session below, so a lost Renderer delivery to the
-        // caller cannot erase the recovery identity in Main.
-        if (!client.runNowRequests && client.legacyAck) {
-          try { await client.legacyAck({ ...retainedInput, occurrenceId: acknowledgement.occurrenceId }); }
-          catch { /* custody stays recoverable; the retained receipt remains authoritative */ }
-        }
         const reusing = current?.requestId === input.requestId;
         if (reusing && !sameOccurrence(current!.acknowledgement, acknowledgement)) throw new Error('runtime_unavailable');
         // Presentation (an existing receipt or a newer status read) is separate from
@@ -72,6 +65,13 @@ export function createRunReceipt(client: Pick<ProactiveClient, 'runNow' | 'occur
           generation++;
           // The exact Engine acknowledgement reaches the receipt path before cleanup.
           session.publish({ receipt: Object.freeze({ requestId: input.requestId, routineId: input.routineId, conversationId: routine.conversationId, title: routine.title, acknowledgement }), confirmed: null, status: 'idle', message: '' });
+        }
+        // Only now, with the exact acknowledgement retained in this window session, is
+        // legacy custody retired. A crash before this point, or a superseded
+        // presentation that never retained it, keeps Main custody.
+        if (!client.runNowRequests && client.legacyAck && (reusing || ownsPresentation)) {
+          try { await client.legacyAck({ ...retainedInput, occurrenceId: acknowledgement.occurrenceId }); }
+          catch { /* custody stays recoverable; the retained receipt remains authoritative */ }
         }
         if (client.runNowRequests) {
           let proof: import('@wivyn/contracts').RunNowComparison;

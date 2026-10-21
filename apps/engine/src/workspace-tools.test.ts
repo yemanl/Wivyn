@@ -394,6 +394,27 @@ test('new ownerless conversation tools are isolated; revoked grant removes tools
   } finally { await agent.close(); await g.close(); await f.close(); }
 });
 
+test('a missing captured root during the identity re-check still classifies as workspace_changed', async () => {
+  const f = await fixture();
+  try {
+    const grant = await workspaceTools(f.root, f.data); assert.ok(grant);
+    const tool = grant.extension.tools![1]!;
+    // Replace the root; the re-check itself may observe the root as absent (ENOENT
+    // from lstat), so classification must come from captured identity, not that code.
+    await rename(f.root, `${f.root}-gone`);
+    for (let i = 0; i < 8; i++) {
+      const result = await tool.execute({ path: 'notes/report.txt' }, {} as never, BACKGROUND_CONTEXT);
+      assert.equal(result.isError, true);
+      assert.match(JSON.stringify(result), /workspace_changed/);
+    }
+    // Recreating a different tree at the same path is still a different captured root.
+    await mkdir(f.root); await writeFile(join(f.root, 'report.txt'), 'PRIVATE_REPLACEMENT');
+    const replaced = await tool.execute({ path: 'report.txt' }, {} as never, BACKGROUND_CONTEXT);
+    assert.equal(replaced.isError, true); assert.match(JSON.stringify(replaced), /workspace_changed/);
+    assert.doesNotMatch(JSON.stringify(replaced), /PRIVATE_REPLACEMENT/);
+  } finally { await f.close(); }
+});
+
 test('a replaced grant reports workspace_changed even when the OS raises during open/read', async () => {
   const f = await fixture();
   try {

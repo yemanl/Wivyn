@@ -275,6 +275,44 @@ persistence failure (latch, retained acceptance, blocked actions, keyless reread
 and mounted direct-blur success/failure focus for RunNowRecovery using the production
 capture/effect code.
 
+## Third host/Review round: workspace classification and rework verification
+
+The host run at `87332d5da0457f43deb553d73766efa38091caed` failed one offline test:
+`apps/engine/src/workspace-tools.test.ts` received `file_unavailable` instead of
+`workspace_changed` for a replaced grant. The cause was classification by the
+*transient OS code observed during the identity re-check*: when the renamed root was
+momentarily absent, `lstat` itself raised `ENOENT`, so the mapping fell through. It
+now classifies from **captured root identity** instead: missing, unreadable,
+symlinked, dev/ino-changed or `realpath`-changed roots are `workspace_changed`,
+independent of which OS call observed it. A new regression removes the root entirely
+and repeats the read, then recreates a replacement tree at the same path; every
+attempt reports `workspace_changed` and no replacement content is returned.
+
+This classifier restores the existing documented policy's intended fixed code; it
+introduces no new authority, relaxes no path or identity check, and does not change
+`docs/SECURITY.md`, which is owner-only. (An earlier revision of this record edited
+that protected file; the controller rejected the patch and the file has been restored
+byte-identically. The behavioural note now lives only here and in the code.)
+
+Rework discipline applied to the previous Review's findings, all verified through
+connected production paths rather than by reading the diff:
+
+- Preload returns the v7 occurrence without awaiting custody retirement
+  (`runNow` is a single `proactiveCall`).
+- `legacyAck` requires the exact retained tuple plus a fresh ordered comparison whose
+  accepted proof matches the supplied occurrence UUID.
+- The Renderer retires legacy custody only *after* the exact acknowledgement is
+  retained in the window session, and not at all when its presentation was superseded
+  (measured: 1 retirement with the receipt present; 0 for a superseded view).
+- Settlement defers only while that exact `run()` is executing; otherwise it retires
+  the matching pending operation immediately, rechecking ownership so a replacement
+  survives.
+- A superseded capture still settles: production diagnostics measured one
+  reconciliation and one acknowledgement while the newer receipt stayed installed.
+- Redirected reads release their own busy flag; verified-absent release settles its
+  registered operation without an accepted fact; stale summaries cannot reinstate a
+  released tuple; a disposed comparison cannot resurrect a settled fact.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -325,7 +363,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **1002 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **1004 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure

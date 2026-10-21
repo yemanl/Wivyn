@@ -43,12 +43,24 @@ export async function workspaceTools(grant: string | undefined, dataDirectory: s
     const deadline = performance.now() + WORKSPACE_LIMITS.milliseconds;
     return () => { if (signal?.aborted) deny('cancelled'); if (performance.now() > deadline) deny('limit_exceeded'); };
   }
-  // A renamed/replaced grant surfaces as ENOENT/ENOTDIR from the OS, not as a
-  // policy error. Re-check the captured root identity so the owner sees the
-  // truthful fixed `workspace_changed` code instead of a transient I/O error.
+  // True when the captured grant root is gone, unreadable, a symlink, or a different
+  // directory than the one this grant bound at startup. OS failures here mean the
+  // captured identity can no longer be proven, which is `workspace_changed`.
+  async function capturedRootGone() {
+    try {
+      const current = await lstat(root);
+      if (current.isSymbolicLink() || current.dev !== initial.dev || current.ino !== initial.ino) return true;
+      try { return await realpath(root) !== root; } catch { return true; }
+    } catch { return true; }
+  }
+  // A renamed/replaced grant surfaces as ENOENT/ENOTDIR from the OS, not as a policy
+  // error — at the initial check, during open/read, or even while re-checking (the
+  // root may be absent at that instant). Identity decides the classification, never
+  // the transient OS code, so the owner always sees `workspace_changed`.
   async function replaced(path: string, error: unknown): Promise<never> {
     // Only OS-level failures are candidates; policy failures pass through unchanged.
     if (!(error instanceof PolicyError) && (error as NodeJS.ErrnoException)?.code) {
+      if (await capturedRootGone()) deny('workspace_changed');
       try { await checked(path); } catch (again) { if (again instanceof PolicyError) deny(again.message); }
     }
     throw error;

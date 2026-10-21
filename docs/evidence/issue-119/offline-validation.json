@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-21T09:14:22.130Z",
+  "capturedAt": "2026-10-21T09:43:00.481Z",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -40,6 +40,11 @@
       "head": "fcc8fd02e681603277932631631708c22ebed68c",
       "phase": "focused Electron and independent Review",
       "result": "focused run: 1 failure (journey never clicked Refresh run status before Open). Review returned REWORK: preload awaited legacy_ack before delivery, legacyAck bypassed accepted comparison, settlement could defer forever, superseded capture returned early, stale comparison/cleanup altered another receipt, stale discovery reinstated removals, and mandatory coverage was missing. All addressed"
+    },
+    {
+      "head": "87332d5da0457f43deb553d73766efa38091caed",
+      "phase": "offline checks",
+      "result": "one failure: replaced-workspace grant reported file_unavailable because the momentary identity re-check itself observed ENOENT. Classification now derives from captured root identity; regression added."
     }
   ],
   "executed": {
@@ -49,7 +54,7 @@
     "test": {
       "status": 0,
       "coreIntegration": {
-        "passed": 1002,
+        "passed": 1004,
         "failed": 0
       },
       "scripts": {
@@ -73,7 +78,7 @@
       "localLinks": 849
     },
     "focusedRunNowSuites": {
-      "passed": 86,
+      "passed": 88,
       "failed": 0
     },
     "notRun": [
@@ -93,22 +98,31 @@
     "apps/desktop/src/resident/run-now-requests.test.ts": "93d220713aceba78d0a154abe2e36f258b8cb8b5464c2c6cd21e74288b6c7982",
     "apps/engine/src/routines/service.ts": "a2aeefa30cf28efb21e47ace28ee7e35e979fc54c97ab5f340b5240c61a8bf93",
     "apps/engine/src/run-now-compare-service.test.ts": "a1586f7e978611835340951965813c5de65ac72002ce8c640f8c854a32c44d7f",
+    "apps/engine/src/workspace-tools.ts": "674fee11fadeb6c66639f55e19cbca5251e8e6d14c7cb65bf3a6fa9a9abf9283",
+    "apps/engine/src/workspace-tools.test.ts": "ff7664ba439a89405d98daf52e0c9bbf8b8aceaf699628197187e36b666a382e",
     "apps/renderer/src/features/routines/run-now-recovery.ts": "f68ae5f4c8ace082898ed0a021bf2a019de22cdd177e0806868a27c3bc10f305",
     "apps/renderer/src/features/routines/run-now-recovery.test.ts": "395e99c47e33881dea0bd57743bf79345fd373c7e11d810735f0821b01c6c0d9",
     "apps/renderer/src/features/routines/run-now-recovery-focus.test.ts": "497bcfe73a4b3ebae5fd5471a1fa5a6baceff7a6b24266234a258d96b8bb05c9",
-    "apps/renderer/src/features/routines/run-receipt.ts": "2a2dcf7428664b39a66a48048004e1fb11412389808f120b68918e3d0241be7e",
+    "apps/renderer/src/features/routines/run-receipt.ts": "871482e527c029c3ce79d4b55d6f4331c51bc3a4e5ef3c23879305910c54fc48",
     "apps/renderer/src/ProactivePanel.tsx": "8d1f2b952ea159ef325c6c2af998156d0d1a340cefafaab24dabbe65fb67b529",
-    "apps/renderer/src/features/routines/repair-review.test.ts": "37ba82bdb4465838af30930eb15199fa18578a7ef840c4c173e4af27d1bbd967",
+    "apps/renderer/src/features/routines/repair-review.test.ts": "4aa04c38fdc1ada72c4fbe824727f1cfa80f7f6203fa195939294d9e4f2b7fcf",
     "apps/renderer/src/features/inbox/action-navigation-copy.test.ts": "22e0c8c33eadab29b2347a3f7607ce0cb03075920aecfe7429a3bdbe294771da",
     "tests/desktop/run-now-custody.spec.ts": "5dba4b5163c983ca4ae4b1bf5857450f6c322fc99b9387123dbf203b92000781",
     "tests/desktop/desktop.spec.ts": "e4260ecb11ba7c3bb7fbe7868e506ba3e9f6c5a6181b0e6947b5f15ebf85fa27",
-    "docs/STATUS.md": "ca890e8eb45778f3757f564f337f8836395b6e735c170ecaad944c21a54cbe10",
+    "docs/STATUS.md": "9a04d806eee1e0f9f2a38f90c1506a4a204ab38bf17a889493bc8fb64ee21fc0",
     "docs/CONTRACTS.md": "aca2c6ddc9d06a39517f45ebeb9d528a3b661e5dc1584f47f8173da9fcf00c11",
     "docs/ARCHITECTURE.md": "b4edc75d289d57bd3efa34292a809471f856422e318cab681e700dcc33e844fd",
-    "docs/evidence/issue-119/README.md": "960b916623a586a3488c60b2aef7215769ab2f9d7701428eb2494bb41a0afea6",
+    "docs/evidence/issue-119/README.md": "ff3e3b1d9bd740078215591e4a53b2d64fcf7bca9d93fb8a38ce2994bd2f56f1",
     "apps/desktop/README.md": "55ff1e9ca53264c421c832fe2fd931f7f001158aa9944b8fce5069a2f4b9d325",
     "apps/engine/src/routines/README.md": "8371eb6719122b5cf5fe33e2a0bc03dee0b9ea735bd8d890d713e7cc0dff83d9",
     "apps/renderer/src/features/routines/README.md": "872f1a550633eca9b165facbd0c3b7fb71ddb624c397f4341b45ff6dd7e59282",
     "packages/contracts/README.md": "8ca88cd4a661b73ac2659101d7cd26ce8675e7ba3f18dc55face91ee59c1b688"
-  }
+  },
+  "protectedPathsRestored": [
+    {
+      "file": "docs/SECURITY.md",
+      "reason": "owner-only path changed by Coding; controller rejected the patch; restored byte-identically from supplied original bytes and verified by SHA-256 comparison. The behavioural note is recorded only in the Issue #119 evidence file and the code.",
+      "verifiedIdentical": true
+    }
+  ]
 }
