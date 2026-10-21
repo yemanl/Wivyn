@@ -2571,3 +2571,195 @@ documentation results are retained in the separate Review validation record.
 Compilation and modeled focus diagnostics do not execute DOM or Electron; all
 corrected feature journeys, COMPLETE final host validation and fresh independent
 Review remain pending_host/unrun.
+
+## Issue #119: recover an unretained Run now request after complete app loss
+
+Explicit Run now now captures the exact public
+`{conversationId, routineId, expectedRevision, requestId}` tuple and Main-owned UTC
+capture time before forwarding. The separate mode-0600 version-1
+`desktop-run-now-requests.json` holds at most one unresolved request per routine
+and 64 globally within 65,536 serialized UTF-8 bytes. `O_NOFOLLOW` regular-file
+reads with fatal UTF-8, private temporary writes/chmod/atomic rename, and preserved
+corrupt/oversized/unsupported data retain the existing transport-custody discipline.
+A definite typed preflight may report `not_attempted`; filesystem failures latch
+custody closed until relaunch and never claim the request was unsaved.
+
+Routines & inbox now exposes **Retained Run now requests** independently of routine
+pages, selected ordinary chat and task/report/archive membership. It shows exact
+source, routine, revision and control UUID plus local capture time as inert text,
+which is explicitly distinct from Engine acceptance and the later Engine
+`scheduledAt`. Inspect/compare never resend. Strict additive private v14
+`run_now_compare` performs an authorized directly keyed read of the existing
+control/occurrence/task records; worker receipt ordering keeps it behind an earlier
+Run now mutation even after caller timeout. Complete comparison envelopes are
+4,096 bytes, custody envelopes 32,768 bytes, and the production comparison is
+bounded to 12 application/native-view reads plus one handle lookup. It commits
+nothing and creates no marker; absent reads remain marker-free.
+
+Accepted proof installs the original acknowledgement into the delivered #115 receipt
+path before cleanup, and an explicit v13 status read and existing task/report/Back
+path remain available. Cleanup failure retains the verified-accepted identity and
+uncertain local removal separately; it never offers another send. Verified absence
+permits only explicit unchanged original retry or guarded release, both after Main
+repeats ordered comparison and exact ownership checks. A captured-but-undelivered
+request may first reserve on explicit retry, so its later Engine reservation time is
+shown separately from capture. An exact repeated control returns its original
+acknowledgement without another forward; a different tuple conflicts. A newer
+explicit receipt is never replaced by a recovered request. No automatic retry,
+replacement UUID, permission restoration or execution replay is introduced. A stale completion cannot retire a
+newer custody fact, and an unknown/failed routine write restores a current
+read-only routine page while its retained mutation still blocks dependent writes.
+
+A focused host rerun of the six prior-failing files then reported three failures:
+the legacy Run now path left settled custody behind and blocked the next run of the
+same routine, the current error was announced twice, and one authored assertion
+looked for capture time in the receipt instead of the retained-request view. Legacy
+success now acknowledges its exact compared proof, the panel renders one current
+alert, and capture versus Engine reservation remain deliberately separate. New
+real-disk regressions cover settled legacy custody and unresolved conflict.
+
+The subsequent supplied offline run then passed documentation and typechecking and
+reported 984/985 core/integration tests. Its single failure was the pre-existing
+workspace replaced-root security regression: after a root rename/recreate the OS
+could raise ENOENT before or during the read, surfacing `file_unavailable` instead
+of `workspace_changed`. The read path now maps only OS-level errors by re-running the
+captured-root identity check, so a replaced root reports `workspace_changed`
+regardless of timing, while a genuinely missing file with an intact root still
+reports `file_unavailable` and policy codes are untouched. A follow-up offline run
+at `05de86c1ebd46ec7c2052e5e985a984022f1cf6d` failed the same regression before this
+completion. A new default-discovered regression covers both classifications and
+repeated replaced-root reads. All original strict assertions and the stable-tree
+policy are unchanged.
+
+A further host run at `87332d5da0457f43deb553d73766efa38091caed` failed one
+offline test: a replaced workspace grant was still reported as `file_unavailable`
+when the momentary identity re-check itself observed the root as absent. The
+classification now derives from captured root identity (missing, unreadable,
+symlinked, dev/ino or `realpath` changed) rather than from a transient OS error code,
+with a regression that removes the root and then recreates a replacement tree.
+
+Independent Review at `21424df4d0bf08881e1785984ae86fb108fbb2cc` returned REWORK
+for substantiated defects, all now corrected: legacy Run now removed custody before
+delivering its reply and resolved its source outside custody ordering; a present
+null task manifest was treated as absence; verified-absent release did not retire its
+in-window operation; receipt retries could report success without cleanup; an
+existing receipt blocked viewing another retained request; a disposed comparison
+could resurrect a settled fact; redirected reads could leave the view permanently
+busy; late cleanup failure downgraded a newer ready status; recovery focus ignored
+direct blur; and custody settlement skipped the owning destination's post-success
+refresh. Legacy custody now retires only through a receiver-side exact
+acknowledgement, source resolution runs inside per-routine ordering, and only absent
+manifests prove absence. Authored Electron coverage adds another selected chat with
+an archived source, recovered status/task/result/Back, revision-refused original
+retry, and a held acknowledgement-cleanup failure. Corrected-source Electron and
+fresh independent Review remain pending_host/unrun.
+
+The earlier supplied complete isolated Electron run reported four
+failures: two real Run now refusals caused by validating the task manifest with a
+strict subset schema, one racing assertion that ignored the asynchronous receipt,
+and one legacy over-send guard that hid the retained retry control. Comparison now
+validates the complete pinned task manifest; unknown routine writes restore a
+current read-only page; disconnect invalidates retained-discovery readiness; legacy
+retry stays visible and focused. Authored journey expectations for exact native
+occurrence and dependent lifecycle refusal were corrected without weakening
+assertions. Corrected-source Electron execution remains pending_host/unrun.
+
+A further host round at `01c142a5` failed three of the six focused Electron custody
+journeys and Review returned REWORK for seven P2 findings, all corrected in source.
+Authoritative recovery removal now invokes the exactly matching registered
+settlement callback before discarding it (still recording removal when no operation
+exists), so a released request no longer stays retryable. Detail and comparison
+publication are fenced by that same shared settlement, so a held reply arriving after
+removal publishes the removal instead of stale proof, detail or an acceptance
+callback. The legacy setup in the revision journey now acknowledges its exact
+delivered reply through a shared spec helper, and the duplicated top-level bridge
+acknowledgement was removed so the narrow proactive surface is single-pathed. The
+undelivered journey keeps keyless absence/inspection and then uses an explicit
+configured continuation checkpoint to prove one exact completed task with the frozen
+allowance and real provider consumption, passing every value explicitly into
+serialized callbacks. The cleanup-failure journeys arm their filesystem obstruction
+only for the real acknowledgement step, preserve and re-read the actual retained
+bytes, and observe Main's own latch across remount, reconnect and keyless reopen;
+normal automatic cleanup and recovery cleanup are both covered. The focus diagnostic
+now invokes the extracted layout callback itself with every ref supplied and adds a
+positive control, and new mounted journeys hold successful and failed
+inspection/comparison replies through a direct blur, asserting unchanged owner focus,
+no panel scroll and no later focus replay.
+
+The complete isolated suite at `aed95b49` then failed three mounted cases in
+`routine-expired-races.spec.ts` that expect the saved-destination refusal inside the
+Routines region. The cause was a pre-existing wiring gap: `RoutineCenter` already accepts
+and renders the shared error as its own alert, but `ProactivePanel` never passed it in and
+still rendered a panel-level alert, so on the Routines tab the message existed only
+outside the region. The panel now passes the error to `RoutineCenter` and suppresses its
+duplicate alert on that tab, keeping exactly one alert per visible surface; new
+default-discovered regressions assert the wiring in both directions. The focused custody
+file passed 6/6 at that head.
+
+Review at `10ebc2c1` confirmed the mounted parent-settlement, direct-blur and count
+corrections, and returned REWORK for one P2 regression introduced by the previous focus
+fix: the removal-triggered blur handler disposed the movement observer, so a deliberate
+owner move during pending cleanup was missed and completion then focused and revealed
+discovery over the owner's chosen control. The blur handler no longer disposes the
+observer; movement observation stays live until the request is consumed, and ownership is
+decided at commit time from the DOM plus the recorded movement — a detached initiator
+allows discovery restoration only when the owner has not moved since, while a
+still-connected but unfocused initiator is a deliberate direct blur. The fallback used
+when the detail vanishes without a local action now captures ownership at that instant
+instead of a bare boolean. New modeled regressions cover removal blur followed by
+deliberate movement, removal blur with no movement, a focused detail removed without a
+local action followed by owner movement, and the unchanged one-shot restoration.
+
+The focused host rerun at `afc7fdf8` then failed two of six custody journeys, both
+corrected. Removal focus ownership is now decided from the DOM at commit time instead of
+from a blur-event flag, so an initiator that React removed while still focused — with or
+without the blur Chromium dispatches on removal — returns focus and reveal to discovery
+exactly once, while a connected-but-unfocused initiator remains a deliberate owner blur
+that keeps the position; modeled regressions cover both removal orderings and the
+deliberate-blur case. The guarded-release journey's journal helper now reports an absent
+file as an empty journal so `expect.poll` retries instead of aborting with ENOENT, while
+malformed content still fails as an integrity error.
+
+A Review at `77af0961` confirmed the shared-settlement, removal-focus, cleanup-evidence
+and API-documentation corrections, and returned REWORK for two P2 defects in the mounted
+regressions. The parent-settlement journey had inspected the stale seeded tuple because
+its harness changed custody without re-running discovery; it now explicitly refreshes
+discovery and awaits the exact captured binding, and a new case drives a writer Run now
+that already finished with an unknown reply so only recovery removal can retire it (a
+controller-level regression models the same pending map, including the mismatched-tuple
+case). Direct-blur coverage now focuses the real Inspect/Compare initiator, blurs it
+while the reply is held, asserts `document.activeElement` is the body, and checks that
+completion and later commits leave body focus, outer scroll and panel position unchanged;
+removal is split into a deliberate move (focus and scroll preserved) and intentional
+control removal (one-shot discovery restoration), with body identity asserted directly.
+Current prose also reports the actual 1,021 core/integration passes.
+
+A further Review at `346a549d` returned REWORK for four P2 findings, all corrected in
+source. Shared settlement now invalidates a displayed detail, proof and action
+eligibility in every mounted controller (not just the one performing the removal),
+`refresh()` never retains a settled detail, and held read, comparison and retry replies
+for a settled tuple resolve to the removal instead of a pending phase, stale proof or an
+acceptance callback. Removal focus and reveal transfer only while the initiating action
+still owns focus, so a deliberate move or direct blur keeps the owner's position and
+scroll. The normal-cleanup Electron journey snapshots the genuine entry from the
+preserved byte-identical copy instead of reading the obstructed live path, and compares
+restored bytes with that snapshot after restoring only the obstruction; a new
+default-discovered diagnostic covers that fault-helper and evidence-read ordering. The
+mounted focus journeys now resolve their held inspection first, use a real scrollable
+outer container with measured panel and outer offsets, exercise direct blur as well as a
+focus move, remount without an intervening tab click, and start a genuine connected
+parent Run now in an independent mounted panel before asserting settlement and
+replacement ownership.
+
+Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
+Engine ordering/comparison and connected real Harness/SQLite regressions pass the
+offline suite: **1029 core/integration tests; 24 script tests with one platform skip**,
+plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts`, the corrected
+`run-now-recovery-races.spec.ts` and the updated `run-receipt.spec.ts`, `routine-runs.spec.ts` and `routine-revision.spec.ts`
+author genuine committed-lost-ACK and captured-undelivered complete-process restart
+journeys plus mounted held-reply focus coverage. Actual Electron, fresh frozen preparation, final exact-head/diff-bound
+host gates, the COMPLETE isolated suite and fresh independent Review remain
+pending_host/unrun. The custody file is unencrypted local transport state, not a
+power-loss or exactly-once-effect guarantee. See the
+[Issue #119 acceptance/evidence record](evidence/issue-119/README.md).
+

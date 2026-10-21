@@ -291,3 +291,45 @@ transfers. Disconnect discards the inspected candidate/adoption action and retai
 the complete draft and expected revision. The [Review corrections and regressions](../../../../../docs/evidence/issue-117/README.md#independent-review-direct-inspection-blur-and-disconnect-expectations)
 map production capture/layout/static tests and authored mounted coverage, whose
 actual Electron execution remains pending_host/unrun in Coding.
+
+## Retained Run now requests (Issue #119)
+
+`run-now-recovery.ts` gives the panel an independent window controller for Main's
+retained Run now tuples. Discovery, exact inspection and comparison are read-only;
+the controller checks the strict tuple, generation, navigation, connection and mount
+before publishing. It retains a verified-accepted fact in the shared window session
+before cleanup, so a failed removal remains distinct from unknown acceptance and
+cannot be replaced by a new send. Only matched proof permits acknowledgement; only
+fresh absence permits explicit unchanged original retry or guarded release.
+
+`RunNowRecovery` renders bounded inert identities, local capture time, verified
+acceptance/occurrence and truthful unavailable/uncertain states. A successful
+conditional removal advances discovery, records settlement even when no in-window
+operation is registered, and settles an exactly matching registered operation so its
+owning write finishes; stale summaries are filtered against settled identities so a
+removed tuple cannot reappear. Removal publishes a one-shot signal, consumed on the first eligible commit and never
+replayed, that returns focus and reveal to discovery only while the initiating action
+still owns focus (or its own focused control disappeared without later owner movement);
+a deliberate move or direct blur keeps the owner's position and scroll. Every mounted
+controller drops a displayed entry, proof and action eligibility as soon as the shared
+record settles that tuple, and held read, comparison or retry replies for it resolve to
+the removal. Read ownership is
+tracked separately from presentation, so a redirected or superseded read still
+releases its own busy flag while never clearing a newer operation's. Accepted facts,
+detail and comparison publication are gated on that same shared settlement: a reply
+held past exact removal publishes the removal instead of proof, detail or an
+acceptance callback, and settled facts are never resurrected. Verified-absent release
+settles its registered operation exactly like acknowledged cleanup. The recovery focus capture also retires on direct blur of
+the still-mounted initiator, like the retained-edit inspector. Ownership is decided from
+the DOM at commit time rather than from blur-event ordering: an initiator removed while
+focused returns focus and reveal to discovery once, while a connected-but-unfocused
+initiator is a deliberate owner blur that keeps the owner's position. Movement observation
+stays live until the request is consumed, so a blur that Chromium dispatches during
+control removal does not stop a later deliberate owner move from winning, and the
+no-local-action fallback captures ownership at the instant its focused control disappears. Inspection never
+opens or resends work. One-use focus waits for enabled controls, uses
+`preventScroll`/panel-only reveal and respects deliberate owner movement; keyboard
+composition/229 is guarded. The delivered run receipt remains the accepted
+status/task handoff. No persistence, automatic replay or execution permission is
+added. See the [v14 contract](../../../../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
+and [evidence](../../../../../docs/evidence/issue-119/README.md).

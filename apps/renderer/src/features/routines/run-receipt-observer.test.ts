@@ -4,12 +4,12 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { transformSync } from 'esbuild';
 import test from 'node:test';
-import { TaskCustodyRequestSchema } from '@wivyn/contracts';
+import { TaskCustodyRequestSchema, RunNowCustodyRequestSchema } from '@wivyn/contracts';
 import type { TaskConfirmationClient } from '@wivyn/contracts';
 import { createConfirmationRecovery } from '../tasks/confirmation-recovery.js';
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
-type Evidence = { counts: Record<string, number>; confirmationOperations: Record<string, number> };
+type Evidence = { counts: Record<string, number>; confirmationOperations: Record<string, number>; runNowOperations: Record<string, number> };
 function fixture() {
   // Execute the spec-owned observer itself; this is a controlled IPC diagnostic,
   // not a Main/Electron or native execution test.
@@ -21,10 +21,11 @@ function fixture() {
   const forwarded: { channel: string; event: unknown; args: unknown[] }[] = [];
   const responses = new Map<string, unknown>(); let refusal: Error | null = null;
   const handlers = new Map<string, Handler>();
-  for (const channel of ['occurrence_get', 'routine_run_now', 'routine_confirm', 'task_confirmation', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) {
+  for (const channel of ['run_now_request', 'occurrence_get', 'routine_run_now', 'routine_confirm', 'task_confirmation', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) {
     handlers.set(`wivyn:${channel}`, (event, ...args) => {
       forwarded.push({ channel, event, args });
       if (refusal) { const error = refusal; refusal = null; throw error; }
+      if (channel === 'run_now_request') return responses.get(channel);
       if (channel === 'task_confirmation') {
         const request = TaskCustodyRequestSchema.parse(args[0]);
         return responses.get(request.operation);
@@ -77,8 +78,8 @@ test('receipt observer still counts every custody mutation and delegates unchang
   const error = new Error('Synthetic original handler refusal'); f.refuse(error);
   assert.throws(() => f.invoke('task_confirmation', envelope('confirm', input)), e => e === error);
   assert.equal(f.evidence().counts.task_confirmation, 5);
-  for (const channel of ['occurrence_get', 'routine_run_now', 'routine_confirm', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) {
-    const answer = { response: channel }; const payload = { request: channel }; f.responses.set(channel, answer);
+  for (const channel of ['run_now_request', 'occurrence_get', 'routine_run_now', 'routine_confirm', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) {
+    const answer = { response: channel }; const inspected = review(); const payload = channel === 'run_now_request' ? RunNowCustodyRequestSchema.parse({ schemaVersion: 14, id: randomUUID(), operation: 'release', input: { conversationId: inspected.conversationId, routineId: inspected.taskId, requestId: inspected.requestId, expectedRevision: 1 } }) : { request: channel }; f.responses.set(channel, answer);
     assert.strictEqual(f.invoke(channel, payload), answer); assert.equal(f.evidence().counts[channel], 1);
     assert.strictEqual(f.forwarded.at(-1)!.args[0], payload);
   }

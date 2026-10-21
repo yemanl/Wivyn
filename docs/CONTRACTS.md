@@ -490,3 +490,79 @@ pending reads and live controls. Reconnect/remount never resends, refreshes or o
 work. Only an explicit validated saved task binding reaches the existing exact
 TaskWorkspace and return path. Settlement alone never claims successful execution.
 See [implementation and evidence limits](evidence/issue-115/README.md).
+
+## Private Run now custody and exact comparison v14 (Issue #119)
+
+Main owns a separate version-1 `desktop-run-now-requests.json` transport file. Each
+entry is only `{input:{conversationId,routineId,expectedRevision,requestId},capturedAt}`;
+Main supplies the UTC capture time and Renderer cannot forge it. Limits are one
+unresolved request per routine, 64 total, unique routine/control UUIDs and 65,536
+serialized UTF-8 file bytes. Reads require a regular file with `O_NOFOLLOW`, a
+65,536-byte cap and fatal UTF-8 decoding. Writes use a mode-0600 temporary file,
+chmod and atomic rename under a short shared queue. Unsupported, duplicate, changed
+or oversized data is preserved and rejects without eviction. No automatic expiry,
+recovery queue or execution permission exists; ordinary chat and manual-task
+journals remain separate.
+
+The Main-only custody bridge exposes only capture, bounded summaries, exact read,
+compare, original retry, accepted acknowledgement and absent release. Capture
+resolves the immutable routine/source through the existing exact Engine read,
+persists the tuple before any v7 `routine_run_now` forward, and returns the original
+occurrence acknowledgement. The typed preflight result may report
+`admission:"not_attempted", persisted:false` only before a file mutation or forward;
+filesystem uncertainty is a separate fixed failure and latches mutations closed
+until relaunch. Complete custody request/reply envelopes are capped at 32,768 bytes.
+
+Additive private v14 `run_now_compare` accepts exactly that tuple and returns the
+same tuple with either accepted proof containing the original occurrence
+acknowledgement, or verified absence. Both complete envelopes are capped at 4,096
+bytes. Worker receipt ordering registers Run now/comparison before asynchronous
+authorization, so comparison cannot overtake an earlier received mutation after a
+caller timeout. The Engine authorizes current private read access and the ordinary
+source registry/native ownerless-unforked/matching-ledger binding, then validates
+the directly keyed `control/<requestId>` receipt, derived occurrence, frozen
+source/revision/kind/reservation time and any B task identities/record/binding.
+A matching control hash alone, a history-page match or mismatched reply is
+insufficient. Corrupt/contradictory evidence stays unresolved. A successful read
+uses at most 12 application/native-view reads plus one handle lookup, with no
+commit, marker creation, catalog/entry/transcript scan, task refresh, wake,
+admission or dispatch. V1-v13 retain their formats and behavior.
+
+Legacy v7 `routine_run_now` resolves its immutable source **inside** the per-routine
+custody queue, so a comparison or release cannot overtake an older forward. The v7
+occurrence reply is returned immediately and custody stays; the Renderer then calls
+`legacy_ack` with the exact tuple and occurrence UUID only after retaining the
+acknowledgement, so a lost delivery keeps custody. `legacy_ack` is a conditional
+cleanup, not a bypass: it requires the exact retained tuple and a fresh ordered
+comparison yielding accepted proof whose occurrence UUID matches, and it joins the
+same per-routine ordering. Absent, uncertain, unauthorized or unavailable evidence
+removes nothing.
+
+Main repeats ordered exact comparison before acknowledgement, original retry or
+release. An exact repeated capture returns the committed original acknowledgement
+without another Engine forward; a changed tuple conflicts. Automatic recovery never
+replaces a different receipt; an explicit owner View is the only way to establish a
+new exact receipt destination. Accepted cleanup removes only the matching entry and
+is independent of view lifetime. Retry forwards the saved RoutineControl unchanged
+under current Engine refusal rules. Release requires fresh absence. An authoritative
+removal (automatic cleanup, recovery acknowledgement or guarded release) invokes the
+exactly matching registered parent settlement callback before discarding it, so the
+owning write finishes and cannot block a later change; removal is still recorded when
+no in-window operation exists, and a mismatched or replacement tuple is never settled.
+A removal also publishes a one-shot announcement that a later commit cannot replay;
+focus returns to discovery only while the initiating action still owns focus, or when
+its own focused control was removed without later owner movement, so a deliberate move
+or direct blur keeps the owner's position and scroll. Shared settlement invalidates
+matching detail, proof and action eligibility in every mounted controller (including
+ones that did not perform the removal), and held read, comparison and retry replies for
+a settled tuple resolve to the removal rather than republishing proof, leaving a
+pending phase or invoking the acceptance callback. A later failure cannot settle a replacement or another routine. Reader state is fenced
+by both read ownership and exact shared settlement: a held comparison or exact-read
+reply arriving after its tuple settled publishes the removal and never accepted proof,
+detail or the acceptance callback. A redirected read releases its own busy flag, and
+cleanup failure never downgrades a newer ready status. A
+present-but-null task manifest is corrupt evidence, not absence; only an absent
+manifest proves no stale active slot survived. The Renderer discovers the tuple without
+source-chat/history membership, labels local capture separately from Engine
+acceptance/reservation, and never resends from inspection, remount or reconnect.
+See the [A1-A6 evidence record](evidence/issue-119/README.md).

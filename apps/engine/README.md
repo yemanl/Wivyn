@@ -203,3 +203,14 @@ reconciliation, task refresh, wake or execution occurs. Worker validates strict
 4,096-byte complete envelopes and drains the read before shutdown. See
 [contract](../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115) and
 [actual offline checks/pending host evidence](../../docs/evidence/issue-115/README.md).
+
+## Run now custody comparison (Issue #119)
+
+`run-now-compare-service.ts` validates strict v14 envelopes, private access and the
+routine service's direct `compareRunNow` read before replying. Worker receipt order
+covers Run now and comparison; `desktop.ts` drains both with existing private
+operations. The read checks the ordinary source registry/native ownerless-unforked
+metadata/matching ledger plus directly keyed control, occurrence and established B
+task associations. It performs no task refresh, commit, wake or dispatch and is
+bounded to 12 reads plus one handle lookup. Main retains the separate transport
+file and conditional actions. See the [v14 contract](../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119).

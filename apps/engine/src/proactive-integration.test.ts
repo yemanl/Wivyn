@@ -1243,3 +1243,55 @@ test('adopting one inspected revision never rebases subsequent proposal/confirma
     assert.deepEqual(await service().routine(r.routineId), r); assert.equal(f.sends(), 0);
   } finally { await f.close(); }
 });
+
+test('Run now custody comparison: complete authorized production path stays within twelve reads, preserves original ACK/task accounting and converges across keyless reopen', { timeout: 30_000 }, async t => {
+  const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
+  const { RunNowCompareRequestSchema, validateRunNowCompareReply } = await import('@wivyn/contracts');
+  const { runNowCompareRequest } = await import('./run-now-compare-service.js');
+  const { MessageChannel } = await import('node:worker_threads');
+  let harness!: Harness; const open = Harness.open.bind(Harness);
+  t.mock.method(Harness, 'open', async (...args: Parameters<typeof Harness.open>) => { harness = await open(...args); return harness; });
+  const f = await fixture();
+  try {
+    const conversationId = (await f.agent.snapshot()).conversationId;
+    const service = f.agent.proactive.routines();
+    const p = await service.propose({ conversationId, proposalId: randomUUID(), routineId: randomUUID(), expectedRevision: 0, title: 'Durable original request', content: 'Exact immutable work', capabilities: [], budget: { modelRequests: 3, toolCalls: 0, durationMs: 123457 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' } });
+    const r = await service.confirm({ proposalId: p.proposalId, expectedRevision: 0, digest: p.digest });
+    const control = { routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() };
+    const input = { ...control, conversationId }, ack = await service.runNow(control);
+    await f.agent.proactive.wake();
+    const current = await until(() => service.occurrence({ conversationId, routineId: r.routineId, occurrenceId: ack.occurrenceId }), v => v.occurrence.status === 'settled');
+    const binding = { conversationId, taskId: current.occurrence.taskId! };
+    const before = await f.agent.proactive.tasks().history.task(binding);
+    assert.equal(before!.task.status, 'completed'); assert.equal(before!.execution!.modelRequests, 1);
+    await service.end({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+    await f.agent.updateConversation({ action: 'archive', conversationId, archived: true });
+    f.agent.proactive.seal();
+    let reads = 0, handles = 0, commits = 0;
+    const snapshot = harness.snapshot.bind(harness), conversation = harness.conversation.bind(harness);
+    const seen = new WeakSet<object>();
+    t.mock.method(harness, 'snapshot', (async (...args: unknown[]) => { reads++; return (snapshot as (...a: unknown[]) => Promise<unknown>)(...args); }) as typeof harness.snapshot);
+    t.mock.method(harness, 'conversation', async (...args: Parameters<typeof conversation>) => {
+      handles++; const handle = await conversation(...args);
+      if (handle && !seen.has(handle)) { seen.add(handle); const view = handle.viewState.bind(handle); t.mock.method(handle, 'viewState', async (...a: Parameters<typeof view>) => { reads++; return view(...a); }); }
+      return handle;
+    });
+    const unsubscribe = harness.subscribeCommits(() => { commits++; }); const sends = f.sends();
+    const request = RunNowCompareRequestSchema.parse({ schemaVersion: 14, id: randomUUID(), operation: 'run_now_compare', input });
+    const { port1, port2 } = new MessageChannel();
+    try {
+      port2.on('message', raw => { void runNowCompareRequest(f.agent, raw).then(reply => port2.postMessage(reply)); });
+      const response = new Promise<unknown>(resolve => port1.once('message', resolve)); port1.postMessage(request);
+      const reply = validateRunNowCompareReply(await response, request);
+      assert.equal(reply.kind, 'run_now_compare'); if (reply.kind !== 'run_now_compare') throw new Error();
+      assert.deepEqual(reply.value, { input, disposition: 'accepted', acknowledgement: ack });
+      assert.ok(reads <= 12, `complete reads=${reads}`); assert.ok(handles <= 1); assert.equal(commits, 0); assert.equal(f.sends(), sends);
+    } finally { port1.close(); port2.close(); unsubscribe(); }
+    assert.deepEqual(await service.runNow(control), ack); assert.deepEqual(await f.agent.proactive.tasks().history.task(binding), before);
+    await f.reopen(true);
+    const reply = await runNowCompareRequest(f.agent, request); assert.equal(reply.kind, 'run_now_compare');
+    if (reply.kind === 'run_now_compare') assert.deepEqual(reply.value, { input, disposition: 'accepted', acknowledgement: ack });
+    assert.deepEqual(await f.agent.proactive.tasks().history.task(binding), before); assert.equal(f.sends(), sends);
+    assert.ok(context);
+  } finally { await f.close(); }
+});

@@ -1,0 +1,142 @@
+{
+  "capturedAt": "2026-10-21T12:09:52.479Z",
+  "environment": {
+    "node": "v22.22.3",
+    "platform": "linux",
+    "dependencies": "preinstalled frozen offline node_modules"
+  },
+  "suppliedHostFailures": [
+    {
+      "head": "1aa0a223887dd7431c699d6998b6dbe92aca2f25",
+      "phase": "complete isolated Electron",
+      "result": "four failures: task-manifest subset validation, racing receipt assertion, hidden legacy retry, disconnect discovery copy; corrected"
+    },
+    {
+      "head": "72732dd36f686a8e8f40aa6686cfe0054d6ff3e8",
+      "phase": "focused Electron",
+      "result": "three failures: settled legacy custody, duplicate error alert, capture-time assertion boundary; corrected"
+    },
+    {
+      "head": "700f0f0bcefb979a0f2743d25fd756ad33a89926",
+      "phase": "offline checks",
+      "result": "984/985 core/integration; workspace replaced-root error classification; corrected"
+    },
+    {
+      "head": "05de86c1ebd46ec7c2052e5e985a984022f1cf6d",
+      "phase": "offline checks",
+      "result": "same workspace classification during open/read; corrected for the full read body"
+    },
+    {
+      "head": "21424df4d0bf08881e1785984ae86fb108fbb2cc",
+      "phase": "focused Electron with independent Review",
+      "result": "Review returned REWORK for legacy ACK ordering, source lookup ordering, null manifest, absent-release settlement, receipt retry/replacement, stuck busy, fact resurrection, cleanup-vs-freshness, direct blur, skipped refresh and authored coverage gaps; all addressed"
+    },
+    {
+      "head": "820347e5816743f0cd809a32fb653ccc92be929f",
+      "phase": "focused Electron",
+      "result": "two failures in newly authored assertions: occurrence status legitimately settled (not admitted) and focus after View belongs to the receipt refresh control; both assertions corrected without product change"
+    },
+    {
+      "head": "fcc8fd02e681603277932631631708c22ebed68c",
+      "phase": "focused Electron and independent Review",
+      "result": "focused run: 1 failure (journey never clicked Refresh run status before Open). Review returned REWORK: preload awaited legacy_ack before delivery, legacyAck bypassed accepted comparison, settlement could defer forever, superseded capture returned early, stale comparison/cleanup altered another receipt, stale discovery reinstated removals, and mandatory coverage was missing. All addressed"
+    },
+    {
+      "head": "87332d5da0457f43deb553d73766efa38091caed",
+      "phase": "offline checks",
+      "result": "one failure: replaced-workspace grant reported file_unavailable because the momentary identity re-check itself observed ENOENT. Classification now derives from captured root identity; regression added."
+    }
+  ],
+  "executed": {
+    "typecheck": {
+      "status": 0
+    },
+    "test": {
+      "status": 0,
+      "coreIntegration": {
+        "passed": 1029,
+        "failed": 0
+      },
+      "scripts": {
+        "passed": 24,
+        "failed": 0,
+        "skipped": 1
+      }
+    },
+    "build": {
+      "status": 0
+    },
+    "smoke": {
+      "status": 0
+    },
+    "bundleCheck": {
+      "status": 0
+    },
+    "docs": {
+      "status": 0,
+      "markdownFiles": 109,
+      "localLinks": 849
+    },
+    "focusedRunNowSuites": {
+      "passed": 2,
+      "failed": 0,
+      "note": "panel-alert-routing wiring regressions (region receives error; panel does not duplicate on Routines tab)"
+    },
+    "notRun": [
+      "pnpm e2e:isolated on corrected source",
+      "actual Electron/Playwright",
+      "fresh dependency installation",
+      "exact Git SHA/diff-bound host validation",
+      "fresh independent Review"
+    ],
+    "suppliedHostRerun": {
+      "scope": "full isolated suite at aed95b49",
+      "passed": 4,
+      "failed": 3,
+      "note": "host failure in tests/desktop/routine-expired-races.spec.ts: Routines-region alert missing because ProactivePanel never passed error to RoutineCenter. Fixed by wiring the prop and suppressing the duplicate panel alert on that tab; focused custody file passed 6/6 at that head. Corrected Electron has not executed in this container."
+    }
+  },
+  "sourceHashes": {
+    "apps/desktop/README.md": "eb110df73f5026eb13fa82e0d70ea66aae08b35d1c6cfc7696f85a03d3042268",
+    "apps/desktop/src/main.ts": "67cddcd1d73647986a633dc43cd3178a395c2c6d497181cfb101078b51a626db",
+    "apps/desktop/src/preload.ts": "4a09b866f0e30065f029acf9eaf4c9dd4288072c5abe697735857ada48c754b8",
+    "apps/desktop/src/resident/run-now-custody-fault.test.ts": "5471f387560a9c642d37e4d93e6e0ff9aee4c4fbe6a7a65ef93224e403cb644a",
+    "apps/desktop/src/resident/run-now-requests.test.ts": "a86e83f417d75a0289c7a2c8c1bc1873a2a14296b4f5283aba2ae18a1e71dd76",
+    "apps/desktop/src/run-now-requests.ts": "ed1fa82526d95a532f4e4db113109f8ba6db28c625ed06ac49930ebaf144e0d1",
+    "apps/engine/src/routines/README.md": "8371eb6719122b5cf5fe33e2a0bc03dee0b9ea735bd8d890d713e7cc0dff83d9",
+    "apps/engine/src/routines/service.ts": "a2aeefa30cf28efb21e47ace28ee7e35e979fc54c97ab5f340b5240c61a8bf93",
+    "apps/engine/src/run-now-compare-service.test.ts": "a1586f7e978611835340951965813c5de65ac72002ce8c640f8c854a32c44d7f",
+    "apps/engine/src/workspace-tools.test.ts": "ff7664ba439a89405d98daf52e0c9bbf8b8aceaf699628197187e36b666a382e",
+    "apps/engine/src/workspace-tools.ts": "674fee11fadeb6c66639f55e19cbca5251e8e6d14c7cb65bf3a6fa9a9abf9283",
+    "apps/renderer/src/ProactivePanel.tsx": "a1a7def160eb0f3885ced1e59ae1352118f6730cdce3e9399769d9d967f716cf",
+    "apps/renderer/src/features/inbox/action-navigation-copy.test.ts": "22e0c8c33eadab29b2347a3f7607ce0cb03075920aecfe7429a3bdbe294771da",
+    "apps/renderer/src/features/routines/README.md": "5ab374f444e9b45ce7afb131e883797ff33effb23045cb66e52bc467d11a373f",
+    "apps/renderer/src/features/routines/RunNowRecovery.tsx": "4eabc9e53425ce0767cfbdf136166eb697bc084dd9a11da2b2589cd6f233a8ca",
+    "apps/renderer/src/features/routines/panel-alert-routing.test.ts": "7f8af4aa7f31f8e82b0f2cabd2752738acb5a411a0564ec432b41aaee3b5e70d",
+    "apps/renderer/src/features/routines/repair-review.test.ts": "4aa04c38fdc1ada72c4fbe824727f1cfa80f7f6203fa195939294d9e4f2b7fcf",
+    "apps/renderer/src/features/routines/run-now-recovery-focus.test.ts": "ad1dbd118b9512244e1551a112c9694741fddcbe2772ecff8929b10a966e7c0d",
+    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "ae00cfd4ec9f5a07af10928ec41c5a7b19d87853d3b8ea89e32326f641d64942",
+    "apps/renderer/src/features/routines/run-now-recovery.ts": "e9eb386ff3550711b53aa2252f1c3c13bee48a2e2c6ca1b2c19bb4c282d63bd5",
+    "apps/renderer/src/features/routines/run-receipt.ts": "871482e527c029c3ce79d4b55d6f4331c51bc3a4e5ef3c23879305910c54fc48",
+    "docs/ARCHITECTURE.md": "185dfb41c41e26af2d8a7a33386794755426c4e00388dc33bcfff010149d1579",
+    "docs/CONTRACTS.md": "c01cabd72e0d3f4463ac4998ec2ae8eec52f1f3107c299d15c59f5476d1b6672",
+    "docs/STATUS.md": "353ffd594fbec3c008179bb3c4ed4c1a5f1a92485ff4187e5c92b173144bba09",
+    "docs/evidence/issue-119/README.md": "e0b69baf79038ca62f92c9d2ed1fc0f5b992f2864fdf42c1f91ae8154706bf4b",
+    "packages/contracts/README.md": "8ca88cd4a661b73ac2659101d7cd26ce8675e7ba3f18dc55face91ee59c1b688",
+    "packages/contracts/src/proactive.ts": "ee1dd2a0c1de5b4bfba285c5419196c6bf877393ec7ab97ab694d070ba072ef6",
+    "packages/contracts/src/run-now-requests.ts": "bdfac9c36b986bb10ce07993f7d46b544ad05f7dbe23d8584e9a38b94c8e04e3",
+    "tests/desktop/desktop.spec.ts": "9ab83b9d1472c6fe9df5b57ce15cbf3e863de516e6db7972b33ef6a705a1ac36",
+    "tests/desktop/routine-revision.spec.ts": "4d0479b47da9e45c4b6157eef3e198f5c92a6525d60da03d9607a811d2cc76ca",
+    "tests/desktop/routine-runs.spec.ts": "7fa24322be0fb3362ba834fa7c0c44e8e9fbcc8004a62457d0f5a3d1f049c14b",
+    "tests/desktop/run-now-custody.spec.ts": "e7f8aa4d89aa9f25d0c872472434677f360e0ac79ad34e86080082a022868c04",
+    "tests/desktop/run-now-legacy.ts": "eb941023cec22b3d1829f4fbeec6ef6d1f4113d177d3a5f46b76729fef0eed41",
+    "tests/desktop/run-now-recovery-races.spec.ts": "319ba0217c24dcd45c984e11c28d113191b8243440ec20887a906d252980ab4b"
+  },
+  "protectedPathsRestored": [
+    {
+      "file": "docs/SECURITY.md",
+      "reason": "owner-only path changed by Coding; controller rejected the patch; restored byte-identically from supplied original bytes and verified by SHA-256 comparison. The behavioural note is recorded only in the Issue #119 evidence file and the code.",
+      "verifiedIdentical": true
+    }
+  ]
+}

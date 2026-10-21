@@ -34,7 +34,7 @@ async function failedSavedOpen() {
   const source = { dispose() {}, restoreFailure() {} };
   const ports = { ProactiveErrorSchema, connected: true, mutating: { current: false }, alive: { current: true }, connection: { current: true }, navigationGeneration: { current: 0 }, proposalGeneration: { current: 0 }, navigationPending: { current: null }, navigationSource: { current: null }, failedSource: { current: null as null | { source: typeof source } }, repairFocus: { current: null }, repair: { invalidatePresentation() {} }, expiredReview: { invalidate() {} },
     inboxSelection: createInboxSelection({ inboxItem: () => held, result: async () => { throw new Error('Unexpected report read'); } }, value => selected.push(value), () => {}),
-    captureInboxSource: () => source, repairSession, pendingWrites, routineWrites: new Set(), proposalWrites: new Set(), pending: { current: null }, conversationId: item.conversationId,
+    captureInboxSource: () => source, repairSession, pendingWrites, routineWrites: new Set(), proposalWrites: new Set(), settledRefreshes: new WeakMap(), runningOperations: new WeakSet(), pending: { current: null }, conversationId: item.conversationId,
     setBusy(value: boolean) { busy = value; }, setError(value: string) { error = value; errors.push(value); }, onLocked: (value: boolean) => locks.push(value), onAction: () => { actionOpens++; },
   };
   const code = ['run', 'navigate'].map(name => { assert.ok(functions.has(name)); return functions.get(name); }).join('\n') + ';return (' + activate + ');';

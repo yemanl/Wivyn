@@ -1,6 +1,10 @@
+import { isDeepStrictEqual } from 'node:util';
+import { RunNowInputSchema, RunNowComparisonSchema } from '@wivyn/contracts';
+import { TaskRecords, TaskIdentities, TaskManifestDoc, RecordSchema, ManifestSchema as TaskManifestSchema } from '../tasks/storage.js';
+import { BindingDoc } from '../tasks/service.js';
 import { z } from 'zod';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import type { Tx } from '@earendil-works/pi-durable';
+import type { Tx, ConversationId } from '@earendil-works/pi-durable';
 import { OccurrenceGetInputSchema, RoutineFilteredInputSchema, RoutineDefinitionSchema, RoutineDecisionSchema, RoutineControlSchema, PublicTimeSchema, RoutineSchema, OccurrenceSchema, RoutineProposalSummarySchema, TaskSummarySchema } from '@wivyn/contracts';
 import type { Routine, RoutineProposal, Occurrence, ProactiveClient, ProactiveRequest } from '@wivyn/contracts';
 import type { RoutineModule, RoutineModulePorts, OccurrenceAuthorityPort, OccurrenceAdmission, PermissionCeiling, DurableEvent } from '../proactive-contracts/ports.js';
@@ -21,6 +25,7 @@ const occurrence = (o: O): Occurrence => OccurrenceSchema.parse(o.view);
 const subset = (a: PermissionCeiling, b: PermissionCeiling) => a.tools.every(t => b.tools.includes(t)) && a.identities.every(t => b.identities.includes(t));
 const definition = (p: RoutineProposal | Routine) => RoutineDefinitionSchema.parse(Object.fromEntries(Object.keys(RoutineDefinitionSchema.shape).map(k => [k, p[k as keyof typeof p]])));
 export type RoutineService = RoutineModule & OccurrenceAuthorityPort & Pick<ProactiveClient, 'propose' | 'confirm' | 'pause' | 'resume' | 'end' | 'runNow' | 'routines' | 'routinesFiltered'> & {
+  compareRunNow(input: import('@wivyn/contracts').RunNowInput): Promise<import('@wivyn/contracts').RunNowComparison>;
   occurrence(input: import('@wivyn/contracts').OccurrenceGetInput): Promise<import('@wivyn/contracts').OccurrenceGetValue>;
   events(input: { source: 'routines' | 'tasks'; after: number; limit: number }): Promise<{ items: DurableEvent[]; through: number; more: boolean }>;
 };
@@ -138,6 +143,47 @@ export function createRoutineService(ports: RoutineModulePorts, options: { now?:
     }
   }
   const service: RoutineService = {
+    compareRunNow(raw) { return serial(async () => {
+      const input = parse(RunNowInputSchema, raw);
+      if (!options.registeredRead || !await options.registeredRead(input.conversationId)) fail('not_found');
+      const r = await row(input.routineId) ?? fail('not_found');
+      if (r.view.conversationId !== input.conversationId) fail('not_found');
+      const { conversationId: _source, ...control } = input;
+      const key = [input.routineId, input.expectedRevision, input.requestId].join('/');
+      const occurrenceId = identity('occurrence', key), taskId = identity('task', key), requestId = identity('request', key);
+      const receipt = await read(h, 'control/' + input.requestId, receiptRow);
+      const o = await read(h, 'occurrence/' + occurrenceId, occurrenceRow);
+      const m = await manifest();
+      if (!m || r.view.revision < input.expectedRevision || m.routines === 0 || r.view.status !== 'ended' && !m.active.includes(input.routineId)) fail('corrupt_store');
+      // Permanent B associations only: no task refresh, reconciliation or handle lookup.
+      const ids = await Promise.all(['task/' + taskId, 'request/' + input.conversationId + '/' + requestId, 'occurrence/' + occurrenceId].map(async k => {
+        const doc = await h.snapshot(TaskIdentities, k, context);
+        return doc === undefined ? null : checked(z.strictObject({ taskId: z.uuid() }), doc).taskId;
+      }));
+      const saved = await h.snapshot(TaskRecords, taskId, context);
+      const task = saved === undefined ? null : checked(z.strictObject({ value: RecordSchema }), saved).value;
+      // Absent task records need manifest evidence that no stale active slot survived.
+      // Only an absent document proves absence; a present null/malformed manifest is corrupt.
+      const taskManifest = task ? undefined : await h.snapshot(TaskManifestDoc, context);
+      const activeTask = taskManifest === undefined ? false : checked(TaskManifestSchema, taskManifest).active.includes(taskId);
+      if (!receipt && !o) {
+        if (r.unresolved === occurrenceId || ids.some(id => id !== null) || task || activeTask || r.occurrences === 0 && r.unresolved !== null) fail('corrupt_store');
+        return { input, disposition: 'absent' };
+      }
+      if (!receipt || !o) fail('conflict');
+      if (!o.view.taskId && activeTask || receipt.hash !== hash({ operation: 'run_now', input: control })) fail('corrupt_store');
+      const proof = parse(RunNowComparisonSchema, { input, disposition: 'accepted', acknowledgement: receipt.result }, 'corrupt_store');
+      if (proof.disposition !== 'accepted') fail('corrupt_store');
+      const ack = proof.acknowledgement;
+      if (o.firstKey !== key || o.lastKey !== key || o.count !== 1 || unresolved(o) && r.unresolved !== occurrenceId || !unresolved(o) && r.unresolved === occurrenceId || o.key !== key || o.view.kind !== 'run_now' || o.view.occurrenceId !== ack.occurrenceId || ack.occurrenceId !== occurrenceId || o.view.scheduledAt !== ack.scheduledAt || o.input.conversationId !== input.conversationId || o.view.revision !== input.expectedRevision || r.occurrences === 0) fail('corrupt_store');
+      if (o.view.taskId) {
+        if (!task || ids.some(id => id !== taskId) || task.row.taskId !== taskId || task.row.requestId !== requestId || task.row.conversationId !== input.conversationId || task.row.content !== o.input.content || task.routineId !== input.routineId || task.occurrenceId !== occurrenceId || task.admissionHash !== o.payloadHash || !task.occurrence || task.occurrence.occurrenceId !== occurrenceId || task.occurrence.scheduledAt !== ack.scheduledAt || task.occurrence.revision !== input.expectedRevision || task.occurrence.kind !== 'run_now' || task.occurrence.routineId !== input.routineId || !isDeepStrictEqual(task.lifecycle.execution?.limit, o.budget) || !isDeepStrictEqual(task.row.tools, o.ceiling.tools) || !isDeepStrictEqual(task.row.permissions, o.ceiling.identities)) fail('corrupt_store');
+        const binding = await h.snapshot(BindingDoc, task.row.nativeId as ConversationId, context);
+        if (!binding || !isDeepStrictEqual(binding.binding, { taskId, requestId, conversationId: input.conversationId, content: o.input.content })) fail('corrupt_store');
+      } else if (task || ids.some(id => id !== null)) fail('corrupt_store');
+      return proof;
+    }); },
+
     occurrence(raw) { return serial(async () => {
       const input = parse(OccurrenceGetInputSchema, raw);
       if (!options.registeredRead || !await options.registeredRead(input.conversationId)) fail('not_found');

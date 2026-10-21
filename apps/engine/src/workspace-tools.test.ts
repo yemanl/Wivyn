@@ -184,8 +184,11 @@ test('grant rejects relative roots, symlink roots and overlap with Engine data; 
     const inFlight = tool.execute({ path: 'notes/report.txt' }, {} as never, BACKGROUND_CONTEXT);
     await rename(f.root, `${f.root}-old`); await mkdir(f.root); await writeFile(join(f.root, 'report.txt'), 'PRIVATE_REPLACEMENT');
     const interrupted = await inFlight;
-    assert.equal(interrupted.isError, true);
+    // The read may complete against the old identity before the rename or fail after
+    // it. Either way it must never read the replacement tree, and a failure must use
+    // the truthful fixed replacement code rather than a transient OS error.
     assert.doesNotMatch(JSON.stringify(interrupted), /PRIVATE_REPLACEMENT/);
+    if (interrupted.isError) assert.match(JSON.stringify(interrupted), /workspace_changed/);
     const result = await tool.execute({ path: 'report.txt' }, {} as never, BACKGROUND_CONTEXT);
     assert.equal(result.isError, true); assert.match(JSON.stringify(result), /workspace_changed/);
   } finally { await f.close(); }
@@ -389,4 +392,47 @@ test('new ownerless conversation tools are isolated; revoked grant removes tools
     assert.equal((await agent.snapshot(second.conversationId)).requests[0]?.outcome.status, 'answered');
     assert.deepEqual((await agent.snapshot(root)).requests, []);
   } finally { await agent.close(); await g.close(); await f.close(); }
+});
+
+test('a missing captured root during the identity re-check still classifies as workspace_changed', async () => {
+  const f = await fixture();
+  try {
+    const grant = await workspaceTools(f.root, f.data); assert.ok(grant);
+    const tool = grant.extension.tools![1]!;
+    // Replace the root; the re-check itself may observe the root as absent (ENOENT
+    // from lstat), so classification must come from captured identity, not that code.
+    await rename(f.root, `${f.root}-gone`);
+    for (let i = 0; i < 8; i++) {
+      const result = await tool.execute({ path: 'notes/report.txt' }, {} as never, BACKGROUND_CONTEXT);
+      assert.equal(result.isError, true);
+      assert.match(JSON.stringify(result), /workspace_changed/);
+    }
+    // Recreating a different tree at the same path is still a different captured root.
+    await mkdir(f.root); await writeFile(join(f.root, 'report.txt'), 'PRIVATE_REPLACEMENT');
+    const replaced = await tool.execute({ path: 'report.txt' }, {} as never, BACKGROUND_CONTEXT);
+    assert.equal(replaced.isError, true); assert.match(JSON.stringify(replaced), /workspace_changed/);
+    assert.doesNotMatch(JSON.stringify(replaced), /PRIVATE_REPLACEMENT/);
+  } finally { await f.close(); }
+});
+
+test('a replaced grant reports workspace_changed even when the OS raises during open/read', async () => {
+  const f = await fixture();
+  try {
+    const grant = await workspaceTools(f.root, f.data); assert.ok(grant);
+    const tool = grant.extension.tools![1]!;
+    // Remove the file instead of the root: the OS raises ENOENT on open/lstat
+    // while the captured root remains unchanged, so the fixed error stays generic.
+    await rename(join(f.root, 'notes/report.txt'), join(f.root, 'notes/moved.txt'));
+    const missing = await tool.execute({ path: 'notes/report.txt' }, {} as never, BACKGROUND_CONTEXT);
+    assert.equal(missing.isError, true);
+    assert.match(JSON.stringify(missing), /file_unavailable/);
+    assert.doesNotMatch(JSON.stringify(missing), /workspace_changed/);
+    // Replacing the root must never surface a transient OS code as the disposition.
+    await rename(f.root, `${f.root}-old2`); await mkdir(f.root); await writeFile(join(f.root, 'notes.txt'), 'PRIVATE');
+    for (let i = 0; i < 12; i++) {
+      const result = await tool.execute({ path: 'notes.txt' }, {} as never, BACKGROUND_CONTEXT);
+      assert.equal(result.isError, true); assert.match(JSON.stringify(result), /workspace_changed/);
+      assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
+    }
+  } finally { await f.close(); }
 });

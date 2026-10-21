@@ -860,3 +860,23 @@ confirmation. Unknown/in-flight operations block preparation; stale reads cannot
 restore old values or affect another destination. [Routine behavior](src/features/routines/README.md#retained-edits-after-a-confirmed-revision-conflict-issue-117)
 and [actual evidence/host limits](../../docs/evidence/issue-117/README.md) describe
 the new controller/native regressions and authored, unrun Electron journeys.
+
+## Recover an unacknowledged Run now request (Issue #119)
+
+Routines & inbox can discover **Retained Run now requests** independently of
+routine/occurrence pages, selected chat, task history and archive membership. One
+entry shows the exact routine/source/revision/control UUID and Main capture time as
+inert text. Local capture is labelled separately from verified Engine acceptance
+and the later Engine reservation time. Inspection and comparison never resend.
+
+**Verify accepted** installs the original acknowledgement into the delivered run
+receipt before local cleanup. Acknowledge removes only matching custody; failure
+keeps the verified-accepted occurrence/source and uncertain local-removal message
+and never offers another send. Verified absence offers only **Retry original
+request** or **Release retained request** after Main repeats comparison. Retry is
+the saved control unchanged and remains subject to current Engine refusal. The
+controller fences late reads/actions by generation, navigation, connection and
+mount; remount/reconnect performs no send. Reveal/focus is one-use and
+`preventScroll`, respecting deliberate owner focus movement. See the
+[v14 protocol](../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
+and [A1-A6 evidence](../../docs/evidence/issue-119/README.md).

@@ -40,7 +40,9 @@ test('unknown and mismatched Run now replies retain original operation across re
     await f.host.getByLabel('Duration in milliseconds', { exact: true }).fill('1e3');
     await f.host.getByRole('button', { name: 'Run now', exact: true }).focus(); await page.keyboard.press('Space'); await expect(f.host).toHaveAttribute('data-writes', '1');
     await f.control({ kind: 'write', index: 0, failure: 'runtime_unavailable' });
-    const retry = f.host.getByRole('button', { name: 'Retry original operation', exact: true }); await expect(retry).toBeFocused();
+    // Legacy clients without the custody bridge still retain and refocus the
+    // original mutation's explicit retry control after an unknown reply.
+    const retry = f.host.getByRole('button', { name: 'Retry original operation', exact: true }); await expect(retry).toBeVisible(); await expect(retry).toBeFocused();
     const payload = JSON.parse((await f.host.getAttribute('data-payloads'))!)[0];
     await f.control({ kind: 'offpage' }); await f.control({ kind: 'remount' }); await f.open(); await expect(f.host.getByRole('button', { name: 'Run now', exact: true })).toHaveCount(0);
     await expect(f.host.getByLabel('Duration in milliseconds', { exact: true })).toHaveValue('1e3'); await expect(f.host).toHaveAttribute('data-writes', '1');

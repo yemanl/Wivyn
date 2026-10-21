@@ -9,7 +9,17 @@ test('real Electron: keyless history, narrow bridge, sandbox and denied boundari
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, bridge: Object.keys(window.wivyn).sort(), origin: location.href }))).toEqual({ node: 'undefined', process: 'undefined', bridge: ['automaticMemory', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation'], origin: 'wivyn://app/index.html' });
   expect(await page.evaluate(() => Object.keys(window.wivyn.pins).sort())).toEqual(['read', 'set']);
-  expect(await page.evaluate(() => Object.keys(window.wivyn.proactive).sort())).toEqual(['admit', 'archive', 'capabilities', 'closeAttention', 'confirm', 'confirmations', 'decideInbox', 'end', 'inbox', 'inboxFiltered', 'inboxItem', 'occurrence', 'occurrences', 'pause', 'pendingProposals', 'proposal', 'propose', 'reference', 'resident', 'result', 'resume', 'routine', 'routines', 'routinesFiltered', 'runNow', 'setResident', 'task', 'tasks']);
+  expect(await page.evaluate(() => Object.keys(window.wivyn.proactive).sort())).toEqual(['admit', 'archive', 'capabilities', 'closeAttention', 'confirm', 'confirmations', 'decideInbox', 'end', 'inbox', 'inboxFiltered', 'inboxItem', 'occurrence', 'occurrences', 'pause', 'pendingProposals', 'proposal', 'propose', 'reference', 'resident', 'result', 'resume', 'routine', 'routines', 'routinesFiltered', 'runNow', 'runNowRequests', 'setResident', 'task', 'tasks']);
+  // Receiver-side retirement of an exact legacy Run now reply is a narrow allowlisted
+  // method on the custody client only; there is no second top-level bridge route.
+  expect(await page.evaluate(() => Object.keys(window.wivyn.proactive.runNowRequests!).sort())).toEqual(['acknowledge', 'capture', 'legacyAck', 'read', 'reconcile', 'release', 'retry', 'summaries']);
+  expect(await page.evaluate(() => (window.wivyn.proactive as unknown as Record<string, unknown>).legacyAck)).toBeUndefined();
+  expect(await page.evaluate(async () => {
+    const legacyAck = window.wivyn.proactive.runNowRequests!.legacyAck as unknown as (...args: unknown[]) => Promise<unknown>;
+    const valid = { conversationId: crypto.randomUUID(), routineId: crypto.randomUUID(), expectedRevision: 0, requestId: crypto.randomUUID(), occurrenceId: crypto.randomUUID() };
+    const attempts = [[], [valid, valid], ['not-an-input'], [{ ...valid, expectedRevision: -1 }]];
+    return Promise.all(attempts.map(args => legacyAck(...args).then(() => 'accepted', () => 'rejected')));
+  })).toEqual(['rejected', 'rejected', 'rejected', 'rejected']);
   expect(await page.evaluate(() => Object.keys(window.wivyn.proactive.confirmations!).sort())).toEqual(['acknowledge', 'read', 'reconcile', 'release', 'retry', 'summaries']);
   expect(await page.evaluate(async () => {
     const read = window.wivyn.capabilities.readSkill as unknown as (...args: unknown[]) => Promise<unknown>;

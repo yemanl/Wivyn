@@ -284,3 +284,24 @@ work remains unchanged; existing repair/raw-budget tests retain omitted/later-gr
 revocation, native binding, physical-send/tool/deadline coverage. [Actual offline
 checks and pending Electron/Review evidence](../../../../docs/evidence/issue-117/README.md)
 separate Coding readiness from acceptance.
+
+## Run now custody comparison (Issue #119)
+
+`compareRunNow(input)` is an additive private read over the existing native
+control/occurrence records and B task identities/record/binding. It requires current
+ordinary source authorization, exact `control/<requestId>` operation hash, derived
+occurrence/revision/kind/reserved acknowledgement and frozen provenance. Present
+occurrence/task evidence without its required proof, changed operation reuse,
+wrong source/revision, malformed rows or contradictory task associations fail
+closed. Only an absent task manifest proves no stale active slot; any present
+document is validated, so a null or malformed manifest is corrupt evidence rather
+than absence. A later revision, pause/end or archive does not invalidate an
+otherwise authorized historical accepted read.
+
+The path performs no catalog scan, task refresh, commit, marker/document creation,
+wake, admission or dispatch. It is bounded to 12 application/native-view reads plus
+one native handle lookup. Worker v14 dispatch and receipt-time ordering live beside
+this module; the strict envelope is 4,096 bytes. Main owns the separate custody file,
+conditional retry/acknowledgement/release and capture time. See the
+[v14 contract](../../../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
+and [evidence](../../../../docs/evidence/issue-119/README.md).

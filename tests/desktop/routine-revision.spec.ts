@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.js';
+import { legacyRunNow } from './run-now-legacy.js';
 import type { Page, ElectronApplication } from '@playwright/test';
 const editor = (p: Page) => p.getByRole('form', { name: 'Modify routine', exact: true });
 const recovery = (p: Page) => p.getByRole('region', { name: 'Recover retained routine edits', exact: true });
@@ -31,13 +32,16 @@ test('native Pause conflict retains edits through inspect/cancel/adopt, fresh se
     const capabilities = (await window.wivyn.proactive.capabilities()).filter(c => c.label === 'Web research');
     const p = await window.wivyn.proactive.propose({ conversationId: b, routineId: crypto.randomUUID(), proposalId: crypto.randomUUID(), expectedRevision: 0, title: 'Saved before conflict', content: 'Earlier admitted instructions', capabilities, budget: { modelRequests: 2, toolCalls: 0, durationMs: 123457 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-01-01T00:00:00.000Z' } });
     const r = await window.wivyn.proactive.confirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: 0 });
-    const old = await window.wivyn.proactive.runNow({ routineId: r.routineId, expectedRevision: r.revision, requestId: crypto.randomUUID() });
-    return { a, b, r, old };
+    return { a, b, r };
   });
-  await expect.poll(() => page.evaluate(async s => (await window.wivyn.proactive.occurrence!({ conversationId: s.b, routineId: s.r.routineId, occurrenceId: s.old.occurrenceId })).occurrence.taskId, setup)).not.toBeNull();
-  const earlierBinding = await page.evaluate(async s => ({ conversationId: s.b, taskId: (await window.wivyn.proactive.occurrence!({ conversationId: s.b, routineId: s.r.routineId, occurrenceId: s.old.occurrenceId })).occurrence.taskId! }), setup);
+  // The legacy setup request's exact delivered reply is acknowledged through the
+  // guarded receiver method before any later intentional request for this routine.
+  const old = await legacyRunNow(page, { routineId: setup.r.routineId, revision: setup.r.revision, conversationId: setup.b });
+  const setupWithOld = { ...setup, old };
+  await expect.poll(() => page.evaluate(async s => (await window.wivyn.proactive.occurrence!({ conversationId: s.b, routineId: s.r.routineId, occurrenceId: s.old.occurrenceId })).occurrence.taskId, setupWithOld)).not.toBeNull();
+  const earlierBinding = await page.evaluate(async s => ({ conversationId: s.b, taskId: (await window.wivyn.proactive.occurrence!({ conversationId: s.b, routineId: s.r.routineId, occurrenceId: s.old.occurrenceId })).occurrence.taskId! }), setupWithOld);
   await expect.poll(() => page.evaluate(b => window.wivyn.proactive.task(b).then(d => d.task.status), earlierBinding)).toBe('completed');
-  await expect.poll(() => page.evaluate(s => window.wivyn.proactive.occurrence!({ conversationId: s.b, routineId: s.r.routineId, occurrenceId: s.old.occurrenceId }).then(v => v.occurrence.status), setup)).toBe('settled');
+  await expect.poll(() => page.evaluate(s => window.wivyn.proactive.occurrence!({ conversationId: s.b, routineId: s.r.routineId, occurrenceId: s.old.occurrenceId }).then(v => v.occurrence.status), setupWithOld)).toBe('settled');
   const earlier = await page.evaluate(b => window.wivyn.proactive.task(b), earlierBinding);
   await page.getByLabel('Message', { exact: true }).fill('Ordinary A draft retained');
   const calls = desktop.calls(); await open(page); await observe(app);
@@ -80,8 +84,11 @@ test('native Pause conflict retains edits through inspect/cancel/adopt, fresh se
   await page.keyboard.press('Space'); await expect(row).toContainText('active; revision 3');
   const confirmed = await page.evaluate(routineId => window.wivyn.proactive.routine({ routineId }), setup.r.routineId);
   await row.getByRole('button', { name: 'Run now', exact: true }).click();
+  // Run now is routed through Main custody and completes asynchronously through real
+  // Engine authorization/comparison/acknowledgement; wait for the exact receipt.
   const receipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
   await expect(receipt).toContainText('Saved revision 3', { ignoreCase: true });
+  await expect(receipt.getByRole('button', { name: 'Refresh run status', exact: true })).toBeVisible();
   const occurrenceId = (await receipt.getAttribute('data-receipt-occurrence'))!;
   const input = { conversationId: setup.b, routineId: setup.r.routineId, occurrenceId };
   await expect.poll(() => page.evaluate(i => window.wivyn.proactive.occurrence!(i).then(v => v.occurrence.taskId), input)).not.toBeNull();

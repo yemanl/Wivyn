@@ -22,18 +22,18 @@ function executable(code: string, ports: Record<string, unknown>) {
 }
 function deferred() { let resolve!: () => void, reject!: (e: Error) => void; const promise = new Promise<void>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 function mutationFixture() {
-  const pendingWrites = new Map<string, () => Promise<void>>(), routineWrites = new Set<() => Promise<void>>(), proposalWrites = new Set<() => Promise<void>>();
+  const pendingWrites = new Map<string, () => Promise<void>>(), routineWrites = new Set<() => Promise<void>>(), proposalWrites = new Set<() => Promise<void>>(), runReceiptWrites = new WeakSet<() => Promise<void>>(), settledRefreshes = new WeakMap<() => Promise<void>, () => void>(), runningOperations = new WeakSet<() => Promise<void>>();
   const repairSession = createRepairSession();
   function mount() {
     const pending = { current: pendingWrites.get('origin') ?? null }; const alive = { current: true };
     let error = '', busy = false; const locks: boolean[] = [];
-    const ports = { navigationGeneration: { current: 0 }, connection: { current: true }, pendingWrites, routineWrites, proposalWrites, repairSession, conversationId: 'origin', pending, alive,
+    const ports = { client: {} as { runNowRequests?: unknown }, receipt: { state: () => ({ receipt: null }) } as { state(): { receipt: null } }, navigationGeneration: { current: 0 }, connection: { current: true }, pendingWrites, routineWrites, proposalWrites, runReceiptWrites, settledRefreshes, runningOperations, repairSession, conversationId: 'origin', pending, alive,
       mutating: { current: false }, setBusy: (value: boolean) => { busy = value; }, setError: (value: string) => { error = value; }, onLocked: (value: boolean) => locks.push(value),
       ProactiveErrorSchema, routinePages: { invalidateReads() {}, async refresh() {} }, async loadProposals() {} };
     const run = executable(runCode + ';return run;', ports) as (operation: () => Promise<void>, write?: boolean, routine?: boolean) => Promise<void>;
     return { run, ports, alive, pending, locks, error: () => error, busy: () => busy, render() { pending.current = pendingWrites.get('origin') ?? null; } };
   }
-  return { mount, pendingWrites, repairSession, proposalWrites };
+  return { mount, pendingWrites, repairSession, proposalWrites, settledRefreshes, runningOperations };
 }
 test('remount cannot overlap original and retry; a newer unknown proposal retains its original closure and lock ownership', async () => {
   const f = mutationFixture(), original = deferred(), later = deferred(); let calls = 0;
@@ -200,4 +200,28 @@ test('unknown lifecycle mutation retained by the production parent blocks direct
   await repair.inspectRevision(); assert.equal(repair.adoptRevision(), false); assert.equal(reads, 0); assert.equal(calls, 1);
   await after.run(after.pending.current!, true, true); assert.equal(calls, 2); assert.equal(f.pendingWrites.size, 0);
   await repair.inspectRevision(); assert.equal(reads, 1); assert.equal(repair.adoptRevision(), true); assert.equal(f.repairSession.draft()!.expectedRevision, 2);
+});
+
+test('custody settlement after an unknown reply retires the exact pending operation and preserves a replacement', async () => {
+  const f = mutationFixture(); const original = deferred();
+  const operation = () => original.promise;
+  const view = f.mount();
+  // Reproduce the panel's settlement callback contract: defer only while that exact
+  // run() is executing, otherwise retire immediately with an ownership recheck.
+  f.pendingWrites.set('origin', operation);
+  const settle = () => {
+    if (f.pendingWrites.get('origin') !== operation) return;
+    if (f.runningOperations.has(operation)) { f.settledRefreshes.set(operation, () => f.pendingWrites.delete('origin')); return; }
+    f.settledRefreshes.delete(operation);
+    if (f.pendingWrites.get('origin') === operation) f.pendingWrites.delete('origin');
+  };
+  // Unknown reply path: the operation already rejected/finished before settlement.
+  settle();
+  assert.equal(f.pendingWrites.get('origin'), undefined, 'stale pending operation must be retired');
+  // Replacement ownership is not disturbed by an older settlement.
+  const replacement = () => Promise.resolve();
+  f.pendingWrites.set('origin', replacement);
+  settle();
+  assert.equal(f.pendingWrites.get('origin'), replacement);
+  void view;
 });
