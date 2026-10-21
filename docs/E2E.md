@@ -606,3 +606,14 @@ Both files are default-discovered and typechecked; actual Electron and the COMPL
 same-head isolated suite/fresh independent Review remain pending_host/unrun in
 Coding. [A1–A6 and actual command evidence](evidence/issue-117/README.md) records
 local native checks and remaining host validation. No trusted harness input changes.
+
+Issue #117 Review adds two supplemental cases that directly blur the still-mounted
+Inspect control while a successful/failing exact read is held, without focusing an
+intermediate destination. They require body focus and unchanged panel/outer scroll
+after completion, preserve intentional cancellation/adoption focus and count zero
+new mutations/provider calls. The native keyboard disconnect case requires the
+inspected candidate/adoption action to disappear, Inspect to disable and all editor
+values/expected revision to remain unchanged. These match production fail-closed
+invalidation. Seven feature cases are authored across the two files; corrected
+actual Electron and COMPLETE final validation/Review remain pending_host/unrun.
+See the [independent Review correction record](evidence/issue-117/README.md#independent-review-direct-inspection-blur-and-disconnect-expectations).

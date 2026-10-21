@@ -28,7 +28,20 @@ export function RevisionRecovery({ controller, state, disabled, connected }: {
   });
   function capture(kind: 'inspect' | 'cancel' | 'adopt') {
     focus.current?.source.dispose();
-    focus.current = { kind, source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) };
+    const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const source = captureActionSource(origin);
+    if (kind === 'inspect' && origin) {
+      // Inspect stays mounted during its read. A direct blur to nonfocusable
+      // content relinquishes focus just as moving to another control does.
+      let blurred = false;
+      const onBlur = () => {
+        if (!origin.isConnected) return;
+        blurred = true; origin.removeEventListener('blur', onBlur); source.dispose();
+      };
+      const finish = () => { origin.removeEventListener('blur', onBlur); return source.finish() && !blurred; };
+      origin.addEventListener('blur', onBlur);
+      focus.current = { kind, source: { ...source, finish, dispose: finish } };
+    } else focus.current = { kind, source };
   }
   const inspection = state.inspection, saved = inspection.current;
   const inspectable = !disabled && connected && controller.canInspectRevision();

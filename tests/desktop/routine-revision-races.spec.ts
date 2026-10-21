@@ -73,3 +73,28 @@ test('unknown fresh proposal after adoption keeps exact original retry and block
     expect(JSON.parse((await f.host.getAttribute('data-payloads'))!)[2]).toEqual(payload); await expect(f.host).toHaveAttribute('data-confirmations', '0'); await expect(retry).toHaveCount(0); expect(desktop.calls()).toBe(0);
   } finally { await f.dispose(); }
 });
+
+for (const failure of [false, true]) test(`direct Inspect blur to body prevents focus and panel reveal after held ${failure ? 'failure' : 'success'}`, async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true }); const f = await mount(app, page);
+  try {
+    await f.conflict();
+    await f.inspect.scrollIntoViewIfNeeded(); await f.inspect.focus(); await page.keyboard.press('Enter'); await expect(f.host).toHaveAttribute('data-reads', '1');
+    // Blur Inspect itself, with no intervening focused destination. This also
+    // models clicking nonfocusable text while the initiating control is mounted.
+    await f.inspect.evaluate(el => (el as HTMLElement).blur());
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    const reading = () => f.host.evaluate(el => ({ panel: el.querySelector<HTMLElement>('[aria-label="Routines and inbox"]')!.scrollTop, outer: window.scrollY }));
+    const before = await reading();
+    await f.control({ kind: 'read', index: 0, failure: failure ? 'not_found' : undefined });
+    if (failure) await expect(f.host.getByRole('alert').filter({ hasText: 'Could not verify a newer editable revision' })).toBeVisible();
+    else await expect(f.current).toBeVisible();
+    await expect(f.inspect).toHaveAttribute('aria-disabled', 'false');
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true); expect(await reading()).toEqual(before);
+    // Explicit cancellation/adoption retain their intentional removal transfers.
+    await f.host.getByRole('button', { name: 'Cancel inspection', exact: true }).click(); await expect(f.inspect).toBeFocused(); await expect(f.inspect).toBeInViewport();
+    await f.inspect.focus(); await page.keyboard.press('Space'); await f.control({ kind: 'read', index: 1 });
+    const adopt = f.current.getByRole('button', { name: 'Prepare retained edits against revision 2', exact: true });
+    await adopt.focus(); await page.keyboard.press('Enter'); await expect(f.editor.getByLabel('Instructions', { exact: true })).toBeFocused(); await expect(f.editor.getByLabel('Instructions', { exact: true })).toBeInViewport();
+    await expect(f.host).toHaveAttribute('data-writes', '1'); await expect(f.host).toHaveAttribute('data-confirmations', '0'); expect(desktop.calls()).toBe(0);
+  } finally { await f.dispose(); }
+});

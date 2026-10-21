@@ -282,3 +282,12 @@ panel reveal, and respects owner movement/blur. Delivered receipt/task return,
 capability repair and expired first-time recovery retain their owners. See the
 [A1–A6 evidence and actual offline results](../../../../../docs/evidence/issue-117/README.md)
 for native checks, authored Electron cases and pending_host/unrun host validation.
+
+Pending inspection focus also observes direct native blur of the still-mounted
+Inspect control. Blurring to body without focusing another control retires focus
+and reveal ownership for both successful and failed reads. Listener disposal is
+scoped to inspection; cancellation/adoption retain their intentional removal
+transfers. Disconnect discards the inspected candidate/adoption action and retains
+the complete draft and expected revision. The [Review corrections and regressions](../../../../../docs/evidence/issue-117/README.md#independent-review-direct-inspection-blur-and-disconnect-expectations)
+map production capture/layout/static tests and authored mounted coverage, whose
+actual Electron execution remains pending_host/unrun in Coding.

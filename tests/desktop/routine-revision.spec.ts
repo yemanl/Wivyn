@@ -141,7 +141,15 @@ test('actual conflict inspection/cancellation/adoption uses visible keyboard con
   await review(page).click(); await expect(recovery(page)).toContainText('expected revision 2'); await inspect.click();
   await expect(current(page).getByRole('button', { name: 'Prepare retained edits against revision 3', exact: true })).toBeVisible();
   expect(await counts(app)).toEqual({ propose: 1, confirm: 0 }); expect(desktop.calls()).toBe(0);
+  const retained = await editor(page).evaluate(form => Array.from(form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select')).map(el => ({ id: el.id, type: el.type, value: el.value, checked: el instanceof HTMLInputElement ? el.checked : null })));
+  const targetRevision = page.getByRole('heading', { name: 'Retained edited definition — expected revision 2', exact: true }); await expect(targetRevision).toBeVisible();
   const { readFile } = await import('node:fs/promises'), { join } = await import('node:path'); process.kill(Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8')), 'SIGTERM');
-  await expect(inspect).toBeDisabled(); await expect(current(page).getByRole('button', { name: 'Prepare retained edits against revision 3', exact: true })).toBeDisabled(); await expect(editor(page).getByLabel('Instructions', { exact: true })).toHaveValue('Keyboard retained content');
+  await expect(inspect).toBeDisabled(); await expect(current(page)).toHaveCount(0);
+  await expect(recovery(page).getByRole('button', { name: 'Prepare retained edits against revision 3', exact: true })).toHaveCount(0);
+  // A disappeared adoption action cannot receive keyboard/pointer activation.
+  await inspect.dispatchEvent('click'); await inspect.dispatchEvent('keydown', { key: 'Enter' });
+  expect(await editor(page).evaluate(form => Array.from(form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select')).map(el => ({ id: el.id, type: el.type, value: el.value, checked: el instanceof HTMLInputElement ? el.checked : null })))).toEqual(retained);
+  await expect(targetRevision).toHaveCount(1); await expect(editor(page).getByLabel('Instructions', { exact: true })).toHaveValue('Keyboard retained content');
+  expect(await counts(app)).toEqual({ propose: 1, confirm: 0 }); expect(desktop.calls()).toBe(0);
   await desktop.capture('routine-revision-keyboard-disconnected');
 });

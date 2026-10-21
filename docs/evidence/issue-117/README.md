@@ -2,7 +2,9 @@
 
 Implementation and authored regressions are ready for host validation. This record
 is Coding evidence, not acceptance, a Git-SHA-bound host pass or independent Review.
-The assigned LOOP-ISSUE.json has no review findings or prior failed Electron files.
+The initial Coding snapshot had no review findings or prior failed Electron files.
+The supplied independent Review and current corrections are recorded below; earlier
+command records retain their historical source hashes and outcomes.
 The delivered #115 panel/session, exact occurrence read and task-return path were
 read before editing; this change reuses them without redesigning their authority.
 
@@ -52,15 +54,15 @@ current recovery view and do not replace parent destination messages.
 | --- | --- | --- |
 | A1: Electron Pause → definite conflict → exact saved inspection, retained fields/pairs/raw strings; refresh/inspection do not adopt | repair-controller.ts; revision-recovery.test.ts; RevisionRecovery.test.ts; real private-handler/Harness regression; native routine-revision.spec.ts | Controller/schema/static/native checks executed. Actual Electron pending_host/unrun. |
 | A2: Explicit adoption of one revision, replacement/scheduling disclosure, current validation, fresh immutable review and separate exact confirmation; later conflicts remain | RevisionRecovery.tsx; existing RoutineEditor/Engine guards; two connected native recovery/race tests and both native Electron journeys | Native tests prove no write/task/send before review/confirmation, a fresh UUID and unchanged earlier state. Actual Electron pending_host/unrun. |
-| A3: Immutable unresolved operation custody/locks and wrong/stale/ended/malformed/unavailable/disconnected read refusal; stale outcomes cannot affect newer state | revision-recovery.test.ts; parent blocked callback and production-handler regression in repair-review.test.ts; existing repair/refresh/receipt tests; three supplemental held-port Electron cases | Direct-controller and actual-parent-handler checks executed. Mounted focus/order cases pending_host/unrun; supplemental ports are not native execution proof. |
+| A3: Immutable unresolved operation custody/locks and wrong/stale/ended/malformed/unavailable/disconnected read refusal; stale outcomes cannot affect newer state | revision-recovery.test.ts; parent blocked callback and production-handler regression in repair-review.test.ts; existing repair/refresh/receipt tests; five supplemental held-port Electron cases | Direct-controller and actual-parent-handler checks executed. Mounted focus/order cases pending_host/unrun; supplemental ports are not native execution proof. |
 | A4: Genuine recovered native execution with frozen instructions/authority/allowance; prior tasks unchanged; full restart identities/outcomes and keyless zero dispatch | proactive-integration.test.ts new `confirmed revision recovery` and `adopting one inspected` tests; native routine-revision.spec.ts uses delivered receipt → TaskWorkspace and full quit/reopen | Real Harness/SQLite selected workspace implementation and physical sends verified locally, including prior task/detail/result/control identities on keyless reopen. Complete Electron/Engine process restart pending_host/unrun. |
-| A5: Keyboard inspection/cancel/adopt/correction/review/confirm, announcements, visible focus, compact themes/media, owner movement/blur, preserved neighbors | RevisionRecovery component/handler guards; two genuine and three supplemental new Electron cases; existing allowance/repair/expiry/run/admission/Find suites retained | Static/controller guards and full offline suite executed. Actual 760×560 / 900×700 light/dark/forced-colors/reduced-motion and mounted focus/preservation pending_host/unrun. No native OS accessibility/IME certification. |
+| A5: Keyboard inspection/cancel/adopt/correction/review/confirm, announcements, visible focus, compact themes/media, owner movement/blur, preserved neighbors | RevisionRecovery component/handler guards; two genuine and five supplemental new Electron cases; existing allowance/repair/expiry/run/admission/Find suites retained | Static/controller guards and full offline suite executed. Actual 760×560 / 900×700 light/dark/forced-colors/reduced-motion and mounted focus/preservation pending_host/unrun. No native OS accessibility/IME certification. |
 | A6: Default-discovered regressions, real native integration and genuine isolated Electron journeys; exact-head full gates then independent Review | New tests use existing routines default glob and existing proactive-integration.test.ts; both new Desktop files use unchanged shared fixture/discovery | Actual Coding command outcomes in [offline-validation.json](offline-validation.json). Fresh frozen preparation, final exact-head host verification, COMPLETE isolated Electron and fresh independent Review pending_host/unrun. Authored/focused/supplemental tests alone do not establish acceptance. |
 
 ## Test ownership and commands
 
-New default-discovered renderer tests are `revision-recovery.test.ts` and
-`RevisionRecovery.test.ts`, plus a production parent-handler/custody regression
+New default-discovered renderer tests are `revision-recovery.test.ts`,
+`RevisionRecovery.test.ts` and `revision-focus.test.ts`, plus a production parent-handler/custody regression
 in `repair-review.test.ts`. New genuine Harness/SQLite tests live in the existing
 `apps/engine/src/proactive-integration.test.ts`. They connect the production repair
 controller to strict private proposal/get handlers, actual Pause, exact inspection,
@@ -83,7 +85,7 @@ New default-discovered Desktop files:
   inspection/full keyless restart, prior admitted task preservation and ordinary
   A draft/selection while B owns work; compact keyboard/themes/media, second
   lifecycle conflict and disconnected refusal.
-- `tests/desktop/routine-revision-races.spec.ts`: three supplemental production-panel
+- `tests/desktop/routine-revision-races.spec.ts`: five supplemental production-panel
   mounts with held public ports. Editing, navigation, remount, disconnect, old
   success/failure, moved focus and blur, wrong-source refusal, unknown proposal,
   frozen original retry and execution locks. These prove presentation ordering
@@ -121,3 +123,60 @@ typecheck/docs outcomes are recorded separately with current input hashes. No
 product or offline-runtime test behavior changed after the complete suite pass.
 Actual Electron, final SHA/diff-bound host gates and independent Review are still
 pending_host/unrun; compilation/authored journeys are not mounted execution proof.
+
+
+## Independent Review: direct inspection blur and disconnect expectations
+
+Supplied Review at `01e5a1888622fe3c630d65169fa06e3f8e19a8cd` reports
+passing mandatory offline validation (947 core/integration passes, 24 script passes
+and one platform skip), but identifies two P2/A5–A6 gaps. Its concurrent Electron
+result was not supplied; no pass or failure is inferred from that running suite.
+No prior failed Electron file is listed in the assigned testing record.
+
+The production inspection capture/layout diagnostic reproduced direct blur stealing
+focus on both ready and unavailable completion: the initial new suite reported
+**3 passed / 2 failed**, with a transfer where zero was expected. Inspect now
+observes native blur only for its pending inspection focus request. Blurring the
+still-mounted initiator retires that request and its listeners, including direct
+blur to body without an intervening focused control. Completion cannot focus or
+reveal a destination afterward. Cancellation and adoption retain their existing
+intentional control-removal transfers. The shared Action source helper and other
+feature focus ownership remain unchanged.
+
+The second finding is an authored-test contradiction: disconnect already clears
+the inspected candidate, so an adoption button cannot remain mounted to satisfy a
+disabled-state assertion. The native keyboard spec now asserts absent inspected
+region/adoption action, disabled Inspect and unchanged complete editor values and
+expected revision. Guarded activation creates no proposal/confirmation/provider
+work. A ready-candidate production controller/static-rendering regression verifies
+exact pairs, full edited definition, invalid raw strings and revision survive
+candidate invalidation; reconnect neither adopts nor reads automatically.
+
+All five new default-discovered `revision-focus.test.ts` regressions pass, including
+successful/failed direct blur with zero transfer/reveal, enabled intentional focus
+after cancellation/adoption removal and ready-candidate disconnect preservation.
+These execute actual production capture/layout/controller code with modeled event
+targets/DOM refs and real static React rendering; they do not execute mounted DOM
+or Electron. The complete affected renderer routines suite passes **223/223**.
+Two additional supplemental actual-Electron journeys hold successful/failed reads,
+blur Inspect directly, and assert body focus and unchanged panel/outer scrolling,
+then exercise explicit cancellation/adoption transfers and zero mutation/provider
+effects. Seven feature Electron cases are now authored: two native and five
+supplemental. Their actual corrected-source execution remains pending_host/unrun.
+
+Related host targets are `tests/desktop/routine-revision-races.spec.ts` and
+`tests/desktop/routine-revision.spec.ts`, alongside existing repair/allowance/expiry/
+receipt coverage and the COMPLETE same-head isolated suite. A focused result alone
+cannot establish acceptance. Current measured command results and input hashes are
+in [review-validation.json](review-validation.json); fresh frozen preparation,
+final exact-head host verification, COMPLETE Electron and fresh independent Review
+remain pending_host/unrun. No controller policy, dependency/manifest, trusted
+fixture/runner, Engine authority, IPC/storage or scheduling change is included.
+
+Final correction-source checks returned direct exitCode 0, null signal and no spawn
+error: complete workspace/Desktop typecheck; **952 core/integration tests**;
+**24 script passes / one platform skip**; build; smoke; bundle-check; embedded
+production-panel JSX compilation; and documentation validation. The separate Review
+record binds current inputs and measured output hashes. Final documentation-only
+validation is recorded there after this outcome paragraph. Actual corrected-source
+Electron and fresh independent Review remain pending_host/unrun.

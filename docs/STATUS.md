@@ -2532,3 +2532,42 @@ terminal occurrence settlement before restart/no-effect comparisons; final spec
 and documentation checks and current input hashes are retained in the linked
 command record. All five new Electron cases, COMPLETE final isolated validation,
 fresh preparation and independent Review remain pending_host/unrun.
+
+## Issue #117 independent Review corrections: direct blur and disconnect
+
+Supplied Review at `01e5a1888622fe3c630d65169fa06e3f8e19a8cd` reports
+passing mandatory offline gates but identifies direct inspection blur stealing
+focus and a disconnect assertion expecting an adoption control that is removed.
+The concurrent Electron outcome was not supplied; it is not evidence of a pass
+or failure. Earlier #117 command records describe their original source.
+
+The new production capture/layout diagnostic reproduced both successful and failed
+read completion focusing after direct blur (3 passes / 2 failures before correction).
+Pending inspection focus now retires on blur of its still-mounted initiator,
+including blur directly to body. It cannot replay focus or panel reveal. Existing
+cancellation/adoption control-removal transfers remain intact. The disconnected
+journey now requires candidate/adoption absence, disabled Inspect, unchanged full
+editor values/expected revision and zero new proposal/confirmation/provider calls.
+A ready-candidate controller/static-rendering regression covers the exact retained
+pairs, edited definition and invalid allowance text through disconnect/reconnect.
+
+All five new default-discovered regressions and all 223 affected renderer routines
+tests pass locally, as does complete workspace/Desktop-spec typecheck. Two added
+supplemental mounted journeys cover direct blur success/failure with unchanged
+focus and panel/outer scrolling; seven feature Electron cases are now authored.
+Corrected actual Electron, COMPLETE final same-head host gates/fresh preparation
+and fresh independent Review remain **pending_host/unrun**; implementation and
+authored regressions remain ready_for_validation. [Review evidence and current
+command record](evidence/issue-117/README.md#independent-review-direct-inspection-blur-and-disconnect-expectations)
+separate actual local checks from supplied historical results and unavailable
+mounted execution. No dependency, manifest, shared Action focus-helper, Engine
+policy, IPC/storage or trusted fixture/runner change is included.
+
+Final #117 Review-correction offline checks returned direct exitCode 0, null
+signal and no spawn error for complete typecheck, **952 core/integration tests**,
+**24 script passes / one platform skip**, build, smoke, bundle-check, embedded
+production-panel JSX compilation and docs. Current source/test/doc hashes and final
+documentation results are retained in the separate Review validation record.
+Compilation and modeled focus diagnostics do not execute DOM or Electron; all
+corrected feature journeys, COMPLETE final host validation and fresh independent
+Review remain pending_host/unrun.
