@@ -3,6 +3,7 @@ import { createRunReceipt, createRunReceiptSession } from './features/routines/r
 import { RunReceipt } from './features/routines/RunReceipt';
 import { createExpiredReview } from './features/routines/expired-review';
 import { createRepairSession, createRoutineRepair } from './features/routines/repair-controller';
+import { RevisionRecovery } from './features/routines/RevisionRecovery';
 import { RoutineCapabilities } from './features/routines/RoutineCapabilities';
 import { occurrenceBinding, revealRoutineControl } from './features/routines/occurrence-navigation';
 import { createProactiveReportMemory, restoreInboxReport } from './features/tasks/report-memory';
@@ -149,7 +150,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
   const proposalGeneration = useRef(0);
   const [repair] = useState(() => createRoutineRepair(client, repairSession, value => {
     if (alive.current && connection.current) { proposalGeneration.current++; setProposals([value]); if (repairFocus.current) repairFocus.current.proposalId = value.proposal.proposalId; }
-  }));
+  }, { blocked: () => pendingWrites.has(conversationId) }));
   const [expiredReview] = useState(() => createExpiredReview(client, repair, repairSession));
   const expiredState = useSyncExternalStore(expiredReview.subscribe, expiredReview.state, expiredReview.state);
   const repairState = useSyncExternalStore(repair.subscribe, repair.state, repair.state);
@@ -401,6 +402,8 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       {routines.items.filter(r => occurrenceNext[r.routineId]).map(r => <button key={r.routineId} type="button" disabled={busy || !connected || routineView.status !== 'ready'} onClick={() => { if (connected && !busy) void routinePages.moreOccurrences(r.routineId); }}>More occurrences: {r.title}</button>)}
       {proposalNext && <button type="button" disabled={busy || !connected} onClick={() => void run(() => loadProposals(proposalNext))}>Next proposal page</button>}
       {editor && <>
+        <RevisionRecovery key={editor.identity} controller={repair} state={repairState} disabled={busy || !!pending.current || !!repairSession.execution()} connected={connected} />
+        <h3>Retained edited definition — expected revision {editor.expectedRevision}</h3>
         <RoutineCapabilities controller={repair} state={repairState} disabled={busy || !connected} />
         <RoutineEditor fields={editor.fields} onField={(key, text) => repair.field(key, text)} value={editor.value} busy={busy || !connected} canReview={repair.canReview() && !pending.current} onChange={value => repair.change(value)} onPropose={() => {
           if (!connected || busy || mutating.current || pending.current) return;

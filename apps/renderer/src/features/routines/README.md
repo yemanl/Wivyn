@@ -257,3 +257,28 @@ entry/return focus and panel reveal, independent of page membership. Receipt ent
 and original-retry focus also wait for enabled controls, respect owner movement
 and composition/229, and use preventScroll. Full Renderer loss clears presentation;
 existing history recovers durable identities. [Acceptance and actual checks](../../../../../docs/evidence/issue-115/README.md).
+
+## Retained edits after a confirmed-revision conflict (Issue #117)
+
+`repair-controller.ts` records only a definite proposal rejection for the exact
+captured editor/attempt at a positive expected revision. `RevisionRecovery` offers
+an explicit exact routine_get, validates the shared Routine schema and requires
+the same routine/source, strictly newer revision and non-ended status. It presents
+all public saved fields separately from the retained editor. Inspection/cancellation
+never replace fields or adopt. Only explicit preparation changes expectedRevision;
+every edited value, ordered exact capability pair and raw allowance string remains
+untouched, including invalid text. No saved-field merge is performed. Review still
+requires current successful discovery, valid exact pairs and valid allowance text;
+only a new immutable preview and separate exact confirmation replace the definition
+and activate normal scheduling, potentially starting eligible work immediately.
+
+Eligibility survives supported session remount with the draft. Read candidates do
+not: edits, navigation, cancellation, connection/lifetime changes and mutation
+execution fence old results and require explicit reinspection. Parent retained
+lifecycle custody and repair-session proposal/execution owners block inspection,
+adoption and fresh review while unresolved; original retry remains immutable.
+Keyboard focus waits for enabled controls after render, uses preventScroll and
+panel reveal, and respects owner movement/blur. Delivered receipt/task return,
+capability repair and expired first-time recovery retain their owners. See the
+[A1–A6 evidence and actual offline results](../../../../../docs/evidence/issue-117/README.md)
+for native checks, authored Electron cases and pending_host/unrun host validation.

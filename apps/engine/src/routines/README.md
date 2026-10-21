@@ -266,3 +266,21 @@ original mutation retry and keyless task/result recovery. The
 [v13 contract](../../../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115)
 sets 8 reads plus 1 handle lookup; [feature evidence](../../../../docs/evidence/issue-115/README.md)
 separates offline native execution from pending Electron/Review.
+
+## Confirmed-revision retained-draft recovery (Issue #117)
+
+The Renderer now inspects the existing exact routine read and explicitly adopts
+one newer non-ended revision after a definite proposal conflict, preserving its
+edited definition and raw allowance. Engine product behavior is unchanged. Existing
+optimistic revision/current authority checks still refuse another lifecycle change
+before proposal or exact confirmation; ended plans cannot be revived. No new
+operation or storage state is needed.
+
+Two connected production-controller/Harness/SQLite tests in the existing proactive
+integration suite cover Pause conflict, read-only exact inspection, retained invalid
+text, explicit adoption, fresh preview, separate confirmation, actual selected
+workspace execution and keyless identity/accounting recovery. Earlier admitted
+work remains unchanged; existing repair/raw-budget tests retain omitted/later-grant,
+revocation, native binding, physical-send/tool/deadline coverage. [Actual offline
+checks and pending Electron/Review evidence](../../../../docs/evidence/issue-117/README.md)
+separate Coding readiness from acceptance.

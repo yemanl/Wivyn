@@ -2492,3 +2492,43 @@ files / 823 local links**) using preinstalled frozen offline dependencies.
 The two new diagnostics are default-discovered. No production bundle input
 changed; corrected focused/full Electron, complete final exact-head verification
 and fresh independent Review remain pending_host/unrun.
+
+## Issue #117: recover retained edits after confirmed-revision conflict
+
+A definite proposal conflict now offers exact current-saved-plan inspection in the
+existing routine editor. The shared schema and exact routine/source binding require
+a strictly newer non-ended revision. Saved status and complete public definition
+remain distinct from retained edited fields, ordered capability pairs and raw
+allowance strings, including invalid text. Inspection, refresh, cancellation,
+remount and reconnect do not adopt. Only explicit preparation changes the draft's
+expected revision, with replacement/scheduling disclosure. Current capability and
+exact-text validation still gate a fresh frozen preview; separate exact confirmation
+changes the plan. Later revision changes conflict again through unchanged Engine checks.
+
+Existing session and parent-operation owners block adoption and conflicting fresh
+review while an original operation is unknown or executing. Read/editor/navigation/
+connection/lifetime fences discard obsolete inspection replies without restoring
+older values. Enabled post-render focus uses preventScroll and panel-only reveal,
+respecting deliberate movement/blur. Delivered receipt/task inspection remains the
+execution handoff. No Engine product, protocol/storage, dependency/manifest,
+security/governance or trusted harness change is included.
+
+Default-discovered controller/component and connected real Harness/SQLite tests,
+two genuine Electron journeys and three supplemental held-port mounted journeys
+are authored. Real native recovery/selected execution/keyless reopen checks pass
+in Coding; full offline command outcomes and the A1–A6 map are recorded in the
+[focused evidence](evidence/issue-117/README.md). Actual Electron, fresh frozen
+preparation, final exact-head host gates, COMPLETE isolated Electron and fresh
+independent Review remain **pending_host/unrun**. Implementation readiness is
+ready_for_validation, not acceptance or whole-milestone completion. Unsent drafts
+and retained routine operations remain window-only.
+
+Issue #117 final offline verification returned direct status 0 for complete
+workspace/Desktop-spec typecheck, **947 core/integration tests**, **24 script
+passes / one platform skip**, build, smoke, bundle-check and docs (**108 Markdown
+files / 830 local links**). The supplemental production-panel JSX bundle compiles
+without DOM/Electron execution. A final spec-only refinement waits for exact
+terminal occurrence settlement before restart/no-effect comparisons; final spec
+and documentation checks and current input hashes are retained in the linked
+command record. All five new Electron cases, COMPLETE final isolated validation,
+fresh preparation and independent Review remain pending_host/unrun.

@@ -1,0 +1,180 @@
+{
+  "phase": "coding",
+  "environment": {
+    "node": "v22.22.3",
+    "platform": "linux",
+    "dependencies": "Preinstalled frozen offline snapshot; fresh installation is host work."
+  },
+  "scope": "Coding source/test hashes and measured subprocess outcomes; not Git-SHA-bound host acceptance.",
+  "commands": [
+    {
+      "command": "pnpm typecheck",
+      "label": "typecheck",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "b48a9d4cadd79ecde3e36242daead8971c0727ef1d46c57e8d70d133c2518d0d",
+      "totals": []
+    },
+    {
+      "command": "pnpm test",
+      "label": "test",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "5a419f4761770fa0faf8780392e5c67fc8383886c561b3a70993b2e94ed2ff5c",
+      "totals": [
+        "# tests 947",
+        "# pass 947",
+        "# fail 0",
+        "# skipped 0",
+        "# Subtest: docs checker ignores generated report Markdown without opening a browser",
+        "ok 18 - docs checker ignores generated report Markdown without opening a browser",
+        "# tests 25",
+        "# pass 24",
+        "# fail 0",
+        "# skipped 1"
+      ]
+    },
+    {
+      "command": "pnpm build",
+      "label": "build",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "6cf1551129438a884525249d5a5a352c7ed21344b8259d7578ae2080a342a578",
+      "totals": []
+    },
+    {
+      "command": "pnpm smoke",
+      "label": "smoke",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "c6b1c7c691c90dcacfa48436256f522570d7149395dfe3faec313056853e4174",
+      "totals": []
+    },
+    {
+      "command": "pnpm bundle-check",
+      "label": "bundle-check",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "00ffd6977a37ace7e271bb53e69c33900b2e9ff4d42600b612a5b196ff800f0a",
+      "totals": []
+    },
+    {
+      "command": "node /tmp/117-compile.mjs",
+      "label": "supplemental JSX compilation",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "f17e7b1a5d8cbe1bc138f70805dc2eb9dd8a6b06d3c23cd81aa3bce0983e1868",
+      "totals": [
+        "Supplemental embedded production-panel JSX compiled; DOM/Electron unrun."
+      ]
+    },
+    {
+      "command": "pnpm run docs",
+      "label": "docs",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "48e6e207c1eba5b60d968cb806a7a5b41fdc80a81230ea902d8b3b93f46aa67b",
+      "totals": [
+        "Documentation check passed: 108 Markdown files, 830 local links."
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "path": "apps/renderer/src/ProactivePanel.tsx",
+      "sha256": "b6b466ce182e3cf975ccc17ca2d538f3d45ffdc76dddf0e04d657021c9ecd854"
+    },
+    {
+      "path": "apps/renderer/src/features/routines/repair-controller.ts",
+      "sha256": "4b62836a3595ed5adb58e2efe41bdb21fe75a6407aaf45c69463769c11b4804e"
+    },
+    {
+      "path": "apps/renderer/src/features/routines/RevisionRecovery.tsx",
+      "sha256": "30288e885d55960707769bdbba6cf13a7ae6f103162444a8c4d1c45d6f2779f2"
+    },
+    {
+      "path": "apps/renderer/src/features/routines/revision-recovery.test.ts",
+      "sha256": "a199401f1c2b3726a7c503344cc9350ea8d24f362d29ef3df8adc7f9e6472630"
+    },
+    {
+      "path": "apps/renderer/src/features/routines/RevisionRecovery.test.ts",
+      "sha256": "b59e015528823b96ac09f010c6b077d74d799166107654fdac7364ffd92d1465"
+    },
+    {
+      "path": "apps/renderer/src/features/routines/repair-review.test.ts",
+      "sha256": "485276bf205973cde9399fcfdbeaf9c16dddd9768767adf0a6780d2bc7dfb273"
+    },
+    {
+      "path": "apps/engine/src/proactive-integration.test.ts",
+      "sha256": "0b0abd730c794e7e8735e31f70f3d8eab0b7d3a388cd78ef296b5118d42755a1"
+    },
+    {
+      "path": "tests/desktop/routine-revision.spec.ts",
+      "sha256": "4c82d5bd279578a7a93192a33668a22adb74a1aee2ec2d77431ace6d282adff0"
+    },
+    {
+      "path": "tests/desktop/routine-revision-races.spec.ts",
+      "sha256": "7de52a326757c3a8b2e8e4eb607675075cbdc6e5b4b4fa87b970ab5551037237"
+    },
+    {
+      "path": "docs/STATUS.md",
+      "sha256": "304c3844aab1bbd69cb467427b1b0d7f2e6f731eb453426bcca58015fa8d82be"
+    },
+    {
+      "path": "docs/E2E.md",
+      "sha256": "4f4f23f5121db7c2d2341b0079733ffeec12ee2ebc5959a0abdd6cd6a0ee135d"
+    },
+    {
+      "path": "apps/renderer/README.md",
+      "sha256": "099f5927a6f6df906f0fa610b51aad53534832eb40e4827a4d5d1a28d1788242"
+    },
+    {
+      "path": "apps/renderer/src/features/routines/README.md",
+      "sha256": "5eb3c17747da0378e4196b24fd255b2b72579fdada9388f2d6960253436863d6"
+    },
+    {
+      "path": "apps/engine/src/routines/README.md",
+      "sha256": "274940f2e3da6dd01725bbbd46136b0170a5bfac39270c8cb174d01573daf3e0"
+    },
+    {
+      "path": "docs/evidence/issue-117/README.md",
+      "sha256": "d20f08b983e40beadfccbf252104c691ee837df08eaae847f7c7f80394d93ffc"
+    }
+  ],
+  "pending_host": [
+    "Fresh frozen preparation and final exact-head docs/typecheck/test/smoke/build/bundle-check",
+    "COMPLETE OrbStack/Linux/Xvfb actual Electron suite",
+    "Fresh independent Review of all criteria and actual head/diff evidence"
+  ],
+  "embeddedCompilation": {
+    "spec": "tests/desktop/routine-revision-races.spec.ts",
+    "method": "Extract contents template between contents: ` and ` }, bundle:, then esbuild with the spec platform=browser, format=iife, jsx=automatic, production NODE_ENV, renderer resolveDir and bundle=true/write=false. This compiles production JSX; it does not execute DOM/Electron."
+  },
+  "finalSpecDocumentationChecks": [
+    {
+      "command": "pnpm typecheck",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "b48a9d4cadd79ecde3e36242daead8971c0727ef1d46c57e8d70d133c2518d0d",
+      "detail": []
+    },
+    {
+      "command": "pnpm run docs",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "outputSha256": "48e6e207c1eba5b60d968cb806a7a5b41fdc80a81230ea902d8b3b93f46aa67b",
+      "detail": [
+        "Documentation check passed: 108 Markdown files, 830 local links."
+      ]
+    }
+  ]
+}
