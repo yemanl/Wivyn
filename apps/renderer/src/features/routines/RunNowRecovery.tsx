@@ -38,7 +38,12 @@ export function RunNowRecovery({ client, connected, busy, activeReceipt, onAccep
   useLayoutEffect(() => () => { focus.current?.dispose(); controller.dispose(); }, [controller]);
   useLayoutEffect(() => {
     if (blocked) return;
-    if (removedFocus.current) { removedFocus.current = false; refresh.current?.focus({ preventScroll: true }); revealRoutineControl(root.current?.closest<HTMLElement>('.capability-manager') ?? null, refresh.current); }
+    // An authoritative removal is announced and focus returns to discovery once. The
+    // flag also covers a detail control that unmounted before the state commit.
+    if (state.removed || removedFocus.current) {
+      removedFocus.current = false; controller.consumeRemoval();
+      refresh.current?.focus({ preventScroll: true }); revealRoutineControl(root.current?.closest<HTMLElement>('.capability-manager') ?? null, refresh.current);
+    }
     const pending = focus.current; if (!pending) return; focus.current = null;
     if (!pending.finish()) return;
     // Inspect/compare/retry may add or replace the detail controls. Restore the

@@ -126,7 +126,9 @@ const bridge: DesktopBridge = {
     // Renderer retires it explicitly with this narrow call only after it has retained
     // the exact acknowledgement, so a lost delivery keeps custody.
     runNow: input => proactiveCall('routine_run_now', input),
-    legacyAck: async (...args: unknown[]) => { if (args.length !== 1) throw new Error('invalid_input'); await runNowCall('legacy_ack', args[0]); },
+    // No separate top-level acknowledgement route: the receiver-side retirement of a
+    // legacy reply is exposed only as runNowRequests.legacyAck above, so the public
+    // proactive surface stays strictly enumerated and single-pathed.
     routine: input => proactiveCall('routine_get', input), routines: input => proactiveCall('routine_page', input), occurrences: input => proactiveCall('occurrence_page', input),
     admit: async (...args) => {
       if (args.length !== 1) throw new Error('invalid_input');

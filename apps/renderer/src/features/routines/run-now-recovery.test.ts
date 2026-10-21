@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { createRunNowRecovery, createRunNowRecoverySession, runNowRecoverySession } from './run-now-recovery.js';
 import { createRunReceipt, createRunReceiptSession } from './run-receipt.js';
-import type { RunNowCustodyClient, RunNowInput, RunNowEntry, Occurrence, Routine } from '@wivyn/contracts';
+import type { RunNowCustodyClient, RunNowInput, RunNowEntry, RunNowComparison, Occurrence, Routine } from '@wivyn/contracts';
 const input = (): RunNowInput => ({ conversationId: randomUUID(), routineId: randomUUID(), requestId: randomUUID(), expectedRevision: 2 });
 const ack = (i: RunNowInput, scheduledAt = '2026-10-21T00:00:00.000Z'): Occurrence => ({ occurrenceId: randomUUID(), routineId: i.routineId, revision: i.expectedRevision, kind: 'run_now', scheduledAt, taskId: null, status: 'reserved', reason: 'none' });
 function fake(initial: RunNowEntry[]) {
@@ -270,4 +270,50 @@ test('a held summary reply cannot reinstate a tuple released after reopen', asyn
   await held;
   assert.ok(session.version() > versionBefore, 'release advances session version');
   assert.deepEqual(recovery.state().entries, []);
+});
+for (const mode of ['absent', 'accepted'] as const) test(`successful ${mode === 'absent' ? 'release' : 'acknowledgement'} invokes its exact registered settlement callback`, async () => {
+  const i = input(); const entry: RunNowEntry = { input: i, capturedAt: '2026-10-21T01:00:00.000Z' };
+  const savedAck = ack(i);
+  const client: RunNowCustodyClient = {
+    async summaries() { return [entry]; }, async read() { return entry; },
+    async reconcile(v) { return mode === 'absent' ? { input: v, disposition: 'absent' } : { input: v, disposition: 'accepted', acknowledgement: savedAck }; },
+    async acknowledge() {}, async release() {}, async retry() { throw new Error(); }, async capture() { return savedAck; }, async legacyAck() {},
+  };
+  const session = createRunNowRecoverySession(); let settled = 0; let replacement = 0;
+  session.register(i, () => settled++);
+  const recovery = createRunNowRecovery(client, session);
+  await recovery.refresh(); await recovery.inspect(i); await recovery.compare();
+  if (mode === 'absent') await recovery.release(); else await recovery.acknowledge();
+  assert.equal(settled, 1, 'the exact registered operation must be settled');
+  assert.deepEqual(recovery.state().entries, []);
+  // A stale/mismatched tuple or a replacement operation is never settled by this removal.
+  session.register(replacement === 0 ? { ...i, requestId: randomUUID() } : i, () => replacement++);
+  session.retire(i); assert.equal(replacement, 0);
+});
+test('a held comparison or read cannot publish detail, proof or acceptance after shared settlement', async () => {
+  const i = input(); const entry: RunNowEntry = { input: i, capturedAt: '2026-10-21T01:00:00.000Z' }; const savedAck = ack(i);
+  let releaseCompare!: (v: RunNowComparison) => void; let callbacks = 0;
+  const client: RunNowCustodyClient = { async summaries() { return [entry]; }, async read() { return entry; },
+    reconcile: () => new Promise<RunNowComparison>(r => { releaseCompare = r; }), acknowledge: async () => {}, release: async () => {}, async retry() { throw new Error(); },
+    async capture() { return savedAck; }, async legacyAck() {} };
+  const session = createRunNowRecoverySession();
+  const recovery = createRunNowRecovery(client, session, () => callbacks++);
+  await recovery.refresh(); await recovery.inspect(i);
+  const pending = recovery.compare();
+  while (!releaseCompare) await new Promise(r => setImmediate(r));
+  session.retire(i);
+  releaseCompare({ input: i, disposition: 'accepted', acknowledgement: savedAck });
+  await pending;
+  assert.equal(recovery.state().proof, null); assert.equal(callbacks, 0);
+  assert.equal(recovery.state().phase, 'idle'); assert.equal(recovery.state().busy, false);
+  assert.equal(session.fact(i), null);
+  // Held exact-read variant.
+  let releaseRead!: (v: RunNowEntry) => void;
+  const client2: RunNowCustodyClient = { ...client, read: () => new Promise(r => { releaseRead = r; }) };
+  const session2 = createRunNowRecoverySession(); const recovery2 = createRunNowRecovery(client2, session2);
+  await recovery2.refresh(); const readPending = recovery2.inspect(i);
+  while (!releaseRead) await new Promise(r => setImmediate(r));
+  session2.retire(i); releaseRead(entry); await readPending;
+  assert.equal(recovery2.state().entry, null); assert.equal(recovery2.state().phase, 'idle');
+  assert.equal(recovery2.state().busy, false);
 });

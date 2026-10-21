@@ -204,3 +204,13 @@ test('a legacy acknowledgement for a held routine cannot resolve before that for
     release(); await first; await ack; assert.equal(settled, true);
   } finally { await f.close(); }
 });
+test('the public proactive surface exposes the guarded legacy acknowledgement only once, on the custody client', async () => {
+  // Narrow bridge shape is owner-sensitive: the receiver-side retirement must not gain
+  // a second top-level route. Source assertion so it fails without an Electron host.
+  const source = await readFile(new URL('../preload.ts', import.meta.url), 'utf8');
+  const topLevel = [...source.matchAll(/^\s{4}([a-zA-Z]+):/gmu)].map(m => m[1]);
+  assert.equal(topLevel.filter(name => name === 'legacyAck').length, 0, 'no top-level legacyAck route');
+  assert.equal([...source.matchAll(/\blegacyAck:/gu)].length, 1, 'exactly one legacyAck implementation');
+  const custody = source.slice(source.indexOf('runNowRequests: {'), source.indexOf('occurrence: async'));
+  assert.match(custody, /legacyAck: async \(\.\.\.args: unknown\[\]\) => \{ if \(args\.length !== 1\) throw new Error\('invalid_input'\); await runNowCall\('legacy_ack', args\[0\]\); \}/u);
+});

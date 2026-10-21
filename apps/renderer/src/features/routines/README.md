@@ -304,14 +304,18 @@ fresh absence permits explicit unchanged original retry or guarded release.
 
 `RunNowRecovery` renders bounded inert identities, local capture time, verified
 acceptance/occurrence and truthful unavailable/uncertain states. A successful
-conditional removal advances discovery and records settlement even when no in-window
-operation is registered, and stale summaries are filtered against settled identities
-so a removed tuple cannot reappear. Read ownership is
+conditional removal advances discovery, records settlement even when no in-window
+operation is registered, and settles an exactly matching registered operation so its
+owning write finishes; stale summaries are filtered against settled identities so a
+removed tuple cannot reappear. Removal publishes a one-shot signal that returns focus
+and reveal to discovery exactly once, consumed on the first eligible commit and never
+replayed. Read ownership is
 tracked separately from presentation, so a redirected or superseded read still
-releases its own busy flag while never clearing a newer operation's. Accepted facts
-are published only while their comparison is current and are never resurrected after
-exact settlement. Verified-absent release settles its registered operation exactly
-like acknowledged cleanup. The recovery focus capture also retires on direct blur of
+releases its own busy flag while never clearing a newer operation's. Accepted facts,
+detail and comparison publication are gated on that same shared settlement: a reply
+held past exact removal publishes the removal instead of proof, detail or an
+acceptance callback, and settled facts are never resurrected. Verified-absent release
+settles its registered operation exactly like acknowledged cleanup. The recovery focus capture also retires on direct blur of
 the still-mounted initiator, like the retained-edit inspector. Inspection never
 opens or resends work. One-use focus waits for enabled controls, uses
 `preventScroll`/panel-only reveal and respects deliberate owner movement; keyboard

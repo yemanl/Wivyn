@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.js';
+import { test, expect, ANSWER } from './fixtures.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RunNowJournalSchema } from '@wivyn/contracts';
@@ -13,17 +13,52 @@ async function open(page: Page) {
   await page.getByRole('navigation', { name: 'Proactive views' }).getByRole('button', { name: 'Routines', exact: true }).click();
   await expect(region(page).getByRole('button', { name: 'Refresh retained Run now requests', exact: true })).toHaveAttribute('aria-disabled', 'false');
 }
+/** Open while Main's persistence latch is closed: discovery cannot report ready. */
+async function openLatched(page: Page) {
+  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Proactive views' }).getByRole('button', { name: 'Routines', exact: true }).click();
+  await expect(region(page)).toContainText('Local persistence is uncertain');
+}
 async function journal(desktop: { directory: string }) {
   return RunNowJournalSchema.parse(JSON.parse(await readFile(join(desktop.directory, 'desktop-run-now-requests.json'), 'utf8'))).entries;
 }
-async function seed(page: Page, title: string) {
+async function seed(page: Page, title: string, options: { capabilities?: boolean; budget?: { modelRequests: number; toolCalls: number; durationMs: number } } = {}) {
   const source = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
-  const routine = await page.evaluate(async ({ conversationId, title }) => {
-    const p = await window.wivyn.proactive.propose({ conversationId, proposalId: crypto.randomUUID(), routineId: crypto.randomUUID(), expectedRevision: 0, title, content: 'No provider permission', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 60000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T10:00:00.000Z' } });
+  const selected = options.capabilities ? await page.evaluate(() => window.wivyn.proactive.capabilities()) : [];
+  const routine = await page.evaluate(async ({ conversationId, title, capabilities, budget }) => {
+    // The frozen allowance is part of the retained request's plan and must survive the
+    // original retry unchanged; capabilities select what the configured provider may do.
+    const p = await window.wivyn.proactive.propose({ conversationId, proposalId: crypto.randomUUID(), routineId: crypto.randomUUID(), expectedRevision: 0, title, content: 'Synthetic scheduled work', capabilities, budget, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T10:00:00.000Z' } });
     return window.wivyn.proactive.confirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: 0 });
-  }, { conversationId: source, title });
+  }, { conversationId: source, title, capabilities: selected, budget: options.budget ?? { modelRequests: 1, toolCalls: 0, durationMs: 60000 } });
   return { source, routine };
+}
+/**
+ * Asserts the exact occurrence reached exactly one completed task whose frozen allowance,
+ * original binding and accounting are unchanged, and whose committed result is readable.
+ * A configured provider must really have consumed requests; keyless absence cannot admit.
+ */
+async function completed(page: Page, conversationId: string, occurrence: { routineId: string; occurrenceId: string; scheduledAt: string; revision: number }, budget: { modelRequests: number; toolCalls: number; durationMs: number }) {
+  const binding = await (async () => {
+    let taskId: string | null = null;
+    await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrence!(input)).occurrence.taskId, { conversationId, routineId: occurrence.routineId, occurrenceId: occurrence.occurrenceId })).not.toBeNull();
+    taskId = await page.evaluate(async input => (await window.wivyn.proactive.occurrence!(input)).occurrence.taskId, { conversationId, routineId: occurrence.routineId, occurrenceId: occurrence.occurrenceId });
+    return { conversationId, taskId: taskId! };
+  })();
+  await expect.poll(() => page.evaluate(b => window.wivyn.proactive.task(b).then(d => d.task.status), binding)).toBe('completed');
+  const detail = await page.evaluate(b => window.wivyn.proactive.task(b), binding);
+  expect(detail.task.conversationId).toBe(conversationId);
+  expect(detail.execution?.limit).toEqual(budget);
+  expect(detail.execution?.modelRequests).toBeGreaterThan(0);
+  expect(detail.execution?.modelRequests).toBeLessThanOrEqual(budget.modelRequests);
+  // Exactly one task for this occurrence: no converging duplicate was admitted.
+  const tasks = await page.evaluate(conversationId => window.wivyn.proactive.tasks({ conversationId, limit: 32 }), conversationId);
+  expect(tasks.items.filter(t => t.taskId === binding.taskId)).toHaveLength(1);
+  const result = await page.evaluate(resultId => window.wivyn.proactive.result({ resultId }), detail.resultId!);
+  // The committed result is the exact occurrence association, not just a truthy id.
+  expect(result).toMatchObject({ taskId: binding.taskId, conversationId, occurrenceId: occurrence.occurrenceId, routineId: occurrence.routineId });
+  return { ...binding, detail, result };
 }
 /** Archive the source chat and select an unrelated ordinary chat, so discovery cannot
  *  rely on the originating selection or any history/page membership. */
@@ -100,11 +135,18 @@ test('committed lost-ACK Run now survives complete Electron/Engine quit; keyless
   const saved = (await journal(desktop))[0]!;
   expect(saved.input.conversationId).toBe(source); expect(saved.input.routineId).toBe(routine.routineId); expect(saved.input.requestId).toBeTruthy(); expect(saved.input.expectedRevision).toBe(routine.revision);
   expect(new Date(saved.capturedAt).toISOString()).toBe(saved.capturedAt); expect((await seam(app)).dropped).toBe(1);
-  // Main's caller timeout has elapsed by teardown; Engine committed the exact control/occurrence.
-  const other = await detachSource(page, source);
-  await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
+  // Main's caller timeout has elapsed; the Engine committed the exact control/occurrence.
+  // With configured provider execution the journey establishes the exact completed task
+  // and result BEFORE shutdown, so keyless recovery proves only custody preservation.
   const occurrence = await page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now' && o.revision === input.expectedRevision)!, saved.input);
   expect(occurrence.kind).toBe('run_now'); expect(occurrence.revision).toBe(routine.revision);
+  const binding = await completed(page, source, occurrence, routine.budget);
+  const answeredCalls = desktop.calls();
+  expect(answeredCalls).toBeGreaterThan(0);
+  const other = await detachSource(page, source);
+  await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
+  // The retained identity is discovered from Main alone, with the source archived and a
+  // different ordinary chat selected; discovery itself never resends.
   await expect(region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true })).toBeEnabled();
   await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
   const detail = region(page).locator('[data-run-request-detail]');
@@ -112,22 +154,15 @@ test('committed lost-ACK Run now survives complete Electron/Engine quit; keyless
   await expect(detail).toContainText(`Expected revision: ${routine.revision}`); await expect(detail).toContainText(saved.capturedAt); await expect(detail).toContainText('not Engine acceptance or reservation time');
   await detail.getByRole('button', { name: 'Compare retained request', exact: true }).focus(); await page.keyboard.press('Enter');
   await expect(region(page)).toContainText('Verified accepted'); await expect(region(page)).toContainText(occurrence.occurrenceId);
+  expect(desktop.calls()).toBe(answeredCalls);
   await expect(region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true })).toBeEnabled();
   const view = region(page).getByRole('button', { name: 'View accepted requested run', exact: true });
   await expect(view).toBeEnabled(); await view.click();
   const receipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
   await expect(receipt).toContainText(occurrence.scheduledAt);
   // Recovered v13 status, exact task/result and the delivered Back path.
-  // Mutable status may advance after reservation (admitted -> settled); the immutable
-  // acknowledgement, revision and reservation time below are what must stay exact.
-  await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrence!(input)).occurrence.status, { conversationId: source, routineId: routine.routineId, occurrenceId: occurrence.occurrenceId })).toMatch(/^(admitted|settled)$/);
   const current = await page.evaluate(async input => (await window.wivyn.proactive.occurrence!(input)).occurrence, { conversationId: source, routineId: routine.routineId, occurrenceId: occurrence.occurrenceId });
-  expect(current.taskId).toBeTruthy(); expect(current.revision).toBe(routine.revision); expect(current.scheduledAt).toBe(occurrence.scheduledAt);
-  const binding = { conversationId: source, taskId: current.taskId! };
-  await expect.poll(() => page.evaluate(b => window.wivyn.proactive.task(b).then(d => d.task.status), binding)).toBe('completed');
-  const opened = await page.evaluate(b => window.wivyn.proactive.task(b), binding);
-  const result = await page.evaluate(id => window.wivyn.proactive.result({ resultId: id }), opened.resultId!);
-  expect(result).toMatchObject({ taskId: binding.taskId, conversationId: source, occurrenceId: occurrence.occurrenceId, routineId: routine.routineId });
+  expect(current.taskId).toBe(binding.taskId); expect(current.revision).toBe(routine.revision); expect(current.scheduledAt).toBe(occurrence.scheduledAt);
   // Recovery installs confirmed=null: the actual Refresh run status control is what
   // publishes the exact task binding that enables Open requested run task.
   const refreshStatus = receipt.getByRole('button', { name: 'Refresh run status', exact: true });
@@ -135,7 +170,7 @@ test('committed lost-ACK Run now survives complete Electron/Engine quit; keyless
   const openTask = receipt.getByRole('button', { name: 'Open requested run task', exact: true });
   await expect(openTask).toHaveAttribute('aria-disabled', 'false'); await openTask.click();
   await expect(page.getByRole('region', { name: 'Task details', exact: true })).toContainText(binding.taskId);
-  await expect(page.getByRole('region', { name: 'Scrollable committed answer', exact: true })).toContainText(result.answer);
+  await expect(page.getByRole('region', { name: 'Scrollable committed answer', exact: true })).toContainText(ANSWER);
   await page.getByRole('button', { name: 'Back to routine runs', exact: true }).click();
   await expect(receipt).toContainText(occurrence.scheduledAt);
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
@@ -150,12 +185,13 @@ test('committed lost-ACK Run now survives complete Electron/Engine quit; keyless
   await expect(region(page)).toContainText('Matching local request removed');
   // Another unrelated, unarchived chat remains selected throughout recovery.
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
+  expect(desktop.calls()).toBe(answeredCalls);
   await desktop.capture('run-now-committed-lost-ack-keyless-recovery');
 });
 
 test('captured-but-undelivered Run now forwards no Engine mutation; keyless absence permits only explicit original retry with distinct capture/reservation times', async ({ desktop }) => {
   let { app, page } = await desktop.launch();
-  const { source, routine } = await seed(page, 'Undelivered custody');
+  const { source, routine } = await seed(page, 'Undelivered custody', { capabilities: true, budget: { modelRequests: 4, toolCalls: 1, durationMs: 60000 } });
   await open(page); const row = page.locator(`[data-routine-id="${routine.routineId}"]`);
   const calls = desktop.calls();
   await install(app, page, 'undelivered');
@@ -166,6 +202,8 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
   expect((await page.evaluate(routineId => window.wivyn.proactive.occurrences({ routineId, limit: 32 }), routine.routineId)).items).toEqual([]);
   expect(desktop.calls()).toBe(calls);
   const other = await detachSource(page, source);
+  // Keyless reopen: an absent request must be discoverable, inspectable and comparable
+  // without any provider, and none of those reads may send or admit work.
   await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
   await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
   const detail = region(page).locator('[data-run-request-detail]');
@@ -178,27 +216,31 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
       await expect(detail).toContainText(saved.capturedAt); expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     }
   }
+  // Explicit configured continuation: real provider execution is restored for the
+  // intended retry only. The retained tuple and capturedAt must not change.
+  await desktop.stop(); desktop.mode('answer'); ({ app, page } = await desktop.launch()); await open(page);
+  await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
+  const retryDetail = region(page).locator('[data-run-request-detail]');
+  await retryDetail.getByRole('button', { name: 'Compare retained request', exact: true }).click(); await expect(region(page)).toContainText('Verified absent');
+  expect(await journal(desktop)).toEqual([saved]);
   const retry = region(page).getByRole('button', { name: 'Retry original request', exact: true });
+  // A composition/229 keydown must not trigger the explicit retry.
   await retry.focus(); await retry.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true }); expect(desktop.calls()).toBe(calls);
-  await page.keyboard.press('Enter'); await expect(region(page)).toContainText('Verified accepted');
-  await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now')?.occurrenceId ?? null, saved.input)).not.toBeNull();
-  const occurrence = await page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now')!, saved.input);
-  expect(occurrence.revision).toBe(saved.input.expectedRevision); expect(Date.parse(occurrence.scheduledAt)).toBeGreaterThanOrEqual(Date.parse(saved.capturedAt));
-  // Configured Engine work continues the explicit original retry to exactly one exact
-  // task, preserving the frozen allowance and consuming accounting exactly once.
+  await expect(region(page).getByRole('button', { name: 'Retry original request', exact: true })).toBeEnabled();
+  await page.keyboard.press('Enter');
+  await expect(region(page)).toContainText('Verified accepted', { timeout: 30_000 });
   await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.filter(o => o.kind === 'run_now').length, saved.input)).toBe(1);
-  await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrence!({ conversationId: source, routineId: input.routineId, occurrenceId: input.occurrenceId })).occurrence.taskId, occurrence)).not.toBeNull();
-  const retried = await page.evaluate(async ({ input, source }) => (await window.wivyn.proactive.occurrence!({ conversationId: source, routineId: input.routineId, occurrenceId: input.occurrenceId })).occurrence, { input: occurrence, source });
-  expect(retried.revision).toBe(saved.input.expectedRevision); expect(retried.scheduledAt).toBe(occurrence.scheduledAt);
-  const retriedBinding = { conversationId: source, taskId: retried.taskId! };
-  await expect.poll(() => page.evaluate(b => window.wivyn.proactive.task(b).then(d => d.task.status), retriedBinding)).toBe('completed');
-  const retriedTask = await page.evaluate(b => window.wivyn.proactive.task(b), retriedBinding);
-  expect(retriedTask.task.requestId).toBeTruthy(); expect(retriedTask.execution?.limit).toEqual(routine.budget);
-  expect(retriedTask.execution?.modelRequests).toBeGreaterThanOrEqual(0);
-  expect((await page.evaluate(conversationId => window.wivyn.proactive.tasks({ conversationId, limit: 16 }), source)).items.filter(t => t.taskId === retriedBinding.taskId)).toHaveLength(1);
+  const occurrence = await page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now')!, saved.input);
+  expect(occurrence.routineId).toBe(saved.input.routineId); expect(occurrence.revision).toBe(saved.input.expectedRevision);
+  expect(Date.parse(occurrence.scheduledAt)).toBeGreaterThanOrEqual(Date.parse(saved.capturedAt));
+  // The original retry converges on exactly one exact completed task with the original
+  // frozen allowance and the original conversation binding.
+  const binding = await completed(page, source, occurrence, routine.budget);
+  expect(binding.detail.execution!.modelRequests).toBeGreaterThan(0);
+  expect(desktop.calls()).toBeGreaterThan(calls);
   // Local capture stays in the retained region while the receipt shows only the later
   // Engine reservation timestamp, keeping the two times distinguishable.
-  await expect(detail).toContainText(saved.capturedAt);
+  await expect(retryDetail).toContainText(saved.capturedAt);
   await region(page).getByRole('button', { name: 'View accepted requested run', exact: true }).click();
   const acceptedReceipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
   await expect(acceptedReceipt).toContainText(occurrence.scheduledAt);
@@ -297,15 +339,24 @@ test('failed local cleanup keeps verified acceptance, blocks resend and survives
   await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true }));
   const other = await detachSource(page, source);
   await open(page);
-  // Spec-local Main seam: fail only the custody acknowledgement, leaving comparison,
-  // files, Engine authority and every other channel real.
-  await app.evaluate(({ ipcMain }) => {
+  // Genuine recovery cleanup failure: the obstruction is armed for the explicit
+  // acknowledgement only, so Main's real persistence path fails on a real filesystem
+  // while comparison authority, Engine state and every other channel stay unchanged.
+  await app.evaluate(async ({ app: electronApp, ipcMain }) => {
+    const { mkdir, rename } = process.getBuiltinModule('node:fs/promises');
+    const { join } = process.getBuiltinModule('node:path');
+    const file = join(electronApp.getPath('userData'), '..', 'engine', 'desktop-run-now-requests.json');
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
     const key = 'wivyn:run_now_request', original = handlers.get(key)!;
     ipcMain.removeHandler(key);
-    ipcMain.handle(key, async (event, ...args) => {
-      const request = args[0] as { id: string; operation: string };
-      if (request.operation === 'acknowledge') return { schemaVersion: 14, id: request.id, kind: 'error', code: 'run_now_uncertain' };
+    ipcMain.handle(key, async (event, ...args: unknown[]) => {
+      const request = args[0] as { operation: string };
+      if (request.operation === 'acknowledge') {
+        // Preserve the retained bytes beside the obstruction, then make the production
+        // atomic rename target a directory: EISDIR/ENOTEMPTY, not a synthetic reply.
+        try { await rename(file, file + '.original'); } catch { /* already obstructed */ }
+        await mkdir(file, { recursive: true });
+      }
       return original(event, ...args);
     });
   });
@@ -317,56 +368,121 @@ test('failed local cleanup keeps verified acceptance, blocks resend and survives
   // Verdict stays truthful: accepted, with local removal unresolved, and no resend action.
   await expect(region(page)).toContainText('Verified accepted');
   await expect(region(page)).toContainText('Local persistence is uncertain');
-  await expect(region(page).getByRole('button', { name: 'Retry original request', exact: true })).toHaveCount(0);
-  await expect(region(page).getByRole('button', { name: 'Release retained request', exact: true })).toHaveCount(0);
-  expect(await journal(desktop)).toEqual([saved]);
-  // Remount the panel: the retained accepted identity is re-read from Main, not memory.
+  await expect(region(page).getByRole('button', { name: /Retry original request|Release retained request|Acknowledge accepted request/ })).toHaveCount(0);
+  await expect(detail.getByRole('button', { name: 'Compare retained request', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  // Remount the panel: the closed latch comes from Main, not from view memory, and the
+  // accepted identity is still reported even though custody reads now fail.
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
-  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
-  await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
+  await openLatched(page);
   await expect(region(page)).toContainText('Verified accepted');
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
   const calls = desktop.calls();
   await desktop.capture('run-now-cleanup-failure-retained');
-  // Full quit and keyless reopen: custody bytes are preserved and nothing is resent.
+  // Remove only the test obstruction and restore the exact preserved bytes; this
+  // session's Main latch is deliberately not reset.
+  await app.evaluate(async ({ app: electronApp }) => {
+    const { rm, rename } = process.getBuiltinModule('node:fs/promises');
+    const { join } = process.getBuiltinModule('node:path');
+    const file = join(electronApp.getPath('userData'), '..', 'engine', 'desktop-run-now-requests.json');
+    await rm(file, { recursive: true, force: true });
+    await rename(file + '.original', file);
+  });
+  // The preserved request survived verbatim on disk.
+  expect(await journal(desktop)).toEqual([saved]);
+  // Full quit and keyless reopen: the exact preserved bytes are re-read and nothing is resent.
   await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
   await expect(region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true })).toBeEnabled();
   await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
-  await expect(region(page).locator('[data-run-request-detail]')).toContainText(saved.input.requestId);
-  expect(await journal(desktop)).toEqual([saved]); expect(desktop.calls()).toBe(calls);
+  const reopenedDetail = region(page).locator('[data-run-request-detail]');
+  await expect(reopenedDetail).toContainText(saved.input.requestId);
+  await reopenedDetail.getByRole('button', { name: 'Compare retained request', exact: true }).click();
+  await expect(region(page)).toContainText('Verified accepted');
+  const accepted = await page.evaluate(async input => (await window.wivyn.proactive.occurrences({ routineId: input.routineId, limit: 32 })).items.find(o => o.kind === 'run_now')!, saved.input);
+  await expect(region(page)).toContainText(accepted.occurrenceId);
+  expect(desktop.calls()).toBe(calls);
 });
 
 test('genuine normal Run now with an automatic cleanup persistence failure latches custody, keeps acceptance and survives failed reads plus keyless reopen', async ({ desktop }) => {
   let { app, page } = await desktop.launch();
-  const { source, routine } = await seed(page, 'Automatic cleanup failure');
+  const { source, routine } = await seed(page, 'Automatic cleanup failure', { capabilities: true, budget: { modelRequests: 4, toolCalls: 1, durationMs: 60000 } });
   await open(page); const row = page.locator(`[data-routine-id="${routine.routineId}"]`);
   const calls = desktop.calls();
-  // Real filesystem latch: make the atomic rename target unusable while retaining the
-  // exact on-disk bytes, so cleanup fails for a persistence reason, not a transport one.
-  await app.evaluate(async ({ app: electronApp }) => {
-    const { mkdir, rename } = process.getBuiltinModule('node:fs/promises');
-    const { join: pathJoin } = process.getBuiltinModule('node:path');
-    const path = pathJoin(electronApp.getPath('userData'), '../engine/desktop-run-now-requests.json');
-    try { await rename(path, path + '.preserved'); } catch { /* no file yet */ }
-    await mkdir(path);
+  // Spec-local obstruction of the production persistence step only. It is armed for the
+  // automatic acknowledgement that follows a genuine accept, so capture and forwarding
+  // are unaffected; when it fires it replaces the real journal with a directory that
+  // holds a byte-identical copy, so the production atomic rename fails on the filesystem.
+  await app.evaluate(async ({ app: electronApp, ipcMain }) => {
+    const { mkdir, rename, readFile: read } = process.getBuiltinModule('node:fs/promises');
+    const { join } = process.getBuiltinModule('node:path');
+    const file = join(electronApp.getPath('userData'), '..', 'engine', 'desktop-run-now-requests.json');
+    const state = { fired: false, preserved: '' };
+    (globalThis as unknown as { __cleanupFault: typeof state }).__cleanupFault = state;
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
+    const key = 'wivyn:run_now_request', original = handlers.get(key)!;
+    ipcMain.removeHandler(key);
+    ipcMain.handle(key, async (event, ...args: unknown[]) => {
+      const request = args[0] as { operation: string };
+      if (request.operation === 'acknowledge' && !state.fired) {
+        state.fired = true;
+        state.preserved = await read(file, 'utf8');
+        await rename(file, file + '.original');
+        await mkdir(file);
+      }
+      return original(event, ...args);
+    });
   });
   await row.getByRole('button', { name: 'Run now', exact: true }).click();
-  // Normal success commits the occurrence, but custody persistence is uncertain.
-  await expect(page.getByRole('alert').first()).toContainText('Verified accepted', { timeout: 30_000 });
-  await expect(page.getByRole('region', { name: 'Requested routine run', exact: true })).toContainText('Verified accepted');
+  // Genuine acceptance is published first; the real cleanup persistence failure then
+  // leaves verified acceptance with an explicitly unresolved local removal.
+  const receiptRegion = page.getByRole('region', { name: 'Requested routine run', exact: true });
+  await expect(receiptRegion).toBeVisible({ timeout: 30_000 });
+  // The receipt's own alert keeps the authoritative verdict truthful and actionable.
+  await expect(receiptRegion).toContainText('Verified accepted. Local request cleanup is unresolved');
+  const saved = (await journal(desktop))[0]!;
+  expect(saved.input.conversationId).toBe(source); expect(saved.input.routineId).toBe(routine.routineId);
+  const fault = await app.evaluate(() => (globalThis as unknown as { __cleanupFault: { fired: boolean; preserved: string } }).__cleanupFault);
+  expect(fault.fired).toBe(true);
+  expect(fault.preserved).toContain(saved.input.requestId);
+  expect(desktop.calls()).toBeGreaterThan(calls);
   const occurrence = await page.evaluate(async routineId => (await window.wivyn.proactive.occurrences({ routineId, limit: 32 })).items.find(o => o.kind === 'run_now')!, routine.routineId);
-  expect(occurrence).toBeTruthy();
-  expect(desktop.calls()).toBe(calls + 1);
-  // The subsequent custody reads are latched closed: acceptance stays, removal is unresolved.
+  expect(occurrence.revision).toBe(saved.input.expectedRevision);
+  const binding = await completed(page, source, occurrence, routine.budget);
+  // An ordinary discovery read now hits the closed latch instead of reporting an empty
+  // list, so the owner cannot be told that nothing is retained.
+  const refreshRetained = region(page).getByRole('button', { name: 'Refresh retained Run now requests', exact: true });
+  await expect(refreshRetained).toHaveAttribute('aria-disabled', 'false');
+  await refreshRetained.click();
+  await expect(region(page)).toContainText('Local persistence is uncertain');
+  await expect(region(page)).toContainText('Verified accepted');
+  await expect(region(page).getByRole('button', { name: /Retry original request|Release retained request|Acknowledge accepted request/ })).toHaveCount(0);
+  // Remount cannot clear the latch, because the latch belongs to Main, not the view.
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
-  await page.getByRole('button', { name: 'Routines & inbox', exact: true }).click();
-  const regionAfter = page.getByRole('region', { name: 'Retained Run now requests', exact: true });
-  await expect(regionAfter).toContainText('uncertain');
-  await expect(regionAfter.getByRole('button', { name: 'Refresh retained Run now requests', exact: true })).toHaveAttribute('aria-disabled', 'true');
-  await expect(regionAfter.getByRole('button', { name: /Retry original request|Release retained request|Acknowledge accepted request/ })).toHaveCount(0);
-  // The latched state survives a full quit; relaunch rereads disk and reports it.
+  await openLatched(page);
+  // Reconnect re-reads through the same Main instance and stays latched.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.reload());
+  await page.waitForLoadState('domcontentloaded'); await openLatched(page);
+  expect(desktop.calls()).toBeGreaterThanOrEqual(calls + 1);
+  // Only the test obstruction is removed, restoring the exact preserved bytes; the
+  // production latch itself is never reset, so this session stays uncertain.
+  await app.evaluate(async ({ app: electronApp }) => {
+    const { rm, rename } = process.getBuiltinModule('node:fs/promises');
+    const { join } = process.getBuiltinModule('node:path');
+    const file = join(electronApp.getPath('userData'), '..', 'engine', 'desktop-run-now-requests.json');
+    await rm(file, { recursive: true, force: true });
+    await rename(file + '.original', file);
+  });
+  expect(await journal(desktop)).toEqual([saved]);
+  // Full quit and keyless reopen: the retained request is re-read from disk and still
+  // proves the same acceptance, with no provider configured and nothing resent.
+  const reopenedCalls = desktop.calls();
   await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page);
-  await expect(page.getByRole('region', { name: 'Retained Run now requests', exact: true })).toContainText('unavailable');
-  expect(desktop.calls()).toBe(calls + 1);
+  await region(page).getByRole('button', { name: `Inspect retained Run now: ${routine.routineId}`, exact: true }).click();
+  const keylessDetail = region(page).locator('[data-run-request-detail]');
+  await keylessDetail.getByRole('button', { name: 'Compare retained request', exact: true }).click();
+  await expect(region(page)).toContainText('Verified accepted');
+  await expect(region(page)).toContainText(occurrence.occurrenceId);
+  await expect(region(page)).toContainText(saved.capturedAt);
+  expect(desktop.calls()).toBe(reopenedCalls);
+  expect(binding.taskId).toBeTruthy();
   await desktop.capture('run-now-automatic-cleanup-persistence-failure');
 });

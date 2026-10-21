@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-21T09:43:00.481Z",
+  "capturedAt": "2026-10-21T10:29:17.440Z",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -54,7 +54,7 @@
     "test": {
       "status": 0,
       "coreIntegration": {
-        "passed": 1004,
+        "passed": 1011,
         "failed": 0
       },
       "scripts": {
@@ -78,8 +78,9 @@
       "localLinks": 849
     },
     "focusedRunNowSuites": {
-      "passed": 88,
-      "failed": 0
+      "passed": 69,
+      "failed": 0,
+      "note": "run-now recovery/focus/RunNowRecovery/receipt/receipt-observer/repair-review plus desktop resident custody suites, chained under set -e"
     },
     "notRun": [
       "pnpm e2e:isolated on corrected source",
@@ -87,36 +88,46 @@
       "fresh dependency installation",
       "exact Git SHA/diff-bound host validation",
       "fresh independent Review"
-    ]
+    ],
+    "suppliedHostRerun": {
+      "scope": "tests/desktop/run-now-custody.spec.ts at 01c142a5",
+      "passed": 3,
+      "failed": 3,
+      "note": "historical host result; corrected source and the corrected journeys were not executed in this container"
+    }
   },
   "sourceHashes": {
-    "packages/contracts/src/run-now-requests.ts": "bdfac9c36b986bb10ce07993f7d46b544ad05f7dbe23d8584e9a38b94c8e04e3",
-    "packages/contracts/src/proactive.ts": "ee1dd2a0c1de5b4bfba285c5419196c6bf877393ec7ab97ab694d070ba072ef6",
-    "apps/desktop/src/run-now-requests.ts": "ed1fa82526d95a532f4e4db113109f8ba6db28c625ed06ac49930ebaf144e0d1",
+    "apps/desktop/README.md": "55ff1e9ca53264c421c832fe2fd931f7f001158aa9944b8fce5069a2f4b9d325",
     "apps/desktop/src/main.ts": "67cddcd1d73647986a633dc43cd3178a395c2c6d497181cfb101078b51a626db",
-    "apps/desktop/src/preload.ts": "10454b0f8194b1709837eb670792cd8bca539d7ee9c94013f8c375d3505f8fcf",
-    "apps/desktop/src/resident/run-now-requests.test.ts": "93d220713aceba78d0a154abe2e36f258b8cb8b5464c2c6cd21e74288b6c7982",
+    "apps/desktop/src/preload.ts": "4a09b866f0e30065f029acf9eaf4c9dd4288072c5abe697735857ada48c754b8",
+    "apps/desktop/src/resident/run-now-requests.test.ts": "a86e83f417d75a0289c7a2c8c1bc1873a2a14296b4f5283aba2ae18a1e71dd76",
+    "apps/desktop/src/run-now-requests.ts": "ed1fa82526d95a532f4e4db113109f8ba6db28c625ed06ac49930ebaf144e0d1",
+    "apps/engine/src/routines/README.md": "8371eb6719122b5cf5fe33e2a0bc03dee0b9ea735bd8d890d713e7cc0dff83d9",
     "apps/engine/src/routines/service.ts": "a2aeefa30cf28efb21e47ace28ee7e35e979fc54c97ab5f340b5240c61a8bf93",
     "apps/engine/src/run-now-compare-service.test.ts": "a1586f7e978611835340951965813c5de65ac72002ce8c640f8c854a32c44d7f",
-    "apps/engine/src/workspace-tools.ts": "674fee11fadeb6c66639f55e19cbca5251e8e6d14c7cb65bf3a6fa9a9abf9283",
     "apps/engine/src/workspace-tools.test.ts": "ff7664ba439a89405d98daf52e0c9bbf8b8aceaf699628197187e36b666a382e",
-    "apps/renderer/src/features/routines/run-now-recovery.ts": "f68ae5f4c8ace082898ed0a021bf2a019de22cdd177e0806868a27c3bc10f305",
-    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "395e99c47e33881dea0bd57743bf79345fd373c7e11d810735f0821b01c6c0d9",
-    "apps/renderer/src/features/routines/run-now-recovery-focus.test.ts": "497bcfe73a4b3ebae5fd5471a1fa5a6baceff7a6b24266234a258d96b8bb05c9",
-    "apps/renderer/src/features/routines/run-receipt.ts": "871482e527c029c3ce79d4b55d6f4331c51bc3a4e5ef3c23879305910c54fc48",
+    "apps/engine/src/workspace-tools.ts": "674fee11fadeb6c66639f55e19cbca5251e8e6d14c7cb65bf3a6fa9a9abf9283",
     "apps/renderer/src/ProactivePanel.tsx": "8d1f2b952ea159ef325c6c2af998156d0d1a340cefafaab24dabbe65fb67b529",
-    "apps/renderer/src/features/routines/repair-review.test.ts": "4aa04c38fdc1ada72c4fbe824727f1cfa80f7f6203fa195939294d9e4f2b7fcf",
     "apps/renderer/src/features/inbox/action-navigation-copy.test.ts": "22e0c8c33eadab29b2347a3f7607ce0cb03075920aecfe7429a3bdbe294771da",
-    "tests/desktop/run-now-custody.spec.ts": "5dba4b5163c983ca4ae4b1bf5857450f6c322fc99b9387123dbf203b92000781",
-    "tests/desktop/desktop.spec.ts": "e4260ecb11ba7c3bb7fbe7868e506ba3e9f6c5a6181b0e6947b5f15ebf85fa27",
-    "docs/STATUS.md": "9a04d806eee1e0f9f2a38f90c1506a4a204ab38bf17a889493bc8fb64ee21fc0",
-    "docs/CONTRACTS.md": "aca2c6ddc9d06a39517f45ebeb9d528a3b661e5dc1584f47f8173da9fcf00c11",
-    "docs/ARCHITECTURE.md": "b4edc75d289d57bd3efa34292a809471f856422e318cab681e700dcc33e844fd",
-    "docs/evidence/issue-119/README.md": "ff3e3b1d9bd740078215591e4a53b2d64fcf7bca9d93fb8a38ce2994bd2f56f1",
-    "apps/desktop/README.md": "55ff1e9ca53264c421c832fe2fd931f7f001158aa9944b8fce5069a2f4b9d325",
-    "apps/engine/src/routines/README.md": "8371eb6719122b5cf5fe33e2a0bc03dee0b9ea735bd8d890d713e7cc0dff83d9",
-    "apps/renderer/src/features/routines/README.md": "872f1a550633eca9b165facbd0c3b7fb71ddb624c397f4341b45ff6dd7e59282",
-    "packages/contracts/README.md": "8ca88cd4a661b73ac2659101d7cd26ce8675e7ba3f18dc55face91ee59c1b688"
+    "apps/renderer/src/features/routines/README.md": "2f7135717387a97c7167e30b34ff90ce4fcccf420d5b0150d75260c9830c816c",
+    "apps/renderer/src/features/routines/repair-review.test.ts": "4aa04c38fdc1ada72c4fbe824727f1cfa80f7f6203fa195939294d9e4f2b7fcf",
+    "apps/renderer/src/features/routines/run-now-recovery-focus.test.ts": "d32d39f71e84c08cb30e022910b932439eb46c93694cc71e6480eae4227e0322",
+    "apps/renderer/src/features/routines/run-now-recovery.test.ts": "7943f8ebdf172916fbfa1f9cd088f22591857cc5329fdf8e5389455cc73e9f0f",
+    "apps/renderer/src/features/routines/run-now-recovery.ts": "26d902f6104e0b7172a7da460f022c2a535096cab4ec6401422768be86dba62d",
+    "apps/renderer/src/features/routines/run-receipt.ts": "871482e527c029c3ce79d4b55d6f4331c51bc3a4e5ef3c23879305910c54fc48",
+    "docs/ARCHITECTURE.md": "6cf1219f4306316ce478ca9f6a34000dd45d385c2f09affcac0c82fe7ce340b7",
+    "docs/CONTRACTS.md": "ebea5a272592356e707cc44388fe743b2805d102cb314520cb274b3e9e0e1bed",
+    "docs/STATUS.md": "14978415052a886e952d3dbdd9ac83f31019a6efdbf73959d0bbb83f94c8407e",
+    "docs/evidence/issue-119/README.md": "793bfae523bd307d941c65a2b2c3f183cc127e306f4fc3cf56d540b74367df1b",
+    "packages/contracts/README.md": "8ca88cd4a661b73ac2659101d7cd26ce8675e7ba3f18dc55face91ee59c1b688",
+    "packages/contracts/src/proactive.ts": "ee1dd2a0c1de5b4bfba285c5419196c6bf877393ec7ab97ab694d070ba072ef6",
+    "packages/contracts/src/run-now-requests.ts": "bdfac9c36b986bb10ce07993f7d46b544ad05f7dbe23d8584e9a38b94c8e04e3",
+    "tests/desktop/desktop.spec.ts": "9ab83b9d1472c6fe9df5b57ce15cbf3e863de516e6db7972b33ef6a705a1ac36",
+    "tests/desktop/routine-revision.spec.ts": "4d0479b47da9e45c4b6157eef3e198f5c92a6525d60da03d9607a811d2cc76ca",
+    "tests/desktop/routine-runs.spec.ts": "7fa24322be0fb3362ba834fa7c0c44e8e9fbcc8004a62457d0f5a3d1f049c14b",
+    "tests/desktop/run-now-custody.spec.ts": "5fec9bcefe2bc7208a28d57f6dadcc0fe316c21a1fa93673382a646e99e8c047",
+    "tests/desktop/run-now-legacy.ts": "eb941023cec22b3d1829f4fbeec6ef6d1f4113d177d3a5f46b76729fef0eed41",
+    "tests/desktop/run-now-recovery-races.spec.ts": "6ce3336ec94dfda6ddd2023af879d04efe2fa9e42767da959fad89fb5339a17c"
   },
   "protectedPathsRestored": [
     {

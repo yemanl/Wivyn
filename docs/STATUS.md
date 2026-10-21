@@ -2664,12 +2664,35 @@ retry stays visible and focused. Authored journey expectations for exact native
 occurrence and dependent lifecycle refusal were corrected without weakening
 assertions. Corrected-source Electron execution remains pending_host/unrun.
 
+A further host round at `01c142a5` failed three of the six focused Electron custody
+journeys and Review returned REWORK for seven P2 findings, all corrected in source.
+Authoritative recovery removal now invokes the exactly matching registered
+settlement callback before discarding it (still recording removal when no operation
+exists), so a released request no longer stays retryable. Detail and comparison
+publication are fenced by that same shared settlement, so a held reply arriving after
+removal publishes the removal instead of stale proof, detail or an acceptance
+callback. The legacy setup in the revision journey now acknowledges its exact
+delivered reply through a shared spec helper, and the duplicated top-level bridge
+acknowledgement was removed so the narrow proactive surface is single-pathed. The
+undelivered journey keeps keyless absence/inspection and then uses an explicit
+configured continuation checkpoint to prove one exact completed task with the frozen
+allowance and real provider consumption, passing every value explicitly into
+serialized callbacks. The cleanup-failure journeys arm their filesystem obstruction
+only for the real acknowledgement step, preserve and re-read the actual retained
+bytes, and observe Main's own latch across remount, reconnect and keyless reopen;
+normal automatic cleanup and recovery cleanup are both covered. The focus diagnostic
+now invokes the extracted layout callback itself with every ref supplied and adds a
+positive control, and new mounted journeys hold successful and failed
+inspection/comparison replies through a direct blur, asserting unchanged owner focus,
+no panel scroll and no later focus replay.
+
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **1004 core/integration tests; 24 script tests with one platform skip**,
-plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts` and the updated `run-receipt.spec.ts`
+offline suite: **1011 core/integration tests; 24 script tests with one platform skip**,
+plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts`, the new
+`run-now-recovery-races.spec.ts` and the updated `run-receipt.spec.ts`, `routine-runs.spec.ts` and `routine-revision.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart
-journeys. Actual Electron, fresh frozen preparation, final exact-head/diff-bound
+journeys plus mounted held-reply focus coverage. Actual Electron, fresh frozen preparation, final exact-head/diff-bound
 host gates, the COMPLETE isolated suite and fresh independent Review remain
 pending_host/unrun. The custody file is unencrypted local transport state, not a
 power-loss or exactly-once-effect guarantee. See the

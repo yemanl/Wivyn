@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.js';
+import { legacyRunNow } from './run-now-legacy.js';
 import type { Page, ElectronApplication } from '@playwright/test';
 import type { Routine, Occurrence, TaskBinding } from '@wivyn/contracts';
 import { readFile } from 'node:fs/promises';
@@ -22,7 +23,8 @@ async function plan(p: Page, conversationId: string, title: string, content = 'S
   }, { conversationId, title, content, scheduledAt, capabilities });
 }
 async function runNow(p: Page, r: Routine) {
-  return p.evaluate(r => window.wivyn.proactive.runNow({ routineId: r.routineId, expectedRevision: r.revision, requestId: crypto.randomUUID() }), r);
+  // The legacy entry no longer self-retires custody: acknowledge the delivered reply.
+  return legacyRunNow(p, { routineId: r.routineId, revision: r.revision, conversationId: r.conversationId });
 }
 async function saved(p: Page, r: Routine, status: string) {
   await expect.poll(() => p.evaluate(async routineId => (await window.wivyn.proactive.occurrences({ routineId, limit: 32 })).items.find(o => o.taskId)?.taskId ?? null, r.routineId)).not.toBeNull();

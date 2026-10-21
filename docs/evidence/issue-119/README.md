@@ -313,6 +313,54 @@ connected production paths rather than by reading the diff:
   registered operation without an accepted fact; stale summaries cannot reinstate a
   released tuple; a disposed comparison cannot resurrect a settled fact.
 
+## Fourth host/Review round (head 01c142a5)
+
+The host's focused Electron rerun of `tests/desktop/run-now-custody.spec.ts` failed
+three of six journeys, and Review returned REWORK with seven P2 findings. Each was
+reproduced through the connected production path and corrected in source:
+
+1. **Recovery removal discarded its settlement callback.** `retire()` deleted the
+   registered settlement without invoking it, so the parent panel's pending write
+   never finished; a released request stayed "retryable". `retire()` now settles an
+   exactly matching registered operation *before* discarding it and still records
+   removal when no operation exists. Reproduced with the production controller:
+   absent release and accepted acknowledgement each produced `removed=1,
+   settlementCallbacks=1`; a mismatched/replacement tuple produced `0`.
+2. **Held replies republished after settlement.** Detail/comparison publication was
+   fenced only by local generation. Both now include exact shared settlement: a held
+   read or comparison arriving after its tuple settled publishes the removal (never
+   proof, detail or the acceptance callback) and leaves the view idle. Measured:
+   `proof=null, callbacks=0, phase=idle, busy=false` for both late paths.
+3. **Legacy setup left custody behind.** `routine-revision.spec.ts` called the legacy
+   bridge during setup without the receiver-side acknowledgement, so the later
+   intentional Run now hit `run_now_conflict`. A shared spec helper
+   (`tests/desktop/run-now-legacy.ts`) now retains the exact control tuple and
+   acknowledges that delivered reply first; `routine-runs.spec.ts` uses the same
+   helper. No other direct legacy setup caller remained.
+4. **Bridge allowlist mismatch.** The top-level `proactive.legacyAck` duplicated the
+   custody-client route and contradicted the narrow enumerated surface. The
+   top-level route is removed from preload; the acknowledgement exists only as
+   `runNowRequests.legacyAck`, and the Electron allowlist asserts that absence plus
+   strict argument/schema rejection.
+5. **Undelivered journey could not converge keyless.** The journey now keeps keyless
+   inspection/comparison for absence, then uses an explicit configured continuation
+   checkpoint to prove the original retry reaches exactly one completed task with the
+   frozen allowance, real provider consumption and unchanged bindings. `source` is
+   passed explicitly into every serialized callback.
+6. **Cleanup-failure journey installed its fault too early.** The obstruction is now
+   armed for the acknowledgement step only, so capture and forwarding are genuine;
+   the real retained bytes are preserved and re-read, Main's own latch is observed
+   through remount, reconnect and keyless reopen, and only the test obstruction is
+   removed. A second journey covers genuine *recovery* cleanup failure the same way.
+7. **Focus diagnostics never executed the layout callback.** The extracted callback
+   is itself an arrow function; wrapping it in another arrow body never ran it. The
+   diagnostic now invokes it directly with every referenced ref supplied and adds a
+   positive control. New mounted Electron journeys
+   (`tests/desktop/run-now-recovery-races.spec.ts`) hold successful *and* failed
+   inspection/comparison replies through a direct blur, asserting body/owner focus is
+   unchanged, the panel does not scroll and no later commit replays focus; a further
+   case covers removal settlement and non-replay across remount.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -358,16 +406,28 @@ New/extended default-discovered paths:
 - `tests/desktop/run-now-custody.spec.ts` (new) and `run-receipt.spec.ts` (updated
   custody observer): authored genuine Electron committed-lost-ACK,
   captured-undelivered restart and current-revision-refusal/guarded-release
-  journeys using the unchanged shared fixture.
+  journeys using the unchanged shared fixture. The lost-ACK journey now establishes
+  the exact completed task/result before shutdown; the undelivered journey keeps
+  keyless absence/inspection and then proves the original retry reaches one exact
+  completed task under configured execution; both cleanup-failure journeys obstruct
+  only the real acknowledgement persistence step and preserve the actual bytes.
+- `tests/desktop/run-now-recovery-races.spec.ts` (new): mounted production panel with
+  held inspection and comparison ports, asserting unchanged owner focus, no panel
+  scroll and no later focus replay for successful and failed completions, plus
+  removal settlement and non-replay across remount.
+- `tests/desktop/run-now-legacy.ts` (new spec helper) with `routine-runs.spec.ts` and
+  `routine-revision.spec.ts`: the legacy setup reply is retained and acknowledged
+  through the guarded receiver method before any later intentional request.
 
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **1004 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **1011 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure
-  corrections; the connected native comparison/accounting case passed separately.
+  corrections, chained under `set -e`; the connected native comparison/accounting
+  case passed separately.
   The [offline command record](offline-validation.json) also retains the supplied
   Electron failure identities and the correction list; those host results are
   historical and are not corrected-source Electron passes.

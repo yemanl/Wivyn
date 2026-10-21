@@ -544,10 +544,17 @@ without another Engine forward; a changed tuple conflicts. Automatic recovery ne
 replaces a different receipt; an explicit owner View is the only way to establish a
 new exact receipt destination. Accepted cleanup removes only the matching entry and
 is independent of view lifetime. Retry forwards the saved RoutineControl unchanged
-under current Engine refusal rules. Release requires fresh absence. A later failure
-cannot settle a replacement or another routine. Reader state is fenced so a
-superseded comparison cannot resurrect a settled fact, a redirected read releases
-its own busy flag, and cleanup failure never downgrades a newer ready status. A
+under current Engine refusal rules. Release requires fresh absence. An authoritative
+removal (automatic cleanup, recovery acknowledgement or guarded release) invokes the
+exactly matching registered parent settlement callback before discarding it, so the
+owning write finishes and cannot block a later change; removal is still recorded when
+no in-window operation exists, and a mismatched or replacement tuple is never settled.
+A removal also publishes a one-shot announcement/focus signal that a later commit
+cannot replay. A later failure cannot settle a replacement or another routine. Reader state is fenced
+by both read ownership and exact shared settlement: a held comparison or exact-read
+reply arriving after its tuple settled publishes the removal and never accepted proof,
+detail or the acceptance callback. A redirected read releases its own busy flag, and
+cleanup failure never downgrades a newer ready status. A
 present-but-null task manifest is corrupt evidence, not absence; only an absent
 manifest proves no stale active slot survived. The Renderer discovers the tuple without
 source-chat/history membership, labels local capture separately from Engine

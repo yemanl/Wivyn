@@ -408,8 +408,12 @@ original occurrence acknowledgement; verified absence has no execution effect.
 
 The Renderer keeps a window recovery controller for discovery, explicit comparison
 and conditional actions, while durable custody settlement is Main-owned and
-survives unmount. Accepted proof is copied into the delivered #115 receipt session
-before cleanup, so failed removal retains verified acceptance separately from
-uncertain local cleanup. Exact v13 status and the existing task/result/Back path
+survives unmount. Recovery shares one settlement record with the parent panel: an
+authoritative removal settles its exactly matching registered operation (recording
+removal even when none exists), and successful detail/comparison publication is
+fenced by that same record, so a reply held past removal cannot republish accepted
+proof, stale detail or an acceptance callback. Accepted proof is copied into the
+delivered #115 receipt session before cleanup, so failed removal retains verified
+acceptance separately from uncertain local cleanup. Exact v13 status and the existing task/result/Back path
 remain unchanged. Conditions/bounds are in the
 [v14 contract](CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119).
