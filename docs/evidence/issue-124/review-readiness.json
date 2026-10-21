@@ -3,7 +3,7 @@
   "issue": 124,
   "status": "ready_for_validation",
   "suppliedReview": {
-    "head": "b6c556fe40b391a9ccac17d01a4f973de6ddb7f2",
+    "head": "c1d427554134a29f6d850f7e843421d14902990d",
     "verdict": "REWORK",
     "acceptedCriteria": [
       "A1",
@@ -51,23 +51,23 @@
     {
       "command": "pnpm typecheck",
       "exitCode": 0,
-      "log": "/tmp/issue124-latest-review-typecheck.log",
-      "logSha256": "b48a9d4cadd79ecde3e36242daead8971c0727ef1d46c57e8d70d133c2518d0d"
+      "log": "/tmp/issue124-c1d-typecheck.log",
+      "logSha256": "da7a7abe9952dd8cb2c10907e9a02d5c4166cbc8f32e36984f4fc956eec29b80"
     },
     {
       "command": "node --test scripts/renderer-foundation.test.mjs scripts/renderer-theme.test.mjs",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
-      "log": "/tmp/issue124-latest-review-focused.log",
-      "logSha256": "b4f662299b2578130e9488319d9dfd3b1a3f757d331ead12082a37a22694c294"
+      "log": "/tmp/issue124-c1d-focused.log",
+      "logSha256": "78dd3176211d816fffdf4aab9d159c177726a09b4f264b72ed2af1f50d16dd4f"
     },
     {
       "command": "pnpm run docs",
       "exitCode": 0,
       "markdownFiles": 111,
       "localLinks": 881,
-      "log": "/tmp/issue124-latest-review-docs.log",
+      "log": "/tmp/issue124-c1d-docs.log",
       "logSha256": "621ca17283992df7cc8889da263cfc5ab0bf8c04b4dea1dc6f126de4daf53ea9"
     }
   ],
@@ -83,11 +83,11 @@
   "inputHashes": [
     {
       "path": "docs/STATUS.md",
-      "sha256": "24223d082d5ea369ad525176ae0e74242afae7906549584fb99c34a8cdb9f884"
+      "sha256": "1de7e952333b3cd7ee40f530377ac19c235826c2ec640d98fa6e7bb687bf31c4"
     },
     {
       "path": "docs/evidence/issue-124/README.md",
-      "sha256": "eeee99fd64c2d9c37361e3cb1d9da3104a146de0e6dd1c8b3f239c145eef6ce0"
+      "sha256": "914406352183b98a790e4a81901aaa92ae5dee03c0f18f8aa7536f2144f91c23"
     },
     {
       "path": "docs/evidence/issue-124/comparison-plan.json",
@@ -103,7 +103,7 @@
     }
   ],
   "remainingFindingResolved": false,
-  "regressionDecision": "No new product regression for absent host screenshots. Existing comparison journey and substantive assertions preserved.",
+  "regressionDecision": "Review reconfirms no production defect. Missing baseline/final screenshot evidence cannot be reproduced as a product regression. Preserve existing comparison journey and all assertions; actual collection is pending_host/unrun.",
   "pendingHost": [
     "Capture identical synthetic baseline/final states in isolated Electron at both desktop sizes",
     "Retain baseline/final SHA/diff, environment, commands and any test-only overlay identity",
@@ -115,5 +115,8 @@
     "No new screenshot or final Electron execution result was supplied or produced in this phase.",
     "Historical screenshots from unrelated feature snapshots are not substituted for comparable baseline/final evidence.",
     "Source hashes, a capture plan, documentation and offline checks do not resolve A6."
+  ],
+  "previousReviewHeads": [
+    "b6c556fe40b391a9ccac17d01a4f973de6ddb7f2"
   ]
 }

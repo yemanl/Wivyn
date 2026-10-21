@@ -2860,8 +2860,9 @@ host proofs, the COMPLETE final isolated suite and fresh independent Review rema
 
 ### Issue #124 latest Review: A5 accepted; A6 screenshot collection pending host
 
-Supplied independent Review at `b6c556fe40b391a9ccac17d01a4f973de6ddb7f2`
-passes A1–A5 and reports successful frozen installation and all ordinary gates.
+Supplied independent Review at `c1d427554134a29f6d850f7e843421d14902990d`
+again passes A1–A5, repeats the sole screenshot-evidence P2, and reports
+successful frozen installation and all ordinary gates.
 It verifies the retained frozen listings and their lockfile/product hashes and
 reconstructs the baseline graph from the full diff, confirming the wider Engine
 duplicates predate this Issue. The earlier dependency-audit finding is resolved

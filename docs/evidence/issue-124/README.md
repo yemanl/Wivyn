@@ -243,8 +243,8 @@ harness, test-discovery script or policy change is made.
 
 ## Latest Review: dependency proof accepted; screenshot proof still required
 
-Supplied independent Review at `b6c556fe40b391a9ccac17d01a4f973de6ddb7f2`
-passes **A1–A5**. It verifies the compressed/uncompressed dependency listing hashes,
+Supplied independent Review at `c1d427554134a29f6d850f7e843421d14902990d`
+again passes **A1–A5** and reconfirms the same sole screenshot-evidence P2. It verifies the compressed/uncompressed dependency listing hashes,
 product input hashes and exact lockfile identity, and reconstructs the baseline
 lockfile from the full diff. All versions of the three wider-workspace duplicate
 names already existed before this Issue. This supersedes the earlier pending
