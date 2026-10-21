@@ -467,6 +467,44 @@ journeys; both were reproduced and corrected in source and tests:
    empty journal so polling retries, while malformed content still throws as a genuine
    integrity failure. This matches how the other custody journeys poll the same file.
 
+## Eighth Review round (head 10ebc2c1)
+
+Review at `10ebc2c1` confirmed the mounted parent-settlement and direct-blur corrections
+and returned REWORK for one substantiated P2 regression introduced by the previous focus
+fix: removal-triggered blur stopped movement observation.
+
+`captureFocus`'s blur handler called `source.dispose()`, which removes
+`captureActionSource`'s document `focusin` listener without recording movement. Starting
+acknowledgement/release clears proof and removes its focused action button, so Chromium
+dispatches blur during that removal; the listener was already gone while cleanup stayed
+pending. A subsequent deliberate owner move was therefore missed, and `finish()` accepted
+the detached origin through `!origin.isConnected`, so the layout effect focused and
+revealed discovery over the owner's chosen control. Executing the current production
+capture and layout callbacks reproduced one focus transfer and one reveal for
+removal-blur → detachment → owner focus → completion, while the no-removal-blur control
+produced none.
+
+The blur handler no longer disposes the source. Movement observation stays live until the
+request is consumed or explicitly cancelled, and ownership is decided at commit time from
+the DOM plus the recorded movement: a detached origin had its own control intentionally
+taken away, so discovery may take focus **unless** the owner moved to another control in
+the meantime; a still-connected but unfocused origin is a deliberate direct blur and keeps
+the owner's position. The `removedFocus` fallback used when the detail vanishes without a
+local action now captures ownership at that instant and applies the same rule, instead of
+a bare boolean.
+
+New default-discovered modeled regressions, all executing the production callbacks:
+
+- removal-triggered blur → detachment → deliberate owner focus → completion keeps the
+  owner control with no focus transfer and no reveal, and a later blur of that control
+  does not replay the restoration;
+- removal-triggered blur with no later owner movement still restores discovery exactly
+  once (one-shot, never replayed);
+- focused detail removed without a local action, followed by a deliberate owner move, is
+  not overridden;
+- the earlier removal-with-blur, removal-without-blur, direct-blur and held-completion
+  cases continue to pass.
+
 ## Bounds and failure semantics
 
 | Item | Frozen value/behavior |
@@ -536,7 +574,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **1024 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **1027 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure

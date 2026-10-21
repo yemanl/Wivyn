@@ -323,7 +323,10 @@ settles its registered operation exactly like acknowledged cleanup. The recovery
 the still-mounted initiator, like the retained-edit inspector. Ownership is decided from
 the DOM at commit time rather than from blur-event ordering: an initiator removed while
 focused returns focus and reveal to discovery once, while a connected-but-unfocused
-initiator is a deliberate owner blur that keeps the owner's position. Inspection never
+initiator is a deliberate owner blur that keeps the owner's position. Movement observation
+stays live until the request is consumed, so a blur that Chromium dispatches during
+control removal does not stop a later deliberate owner move from winning, and the
+no-local-action fallback captures ownership at the instant its focused control disappears. Inspection never
 opens or resends work. One-use focus waits for enabled controls, uses
 `preventScroll`/panel-only reveal and respects deliberate owner movement; keyboard
 composition/229 is guarded. The delivered run receipt remains the accepted

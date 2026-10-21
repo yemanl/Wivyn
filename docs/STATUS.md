@@ -2686,6 +2686,20 @@ positive control, and new mounted journeys hold successful and failed
 inspection/comparison replies through a direct blur, asserting unchanged owner focus,
 no panel scroll and no later focus replay.
 
+Review at `10ebc2c1` confirmed the mounted parent-settlement, direct-blur and count
+corrections, and returned REWORK for one P2 regression introduced by the previous focus
+fix: the removal-triggered blur handler disposed the movement observer, so a deliberate
+owner move during pending cleanup was missed and completion then focused and revealed
+discovery over the owner's chosen control. The blur handler no longer disposes the
+observer; movement observation stays live until the request is consumed, and ownership is
+decided at commit time from the DOM plus the recorded movement — a detached initiator
+allows discovery restoration only when the owner has not moved since, while a
+still-connected but unfocused initiator is a deliberate direct blur. The fallback used
+when the detail vanishes without a local action now captures ownership at that instant
+instead of a bare boolean. New modeled regressions cover removal blur followed by
+deliberate movement, removal blur with no movement, a focused detail removed without a
+local action followed by owner movement, and the unchanged one-shot restoration.
+
 The focused host rerun at `afc7fdf8` then failed two of six custody journeys, both
 corrected. Removal focus ownership is now decided from the DOM at commit time instead of
 from a blur-event flag, so an initiator that React removed while still focused — with or
@@ -2729,7 +2743,7 @@ replacement ownership.
 
 Default-discovered contract, real-disk custody, Renderer recovery/static, receipt,
 Engine ordering/comparison and connected real Harness/SQLite regressions pass the
-offline suite: **1024 core/integration tests; 24 script tests with one platform skip**,
+offline suite: **1027 core/integration tests; 24 script tests with one platform skip**,
 plus typecheck, build, smoke, bundle-check and documentation validation. `run-now-custody.spec.ts`, the corrected
 `run-now-recovery-races.spec.ts` and the updated `run-receipt.spec.ts`, `routine-runs.spec.ts` and `routine-revision.spec.ts`
 author genuine committed-lost-ACK and captured-undelivered complete-process restart

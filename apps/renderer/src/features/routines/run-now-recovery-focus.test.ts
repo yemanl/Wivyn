@@ -25,7 +25,13 @@ function fixture() {
     get ownerDocument() { return doc; }
     matches() { return false; }
     getClientRects() { return [{ width: 10, height: 10 }]; }
-    focus(options?: unknown) { doc.activeElement = this; transfers.push({ node: this, options }); }
+    focus(options?: unknown) {
+      doc.activeElement = this; transfers.push({ node: this, options });
+      // A real browser dispatches focusin when focus moves to another element; the
+      // production movement observer records that as a deliberate owner choice.
+      const focusin = new Event('focusin'); Object.defineProperty(focusin, 'target', { value: this });
+      doc.dispatchEvent(focusin);
+    }
     blur() { doc.activeElement = doc.body; this.dispatchEvent(new Event('blur')); }
     /** Models React unmounting this control (it leaves the document). */
     remove() { this.isConnected = false; }
@@ -35,7 +41,7 @@ function fixture() {
   const ports: Record<string, any> = {
     focus: { current: null as unknown }, document: doc, HTMLElement: Control,
     captureActionSource: (node: HTMLElement | null) => captureActionSource(node, () => null, doc as unknown as Document),
-    blocked: false, removedFocus: { current: false }, state: { removed: false },
+    blocked: false, removedFocus: { current: null }, state: { removed: false },
     controller: { consumeRemoval: () => { (ports.state as { removed: boolean }).removed = false; } },
     root: { current: { closest: () => ({}), querySelector: () => target } },
     refresh: { current: refreshControl },
@@ -101,7 +107,7 @@ test('removal after a deliberate move or a direct blur keeps the owner position 
   }
 });
 test('removal whose own focused control disappeared still returns focus (modeled)', () => {
-  const f = fixture(); f.capture(); f.ports.removedFocus = { current: true }; f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+  const f = fixture(); f.capture(); f.ports.removedFocus = { current: { finish: () => true, dispose: () => {} } }; f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
   assert.equal(f.transfers.length, 1, 'a removed focused control returns focus to discovery');
   assert.equal(f.reveals.length, 1);
 });
@@ -135,4 +141,49 @@ test('a direct blur of a still-mounted initiator is an owner decision even after
   assert.equal(f.transfers.length, 0, 'a deliberate blur keeps the owner position');
   assert.equal(f.reveals.length, 0);
   assert.equal(f.doc.activeElement, f.doc.body);
+});
+test('removal-triggered blur followed by a deliberate owner focus keeps the owner position (modeled)', () => {
+  // The action clears proof, so React removes the focused control. Chromium dispatches
+  // blur during that removal; the owner then deliberately moves to another control while
+  // cleanup is still pending. Detachment must not override that later deliberate choice.
+  const f = fixture(); f.capture();
+  f.origin.blur();       // removal-triggered blur
+  f.origin.remove();     // ...and detachment
+  const owner = new (f.origin.constructor as new () => { focus(): void })();
+  owner.focus();
+  f.transfers.length = 0;
+  f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+  assert.equal(f.transfers.length, 0, 'a later deliberate move must not be overridden');
+  assert.equal(f.reveals.length, 0, 'and must not scroll/reveal');
+  assert.equal(f.doc.activeElement, owner);
+  // Even a later blur of that chosen control leaves the owner's position alone.
+  (owner as unknown as { blur(): void }).blur();
+  f.commit();
+  assert.equal(f.transfers.length, 0, 'no later replay of the removal restoration');
+  assert.equal(f.doc.activeElement, f.doc.body);
+});
+test('removal-triggered blur without later owner movement still restores discovery once (modeled)', () => {
+  const f = fixture(); f.capture();
+  f.origin.blur(); f.origin.remove();
+  f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+  assert.equal(f.transfers.length, 1, 'no owner movement means discovery is restored');
+  assert.equal((f.transfers[0] as { node: unknown }).node, (f as unknown as { ports: { refresh: { current: unknown } } }).ports.refresh.current);
+  assert.equal(f.reveals.length, 1);
+  f.commit(); assert.equal(f.transfers.length, 1, 'restoration is one-shot');
+});
+test('removal whose focused detail disappeared still respects a later deliberate owner move (modeled)', () => {
+  // The detail can vanish without a local action. Its captured ownership is recorded at
+  // that instant, so a later deliberate move must win over restoration.
+  const f = fixture();
+  const detailControl = new (f.origin.constructor as new () => { focus(): void; remove(): void })();
+  detailControl.focus();
+  const source = captureActionSource(detailControl as unknown as HTMLElement, () => null, f.doc as unknown as Document);
+  f.ports.removedFocus = { current: { finish: () => source.finish(), dispose: () => {} } };
+  detailControl.remove();
+  const owner = new (f.origin.constructor as new () => { focus(): void })();
+  owner.focus(); f.transfers.length = 0;
+  f.ports.state = { removed: true }; f.ports.blocked = false; f.commit();
+  assert.equal(f.transfers.length, 0, 'a later deliberate move is not overridden');
+  assert.equal(f.reveals.length, 0);
+  assert.equal(f.doc.activeElement, owner);
 });

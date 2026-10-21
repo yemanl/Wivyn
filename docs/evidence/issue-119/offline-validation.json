@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-21T11:26:34.770Z",
+  "capturedAt": "2026-10-21T11:41:07.886Z",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -54,7 +54,7 @@
     "test": {
       "status": 0,
       "coreIntegration": {
-        "passed": 1024,
+        "passed": 1027,
         "failed": 0
       },
       "scripts": {
@@ -78,9 +78,9 @@
       "localLinks": 849
     },
     "focusedRunNowSuites": {
-      "passed": 34,
+      "passed": 13,
       "failed": 0,
-      "note": "run-now-recovery + run-now-recovery-focus suites (10 focus regressions incl. removal with and without blur)"
+      "note": "run-now-recovery-focus suite: 13 modeled focus regressions including removal blur followed by deliberate movement"
     },
     "notRun": [
       "pnpm e2e:isolated on corrected source",
@@ -90,10 +90,8 @@
       "fresh independent Review"
     ],
     "suppliedHostRerun": {
-      "scope": "tests/desktop/run-now-custody.spec.ts at afc7fdf8",
-      "passed": 4,
-      "failed": 2,
-      "note": "host failure: removal focus did not return to discovery; guarded-release journey aborted on an ENOENT journal read inside expect.poll. Both corrected in source/tests; corrected Electron has not executed in this container."
+      "scope": "Review at 10ebc2c1",
+      "note": "Review returned REWORK for one P2 focus regression (removal-triggered blur stopped movement observation); corrected in RunNowRecovery.tsx with new modeled regressions. Corrected source not executed as Electron in this container."
     }
   },
   "sourceHashes": {
@@ -110,17 +108,17 @@
     "apps/engine/src/workspace-tools.ts": "674fee11fadeb6c66639f55e19cbca5251e8e6d14c7cb65bf3a6fa9a9abf9283",
     "apps/renderer/src/ProactivePanel.tsx": "8d1f2b952ea159ef325c6c2af998156d0d1a340cefafaab24dabbe65fb67b529",
     "apps/renderer/src/features/inbox/action-navigation-copy.test.ts": "22e0c8c33eadab29b2347a3f7607ce0cb03075920aecfe7429a3bdbe294771da",
-    "apps/renderer/src/features/routines/README.md": "e2a526ac6a9d68cb685d01e49c3f4d591058f6d363c95957af1fe6e3a3c02c9b",
-    "apps/renderer/src/features/routines/RunNowRecovery.tsx": "cf8fc11a05251d5e181a3930caf13d69265a0ed1400fbc2083cbf9c163e70430",
+    "apps/renderer/src/features/routines/README.md": "5ab374f444e9b45ce7afb131e883797ff33effb23045cb66e52bc467d11a373f",
+    "apps/renderer/src/features/routines/RunNowRecovery.tsx": "4eabc9e53425ce0767cfbdf136166eb697bc084dd9a11da2b2589cd6f233a8ca",
     "apps/renderer/src/features/routines/repair-review.test.ts": "4aa04c38fdc1ada72c4fbe824727f1cfa80f7f6203fa195939294d9e4f2b7fcf",
-    "apps/renderer/src/features/routines/run-now-recovery-focus.test.ts": "2f6ee515d1ba49fb58df48c6cad4bc5d86d4ff4a80cb6268e77b60da41468615",
+    "apps/renderer/src/features/routines/run-now-recovery-focus.test.ts": "ad1dbd118b9512244e1551a112c9694741fddcbe2772ecff8929b10a966e7c0d",
     "apps/renderer/src/features/routines/run-now-recovery.test.ts": "ae00cfd4ec9f5a07af10928ec41c5a7b19d87853d3b8ea89e32326f641d64942",
     "apps/renderer/src/features/routines/run-now-recovery.ts": "e9eb386ff3550711b53aa2252f1c3c13bee48a2e2c6ca1b2c19bb4c282d63bd5",
     "apps/renderer/src/features/routines/run-receipt.ts": "871482e527c029c3ce79d4b55d6f4331c51bc3a4e5ef3c23879305910c54fc48",
     "docs/ARCHITECTURE.md": "185dfb41c41e26af2d8a7a33386794755426c4e00388dc33bcfff010149d1579",
     "docs/CONTRACTS.md": "c01cabd72e0d3f4463ac4998ec2ae8eec52f1f3107c299d15c59f5476d1b6672",
-    "docs/STATUS.md": "ca5503f6eb9e2a6608eef2949bee4ac35618a9b80af6779272b2b981f6164834",
-    "docs/evidence/issue-119/README.md": "0eddd5084ae66b62855c7b66c2a80d8fd5133dd7928160536536b5f296e4df4f",
+    "docs/STATUS.md": "be8c1e2cae4d9e1229244b0b253079aeacb7551991c9fb66705cf755378073a8",
+    "docs/evidence/issue-119/README.md": "429fcd8451b137f178d793f4a6ede13cbc2d47b3eaa70052332814f9994f49bf",
     "packages/contracts/README.md": "8ca88cd4a661b73ac2659101d7cd26ce8675e7ba3f18dc55face91ee59c1b688",
     "packages/contracts/src/proactive.ts": "ee1dd2a0c1de5b4bfba285c5419196c6bf877393ec7ab97ab694d070ba072ef6",
     "packages/contracts/src/run-now-requests.ts": "bdfac9c36b986bb10ce07993f7d46b544ad05f7dbe23d8584e9a38b94c8e04e3",

@@ -10,31 +10,39 @@ export function RunNowRecovery({ client, connected, busy, activeReceipt, onAccep
   const state = useSyncExternalStore(controller.subscribe, controller.state, controller.state);
   const version = useSyncExternalStore(runNowRecoverySession.subscribe, runNowRecoverySession.version, runNowRecoverySession.version);
   const root = useRef<HTMLElement>(null), refresh = useRef<HTMLButtonElement>(null);
-  const focus = useRef<ActionSource | null>(null), removedFocus = useRef(false);
+  const focus = useRef<ActionSource | null>(null), removedFocus = useRef<ActionSource | null>(null);
   // Recovery reads keep their initiator mounted. A direct blur to nonfocusable
   // content relinquishes focus just as moving to another control does.
   function captureFocus(origin: HTMLElement | null) {
     if (!origin) return;
+    // Movement observation must stay live until the request is consumed: a blur that
+    // Chromium dispatches while React removes the initiator is not an owner decision, and
+    // the owner may still deliberately move afterwards.
     const source = captureActionSource(origin);
-    const onBlur = () => { origin.removeEventListener('blur', onBlur); source.dispose(); };
     /**
-     * Ownership is decided from the DOM at commit time, not from blur-event ordering: an
-     * element React removed reports `isConnected === false` (its own control was
-     * intentionally taken away), while a direct blur leaves it connected but unfocused.
-     * Only the latter is a deliberate owner move to nonfocusable content.
+     * Ownership is decided at commit time from the DOM plus the recorded movement, never
+     * from blur-event ordering. A detached origin had its own control intentionally taken
+     * away, so discovery may take focus unless the owner moved to another control in the
+     * meantime (`source.finish()` records that). A still-connected but unfocused origin is
+     * a deliberate direct blur and keeps the owner's position.
      */
     const finish = () => {
-      origin.removeEventListener('blur', onBlur);
       if (!source.finish()) return false;
       return !origin.isConnected || origin.ownerDocument.activeElement === origin;
     };
-    origin.addEventListener('blur', onBlur);
     focus.current?.dispose();
     focus.current = { ...source, finish, dispose: finish };
   }
   const detail = useRef<HTMLDivElement | null>(null);
   const detailRef = useCallback((node: HTMLDivElement | null) => {
-    if (!node && detail.current?.contains(document.activeElement)) removedFocus.current = true;
+    // The detail can be taken away without a local action (for example authoritative
+    // settlement from another controller). Capture ownership at that instant so later
+    // deliberate owner movement is still observed and respected.
+    if (!node && detail.current?.contains(document.activeElement)) {
+      const active = document.activeElement;
+      const source = captureActionSource(active instanceof HTMLElement ? active : null);
+      removedFocus.current = { ...source, finish: () => source.finish() };
+    }
     detail.current = node;
   }, []);
   const blocked = busy || state.busy || !connected;
@@ -51,16 +59,24 @@ export function RunNowRecovery({ client, connected, busy, activeReceipt, onAccep
     // blur while cleanup was pending keeps the owner's position and scroll.
     if (state.removed) {
       controller.consumeRemoval();
-      const contained = removedFocus.current; removedFocus.current = false; focus.current = null;
+      const contained = removedFocus.current; removedFocus.current = null; focus.current = null;
       if (pending) {
         if (!pending.finish()) return;
+        contained?.dispose();
         refresh.current?.focus({ preventScroll: true }); revealRoutineControl(root.current?.closest<HTMLElement>('.capability-manager') ?? null, refresh.current);
         return;
       }
-      if (contained) { refresh.current?.focus({ preventScroll: true }); revealRoutineControl(root.current?.closest<HTMLElement>('.capability-manager') ?? null, refresh.current); }
+      if (contained) {
+        // Same rule without a local pending action: restore only while the owner has not
+        // moved to another control since its focused control disappeared.
+        const owned = contained.finish();
+        contained.dispose();
+        if (!owned) return;
+        refresh.current?.focus({ preventScroll: true }); revealRoutineControl(root.current?.closest<HTMLElement>('.capability-manager') ?? null, refresh.current);
+      }
       return;
     }
-    removedFocus.current = false;
+    removedFocus.current?.dispose(); removedFocus.current = null;
     if (!pending) return; focus.current = null;
     if (!pending.finish()) return;
     // Inspect/compare/retry may add or replace the detail controls. Restore the
