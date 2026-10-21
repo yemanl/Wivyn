@@ -20,13 +20,9 @@ Status: **brand direction decided; assets not implemented**.
 
 This is a **design language**, not a mandate to use flower icons for every control. Personal meaning behind the metaphor stays private unless the owner chooses otherwise.
 
-## Temporary desktop baseline (Issue #18)
+## Desktop redesign baseline (2026-10-21)
 
-The owner selected a **temporary MonoCode-inspired functional shell** in [Issue #18](https://github.com/Yeman-sker/Wivyn/issues/18). It supersedes the unapproved Reading Workbench directions from Issues #15/#17. This is not the final Wivyn visual identity. After this one practical iteration, prioritize Agent functionality and reliability; do the complete UI/UX redesign later.
-
-Use neutral charcoal surfaces (`#171717`, `#1c1c1c`, `#222222`), subtle dividers, compact system typography, a single real conversation context and a bounded bottom composer. System light mode uses neutral light surfaces. Keep Wivyn's name, native Electron titlebar, visible keyboard focus and accurate local-history/provider disclosure. No borrowed MonoCode branding, glass backgrounds or fictitious panels.
-
-The botanical colors and motion below remain future brand ideas, not requirements for this temporary shell. See [current design scope](DESIGN-PREVIEW.md) and [actual Electron captures](evidence/issue-18/README.md).
+The owner selected [`docs/design/wisteria-elements.html`](design/wisteria-elements.html) as the visual reference for the full desktop UI/UX redesign (dark theme, desktop only). The product is built library-first from shadcn/ui, AI Elements, prompt-kit and Cult UI; deep branding comes in a later phase. The reference is cleaned to the 墨紫 banned list: no gold, glow, noise, photos, glass, bubbles or pills. Tokens, banned elements and the required component stack are in the [redesign baseline](design/README.md). It supersedes the temporary MonoCode-inspired shell from [Issue #18](https://github.com/Yeman-sker/Wivyn/issues/18) ([historical scope](DESIGN-PREVIEW.md), [captures](evidence/issue-18/README.md)). Keep Wivyn's name, the native Electron titlebar, visible keyboard focus and accurate local-history/provider disclosure. Add no fictitious panels.
 
 ## Motion states (proposed)
 
@@ -39,7 +35,8 @@ Respect `prefers-reduced-motion`; do not make animations prerequisites for under
 
 ## GUI references
 
-- [MonoCode at `904289f`](https://github.com/hardbeat920/monocode/tree/904289f497f7f87fa5cdb604ceeef1b16fe1deaf): temporary neutral workspace, context bar and composer reference; independently implemented CSS, no copied code/assets.
+- [MonoCode at `904289f`](https://github.com/hardbeat920/monocode/tree/904289f497f7f87fa5cdb604ceeef1b16fe1deaf): historical (Issue #18) neutral workspace, context bar and composer reference; independently implemented CSS, no copied code/assets.
+- shadcn/ui AI Elements, prompt-kit, Cult UI and libraries.dev: component shapes behind the [redesign baseline](design/README.md).
 - Zeron: ideas for rendering performance and engine/UI separation.
 
 Both are references, not dependencies and not permission to copy proprietary branding.
