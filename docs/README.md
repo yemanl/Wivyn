@@ -12,7 +12,8 @@ The documentation system is deliberately small, linked, and accountable. The Git
 | [P1-006-CONTRACT](P1-006-CONTRACT.md) | Frozen proactive task delivery DTOs, ports and A/B/C/D handoff | P1-006 shared contract change |
 | [SECURITY](SECURITY.md) | Trust, approvals and data handling | Any new capability/tool |
 | [EVALS](EVALS.md) | Baselines and hill-climbing | Any quality/perf optimization |
-| [DESIGN-PREVIEW](DESIGN-PREVIEW.md) | Temporary Issue #18 MonoCode-inspired shell and preserved interactions | Temporary shell scope / owner review change |
+| [DESIGN BASELINE](design/README.md) | Owner-selected redesign reference, tokens, banned elements, component stack | Visual direction or UI dependency change |
+| [DESIGN-PREVIEW](DESIGN-PREVIEW.md) | Historical Issue #18 shell; interactions the redesign must preserve | Preserved interaction change |
 | [BRAND](BRAND.md) | Wivyn identity, visual behavior | Visual and copy change |
 | [ROADMAP](ROADMAP.md) | Priorities and staged gates | Scope/priority changes |
 | [STATUS](STATUS.md) | What demonstrably exists right now | Every implementation PR |

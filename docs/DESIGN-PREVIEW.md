@@ -1,5 +1,7 @@
 # Temporary MonoCode-inspired desktop shell
 
+> **Superseded (2026-10-21)** by the [desktop redesign baseline](design/README.md). The visual spec below is historical. The "Preserved interaction and truth" section still applies to the redesign.
+
 Status: **Issue #18 implemented on Draft PR #16, unmerged; quick owner review pending.** The owner superseded the unapproved Reading Workbench directions from Issues #15/#17. This is one practical styling iteration, not final Wivyn UI/UX. After acceptance, proceed to [Issue #19](https://github.com/Yeman-sker/Wivyn/issues/19) for Pi Durable read-only tools, directory authorization, recovery and offline evaluations. Prioritize functionality and reliability; redesign UI/UX after the Agent is useful.
 
 ## Reference and implementation
