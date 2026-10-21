@@ -193,7 +193,10 @@ The independent Review returned REWORK for substantiated defects. All are addres
   the same per-routine ordering so it cannot race a newer forward. Preload sends it
   after the reply and ignores its own failure so custody stays recoverable. A
   regression holds A's forward and proves the ACK queues behind it, B stays
-  independent, and a mismatched tuple retires nothing.
+  independent, and a mismatched tuple retires nothing. A second regression
+  withholds the legacy receiver ACK entirely after commit, recreates the custody
+  controller and proves the exact tuple is still discoverable and reconcilable to
+  accepted proof without a second forward.
 - **Present null task manifest (A3).** Only an absent manifest proves absence; any
   present document is validated, so null/malformed evidence is `corrupt_store`. A
   native regression forces a present-null manifest and requires comparison to fail
@@ -280,7 +283,7 @@ New/extended default-discovered paths:
 Executed locally with the frozen preinstalled dependencies on Node 22.22.3:
 
 - `pnpm typecheck` passed (all workspace packages and the Desktop spec project).
-- `pnpm test` passed **994 core/integration tests** and **24 script tests**, with
+- `pnpm test` passed **995 core/integration tests** and **24 script tests**, with
   one platform-only script skip.
 - `pnpm build`, `pnpm smoke`, `pnpm bundle-check` and `pnpm run docs` passed.
 - The focused Run now/custody suites passed **69/69** after the host-failure

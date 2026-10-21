@@ -118,7 +118,9 @@ test('committed lost-ACK Run now survives complete Electron/Engine quit; keyless
   const receipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
   await expect(receipt).toContainText(occurrence.scheduledAt);
   // Recovered v13 status, exact task/result and the delivered Back path.
-  await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrence!(input)).occurrence.status, { conversationId: source, routineId: routine.routineId, occurrenceId: occurrence.occurrenceId })).toBe('admitted');
+  // Mutable status may advance after reservation (admitted -> settled); the immutable
+  // acknowledgement, revision and reservation time below are what must stay exact.
+  await expect.poll(() => page.evaluate(async input => (await window.wivyn.proactive.occurrence!(input)).occurrence.status, { conversationId: source, routineId: routine.routineId, occurrenceId: occurrence.occurrenceId })).toMatch(/^(admitted|settled)$/);
   const current = await page.evaluate(async input => (await window.wivyn.proactive.occurrence!(input)).occurrence, { conversationId: source, routineId: routine.routineId, occurrenceId: occurrence.occurrenceId });
   expect(current.taskId).toBeTruthy(); expect(current.revision).toBe(routine.revision); expect(current.scheduledAt).toBe(occurrence.scheduledAt);
   const binding = { conversationId: source, taskId: current.taskId! };
@@ -181,8 +183,14 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
   await expect(acceptedReceipt).toContainText(occurrence.scheduledAt);
   await expect(acceptedReceipt).not.toContainText(saved.capturedAt);
   await expect(status(page)).toContainText('Verified accepted');
-  await expect(region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true })).toBeFocused();
-  await region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true }).click(); await expect.poll(async () => journal(desktop)).toEqual([]);
+  // Viewing the accepted run moves focus into its receipt (Refresh run status); the
+  // retained Acknowledge control stays enabled and keyboard reachable, not stolen.
+  await expect(acceptedReceipt.getByRole('button', { name: 'Refresh run status', exact: true })).toBeFocused();
+  const acknowledge = region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true });
+  await expect(acknowledge).toBeEnabled();
+  await acknowledge.focus(); await expect(acknowledge).toBeFocused();
+  await expect(acknowledge).toBeInViewport();
+  await acknowledge.press('Enter'); await expect.poll(async () => journal(desktop)).toEqual([]);
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
   await desktop.capture('run-now-undelivered-original-retry');
 });

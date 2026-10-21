@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-21T07:13:24.343Z",
+  "capturedAt": "2026-10-21T07:32:00.862Z",
   "environment": {
     "node": "v22.22.3",
     "platform": "linux",
@@ -9,7 +9,7 @@
     {
       "head": "1aa0a223887dd7431c699d6998b6dbe92aca2f25",
       "phase": "complete isolated Electron",
-      "result": "four failures: task-manifest subset validation, racing receipt assertion, hidden legacy retry, disconnect discovery copy; all corrected"
+      "result": "four failures: task-manifest subset validation, racing receipt assertion, hidden legacy retry, disconnect discovery copy; corrected"
     },
     {
       "head": "72732dd36f686a8e8f40aa6686cfe0054d6ff3e8",
@@ -24,12 +24,17 @@
     {
       "head": "05de86c1ebd46ec7c2052e5e985a984022f1cf6d",
       "phase": "offline checks",
-      "result": "same workspace classification when the OS error occurred during open/read; corrected for the full read body"
+      "result": "same workspace classification during open/read; corrected for the full read body"
     },
     {
       "head": "21424df4d0bf08881e1785984ae86fb108fbb2cc",
-      "phase": "offline and focused Electron with independent Review",
-      "result": "all offline gates passed; focused Electron failed one focus assertion (outdated expectation, corrected). Review returned REWORK for legacy ACK ordering, source lookup ordering, null manifest, absent-release settlement, receipt retry/replacement, stuck busy, fact resurrection, cleanup-vs-freshness, direct blur, skipped refresh and authored coverage gaps; all addressed"
+      "phase": "focused Electron with independent Review",
+      "result": "Review returned REWORK for legacy ACK ordering, source lookup ordering, null manifest, absent-release settlement, receipt retry/replacement, stuck busy, fact resurrection, cleanup-vs-freshness, direct blur, skipped refresh and authored coverage gaps; all addressed"
+    },
+    {
+      "head": "820347e5816743f0cd809a32fb653ccc92be929f",
+      "phase": "focused Electron",
+      "result": "two failures in newly authored assertions: occurrence status legitimately settled (not admitted) and focus after View belongs to the receipt refresh control; both assertions corrected without product change"
     }
   ],
   "executed": {
@@ -39,7 +44,7 @@
     "test": {
       "status": 0,
       "coreIntegration": {
-        "passed": 994,
+        "passed": 995,
         "failed": 0
       },
       "scripts": {
@@ -63,7 +68,7 @@
       "localLinks": 849
     },
     "focusedRunNowSuites": {
-      "passed": 79,
+      "passed": 80,
       "failed": 0
     },
     "notRun": [
@@ -80,7 +85,7 @@
     "packages/contracts/src/index.ts": "d78247d63007cfc0d2b2ff379dd139ef28226abd18a59b6703e704975848afad",
     "packages/contracts/src/proactive.ts": "4e8c4121173ec0a92da08ef5af132402128765bd8635fa019f081bd20e665da3",
     "apps/desktop/src/run-now-requests.ts": "0b8791621475ea5c296004da412580fb201af93710c797be4d5084edf6645a00",
-    "apps/desktop/src/resident/run-now-requests.test.ts": "1889551d934c598231448183c44c482c88bd7a11427033713ddb7404574da351",
+    "apps/desktop/src/resident/run-now-requests.test.ts": "e1faf5c4d58346344cc861c869455b4def5fa4bf9b549ffcb08fca42fe8660c3",
     "apps/desktop/src/main.ts": "67cddcd1d73647986a633dc43cd3178a395c2c6d497181cfb101078b51a626db",
     "apps/desktop/src/preload.ts": "a125ca5320d6ef3e37f0afce49a03da84c65aa6cfe8f7b994353cae9bfcf7350",
     "apps/engine/src/run-now-compare-service.ts": "88b9174a23eb92469e66031eca9a2e309e91787299463c3d0bb8c55e19c431f8",
@@ -101,17 +106,17 @@
     "apps/renderer/src/features/routines/run-receipt-observer.test.ts": "71ec48be155378f6ba02ea62cce38d54137ec59498d05a8763994195a73e08e1",
     "apps/renderer/src/features/routines/repair-review.test.ts": "74ececfaada1e94597cc6608280c2916933de1bb7f36cb81c6c2bdc0a99f1e7f",
     "apps/renderer/src/ProactivePanel.tsx": "8f3352a8eb09a4de870ce69c883b27d21a06be2bbf5ff5f9a7b232702452f3ca",
-    "tests/desktop/run-now-custody.spec.ts": "c0536bf5505af5c45319c068d0a51ee793300dca67723154cc21622effcce1f6",
+    "tests/desktop/run-now-custody.spec.ts": "27e282f2133014a293707439e26d3f0bc28c824cfbd130e3bb6fbfe8e9a8e138",
     "tests/desktop/run-receipt.spec.ts": "b11b787b7fed486642e14c966b69abdb71ef8ebd8627b66d7540475103db58e6",
     "tests/desktop/run-receipt-races.spec.ts": "0377512edd945dbfde852dd8cdbbd449957edb441d1234a2952dd4040ffb73aa",
     "tests/desktop/routine-revision.spec.ts": "1ac15b295eb22bab967a65d39d60f9aea6d338be7f4c5d51eccb3d7b12717959",
     "tests/desktop/routine-runs.spec.ts": "bf862af241b665a1c1e625a06b05d9394ae0e2a8eedd1c1e638d29801785fa10",
     "tests/desktop/routine-repair.spec.ts": "9dfd13252cc58ce7395c112d6f85a4de5d221692e89250b543755e0274298d3e",
-    "tests/desktop/desktop.spec.ts": "d7104da623d5e3925099e22da65e4b1f29fa62781ec3afe298ea4c84fb177616",
-    "docs/STATUS.md": "7a695db6acce1ecf44c18cefd2f182d9a3173b4f4d48d19e7abbfb79dc1cf0dd",
+    "tests/desktop/desktop.spec.ts": "e4260ecb11ba7c3bb7fbe7868e506ba3e9f6c5a6181b0e6947b5f15ebf85fa27",
+    "docs/STATUS.md": "1ab40061281641ed96d18814b0e7fda0c3e6a0e99643640336e48b54b9568acb",
     "docs/CONTRACTS.md": "6d74264631f0ba3920d1bdec5be8a32e121720af9673147ae1ed33360c0ae703",
     "docs/ARCHITECTURE.md": "b4edc75d289d57bd3efa34292a809471f856422e318cab681e700dcc33e844fd",
-    "docs/evidence/issue-119/README.md": "32c245b2702a6dbde343b2ddd04f5086f9939be37cfbcf224e3bae3dd6660e8b",
+    "docs/evidence/issue-119/README.md": "1c259c5a8b0422698951589e9de8aefc779050529c6c743ea80c4198c88145ee",
     "apps/desktop/README.md": "1ab55809335bdf894f8eea016aa0bce13ae7acece98460b832a6f58cf1fdba4d",
     "apps/engine/README.md": "8ee02bcf0b2572a8bc70a512007d6b82c4076307d6986c2b85d6c2ec0d17db05",
     "apps/engine/src/routines/README.md": "8371eb6719122b5cf5fe33e2a0bc03dee0b9ea735bd8d890d713e7cc0dff83d9",

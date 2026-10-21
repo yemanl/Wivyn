@@ -158,3 +158,22 @@ test('legacy acknowledgement joins per-routine ordering and retires only its exa
     assert.equal(accepted, true);
   } finally { await f.close(); }
 });
+test('a legacy reply withheld after commit keeps custody recoverable across controller recreation', async () => {
+  const f = await fixture(); const i = input(); const committed = new Map<string, ReturnType<typeof ack>>(); let sends = 0;
+  const ports = { compare: async (v: RunNowInput) => committed.has(v.requestId) ? { input: v, disposition: 'accepted' as const, acknowledgement: committed.get(v.requestId)! } : { input: v, disposition: 'absent' as const },
+    forward: async (v: RunNowInput) => { sends++; const value = ack(v); committed.set(v.requestId, value); return value; } };
+  try {
+    let c = await createRunNowCustody(f.path, ports);
+    const delivered = await c.legacyCapture(i, async () => i.conversationId);
+    assert.equal(delivered.acknowledgement.occurrenceId, committed.get(i.requestId)!.occurrenceId);
+    // The Renderer/main reply was lost here: no legacyAck ran, so custody must survive.
+    assert.equal((await c.summaries()).length, 1);
+    c.seal(); await c.drain();
+    c = await createRunNowCustody(f.path, ports);
+    assert.deepEqual((await c.summaries())[0]!.input, i);
+    const proof = await c.reconcile(i); assert.equal(proof.disposition, 'accepted');
+    if (proof.disposition !== 'accepted') throw new Error();
+    await c.acknowledge(proof); assert.deepEqual(await c.summaries(), []);
+    assert.equal(sends, 1, 'recovery never re-forwarded the committed request');
+  } finally { await f.close(); }
+});
