@@ -586,3 +586,34 @@ failure and checking production recovery reads plus every mutation. These are
 controlled-port evidence; corrected actual Electron is pending_host/unrun. The
 host first reruns `run-receipt.spec.ts`, then the COMPLETE same-head suite and fresh
 independent Review. See [the supplied failure and rework record](evidence/issue-115/README.md#supplied-host-failure-custody-discovery-counted-as-a-mutation).
+
+## Issue #117 retained routine edits after revision conflict
+
+`routine-revision.spec.ts` authors two genuine native journeys using unchanged
+shared fixtures: Modify → edit → Pause → definite Review conflict → exact saved
+inspection/cancel/remount → explicit adoption retaining invalid text → correction →
+fresh Review → separate confirmation → real Web execution → delivered requested-run
+task/result inspection → complete keyless Electron/Engine reopen. Prior admitted
+work and ordinary A selection/draft while B owns the routine retain their identity.
+The keyboard case covers both compact sizes, themes/media, visible enabled focus,
+a second lifecycle conflict and disconnect refusal.
+
+`routine-revision-races.spec.ts` authors three supplemental production-panel mounts
+with held public ports for stale success/failure through edits/navigation/remount/
+disconnect, wrong binding, owner-moved focus/blur and immutable original unknown
+proposal retry. These are ordering/presentation cases, not native execution proof.
+Both files are default-discovered and typechecked; actual Electron and the COMPLETE
+same-head isolated suite/fresh independent Review remain pending_host/unrun in
+Coding. [A1–A6 and actual command evidence](evidence/issue-117/README.md) records
+local native checks and remaining host validation. No trusted harness input changes.
+
+Issue #117 Review adds two supplemental cases that directly blur the still-mounted
+Inspect control while a successful/failing exact read is held, without focusing an
+intermediate destination. They require body focus and unchanged panel/outer scroll
+after completion, preserve intentional cancellation/adoption focus and count zero
+new mutations/provider calls. The native keyboard disconnect case requires the
+inspected candidate/adoption action to disappear, Inspect to disable and all editor
+values/expected revision to remain unchanged. These match production fail-closed
+invalidation. Seven feature cases are authored across the two files; corrected
+actual Electron and COMPLETE final validation/Review remain pending_host/unrun.
+See the [independent Review correction record](evidence/issue-117/README.md#independent-review-direct-inspection-blur-and-disconnect-expectations).

@@ -184,3 +184,20 @@ for (const code of ['conflict', 'runtime_unavailable']) test(`current ${code} st
   f.repairSession.retain(operation); await view.run(operation, true, true);
   assert.match(view.error(), code === 'conflict' ? /Could not complete the operation \(conflict\)/ : /Reply unknown/);
 });
+
+test('unknown lifecycle mutation retained by the production parent blocks direct revision recovery across remount until explicit original retry', async () => {
+  let optionsCode = '';
+  function find(node: ts.Node) { if (ts.isCallExpression(node) && node.expression.getText(source) === 'createRoutineRepair') optionsCode = node.arguments[3]?.getText(source) ?? ''; ts.forEachChild(node, find); }
+  find(source); assert.ok(optionsCode, 'parent must connect its retained mutation owner to draft recovery');
+  const f = mutationFixture(); let reads = 0;
+  const options = executable('return (' + optionsCode + ');', { pendingWrites: f.pendingWrites, conversationId: 'origin' }) as { blocked(): boolean };
+  const repair = createRoutineRepair({ async capabilities() { return []; }, async propose() { throw new Error('conflict'); }, async proposal() { throw new Error(); }, async routine() { reads++; return { ...definition, revision: 2 }; } }, f.repairSession, () => {}, options);
+  const definition = { routineId: randomUUID(), conversationId: randomUUID(), revision: 1, status: 'active' as const, confirmedAt: '2026-10-21T00:00:00.000Z', nextAt: null, title: 'Lifecycle locked draft', content: 'Retained edits', capabilities: [], budget: { modelRequests: 2, toolCalls: 0, durationMs: 123457 }, schedule: { kind: 'once' as const, zone: 'UTC', at: '2099-01-01T00:00:00.000Z' } };
+  repair.open(definition); await repair.refresh(); await assert.rejects(repair.review()!.execute(), /conflict/);
+  let calls = 0; const lifecycle = async () => { if (++calls === 1) throw new Error('runtime_unavailable'); };
+  const before = f.mount(); await before.run(lifecycle, true, true); assert.equal(f.repairSession.operation(), null, 'lifecycle custody uses the parent Map');
+  const after = f.mount(); assert.equal(after.pending.current, lifecycle); assert.equal(repair.canReview(), false);
+  await repair.inspectRevision(); assert.equal(repair.adoptRevision(), false); assert.equal(reads, 0); assert.equal(calls, 1);
+  await after.run(after.pending.current!, true, true); assert.equal(calls, 2); assert.equal(f.pendingWrites.size, 0);
+  await repair.inspectRevision(); assert.equal(reads, 1); assert.equal(repair.adoptRevision(), true); assert.equal(f.repairSession.draft()!.expectedRevision, 2);
+});

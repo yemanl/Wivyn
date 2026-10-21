@@ -1155,3 +1155,91 @@ test('exact occurrence v13 uses direct bounded zero-commit reads for a genuine 3
     const corrupt = await occurrenceGetRequest(f.agent, request); assert.equal(corrupt.kind, 'error'); if (corrupt.kind === 'error') assert.equal(corrupt.code, 'corrupt_store');
   } finally { await f.close(); }
 });
+
+test('confirmed revision recovery retains edited definition through exact inspection/adoption, separate preview/confirmation, native selected execution and keyless reopen', { timeout: 30000 }, async () => {
+  const { createRepairSession, createRoutineRepair } = await import('../../renderer/src/features/routines/repair-controller.js');
+  const workspace = await mkdtemp(join(tmpdir(), 'wivyn-revision-recovery-'));
+  await writeFile(join(workspace, 'report.txt'), 'RECOVERED_REVISION_NATIVE_FACT');
+  let searches = 0;
+  const f = await fixture({ mcpServers: [], web: { enabled: () => true, search: { id: 'offline', async search() { searches++; return { sources: [], truncated: false }; } } } }, workspace);
+  try {
+    const conversationId = (await f.agent.snapshot()).conversationId, service = () => f.agent.proactive.routines();
+    const capabilities = await f.agent.proactive.capabilities(), selected = capabilities.find(c => c.label.startsWith('Read workspace'))!;
+    const p = await service().propose({ conversationId, routineId: randomUUID(), proposalId: randomUUID(), expectedRevision: 0, title: 'Saved original', content: 'Earlier admitted instructions', capabilities: [selected], budget: { modelRequests: 3, toolCalls: 1, durationMs: 123457 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-01-01T00:00:00.000Z' } });
+    const original = await service().confirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: 0 });
+    async function run(routine: typeof original) {
+      const requestId = randomUUID(); const ack = await service().runNow({ routineId: routine.routineId, expectedRevision: routine.revision, requestId }); await f.agent.proactive.wake();
+      const occurrence = (await until(() => service().occurrences({ routineId: routine.routineId, limit: 32 }), p => p.items.some(o => o.occurrenceId === ack.occurrenceId && o.taskId))).items.find(o => o.occurrenceId === ack.occurrenceId)!;
+      const binding = { conversationId, taskId: occurrence.taskId! };
+      const detail = (await until(() => f.agent.proactive.tasks().history.task(binding), d => d?.task.status === 'completed'))!;
+      const result = (await f.agent.proactive.tasks().history.result(detail.resultId!))!;
+      await f.agent.proactive.wake(); return { requestId, ack, occurrence, binding, detail, result };
+    }
+    const earlier = await run(original); const sends = f.sends();
+    const session = createRepairSession(), views: import('@wivyn/contracts').RoutineProposalView[] = [];
+    // Exact reads and proposals go through the production private handler and shared schemas.
+    const client = {
+      capabilities: () => f.agent.proactive.capabilities(),
+      async propose(input: Parameters<ProactiveClient['propose']>[0]) { const reply = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'routine_propose', input }); if (reply.kind !== 'proposal') throw new Error(reply.kind === 'error' ? reply.code : 'runtime_unavailable'); return reply.value; },
+      async proposal(input: { proposalId: string }) { const reply = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'routine_proposal_get', input }); if (reply.kind !== 'proposal_view') throw new Error('runtime_unavailable'); return reply.value; },
+      async routine(input: { routineId: string }) { const reply = await proactiveRequest(f.agent, { schemaVersion: 7, id: randomUUID(), operation: 'routine_get', input }); if (reply.kind !== 'routine') throw new Error(reply.kind === 'error' ? reply.code : 'runtime_unavailable'); return reply.value; },
+    };
+    const repair = createRoutineRepair(client, session, p => views.push(p)); repair.open(original); await repair.refresh();
+    repair.change({ ...session.draft()!.value, title: 'Recovered title', content: 'Reviewed recovered instructions', schedule: { kind: 'weekly', zone: 'Asia/Tokyo', time: '14:05', weekdays: [2, 6] } });
+    const paused = await service().pause({ routineId: original.routineId, expectedRevision: original.revision, requestId: randomUUID() });
+    const refused = repair.review()!; await assert.rejects(refused.execute(), /conflict/); assert.ok(repair.state().conflict);
+    repair.field('modelRequests', ' 04 '); repair.field('toolCalls', ''); repair.field('durationMs', '1e3');
+    const retained = structuredClone(session.draft()); await repair.refresh(); await repair.inspectRevision(); assert.deepEqual(session.draft(), retained);
+    assert.deepEqual(repair.state().inspection.current, paused); repair.cancelInspection(); assert.equal(session.draft()!.expectedRevision, 1);
+    await repair.inspectRevision(); assert.equal(repair.adoptRevision(), true); assert.deepEqual(session.draft(), { ...retained, expectedRevision: paused.revision });
+    assert.equal(repair.review(), null); repair.field('toolCalls', '1'); repair.field('durationMs', '123458');
+    const review = repair.review()!; assert.notEqual(review.input.proposalId, refused.input.proposalId); await review.execute();
+    const preview = views[0]!.proposal; assert.deepEqual(preview.capabilities, [selected]); assert.equal(preview.expectedRevision, paused.revision);
+    assert.deepEqual(await service().routine(original.routineId), paused); assert.equal(f.sends(), sends);
+    assert.equal((await f.agent.proactive.tasks().history.page({ conversationId })).items.length, 1);
+    const confirmed = await service().confirm({ proposalId: preview.proposalId, digest: preview.digest, expectedRevision: preview.expectedRevision });
+    assert.equal(confirmed.status, 'active'); assert.equal(confirmed.content, 'Reviewed recovered instructions');
+    // Later/unselected Web remains excluded. The actual native workspace implementation runs.
+    f.tool('read_text_file', () => {}, { path: 'report.txt' }); const start = f.requests.length;
+    const recovered = await run(confirmed);
+    assert.deepEqual(recovered.detail.execution!.limit, preview.budget); assert.equal(recovered.detail.execution!.modelRequests, 2); assert.equal(recovered.detail.execution!.toolCalls, 1);
+    assert.match(JSON.stringify(f.requests.slice(start)), /RECOVERED_REVISION_NATIVE_FACT/);
+    assert.match(JSON.stringify(f.requests[start]!.messages), /Reviewed recovered instructions/);
+    assert.ok(f.requests.slice(start).every(r => r.tools?.some(t => t.function.name === 'read_text_file') && !r.tools?.some(t => t.function.name === 'web_search'))); assert.equal(searches, 0);
+    assert.equal(recovered.result.routineId, confirmed.routineId); assert.equal(recovered.result.occurrenceId, recovered.occurrence.occurrenceId);
+    assert.deepEqual(await f.agent.proactive.tasks().history.task(earlier.binding), earlier.detail);
+    const terminalSends = f.sends(); await f.reopen(true);
+    assert.deepEqual(await service().routine(confirmed.routineId), confirmed);
+    for (const record of [earlier, recovered]) {
+      assert.deepEqual(await f.agent.proactive.tasks().history.task(record.binding), record.detail);
+      assert.deepEqual(await f.agent.proactive.tasks().history.result(record.result.resultId), record.result);
+      assert.deepEqual(await service().runNow({ routineId: confirmed.routineId, expectedRevision: record.ack.revision, requestId: record.requestId }), record.ack);
+    }
+    assert.equal(f.sends(), terminalSends); repair.dispose();
+  } finally { await f.close(); await rm(workspace, { recursive: true, force: true }); }
+});
+
+test('adopting one inspected revision never rebases subsequent proposal/confirmation conflicts or revives an ended routine', { timeout: 30000 }, async () => {
+  const { createRepairSession, createRoutineRepair } = await import('../../renderer/src/features/routines/repair-controller.js');
+  const f = await fixture(); try {
+    const conversationId = (await f.agent.snapshot()).conversationId, service = () => f.agent.proactive.routines();
+    const p = await service().propose({ conversationId, routineId: randomUUID(), proposalId: randomUUID(), expectedRevision: 0, title: 'Revision races', content: 'Saved', capabilities: [], budget, schedule: { kind: 'once', zone: 'UTC', at: '2099-01-01T00:00:00.000Z' } });
+    let r = await service().confirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: 0 });
+    const session = createRepairSession(), views: import('@wivyn/contracts').RoutineProposalView[] = [];
+    const repair = createRoutineRepair({ capabilities: () => f.agent.proactive.capabilities(), propose: i => service().propose(i), proposal: async i => (await service().proposal(i.proposalId))!, routine: async i => (await service().routine(i.routineId))! }, session, p => views.push(p));
+    repair.open(r); await repair.refresh(); repair.change({ ...session.draft()!.value, content: 'Retain across every race' });
+    r = await service().pause({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+    await assert.rejects(repair.review()!.execute(), /conflict/); await repair.inspectRevision(); assert.equal(repair.adoptRevision(), true);
+    r = await service().resume({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+    await assert.rejects(repair.review()!.execute(), /conflict/); assert.equal(session.draft()!.expectedRevision, 2);
+    await repair.inspectRevision(); assert.equal(repair.adoptRevision(), true); await repair.review()!.execute();
+    const preview = views[0]!.proposal;
+    r = await service().pause({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+    await assert.rejects(service().confirm({ proposalId: preview.proposalId, expectedRevision: preview.expectedRevision, digest: preview.digest }), /conflict/);
+    assert.equal(session.draft(), null, 'confirmation-time conflict does not reopen an immutable preview');
+    repair.open(r); await repair.refresh();
+    r = await service().end({ routineId: r.routineId, expectedRevision: r.revision, requestId: randomUUID() });
+    await assert.rejects(repair.review()!.execute(), /conflict/); await repair.inspectRevision(); assert.equal(repair.adoptRevision(), false);
+    assert.deepEqual(await service().routine(r.routineId), r); assert.equal(f.sends(), 0);
+  } finally { await f.close(); }
+});

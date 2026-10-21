@@ -2492,3 +2492,82 @@ files / 823 local links**) using preinstalled frozen offline dependencies.
 The two new diagnostics are default-discovered. No production bundle input
 changed; corrected focused/full Electron, complete final exact-head verification
 and fresh independent Review remain pending_host/unrun.
+
+## Issue #117: recover retained edits after confirmed-revision conflict
+
+A definite proposal conflict now offers exact current-saved-plan inspection in the
+existing routine editor. The shared schema and exact routine/source binding require
+a strictly newer non-ended revision. Saved status and complete public definition
+remain distinct from retained edited fields, ordered capability pairs and raw
+allowance strings, including invalid text. Inspection, refresh, cancellation,
+remount and reconnect do not adopt. Only explicit preparation changes the draft's
+expected revision, with replacement/scheduling disclosure. Current capability and
+exact-text validation still gate a fresh frozen preview; separate exact confirmation
+changes the plan. Later revision changes conflict again through unchanged Engine checks.
+
+Existing session and parent-operation owners block adoption and conflicting fresh
+review while an original operation is unknown or executing. Read/editor/navigation/
+connection/lifetime fences discard obsolete inspection replies without restoring
+older values. Enabled post-render focus uses preventScroll and panel-only reveal,
+respecting deliberate movement/blur. Delivered receipt/task inspection remains the
+execution handoff. No Engine product, protocol/storage, dependency/manifest,
+security/governance or trusted harness change is included.
+
+Default-discovered controller/component and connected real Harness/SQLite tests,
+two genuine Electron journeys and three supplemental held-port mounted journeys
+are authored. Real native recovery/selected execution/keyless reopen checks pass
+in Coding; full offline command outcomes and the A1–A6 map are recorded in the
+[focused evidence](evidence/issue-117/README.md). Actual Electron, fresh frozen
+preparation, final exact-head host gates, COMPLETE isolated Electron and fresh
+independent Review remain **pending_host/unrun**. Implementation readiness is
+ready_for_validation, not acceptance or whole-milestone completion. Unsent drafts
+and retained routine operations remain window-only.
+
+Issue #117 final offline verification returned direct status 0 for complete
+workspace/Desktop-spec typecheck, **947 core/integration tests**, **24 script
+passes / one platform skip**, build, smoke, bundle-check and docs (**108 Markdown
+files / 830 local links**). The supplemental production-panel JSX bundle compiles
+without DOM/Electron execution. A final spec-only refinement waits for exact
+terminal occurrence settlement before restart/no-effect comparisons; final spec
+and documentation checks and current input hashes are retained in the linked
+command record. All five new Electron cases, COMPLETE final isolated validation,
+fresh preparation and independent Review remain pending_host/unrun.
+
+## Issue #117 independent Review corrections: direct blur and disconnect
+
+Supplied Review at `01e5a1888622fe3c630d65169fa06e3f8e19a8cd` reports
+passing mandatory offline gates but identifies direct inspection blur stealing
+focus and a disconnect assertion expecting an adoption control that is removed.
+The concurrent Electron outcome was not supplied; it is not evidence of a pass
+or failure. Earlier #117 command records describe their original source.
+
+The new production capture/layout diagnostic reproduced both successful and failed
+read completion focusing after direct blur (3 passes / 2 failures before correction).
+Pending inspection focus now retires on blur of its still-mounted initiator,
+including blur directly to body. It cannot replay focus or panel reveal. Existing
+cancellation/adoption control-removal transfers remain intact. The disconnected
+journey now requires candidate/adoption absence, disabled Inspect, unchanged full
+editor values/expected revision and zero new proposal/confirmation/provider calls.
+A ready-candidate controller/static-rendering regression covers the exact retained
+pairs, edited definition and invalid allowance text through disconnect/reconnect.
+
+All five new default-discovered regressions and all 223 affected renderer routines
+tests pass locally, as does complete workspace/Desktop-spec typecheck. Two added
+supplemental mounted journeys cover direct blur success/failure with unchanged
+focus and panel/outer scrolling; seven feature Electron cases are now authored.
+Corrected actual Electron, COMPLETE final same-head host gates/fresh preparation
+and fresh independent Review remain **pending_host/unrun**; implementation and
+authored regressions remain ready_for_validation. [Review evidence and current
+command record](evidence/issue-117/README.md#independent-review-direct-inspection-blur-and-disconnect-expectations)
+separate actual local checks from supplied historical results and unavailable
+mounted execution. No dependency, manifest, shared Action focus-helper, Engine
+policy, IPC/storage or trusted fixture/runner change is included.
+
+Final #117 Review-correction offline checks returned direct exitCode 0, null
+signal and no spawn error for complete typecheck, **952 core/integration tests**,
+**24 script passes / one platform skip**, build, smoke, bundle-check, embedded
+production-panel JSX compilation and docs. Current source/test/doc hashes and final
+documentation results are retained in the separate Review validation record.
+Compilation and modeled focus diagnostics do not execute DOM or Electron; all
+corrected feature journeys, COMPLETE final host validation and fresh independent
+Review remain pending_host/unrun.

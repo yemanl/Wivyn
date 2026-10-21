@@ -846,3 +846,17 @@ panel-only reveal, and respects deliberate owner focus movement. Full Renderer
 loss clears the ephemeral receipt; durable work remains in explicit saved history.
 See [routine controller behavior](src/features/routines/README.md#run-now-receipt-issue-115)
 and [actual checks/host acceptance limits](../../docs/evidence/issue-115/README.md).
+
+## Issue #117: recover a retained routine draft after revision conflict
+
+After a definite proposal conflict, **Inspect current saved plan** reads the exact
+same routine/source and displays its newer saved revision, status and complete
+public definition separately from the edited draft. **Prepare retained edits against
+revision N** changes only the draft's expected revision, preserving all edited
+fields, exact ordered capability pairs and invalid/raw allowance text. Reading,
+cancelling, refreshing or remounting never adopts. Replacement and normal scheduling
+remain subject to current validation, a fresh immutable Review and separate exact
+confirmation. Unknown/in-flight operations block preparation; stale reads cannot
+restore old values or affect another destination. [Routine behavior](src/features/routines/README.md#retained-edits-after-a-confirmed-revision-conflict-issue-117)
+and [actual evidence/host limits](../../docs/evidence/issue-117/README.md) describe
+the new controller/native regressions and authored, unrun Electron journeys.
