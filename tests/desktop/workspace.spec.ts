@@ -118,12 +118,18 @@ test('refinement: client geometry, single focus, privacy, bounded growth and rea
       for (const theme of ['light', 'dark'] as const) {
         await app.evaluate(({ nativeTheme }, theme) => { nativeTheme.themeSource = theme; }, theme);
         await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(theme === 'dark');
+        // Native OS preferences still toggle; Wivyn's dark presentation does not.
+        expect(await page.evaluate(() => {
+          const root = getComputedStyle(document.documentElement);
+          return { scheme: root.colorScheme, background: root.backgroundColor,
+            foreground: root.color, font: root.fontFamily };
+        })).toMatchObject({ scheme: 'dark', background: 'rgb(13, 10, 19)', foreground: 'rgb(232, 227, 238)' });
         await editor.focus();
         await expect(editor).toBeFocused();
         const geometry = await page.evaluate(() => {
           const height = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().height;
           const form = getComputedStyle(document.querySelector('.composer')!);
-          return { clientHeight: innerHeight, history: height('.history-scroll'), footer: height('.writing-dock'), editor: height('textarea'), border: form.borderColor, divider: form.getPropertyValue('--divider').trim(), outline: form.outlineWidth, outlineColor: form.outlineColor, muted: form.getPropertyValue('--muted').trim(), textareaOutline: getComputedStyle(document.querySelector('textarea')!).outlineStyle };
+          return { clientHeight: innerHeight, history: height('.history-scroll'), footer: height('.writing-dock'), editor: height('textarea'), border: form.borderColor, divider: form.getPropertyValue('--divider').trim(), outline: form.outlineWidth, outlineColor: form.outlineColor, ring: form.getPropertyValue('--ring').trim(), textareaOutline: getComputedStyle(document.querySelector('textarea')!).outlineStyle };
         });
         measurements.push({ state, size, theme, ...geometry });
         expect(geometry.history / geometry.clientHeight).toBeGreaterThanOrEqual(.58);
@@ -136,8 +142,8 @@ test('refinement: client geometry, single focus, privacy, bounded growth and rea
           const style = getComputedStyle(form);
           const probe = document.createElement('span'); form.append(probe);
           probe.style.color = 'var(--divider)'; const divider = getComputedStyle(probe).color;
-          probe.style.color = 'var(--muted)'; const muted = getComputedStyle(probe).color;
-          probe.remove(); return { border: style.borderColor === divider, outline: style.outlineColor === muted };
+          probe.style.color = 'var(--ring)'; const ring = getComputedStyle(probe).color;
+          probe.remove(); return { border: style.borderColor === divider, outline: style.outlineColor === ring };
         })).toEqual({ border: true, outline: true });
         await desktop.capture(`refined-${state}-${theme}-${size}-focused`);
         await history.focus();

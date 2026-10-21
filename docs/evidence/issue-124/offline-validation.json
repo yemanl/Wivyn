@@ -1,0 +1,201 @@
+{
+  "issue": 124,
+  "status": "ready_for_validation",
+  "environment": {
+    "node": "v22.22.3",
+    "pnpm": "10.6.0",
+    "network": "enabled",
+    "dependencyInstall": "renderer exact pins installed in writable sandbox; original lockfile unchanged",
+    "electronExecution": "pending_host/unrun"
+  },
+  "checks": [
+    {
+      "command": "pnpm typecheck",
+      "log": "/tmp/issue124-typecheck-final.log",
+      "exitCode": 0,
+      "logSha256": "b48a9d4cadd79ecde3e36242daead8971c0727ef1d46c57e8d70d133c2518d0d"
+    },
+    {
+      "command": "pnpm test",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "log": "/tmp/issue124-test-final.log",
+      "corePassed": 1029,
+      "scriptPassed": 30,
+      "platformSkipped": 1,
+      "logSha256": "ecaa65250c063942e4b281eb46fb0d9692ee379f96ac33985f5904f57980c75d"
+    },
+    {
+      "command": "node --test scripts/renderer-foundation.test.mjs scripts/renderer-theme.test.mjs",
+      "log": "/tmp/issue124-foundation-tests-final.log",
+      "exitCode": 0,
+      "passed": 6,
+      "logSha256": "54d979ee842b5a4028fcc42d945baca5204bf88cab9bb7d32beca3d0a70178c0"
+    },
+    {
+      "command": "pnpm smoke",
+      "log": "/tmp/issue124-smoke-final.log",
+      "exitCode": 0,
+      "logSha256": "c0962fcc168ab6d07cff147c3fd6080148499f86555d47a737e7c7db00ac01fe"
+    },
+    {
+      "command": "pnpm build",
+      "log": "/tmp/issue124-build-final.log",
+      "exitCode": 0,
+      "logSha256": "ae910b90a090f0a1aad78d7abfe50557ef8fd93ec9b1ed3d29d89f46ada1a765"
+    },
+    {
+      "command": "pnpm bundle-check",
+      "log": "/tmp/issue124-bundle-final.log",
+      "exitCode": 0,
+      "logSha256": "00ffd6977a37ace7e271bb53e69c33900b2e9ff4d42600b612a5b196ff800f0a"
+    },
+    {
+      "command": "pnpm run docs",
+      "log": "/tmp/issue124-docs-final.log",
+      "exitCode": 0,
+      "markdownFiles": 111,
+      "localLinks": 867,
+      "logSha256": "2046695aa24c3fcdd7608b5aa419f1fdc06ac641ca027f43fd1f0a41216c437f"
+    }
+  ],
+  "detectingRegressions": {
+    "themeBeforeImplementation": {
+      "passed": 0,
+      "failed": 2,
+      "reason": "missing canonical theme"
+    },
+    "foundationBeforeImplementation": {
+      "passed": 0,
+      "failed": 2,
+      "reason": "missing Presentation and Nova configuration"
+    },
+    "afterImplementation": {
+      "passed": 6,
+      "failed": 0
+    }
+  },
+  "supplementalCompilation": {
+    "status": "passed",
+    "pipeline": "real renderer Vite config, virtual test-owned JSX entry, production NODE_ENV",
+    "bundleSha256": "0144e01bc62b3aea783667199d917404ba9fbf4c42331ef6a2a9fea5e50e60bf",
+    "injectionHelperAbsent": true,
+    "domExecution": "pending_host/unrun"
+  },
+  "priorFailures": [
+    "Renderer-only build before compiled contracts existed; normal root build succeeded.",
+    "Authored snapshot-shape and Vite watch-result type errors; final Desktop typecheck passed.",
+    "Supplemental esbuild pure option retained Sonner injection; replaced with production Vite/Rollup pipeline, verified compiled output.",
+    "Authored idle-host assertion assumed Sonner creates its ol while empty; production SSR verified its persistent section and absent list, and native continuity now observes that section."
+  ],
+  "inputHashes": [
+    {
+      "path": "apps/renderer/package.json",
+      "sha256": "ea8779ac9d69a6d0d46271f49eecfa0d6f10ed1f5b58d1696181ea76c90a7efd"
+    },
+    {
+      "path": "apps/renderer/vite.config.ts",
+      "sha256": "ec5cb6478b89705c38b54f3e89867ae8e92f3c47ea24f07bbfbfa27cc3f6ff0e"
+    },
+    {
+      "path": "apps/renderer/tsconfig.json",
+      "sha256": "61c9b77fff7eee5446e0fa5665ec27d44f33f4ece6a278aecc6b97e9f09bfd84"
+    },
+    {
+      "path": "apps/renderer/components.json",
+      "sha256": "cc57b58cd6760f23e518fec7ac890b9becd5e09b9d93fa8c8daf772c17835e36"
+    },
+    {
+      "path": "apps/renderer/index.html",
+      "sha256": "ea1b09b8d6347ee5f0b2b7271893871ebf51f737de52f7c5e7e9c015a4185ca8"
+    },
+    {
+      "path": "apps/renderer/src/main.tsx",
+      "sha256": "a429b27b42edae89781212a76851552d9658c4a46dae32cb4a7362f640d323b5"
+    },
+    {
+      "path": "apps/renderer/src/Presentation.tsx",
+      "sha256": "b7b3f3159997b0ab44df26b31a467a1c310381bc789beac254536d74bf26f5eb"
+    },
+    {
+      "path": "apps/renderer/src/theme.css",
+      "sha256": "d189ac5b1eac75da1a6245ffe016dd149c53a6f616b0b5593ebdf7c750230b0e"
+    },
+    {
+      "path": "apps/renderer/src/style.css",
+      "sha256": "c532a3d4b82d277e24ae129c1f213c8399bcfe28d52eac9b9ce817f504a668ea"
+    },
+    {
+      "path": "apps/renderer/src/memory/memory-ui.css",
+      "sha256": "e268d58f8e0c35e494af8c03d934df4307936db139a34c0d01ed0d7bf3b6df87"
+    },
+    {
+      "path": "apps/renderer/src/features/mcp/mcp.css",
+      "sha256": "2ffabe54c9dfe3f98e1befbf34effc9d790352b7beb5f993d9e3ebc07bf539bd"
+    },
+    {
+      "path": "apps/renderer/src/components/ui/button.tsx",
+      "sha256": "08e5f87833c5db8436e89337ebde0f776bcdbf649d3de69fb89be6441ca2e366"
+    },
+    {
+      "path": "apps/renderer/src/lib/utils.ts",
+      "sha256": "14300d758170c270c75b057f38fedb3793a5920ea872f0477e29fb131185e8a7"
+    },
+    {
+      "path": "scripts/renderer-theme.test.mjs",
+      "sha256": "3dce6c63336b20073013a61bbb3e72620dcc21f63f43d0c6ced5668e4fa4e0ac"
+    },
+    {
+      "path": "scripts/renderer-foundation.test.mjs",
+      "sha256": "ca6aca657f688f46579e58e715e9f2f372fa51c5a4988478893eabcac91264ca"
+    },
+    {
+      "path": "tests/desktop/workspace.spec.ts",
+      "sha256": "62d60f7ffb3b4cd3423ea10198978e3bb3fb86e11f1ee9761388e4ad09b0446b"
+    },
+    {
+      "path": "tests/desktop/renderer-theme.spec.ts",
+      "sha256": "4974b58a7235c62be8ba7dad50dbe0776757056dc412402983435283c77e96a8"
+    },
+    {
+      "path": "tests/desktop/renderer-foundation.spec.ts",
+      "sha256": "48c4bd1757dac81c4eeaf6e53a43e5ff70b505388d65dd70347b4688918893f4"
+    },
+    {
+      "path": "apps/renderer/README.md",
+      "sha256": "4a36a47c502dcd6a036df5b8131c5ce08c6da890c7e3b04f385c88d034a8736b"
+    },
+    {
+      "path": "docs/STATUS.md",
+      "sha256": "368c83d8f9b6f60e627e2903890f6125e95f3f492e66edea30b2b11fc33b8db8"
+    },
+    {
+      "path": "docs/evidence/issue-124/README.md",
+      "sha256": "4b00062b05dbc2dcd2f7c3e05430b121e126f53c85d951bb892486c992cb2f74"
+    },
+    {
+      "path": "docs/evidence/issue-124/provenance.json",
+      "sha256": "51e5c5326d940cdc40cc76e28d6ad4d0d08ba62d42e41c68fc6822a3913bf45b"
+    }
+  ],
+  "originalLockfile": {
+    "path": "pnpm-lock.yaml",
+    "sha256": "b36142ba734d13ad253d707777b30d1ec08e283283c75246de6729e1cfd1c3ed",
+    "unchanged": true,
+    "regeneration": "pending_host"
+  },
+  "pendingHost": [
+    "Independently regenerated lockfile and frozen install",
+    "Final recursive production dependency audit; renderer currently has zero duplicate versions, broader baseline has three duplicate names",
+    "Exact-head full docs/typecheck/test/smoke/build/bundle-check",
+    "COMPLETE isolated actual Electron suite",
+    "Comparable real Electron baseline/final screenshots at both desktop sizes with source/environment/artifact identities",
+    "Fresh independent Review"
+  ],
+  "acceptanceLimits": [
+    "No actual Electron or screenshot execution occurred in Coding.",
+    "Local source hashes and successful checks do not establish final Git-SHA-bound acceptance.",
+    "Native macOS IME/screen readers, Windows and packaging remain unverified."
+  ]
+}

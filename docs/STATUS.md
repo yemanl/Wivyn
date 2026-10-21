@@ -2763,3 +2763,43 @@ pending_host/unrun. The custody file is unencrypted local transport state, not a
 power-loss or exactly-once-effect guarantee. See the
 [Issue #119 acceptance/evidence record](evidence/issue-119/README.md).
 
+
+## Issue #124: Tailwind v4 / Nova dark foundation (ready for host validation)
+
+The existing renderer now builds through renderer-local Tailwind v4, with official
+shadcn `radix-nova` configuration, Lucide and the three official agent registries.
+CLI 4.22.1 generated the Button/class utility; both match upstream byte-for-byte.
+The existing Send/Retry admission control uses that Button and decorative Lucide
+icons, retaining its text, accessible name, form submission and original state
+owners. No screen layout, navigation, flow, copy, Engine or transport change.
+
+One canonical theme maps the supplied dark palette to semantic variables and
+Tailwind bindings, including shell/memory/MCP consumers and pale/wisteria Find.
+Text consumers no longer use surface-valued `--muted`. Both native OS preferences
+keep dark presentation; reading text shares 15px/1.75 system typography. Opaque
+surfaces, compact controls, active Find distinction and forced-color focus remain.
+Tailwind Preflight is omitted to preserve native control resets and geometry.
+
+One root MotionConfig respects the user's reduced-motion preference, and one dark
+Sonner host remains independent of panel navigation. No automatic toast/demo is
+shipped. Sonner's supported local CSS export is bundled; the renderer Rollup build
+removes its redundant runtime injection helper under the unchanged strict CSP.
+Exact renderer manifest pins are granted; the original lockfile is unchanged for
+host regeneration. Renderer production audit has 90 packages and zero version
+duplicates. Three pre-existing Engine-side duplicate names in the wider workspace
+are candidly recorded, without unrelated package changes.
+
+Current local verification passes complete typecheck, **1,029 core/integration
+and 30 script tests** (one platform skip), smoke, build, bundle-check and six
+focused foundation/theme regressions. The supplemental presentation bundle also
+compiles through the actual Vite configuration; this is not DOM/Electron execution.
+Four actual Electron cases are authored across the theme/foundation files, including
+three genuine native journeys and one supplemental provider/toast exercise.
+Existing workspace OS-preference, IME/229, clipboard/4000-character, growth,
+geometry, focus and independent history assertions are retained.
+
+Actual Electron, comparable source-bound before/after screenshots, final host
+frozen preparation/lockfile audit, complete exact-head gates and fresh independent
+Review remain **pending_host/unrun**. Readiness is not Issue acceptance. See the
+[A1–A6 evidence and provenance](evidence/issue-124/README.md) for source/check
+hashes, package/CLI versions, dependency caveats and remaining platform limits.
