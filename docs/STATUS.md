@@ -2456,3 +2456,39 @@ platform skip**, build, smoke, bundle-check and docs (**107 files / 820 links**)
 The latest command record binds this source and its final documentation update;
 actual Electron and all mandatory final host gates/independent Review remain
 pending_host/unrun.
+
+## Issue #115 host validation correction: custody read measurement
+
+Supplied host validation at `99b07eff1598c619f607b36a3af8ee42db509291`
+passed all offline gates (903 core/integration tests; 24 script passes / one skip)
+and **212/213 isolated Electron cases**. The lone failure was the native 33rd-run
+receipt journey's final zero-mutation counter: opening TaskWorkspace performs
+existing read-only custody discovery, which the spec counted as a mutation on
+its multiplexed channel. Receipt/refresh/task/report/Back/editor assertions passed
+before that check; restart assertions were not reached. The paused receipt and
+both supplemental race journeys passed. These supplied results supersede earlier
+unavailable-Electron statements for that historical head, without proving acceptance.
+
+A new default-discovered diagnostic executes the actual observer with the production
+confirmation-recovery controller and reproduced expected zero / received one on
+discovery. The observer now records individual custody operations and counts only
+confirm/retry/acknowledge/release as mutations, retaining forwarding and every
+zero-mutation assertion. A second diagnostic checks every mutation, original
+replies/refusals and other observed channels. The native journey also requires
+observed discovery and repeats zero-mutation checks after full keyless restart.
+Only specs/regressions/docs change; no product, dependency, fixture, harness,
+timeout, retry or policy change is included.
+
+The [supplied failure and current command evidence](evidence/issue-115/README.md#supplied-host-failure-custody-discovery-counted-as-a-mutation)
+identify related tests and distinguish controlled offline diagnostics from actual
+Electron execution. The host first reruns `tests/desktop/run-receipt.spec.ts`, then
+the COMPLETE same-head suite and final exact-head gates/fresh independent Review.
+Corrected-source Electron and final host acceptance remain pending_host/unrun;
+implementation and authored regressions remain ready_for_validation.
+
+Custody-observer correction checks pass full workspace/Desktop-spec typecheck,
+**203 related routine/receipt/recovery/native tests**, and docs (**107 Markdown
+files / 823 local links**) using preinstalled frozen offline dependencies.
+The two new diagnostics are default-discovered. No production bundle input
+changed; corrected focused/full Electron, complete final exact-head verification
+and fresh independent Review remain pending_host/unrun.

@@ -573,3 +573,16 @@ ownership, stale status success/failure/navigation/disconnect and deliberate foc
 These controlled ports do not prove native persistence. Both specs are typechecked;
 actual execution and the COMPLETE same-head isolated suite/fresh independent Review
 remain pending_host/unrun in Coding. [Evidence and available offline results](evidence/issue-115/README.md).
+
+The supplied #115 host run at `99b07eff1598c619f607b36a3af8ee42db509291`
+completed 212/213 cases. The native 33rd-run receipt case failed at its mutation
+counter because TaskWorkspace's existing read-only custody discovery shares the
+`task_confirmation` channel with mutations. The spec observer now records custody
+operations individually, preserves original forwarding and counts only confirm,
+retry, acknowledge and release as mutations. All prior assertions remain, with
+additional observed-discovery and keyless-restart zero-mutation checks. Two new
+default-discovered diagnostics execute the actual observer, reproducing the old
+failure and checking production recovery reads plus every mutation. These are
+controlled-port evidence; corrected actual Electron is pending_host/unrun. The
+host first reruns `run-receipt.spec.ts`, then the COMPLETE same-head suite and fresh
+independent Review. See [the supplied failure and rework record](evidence/issue-115/README.md#supplied-host-failure-custody-discovery-counted-as-a-mutation).

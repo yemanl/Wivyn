@@ -9,7 +9,7 @@ attention, Action and report follow-up retain their owners. Full Renderer loss
 clears the ephemeral receipt; saved history retains durable occurrence/task/result.
 Implementation readiness is not Issue acceptance or milestone completion.
 
-The assigned issue has no prior review or failed Electron files. Before editing,
+The initial coding assignment had no prior review or failed Electron files. Before editing,
 the source showed the dynamic operation call discarding Run now's occurrence,
 followed by a first-page refresh. The detecting default-discovered wiring regression
 failed 0/1 against that source. New controller/native tests additionally establish
@@ -109,3 +109,56 @@ host suite/final independent Review remain pending_host/unrun. The command recor
 current `commands` and `inputs` describe this source; earlier attempts remain
 explicitly nested historical observations. Only documentation/result metadata was
 updated after these passes.
+
+
+## Supplied host failure: custody discovery counted as a mutation
+
+The supplied complete host run at `99b07eff1598c619f607b36a3af8ee42db509291`
+passed frozen preparation, all offline gates (903 core/integration tests, 24
+script passes / one platform skip), and **212/213 isolated Electron cases**.
+The single failure was the genuine 33rd-occurrence journey in
+`tests/desktop/run-receipt.spec.ts`: its final no-mutation assertion observed
+one call on `task_confirmation`. All initial receipt/refresh/exact task/report/
+Back/editor assertions preceding that check passed; complete restart assertions
+were not reached. The paused native receipt and both supplemental receipt race
+journeys passed at that supplied head. Those supplied logs supersede earlier
+statements that no Electron result was available, without establishing acceptance
+or a corrected-source pass. Host screenshots/traces are unavailable in Coding.
+
+Connected source shows TaskWorkspace's existing mount effect performs read-only
+retained-confirmation discovery. Main's fixed v12 channel multiplexes summaries,
+read and reconcile with confirm, retry, acknowledge and release. The spec observer
+had counted every call on that channel as a mutation. A new default-discovered
+regression executes the actual spec observer with the production recovery
+controller; its discovery step reproduced **expected 0 / received 1** before the
+correction. The two new diagnostics failed before correction and pass afterward.
+They are controlled IPC/controller evidence, not executed Electron evidence.
+
+The spec now records each custody operation, counting only confirm/retry/
+acknowledge/release in its existing mutation counter. It still delegates every
+request to the original handler and preserves replies/refusals. The regressions
+exercise summaries/read/reconcile and every mutation, plus unchanged forwarding
+and the other observed channels. The genuine journey retains every zero-mutation,
+exact v13 request, single Run now/provider, identity/editor/focus and native
+restart assertion. It additionally requires observed custody discovery and checks
+zero mutations again after keyless restart. No product code, policy, fixture,
+harness, dependency, timeout or retry behavior changes.
+
+Related coverage is the existing receipt/controller/transport suite,
+confirmation-recovery/admission-recovery and occurrence task navigation tests.
+The host-first rerun target is `tests/desktop/run-receipt.spec.ts`; a focused pass
+must be followed by the COMPLETE same-head suite and fresh independent Review.
+Those corrected-source Electron/final host gates remain **pending_host/unrun**.
+Actual offline rework results and current input/output hashes are recorded in
+[the custody-observer command record](custody-observer-validation.json). The earlier
+command record remains historical implementation evidence.
+
+Rework-local checks with frozen preinstalled dependencies pass complete workspace
+and Desktop-spec typecheck, **203 related routine/receipt/recovery/native tests**,
+and documentation validation (**107 Markdown files / 823 local links**). Both new
+observer diagnostics are included in default discovery. This phase changes no
+production bundle inputs, so build/smoke/bundle checks were not rerun locally;
+the supplied previous-head passes are historical. No corrected actual Electron,
+complete revised-head regression or independent Review pass is claimed. The
+separate correction record retains detecting failures, current checks and input
+hashes; the original implementation record remains unchanged.

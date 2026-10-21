@@ -14,14 +14,26 @@ async function observe(app: ElectronApplication) {
   await app.evaluate(({ ipcMain }) => {
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
     const counts: Record<string, number> = {}; const inputs: unknown[] = [];
+    const confirmationOperations: Record<string, number> = {};
     for (const op of ['occurrence_get', 'routine_run_now', 'routine_confirm', 'task_confirmation', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) {
       const key = `wivyn:${op}`, original = handlers.get(key); if (!original) throw new Error(key);
-      counts[op] = 0; ipcMain.removeHandler(key); ipcMain.handle(key, (event, ...args) => { counts[op] = (counts[op] ?? 0) + 1; if (op === 'occurrence_get') inputs.push(args[0]); return original(event, ...args); });
+      counts[op] = 0; ipcMain.removeHandler(key); ipcMain.handle(key, (event, ...args) => {
+        let mutation = true;
+        if (op === 'task_confirmation') {
+          const operation = (args[0] as { operation: string }).operation;
+          confirmationOperations[operation] = (confirmationOperations[operation] ?? 0) + 1;
+          // This fixed channel also carries read-only discovery/inspection.
+          mutation = ['confirm', 'retry', 'acknowledge', 'release'].includes(operation);
+        }
+        if (mutation) counts[op] = (counts[op] ?? 0) + 1;
+        if (op === 'occurrence_get') inputs.push(args[0]);
+        return original(event, ...args);
+      });
     }
-    (globalThis as unknown as { __receiptEvidence: { counts: typeof counts; inputs: unknown[] } }).__receiptEvidence = { counts, inputs };
+    (globalThis as unknown as { __receiptEvidence: { counts: typeof counts; inputs: unknown[]; confirmationOperations: typeof confirmationOperations } }).__receiptEvidence = { counts, inputs, confirmationOperations };
   });
 }
-const evidence = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __receiptEvidence: { counts: Record<string, number>; inputs: { schemaVersion: number; operation: string; input: object }[] } }).__receiptEvidence);
+const evidence = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __receiptEvidence: { counts: Record<string, number>; confirmationOperations: Record<string, number>; inputs: { schemaVersion: number; operation: string; input: object }[] } }).__receiptEvidence);
 
 test('UI Run now retains the genuine 33rd occurrence, exact refresh/open/return and original committed result after complete keyless restart', async ({ desktop }) => {
   desktop.answer('Native acknowledged result needle\n' + 'Committed saved report\n'.repeat(60));
@@ -66,15 +78,19 @@ test('UI Run now retains the genuine 33rd occurrence, exact refresh/open/return 
   await expect(page.locator('.result-answer')).toHaveAttribute('data-result-id', task.resultId!);
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(a);
   await back.focus(); await page.keyboard.press('Space'); await expect(launch).toBeFocused(); await expect(launch).toBeInViewport(); await expect(editor.getByLabel('Duration in milliseconds', { exact: true })).toHaveValue('1e3');
-  const final = await evidence(app); for (const op of ['routine_confirm', 'task_confirmation', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) expect(final.counts[op]).toBe(0); expect(final.counts.routine_run_now).toBe(1);
+  const final = await evidence(app); for (const op of ['routine_confirm', 'task_confirmation', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) expect(final.counts[op], op).toBe(0); expect(final.counts.routine_run_now).toBe(1);
+  expect(final.confirmationOperations.summaries).toBeGreaterThan(0);
   expect(desktop.calls()).toBe(calls + 1);
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click(); await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Retained ordinary A draft');
-  await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await open(page); await expect(receipt(page)).toHaveCount(0);
+  await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true })); await observe(app); await open(page); await expect(receipt(page)).toHaveCount(0);
   const reopenedRow = page.locator(`[data-routine-id="${seeded.routine.routineId}"]`); await expect(reopenedRow.locator(`[data-occurrence-id="${occurrenceId}"]`)).toHaveCount(0);
   await page.getByRole('button', { name: `More occurrences: ${seeded.routine.title}`, exact: true }).click();
   await page.locator(`[data-occurrence-open="${occurrenceId}"]`).click(); await expect(detail(page)).toContainText(binding.taskId); await expect(reader(page)).toContainText('Native acknowledged result needle');
   const result = await page.evaluate(resultId => window.wivyn.proactive.result({ resultId }), task.resultId!);
   expect(result).toMatchObject({ occurrenceId, taskId: binding.taskId, routineId: seeded.routine.routineId, conversationId: b }); expect(desktop.calls()).toBe(calls + 1);
+  const reopened = await evidence(app);
+  for (const op of ['routine_run_now', 'routine_confirm', 'task_confirmation', 'task_close_attention', 'action_decide', 'action_resume', 'inbox_decide', 'result_reference', 'submit']) expect(reopened.counts[op], `keyless reopen: ${op}`).toBe(0);
+  expect(reopened.confirmationOperations.summaries).toBeGreaterThan(0);
   await desktop.capture('run-receipt-33rd-native-restart');
 });
 
