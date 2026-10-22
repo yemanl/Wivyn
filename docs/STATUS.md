@@ -2950,7 +2950,7 @@ desktop sizes. Documentation-only delivery reruns ordinary gates and retains
 exact Electron proof before fresh final independent acceptance review.
 T-11 through T-14 remain ordered follow-ups.
 
-## T-11 / Issue #126: shared Nova work rows (integrated; host acceptance pending)
+## T-11 / Issue #126: shared Nova work rows (implemented and validated on review branch)
 
 The earlier Item composition is now integrated on merged T-10. Inbox,
 routine/proposal/occurrence lists, task summaries in both workspaces and Activity
@@ -2959,9 +2959,13 @@ presentation and authority. Native list hierarchy, exact hooks/refs, controls,
 read/unread decisions, paging and all recovery owners remain. Long text wraps
 without clamping; unread uses a pale dot.
 
-Current working-tree typecheck and 1,035 core/integration tests pass. Historical
-PR #127 results describe its earlier foundation-only base and are not current
-acceptance. Identical native comparison journeys will capture merged T-10 and
-this integrated candidate; full frozen/offline gates, COMPLETE isolated Electron
-and independent Review remain pending. See the [current scope and evidence map](evidence/issue-126/README.md).
-T-12 through T-14 remain ordered follow-ups.
+At `267825b5a82a`, frozen preparation and every ordinary gate pass, including
+1,035 core/integration tests and 31 script passes/one Linux platform skip. The
+6-case affected run and COMPLETE 248-case isolated Electron suite pass.
+Twenty-six real baseline/candidate screenshot pairs cover thirteen states at both
+desktop sizes, with identical test-only comparison source over merged T-10.
+The late-detail focus regression is fixed with a detecting source diagnostic and
+unchanged native assertion. Historical failed attempts are separate evidence.
+See the [current source/provenance and actual checks](evidence/issue-126/README.md).
+Documentation-only delivery retains exact Electron proof and reruns offline gates
+before fresh independent acceptance Review. T-12 through T-14 remain in order.

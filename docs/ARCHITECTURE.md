@@ -456,3 +456,14 @@ controls. Only presentation
 status is mapped into the library; no AI SDK model execution or approval transport
 is installed. Native file/routine/task/memory controllers remain authoritative.
 See [provenance and acceptance evidence](evidence/t10-owner-confirmations/README.md).
+
+
+### T-11 shared work-row presentation
+
+WorkRow composes Nova Item slots around native li nodes, forwarding public hooks,
+attributes and refs. Domain consumers retain list order, callbacks and state.
+T-9 trace primitives and T-10 Confirmation remain nested presentation, with no
+second execution or result-reading owner. Late exact-detail reveal consumes its
+one-time request while respecting a focused parent control, avoiding layout-driven
+scroll over that control. The [evidence record](evidence/issue-126/README.md)
+binds current source, actual checks and matched native captures.

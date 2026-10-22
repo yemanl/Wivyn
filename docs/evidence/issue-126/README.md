@@ -1,6 +1,6 @@
 # T-11 / Issue #126: shared Nova work rows
 
-Status: implementation integrated with merged T-10; current host validation, comparable captures and independent acceptance remain pending.
+Status: implementation and full host validation complete on the review branch. Independent acceptance and merge disposition are recorded in PR #127.
 
 `WorkRow` composes Nova Item/Media/Content/Title/Description/Actions. Item `asChild` retains direct native `li` children, public hooks, refs, list hierarchy and original control order. The composition owns no navigation, transport, sorting, selection, state, timer or recovery. Existing strings remain inert, wrapped and unclamped. Unread is a pale decorative dot beside the retained Read/Unread text.
 
@@ -43,3 +43,43 @@ against that source (2 passed / 1 failed). The shared reveal now consumes its
 one-time request without moving a focused control outside the instructions;
 body/instruction reveal still works, and later commits cannot replay it. The
 original mounted routine-run assertion and timeout remain unchanged.
+
+## Completed current-head host evidence
+
+Product/test head `267825b5a82a5433220b834a5241bec1af129035` is based on merged T-10 `ee633b019704777105b1057889dd0d0267a8a21b`.
+The final frozen preparation, docs, full typecheck, **1,035 core/integration tests**,
+**31 script passes / one existing Linux platform skip**, smoke, build and bundle
+checks pass. Prior-failing routine-run and row files pass **6/6**
+focused actual Electron journeys. COMPLETE actual isolated Electron passes
+**248/248**, with zero failures, retries or skips. The unchanged frozen renderer
+graph contains **105 external package names, no duplicate versions**.
+
+Baseline product is merged T-10; its separately bound test-only overlay is
+`a0913719c4446f753e949c741b37cc817fd65520`. Only the identical comparison spec is added. Actual baseline
+captures pass 2/2. The shared spec SHA-256 is `4c6fc2d6c0e1bd5aeb0c83c7c313f038d0fed93f6dd26d069c3d19a17e991b7b`.
+Thirteen states at 900×700 and 760×560 yield **26 pairs / 52 raw PNGs**, plus one
+candidate compact-focus image. The host verifies actual hashes and same-size
+geometry and creates unscaled labelled contact sheets without altering raw PNGs.
+
+The owner-local `state/manual-t11-evidence.json` retains all source/spec/registry,
+PNG and diff hashes, actual report/log paths and complete/focused results. Its
+`comparisonPairs` and `state/manual-t11-comparison-final` retain the matched images.
+The native titlebar is outside screenshots. IDs/times and async frame timing may
+differ; comparison demonstrates actual presentation, not pixel identity or speed.
+Rows preserve full wrapped facts and controls; explicit read changes only the
+selected update. The report capture targets its complete bounded answer viewport;
+receipt details and actual occurrence use their own frames. Forced colors retain
+visible focus, text and unread state. Native tool rows remain separate from the
+committed answer.
+
+The first new capture found pointer-versus-keyboard modality setup on both sides;
+Tab/Shift+Tab fixes setup while preserving the 2px assertion. Later capture review
+corrected partial report/occurrence framing with explicit viewport assertions and
+render-frame synchronization. The original full-run return-focus regression is
+fixed in the shared reveal owner, without weakening mounted assertions/timeouts.
+Historical failed heads are retained separately and are not acceptance proof.
+
+Documentation-only delivery reruns frozen/offline gates and inherits this exact
+complete Electron proof under existing policy. Final SHA/diff binding is retained
+in `state/manual-t11-delivery.json`; fresh independent Review remains a merge gate.
+Native macOS IME/screen-reader/tray, Windows and packaging remain unverified.
