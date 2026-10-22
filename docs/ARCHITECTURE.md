@@ -451,8 +451,8 @@ component provenance, retained behavior, exact dependencies and real Electron pr
 
 `OwnerConfirmation` composes generated AI Elements Confirmation and Nova Alert;
 its native section retains the caller's accessible identity, keyboard handler and
-ref. Existing callbacks use ConfirmationAction/Button directly so library request-
-only visibility cannot remove terminal or recovery controls. Only presentation
+ref. Existing callbacks use ConfirmationAction/Button directly so visibility restricted to approval requests cannot remove terminal or recovery
+controls. Only presentation
 status is mapped into the library; no AI SDK model execution or approval transport
 is installed. Native file/routine/task/memory controllers remain authoritative.
 See [provenance and acceptance evidence](evidence/t10-owner-confirmations/README.md).

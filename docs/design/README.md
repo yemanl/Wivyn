@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-Status: **owner-selected reference (2026-10-21); foundation, T-8 desktop shell and T-9 conversation slice implemented and validated. T-10 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations implemented and validated. T-11 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope
 
@@ -118,4 +118,5 @@ confirmation flows. Actual source attribution, exact review facts and controls
 remain; source chips, inset effect lists and answer footers use canonical tokens.
 Risk/expired states use rose without adding demo holds or timers. The
 [implementation and validation record](../evidence/t10-owner-confirmations/README.md)
-keeps authored presentation separate from completed host acceptance.
+records actual frozen checks and source-bound Electron captures separately from
+final independent acceptance.
