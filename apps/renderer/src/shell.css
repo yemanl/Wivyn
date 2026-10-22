@@ -11,7 +11,9 @@
 .desktop-main .conversation-info { flex-shrink: 0; }
 .desktop-main .info-panel { max-width: calc(100vw - 280px); box-shadow: none; }
 .desktop-main .reading-column { max-width: 760px; }
-.desktop-main .writing-dock { background: transparent; }
+.desktop-main .writing-dock { background: transparent; padding: 8px 24px; }
+.desktop-main .connection { margin-bottom: 4px; }
+.desktop-main .composer { padding: 6px 12px; }
 
 .desktop-shell .conversation-sidebar { height: 100%; min-width: 0; padding: 0; font-size: 12px; }
 .conversation-sidebar [data-slot="sidebar"] { width: 100%; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
