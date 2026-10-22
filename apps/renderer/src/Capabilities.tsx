@@ -1,3 +1,5 @@
+import { Item } from './components/ui/item';
+import { Button } from './components/ui/button';
 import type { TaskReportMemory } from './features/tasks/report-memory';
 import type { StageResult } from './features/tasks/result-staging';
 import type { TaskBinding } from '@wivyn/contracts';
@@ -66,14 +68,14 @@ export function CapabilityManager({ conversationId, reportMemory, referenceDesti
       if (actionOps.operation(result.proposal)?.uncertain) setError('Decision reply is unknown. Refreshing authoritative Engine state; no operation is automatically retried.');
     } finally { mutating.current = false; mutation.current++; setBusy(false); }
   }
-  return <section className="capability-manager" aria-label="Skills and file actions">
+  return <section className="capability-manager feature-page" aria-label="Skills and file actions">
     <p style={{ overflowWrap: 'anywhere' }}>Result follow-ups use selected ordinary chat: {referenceDestination ?? conversationId}. Staging keeps its draft; only Send submits.</p>
-    <button ref={back} type="button" autoFocus onClick={onBack}>Back to conversation</button>
+    <Button variant="outline" size="sm" ref={back} type="button" autoFocus onClick={onBack}>Back to conversation</Button>
     <ExecutionManager reportMemory={reportMemory} onReference={onReference} onClearTaskTarget={() => { onClearTaskTarget?.(); back.current?.focus({ preventScroll: true }); }} taskTarget={taskTarget} onAction={onAction} connected={connected} key={conversationId} conversationId={conversationId} />
     <h2>Local Skills</h2>
     <p>Installed Skills start disabled. Enabled instructions can reach your configured provider. Skills are untrusted and grant no permissions; scripts never run automatically.</p>
     <div ref={viewer}>{inspection && <SkillInstructions inspection={inspection} connected={connected} onClose={closeInspector} onRetry={() => { void inspector.retry(); }} />}</div>
-    {skills?.skills.map(skill => <div key={skill.id}><label><input type="checkbox" checked={skill.enabled} disabled={busy} onChange={async event => {
+    {skills?.skills.map(skill => <Item key={skill.id} asChild variant="outline" className="feature-record"><div><label><input type="checkbox" checked={skill.enabled} disabled={busy} onChange={async event => {
       const enabled = event.target.checked;
       if (!enabled) inspector.invalidate(skill.id);
       mutating.current = true; mutation.current++; setBusy(true); setError('');
@@ -81,8 +83,8 @@ export function CapabilityManager({ conversationId, reportMemory, referenceDesti
       catch { setError('Enablement reply is unknown. Refreshing persisted Engine settings.'); }
       finally { mutating.current = false; mutation.current++; setBusy(false); }
     }} />{skill.name}</label><p>{skill.description}</p>{skill.enabled
-      ? <button type="button" disabled={busy} aria-label={`Inspect instructions: ${skill.name}`} onClick={event => { launcher.current = event.currentTarget; void inspector.open(skill); }}>Inspect instructions</button>
-      : <p>Inspection requires existing enablement.</p>}</div>)}
+      ? <Button variant="outline" size="sm" type="button" disabled={busy} aria-label={`Inspect instructions: ${skill.name}`} onClick={event => { launcher.current = event.currentTarget; void inspector.open(skill); }}>Inspect instructions</Button>
+      : <p>Inspection requires existing enablement.</p>}</div></Item>)}
     {skills && !skills.skills.length && <p>No available local Skills. Configure WIVYN_SKILLS_DIRECTORY in the Engine startup environment.</p>}
     {!!skills?.errors.length && <p>Some Skills could not be loaded: {skills.errors.map(item => item.code).join(', ')}.</p>}
     {skills?.truncated && <p>Discovery limit reached.</p>}

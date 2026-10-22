@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import * as React from 'react';
 import { useEffect, useRef } from 'react';
 import type { SkillInspection } from './skill-inspection';
@@ -9,7 +10,7 @@ export function SkillInstructions({ inspection, connected, onClose, onRetry }: {
   const composing = useRef(false);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); heading.current?.scrollIntoView({ block: 'nearest' }); }, [inspection.skill.id]);
   const skill = inspection.status === 'available' ? inspection.value.skill : inspection.skill;
-  return <section className="skill-inspector" aria-label="Skill instructions" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
+  return <section className="skill-inspector feature-inspector" aria-label="Skill instructions" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.stopPropagation();
     if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
@@ -25,8 +26,8 @@ export function SkillInstructions({ inspection, connected, onClose, onRetry }: {
     <p role={inspection.status === 'unavailable' ? 'alert' : 'status'} aria-live="polite">{inspection.status === 'loading' ? 'Loading instructions…' : inspection.status === 'available' ? 'Instructions available from the last successful read.' : 'Instructions unavailable. The read could not be completed or validated; this does not establish that the file is missing or disabled. Retry explicitly when the Engine is available.'}</p>
     {inspection.status === 'available' && <div className="skill-instruction-body" role="region" aria-label="Local instruction body" tabIndex={0}>{inspection.value.instructions}</div>}
     <div className="skill-inspector-controls">
-      <button type="button" aria-disabled={inspection.status === 'loading'} onClick={() => { if (inspection.status !== 'loading') onRetry(); }}>Retry instruction read</button>
-      <button type="button" onClick={onClose}>Close instruction viewer</button>
+      <Button variant="outline" size="sm" type="button" aria-disabled={inspection.status === 'loading'} onClick={() => { if (inspection.status !== 'loading') onRetry(); }}>Retry instruction read</Button>
+      <Button variant="outline" size="sm" type="button" onClick={onClose}>Close instruction viewer</Button>
     </div>
   </section>;
 }

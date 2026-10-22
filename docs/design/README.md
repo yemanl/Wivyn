@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope
 
@@ -129,3 +129,12 @@ routines/occurrences, task summaries and existing Activity. Original hierarchy,
 content, controls and explicit decisions remain. T-9 traces and T-10 confirmations
 retain their library presentation inside the shared composition. See the
 [matched native captures and acceptance record](../evidence/issue-126/README.md).
+
+
+## Feature surfaces (T-12)
+
+Memories, Skills/capabilities, current inspectors, MCP and existing Settings share
+Nova rows and controls while original controllers, native control semantics,
+copy and exact operations retain authority. Shared theme rules replace two page
+stylesheets; memory authority uses ivory/pale-wisteria text without changing
+provenance. See the [actual validation and native image record](../evidence/t12-feature-surfaces/README.md).

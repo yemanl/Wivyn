@@ -1,3 +1,4 @@
+import { Item } from '../../components/ui/item';
 import React from 'react';
 import { Inbox as InboxIcon } from 'lucide-react';
 import { WorkRow } from '../../components/WorkRow';
@@ -66,14 +67,14 @@ export function ResidentControls({ settings, busy, residentStatus, notificationS
   settings: ResidentSettings; busy: boolean; residentStatus: string; notificationStatus: string; error?: string;
   onChange(settings: ResidentSettings): void;
 }) {
-  return <section aria-label="Desktop background settings" aria-busy={busy}>
+  return <section className="feature-page feature-settings" aria-label="Desktop background settings" aria-busy={busy}>
     <h2>Desktop background settings</h2>
-    <label><input type="checkbox" checked={settings.enabled} disabled={busy} onChange={event => { if (!busy) onChange({ ...settings, enabled: event.target.checked }); }} />Keep Wivyn running after closing the window</label>
+    <Item asChild variant="outline" className="feature-record"><div><label><input type="checkbox" checked={settings.enabled} disabled={busy} onChange={event => { if (!busy) onChange({ ...settings, enabled: event.target.checked }); }} />Keep Wivyn running after closing the window</label>
     <p>Off by default. When enabled with a working tray, reopen or Quit from the tray. Full Quit stops work; sleep and shutdown cannot execute tasks. Wivyn does not start at login.</p>
-    <p role="status">{residentStatus}</p>
-    <label><input type="checkbox" checked={settings.notifications} disabled={busy} onChange={event => { if (!busy) onChange({ ...settings, notifications: event.target.checked }); }} />Show generic system notifications</label>
+    <p role="status">{residentStatus}</p></div></Item>
+    <Item asChild variant="outline" className="feature-record"><div><label><input type="checkbox" checked={settings.notifications} disabled={busy} onChange={event => { if (!busy) onChange({ ...settings, notifications: event.target.checked }); }} />Show generic system notifications</label>
     <p>Notifications contain no answer or file path. Delivery may be missed; a notification does not mark an update read. Clicking only opens its review view.</p>
-    <p role="status">{notificationStatus}</p>
+    <p role="status">{notificationStatus}</p></div></Item>
     {error && <p role="alert">{error}</p>}
   </section>;
 }
