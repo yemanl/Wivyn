@@ -9,7 +9,11 @@ function captures(desktop: Desktop, app: Awaited<ReturnType<Desktop['launch']>>[
     for (const width of [900, 760]) {
       await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0]!.setSize(width, width === 900 ? 700 : 560), width);
       await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
-      await target.scrollIntoViewIfNeeded();
+      await target.evaluate(el => {
+        el.scrollIntoView({ block: 'start', inline: 'nearest' });
+        const panel = el.closest<HTMLElement>('.memory-scroll, .capability-manager');
+        if (panel) panel.scrollTop = Math.max(0, panel.scrollTop - 8);
+      });
       await expect(target).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));

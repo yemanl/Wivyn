@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, glob } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test, expect } from './fixtures.js';
 
@@ -98,8 +98,12 @@ test('renderer comparison: equivalent synthetic states and hashed Electron captu
   await capturesAtBothSizes('failed');
   expect(desktop.calls()).toBe(2);
   const sourcePaths = ['apps/renderer/src/main.tsx', 'apps/renderer/src/style.css',
-    'apps/renderer/src/feature-surfaces.css', 'apps/renderer/src/memory/MemoryManager.tsx', 'apps/renderer/src/features/mcp/McpManager.tsx',
+    'apps/renderer/src/memory/MemoryManager.tsx', 'apps/renderer/src/features/mcp/McpManager.tsx',
     'apps/renderer/package.json', 'pnpm-lock.yaml'];
+  for await (const path of glob('apps/renderer/src/**/*.css', { cwd: resolve(import.meta.dirname, '../..') })) {
+    if (!sourcePaths.includes(path)) sourcePaths.push(path);
+  }
+  sourcePaths.sort();
   const sourceFiles = await Promise.all(sourcePaths.map(async path => ({ path,
     sha256: createHash('sha256').update(await readFile(resolve(import.meta.dirname, '../..', path))).digest('hex') })));
   await info.attach('renderer-comparison-state-index.json', { contentType: 'application/json', body: Buffer.from(JSON.stringify({

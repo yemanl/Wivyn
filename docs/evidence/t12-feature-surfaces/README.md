@@ -52,3 +52,11 @@ and bound to owner-local evidence plus the PR disposition.
 
 Native macOS IME/screen-reader/tray, Windows and packaging remain unverified.
 T-13 and T-14 follow only after this task merges; the loop remains paused.
+
+The first focused capture attempt stopped before complete Electron validation:
+subpixel scrolling left the editor and instruction-reader border less than one
+pixel outside their scroll viewport. The capture setup now uses the established
+8px inset and keeps its 100%-visible assertion. The historical public-interface
+comparison records all actual CSS files through the standard Node glob API, so
+its source inventory continues to work before and after stylesheet deletion.
+No product behavior or assertion/timeout is changed by these capture corrections.
