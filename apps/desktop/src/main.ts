@@ -25,6 +25,7 @@ import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/contracts'
 
 declare const __WIVYN_TEST__: boolean;
 const APP_URL = 'wivyn://app/index.html';
+const DESKTOP_PARTITION = 'persist:wivyn-desktop';
 const here = dirname(fileURLToPath(import.meta.url));
 const rendererRoot = resolve(here, '../../renderer/dist');
 const workerPath = resolve(here, __WIVYN_TEST__ && process.argv.includes('--test-execution') ? '../../engine/dist/desktop-e2e.js' : '../../engine/dist/desktop.js');
@@ -49,7 +50,7 @@ function showWindow() {
   window.show(); window.focus();
 }
 function createWindow() {
-  window = new BrowserWindow({ title: 'Wivyn', width: 900, height: 700, webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: 'wivyn-desktop' } });
+  window = new BrowserWindow({ title: 'Wivyn', width: 900, height: 700, webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: DESKTOP_PARTITION } });
   window.on('close', event => { for (const listener of windowCloseListeners) listener(event); });
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   window.webContents.session.setPermissionCheckHandler(() => false);
@@ -202,7 +203,7 @@ async function start() {
   });
 
   const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-  session.fromPartition('wivyn-desktop').protocol.handle('wivyn', async request => {
+  session.fromPartition(DESKTOP_PARTITION).protocol.handle('wivyn', async request => {
     const url = new URL(request.url);
     const path = url.pathname;
     if (url.host !== 'app' || url.search || url.hash || request.method !== 'GET' || !(path === '/index.html' || /^\/assets\/[a-zA-Z0-9_-]+\.(js|css)$/.test(path))) return new Response('', { status: 403 });

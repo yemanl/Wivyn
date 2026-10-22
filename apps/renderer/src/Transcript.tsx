@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Conversation, ConversationContent } from './components/ai-elements/conversation';
+import { Message, MessageContent } from './components/ai-elements/message';
+import type { StickToBottomContext } from 'use-stick-to-bottom';
 import type { ReactNode } from 'react';
 import { FIND_QUERY_LIMIT, findTranscript, messageKey } from './transcript-find';
 import { CapabilityActivity } from './Activity';
@@ -57,7 +60,14 @@ export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conv
     nodes.push(text.slice(offset));
     return nodes;
   }
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLElement>(null);
+  const conversationContext = useRef<StickToBottomContext>(null);
+  // The library exposes its scroller through context; retain the existing accessible region and reading owner.
+  useLayoutEffect(() => {
+    const node = conversationContext.current?.scrollRef.current ?? null;
+    scroller.current = node;
+    if (node) { node.tabIndex = 0; node.setAttribute('role', 'region'); node.setAttribute('aria-label', 'Scrollable conversation'); }
+  }, []);
   const follow = useRef(true);
   const [away, setAway] = useState(false);
   const positions = useRef(new Map<string, { top: number; follow: boolean }>());
@@ -114,31 +124,33 @@ export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conv
       <button type="button" disabled={!matches.ordered.length} onClick={() => navigate(1)}>Next</button>
       <button type="button" onClick={closeFind}>Close Find</button>
     </div>}
-    <div className="history-scroll" ref={scroller} tabIndex={0} role="region" aria-label="Scrollable conversation" onScroll={event => {
-      const element = event.currentTarget;
+    <Conversation className="conversation-stream" initial={false} resize="instant" contextRef={conversationContext}
+      targetScrollTop={(_, { scrollElement }) => scrollElement.scrollTop} onScrollCapture={event => {
+      const element = scroller.current;
+      if (!element || event.target !== element) return;
       follow.current = !searchReading.current && element.scrollHeight - element.scrollTop - element.clientHeight < 48;
       positions.current.set(conversationId, { top: element.scrollTop, follow: follow.current });
       setAway(!follow.current);
     }}>
-      <div className="reading-column">
+      <ConversationContent scrollClassName="history-scroll" className="reading-column conversation-reading">
         {!requests?.length && <div className="empty-state">
           <h2>{awaitingAdmission ? 'Checking your message' : snapshot ? 'No messages yet' : 'Opening conversation'}</h2>
           <p>{awaitingAdmission ? 'Your original message is retained below until its saved state is confirmed.' : snapshot ? 'Write a message below. This conversation stays here when you return.' : 'Loading your saved history.'}</p>
         </div>}
         <ol aria-label="Conversation history">{requests?.map(request => <li className="turn" key={request.requestId}>
-          <article className="message user-message" aria-label="Your message">
+          <Message from="user" className="conversation-message"><MessageContent className="message user-message" role="article" aria-label="Your message">
             <h2>You</h2><p>{highlight(request.message, messageKey(request.requestId, 'user'))}</p>
-          </article>
-          <article className={`message assistant-message ${request.outcome.status}`} aria-label="Wivyn response">
+          </MessageContent></Message>
+          <Message from="assistant" className="conversation-message"><MessageContent className={`message assistant-message ${request.outcome.status}`} role="article" aria-label="Wivyn response">
             <h2>Wivyn</h2>
             {request.outcome.status === 'answered' ? <p>{highlight(request.outcome.answer, messageKey(request.requestId, 'assistant'))}</p> : request.outcome.status === 'failed' ?
               <div className="outcome"><strong>Provider failed</strong><p>No answer was saved. Your message is in history; you can send a new message.</p></div> :
               <div className="outcome"><strong>Admitted — awaiting committed answer</strong><p>Your message is saved. The reply will appear when complete.</p></div>}
-          </article>
+          </MessageContent></Message>
         </li>)}</ol>
         {conversationId && <CapabilityActivity key={conversationId} conversationId={conversationId} />}
-      </div>
-    </div>
+      </ConversationContent>
+    </Conversation>
     {away && <button className="latest-button" type="button" onClick={latest}>Latest messages <span aria-hidden="true">↓</span></button>}
   </section>;
 }

@@ -1,3 +1,5 @@
+import { ConfirmationAction } from './components/ai-elements/confirmation';
+import { OwnerConfirmation } from './components/OwnerConfirmation';
 import { createTaskReportMemory, restoreTaskReport } from './features/tasks/report-memory';
 import type { TaskReportMemory } from './features/tasks/report-memory';
 import { refuseResult } from './features/tasks/result-staging';
@@ -6,7 +8,9 @@ import type { ActionTarget } from './features/actions/destination-controller';
 import { createConfirmationRecovery } from './features/tasks/confirmation-recovery';
 import { TaskConfirmationRecovery } from './features/tasks/TaskConfirmationRecovery';
 import { CapabilityActivity } from './Activity';
-import React, { useEffect, useRef, useState, useId, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useId, useCallback } from 'react';
+import { captureActionSource } from './features/actions/action-source';
+import type { ActionSource } from './features/actions/action-source';
 import type { PublicPage, TaskSummary, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { createManualConfiguration } from './features/tasks/manual-configuration';
 import type { ManualConfigurationState } from './features/tasks/manual-configuration';
@@ -30,6 +34,8 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
   conversationId: string; reportMemory?: TaskReportMemory | undefined; target?: TaskBinding; targetNavigation?: number; connected?: boolean; client?: ProactiveClient; onReference?: StageResult | undefined; onNavigate?(): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
   const instructionsId = useId();
+  const selectedTaskRegion = useRef<HTMLElement>(null);
+  const targetSource = useRef<ActionSource | null>(null);
   const [admissions] = useState(() => {
     let value = admissionSessions.get(client);
     if (!value) { value = createTaskAdmissions(client, (proof, cleanupError) => recoverySessions.get(client)?.recordAdmitted(proof, cleanupError)); admissionSessions.set(client, value); }
@@ -196,7 +202,26 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
     return () => { unsubscribe(); unsubscribeAdmission(); detailController.dispose(); };
   }, [detailController, session, admissions, conversationId]);
   useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); if (!connected) resultLookup.suspend(); }, [connected, detailController]);
+  useEffect(() => {
+    targetSource.current = target && !restoredReport.current ? captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) : null;
+    return () => { targetSource.current?.dispose(); targetSource.current = null; };
+  }, [target?.conversationId, target?.taskId, targetNavigation]);
   useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, targetNavigation, detailController]);
+  useLayoutEffect(() => {
+    const source = targetSource.current;
+    if (!source) return;
+    if (!connected) { source.dispose(); targetSource.current = null; return; }
+    if (detailController.state() !== detailState || detailState.status !== 'ready' || !target || !detail || detail.task.taskId !== target.taskId || detail.task.conversationId !== target.conversationId) return;
+    targetSource.current = null;
+    // Reveal a new detail destination once; committed reports retain their own reader, and deliberate focus moves win.
+    if (!source.finish() || detail.resultId) return;
+    const node = selectedTaskRegion.current?.querySelector<HTMLElement>('[aria-label="Saved task instructions"]');
+    const panel = node?.closest<HTMLElement>('.capability-manager');
+    if (!node || !panel || node.closest('[hidden], [inert]')) return;
+    const bounds = node.getBoundingClientRect(), viewport = panel.getBoundingClientRect();
+    if (bounds.top < viewport.top) panel.scrollTop += bounds.top - viewport.top;
+    else if (bounds.bottom > viewport.top + panel.clientHeight) panel.scrollTop += bounds.bottom - viewport.top - panel.clientHeight;
+  }, [connected, detailState, detail, target?.conversationId, target?.taskId, targetNavigation, detailController]);
   // The accepted-navigation token changes even when the public task pair repeats.
   const openedTargetResult = useRef<ReturnType<typeof resultLookup.defer> | null>(null);
   useEffect(() => {
@@ -303,7 +328,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
   ];
   return <>
     {!connected && <p role="status">Engine connection unavailable. Loaded task history and results may be stale. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
-    {detailState.binding && <section className="work-surface" aria-label="Selected task state" style={{ overflowWrap: 'anywhere' }}>
+    {detailState.binding && <section ref={selectedTaskRegion} aria-label="Selected task state" style={{ overflowWrap: 'anywhere' }}>
       <p>Selected task: {detailState.binding.taskId}. Source conversation: {detailState.binding.conversationId}.</p>
       {detailState.status === 'loading' && <p role="status">Reading authoritative task detail…</p>}
       {(detailState.status === 'unavailable' || (detail && detailState.status !== 'ready') || !connected) && <p role="status">Current task detail unavailable. Loaded content is last confirmed and may be stale. Refresh the exact detail before another lifecycle decision.</p>}
@@ -334,22 +359,23 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
       </div>}
       {attempt && <button type="button" disabled>Review task</button>}
       {admissionBusy && <p role="status">Confirming the retained task admission…</p>}
-      {attempt && <section ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} className="work-surface" aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
-        <p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs} milliseconds. Counters survive restart.</p>
+      {attempt && <OwnerConfirmation approvalId={attempt.requestId} source="Task allowance" className="work-surface" ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
+        <ul className="confirmation-effects"><li data-effect="+"><p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs} milliseconds. Counters survive restart.</p>
         <p>Tools: {attempt.capabilities.map(c => c.label).join(', ') || 'None'}. New grants are not inherited.</p>
         <ol aria-label="Ordered reviewed capabilities">{attempt.capabilities.map(c => <li key={c.id}>{c.label} ({c.id})</li>)}</ol>
         {attempt.retryOf && <p>A new identity is linked to the earlier attempt {attempt.retryOf}. Uncertain operations are not replayed.</p>}
-        <button type="button" disabled={!connected} aria-disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
+        </li></ul>
+        <div className="confirmation-answers"><ConfirmationAction type="button" disabled={!connected} aria-disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
           if (!locked && !admissions.get(attempt.conversationId)) { continuationVersion.current++; void run(() => confirm(attempt), true); }
-        }}>Confirm and create task</button>
-        <button type="button" disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => { if (locked || admissions.get(attempt.conversationId)) return; continuationVersion.current++; setAttempt(undefined); configuration.edit(); void configuration.refresh(); }}>Edit configuration</button>
-        <button type="button" disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
+        }}>Confirm and create task</ConfirmationAction>
+        <ConfirmationAction variant="outline" type="button" disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => { if (locked || admissions.get(attempt.conversationId)) return; continuationVersion.current++; setAttempt(undefined); configuration.edit(); void configuration.refresh(); }}>Edit configuration</ConfirmationAction>
+        <ConfirmationAction variant="outline" type="button" disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
           if (locked || admissions.get(attempt.conversationId)) return;
           continuationVersion.current++; setAttempt(undefined); retry.current = null; setError('');
           if (attempt.retryOf) configuration.restore(ordinaryConfiguration.current, { conversationId, content, retryOf: null }); else configuration.edit();
           void configuration.refresh();
-        }}>Cancel review</button>
-      </section>}
+        }}>Cancel review</ConfirmationAction></div>
+      </OwnerConfirmation>}
     </section>
     {retry.current && error && <button ref={operationRetry} type="button" disabled={locked} onClick={() => void run(retry.current!)}>Retry original task operation</button>}
     {page.items.filter(t => t.status === 'running' || t.status === 'queued').slice(0, 4).map(t => <section key={t.taskId} aria-label="Task activity"><CapabilityActivity conversationId={conversationId} taskId={t.taskId} /></section>)}

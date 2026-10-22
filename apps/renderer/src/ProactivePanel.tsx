@@ -417,7 +417,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       panel.current?.querySelector(`[data-routine-id="${routineView.targetId}"] h3`)?.scrollIntoView({ block: 'nearest' });
     }
   }, [routineView.targetId, routineView.page, tab]);
-  return <section ref={panel} className="capability-manager" aria-label="Routines and inbox">
+  return <section ref={panel} className="capability-manager work-surface" aria-label="Routines and inbox">
     <p style={{ overflowWrap: 'anywhere' }}>Result follow-ups use selected ordinary chat: {referenceDestination ?? conversationId}. Staging keeps its draft; only Send submits.</p>
     <button type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</button>
     <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>

@@ -1,3 +1,4 @@
+import { ConfirmationAction } from '../components/ai-elements/confirmation';
 import type { AutomaticMemoryPort } from '@wivyn/contracts';
 import * as React from 'react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -7,6 +8,7 @@ import { SourceInspection, inspectionKey } from './source-inspection';
 import type { SourceRead } from './source-inspection';
 import { SourceInspector } from './SourceInspector';
 import './memory-ui.css';
+import { OwnerConfirmation } from '../components/OwnerConfirmation';
 
 export type MemoryManagerProps = {
   client: MemoryWritePort;
@@ -119,11 +121,11 @@ export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory, re
           <div className="memory-actions"><button type="submit" disabled={state.conflict}>Save memory</button><button type="button" onClick={() => model.cancel()}>Cancel</button></div>
         </fieldset>
       </form>}
-      {state.deleting && <section className="memory-delete" role="group" aria-labelledby={fieldId('delete-heading')}>
+      {state.deleting && <OwnerConfirmation approvalId={state.deleting.id} source="Local memory" tone="risk" className="memory-delete" role="group" aria-labelledby={fieldId('delete-heading')}>
         <h3 id={fieldId('delete-heading')}>Delete this memory?</h3><p className="memory-text">{state.deleting.text}</p>
-        <p>Removes it from active memory and recall. This does not securely erase previous conversation transcripts, raw history, SQLite history, or backups.</p>
-        <div className="memory-actions"><button ref={cancelDelete} type="button" disabled={locked} onClick={() => model.cancel()}>Cancel deletion</button><button type="button" disabled={locked || state.conflict} onClick={() => void model.confirmDelete()}>Confirm deletion</button></div>
-      </section>}
+        <ul className="confirmation-effects"><li data-effect="−"><p>Removes it from active memory and recall. This does not securely erase previous conversation transcripts, raw history, SQLite history, or backups.</p></li></ul>
+        <div className="memory-actions confirmation-answers"><ConfirmationAction variant="outline" ref={cancelDelete} type="button" disabled={locked} onClick={() => model.cancel()}>Cancel deletion</ConfirmationAction><ConfirmationAction variant="destructive" type="button" disabled={locked || state.conflict} onClick={() => void model.confirmDelete()}>Confirm deletion</ConfirmationAction></div>
+      </OwnerConfirmation>}
       <div id={fieldId('sources')} ref={inspectorRegion}>{visibleInspection && <SourceInspector inspection={visibleInspection} connected={connected} onClose={closeInspection} onRetry={() => { void inspector.retry(); }} />}</div>
       <div aria-busy={state.loading} aria-label="Active memories">
         {!state.loading && !state.records.length && <p>No memories to show. Create a memory or adjust your filters and reload.</p>}

@@ -2887,41 +2887,81 @@ resolve or waive the missing screenshot proof.
 
 The host has completed the previously missing 26 baseline/final screenshot pairs in actual isolated Linux/Xvfb Electron. Baseline eb30e122 and product candidate 22254cb7 use identical comparison test source and unchanged trusted fixtures, with a separately hashed test-only baseline overlay. The [completed evidence index](evidence/issue-124/comparison-plan.json) and [visual comparison record](evidence/issue-124/README.md#host-completed-comparison-evidence-2026-10-21) retain all 52 PNGs, source/runtime identities, verified hashes and candid observations including asynchronous frame differences. Product candidate 22254cb7 passed all ordinary gates and the complete 243-test Electron suite. Screenshot collection is no longer pending; this evidence-only final head still requires complete exact-head verification and independent Review. Earlier Coding pending statements above are historical.
 
-## Issue #126: shared Nova background-work rows (ready for host validation)
 
-Inbox saved updates, routine/proposal/nested occurrence lists, task summaries in
-both entry points and existing Activity rows now use one presentation-only
-WorkRow composed from pinned-CLI-generated Nova Item primitives. Native li/nesting,
-keys, exact public data hooks/refs, controls and callbacks remain. Pale unread dots
-retain Read/Unread text. Canonical dark tokens, opaque surfaces/hairlines, compact
-controls and unclamped wrapped content also style task detail/report surroundings
-and existing receipt/recovery surfaces. Result Find/reading, final-answer Activity
-suppression, pagination/order/filters, immutable operations and every controller/
-transport/execution authority retain their existing owners.
+## T-8: inset desktop shell (implemented and validated on review branch)
 
-Four new default-discovered rendering/Slot tests and the existing affected suites
-pass locally with frozen preinstalled dependencies. The initial three tests failed
-against the old markup; the first full run also caught attribute-order sensitivity
-in an existing static assertion, corrected without changing the assertion. The
-subsequent full suite passes 1,033 core/integration tests and 30 script tests with
-one platform skip. Actual final command statuses/input hashes and exact CLI/source
-provenance are in the [acceptance/evidence map](evidence/issue-126/README.md).
-No dependency, manifest/lockfile/workspace, Engine/Main/preload, web, policy or
-trusted fixture/runner change is included.
+The renderer composes generated shadcn Nova Sidebar and Resizable primitives into
+an inset desktop navigation and resizable main region with a 54px header. Existing
+conversation create/select/rename/archive/filter/pin handlers and panel entry points
+are retained. Conversation Info and its local-storage/provider disclosure remain;
+The owner-approved persistent Electron partition saves the layout preference
+across full Quit; native titlebar/security settings and Engine/IPC contracts remain
+unchanged. Zustand owns shell panel selection and a bounded persisted sidebar width only.
+Report, draft and recovery state keep their original owners. No T-11 candidate
+code is incorporated. See [acceptance, provenance and actual checks](evidence/t8-desktop-shell/README.md).
 
-Three native Electron journeys are authored/typechecked for Inbox decisions/
-filtering, routine receipt/task/Back, both committed reports/Find, real tool Activity,
-compact focus and accessibility media. Two are baseline-compatible collectors for
-24 comparable state/size pairs with source/spec/runtime and actual PNG hash indices.
-No Electron or screenshots executed here. Actual captures/comparison, fresh frozen
-preparation, final exact-head/diff-bound full host gates, COMPLETE isolated Electron
-and fresh independent Review remain **pending_host/unrun**. Implementation and
-authored regressions are ready_for_validation; acceptance is not claimed.
+At `cd9be1f33852`, frozen preparation and all offline gates pass (1,029
+core/integration tests; 31 script passes, one platform skip). The 17-case focused
+run and COMPLETE 244-case isolated Electron suite pass. Source-bound screenshots
+cover both desktop sizes and accessibility media; fresh independent source review
+reports no issues. The owner-approved persistent session, explicit separator ID
+and one-use guarded task-detail reveal resolve all failures found in this slice.
+Documentation-only delivery commits retain exact source-bound Electron evidence
+and rerun ordinary gates. T-9 through T-14 remain ordered follow-ups.
 
-Issue #126 final offline commands returned status 0 for full typecheck, **1,033
-core/integration tests**, **30 script passes / one platform skip**, build, smoke,
-bundle-check and docs (**112 Markdown files / 901 local links**). Retained
-production listings show 90 external renderer package names plus the contracts
-workspace link, with zero version duplicates and identical installed/repository
-lockfile hashes. Actual Electron/screenshot comparison and final host gates/Review
-remain pending_host/unrun.
+
+## T-9: conversation components (implemented and validated on review branch)
+
+On top of merged T-8, Transcript now composes AI Elements Conversation/Message
+and the existing composer uses Prompt Input. Exact requests, text-node Find,
+per-conversation reading/follow intent, controlled drafts and admission identities
+retain their existing owners. Activity uses AI Elements trace rows and prompt-kit
+status presentation without changing the reducer, transport or final-answer owner.
+Message roles share 15px/1.75 reading type and a 760px column without bubbles.
+
+Copied components and exact dependencies are recorded in the
+[T-9 acceptance/provenance record](evidence/t9-conversation-components/README.md).
+At `6d35d9462e9e`, frozen preparation and all ordinary gates pass: 1,029
+core/integration tests, 31 script passes and one Linux platform skip. The stronger
+native screenshot test and COMPLETE 245-case isolated Electron suite pass, with
+real source-bound images at both desktop sizes and a visible native tool trace.
+Initial independent source review found no correctness issue; its screenshot
+finding is corrected without changing production code or weakening assertions.
+Documentation-only delivery retains exact Electron proof and reruns ordinary
+gates before final acceptance review. No Engine, IPC/DTO, native window, apps/web
+or trusted-harness change is included. T-10 through
+T-14 remain ordered follow-ups.
+
+
+## T-10: shared owner confirmations (implemented and validated on review branch)
+
+The existing file, routine, task allowance, retained task-confirmation and memory
+deletion reviews compose one AI Elements Confirmation/Nova card. All original
+review facts, immutable callbacks, guarded controls, explicit recovery, named
+regions, focus refs and composition behavior retain their existing owners.
+Canonical source/effect/footer presentation and rose risk/expired states replace
+separate card styling. No new approval or execution semantics are introduced.
+The [scope, provenance and actual checks](evidence/t10-owner-confirmations/README.md)
+bind the product/test head `5d79f4f2a32e`: frozen preparation, all offline
+gates, 1,030 core/integration tests, 31 script passes/one Linux skip, focused
+16/16 and COMPLETE 245/245 isolated Electron journeys pass. Twelve actual native
+captures cover every affected review and answer type, including both file-review
+desktop sizes. Documentation-only delivery reruns ordinary gates and retains
+exact Electron proof before fresh final independent acceptance review.
+T-11 through T-14 remain ordered follow-ups.
+
+## T-11 / Issue #126: shared Nova work rows (integrated; host acceptance pending)
+
+The earlier Item composition is now integrated on merged T-10. Inbox,
+routine/proposal/occurrence lists, task summaries in both workspaces and Activity
+share WorkRow while T-9 trace/status primitives and T-10 Confirmation retain
+presentation and authority. Native list hierarchy, exact hooks/refs, controls,
+read/unread decisions, paging and all recovery owners remain. Long text wraps
+without clamping; unread uses a pale dot.
+
+Current working-tree typecheck and 1,034 core/integration tests pass. Historical
+PR #127 results describe its earlier foundation-only base and are not current
+acceptance. Identical native comparison journeys will capture merged T-10 and
+this integrated candidate; full frozen/offline gates, COMPLETE isolated Electron
+and independent Review remain pending. See the [current scope and evidence map](evidence/issue-126/README.md).
+T-12 through T-14 remain ordered follow-ups.

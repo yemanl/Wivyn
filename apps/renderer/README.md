@@ -2,7 +2,7 @@
 
 This React/strict TypeScript UI runs in the real Electron window at a secure app-local origin. It polls the narrow preload bridge, validates public DTOs, and renders model text as text. It never calls the legacy Engine HTTP service. `apps/web` remains the separate browser development diagnostic.
 
-Merged PR #16 establishes the temporary MonoCode-inspired neutral workspace. It supersedes the previous Reading Workbench appearance; see [current scope](../../docs/DESIGN-PREVIEW.md). `main.tsx` holds the compact context bar (a real selected conversation and a compact create/select/rename/archive/restore sidebar) and anchored composer; `useConversation.ts` preserves snapshot/admission state; `Transcript.tsx` holds history and scroll following; `style.css` defines small light/dark system tokens. No framework, font, runtime or bridge dependency was added. Agent functionality and reliability take priority after a quick review; final UI/UX is deferred.
+The merged T-8 frame uses Nova Sidebar and a resizable desktop split with a durable width preference. `main.tsx` retains the selected conversation/Info header, existing sidebar entry points and anchored composer. `useConversation.ts` owns snapshot/admission/draft state. The T-9 conversation slice composes AI Elements and prompt-kit while the existing Transcript Find/follow controller retains reading ownership; it is currently under verification. The [dark design baseline](../../docs/design/README.md) supersedes the temporary historical shell.
 
 Accessible readiness, independent durable conversations, Enter to send, Shift+Enter newline, composition-safe keyboard handling (including keyCode 229), pending/answered/failed states and retained ambiguous submissions remain. A submit ACK never creates an assistant answer. Sending requires a configured connected Engine; keyless history remains readable. Unknown admission makes the original draft read-only until reconciliation or same-ID retry. The composer remains editable while disconnected for ordinary drafts. Completed provider failures do not offer an invented same-request regeneration feature.
 
@@ -926,6 +926,43 @@ native comparison spec now authors the same 26 screenshot states at both desktop
 sizes, attaching PNG/source/spec hashes and runtime metadata when run. The capture
 plan contains no invented paths or source identities: actual baseline/final capture,
 visual comparison and final independent Review remain pending_host/unrun.
+
+
+## T-8 desktop shell
+
+The frame now composes the CLI-generated Nova Sidebar and react-resizable-panels.
+The inset side navigation keeps all conversation operations and the existing
+Skills & actions, Memories and Routines & inbox entry points. A 54px main header
+retains the selected conversation and Info disclosure; the native titlebar stays
+unchanged. Desktop layout applies at both 900×700 and 760×560, with no mobile drawer.
+
+`shell-store.ts` uses Zustand for the shell panel and sidebar width. Only the
+bounded width is persisted under `wivyn-desktop-layout`; panels reopen closed after
+Renderer restart. The owner-approved persistent desktop session retains width
+through complete Quit. Engine snapshots, conversation selection, drafts, reports and
+recovery identities remain with their existing owners. Invalid preferences use
+the default width and unavailable storage leaves resizing usable in memory.
+`DesktopShell.tsx` owns only frame composition; `shell.css` uses canonical tokens.
+The [acceptance/provenance record](../../docs/evidence/t8-desktop-shell/README.md)
+tracks real checks and platform limits. T-9 onward remain separate tasks.
+
+
+## T-9 conversation components
+
+Transcript composes generated AI Elements Conversation/Content and Message/Content
+around the same saved requests and Find text nodes. The actual library scroller
+keeps the existing accessible region and `.history-scroll` hook. Its public target
+callback preserves the current offset; the established controller alone owns
+Find, selected-conversation restoration and near-bottom following.
+
+The composer uses Prompt Input/Header/Textarea/Footer with the same controlled
+draft and admission handler. Native text paste, 4,000 characters, readonly unknown
+requests and Enter/Shift+Enter/composition/229 guards remain. ChainOfThoughtStep
+and prompt-kit SystemMessage present the existing Activity list/status; the
+projection reducer, attachment lifetime and committed-only transcript are unchanged.
+Canonical CSS gives both message roles the same reading type, removes bubbles,
+and preserves one opaque composer boundary and keyboard outline. AI SDK imports
+are types only. See [provenance, acceptance and actual checks](../../docs/evidence/t9-conversation-components/README.md).
 
 ## Issue #126: shared Nova rows for background work
 

@@ -1,4 +1,6 @@
+import { ConfirmationAction } from '../../components/ai-elements/confirmation';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
+import { OwnerConfirmation } from '../../components/OwnerConfirmation';
 import type { createConfirmationRecovery } from './confirmation-recovery';
 export function TaskConfirmationRecovery({ controller, connected }: { controller: ReturnType<typeof createConfirmationRecovery>; connected: boolean }) {
   const [state, setState] = useState(controller.state());
@@ -29,21 +31,22 @@ export function TaskConfirmationRecovery({ controller, connected }: { controller
       <button type="button" disabled={!connected || waiting} onClick={() => void controller.inspect(e)}>Inspect saved confirmation {e.taskId}</button>
     </li>)}</ul>
     {state.message && <p role={state.phase === 'unavailable' || state.phase === 'uncertain' ? 'alert' : 'status'}>{state.message}</p>}
-    {input && <section className="task-confirmation-body" aria-label="Exact saved task confirmation" tabIndex={0} style={{ maxHeight: '45vh', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+    {input && <OwnerConfirmation approvalId={input.requestId} source="Saved task confirmation" pending={false} tone={state.phase === 'uncertain' || state.phase === 'unavailable' ? 'risk' : undefined}><section className="task-confirmation-body" aria-label="Exact saved task confirmation" tabIndex={0} style={{ maxHeight: '45vh', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
       <h3>Exact saved task confirmation</h3>
       <p>Source conversation: {input.conversationId}. Task: {input.taskId}. Request: {input.requestId}.</p>
       <p>{input.content}</p>
-      <p>Allowance: {input.budget.modelRequests} model requests; {input.budget.toolCalls} tool executions; {input.budget.durationMs} milliseconds.</p>
+      <ul className="confirmation-effects"><li data-effect="+"><p>Allowance: {input.budget.modelRequests} model requests; {input.budget.toolCalls} tool executions; {input.budget.durationMs} milliseconds.</p>
       <p>Continuation retryOf: {input.retryOf ?? 'None'}.</p>
       <ol aria-label="Original reviewed capabilities">{input.capabilities.map((c, i) => <li key={i}>{c.label} — {c.id}</li>)}</ol>
       {!input.capabilities.length && <p>Reviewed capabilities: None.</p>}
       <p>These are the original reviewed selections, separate from current availability. New grants cannot widen this review.</p>
-    </section>}
-    {input && <div ref={controlsRef}>
-      <button type="button" disabled={!connected} aria-disabled={waiting || state.phase === 'uncertain'} onClick={() => { if (!waiting && state.phase !== 'uncertain') void controller.reconcile(); }}>Reconcile saved confirmation</button>
-      <button type="button" disabled={!connected} aria-disabled={state.phase !== 'absent'} onClick={() => { if (state.phase === 'absent') void controller.retry(); }}>Retry original confirmation</button>
-      <button type="button" disabled={!connected} aria-disabled={state.phase !== 'matched'} onClick={() => { if (state.phase === 'matched') void controller.acknowledge(); }}>Acknowledge admitted confirmation</button>
-      <button type="button" disabled={!connected} aria-disabled={state.phase !== 'absent'} onClick={() => { if (state.phase === 'absent') void controller.release(); }}>Cancel retained confirmation</button>
-    </div>}
+      </li></ul>
+    </section>
+    <div className="confirmation-answers" ref={controlsRef}>
+      <ConfirmationAction variant="outline" type="button" disabled={!connected} aria-disabled={waiting || state.phase === 'uncertain'} onClick={() => { if (!waiting && state.phase !== 'uncertain') void controller.reconcile(); }}>Reconcile saved confirmation</ConfirmationAction>
+      <ConfirmationAction variant="outline" type="button" disabled={!connected} aria-disabled={state.phase !== 'absent'} onClick={() => { if (state.phase === 'absent') void controller.retry(); }}>Retry original confirmation</ConfirmationAction>
+      <ConfirmationAction variant="outline" type="button" disabled={!connected} aria-disabled={state.phase !== 'matched'} onClick={() => { if (state.phase === 'matched') void controller.acknowledge(); }}>Acknowledge admitted confirmation</ConfirmationAction>
+      <ConfirmationAction variant="outline" type="button" disabled={!connected} aria-disabled={state.phase !== 'absent'} onClick={() => { if (state.phase === 'absent') void controller.release(); }}>Cancel retained confirmation</ConfirmationAction>
+    </div></OwnerConfirmation>}
   </section>;
 }

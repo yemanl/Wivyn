@@ -1,0 +1,29 @@
+/* AI Elements supplies structure; the existing reading owner controls offset and follow intent. */
+.conversation-stream { flex: 1; min-height: 0; overflow: hidden; }
+.conversation-stream .history-scroll { height: 100%; overflow-y: auto; }
+.conversation-stream .conversation-reading { display: block; max-width: 760px; }
+.conversation-message { max-width: 100%; width: 100%; margin-inline: 0; gap: 0; }
+.conversation-message .message { width: 100%; max-width: 100%; margin-inline: 0; padding: 0; border-radius: 0; background: transparent; overflow: visible; gap: 0; }
+.conversation-message .user-message { color: var(--secondary-foreground); margin-bottom: 18px; }
+.conversation-message .assistant-message { color: var(--foreground); }
+
+/* The prompt keeps one opaque boundary and one keyboard outline, including when Send is disabled. */
+.composer [data-slot="input-group"] { display: flex; flex-direction: column; align-items: stretch; gap: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; opacity: 1; box-shadow: none; }
+.composer [data-slot="input-group-addon"] { padding: 0; margin: 0; color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
+.composer textarea[data-slot="input-group-control"] { display: block; flex: none; field-sizing: content; min-height: 53px; max-height: clamp(53px, 18dvh, 126px); width: 100%; resize: none; padding: 4px 0; border: 0; border-radius: 2px; color: var(--foreground); background: transparent; font-size: 14px; line-height: 1.6; box-shadow: none; }
+.composer textarea[data-slot="input-group-control"]:focus-visible { outline: none; box-shadow: none; }
+.composer [data-slot="input-group-addon"].composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.activity-status { margin-block: 12px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
+.activity-status div { font-size: inherit; line-height: inherit; }
+.activity-trace ul { list-style: none; padding: 0; margin: 8px 0; }
+.activity-step { padding-block: 4px; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; animation: none; transform: none; }
+.activity-step svg { width: 14px; height: 14px; color: var(--ring); }
+.activity-step[data-tool-status="running"] { color: var(--foreground); }
+.activity-step[data-tool-status="failed"] svg { color: var(--destructive); }
+.activity-step > div:last-child { min-width: 0; overflow: visible; }
+[aria-label="Provisional assistant output"] p { font-size: var(--reading-size); line-height: var(--reading-leading); }
+@media (forced-colors: active) {
+  .composer:has(textarea:focus-visible) { outline-color: Highlight; }
+  .activity-step svg { color: CanvasText; }
+}

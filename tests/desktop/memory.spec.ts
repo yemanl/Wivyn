@@ -78,6 +78,14 @@ test('manual memory in A recalls through native tools in B, survives restart, ed
   await page.getByRole('button', { name: 'Memories', exact: true }).click();
   await page.getByRole('button', { name: `Delete memory: ${updated}` }).click();
   await expect(page.getByRole('button', { name: 'Cancel deletion', exact: true })).toBeFocused();
+  const deletion = page.getByRole('group', { name: 'Delete this memory?', exact: true });
+  await expect(deletion).toHaveAttribute('data-confirmation-tone', 'risk');
+  await deletion.locator('.confirmation-source').scrollIntoViewIfNeeded();
+  await expect(deletion.locator('.confirmation-source')).toBeInViewport({ ratio: 1 });
+  await desktop.capture('t10-memory-delete-review');
+  await deletion.getByRole('button', { name: 'Cancel deletion', exact: true }).focus();
+  await expect(deletion.getByRole('button', { name: 'Confirm deletion', exact: true })).toBeInViewport({ ratio: 1 });
+  await desktop.capture('t10-memory-delete-answers');
   await page.getByRole('button', { name: 'Confirm deletion', exact: true }).click();
   await expect(page.getByText('No memories to show.', { exact: false })).toBeVisible();
   expect(await page.evaluate(id => window.wivyn.memory.get(id), saved.id)).toBeNull();

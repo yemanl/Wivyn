@@ -418,3 +418,41 @@ delivered #115 receipt session before cleanup, so failed removal retains verifie
 acceptance separately from uncertain local cleanup. Exact v13 status and the existing task/result/Back path
 remain unchanged. Conditions/bounds are in the
 [v14 contract](CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119).
+
+
+## T-8 desktop presentation ownership
+
+`apps/renderer/src/DesktopShell.tsx` composes the generated Nova Sidebar and
+Resizable primitives. Zustand owns shell panel selection and bounded sidebar
+width only; the persistent app-local Electron session retains the width through
+Quit. Engine snapshots, conversation selection, drafts, committed reports and
+operation/recovery identities keep their existing owners. The renderer writes no
+Engine data into browser storage. Window and protocol registration share one
+partition constant; sandbox, sender validation, permissions and network denial
+remain intact. Exact task navigation without a report reveals its instructions
+once inside its panel, using the existing focus-source guard. Reports retain their
+own reading lifecycle. See the [acceptance/provenance record](evidence/t8-desktop-shell/README.md).
+
+
+## T-9 conversation presentation ownership
+
+The saved Transcript composes AI Elements Conversation/Message; its existing
+Find, per-conversation offset and follow controller retains sole reading ownership
+through the library's public scroller reference and target callback. Prompt Input
+uses the existing controlled draft/admission handler, including native text paste,
+length and composition/229 guards. No renderer model-request path is introduced:
+AI SDK imports are types only. Activity's existing reducer/attachment projects into
+library trace/status components, while committed answers remain in saved history.
+The [source/evidence record](evidence/t9-conversation-components/README.md) maps
+component provenance, retained behavior, exact dependencies and real Electron proof.
+
+
+### T-10 owner-confirmation presentation
+
+`OwnerConfirmation` composes generated AI Elements Confirmation and Nova Alert;
+its native section retains the caller's accessible identity, keyboard handler and
+ref. Existing callbacks use ConfirmationAction/Button directly so visibility restricted to approval requests cannot remove terminal or recovery
+controls. Only presentation
+status is mapped into the library; no AI SDK model execution or approval transport
+is installed. Native file/routine/task/memory controllers remain authoritative.
+See [provenance and acceptance evidence](evidence/t10-owner-confirmations/README.md).

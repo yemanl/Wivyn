@@ -8,20 +8,27 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@radix-ui/react-use-controllable-state": "1.3.0",
     "@wivyn/contracts": "workspace:*",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "radix-ui": "1.8.1",
+    "ai": "7.0.148",
     "class-variance-authority": "0.7.1",
+    "cmdk": "1.1.1",
+    "cn": "0.5.0",
     "lucide-react": "1.61.0",
     "motion": "14.5.0",
+    "nanoid": "6.0.2",
+    "radix-ui": "1.8.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-resizable-panels": "4.14.8",
     "sonner": "2.0.8",
-    "cn": "0.5.0"
+    "use-stick-to-bottom": "1.1.6",
+    "zustand": "5.0.16"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4.3.3",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "tailwindcss": "4.3.3",
-    "@tailwindcss/vite": "4.3.3"
+    "tailwindcss": "4.3.3"
   }
 }
