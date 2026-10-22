@@ -1,0 +1,58 @@
+# T-8 desktop shell (Issue #128)
+
+[Issue #128](https://github.com/Yeman-sker/Wivyn/issues/128) implements the second
+ordered redesign card, on top of foundation PR
+[#125](https://github.com/Yeman-sker/Wivyn/pull/125). It does not incorporate the
+separate T-11 work-row candidate. Engine, IPC, DTOs, native window configuration
+and `apps/web` are unchanged.
+
+## Acceptance map
+
+| Requirement | Implementation | Verification |
+| --- | --- | --- |
+| Nova Sidebar, resizable main area and persisted width | `DesktopShell.tsx` composes generated Sidebar/Resizable components; 200–360px sidebar, 440px minimum main area, 54px top bar | `desktop-shell.spec.ts`: pointer/keyboard resize, geometry at 900×700 and 760×560, full-process restart |
+| Existing navigation and features | Existing Skills & actions, Memories and Routines & inbox launchers move into the sidebar footer, retaining their names, refs, disabled rules and Back paths | Existing conversation/panel/Find/result/recovery Electron suites; new panel-return journey |
+| Preserve conversation operations | Existing create/select/rename/archive/filter/pin handlers, keys and public UUID hooks remain; menu buttons compose native buttons | Existing conversations, filter, pins and pin-focus Electron journeys |
+| One UI-state store | Zustand owns the shell panel and sidebar width; only width reaches localStorage; Engine data and report/draft/recovery state keep their original owners | Real-store regression covers bounded values, malformed persistence, hostile extra fields and unavailable storage |
+| Native titlebar and disclosure | Native BrowserWindow configuration is unchanged; Info retains conversation identity and local-history/provider copy | Existing workspace and new disclosure assertions |
+| Complete real Electron verification | Same isolated Linux/Xvfb runner, fixtures, seccomp and default spec discovery | Full-suite outcome recorded below; no native macOS fallback |
+
+## Component provenance
+
+Generated in `apps/renderer` with Node **22.22.3**, pnpm **10.6.0**:
+
+```sh
+pnpm dlx shadcn@4.22.1 add sidebar resizable --yes
+pnpm --filter @wivyn/renderer add --save-exact zustand@5.0.16 react-resizable-panels@4.14.8
+pnpm install --frozen-lockfile
+```
+
+The registry uses the existing `radix-nova` configuration. It generated Sidebar,
+Resizable, Separator, Tooltip, Input, Skeleton, Sheet and `use-mobile`, reusing
+Button, Radix, CVA, cn and Lucide. The first CLI attempt used the host default
+Node 26 and was rejected by engine-strict; generation succeeded under the pinned
+Node version. No engine-policy override was used.
+
+The sole Sidebar source adaptation removes its global Cmd/Ctrl+B listener and
+cookie writes: this task uses its noncollapsible desktop mode inside the library
+split, so neither an invisible collapse state nor an editor shortcut is needed.
+Its composition, refs, native buttons and accessibility attributes remain intact.
+The generated mobile/sheet branch is unused; 760px retains the desktop sidebar.
+
+`DesktopShell` is application composition of the library primitives. `shell.css`
+provides token-based frame geometry and presentation. No replacement resize,
+menu, tooltip or dialog implementation was written. No Engine state is placed
+in Zustand. Storage failure affects only saving a layout preference.
+
+The Preflight regression distinguishes globally reset file controls from the
+generated Input’s class-scoped `file:` utilities. The global-reset assertion stays
+active. The existing result-staging spec now locates launcher focus within the named
+Workspace panels navigation instead of the former top bar. Its focus-count,
+report/draft preservation and no-effect assertions remain.
+
+## Actual validation
+
+Work in progress: final check outcomes and real isolated-Electron screenshot
+paths will be recorded here after execution. Authored tests are not passing
+Electron evidence. No native macOS IME, screen-reader, tray, Windows or packaging
+certification is claimed.

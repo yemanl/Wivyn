@@ -88,3 +88,14 @@ The redesign changes presentation, not truth. Everything listed under "Preserved
 ## History
 
 The earlier exploration log (photos, palettes, voided 墨紫 sign-off) stays outside the repository. It is not part of this baseline.
+
+
+## Desktop shell application (T-8)
+
+The first shell slice composes Nova Sidebar with the library Resizable split,
+retaining the actual conversation management and three existing workspace entry
+points rather than copying the demo navigation. Only frame geometry, tokens and
+icons change. Existing Settings remains in Routines & inbox; no fictitious model
+selector, counts or controls are introduced. The native titlebar is unchanged.
+The [implementation and validation record](../evidence/t8-desktop-shell/README.md)
+distinguishes the authored shell from completed Electron proof and later cards.

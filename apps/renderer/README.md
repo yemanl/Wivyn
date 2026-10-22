@@ -926,3 +926,21 @@ native comparison spec now authors the same 26 screenshot states at both desktop
 sizes, attaching PNG/source/spec hashes and runtime metadata when run. The capture
 plan contains no invented paths or source identities: actual baseline/final capture,
 visual comparison and final independent Review remain pending_host/unrun.
+
+
+## T-8 desktop shell
+
+The frame now composes the CLI-generated Nova Sidebar and react-resizable-panels.
+The inset side navigation keeps all conversation operations and the existing
+Skills & actions, Memories and Routines & inbox entry points. A 54px main header
+retains the selected conversation and Info disclosure; the native titlebar stays
+unchanged. Desktop layout applies at both 900×700 and 760×560, with no mobile drawer.
+
+`shell-store.ts` uses Zustand for the shell panel and sidebar width. Only the
+bounded width is persisted under `wivyn-desktop-layout`; panels reopen closed after
+Renderer restart. Engine snapshots, conversation selection, drafts, reports and
+recovery identities remain with their existing owners. Invalid preferences use
+the default width and unavailable storage leaves resizing usable in memory.
+`DesktopShell.tsx` owns only frame composition; `shell.css` uses canonical tokens.
+The [acceptance/provenance record](../../docs/evidence/t8-desktop-shell/README.md)
+tracks real checks and platform limits. T-9 onward remain separate tasks.

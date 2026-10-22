@@ -2886,3 +2886,18 @@ resolve or waive the missing screenshot proof.
 ### Issue #124 host screenshot evidence collected
 
 The host has completed the previously missing 26 baseline/final screenshot pairs in actual isolated Linux/Xvfb Electron. Baseline eb30e122 and product candidate 22254cb7 use identical comparison test source and unchanged trusted fixtures, with a separately hashed test-only baseline overlay. The [completed evidence index](evidence/issue-124/comparison-plan.json) and [visual comparison record](evidence/issue-124/README.md#host-completed-comparison-evidence-2026-10-21) retain all 52 PNGs, source/runtime identities, verified hashes and candid observations including asynchronous frame differences. Product candidate 22254cb7 passed all ordinary gates and the complete 243-test Electron suite. Screenshot collection is no longer pending; this evidence-only final head still requires complete exact-head verification and independent Review. Earlier Coding pending statements above are historical.
+
+
+## T-8: inset desktop shell (implementation under validation)
+
+The renderer composes generated shadcn Nova Sidebar and Resizable primitives into
+an inset desktop navigation and resizable main region with a 54px header. Existing
+conversation create/select/rename/archive/filter/pin handlers and panel entry points
+are retained. Conversation Info and its local-storage/provider disclosure remain;
+Electron native window configuration and all Engine/IPC contracts are unchanged.
+Zustand owns shell panel selection and a bounded persisted sidebar width only.
+Report, draft and recovery state keep their original owners. No T-11 candidate
+code is incorporated. See [acceptance, provenance and actual checks](evidence/t8-desktop-shell/README.md).
+
+Complete exact-head isolated Electron validation is pending. This entry describes
+implemented code, not accepted completion; T-9 through T-14 remain ordered follow-ups.
