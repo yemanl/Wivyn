@@ -24,7 +24,11 @@ async function captures(desktop: Desktop, app: ElectronApplication, page: Page, 
         await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         if (target) {
-          await target.evaluate(el => el.scrollIntoView({ block: 'start', inline: 'nearest' }));
+          await target.evaluate(el => {
+            el.scrollIntoView({ block: 'start', inline: 'nearest' });
+            const panel = el.closest<HTMLElement>('.capability-manager, .history-scroll');
+            if (panel) panel.scrollTop = Math.max(0, panel.scrollTop - 8);
+          });
           await expect(target).toBeInViewport({ ratio: 1 });
         }
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
