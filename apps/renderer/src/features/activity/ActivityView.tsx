@@ -1,3 +1,4 @@
+import { WorkRow } from '../../components/WorkRow';
 import React from 'react';
 import { ChainOfThought, ChainOfThoughtStep } from '../../components/ai-elements/chain-of-thought';
 import { SystemMessage } from '../../components/ui/system-message';
@@ -17,16 +18,16 @@ export function ActivityView({ state, showCommitted = true }: { state: ActivityC
       <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{projection.provisional.text}</p>
       {projection.provisional.truncated && <p>Partial text shortened.</p>}
     </div>}
-    {!!projection?.tools.length && <ChainOfThought open className="activity-trace"><ul aria-label="Tool activity">{projection.tools.map(tool => <li key={tool.id}>
+    {!!projection?.tools.length && <ChainOfThought open className="activity-trace"><ul aria-label="Tool activity">{projection.tools.map(tool => <WorkRow key={tool.id}>
       <ChainOfThoughtStep icon={Wrench} data-tool-status={tool.status} className="activity-step" label={`${tool.name === 'tool' ? 'Tool' : tool.name}: ${connected ? tool.status : `${tool.status} (last observed)`}`} />
-    </li>)}</ul></ChainOfThought>}
-    {showCommitted && !!projection?.requests.length && <ol aria-label="Recent request outcomes">{projection.requests.map(request => <li key={request.requestId}>
+    </WorkRow>)}</ul></ChainOfThought>}
+    {showCommitted && !!projection?.requests.length && <ol aria-label="Recent request outcomes">{projection.requests.map(request => <WorkRow key={request.requestId}>
       {request.status === 'committed' ? <><strong>Committed answer</strong>
         <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{request.answer.text}</p>
         {request.answer.truncated && <p>Answer shortened. Full answer is in conversation history.</p>}</>
         : request.status === 'failed' ? 'Request failed.' : request.status === 'cancelled' ? 'Request cancelled.'
           : connected ? 'Request pending.' : 'Request pending (last observed).'}
-    </li>)}</ol>}
+    </WorkRow>)}</ol>}
     {projection?.windowed && <p>Showing recent activity only. Conversation history remains authoritative.</p>}
   </section>;
 }

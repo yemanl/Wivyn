@@ -2949,3 +2949,28 @@ captures cover every affected review and answer type, including both file-review
 desktop sizes. Documentation-only delivery reruns ordinary gates and retains
 exact Electron proof before fresh final independent acceptance review.
 T-11 through T-14 remain ordered follow-ups.
+
+## T-11 / Issue #126: shared Nova work rows (implemented and validated on review branch)
+
+The earlier Item composition is now integrated on merged T-10. Inbox,
+routine/proposal/occurrence lists, task summaries in both workspaces and Activity
+share WorkRow while T-9 trace/status primitives and T-10 Confirmation retain
+presentation and authority. Native list hierarchy, exact hooks/refs, controls,
+read/unread decisions, paging and all recovery owners remain. Long text wraps
+without clamping; unread uses a pale dot.
+
+At `2884f71c8a7d`, frozen preparation and every ordinary gate pass, including
+1,035 core/integration tests and 31 script passes/one Linux platform skip. The
+6-case affected run and COMPLETE 248-case isolated Electron suite pass.
+Twenty-six real baseline/candidate screenshot pairs cover thirteen states at both
+desktop sizes, with identical test-only comparison source over merged T-10.
+The late-detail focus regression is fixed with a detecting source diagnostic and
+unchanged native assertion. Historical failed attempts are separate evidence.
+See the [current source/provenance and actual checks](evidence/issue-126/README.md).
+Documentation-only delivery retains exact Electron proof and reruns offline gates
+before fresh independent acceptance Review. T-12 through T-14 remain in order.
+
+The feature-README validation-status note from independent Review is corrected.
+The Markdown-only correction nevertheless repeated complete frozen/offline and
+248-case native verification because the files sit outside docs/. Product and
+test source remain unchanged; the canonical evidence and PR record bind the result.

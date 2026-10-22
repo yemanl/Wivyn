@@ -963,3 +963,17 @@ projection reducer, attachment lifetime and committed-only transcript are unchan
 Canonical CSS gives both message roles the same reading type, removes bubbles,
 and preserves one opaque composer boundary and keyboard outline. AI SDK imports
 are types only. See [provenance, acceptance and actual checks](../../docs/evidence/t9-conversation-components/README.md).
+
+## Issue #126: shared Nova rows for background work
+
+Inbox, routine/proposal/occurrence lists, task summaries in both task workspaces,
+and Activity rows compose `components/WorkRow` from CLI-generated Nova Item
+primitives. Native direct `li` children, nesting, stable IDs/hooks/refs, control
+names/handlers and existing state owners remain. Unread has a decorative pale dot
+beside its text. Scoped canonical dark tokens style rows, task detail/report
+surroundings and receipt/recovery surfaces with full wrapping and no clamping,
+new scrolling, clickable ancestor or hidden actions. Committed-result Find/reading,
+Activity final-answer suppression and recovery/permission authority are unchanged.
+See [CLI provenance, acceptance and actual checks](../../docs/evidence/issue-126/README.md).
+The evidence record separates implementation from actual host acceptance, matched
+native captures and remaining platform limits.

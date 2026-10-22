@@ -20,7 +20,7 @@ export function TaskConfirmationRecovery({ controller, connected }: { controller
     }
   }, []);
   const guard = (e: React.KeyboardEvent) => { if (e.nativeEvent.isComposing || e.keyCode === 229) { e.preventDefault(); e.stopPropagation(); } };
-  return <section className="task-confirmation-recovery" aria-label="Retained task confirmations" style={{ overflowWrap: 'anywhere' }} onKeyDown={guard}>
+  return <section className="task-confirmation-recovery work-surface work-recovery" aria-label="Retained task confirmations" style={{ overflowWrap: 'anywhere' }} onKeyDown={guard}>
     <h2>Retained task confirmations</h2>
     <p>Only confirmed tasks are saved here. This private local file is unencrypted; supported quit/reopen recovery does not promise power-loss survival. Inspection never sends work.</p>
     <button ref={refresh} type="button" disabled={!connected} aria-disabled={waiting} onClick={() => { if (!waiting) void controller.refresh(); }}>Refresh retained confirmations</button>

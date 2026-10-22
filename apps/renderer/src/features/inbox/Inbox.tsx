@@ -1,4 +1,6 @@
 import React from 'react';
+import { Inbox as InboxIcon } from 'lucide-react';
+import { WorkRow } from '../../components/WorkRow';
 import type { ResultReadingMemory } from '../tasks/report-memory';
 import { ResultAnswer } from '../tasks/ResultAnswer';
 import { matchesResultTarget } from '../tasks/result-lookup';
@@ -26,7 +28,7 @@ export function Inbox({ items, selected, result, reading, resultStatus, hidden, 
   const committed = resultStatus !== 'loading' && resultStatus !== 'unavailable' && selected?.target.kind === 'result' && result && matchesResultTarget(result, { resultId: selected.target.resultId, taskId: selected.taskId, conversationId: selected.conversationId }) ? result : null;
   const blocked = busy || !connected;
   const paging = blocked || pageStatus === 'loading';
-  return <section aria-label="Inbox" aria-busy={busy}>
+  return <section className="work-surface" aria-label="Inbox" aria-busy={busy}>
     <h2>Inbox</h2>
     <p>Saved updates remain here when notifications are off. Opening an update does not approve work or send anything to a model.</p>
     <button data-inbox-refresh type="button" disabled={!connected} aria-disabled={paging} onClick={() => { if (!paging) onReload(); }}>Refresh inbox</button>
@@ -35,10 +37,9 @@ export function Inbox({ items, selected, result, reading, resultStatus, hidden, 
     <p role="status" aria-live="polite">{pageStatus === 'loading' ? 'Loading Inbox page…' : pageStatus === 'ready' ? !items.length ? next ? 'No matching updates on this page. Continue to the next page.' : 'No matching updates on this page.' : `${items.length} updates on this page.` : ''}</p>
     {pageStatus === 'unavailable' && <p role="alert">Could not read Inbox page. {hasPage ? 'Showing the last confirmed page; it may be out of date. ' : ''}Use Refresh inbox to retry from the beginning.</p>}
     {error && <p role="alert">{error}</p>}
-    <ol aria-label="Saved updates" aria-busy={pageStatus === 'loading'}>{items.map(item => <li key={item.itemId}>
+    <ol aria-label="Saved updates" aria-busy={pageStatus === 'loading'}>{items.map(item => <WorkRow key={item.itemId} icon={InboxIcon} metadata={<><time dateTime={item.createdAt}>{item.createdAt}</time>{' '}{!item.read && <span aria-hidden="true" className="work-row-unread" />}{item.read ? 'Read' : 'Unread'}{item.hidden ? ' · Hidden' : ''}</>}>
       <button type="button" disabled={paging} aria-current={selected?.itemId === item.itemId ? 'true' : undefined} onClick={() => { if (!paging) onSelect(item.itemId); }}>{labels[item.target.kind]}</button>
-      {' '}<time dateTime={item.createdAt}>{item.createdAt}</time>{' '}{item.read ? 'Read' : 'Unread'}{item.hidden ? ' · Hidden' : ''}
-    </li>)}</ol>
+    </WorkRow>)}</ol>
     {next && <button type="button" disabled={paging || pageStatus !== 'ready'} onClick={() => { if (!paging && pageStatus === 'ready') onNext(next); }}>Next page</button>}
     {resultStatus === 'loading' && <p role="status">Loading selected result…</p>}
     {(resultStatus === 'unavailable' || selected?.target.kind === 'result' && !committed && resultStatus !== 'loading') && <p role="status">Committed result unavailable. Refresh authoritative Engine state.</p>}

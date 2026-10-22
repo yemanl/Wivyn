@@ -218,6 +218,8 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
     const node = selectedTaskRegion.current?.querySelector<HTMLElement>('[aria-label="Saved task instructions"]');
     const panel = node?.closest<HTMLElement>('.capability-manager');
     if (!node || !panel || node.closest('[hidden], [inert]')) return;
+    const active = node.ownerDocument.activeElement;
+    if (active && active !== node.ownerDocument.body && !node.contains(active)) return;
     const bounds = node.getBoundingClientRect(), viewport = panel.getBoundingClientRect();
     if (bounds.top < viewport.top) panel.scrollTop += bounds.top - viewport.top;
     else if (bounds.bottom > viewport.top + panel.clientHeight) panel.scrollTop += bounds.bottom - viewport.top - panel.clientHeight;
@@ -335,7 +337,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
       <button type="button" disabled={locked || detailState.status === 'loading'} onClick={() => void detailController.refresh()}>Refresh selected task detail</button>
       {detail && <TaskDetails detail={detail} busy={locked || detailState.status !== 'ready' || (!!operation && operation.status !== 'confirmed')} onCloseAttention={closeAttention} onRetry={binding => void run(() => reviewRetry(binding))} />}
     </section>}
-    {operation && <section aria-label="Attention closure operation" style={{ overflowWrap: 'anywhere' }}>
+    {operation && <section className="work-surface" aria-label="Attention closure operation" style={{ overflowWrap: 'anywhere' }}>
       <p>Closure target: {operation.input.taskId}. Source conversation: {operation.input.conversationId}. Request: {operation.input.requestId}.</p>
       <p role={operation.status === 'unknown' || operation.status === 'refused' ? 'alert' : 'status'}>{operation.message}</p>
       {['unknown', 'refused'].includes(operation.status) && <>
@@ -344,7 +346,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
       </>}
     </section>}
     {recovery && <TaskConfirmationRecovery controller={recovery} connected={connected} />}
-    <section aria-label="Background tasks"><h2>Background tasks</h2>
+    <section className="work-surface" aria-label="Background tasks"><h2>Background tasks</h2>
       {target && <p>Task source conversation: {target.conversationId}. Task: {target.taskId}.</p>}
       <p>Review instructions and allowance before creating a hidden task. Current owner grants apply; file publication still needs exact approval.</p>
       <label htmlFor={instructionsId}>Task instructions</label><textarea id={instructionsId} value={configurationState.source.retryOf ? configurationState.source.content : content} maxLength={8000} disabled={!!attempt || locked || !!configurationState.source.retryOf} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); configuration.content(e.target.value); }} />
@@ -359,7 +361,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
       </div>}
       {attempt && <button type="button" disabled>Review task</button>}
       {admissionBusy && <p role="status">Confirming the retained task admission…</p>}
-      {attempt && <OwnerConfirmation approvalId={attempt.requestId} source="Task allowance" ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
+      {attempt && <OwnerConfirmation approvalId={attempt.requestId} source="Task allowance" className="work-surface" ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
         <ul className="confirmation-effects"><li data-effect="+"><p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs} milliseconds. Counters survive restart.</p>
         <p>Tools: {attempt.capabilities.map(c => c.label).join(', ') || 'None'}. New grants are not inherited.</p>
         <ol aria-label="Ordered reviewed capabilities">{attempt.capabilities.map(c => <li key={c.id}>{c.label} ({c.id})</li>)}</ol>

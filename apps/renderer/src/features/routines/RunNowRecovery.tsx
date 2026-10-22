@@ -85,7 +85,7 @@ export function RunNowRecovery({ client, connected, busy, activeReceipt, onAccep
     const target = pending.restore(() => root.current?.querySelector<HTMLElement>('[data-run-request-detail] button:not(:disabled):not([aria-disabled="true"])') ?? refresh.current);
     if (target) revealRoutineControl(root.current?.closest<HTMLElement>('.capability-manager') ?? null, document.activeElement as HTMLElement | null);
   });
-  return <section ref={root} aria-label="Retained Run now requests" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
+  return <section ref={root} className="work-surface work-recovery" aria-label="Retained Run now requests" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
     <h2>Retained Run now requests</h2>
     <p>Retained requests remain available independently of routine pages and history membership. Inspecting one never resends it.</p>
     <p>Local capture preserves the original request across quit. Discovery and inspection do not resend it.</p>

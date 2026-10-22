@@ -6,7 +6,7 @@ export function RunReceipt({ state, connected, busy, onRefresh, onOpen }: { stat
   const ack = receipt.acknowledgement;
   const current = state.confirmed;
   const blocked = !connected || busy || state.status === 'loading';
-  return <section aria-label="Requested routine run" data-receipt-occurrence={ack.occurrenceId} style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
+  return <section className="work-surface work-recovery" aria-label="Requested routine run" data-receipt-occurrence={ack.occurrenceId} style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
     <h2>Requested routine run</h2>
     <p>{receipt.title}. Routine: {receipt.routineId}. Source conversation: {receipt.conversationId}.</p>
     <p>Occurrence: {ack.occurrenceId}. Saved revision {ack.revision}; Run now (run_now). Engine-saved request time: <time dateTime={ack.scheduledAt}>{ack.scheduledAt}</time>.</p>

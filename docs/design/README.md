@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations implemented and validated. T-11 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope
 
@@ -120,3 +120,12 @@ Risk/expired states use rose without adding demo holds or timers. The
 [implementation and validation record](../evidence/t10-owner-confirmations/README.md)
 records actual frozen checks and source-bound Electron captures separately from
 final independent acceptance.
+
+
+## Background-work rows (T-11)
+
+CLI-generated Nova Item composition supplies one native-li row across Inbox,
+routines/occurrences, task summaries and existing Activity. Original hierarchy,
+content, controls and explicit decisions remain. T-9 traces and T-10 confirmations
+retain their library presentation inside the shared composition. See the
+[matched native captures and acceptance record](../evidence/issue-126/README.md).

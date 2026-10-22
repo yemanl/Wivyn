@@ -98,3 +98,26 @@ for (const failResult of [false, true]) test(`accepted same-task navigation ${fa
   else { assert.equal(f.states.at(-1)?.result?.resultId, id(101)); assert.deepEqual(f.states.at(-1)?.result?.sources, report(1).sources); }
   const settled = f.states.length; await f.flush(); assert.equal(f.states.length, settled, 'poll commits do not reset settled result state'); f.dispose();
 });
+
+test('late exact-detail reveal respects a focused parent return control and consumes its one-time request', () => {
+  const source = readFileSync(new URL('../../TaskWorkspace.tsx', import.meta.url), 'utf8');
+  const tree = ts.createSourceFile('TaskWorkspace.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback = '';
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node) && node.expression.getText(tree) === 'useLayoutEffect' && node.arguments[0]?.getText(tree).includes('Reveal a new detail destination once')) callback = node.arguments[0].getText(tree);
+    ts.forEachChild(node, visit);
+  }
+  visit(tree); assert.ok(callback);
+  for (const owner of ['body', 'return', 'instructions'] as const) {
+    const body = {}, back = {};
+    const document = { body, activeElement: body };
+    const panel = { scrollTop: 100, clientHeight: 100, getBoundingClientRect: () => ({ top: 0 }) };
+    const node = { ownerDocument: document, contains: (value: unknown) => value === node, closest: (selector: string) => selector === '.capability-manager' ? panel : null, getBoundingClientRect: () => ({ top: 300, bottom: 350 }) };
+    document.activeElement = owner === 'body' ? body : owner === 'return' ? back : node;
+    const target = binding(1), detailState = { status: 'ready' }, targetSource = { current: { finish: () => true, dispose() {} } as unknown };
+    const effect = evaluate('return (' + callback + ');', { targetSource, connected: true, detailController: { state: () => detailState }, detailState, target, detail: { task: target, resultId: null }, selectedTaskRegion: { current: { querySelector: () => node } } }) as () => void;
+    effect(); assert.equal(panel.scrollTop, owner === 'return' ? 100 : 350, owner);
+    assert.equal(targetSource.current, null, 'the request is consumed even when parent focus prevents reveal');
+    panel.scrollTop = 55; effect(); assert.equal(panel.scrollTop, 55, 'later commits cannot replay reveal');
+  }
+});
