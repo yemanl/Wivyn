@@ -60,3 +60,12 @@ pixel outside their scroll viewport. The capture setup now uses the established
 comparison records all actual CSS files through the standard Node glob API, so
 its source inventory continues to work before and after stylesheet deletion.
 No product behavior or assertion/timeout is changed by these capture corrections.
+
+
+The first complete native run passed 249/250 and detected a real focus-visibility
+regression in the unchanged Skill keyboard/media journey: native focus reveal
+rounded the enlarged Close button to an integer scroll offset, clipping about
+0.4px of its border at the panel edge. Shared native scroll padding/margins now
+reserve 8px for the focused control and outline, without adding JavaScript scroll
+ownership or touching the assertion/timeout. New-head affected and complete
+verification, rather than the failed head, must establish acceptance.
