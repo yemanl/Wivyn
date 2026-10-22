@@ -36,7 +36,7 @@ test('desktop shell: keyboard and pointer resize, panel return, compact geometry
     await desktop.capture(`shell-${size[0]}x${size[1]}`);
   }
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
-  await handle().focus(); await expect(handle()).toBeFocused();
+  await handle().focus(); await handle().press('ArrowRight'); await expect(handle()).toBeFocused();
   expect(await handle().evaluate(element => getComputedStyle(element).outlineWidth)).toBe('2px');
   await desktop.capture('shell-forced-colors-keyboard-resize');
   await page.getByLabel('Conversation information', { exact: true }).click();
