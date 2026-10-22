@@ -99,3 +99,13 @@ icons change. Existing Settings remains in Routines & inbox; no fictitious model
 selector, counts or controls are introduced. The native titlebar is unchanged.
 The [implementation and validation record](../evidence/t8-desktop-shell/README.md)
 distinguishes the authored shell from completed Electron proof and later cards.
+
+
+## Conversation application (T-9, under validation)
+
+The existing conversation uses library Conversation/Message structure with a
+shared reading size and color-only role distinction. Current native tool/status
+information becomes library trace/status rows; the composer uses Prompt Input
+without adding unsupported controls. The existing Find, reading, draft and
+admission controllers keep ownership. The [acceptance and provenance record](../evidence/t9-conversation-components/README.md)
+tracks actual validation separately from authored code and later approval cards.

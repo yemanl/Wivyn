@@ -1,4 +1,7 @@
 import React from 'react';
+import { ChainOfThought, ChainOfThoughtStep } from '../../components/ai-elements/chain-of-thought';
+import { SystemMessage } from '../../components/ui/system-message';
+import { Wrench } from 'lucide-react';
 import type { ActivityClientState } from './reducer.js';
 
 /** Pure private-desktop view: no transport, command authority, auto-focus, scrolling or animation. */
@@ -6,17 +9,17 @@ export function ActivityView({ state, showCommitted = true }: { state: ActivityC
   const projection = state.projection;
   const connected = state.connection === 'live';
   return <section aria-label="Agent activity" aria-busy={connected && ['queued', 'running', 'tools', 'retrying'].includes(projection?.status ?? '')}>
-    <p role="status" aria-live="polite">{connected ? `Agent: ${projection?.status ?? 'idle'}`
+    <SystemMessage className="activity-status" isIconHidden role="status" aria-live="polite">{connected ? `Agent: ${projection?.status ?? 'idle'}`
       : state.connection === 'connecting' ? 'Connecting to agent activity…'
-        : 'Activity disconnected. Reconnect to refresh execution state.'}</p>
+        : 'Activity disconnected. Reconnect to refresh execution state.'}</SystemMessage>
     {projection?.provisional && connected && <div aria-label="Provisional assistant output">
       <strong>Provisional — not a final answer</strong>
       <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{projection.provisional.text}</p>
       {projection.provisional.truncated && <p>Partial text shortened.</p>}
     </div>}
-    {!!projection?.tools.length && <ul aria-label="Tool activity">{projection.tools.map(tool => <li key={tool.id}>
-      {tool.name === 'tool' ? 'Tool' : tool.name}: {connected ? tool.status : `${tool.status} (last observed)`}
-    </li>)}</ul>}
+    {!!projection?.tools.length && <ChainOfThought open className="activity-trace"><ul aria-label="Tool activity">{projection.tools.map(tool => <li key={tool.id}>
+      <ChainOfThoughtStep icon={Wrench} data-tool-status={tool.status} className="activity-step" label={`${tool.name === 'tool' ? 'Tool' : tool.name}: ${connected ? tool.status : `${tool.status} (last observed)`}`} />
+    </li>)}</ul></ChainOfThought>}
     {showCommitted && !!projection?.requests.length && <ol aria-label="Recent request outcomes">{projection.requests.map(request => <li key={request.requestId}>
       {request.status === 'committed' ? <><strong>Committed answer</strong>
         <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{request.answer.text}</p>

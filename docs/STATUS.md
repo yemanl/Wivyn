@@ -2908,3 +2908,20 @@ reports no issues. The owner-approved persistent session, explicit separator ID
 and one-use guarded task-detail reveal resolve all failures found in this slice.
 Documentation-only delivery commits retain exact source-bound Electron evidence
 and rerun ordinary gates. T-9 through T-14 remain ordered follow-ups.
+
+
+## T-9: conversation components (implementation under validation)
+
+On top of merged T-8, Transcript now composes AI Elements Conversation/Message
+and the existing composer uses Prompt Input. Exact requests, text-node Find,
+per-conversation reading/follow intent, controlled drafts and admission identities
+retain their existing owners. Activity uses AI Elements trace rows and prompt-kit
+status presentation without changing the reducer, transport or final-answer owner.
+Message roles share 15px/1.75 reading type and a 760px column without bubbles.
+
+Copied components and exact dependencies are recorded in the
+[T-9 acceptance/provenance record](evidence/t9-conversation-components/README.md).
+Typecheck, Activity checks and local script checks pass; complete isolated Electron,
+real screenshot collection and fresh independent Review remain pending. No Engine,
+IPC/DTO, native window, apps/web or trusted-harness change is included. T-10 through
+T-14 remain ordered follow-ups.
