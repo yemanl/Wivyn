@@ -418,3 +418,17 @@ delivered #115 receipt session before cleanup, so failed removal retains verifie
 acceptance separately from uncertain local cleanup. Exact v13 status and the existing task/result/Back path
 remain unchanged. Conditions/bounds are in the
 [v14 contract](CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119).
+
+
+## T-8 desktop presentation ownership
+
+`apps/renderer/src/DesktopShell.tsx` composes the generated Nova Sidebar and
+Resizable primitives. Zustand owns shell panel selection and bounded sidebar
+width only; the persistent app-local Electron session retains the width through
+Quit. Engine snapshots, conversation selection, drafts, committed reports and
+operation/recovery identities keep their existing owners. The renderer writes no
+Engine data into browser storage. Window and protocol registration share one
+partition constant; sandbox, sender validation, permissions and network denial
+remain intact. Exact task navigation without a report reveals its instructions
+once inside its panel, using the existing focus-source guard. Reports retain their
+own reading lifecycle. See the [acceptance/provenance record](evidence/t8-desktop-shell/README.md).

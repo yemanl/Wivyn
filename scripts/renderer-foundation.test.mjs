@@ -49,7 +49,7 @@ test('production Vite pipeline generates utilities and bundles Sonner CSS withou
   assert.match(css,/\.shrink-0\s*\{\s*flex-shrink:\s*0/,'generated utility used by the admission control');
   assert.match(css,/\.bg-primary\s*\{\s*background-color:\s*var\(--primary\)/);
   assert.doesNotMatch(css,/@theme\s|@import\s|@tailwind\s/,'CSS must be compiled');
-  assert.doesNotMatch(css,/::file-selector-button/,'Preflight must not reset existing native controls');
+  assert.doesNotMatch(css, /(?:^|[\n,])\s*::file-selector-button\s*[, {]/m, 'Preflight must not reset existing native controls');
 });
 
 test('idle production presentation retains one Sonner section without fabricating a toast list', async () => {

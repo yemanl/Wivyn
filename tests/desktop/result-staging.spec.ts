@@ -9,7 +9,7 @@ const message = (page: Page) => page.getByRole('textbox', { name: 'Message', exa
 const resultRegion = (page: Page) => page.getByRole('region', { name: 'Scrollable committed answer', exact: true });
 async function back(page: Page) {
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
-  await expect(page.locator('.context-bar button:focus')).toHaveCount(1);
+  await expect(page.getByRole('navigation', { name: 'Workspace panels', exact: true }).locator('button:focus')).toHaveCount(1);
 }
 async function observe(app: ElectronApplication, holdSubmission = false) {
   await app.evaluate(({ ipcMain }, holdSubmission) => {

@@ -9,19 +9,21 @@
   },
   "dependencies": {
     "@wivyn/contracts": "workspace:*",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "radix-ui": "1.8.1",
     "class-variance-authority": "0.7.1",
+    "cn": "0.5.0",
     "lucide-react": "1.61.0",
     "motion": "14.5.0",
+    "radix-ui": "1.8.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-resizable-panels": "4.14.8",
     "sonner": "2.0.8",
-    "cn": "0.5.0"
+    "zustand": "5.0.16"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4.3.3",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "tailwindcss": "4.3.3",
-    "@tailwindcss/vite": "4.3.3"
+    "tailwindcss": "4.3.3"
   }
 }
