@@ -55,7 +55,7 @@ test('real Electron: keyless history, narrow bridge, sandbox and denied boundari
   await app.evaluate(async ({ BrowserWindow }) => {
     const current = BrowserWindow.getAllWindows()[0]!;
     const prefs = (current.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
-    const extra = new BrowserWindow({ show: false, webPreferences: { preload: prefs.preload!, sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'wivyn-desktop' } });
+    const extra = new BrowserWindow({ show: false, webPreferences: { preload: prefs.preload!, sandbox: true, contextIsolation: true, nodeIntegration: false, session: current.webContents.session } });
     await extra.loadURL('wivyn://app/index.html');
   });
   const untrusted = await extraWindow;
