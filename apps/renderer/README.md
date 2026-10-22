@@ -938,7 +938,8 @@ unchanged. Desktop layout applies at both 900×700 and 760×560, with no mobile 
 
 `shell-store.ts` uses Zustand for the shell panel and sidebar width. Only the
 bounded width is persisted under `wivyn-desktop-layout`; panels reopen closed after
-Renderer restart. Engine snapshots, conversation selection, drafts, reports and
+Renderer restart. The owner-approved persistent desktop session retains width
+through complete Quit. Engine snapshots, conversation selection, drafts, reports and
 recovery identities remain with their existing owners. Invalid preferences use
 the default width and unavailable storage leaves resizing usable in memory.
 `DesktopShell.tsx` owns only frame composition; `shell.css` uses canonical tokens.

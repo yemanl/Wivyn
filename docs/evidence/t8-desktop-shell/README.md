@@ -3,8 +3,8 @@
 [Issue #128](https://github.com/Yeman-sker/Wivyn/issues/128) implements the second
 ordered redesign card, on top of foundation PR
 [#125](https://github.com/Yeman-sker/Wivyn/pull/125). It does not incorporate the
-separate T-11 work-row candidate. Engine, IPC, DTOs, native window configuration
-and `apps/web` are unchanged.
+separate T-11 work-row candidate. Engine, IPC, DTOs, native titlebar and `apps/web` are unchanged. The owner
+additionally approved the durable Electron session needed for width persistence.
 
 ## Acceptance map
 
@@ -49,6 +49,19 @@ generated Input’s class-scoped `file:` utilities. The global-reset assertion s
 active. The existing result-staging spec now locates launcher focus within the named
 Workspace panels navigation instead of the former top bar. Its focus-count,
 report/draft preservation and no-effect assertions remain.
+
+## Durable desktop preference owner
+
+Independent review and genuine complete-process restart at `6d3c04a` reproduced
+296px before Quit and 240px after reopen. The previous `wivyn-desktop` Electron
+partition was in memory, so renderer localStorage could not meet persistence.
+The owner explicitly authorized all necessary changes and rejected compatibility
+debt. Main now uses one `DESKTOP_PARTITION = 'persist:wivyn-desktop'` constant for
+both BrowserWindow and protocol registration. No migration of the old ephemeral
+session is needed. Browser session storage now lives in Chromium userData; the
+renderer writes only the bounded width, never panel, draft or Engine state.
+Sandbox/context isolation, app-local asset and network policies remain intact.
+The exact full-process restart assertion remains mandatory and unchanged.
 
 ## Actual validation
 

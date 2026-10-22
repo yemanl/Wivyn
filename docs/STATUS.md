@@ -2894,8 +2894,9 @@ The renderer composes generated shadcn Nova Sidebar and Resizable primitives int
 an inset desktop navigation and resizable main region with a 54px header. Existing
 conversation create/select/rename/archive/filter/pin handlers and panel entry points
 are retained. Conversation Info and its local-storage/provider disclosure remain;
-Electron native window configuration and all Engine/IPC contracts are unchanged.
-Zustand owns shell panel selection and a bounded persisted sidebar width only.
+The owner-approved persistent Electron partition saves the layout preference
+across full Quit; native titlebar/security settings and Engine/IPC contracts remain
+unchanged. Zustand owns shell panel selection and a bounded persisted sidebar width only.
 Report, draft and recovery state keep their original owners. No T-11 candidate
 code is incorporated. See [acceptance, provenance and actual checks](evidence/t8-desktop-shell/README.md).
 
