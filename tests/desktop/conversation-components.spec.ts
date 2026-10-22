@@ -38,5 +38,8 @@ test('conversation components: native plain text, shared reading type, IME guard
   await expect(page.getByRole('list', { name: 'Tool activity', exact: true })).toContainText('read_text_file: completed');
   await expect(page.locator('.activity-step').first()).toBeVisible();
   await expect(page.locator('.activity-status')).toContainText('Agent:');
+  await page.getByRole('button', { name: 'Latest messages', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Tool activity', exact: true }).getByText('read_text_file: completed', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.activity-status')).toBeInViewport({ ratio: 1 });
   await desktop.capture('conversation-components-real-tool-trace');
 });
