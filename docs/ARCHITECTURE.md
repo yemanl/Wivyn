@@ -445,3 +445,14 @@ AI SDK imports are types only. Activity's existing reducer/attachment projects i
 library trace/status components, while committed answers remain in saved history.
 The [source/evidence record](evidence/t9-conversation-components/README.md) maps
 component provenance, retained behavior, exact dependencies and real Electron proof.
+
+
+### T-10 owner-confirmation presentation
+
+`OwnerConfirmation` composes generated AI Elements Confirmation and Nova Alert;
+its native section retains the caller's accessible identity, keyboard handler and
+ref. Existing callbacks use ConfirmationAction/Button directly so library request-
+only visibility cannot remove terminal or recovery controls. Only presentation
+status is mapped into the library; no AI SDK model execution or approval transport
+is installed. Native file/routine/task/memory controllers remain authoritative.
+See [provenance and acceptance evidence](evidence/t10-owner-confirmations/README.md).

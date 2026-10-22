@@ -39,6 +39,13 @@ test('mounted lost committed ACK: full Engine/Electron restart restores exact re
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
   const source = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
   await tasks(page); await review(page, 'Saved committed confirmation 中文 <b>inert</b>');
+  const allowanceReview = page.getByRole('region', { name: 'Confirm task allowance', exact: true });
+  await allowanceReview.locator('.confirmation-source').scrollIntoViewIfNeeded();
+  await expect(allowanceReview.locator('.confirmation-source')).toBeInViewport({ ratio: 1 });
+  await desktop.capture('t10-task-allowance-review');
+  await allowanceReview.getByRole('button', { name: 'Confirm and create task', exact: true }).focus();
+  await expect(allowanceReview.getByRole('button', { name: 'Confirm and create task', exact: true })).toBeInViewport({ ratio: 1 });
+  await desktop.capture('t10-task-allowance-answers');
   expect(await page.evaluate(() => window.wivyn.proactive.confirmations!.summaries())).toEqual([]);
   await page.getByRole('button', { name: 'Cancel review', exact: true }).click();
   expect(await page.evaluate(() => window.wivyn.proactive.confirmations!.summaries())).toEqual([]);
@@ -62,6 +69,13 @@ test('mounted lost committed ACK: full Engine/Electron restart restores exact re
   expect(await page.evaluate(v => window.wivyn.proactive.confirmations!.read(v), { conversationId: source, taskId: saved.taskId, requestId: saved.requestId })).toEqual(saved);
   expect(await page.evaluate(v => window.wivyn.proactive.task({ conversationId: v.conversationId, taskId: v.taskId }), saved)).toEqual(before);
   expect(desktop.calls()).toBe(1); expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
+  const savedCard = region.locator('.owner-confirmation');
+  await savedCard.locator('.confirmation-source').scrollIntoViewIfNeeded();
+  await expect(savedCard.locator('.confirmation-source')).toBeInViewport({ ratio: 1 });
+  await desktop.capture('t10-retained-confirmation-review');
+  const acknowledge = savedCard.getByRole('button', { name: 'Acknowledge admitted confirmation', exact: true });
+  await acknowledge.focus(); await expect(acknowledge).toBeInViewport({ ratio: 1 });
+  await desktop.capture('t10-retained-confirmation-answers');
   const owner = Number(await readFile(join(desktop.directory, 'engine.lock/owner'), 'utf8')); process.kill(owner, 'SIGTERM');
   await expect(page.getByRole('region', { name: 'Retained task confirmations', exact: true })).toContainText('Engine disconnected');
   await expect(exact).toContainText(saved.content);

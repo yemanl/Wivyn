@@ -1,3 +1,5 @@
+import { ConfirmationAction } from './components/ai-elements/confirmation';
+import { OwnerConfirmation } from './components/OwnerConfirmation';
 import { createTaskReportMemory, restoreTaskReport } from './features/tasks/report-memory';
 import type { TaskReportMemory } from './features/tasks/report-memory';
 import { refuseResult } from './features/tasks/result-staging';
@@ -357,22 +359,23 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
       </div>}
       {attempt && <button type="button" disabled>Review task</button>}
       {admissionBusy && <p role="status">Confirming the retained task admission…</p>}
-      {attempt && <section ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
-        <p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs} milliseconds. Counters survive restart.</p>
+      {attempt && <OwnerConfirmation approvalId={attempt.requestId} source="Task allowance" ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
+        <ul className="confirmation-effects"><li data-effect="+"><p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs} milliseconds. Counters survive restart.</p>
         <p>Tools: {attempt.capabilities.map(c => c.label).join(', ') || 'None'}. New grants are not inherited.</p>
         <ol aria-label="Ordered reviewed capabilities">{attempt.capabilities.map(c => <li key={c.id}>{c.label} ({c.id})</li>)}</ol>
         {attempt.retryOf && <p>A new identity is linked to the earlier attempt {attempt.retryOf}. Uncertain operations are not replayed.</p>}
-        <button type="button" disabled={!connected} aria-disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
+        </li></ul>
+        <div className="confirmation-answers"><ConfirmationAction type="button" disabled={!connected} aria-disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
           if (!locked && !admissions.get(attempt.conversationId)) { continuationVersion.current++; void run(() => confirm(attempt), true); }
-        }}>Confirm and create task</button>
-        <button type="button" disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => { if (locked || admissions.get(attempt.conversationId)) return; continuationVersion.current++; setAttempt(undefined); configuration.edit(); void configuration.refresh(); }}>Edit configuration</button>
-        <button type="button" disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
+        }}>Confirm and create task</ConfirmationAction>
+        <ConfirmationAction variant="outline" type="button" disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => { if (locked || admissions.get(attempt.conversationId)) return; continuationVersion.current++; setAttempt(undefined); configuration.edit(); void configuration.refresh(); }}>Edit configuration</ConfirmationAction>
+        <ConfirmationAction variant="outline" type="button" disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
           if (locked || admissions.get(attempt.conversationId)) return;
           continuationVersion.current++; setAttempt(undefined); retry.current = null; setError('');
           if (attempt.retryOf) configuration.restore(ordinaryConfiguration.current, { conversationId, content, retryOf: null }); else configuration.edit();
           void configuration.refresh();
-        }}>Cancel review</button>
-      </section>}
+        }}>Cancel review</ConfirmationAction></div>
+      </OwnerConfirmation>}
     </section>
     {retry.current && error && <button ref={operationRetry} type="button" disabled={locked} onClick={() => void run(retry.current!)}>Retry original task operation</button>}
     {page.items.filter(t => t.status === 'running' || t.status === 'queued').slice(0, 4).map(t => <section key={t.taskId} aria-label="Task activity"><CapabilityActivity conversationId={conversationId} taskId={t.taskId} /></section>)}

@@ -1,4 +1,6 @@
+import { ConfirmationAction } from '../../components/ai-elements/confirmation';
 import React from 'react';
+import { OwnerConfirmation } from '../../components/OwnerConfirmation';
 import type { Occurrence, Routine, RoutineProposalView } from '@wivyn/contracts';
 import { RoutineDecisionSchema } from '@wivyn/contracts';
 const text = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } as const;
@@ -34,20 +36,23 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
     <button type="button" disabled={!connected} aria-disabled={paging} onClick={() => { if (!paging) onReload(); }}>Refresh routines</button>
     <ul aria-label="Plans awaiting confirmation">{proposals.map(({ proposal: p, state }) => {
       const canConfirm = !blocked && state === 'pending' && Date.parse(now) < Date.parse(p.expiresAt);
-      return <li key={p.proposalId}>
+      const expired = state === 'expired' || (state === 'pending' && Date.parse(now) >= Date.parse(p.expiresAt));
+      return <li key={p.proposalId}><OwnerConfirmation approvalId={p.proposalId} source="Routine plan" pending={state === 'pending'} tone={expired ? 'expired' : state === 'superseded' ? 'risk' : undefined}>
         <h3>{p.title}</h3><p>Proposal: {p.proposalId}</p><p>{scheduleText(p.schedule)}</p>
         <p>Originating chat: {p.conversationId}</p><p style={text}>{p.content}</p>
-        <p style={text}>Tools: {p.capabilities.map(c => `${c.label} (${c.id})`).join(', ') || 'None'}</p>
+        <ul className="confirmation-effects"><li data-effect={p.expectedRevision === 0 ? '+' : '~'}><p style={text}>Tools: {p.capabilities.map(c => `${c.label} (${c.id})`).join(', ') || 'None'}</p>
         <p>Routine: {p.routineId}; expected revision {p.expectedRevision}. Digest: {p.digest}. Confirming activates normal scheduling for this revision, including a previously paused plan. Eligible due work may start immediately. Run now is a separate explicit operation.</p>
         <p>Limit: {p.budget.modelRequests} model requests, {p.budget.toolCalls} tool calls, {p.budget.durationMs / 1000} seconds. Your model provider receives the instructions.</p>
         <p>Missing local times are skipped; repeated times run at the earlier instant. The time zone stays fixed.</p>
+        </li></ul>
         <p role="status">{state === 'pending' && !canConfirm && !blocked ? 'expired' : state}. Confirmation expires at {p.expiresAt}.</p>
-        <button type="button" data-proposal-confirm={p.proposalId} disabled={!canConfirm} onClick={() => { if (canConfirm) onConfirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: p.expectedRevision }); }}>Confirm this exact plan</button>
+        <div className="confirmation-answers"><ConfirmationAction type="button" data-proposal-confirm={p.proposalId} disabled={!canConfirm} onClick={() => { if (canConfirm) onConfirm({ proposalId: p.proposalId, digest: p.digest, expectedRevision: p.expectedRevision }); }}>Confirm this exact plan</ConfirmationAction>
         {state === 'expired' && p.expectedRevision === 0 && onPrepareExpired && <>
           <p>The original confirmation expired. Preparing a fresh review copies this definition for editing and does not activate work. Review creates a new preview; separate confirmation is required.</p>
-          <button type="button" data-expired-prepare={p.proposalId} disabled={blocked} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={() => { if (!blocked) onPrepareExpired({ proposal: p, state }); }}>Prepare a fresh review</button>
+          <ConfirmationAction variant="outline" type="button" data-expired-prepare={p.proposalId} disabled={blocked} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={() => { if (!blocked) onPrepareExpired({ proposal: p, state }); }}>Prepare a fresh review</ConfirmationAction>
         </>}
-      </li>;
+        </div>
+      </OwnerConfirmation></li>;
     })}</ul>
     <label><input type="checkbox" checked={activeOnly} disabled={!connected} aria-disabled={busy} onChange={event => { if (!blocked) onActiveOnly?.(event.target.checked); }} />Show only active routines</label>
     <p>Active means the saved plan is active; it does not guarantee dispatch or available tools and provider. Refresh from the beginning to see later additions or status changes behind this page.</p>

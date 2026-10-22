@@ -1,4 +1,6 @@
+import { ConfirmationAction } from '../../components/ai-elements/confirmation';
 import React from 'react';
+import { OwnerConfirmation } from '../../components/OwnerConfirmation';
 import type { ActionDecision, ActionResult } from '@wivyn/contracts';
 
 /** Pure review component: parent owns validated IPC, pending/uncertain state, and result reconciliation. */
@@ -11,9 +13,9 @@ export function ActionReview({ result, busy, error, onResume, onDecision, preser
   const p = result.proposal;
   const decide = (decision: ActionDecision['decision']) => { if (!busy && result.status === 'proposed') onDecision({ schemaVersion: 1, proposalId: p.proposalId,
     conversationId: p.conversationId, proposalDigest: p.proposalDigest, decision }); };
-  return <section aria-label="Review file action" aria-busy={busy}>
+  return <OwnerConfirmation approvalId={p.proposalId} source="File action" pending={result.status === 'proposed'} tone={result.reason === 'expired' ? 'expired' : ['stale', 'uncertain', 'failed'].includes(result.status) ? 'risk' : undefined} aria-label="Review file action" aria-busy={busy}>
     <h2>{p.operation === 'create_text' ? 'Create text file' : 'Replace text file'}</h2>
-    <p><strong>Workspace-relative path:</strong> <code>{p.path}</code></p>
+    <ul className="confirmation-effects"><li data-effect={p.operation === 'create_text' ? '+' : '~'}><p><strong>Workspace-relative path:</strong> <code>{p.path}</code></p></li></ul>
     <p>Source conversation: <code>{p.conversationId}</code></p>
     <p>Proposal: <code>{p.proposalId}</code></p>
     <details open><summary>Exact proposed text</summary>
@@ -30,11 +32,13 @@ export function ActionReview({ result, busy, error, onResume, onDecision, preser
     <p role="status">{result.status}{result.reason === 'none' ? '' : `: ${result.reason}`}</p>
     {result.status === 'uncertain' && <p>Outcome is uncertain. Inspect the target manually before proposing another operation. This action will not be retried.</p>}
     {error && <p role="alert">{error}</p>}
+    <div className="confirmation-answers">
     {result.status === 'approved' && onResume && <div>
       <p>Approval is recorded but execution never started, for example after a restart. Resuming rechecks this exact proposal, its expiry, the workspace grant and the target; work that already ran is never repeated.</p>
-      <button ref={onResumeRemoved} type="button" disabled={preserveFocus ? undefined : busy} aria-disabled={preserveFocus ? busy : undefined} onClick={() => { if (!busy) onResume(); }}>Resume approved change</button>
+      <ConfirmationAction variant="outline" ref={onResumeRemoved} type="button" disabled={preserveFocus ? undefined : busy} aria-disabled={preserveFocus ? busy : undefined} onClick={() => { if (!busy) onResume(); }}>Resume approved change</ConfirmationAction>
     </div>}
-    <button type="button" disabled={preserveFocus ? undefined : busy || result.status !== 'proposed'} aria-disabled={preserveFocus ? busy || result.status !== 'proposed' : undefined} onClick={() => decide('deny')}>Deny</button>
-    <button type="button" disabled={preserveFocus ? undefined : busy || result.status !== 'proposed'} aria-disabled={preserveFocus ? busy || result.status !== 'proposed' : undefined} onClick={() => decide('approve')}>Approve exact change</button>
-  </section>;
+    <ConfirmationAction variant="outline" type="button" disabled={preserveFocus ? undefined : busy || result.status !== 'proposed'} aria-disabled={preserveFocus ? busy || result.status !== 'proposed' : undefined} onClick={() => decide('deny')}>Deny</ConfirmationAction>
+    <ConfirmationAction type="button" disabled={preserveFocus ? undefined : busy || result.status !== 'proposed'} aria-disabled={preserveFocus ? busy || result.status !== 'proposed' : undefined} onClick={() => decide('approve')}>Approve exact change</ConfirmationAction>
+    </div>
+  </OwnerConfirmation>;
 }
