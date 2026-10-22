@@ -202,9 +202,9 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
   useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); if (!connected) resultLookup.suspend(); }, [connected, detailController]);
   useEffect(() => {
     targetSource.current = target && !restoredReport.current ? captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) : null;
-    if (target) void detailController.select(target);
     return () => { targetSource.current?.dispose(); targetSource.current = null; };
-  }, [target?.conversationId, target?.taskId, targetNavigation, detailController]);
+  }, [target?.conversationId, target?.taskId, targetNavigation]);
+  useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, targetNavigation, detailController]);
   useLayoutEffect(() => {
     const source = targetSource.current;
     if (!source) return;
