@@ -46,11 +46,11 @@ original mounted routine-run assertion and timeout remain unchanged.
 
 ## Completed current-head host evidence
 
-Product/test head `267825b5a82a5433220b834a5241bec1af129035` is based on merged T-10 `ee633b019704777105b1057889dd0d0267a8a21b`.
+Product/test head `2884f71c8a7d7feff950beaba0755aab5dc9929c` is based on merged T-10 `ee633b019704777105b1057889dd0d0267a8a21b`.
 The final frozen preparation, docs, full typecheck, **1,035 core/integration tests**,
 **31 script passes / one existing Linux platform skip**, smoke, build and bundle
-checks pass. Prior-failing routine-run and row files pass **6/6**
-focused actual Electron journeys. COMPLETE actual isolated Electron passes
+checks pass. Prior-failing routine-run and row files passed **6/6** focused journeys at the
+unchanged product source; those cases also pass in this corrected-head full suite. COMPLETE actual isolated Electron passes
 **248/248**, with zero failures, retries or skips. The unchanged frozen renderer
 graph contains **105 external package names, no duplicate versions**.
 
@@ -83,3 +83,11 @@ Documentation-only delivery reruns frozen/offline gates and inherits this exact
 complete Electron proof under existing policy. Final SHA/diff binding is retained
 in `state/manual-t11-delivery.json`; fresh independent Review remains a merge gate.
 Native macOS IME/screen-reader/tray, Windows and packaging remain unverified.
+
+Independent review of the earlier delivery accepted A1–A6 and found only two
+new feature-README clauses with stale pending validation status. Those clauses
+now defer to this canonical record. The correction changes Markdown only, but
+because the feature READMEs live outside docs/, the corrected head above repeats
+all frozen/offline gates and the COMPLETE 248-case Electron suite. No product or
+test code changed. Final documentation-only delivery inherits this new full proof;
+review disposition remains recorded in PR #127.

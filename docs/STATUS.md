@@ -2959,7 +2959,7 @@ presentation and authority. Native list hierarchy, exact hooks/refs, controls,
 read/unread decisions, paging and all recovery owners remain. Long text wraps
 without clamping; unread uses a pale dot.
 
-At `267825b5a82a`, frozen preparation and every ordinary gate pass, including
+At `2884f71c8a7d`, frozen preparation and every ordinary gate pass, including
 1,035 core/integration tests and 31 script passes/one Linux platform skip. The
 6-case affected run and COMPLETE 248-case isolated Electron suite pass.
 Twenty-six real baseline/candidate screenshot pairs cover thirteen states at both
@@ -2969,3 +2969,8 @@ unchanged native assertion. Historical failed attempts are separate evidence.
 See the [current source/provenance and actual checks](evidence/issue-126/README.md).
 Documentation-only delivery retains exact Electron proof and reruns offline gates
 before fresh independent acceptance Review. T-12 through T-14 remain in order.
+
+The feature-README validation-status note from independent Review is corrected.
+The Markdown-only correction nevertheless repeated complete frozen/offline and
+248-case native verification because the files sit outside docs/. Product and
+test source remain unchanged; the canonical evidence and PR record bind the result.
