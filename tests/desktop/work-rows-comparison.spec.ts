@@ -139,7 +139,8 @@ test('work rows comparison: native routine receipt/task/Back, Inbox decisions an
   await capture.state('inbox-read-selected', savedRows.nth(items.findIndex(i => i.itemId === item.itemId)));
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
   const markUnread = region(page, 'Update details').getByRole('button', { name: 'Mark unread', exact: true });
-  await markUnread.focus(); await expect(markUnread).toBeFocused();
+  await markUnread.focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
+  await expect(markUnread).toBeFocused();
   expect(await markUnread.evaluate(el => getComputedStyle(el).outlineWidth)).toBe('2px');
   await capture.state('inbox-forced-reduced', markUnread);
   expect(desktop.calls()).toBe(calls);
