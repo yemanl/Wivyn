@@ -432,3 +432,16 @@ partition constant; sandbox, sender validation, permissions and network denial
 remain intact. Exact task navigation without a report reveals its instructions
 once inside its panel, using the existing focus-source guard. Reports retain their
 own reading lifecycle. See the [acceptance/provenance record](evidence/t8-desktop-shell/README.md).
+
+
+## T-9 conversation presentation ownership
+
+The saved Transcript composes AI Elements Conversation/Message; its existing
+Find, per-conversation offset and follow controller retains sole reading ownership
+through the library's public scroller reference and target callback. Prompt Input
+uses the existing controlled draft/admission handler, including native text paste,
+length and composition/229 guards. No renderer model-request path is introduced:
+AI SDK imports are types only. Activity's existing reducer/attachment projects into
+library trace/status components, while committed answers remain in saved history.
+The [source/evidence record](evidence/t9-conversation-components/README.md) maps
+component provenance, retained behavior, exact dependencies and real Electron proof.

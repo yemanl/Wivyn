@@ -1,5 +1,6 @@
 import { Presentation } from './Presentation';
 import { Button } from '@/components/ui/button';
+import { PromptInput, PromptInputHeader, PromptInputFooter, PromptInputTextarea } from './components/ai-elements/prompt-input';
 import { ArrowUp, RotateCcw, Plus, Inbox, BookOpen, Blocks, MessageSquare } from 'lucide-react';
 import { DesktopShell } from './DesktopShell';
 import { Sidebar, SidebarHeader, SidebarContent, SidebarFooter, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from './components/ui/sidebar';
@@ -19,6 +20,7 @@ import { ProactivePanel } from './ProactivePanel';
 import { Transcript } from './Transcript';
 import { CONVERSATION_FILTER_LIMIT, filterConversations } from './conversation-filter';
 import './style.css';
+import './conversation.css';
 declare global { interface Window { wivyn: DesktopBridge } }
 
 const readMemorySource = (conversationId: string) => window.wivyn.getConversation(conversationId);
@@ -151,15 +153,15 @@ function App() {
     <footer className="writing-dock">
       <div className="composer-column">
         <div className="connection" role="status" aria-live="polite"><span className={`status-dot ${ready ? 'ready' : ''}`} aria-hidden="true" /><strong>{status}</strong><span className="status-detail">{detail}</span></div>
-        <form className="composer" onSubmit={event => { event.preventDefault(); void submit(); }}>
-          <label htmlFor="message">Message</label>
-          <textarea rows={2} id="message" aria-describedby="composer-help" placeholder={unknown ? undefined : 'Write a message…'} value={draft} readOnly={unknown} maxLength={4000} autoFocus onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+        <PromptInput className="composer" maxFiles={0} onSubmit={async () => { await submit(); }}>
+          <PromptInputHeader><label htmlFor="message">Message</label></PromptInputHeader>
+          <PromptInputTextarea onPaste={undefined} rows={2} id="message" aria-describedby="composer-help" placeholder={unknown ? undefined : 'Write a message…'} value={draft} readOnly={unknown} maxLength={4000} autoFocus onChange={event => setDraft(event.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); void submit(); }
           }} />
-          <div className="composer-actions"><span id="composer-help">{unknown ? 'Original message retained for safe retry' : 'Enter to send · Shift+Enter for a new line'}</span>
+          <PromptInputFooter className="composer-actions"><span id="composer-help">{unknown ? 'Original message retained for safe retry' : 'Enter to send · Shift+Enter for a new line'}</span>
             <Button type="submit" disabled={!ready || sending || !draft.trim()}>{unknown ? 'Retry admission' : 'Send'}{unknown ? <RotateCcw aria-hidden="true" size={12} /> : <ArrowUp aria-hidden="true" size={12} />}</Button>
-          </div>
-        </form>
+          </PromptInputFooter>
+        </PromptInput>
         {error && <p className="error" role="alert">{error}</p>}
       </div>
     </footer></div>
