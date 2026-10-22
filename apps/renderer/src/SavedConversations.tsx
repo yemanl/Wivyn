@@ -64,9 +64,9 @@ function ConversationRow({ item, index, pinned, selected, selectionDisabled, una
   item: Conversation; index: number; pinned: boolean; selected: boolean; selectionDisabled: boolean; unavailable: boolean; guarded: boolean; onSelect(id: string): void;
 }) {
   // Feedback/keyboard targeting are library-owned; only Engine ACKs reorder rows.
-  const { ref, handleRef, isDragging, isDropTarget } = useSortable({ id: item.conversationId, index, disabled: guarded || !pinned, transition: null, plugins: [SortableKeyboardPlugin] });
-  return <SidebarMenuItem ref={ref} className="conversation-row" data-conversation-id={item.conversationId} data-pin-dragging={isDragging || undefined} data-pin-drop-target={isDropTarget || undefined}>
+  const { sourceRef, targetRef, isDragging, isDropTarget } = useSortable({ id: item.conversationId, index, disabled: guarded || !pinned, transition: null, plugins: [SortableKeyboardPlugin] });
+  return <SidebarMenuItem ref={targetRef} className="conversation-row" data-conversation-id={item.conversationId} data-pin-dragging={isDragging || undefined} data-pin-drop-target={isDropTarget || undefined}>
     <SidebarMenuButton type="button" disabled={selectionDisabled} aria-describedby={pinned ? `pin-${item.conversationId}` : undefined} aria-current={selected ? 'page' : undefined} onClick={() => onSelect(item.conversationId)}><MessageSquare aria-hidden="true" size={14} /><span>{item.title}{item.archived ? ' (archived)' : ''}</span></SidebarMenuButton>
-    {pinned && <><span id={`pin-${item.conversationId}`} className="conversation-pin-indicator">Pinned</span><SidebarMenuAction ref={handleRef} type="button" disabled={unavailable} aria-disabled={guarded} aria-label={`Reorder pinned conversation: ${item.title}`}><GripVertical aria-hidden="true" /></SidebarMenuAction></>}
+    {pinned && <><span id={`pin-${item.conversationId}`} className="conversation-pin-indicator">Pinned</span><SidebarMenuAction ref={sourceRef} type="button" disabled={unavailable} aria-disabled={guarded} aria-label={`Reorder pinned conversation: ${item.title}`}><GripVertical aria-hidden="true" /></SidebarMenuAction></>}
   </SidebarMenuItem>;
 }

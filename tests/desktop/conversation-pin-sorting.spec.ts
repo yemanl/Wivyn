@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Page, Locator } from '@playwright/test';
 import { test, expect, type Desktop } from './fixtures.js';
 
-const row = (page: Page, id: string) => page.locator(`.conversation-row[data-conversation-id="${id}"]:not([data-dnd-placeholder])`);
+const row = (page: Page, id: string) => page.locator(`.conversation-row[data-conversation-id="${id}"]`);
 const handle = (page: Page, id: string) => row(page, id).getByRole('button', { name: /^Reorder pinned conversation:/ });
 const selected = (page: Page) => page.getByLabel('Conversation ID', { exact: true }).textContent();
 const pins = (page: Page) => page.evaluate(() => window.wivyn.pins.read());
@@ -40,6 +40,7 @@ test('pin sorting: real pointer and keyboard reorder preserve selection/draft, c
   const a = await named(page, 'Alpha', false), b = await named(page, 'Beta', true), c = await named(page, 'Gamma', true);
   const registry = (await page.evaluate(() => window.wivyn.listConversations())).conversations;
   await expect.poll(() => displayed(page)).toEqual([a, b, c]);
+  for (const id of [a, b, c]) await expect(row(page, id)).toHaveRole('listitem');
   await page.getByLabel('Message', { exact: true }).fill('Gamma unsent draft 中文');
   const first = (await handle(page, a).boundingBox())!, last = (await row(page, c).boundingBox())!;
   await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2); await page.mouse.down();

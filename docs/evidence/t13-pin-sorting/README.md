@@ -64,3 +64,12 @@ graph has 112 external package names with zero duplicate versions.
 Raw metadata/provenance, logs/reports and synthetic PNGs remain owner-local.
 Native macOS IME/screen-reader/tray, Windows and packaging are unverified.
 T-14 follows only after this task merges; loop stays paused.
+
+
+The first focused native probe stopped before COMPLETE execution. Binding the
+sortable source to the whole li let SDK accessibility mark the native list row as
+a disabled button and made moved-source geometry win its own drop target. The
+composition now uses the public sourceRef on the existing grip button and
+targetRef on li: native selection/list semantics stay separate from drag state,
+and the row remains the stationary drop target. The native test adds an explicit
+listitem-role assertion; original selection/order/timeout assertions remain.
