@@ -2910,7 +2910,7 @@ Documentation-only delivery commits retain exact source-bound Electron evidence
 and rerun ordinary gates. T-9 through T-14 remain ordered follow-ups.
 
 
-## T-9: conversation components (implementation under validation)
+## T-9: conversation components (implemented and validated on review branch)
 
 On top of merged T-8, Transcript now composes AI Elements Conversation/Message
 and the existing composer uses Prompt Input. Exact requests, text-node Find,
@@ -2921,7 +2921,13 @@ Message roles share 15px/1.75 reading type and a 760px column without bubbles.
 
 Copied components and exact dependencies are recorded in the
 [T-9 acceptance/provenance record](evidence/t9-conversation-components/README.md).
-Typecheck, Activity checks and local script checks pass; complete isolated Electron,
-real screenshot collection and fresh independent Review remain pending. No Engine,
-IPC/DTO, native window, apps/web or trusted-harness change is included. T-10 through
+At `6d35d9462e9e`, frozen preparation and all ordinary gates pass: 1,029
+core/integration tests, 31 script passes and one Linux platform skip. The stronger
+native screenshot test and COMPLETE 245-case isolated Electron suite pass, with
+real source-bound images at both desktop sizes and a visible native tool trace.
+Initial independent source review found no correctness issue; its screenshot
+finding is corrected without changing production code or weakening assertions.
+Documentation-only delivery retains exact Electron proof and reruns ordinary
+gates before final acceptance review. No Engine, IPC/DTO, native window, apps/web
+or trusted-harness change is included. T-10 through
 T-14 remain ordered follow-ups.

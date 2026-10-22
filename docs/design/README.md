@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-Status: **owner-selected reference (2026-10-21); foundation and T-8 desktop shell implemented and validated. Later redesign cards remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation, T-8 desktop shell and T-9 conversation slice implemented and validated. T-10 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope
 
@@ -101,7 +101,7 @@ The [implementation and validation record](../evidence/t8-desktop-shell/README.m
 distinguishes the authored shell from completed Electron proof and later cards.
 
 
-## Conversation application (T-9, under validation)
+## Conversation application (T-9)
 
 The existing conversation uses library Conversation/Message structure with a
 shared reading size and color-only role distinction. Current native tool/status

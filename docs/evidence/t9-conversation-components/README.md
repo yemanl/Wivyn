@@ -56,11 +56,58 @@ stay visible; library trace/status components add no transport or authority.
 
 ## Actual validation
 
-Current local checks: frozen install and complete typecheck pass; Activity module
-checks pass 5/5; the script suite passes 32/32 on macOS. Renderer production audit:
-105 external package names, zero duplicate versions. New native component/theme/
-trace assertions are authored. Complete exact-head isolated Electron, final
-screenshots and fresh independent Review remain pending until executed.
+Product/test commit: `6d35d9462e9e3c359877807b40525aa329192661`, based on merged T-8
+`0c81fb64c61b9bb7caa44b24910eb0a26218885a`.
 
-Native macOS IME/screen-reader/tray, Windows and packaging certification are not
-claimed. No performance improvement is claimed.
+| Check | Actual result |
+| --- | --- |
+| Frozen preparation, docs, complete typecheck | Passed in Docker, Node 22.22.3 / pnpm 10.6.0 |
+| Core/integration tests | 1,029 passed |
+| Script tests | 31 passed, one existing Linux platform skip |
+| Smoke, build and bundle-check | Passed |
+| Focused strengthened native capture test | 1/1 actual Electron passed |
+| COMPLETE isolated Electron | 245/245 passed across four shards, zero retries/skips |
+| Frozen renderer production graph | 105 external package names, zero duplicate versions |
+| Initial independent source review | No source correctness issue; trace screenshot finding corrected below |
+
+The initial candidate also passed its 11-case Find/workspace/component focus and
+complete 245-case suite. Independent review confirmed the library scroller/public
+API integration, controlled draft behavior, plain text and exact Activity truth.
+It found that the trace capture retained an earlier reading offset and did not
+actually show its tool row. The test now preserves its reading-restoration checks,
+then deliberately clicks Latest messages and requires the completed tool row and
+Activity status to be fully in the viewport before capture. The stronger test and
+the entire final-head suite pass; no production change or weakened assertion was
+used to resolve the evidence finding.
+
+Actual source-bound evidence is owner-local at
+`/Users/yem/.local/share/wivyn-loop/state/manual-t9-evidence.json`.
+It retains exact source and upstream registry hashes, frozen production versions,
+full/focused results, PNG paths/hashes and artifact roots:
+
+- `/Users/yem/.local/share/wivyn-loop/snapshots/manual-t9-6d35d9462e9e3c359877807b40525aa329192661/e2e-artifacts/run-SVf8xT`
+- `/Users/yem/.local/share/wivyn-loop/snapshots/manual-t9-6d35d9462e9e3c359877807b40525aa329192661/e2e-artifacts/run-lgRoW2`
+- `/Users/yem/.local/share/wivyn-loop/snapshots/manual-t9-6d35d9462e9e3c359877807b40525aa329192661/e2e-artifacts/run-SlzFRO`
+- `/Users/yem/.local/share/wivyn-loop/snapshots/manual-t9-6d35d9462e9e3c359877807b40525aa329192661/e2e-artifacts/run-B7Kb9y`
+
+| Actual Electron screenshot | SHA-256 |
+| --- | --- |
+| conversation-components-760x560.png | `d1bb084bbe17c15d49749131da505d64e6bbd250fe7269cff43ac5833bcb13c9` |
+| conversation-components-900x700.png | `1f3e97c5bc663641e9b454a94c9015feb21692e74c7c3f7e00b7d4c4ce12b2dc` |
+| conversation-components-real-tool-trace.png | `44eead46ba70ed528baa8e1290c7c42296a14e22ab459eaa193f58d59722d1b4` |
+
+Captures contain synthetic fixture data in the actual Electron client area.
+Window sizes are 900×700 and 760×560; the native titlebar is outside the image.
+The two reading images deliberately preserve a scrolled long answer and an unsent
+draft. The trace image follows explicit Latest navigation and shows the genuine
+completed read_text_file row and Activity status; snapshot and Activity polling
+remain independent, so an admission may still await its next saved-history poll.
+All text stays inert, role typography is shared, bubbles are absent, and one opaque
+composer boundary/focus outline remains. This is presentation evidence, not a new
+runtime or performance claim.
+
+Documentation-only delivery commits inherit this exact complete Electron result
+under the existing policy and rerun ordinary frozen/offline gates. Final SHA/diff
+binding is recorded separately in `state/manual-t9-delivery.json`; final fresh
+independent acceptance review examines that record and these actual images.
+Native macOS IME/screen-reader/tray, Windows and packaging remain unverified.
