@@ -341,5 +341,5 @@ Existing receipt/retained-request surfaces receive compatible dark classes;
 mutation/discovery/recovery controllers, raw edits, immutable retry identities and
 conditional focus/viewport owners are unchanged. The
 [shared-row acceptance record](../../../../../docs/evidence/issue-126/README.md)
-separates offline coverage from pending_host/unrun actual Electron comparisons
-and complete validation/Review.
+records actual offline checks, matched native comparisons, complete validation
+and independent acceptance.

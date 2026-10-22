@@ -156,5 +156,5 @@ The native ordered list/direct li, original item order, explicit read/hidden
 controls, exact saved-ID selection and outside-filter detail remain. A decorative
 pale dot accompanies Unread; opening/Find never changes decisions. Scoped dark
 controls and full wrapped metadata preserve disconnected/busy guards. See the
-[shared-row evidence](../../../../../docs/evidence/issue-126/README.md); actual
-Electron comparison and final validation remain pending_host/unrun.
+[shared-row evidence](../../../../../docs/evidence/issue-126/README.md) records
+actual validation, matched native captures and independent acceptance.
