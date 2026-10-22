@@ -96,7 +96,8 @@ when seal/cancellation prevents invocation. See [regressions](../../docs/evidenc
 
 ## Conversation pins (Issue #83)
 
-`conversation-pins.ts` stores only revision and up to 32 unique public chat UUIDs
+`conversation-pins.ts` stores revision, up to 32 unique public chat UUIDs and an
+optional literal-true owner-selected manual-order marker
 in the existing Harness's native `wivyn.conversation-pins` v1 Session document.
 Read defaults stay marker-free. Desired-state writes atomically validate ordinary
 registry membership, saved state and capacity; repeats retain their revision.
@@ -105,7 +106,7 @@ after a lost mutation reply authoritative. Corrupt pins remain preserved and
 unavailable while ordinary valid chat opens normally. Shutdown drains admitted
 pin operations before native close.
 
-`conversation-pins-service.ts` supplies bounded strict private v8 read/set replies;
+`conversation-pins-service.ts` supplies bounded strict private v8 read/set/reorder replies;
 there is no model tool, HTTP route, provider request or renderer storage. Keyless
 management uses the same native commits. Native regressions are automatically
 discovered in `src/conversation-pins*.test.ts`, with legacy/running-work assertions
@@ -214,3 +215,10 @@ metadata/matching ledger plus directly keyed control, occurrence and established
 task associations. It performs no task refresh, commit, wake or dispatch and is
 bounded to 12 reads plus one handle lookup. Main retains the separate transport
 file and conditional actions. See the [v14 contract](../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119).
+
+
+T-13 / Issue #136 adds atomic full-membership reorder under the expected revision.
+A stale revision/member set rejects without mutation; already-confirmed desired
+manual order is idempotent. Default registry-order presentation remains until the
+owner first reorders. Existing set/unset, corruption and private-only guards remain.
+See the [T-13 acceptance record](../../docs/evidence/t13-pin-sorting/README.md).

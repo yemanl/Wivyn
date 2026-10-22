@@ -137,7 +137,8 @@ The selected conversation's sidebar management area now offers **Pin conversatio
 or **Unpin conversation**, based on confirmed Engine state. Pinned rows show plain
 text **Pinned**, also associated with their selection button as an accessible
 description. A stable partition puts pinned entries first and retains original
-registry order within both groups; pin time is not a ranking. The title-only
+registry order within both groups until explicit manual sorting (T-13 below);
+pin time is not a ranking. The title-only
 filter runs afterwards, counting conversations and retaining its existing query
 lifetime. Selection/current metadata still use the complete original list.
 
@@ -990,3 +991,23 @@ learning control keeps confirmed Engine state and its existing switch role/name.
 Two standalone stylesheets are replaced by shared feature-surfaces.css; no new
 setting or transport is introduced. The [acceptance and actual verification record](../../docs/evidence/t12-feature-surfaces/README.md)
 tracks frozen gates, native captures and independent Review.
+
+
+## Persistent pin sorting and stylesheet retirement (T-13 / Issue #136)
+
+Pinned rows add a separate Nova/Lucide reorder handle backed by pinned dnd-kit
+React/DOM sensors and keyboard sorting. Selection buttons keep their names,
+Pinned description and exact UUID bindings. Existing defaults remain until the
+first manual reorder, then confirmed Engine order ranks pins across restart.
+Filtered sorting preserves hidden slots. Pointer/keyboard lifetimes cancel through
+the SDK's public manager when source/filter/locks or composition change; no
+optimistic DOM ordering or alternate Renderer persistence is used. Existing pin
+controls expose exact original-order retry through the same controller. Native
+sensor behavior, focus restoration and accessibility remain library-owned.
+
+The SDK feedback stylesheet is bundled locally and its StyleInjector is removed
+through the public registry API, preserving the existing CSP. Legacy style.css
+is deleted; canonical theme/frame/conversation/task/row/presentation modules own
+its still-used rules, and overridden geometry is merged. Public E2E hooks remain.
+The [acceptance and actual verification record](../../docs/evidence/t13-pin-sorting/README.md)
+tracks source/API scope, dependency/CSS provenance, native captures and Review.

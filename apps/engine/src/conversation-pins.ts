@@ -1,15 +1,17 @@
 import { defineDoc } from '@earendil-works/pi-durable';
 import type { Harness, Tx } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { ConversationPinsSchema, ConversationPinSetSchema, MAX_CONVERSATION_PINS } from '@wivyn/contracts';
-import type { ConversationPins, ConversationPinSet } from '@wivyn/contracts';
+import { ConversationPinsSchema, ConversationPinSetSchema, ConversationPinsReorderSchema, MAX_CONVERSATION_PINS } from '@wivyn/contracts';
+import type { ConversationPins, ConversationPinSet, ConversationPinsReorder } from '@wivyn/contracts';
 
-export const ConversationPinsDoc = defineDoc<ConversationPins>({
+type StoredPins = { revision: number; conversationIds: string[]; manualOrder?: true };
+
+export const ConversationPinsDoc = defineDoc<StoredPins>({
   kind: 'wivyn.conversation-pins', version: 1, scope: 'session',
   initial: () => ({ revision: 0, conversationIds: [] }),
 });
 export class ConversationPinsError extends Error {
-  constructor(readonly code: 'invalid_request' | 'unknown_conversation' | 'capacity' | 'pins_unavailable' | 'runtime_unavailable') { super(code); }
+  constructor(readonly code: 'invalid_request' | 'unknown_conversation' | 'capacity' | 'pins_conflict' | 'pins_unavailable' | 'runtime_unavailable') { super(code); }
 }
 export function createConversationPins(harness: Harness, registered: (tx?: Tx) => Promise<readonly string[]>) {
   let queue = Promise.resolve();
@@ -43,6 +45,24 @@ export function createConversationPins(harness: Harness, registered: (tx?: Tx) =
         if (desired.pinned && current.conversationIds.length === MAX_CONVERSATION_PINS) throw new ConversationPinsError('capacity');
         if (current.revision === Number.MAX_SAFE_INTEGER) throw new ConversationPinsError('pins_unavailable');
         doc.conversationIds = desired.pinned ? [...current.conversationIds, desired.conversationId] : current.conversationIds.filter(id => id !== desired.conversationId);
+        doc.revision = current.revision + 1;
+        return validate(doc, ids);
+      }, context);
+    }),
+    reorder: (input: ConversationPinsReorder) => serial(async () => {
+      const parsed = ConversationPinsReorderSchema.safeParse(input);
+      if (!parsed.success) throw new ConversationPinsError('invalid_request');
+      const desired = parsed.data;
+      return harness.commit(async tx => {
+        const doc = await tx.doc(ConversationPinsDoc);
+        const ids = await registered(tx);
+        const current = validate(doc, ids);
+        // An already-confirmed desired order is an idempotent lost-reply retry.
+        if (current.manualOrder && current.conversationIds.every((id, i) => id === desired.conversationIds[i]) && current.conversationIds.length === desired.conversationIds.length) return current;
+        if (current.revision !== desired.expectedRevision || current.conversationIds.length !== desired.conversationIds.length || desired.conversationIds.some(id => !current.conversationIds.includes(id))) throw new ConversationPinsError('pins_conflict');
+        if (current.revision === Number.MAX_SAFE_INTEGER) throw new ConversationPinsError('pins_unavailable');
+        doc.conversationIds = desired.conversationIds;
+        doc.manualOrder = true;
         doc.revision = current.revision + 1;
         return validate(doc, ids);
       }, context);

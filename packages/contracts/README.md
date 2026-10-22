@@ -41,9 +41,11 @@ Production private unions now include v7 and the fixed `PROACTIVE_REPLY_KINDS` m
 
 ## Conversation pins v8 (Issue #83)
 
-`conversation-pins.ts` adds strict private `pins_read` / desired-state `pins_set`
-envelopes and the narrow `ConversationPinsPort`. Replies contain a safe monotone
-revision and at most 32 unique public UUIDs, or a fixed error code. Both wire
+`conversation-pins.ts` defines strict private `pins_read`, desired-state
+`pins_set` and revision-bound full-membership `pins_reorder` envelopes and the narrow `ConversationPinsPort`. Replies contain a safe monotone
+revision, at most 32 unique public UUIDs and an optional literal-true manual-order
+marker, or a fixed error code. T-13 / Issue #136 adds `pins_conflict` for stale
+revision/membership without changing existing read/set semantics. Both wire
 directions are capped at 4,096 UTF-8 bytes. No native handle, provider field, toggle,
 HTTP extension or model operation is exported. Desktop unions accept v8 alongside
 unchanged v1–v7 schemas. Default-discovered contract tests cover malformed/extra

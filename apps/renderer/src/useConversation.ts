@@ -116,5 +116,5 @@ export function useConversation() {
       setConversations(items => items.map(item => item.conversationId === entry.conversationId ? entry : item));
     } catch { setError('Could not update conversation.'); }
   }
-  return { pins, setPin: (input: import('@wivyn/contracts').ConversationPinSet) => pinController.set(input), retryPin: () => pins.uncertain ? pinController.set(pins.uncertain, true) : Promise.resolve(), stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error: error || selectionWarning, submit, conversations, selected, select, create, update };
+  return { pins, setPin: (input: import('@wivyn/contracts').ConversationPinSet) => pinController.set(input), reorderPins: (input: import('@wivyn/contracts').ConversationPinsReorder) => pinController.reorder(input), retryPin: () => pins.orderUncertain ? pinController.reorder(pins.orderUncertain, true) : pins.uncertain ? pinController.set(pins.uncertain, true) : Promise.resolve(), stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error: error || selectionWarning, submit, conversations, selected, select, create, update };
 }

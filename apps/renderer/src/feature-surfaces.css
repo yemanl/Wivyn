@@ -1,3 +1,7 @@
+.capability-manager { height: 100%; overflow: auto; padding: 12px; overflow-wrap: anywhere; }
+.capability-manager section { border-top: 1px solid var(--divider); margin-top: 16px; padding-top: 12px; }
+.capability-manager pre { max-height: 240px; overflow: auto; user-select: text; }
+
 /* Shared Nova surfaces. Domain controllers retain their existing scroll/focus owners. */
 .feature-page { min-width: 0; color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
 .feature-page.capability-manager { width: 100%; max-width: 760px; margin-inline: auto; padding: 12px; scroll-padding-block: 8px; }

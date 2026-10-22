@@ -8,7 +8,7 @@ export async function conversationPinsRequest(pins: ConversationPinsPort | undef
   try {
     if (Buffer.byteLength(JSON.stringify(input)) > MAX_PIN_BYTES) throw new ConversationPinsError('invalid_request');
     if (!pins) throw new ConversationPinsError('runtime_unavailable');
-    const value = request.operation === 'pins_read' ? await pins.read() : await pins.set(request.input);
+    const value = request.operation === 'pins_read' ? await pins.read() : request.operation === 'pins_set' ? await pins.set(request.input) : await pins.reorder(request.input);
     const reply = ConversationPinsReplySchema.parse({ schemaVersion: 8, id: request.id, kind: request.operation, value });
     if (Buffer.byteLength(JSON.stringify(reply)) > MAX_PIN_BYTES) throw new Error();
     return reply;

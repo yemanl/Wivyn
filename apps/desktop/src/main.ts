@@ -458,7 +458,7 @@ async function start() {
     try { return validateSkillInstructionsReply(await call(request), request); }
     catch { return { schemaVersion: 9, id: request.id, kind: 'error', code: 'runtime_unavailable' }; }
   });
-  for (const operation of ['pins_read', 'pins_set'] as const) {
+  for (const operation of ['pins_read', 'pins_set', 'pins_reorder'] as const) {
     ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
       trusted(event, args, true);
       const id = randomUUID();

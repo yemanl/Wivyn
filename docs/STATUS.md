@@ -2996,3 +2996,18 @@ fourteen states at both desktop sizes. Source/CLI/registry/graph/PNG hashes and
 actual logs remain owner-local; final documentation-only delivery and independent
 Review bind exact acceptance. The preceding working-tree note is historical;
 current proof and platform limits are in the canonical T-12 record.
+
+
+## T-13 persistent pin sorting and stylesheet retirement — Issue #136
+
+Review-branch source adds dnd-kit pointer/keyboard handles and atomic private pin
+reorder. Existing default order/read/set remain; only explicit manual ordering
+selects confirmed Engine sequence. The necessary cross-layer scope correction is
+recorded under the owner's standing all-changes/no-debt authorization. Full
+membership/revision, uncertainty and source/IME lifetime guards preserve chat
+identity and authority. Legacy style.css is deleted and its active rules assigned
+to component/theme owners, with obsolete geometry merged and public hooks kept.
+Working-tree full types, 1,039 core/integration and 33 host script tests pass.
+Actual current-head frozen/native evidence and screenshots are in the
+[T-13 record](evidence/t13-pin-sorting/README.md); independent acceptance and merge
+remain gates. T-14 follows in order. Native platform certification remains open.

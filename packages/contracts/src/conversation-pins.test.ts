@@ -20,3 +20,13 @@ test('strict private v8 pin protocol bounds, UUID uniqueness, desired boolean an
   assert.equal(ConversationPinsReplySchema.safeParse({ ...reply, value: { ...state, extra: true } }).success, false);
   assert.equal(DesktopReplySchema.safeParse({ ...reply, schemaVersion: 7 }).success, false);
 });
+
+test('strict reorder protocol carries a bounded full order and expected revision, with explicit manual-order projection', () => {
+  const a = randomUUID(), b = randomUUID(), id = randomUUID();
+  const input = { expectedRevision: 2, conversationIds: [b, a] };
+  const request = { schemaVersion: 8, id, operation: 'pins_reorder', input };
+  assert.deepEqual(DesktopRequestSchema.parse(request), request);
+  assert.deepEqual(DesktopReplySchema.parse({ schemaVersion: 8, id, kind: 'pins_reorder', value: { revision: 3, conversationIds: [b, a], manualOrder: true } }).kind, 'pins_reorder');
+  for (const invalid of [{ ...input, expectedRevision: -1 }, { ...input, expectedRevision: 1.5 }, { ...input, conversationIds: [a, a] }, { ...input, conversationIds: ['not-public'] }, { ...input, extra: true }]) assert.equal(DesktopRequestSchema.safeParse({ ...request, input: invalid }).success, false);
+  assert.equal(ConversationPinsSchema.safeParse({ revision: 1, conversationIds: [], manualOrder: false }).success, false);
+});

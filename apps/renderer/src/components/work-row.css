@@ -1,0 +1,55 @@
+/* Component-owned canonical theme composition. */
+.work-row { min-width: 0; width: 100%; display: flex; align-items: flex-start;
+  gap: 10px; margin-block: 8px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--card); color: var(--foreground);
+  font-family: var(--font-sans); font-size: 14px; line-height: 1.6;
+  overflow-wrap: anywhere; transition: none; box-shadow: none; }
+.work-row-icon { color: var(--subtle-foreground); padding-block: 3px; transform: none; }
+.work-row-icon svg { width: 16px; height: 16px; display: block; }
+.work-row-content { display: block; min-width: 0; flex: 1; }
+.work-row-title, .work-row [data-slot="item-title"], .work-row [data-slot="item-description"] { display: block; width: auto; max-width: 100%; overflow: visible;
+  -webkit-line-clamp: unset; line-clamp: unset; white-space: pre-wrap; overflow-wrap: anywhere; }
+.work-row :is(h3, p) { margin-block: 4px; }
+.work-row h3 { font-size: 14px; font-weight: 600; line-height: 1.6; }
+.work-row-metadata, .work-row-status { color: var(--muted-foreground); font-size: 12px; }
+.work-row-actions { flex-wrap: wrap; }
+.work-row ul, .work-row ol { list-style: none; padding: 0; margin-block: 8px 0; }
+.work-row-unread { display: inline-block; width: 6px; height: 6px; margin-inline-end: 6px; vertical-align: middle; border-radius: 50%; background: var(--accent); }
+.work-surface { min-width: 0; overflow-wrap: anywhere; }
+.work-surface > :is(h2, h3) { font-size: 15px; font-weight: 600; }
+.work-surface p { line-height: 1.65; }
+.work-surface :is(button, input, select), .work-row button { font: inherit; font-size: 12px; color: var(--foreground); background: var(--secondary);
+  border: 1px solid var(--input); border-radius: 4px; }
+.work-surface button, .work-row button { min-height: 28px; max-width: 100%; padding: 4px 8px; margin: 3px 4px 3px 0;
+  white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.work-surface button:not(:disabled):not([aria-disabled="true"]):hover, .work-row button:not(:disabled):not([aria-disabled="true"]):hover { background: var(--popover); }
+.work-surface button:disabled, .work-row button:disabled { color: var(--muted-foreground); cursor: default; }
+.work-surface button[aria-current="true"] { border-color: var(--ring); color: var(--accent); }
+.work-surface [role="alert"] { color: var(--destructive); }
+.work-surface :focus-visible, .work-row :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; box-shadow: none; }
+.work-result, .work-recovery { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 12px; }
+.work-result [aria-label="Verified result references"] { padding-inline-start: 20px; }
+.work-result a { color: var(--accent); overflow-wrap: anywhere; }
+.work-surface .result-scroll { line-height: var(--reading-leading); }
+[aria-label="Agent activity"] .work-row { font-size: 12px; color: var(--muted-foreground); }
+@media (forced-colors: active) {
+  .work-row, .work-result, .work-recovery { background: Canvas; color: CanvasText; border-color: CanvasText; }
+}
+@media (forced-colors: active) {
+  .work-row-icon, .work-row-metadata, .work-row-status { color: CanvasText; }
+}
+@media (forced-colors: active) {
+  .work-row-unread { background: CanvasText; border: 1px solid CanvasText; }
+}
+@media (forced-colors: active) {
+  .work-surface :is(button, input, select), .work-row button { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
+}
+@media (forced-colors: active) {
+  .work-surface button:disabled, .work-row button:disabled { color: GrayText; }
+}
+@media (forced-colors: active) {
+  .work-surface :focus-visible, .work-row :focus-visible { outline-color: Highlight; }
+}
+.work-row.work-row-confirmation { padding: 0; border: 0; background: transparent; }
+.work-row-confirmation .owner-confirmation { margin: 0; }

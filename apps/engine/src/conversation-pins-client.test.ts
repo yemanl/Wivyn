@@ -44,11 +44,11 @@ test('connected native commits over a message port: delayed reads/replies fence 
     pending.delete(reply.id);
     if (reply.kind === 'error') waiter.reject(new Error(reply.code)); else waiter.resolve(reply.value);
   });
-  const call = (operation: 'pins_read' | 'pins_set', input: object) => {
+  const call = (operation: 'pins_read' | 'pins_set' | 'pins_reorder', input: object) => {
     const id = randomUUID(), wait = deferred<ConversationPins>(); pending.set(id, wait);
     port1.postMessage({ schemaVersion: 8, id, operation, input }); return wait.promise;
   };
-  const client: ConversationPinsPort = { read: () => call('pins_read', {}), set: input => call('pins_set', input) };
+  const client: ConversationPinsPort = { read: () => call('pins_read', {}), set: input => call('pins_set', input), reorder: input => call('pins_reorder', input) };
   const controller = new ConversationPinsController(client, () => {});
   try {
     const a = (await agent.snapshot()).conversationId, b = (await agent.createConversation()).conversationId;
@@ -114,12 +114,12 @@ for (const committed of [true, false]) {
       pending.delete(reply.id);
       if (reply.kind === 'error') waiter.reject(new Error(reply.code)); else waiter.resolve(reply.value);
     });
-    const call = (operation: 'pins_read' | 'pins_set', input: object) => {
+    const call = (operation: 'pins_read' | 'pins_set' | 'pins_reorder', input: object) => {
       if (operation === 'pins_set') writes++;
       const id = randomUUID(), wait = deferred<ConversationPins>(); pending.set(id, wait);
       port1.postMessage({ schemaVersion: 8, id, operation, input }); return wait.promise;
     };
-    const controller = new ConversationPinsController({ read: () => call('pins_read', {}), set: input => call('pins_set', input) }, () => {});
+    const controller = new ConversationPinsController({ read: () => call('pins_read', {}), set: input => call('pins_set', input), reorder: input => call('pins_reorder', input) }, () => {});
     try {
       const conversationId = (await agent.snapshot()).conversationId;
       const desired = { conversationId, pinned: true };
@@ -159,6 +159,7 @@ test('unknown pin mutation reconciles before an explicit same-desired retry; una
   let stored: ConversationPins = { revision: 3, conversationIds: [b] };
   let failingRead = false, failingWrite = false, attempts = 0;
   const port: ConversationPinsPort = {
+    async reorder() { throw new Error('Unexpected reorder in pin-set regression'); },
     async read() { if (failingRead) throw new Error('private diagnostic'); return structuredClone(stored); },
     async set(input) {
       attempts++;
@@ -202,6 +203,7 @@ test('capacity refusal retains confirmed pins and its safe explanation through s
   let state = { revision: 32, conversationIds: Array.from({ length: 32 }, () => randomUUID()) };
   state.conversationIds[0] = b;
   const controller = new ConversationPinsController({
+    async reorder() { throw new Error('Unexpected reorder in capacity regression'); },
     async read() { return structuredClone(state); },
     async set(input) {
       if (input.pinned) throw new Error('capacity');
@@ -218,3 +220,45 @@ test('capacity refusal retains confirmed pins and its safe explanation through s
   assert.equal(controller.state.confirmed?.conversationIds.length, 31);
   assert.equal(controller.state.message, '');
 });
+
+for (const committed of [true, false]) {
+  test(`pin reorder ${committed ? 'lost committed ACK' : 'lost request'} retains exact order, fences held reconciliation and retries only explicitly`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'wivyn-order-port-'));
+    const agent = await openAgent({ dataDirectory: directory, provider: providerFromEnvironment({}) });
+    const taken = deferred<void>(), release = deferred<void>();
+    let lose = true, hold = false, writes = 0;
+    const call = async (operation: 'pins_read' | 'pins_set' | 'pins_reorder', input: object) => {
+      const reply = await conversationPinsRequest(agent.pins, { schemaVersion: 8, id: randomUUID(), operation, input });
+      if (reply.kind === 'error') throw new Error(reply.code); return reply.value;
+    };
+    const controller = new ConversationPinsController({
+      async read() { const value = await call('pins_read', {}); if (hold) { hold = false; taken.resolve(); await release.promise; } return value; },
+      set: input => call('pins_set', input),
+      async reorder(input) {
+        writes++;
+        if (lose) { lose = false; if (committed) await call('pins_reorder', input); hold = true; throw new Error('private lost reply'); }
+        return call('pins_reorder', input);
+      },
+    }, () => {});
+    try {
+      const a = (await agent.snapshot()).conversationId, b = (await agent.createConversation()).conversationId;
+      await agent.pins.set({ conversationId: a, pinned: true }); const before = await agent.pins.set({ conversationId: b, pinned: true });
+      await controller.read();
+      const input = { expectedRevision: before.revision, conversationIds: [b, a] };
+      const mutation = controller.reorder(input); input.conversationIds.reverse(); await taken.promise;
+      assert.deepEqual(controller.state.orderUncertain?.conversationIds, [b, a]);
+      assert.equal(controller.state.retryEligible, false); assert.equal(controller.state.saving, false);
+      await controller.reorder({ expectedRevision: before.revision, conversationIds: [b, a] }, true);
+      await controller.set({ conversationId: a, pinned: false }); assert.equal(writes, 1);
+      release.resolve(); await mutation;
+      assert.equal(controller.state.retryEligible, !committed); assert.equal(writes, 1);
+      if (!committed) {
+        await controller.reorder({ expectedRevision: before.revision, conversationIds: [a, b] }, true); assert.equal(writes, 1);
+        await controller.reorder({ expectedRevision: before.revision, conversationIds: [b, a] }, true);
+      }
+      assert.equal(writes, committed ? 1 : 2); assert.equal(controller.state.orderUncertain, undefined);
+      assert.deepEqual(controller.state.confirmed, await agent.pins.read());
+      assert.deepEqual(controller.state.confirmed?.conversationIds, [b, a]); assert.equal(controller.state.confirmed?.manualOrder, true);
+    } finally { release.resolve(); await agent.close(); await rm(directory, { recursive: true, force: true }); }
+  });
+}

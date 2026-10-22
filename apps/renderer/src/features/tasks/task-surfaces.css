@@ -1,0 +1,56 @@
+/* Component-owned canonical theme composition. */
+.result-answer { min-width: 0; overflow-anchor: none; }
+.result-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px; font-size: 12px; }
+.result-find textarea { flex: 1 1 180px; min-width: 100px; width: 180px; field-sizing: fixed; min-height: 44px; height: 44px; max-height: 80px; line-height: 16px; padding: 5px; border: 1px solid var(--divider); background: var(--surface); }
+.result-find textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.result-find [role="status"] { font-variant-numeric: tabular-nums; }
+.result-scroll { max-height: min(240px, 35dvh); overflow: auto; overscroll-behavior: contain; overflow-anchor: none; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--reading-size); line-height: var(--reading-leading); user-select: text; margin-block: 8px; padding: 4px; border: 1px solid var(--divider); scroll-behavior: auto; }
+.result-scroll:focus-visible { outline-offset: -2px; }
+.result-scroll mark { background: var(--find); color: var(--find-foreground); }
+.result-scroll mark[data-active="true"] { background: var(--find-active); color: var(--find-active-foreground); outline: 2px solid currentColor; outline-offset: 1px; }
+@media (forced-colors: active) {
+  .result-answer :focus-visible { outline-color: Highlight; }
+}
+@media (forced-colors: active) {
+  .result-scroll mark { background: Mark; color: MarkText; }
+}
+@media (forced-colors: active) {
+  .result-scroll mark[data-active="true"] { background: Highlight; color: HighlightText; outline-color: CanvasText; }
+}
+.task-exact-detail { min-width: 0; overflow-wrap: anywhere; }
+.task-exact-detail button { max-width: 100%; white-space: normal; }
+.task-detail-instructions { max-height: min(180px, 30dvh); overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: 6px; border: 1px solid var(--divider); scroll-behavior: auto; }
+.task-exact-detail :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .task-exact-detail :focus-visible { outline-color: Highlight; }
+}
+@media (forced-colors: active) {
+  .task-detail-instructions { border-color: CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-exact-detail, .task-exact-detail * { scroll-behavior: auto; animation: none; transition: none; }
+}
+.task-confirmation-recovery { min-width: 0; overflow-wrap: anywhere; }
+.task-confirmation-recovery button { max-width: 100%; white-space: normal; }
+.task-confirmation-recovery button[aria-disabled="true"] { opacity: .7; cursor: default; }
+.task-confirmation-body { user-select: text; overscroll-behavior: contain; overflow-anchor: none; scroll-behavior: auto; border: 1px solid var(--divider); padding: 6px; }
+.task-confirmation-recovery :is(button, .task-confirmation-body):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .task-confirmation-recovery :is(button, .task-confirmation-body):focus-visible { outline-color: Highlight; }
+}
+@media (forced-colors: active) {
+  .task-confirmation-body { border-color: CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-confirmation-recovery * { scroll-behavior: auto; }
+}
+.action-destination { overflow-wrap: anywhere; min-width: 0; }
+.action-destination pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.action-destination h2[tabindex]:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.action-destination button[aria-disabled="true"] { opacity: .65; cursor: default; }
+@media (forced-colors: active) {
+  .action-destination :focus-visible { outline: 2px solid Highlight; }
+}
+@media (forced-colors: active) {
+  .action-destination button[aria-disabled="true"] { color: GrayText; opacity: 1; }
+}
