@@ -975,4 +975,5 @@ surroundings and receipt/recovery surfaces with full wrapping and no clamping,
 new scrolling, clickable ancestor or hidden actions. Committed-result Find/reading,
 Activity final-answer suppression and recovery/permission authority are unchanged.
 See [CLI provenance, acceptance and actual checks](../../docs/evidence/issue-126/README.md).
-Actual comparable Electron captures and final host gates/Review remain pending_host/unrun.
+The evidence record separates implementation from actual host acceptance, matched
+native captures and remaining platform limits.
