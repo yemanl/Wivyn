@@ -147,20 +147,6 @@ textarea[readonly] { color: var(--muted-foreground); }
   .result-scroll mark[data-active="true"] { background: Highlight; color: HighlightText; outline-color: CanvasText; }
 }
 
-/* Explicit local Skill inspection; full bodies never participate in metadata polling. */
-.skill-inspector { min-width: 0; overflow-wrap: anywhere; }
-.skill-inspector dd { margin-inline-start: 12px; user-select: text; }
-.skill-instruction-body { max-height: 34vh; min-height: 64px; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: 12px; border: 1px solid var(--divider); scroll-behavior: auto; }
-.skill-instruction-body:focus-visible, .skill-inspector :is(button, h3):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.skill-inspector-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
-@media (forced-colors: active) {
-  .skill-instruction-body { border-color: CanvasText; }
-  .skill-instruction-body:focus-visible, .skill-inspector :is(button, h3):focus-visible { outline-color: Highlight; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .skill-inspector, .skill-inspector * { scroll-behavior: auto; animation: none; transition: none; }
-}
-
 /* Exact saved task lifecycle, independent of its history page. */
 .task-exact-detail { min-width: 0; overflow-wrap: anywhere; }
 .task-exact-detail button { max-width: 100%; white-space: normal; }

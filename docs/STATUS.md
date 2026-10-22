@@ -2974,3 +2974,15 @@ The feature-README validation-status note from independent Review is corrected.
 The Markdown-only correction nevertheless repeated complete frozen/offline and
 248-case native verification because the files sit outside docs/. Product and
 test source remain unchanged; the canonical evidence and PR record bind the result.
+
+
+## T-12 shared desktop feature surfaces — Issue #134
+
+The review branch composes Memories, capabilities/Skills, source/instruction
+inspectors, MCP and existing Settings with Nova rows, form controls and Switch.
+Memory authority receives ivory/pale-wisteria reading text, with original source
+and authority copy. Old memory/MCP styles and SSR stubs are removed. Existing
+native control, callback, read/write, recovery, list and focus ownership remains.
+Working-tree types, theme checks and 17 affected SSR cases pass; exact-head native
+acceptance is tracked in the [T-12 evidence record](evidence/t12-feature-surfaces/README.md).
+No Engine/IPC/DTO, host, web or manifest/lockfile change. T-13 then T-14 remain.

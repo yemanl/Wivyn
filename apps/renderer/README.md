@@ -2,7 +2,7 @@
 
 This React/strict TypeScript UI runs in the real Electron window at a secure app-local origin. It polls the narrow preload bridge, validates public DTOs, and renders model text as text. It never calls the legacy Engine HTTP service. `apps/web` remains the separate browser development diagnostic.
 
-The merged T-8 frame uses Nova Sidebar and a resizable desktop split with a durable width preference. `main.tsx` retains the selected conversation/Info header, existing sidebar entry points and anchored composer. `useConversation.ts` owns snapshot/admission/draft state. The T-9 conversation slice composes AI Elements and prompt-kit while the existing Transcript Find/follow controller retains reading ownership; it is currently under verification. The [dark design baseline](../../docs/design/README.md) supersedes the temporary historical shell.
+The merged T-8 frame uses Nova Sidebar and a resizable desktop split with a durable width preference. `main.tsx` retains the selected conversation/Info header, existing sidebar entry points and anchored composer. `useConversation.ts` owns snapshot/admission/draft state. The T-9 conversation slice composes AI Elements and prompt-kit while the existing Transcript Find/follow controller retains reading ownership. The [dark design baseline](../../docs/design/README.md) supersedes the temporary historical shell.
 
 Accessible readiness, independent durable conversations, Enter to send, Shift+Enter newline, composition-safe keyboard handling (including keyCode 229), pending/answered/failed states and retained ambiguous submissions remain. A submit ACK never creates an assistant answer. Sending requires a configured connected Engine; keyless history remains readable. Unknown admission makes the original draft read-only until reconciliation or same-ID retry. The composer remains editable while disconnected for ordinary drafts. Completed provider failures do not offer an invented same-request regeneration feature.
 
@@ -977,3 +977,16 @@ Activity final-answer suppression and recovery/permission authority are unchange
 See [CLI provenance, acceptance and actual checks](../../docs/evidence/issue-126/README.md).
 The evidence record separates implementation from actual host acceptance, matched
 native captures and remaining platform limits.
+
+
+## Shared feature surfaces (T-12 / Issue #134)
+
+Memories, source/local-instruction inspection, Skills, MCP and existing Desktop
+background settings compose Nova rows and form controls through the shared dark
+theme. Memory authority determines ivory/pale-wisteria reading text; explicit
+source and authority labels remain. Original native controls, callbacks, exact
+identities, guards, focus, read/write reconciliation and text remain. The automatic
+learning control keeps confirmed Engine state and its existing switch role/name.
+Two standalone stylesheets are replaced by shared feature-surfaces.css; no new
+setting or transport is introduced. The [acceptance and actual verification record](../../docs/evidence/t12-feature-surfaces/README.md)
+tracks frozen gates, native captures and independent Review.

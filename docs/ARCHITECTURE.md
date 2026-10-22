@@ -467,3 +467,13 @@ second execution or result-reading owner. Late exact-detail reveal consumes its
 one-time request while respecting a focused parent control, avoiding layout-driven
 scroll over that control. The [evidence record](evidence/issue-126/README.md)
 binds current source, actual checks and matched native captures.
+
+
+### Shared desktop feature surfaces (T-12)
+
+Existing domain components compose Nova Item/WorkRow, form primitives and Switch.
+One renderer feature stylesheet replaces memory/MCP-specific styles, and preserves
+native input/select/disclosure semantics and all focus/scroll/controller ownership.
+Memory authority maps to the canonical owner/learning text colors independently
+of original source attribution. No Engine/IPC/DTO or persistence layer changes.
+See the [T-12 implementation and verification map](evidence/t12-feature-surfaces/README.md).

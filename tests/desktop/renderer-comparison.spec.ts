@@ -98,7 +98,7 @@ test('renderer comparison: equivalent synthetic states and hashed Electron captu
   await capturesAtBothSizes('failed');
   expect(desktop.calls()).toBe(2);
   const sourcePaths = ['apps/renderer/src/main.tsx', 'apps/renderer/src/style.css',
-    'apps/renderer/src/memory/memory-ui.css', 'apps/renderer/src/features/mcp/mcp.css',
+    'apps/renderer/src/feature-surfaces.css', 'apps/renderer/src/memory/MemoryManager.tsx', 'apps/renderer/src/features/mcp/McpManager.tsx',
     'apps/renderer/package.json', 'pnpm-lock.yaml'];
   const sourceFiles = await Promise.all(sourcePaths.map(async path => ({ path,
     sha256: createHash('sha256').update(await readFile(resolve(import.meta.dirname, '../..', path))).digest('hex') })));

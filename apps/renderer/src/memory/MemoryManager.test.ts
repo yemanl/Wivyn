@@ -1,18 +1,11 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryModel } from './view-model';
 import { record, TestClient } from './test-client';
 
-// Node SSR has no stylesheet loader; production imports the real scoped CSS.
-const hooks = registerHooks({ load(url, context, nextLoad) {
-  if (url.endsWith('/memory-ui.css')) return { format: 'module', source: '', shortCircuit: true };
-  return nextLoad(url, context);
-} });
-const { MemoryPanel } = await import('./MemoryManager');
-hooks.deregister();
+import { MemoryPanel } from './MemoryManager';
 const render = (model: MemoryModel) => renderToStaticMarkup(createElement(MemoryPanel, { model, onBack: () => {} }));
 const setup = () => new MemoryModel(new TestClient([record()]), () => '00000000-0000-4000-8000-000000000002');
 function assertLabels(html: string) {

@@ -1,0 +1,77 @@
+/* Shared Nova surfaces. Domain controllers retain their existing scroll/focus owners. */
+.feature-page { min-width: 0; color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.feature-page.capability-manager { width: 100%; max-width: 760px; margin-inline: auto; padding: 12px; }
+.feature-page :is(h2, h3, h4) { line-height: 1.5; font-weight: 600; }
+.feature-page h2 { font-size: 18px; }
+.feature-page h3 { font-size: 15px; }
+.feature-page h4 { font-size: 14px; }
+.feature-page p { margin-block: 8px; }
+.feature-page :is(input, select, textarea, button) { -webkit-app-region: no-drag; }
+.feature-page [data-slot="button"] { min-height: 28px; height: auto; max-width: 100%; margin: 3px 4px 3px 0; padding: 5px 10px; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; text-align: start; transform: none; box-shadow: none; transition: none; }
+.feature-page [data-slot="button"][data-variant="outline"] { background: var(--secondary); color: var(--foreground); border-color: var(--input); }
+.feature-page [data-slot="button"][data-variant="default"] { background: var(--primary); color: var(--primary-foreground); }
+.feature-page [data-slot="button"]:not(:disabled):not([aria-disabled="true"]):hover { background: var(--popover); }
+.feature-page [data-slot="button"][data-variant="default"]:not(:disabled):hover { background: var(--primary-hover); }
+.feature-page button:disabled, .feature-page button[aria-disabled="true"] { cursor: default; opacity: 1; }
+.feature-page [data-slot="button"]:disabled, .feature-page button[aria-disabled="true"] { color: var(--muted-foreground); }
+.feature-page :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]) { width: 100%; min-width: 0; background: var(--secondary); color: var(--foreground); border: 1px solid var(--input); border-radius: 4px; box-shadow: none; font: inherit; }
+.feature-page [data-slot="native-select-wrapper"] { width: 100%; min-width: 0; }
+.feature-page [data-slot="textarea"] { field-sizing: fixed; resize: vertical; min-height: 100px; max-height: 180px; padding: 8px 10px; }
+.feature-page :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; box-shadow: none; }
+.feature-page [role="alert"] { color: var(--destructive); }
+.feature-page :is([role="alert"], [role="status"]):empty { margin: 0; }
+.feature-page :is(dl, small, .memory-help) { font-size: 12px; line-height: 1.5; }
+.feature-page :is(small, .memory-help, dt) { color: var(--muted-foreground); }
+.feature-page dl { display: grid; grid-template-columns: minmax(65px, auto) minmax(0, 1fr); gap: 4px 12px; margin-block: 12px; }
+.feature-page dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+.feature-page :is(code, pre) { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.feature-page pre { max-height: 240px; overflow: auto; overscroll-behavior: contain; }
+.feature-page code { font-size: 12px; }
+.feature-page summary { padding-block: 6px; color: var(--accent); }
+.feature-page input[type="checkbox"] { accent-color: var(--ring); margin-inline-end: 8px; }
+.feature-record { display: block; min-width: 0; width: 100%; padding: 12px; margin-block: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); box-shadow: none; transition: none; }
+.feature-record label { display: inline-flex; align-items: flex-start; gap: 4px; font-weight: 500; }
+.feature-record input[type="checkbox"] { flex: none; margin-top: 5px; }
+.feature-page .feature-inspector { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 12px; margin-block: 16px; }
+.feature-page .feature-inspector .feature-record { margin-bottom: 0; }
+.feature-page .feature-inspector :is(.memory-source-message, .skill-instruction-body) { max-height: 220px; overflow: auto; overscroll-behavior: contain; padding: 10px; border: 1px solid var(--border); background: var(--background); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: var(--reading-size); line-height: var(--reading-leading); }
+.feature-page .skill-instruction-body { max-height: 34vh; min-height: 64px; scroll-behavior: auto; }
+.feature-page :is(.memory-actions, .skill-inspector-controls, .mcp-controls) { display: flex; flex-wrap: wrap; gap: 6px; }
+.feature-page .feature-section { max-width: none; margin-inline: 0; }
+.feature-page .feature-section ul { list-style: none; padding: 0; }
+.feature-page .mcp-untrusted { padding: 0; }
+.memory-manager.feature-page { display: flex; flex-direction: column; width: 100%; max-width: 760px; margin-inline: auto; min-height: 0; height: 100%; max-height: 100dvh; background: var(--background); }
+.feature-page .memory-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 12px; border-bottom: 1px solid var(--border); }
+.feature-page .memory-toolbar h2 { margin: 0 auto 0 0; }
+.feature-page .memory-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+.feature-page fieldset { display: grid; gap: 6px; min-width: 0; padding: 12px; margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.feature-page .memory-filters fieldset { grid-template-columns: minmax(90px, auto) minmax(0, 1fr); align-items: center; }
+.feature-page .memory-filters button { grid-column: 2; justify-self: start; }
+.feature-page :is(legend, .memory-filters label, .memory-editor label) { font-size: 12px; }
+.feature-page .memory-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.feature-page .memory-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--reading-size); line-height: var(--reading-leading); }
+.feature-page [data-authority="user"] .memory-text { color: var(--primary); }
+.feature-page [data-authority="automatic"] .memory-text { color: var(--accent); }
+.feature-page .memory-conflict { padding: 12px; margin-block: 12px; border: 1px solid var(--destructive); border-radius: var(--radius); }
+.feature-toggle { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; }
+.feature-page [data-slot="switch"] { width: 34px; height: 20px; padding: 1px; border: 1px solid var(--input); border-radius: 4px; background: var(--input); box-shadow: none; transition: none; }
+.feature-page [data-slot="switch"][data-state="checked"] { background: var(--ring); }
+.feature-page [data-slot="switch-thumb"] { width: 16px; height: 16px; border-radius: 2px; background: var(--foreground); transition: none; }
+.feature-page [data-state="checked"] > [data-slot="switch-thumb"] { transform: translateX(14px); background: var(--background); }
+.feature-page [data-state="unchecked"] > [data-slot="switch-thumb"] { transform: translateX(0); }
+@media (forced-colors: active) {
+  .feature-page, .feature-record, .feature-page .feature-inspector { background: Canvas; color: CanvasText; border-color: CanvasText; }
+  .feature-page :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"], fieldset, .memory-conflict) { background: Canvas; color: CanvasText; border-color: CanvasText; }
+  .feature-page .feature-inspector :is(.memory-source-message, .skill-instruction-body) { background: Canvas; border-color: CanvasText; }
+  .feature-page :is([data-authority] .memory-text, small, .memory-help, dt) { color: CanvasText; }
+  .feature-page [data-slot="button"][data-variant] { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
+  .feature-page [data-slot="button"][data-variant]:disabled, .feature-page button[aria-disabled="true"] { color: GrayText; }
+  .feature-page [data-slot="switch"] { background: Canvas; border-color: ButtonText; }
+  .feature-page [data-slot="switch"][data-state="checked"] { background: Highlight; }
+  .feature-page [data-slot="switch-thumb"] { background: ButtonText; }
+  .feature-page [data-state="checked"] > [data-slot="switch-thumb"] { background: HighlightText; }
+  .feature-page :focus-visible { outline-color: Highlight; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feature-page, .feature-page * { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+}

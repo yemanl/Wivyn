@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/button';
 import { ConfirmationAction } from '../components/ai-elements/confirmation';
 import type { AutomaticMemoryPort } from '@wivyn/contracts';
 import * as React from 'react';
@@ -7,7 +8,11 @@ import { categories, MemoryModel } from './view-model';
 import { SourceInspection, inspectionKey } from './source-inspection';
 import type { SourceRead } from './source-inspection';
 import { SourceInspector } from './SourceInspector';
-import './memory-ui.css';
+import { WorkRow } from '../components/WorkRow';
+import { Input } from '../components/ui/input';
+import { Textarea } from '../components/ui/textarea';
+import { NativeSelect } from '../components/ui/native-select';
+import { Switch } from '../components/ui/switch';
 import { OwnerConfirmation } from '../components/OwnerConfirmation';
 
 export type MemoryManagerProps = {
@@ -81,7 +86,7 @@ export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory, re
   const filters = state.filters;
   const fieldId = (name: string) => `${id}-${name}`;
   const categoryOptions = Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>);
-  return <section className="memory-manager" aria-labelledby={fieldId('heading')} ref={panel} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
+  return <section className="memory-manager feature-page" aria-labelledby={fieldId('heading')} ref={panel} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
     if (event.key !== 'Escape') return;
     if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     event.stopPropagation();
@@ -89,8 +94,8 @@ export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory, re
     if (active) model.cancel(); else if (visibleInspection) closeInspection(); else if (!locked) onBack();
   }}>
     <header className="memory-toolbar"><h2 ref={memoryHeading} tabIndex={-1} id={fieldId('heading')}>Memories</h2>
-      <button type="button" onClick={onBack} disabled={locked}>Back</button>
-      <button type="button" ref={newButton} disabled={active || state.busy} onClick={() => { rememberFocus(); model.create(); }}>New memory</button>
+      <Button variant="outline" size="sm" type="button" onClick={onBack} disabled={locked}>Back</Button>
+      <Button size="sm" type="button" ref={newButton} disabled={active || state.busy} onClick={() => { rememberFocus(); model.create(); }}>New memory</Button>
     </header>
     <div className="memory-scroll">
       {automaticMemory && <AutomaticMemoryControl client={automaticMemory} />}
@@ -99,26 +104,26 @@ export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory, re
       <form className="memory-filters" aria-label="Search memories" onSubmit={event => { event.preventDefault(); void model.reload(); }}>
         <fieldset disabled={state.loading || state.busy}>
           <legend>Search and filter</legend>
-          <label htmlFor={fieldId('query')}>Search text</label><input id={fieldId('query')} type="search" value={filters.query} onChange={event => model.setFilters({ ...filters, query: event.target.value })} />
-          <label htmlFor={fieldId('filter-category')}>Category filter</label><select id={fieldId('filter-category')} value={filters.category} onChange={event => model.setFilters({ ...filters, category: event.target.value as MemoryCategory | '' })}><option value="">All categories</option>{categoryOptions}</select>
-          <label htmlFor={fieldId('filter-scope')}>Scope filter</label><select id={fieldId('filter-scope')} value={filters.scopeKind} onChange={event => model.setFilters({ ...filters, scopeKind: event.target.value as typeof filters.scopeKind })}><option value="all">All scopes</option><option value="global">Global</option><option value="project">Project</option></select>
-          {filters.scopeKind === 'project' && <><label htmlFor={fieldId('filter-project')}>Project label filter</label><input id={fieldId('filter-project')} value={filters.projectKey} onChange={event => model.setFilters({ ...filters, projectKey: event.target.value })} required /></>}
-          <button type="submit">Search / reload</button>
+          <label htmlFor={fieldId('query')}>Search text</label><Input id={fieldId('query')} type="search" value={filters.query} onChange={event => model.setFilters({ ...filters, query: event.target.value })} />
+          <label htmlFor={fieldId('filter-category')}>Category filter</label><NativeSelect id={fieldId('filter-category')} value={filters.category} onChange={event => model.setFilters({ ...filters, category: event.target.value as MemoryCategory | '' })}><option value="">All categories</option>{categoryOptions}</NativeSelect>
+          <label htmlFor={fieldId('filter-scope')}>Scope filter</label><NativeSelect id={fieldId('filter-scope')} value={filters.scopeKind} onChange={event => model.setFilters({ ...filters, scopeKind: event.target.value as typeof filters.scopeKind })}><option value="all">All scopes</option><option value="global">Global</option><option value="project">Project</option></NativeSelect>
+          {filters.scopeKind === 'project' && <><label htmlFor={fieldId('filter-project')}>Project label filter</label><Input id={fieldId('filter-project')} value={filters.projectKey} onChange={event => model.setFilters({ ...filters, projectKey: event.target.value })} required /></>}
+          <Button variant="outline" size="sm" type="submit">Search / reload</Button>
         </fieldset>
       </form>
       <p role="status" aria-live="polite">{state.loading ? 'Loading memories…' : state.status}</p>
       <p role="alert">{state.error}</p>
-      {state.pending && <div><p>Write unconfirmed. The original request and draft are retained; check its status before leaving.</p><div className="memory-actions"><button type="button" disabled={state.busy} onClick={() => void model.reconcile()}>Check write status</button><button type="button" disabled={state.busy} onClick={() => void model.retry()}>Retry same request</button></div></div>}
-      {state.conflict && <div className="memory-conflict"><p>Your draft is below. Current record: {state.records.find(record => record.id === (state.editor?.id ?? state.deleting?.id))?.text ?? 'No longer active'}</p><button type="button" onClick={() => model.loadLatest()}>Discard draft and load latest</button></div>}
+      {state.pending && <div><p>Write unconfirmed. The original request and draft are retained; check its status before leaving.</p><div className="memory-actions"><Button variant="outline" size="sm" type="button" disabled={state.busy} onClick={() => void model.reconcile()}>Check write status</Button><Button variant="outline" size="sm" type="button" disabled={state.busy} onClick={() => void model.retry()}>Retry same request</Button></div></div>}
+      {state.conflict && <div className="memory-conflict"><p>Your draft is below. Current record: {state.records.find(record => record.id === (state.editor?.id ?? state.deleting?.id))?.text ?? 'No longer active'}</p><Button variant="outline" size="sm" type="button" onClick={() => model.loadLatest()}>Discard draft and load latest</Button></div>}
       {state.editor && <form className="memory-editor" aria-label={state.editor.base ? 'Edit memory' : 'Create memory'} onSubmit={event => { event.preventDefault(); void model.save(); }}>
         <fieldset disabled={locked}><legend>{state.editor.base ? 'Edit memory' : 'Create memory'}</legend>
-          <label htmlFor={fieldId('text')}>Memory text</label><textarea ref={textInput} id={fieldId('text')} rows={4} value={state.editor.fields.text} onChange={event => model.change({ ...state.editor!.fields, text: event.target.value })} aria-describedby={fieldId('text-help')} required />
+          <label htmlFor={fieldId('text')}>Memory text</label><Textarea ref={textInput} id={fieldId('text')} rows={4} value={state.editor.fields.text} onChange={event => model.change({ ...state.editor!.fields, text: event.target.value })} aria-describedby={fieldId('text-help')} required />
           <small id={fieldId('text-help')}>1–1,200 Unicode characters. Stored as reference text.</small>
-          <label htmlFor={fieldId('category')}>Category</label><select id={fieldId('category')} value={state.editor.fields.category} onChange={event => model.change({ ...state.editor!.fields, category: event.target.value as MemoryCategory })}>{categoryOptions}</select>
-          <label htmlFor={fieldId('scope')}>Scope</label><select id={fieldId('scope')} value={state.editor.fields.scopeKind} onChange={event => model.change({ ...state.editor!.fields, scopeKind: event.target.value as 'global' | 'project' })}><option value="global">Global</option><option value="project">Project</option></select>
-          {state.editor.fields.scopeKind === 'project' && <><label htmlFor={fieldId('project')}>Project label</label><input id={fieldId('project')} value={state.editor.fields.projectKey} onChange={event => model.change({ ...state.editor!.fields, projectKey: event.target.value })} required /></>}
+          <label htmlFor={fieldId('category')}>Category</label><NativeSelect id={fieldId('category')} value={state.editor.fields.category} onChange={event => model.change({ ...state.editor!.fields, category: event.target.value as MemoryCategory })}>{categoryOptions}</NativeSelect>
+          <label htmlFor={fieldId('scope')}>Scope</label><NativeSelect id={fieldId('scope')} value={state.editor.fields.scopeKind} onChange={event => model.change({ ...state.editor!.fields, scopeKind: event.target.value as 'global' | 'project' })}><option value="global">Global</option><option value="project">Project</option></NativeSelect>
+          {state.editor.fields.scopeKind === 'project' && <><label htmlFor={fieldId('project')}>Project label</label><Input id={fieldId('project')} value={state.editor.fields.projectKey} onChange={event => model.change({ ...state.editor!.fields, projectKey: event.target.value })} required /></>}
           <small>Project labels organize memories; they do not authorize access to a workspace directory.</small>
-          <div className="memory-actions"><button type="submit" disabled={state.conflict}>Save memory</button><button type="button" onClick={() => model.cancel()}>Cancel</button></div>
+          <div className="memory-actions"><Button size="sm" type="submit" disabled={state.conflict}>Save memory</Button><Button variant="outline" size="sm" type="button" onClick={() => model.cancel()}>Cancel</Button></div>
         </fieldset>
       </form>}
       {state.deleting && <OwnerConfirmation approvalId={state.deleting.id} source="Local memory" tone="risk" className="memory-delete" role="group" aria-labelledby={fieldId('delete-heading')}>
@@ -129,11 +134,11 @@ export function MemoryPanel({ model, onBack, onLockedChange, automaticMemory, re
       <div id={fieldId('sources')} ref={inspectorRegion}>{visibleInspection && <SourceInspector inspection={visibleInspection} connected={connected} onClose={closeInspection} onRetry={() => { void inspector.retry(); }} />}</div>
       <div aria-busy={state.loading} aria-label="Active memories">
         {!state.loading && !state.records.length && <p>No memories to show. Create a memory or adjust your filters and reload.</p>}
-        <ul className="memory-list">{state.records.map(record => <li key={record.id}>
+        <ul className="memory-list">{state.records.map(record => <WorkRow key={record.id} data-authority={record.authority} className="feature-record">
           <p className="memory-text">{record.text}</p>
           <dl><dt>Category</dt><dd>{categories[record.category]}</dd><dt>Scope</dt><dd>{record.scope.kind === 'global' ? 'Global' : `Project: ${record.scope.projectKey}`}</dd><dt>Source</dt><dd>{record.source.kind === 'auto' ? 'Automatic' : 'Manual'}{record.source.conversationId ? ` · Conversation ${record.source.conversationId}` : ' · No conversation attached'}{record.source.kind === 'auto' && <> · Request {record.source.requestId} · Evidence {record.source.evidenceHash}</>}</dd><dt>Maintained by</dt><dd>{record.authority === 'automatic' ? 'Automatic learning' : 'User'}</dd><dt>Created</dt><dd><time dateTime={record.createdAt}>{record.createdAt}</time></dd><dt>Updated</dt><dd><time dateTime={record.updatedAt}>{record.updatedAt}</time> · Revision {record.revision}</dd></dl>
-          <div className="memory-actions">{readSource && record.source.kind === 'auto' && <button type="button" aria-label={`Inspect automatic sources: ${record.text} · Memory ${record.id}`} aria-expanded={visibleInspection?.id === record.id} aria-controls={fieldId('sources')} disabled={active || locked} onClick={event => { inspectionLauncher.current = event.currentTarget; inspector.open(record); if (visibleInspection?.key === inspectionKey(record)) inspectorRegion.current?.querySelector<HTMLElement>('h3')?.focus(); }}>Inspect automatic sources</button>}<button type="button" aria-label={`Edit memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.edit(record); }}>Edit</button><button type="button" aria-label={`Delete memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.requestDelete(record); }}>Delete</button></div>
-        </li>)}</ul>
+          <div className="memory-actions">{readSource && record.source.kind === 'auto' && <Button variant="outline" size="sm" type="button" aria-label={`Inspect automatic sources: ${record.text} · Memory ${record.id}`} aria-expanded={visibleInspection?.id === record.id} aria-controls={fieldId('sources')} disabled={active || locked} onClick={event => { inspectionLauncher.current = event.currentTarget; inspector.open(record); if (visibleInspection?.key === inspectionKey(record)) inspectorRegion.current?.querySelector<HTMLElement>('h3')?.focus(); }}>Inspect automatic sources</Button>}<Button variant="outline" size="sm" type="button" aria-label={`Edit memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.edit(record); }}>Edit</Button><Button variant="outline" size="sm" type="button" aria-label={`Delete memory: ${record.text}`} disabled={active || state.busy} onClick={() => { rememberFocus(); model.requestDelete(record); }}>Delete</Button></div>
+        </WorkRow>)}</ul>
       </div>
     </div>
   </section>;
@@ -152,7 +157,7 @@ function AutomaticMemoryControl({ client }: { client: AutomaticMemoryPort }) {
     finally { setBusy(false); }
   }
   return <div className="memory-help">
-    <button type="button" role="switch" aria-label="Automatic Memory" aria-checked={status?.enabled ?? false} disabled={busy || !status || (!status.enabled && status.blocked)} onClick={() => void toggle()}>Automatic Memory: {status ? status.enabled ? 'ON' : 'OFF' : 'Unavailable'}</button>
+    <label className="feature-toggle"><Switch aria-label="Automatic Memory" checked={status?.enabled ?? false} disabled={busy || !status || (!status.enabled && status.blocked)} onCheckedChange={() => void toggle()} /><span>Automatic Memory: {status ? status.enabled ? 'ON' : 'OFF' : 'Unavailable'}</span></label>
     {status && !status.available && <span> Model service unavailable; manual memories remain available.</span>}
     {status?.blocked && <span> Automatic learning blocked by deletion-policy capacity.</span>}
     <p role="alert">{error}</p>
