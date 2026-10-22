@@ -9,9 +9,12 @@ import type { PinPresentation } from './conversation-pins';
 import { reorderVisiblePins } from './conversation-pin-order';
 import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from './components/ui/sidebar';
 
+// Programmatic stop needs the SDK's activation cleanup as well as operation stop.
+class PinPointerSensor extends PointerSensor { cancelActivation() { this.cleanup(); } }
+class PinKeyboardSensor extends KeyboardSensor { cancelActivation() { this.cleanup(); } }
 const sensors = [
-  PointerSensor.configure({ activationConstraints: [new PointerActivationConstraints.Distance({ value: 4 })] }),
-  KeyboardSensor.configure({ preventActivation: event => event.isComposing || event.keyCode === 229 }),
+  { plugin: PinPointerSensor, options: { activationConstraints: [new PointerActivationConstraints.Distance({ value: 4 })] } },
+  { plugin: PinKeyboardSensor, options: { preventActivation: (event: KeyboardEvent) => event.isComposing || event.keyCode === 229 } },
 ];
 const plugins = [...defaultPreset.plugins.filter(plugin => plugin !== Feedback), Feedback.configure({ feedback: 'move', dropAnimation: null, keyboardTransition: { duration: 0 } })];
 type Conversation = { conversationId: string; title: string; archived: boolean };
@@ -35,7 +38,12 @@ function ConversationList({ items, orderedPins, pins, selected, selectionDisable
   const signature = JSON.stringify([pins.confirmed?.revision, orderedPins, visiblePins, filter, guarded]);
   // Load the SDK feedback rules as local CSS; never relax the app's style CSP.
   useLayoutEffect(() => { manager?.registry.plugins.unregister(StyleInjector); }, [manager]);
-  function cancel() { if (gesture.current) { gesture.current = null; manager?.actions.stop({ canceled: true }); } }
+  function cancel() {
+    if (!gesture.current || !manager) return;
+    gesture.current = null;
+    for (const sensor of manager.sensors) if (sensor instanceof PinPointerSensor || sensor instanceof PinKeyboardSensor) sensor.cancelActivation();
+    manager.actions.stop({ canceled: true });
+  }
   useLayoutEffect(() => { if (gesture.current?.signature !== signature) cancel(); }, [signature]);
   useDragDropMonitor({
     onBeforeDragStart(event) {
@@ -64,9 +72,9 @@ function ConversationRow({ item, index, pinned, selected, selectionDisabled, una
   item: Conversation; index: number; pinned: boolean; selected: boolean; selectionDisabled: boolean; unavailable: boolean; guarded: boolean; onSelect(id: string): void;
 }) {
   // Feedback/keyboard targeting are library-owned; only Engine ACKs reorder rows.
-  const { sourceRef, targetRef, isDragging, isDropTarget } = useSortable({ id: item.conversationId, index, disabled: guarded || !pinned, transition: null, plugins: [SortableKeyboardPlugin] });
+  const { sourceRef, targetRef, isDragging, isDropping, isDropTarget } = useSortable({ id: item.conversationId, index, disabled: guarded || !pinned, transition: null, plugins: [SortableKeyboardPlugin] });
   return <SidebarMenuItem ref={targetRef} className="conversation-row" data-conversation-id={item.conversationId} data-pin-dragging={isDragging || undefined} data-pin-drop-target={isDropTarget || undefined}>
     <SidebarMenuButton type="button" disabled={selectionDisabled} aria-describedby={pinned ? `pin-${item.conversationId}` : undefined} aria-current={selected ? 'page' : undefined} onClick={() => onSelect(item.conversationId)}><MessageSquare aria-hidden="true" size={14} /><span>{item.title}{item.archived ? ' (archived)' : ''}</span></SidebarMenuButton>
-    {pinned && <><span id={`pin-${item.conversationId}`} className="conversation-pin-indicator">Pinned</span><SidebarMenuAction ref={sourceRef} type="button" disabled={unavailable} aria-disabled={guarded} aria-label={`Reorder pinned conversation: ${item.title}`}><GripVertical aria-hidden="true" /></SidebarMenuAction></>}
+    {pinned && <><span id={`pin-${item.conversationId}`} className="conversation-pin-indicator">Pinned</span><SidebarMenuAction ref={sourceRef} type="button" disabled={unavailable} aria-disabled={guarded || isDropping} aria-label={`Reorder pinned conversation: ${item.title}`}><GripVertical aria-hidden="true" /></SidebarMenuAction></>}
   </SidebarMenuItem>;
 }

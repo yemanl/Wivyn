@@ -16,8 +16,11 @@ async function named(page: Page, title: string, create: boolean) {
   const pin = page.getByRole('button', { name: 'Pin conversation', exact: true }); await expect(pin).toHaveAttribute('aria-disabled', 'false'); await pin.click();
   await expect(page.getByRole('button', { name: 'Unpin conversation', exact: true })).toHaveAttribute('aria-disabled', 'false'); return id;
 }
+async function start(page: Page, id: string) {
+  const control = handle(page, id); await expect(control).toHaveAttribute('aria-disabled', 'false'); await control.focus(); await control.press('Space');
+}
 async function keyboard(page: Page, id: string, direction: 'ArrowUp' | 'ArrowDown', finish: 'Space' | 'Escape' = 'Space') {
-  const control = handle(page, id); await control.focus(); await control.press('Space');
+  const control = handle(page, id); await start(page, id);
   await expect(row(page, id)).toHaveAttribute('data-pin-dragging', 'true'); await control.press(direction); await control.press(finish);
   await expect(row(page, id)).not.toHaveAttribute('data-pin-dragging', 'true');
 }
@@ -78,11 +81,11 @@ test('pin sorting: filtered slots, Escape, composition229 and changed source can
   await handle(page, c).dispatchEvent('compositionstart'); await handle(page, c).dispatchEvent('keydown', { key: ' ', code: 'Space' }); await handle(page, c).dispatchEvent('compositionend');
   for (const patch of [{ isComposing: true }, { keyCode: 229 }]) await handle(page, c).dispatchEvent('keydown', { key: 'Enter', code: 'Enter', ...patch });
   await expect(row(page, c)).not.toHaveAttribute('data-pin-dragging', 'true'); expect(await pins(page)).toEqual(before);
-  await handle(page, c).press('Space'); await expect(row(page, c)).toHaveAttribute('data-pin-dragging', 'true');
+  await start(page, c); await expect(row(page, c)).toHaveAttribute('data-pin-dragging', 'true');
   await page.evaluate(input => window.wivyn.pins.reorder(input), { expectedRevision: before.revision, conversationIds: [a, b, c] });
   await expect.poll(() => displayed(page)).toEqual([a, c]); await expect(row(page, c)).not.toHaveAttribute('data-pin-dragging', 'true'); await expect(handle(page, c)).toBeFocused();
   const changed = await pins(page);
-  await handle(page, c).press('Space'); await expect(row(page, c)).toHaveAttribute('data-pin-dragging', 'true');
+  await start(page, c); await expect(row(page, c)).toHaveAttribute('data-pin-dragging', 'true');
   await filter.fill('zero matches'); await expect(filter).toBeFocused(); await expect(page.locator('.conversation-row')).toHaveCount(0);
   expect(await pins(page)).toEqual(changed); await filter.fill('Visible');
   await capture(desktop, page, app)('filtered-slots', handle(page, a));

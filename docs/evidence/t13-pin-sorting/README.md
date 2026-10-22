@@ -73,3 +73,13 @@ composition now uses the public sourceRef on the existing grip button and
 targetRef on li: native selection/list semantics stay separate from drag state,
 and the row remains the stationary drop target. The native test adds an explicit
 listitem-role assertion; original selection/order/timeout assertions remain.
+
+
+After source/target separation, actual pointer/keyboard/restart passes. The
+source-change case detected a retained keyboard capture listener after public
+manager stop, which swallowed the next activation. Thin sensor adapters expose
+only SDK-protected cleanup, and cancellation performs that native cleanup before
+public operation stop. No private fields or copied sensor event handling are used.
+The grip reports aria-disabled during SDK dropping; native setup waits for that
+ready state before starting another gesture. Its original dragging/order/focus
+assertions and timeouts stay intact.
