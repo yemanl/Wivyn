@@ -85,11 +85,31 @@ test('saved Inbox exact B destination preserves A; explicit deny/publication, lo
   await expect(review).toContainText(ids.b); await expect(review).toContainText(rows[0]!.proposal.proposalId);
   await expect(review).toContainText('Exact preview named-first.txt');
   await expect(review.getByText('Exact preview named-first.txt\n<untrusted>中文🙂', { exact: true })).toBeInViewport();
+  for (const [width, height] of [[760, 560], [900, 700]] as const) {
+    await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setSize(size.width, size.height), { width, height });
+    await review.locator('.confirmation-source').scrollIntoViewIfNeeded();
+    await expect(review.locator('.confirmation-source')).toBeInViewport({ ratio: 1 });
+    await expect(review.locator('.confirmation-effects')).toBeInViewport({ ratio: 1 });
+    await desktop.capture(`t10-file-review-${width}x${height}`);
+    await review.getByRole('button', { name: 'Deny', exact: true }).focus(); await page.keyboard.press('Tab');
+    await expect(review.getByRole('button', { name: 'Approve exact change', exact: true })).toBeFocused();
+    await expect(review.getByRole('button', { name: 'Approve exact change', exact: true })).toBeInViewport({ ratio: 1 });
+    await desktop.capture(`t10-file-answers-${width}x${height}`);
+  }
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(ids.a);
   expect(await page.evaluate(() => window.wivyn.proactive.inbox({ hidden: false, limit: 32 }))).toEqual(flags);
   expect(desktop.calls()).toBe(calls);
   await review.getByRole('button', { name: 'Deny', exact: true }).click();
   await expect(review.getByRole('status')).toHaveText('denied: user_denied');
+  await page.emulateMedia({ forcedColors: 'active' });
+  const grayText = await page.evaluate(() => {
+    const probe = document.createElement('span'); probe.style.color = 'GrayText'; document.body.append(probe);
+    const color = getComputedStyle(probe).color; probe.remove(); return color;
+  });
+  const guardedApprove = review.getByRole('button', { name: 'Approve exact change', exact: true });
+  await expect(guardedApprove).toHaveAttribute('aria-disabled', 'true');
+  expect(await guardedApprove.evaluate(el => getComputedStyle(el).color)).toBe(grayText);
+  await page.emulateMedia({ forcedColors: 'none' });
   await destination.getByRole('button', { name: 'Back to source', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Open review file action', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();

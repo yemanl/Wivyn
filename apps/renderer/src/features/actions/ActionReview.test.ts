@@ -1,3 +1,4 @@
+import { ConfirmationAction } from '../../components/ai-elements/confirmation';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
@@ -20,8 +21,7 @@ test('review renders exact preview as escaped text, names scope, expiry and read
 test('approval callbacks retain exact immutable identity and digest; buttons disable during pending or terminal states', () => {
   const decisions: ActionDecision[] = [];
   const element = ActionReview({ result, busy: false, onDecision: d => decisions.push(d) });
-  const children = element.props.children as { type?: string; props?: { onClick?: () => void } }[];
-  for (const button of children.filter(c => c?.type === 'button')) button.props!.onClick!();
+  for (const button of buttons(element)) button.props!.onClick!();
   assert.deepEqual(decisions.map(d => d.decision), ['deny', 'approve']);
   for (const d of decisions) {
     assert.equal(d.proposalDigest, result.proposal.proposalDigest); assert.equal(d.proposalId, result.proposal.proposalId); assert.equal(d.conversationId, result.proposal.conversationId);
@@ -33,12 +33,12 @@ test('approval callbacks retain exact immutable identity and digest; buttons dis
   }
 });
 
-type Node = { type?: string; props?: { children?: unknown; onClick?: () => void } };
+type Node = { type?: unknown; props?: { children?: unknown; onClick?: () => void } };
 function buttons(node: unknown): Node[] {
   if (Array.isArray(node)) return node.flatMap(buttons);
   if (!node || typeof node !== 'object') return [];
   const value = node as Node;
-  return [...(value.type === 'button' ? [value] : []), ...buttons(value.props?.children)];
+  return [...(value.type === 'button' || value.type === ConfirmationAction ? [value] : []), ...buttons(value.props?.children)];
 }
 
 test('an approved record offers explicit owner re-confirmation only when the parent wires it', () => {
@@ -70,4 +70,19 @@ test('exact destination controls retain focusability but reject guarded callback
   const html = renderToStaticMarkup(createElement(ActionReview, { result, busy: true, preserveFocus: true, onDecision() {} }));
   assert.equal((html.match(/aria-disabled="true"/g) ?? []).length, 2); assert.doesNotMatch(html, / disabled=""/);
   assert.match(html, new RegExp(result.proposal.conversationId)); assert.match(html, new RegExp(result.proposal.proposalId));
+});
+
+
+test('shared library card keeps terminal answers visible and names expired/risk states without live-alerting every review', () => {
+  for (const [status, reason, tone] of [['stale', 'expired', 'expired'], ['uncertain', 'none', 'risk'], ['failed', 'none', 'risk'], ['applied', 'none', undefined]] as const) {
+    const html = renderToStaticMarkup(createElement(ActionReview, { result: { ...result, status, reason }, busy: false, onDecision() {} }));
+    assert.match(html, /data-slot="alert" role="presentation"/);
+    assert.match(html, /confirmation-source[^>]*>File action/);
+    assert.match(html, /confirmation-effects/); assert.match(html, /data-effect="\+"/);
+    assert.match(html, /confirmation-answers/);
+    assert.match(html, /Approve exact change/); assert.match(html, />Deny</);
+    assert.equal((html.match(/disabled=""/g) ?? []).length, 2);
+    if (tone) assert.match(html, new RegExp(`data-confirmation-tone="${tone}"`));
+    else assert.doesNotMatch(html, /data-confirmation-tone/);
+  }
 });

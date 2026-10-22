@@ -2931,3 +2931,21 @@ Documentation-only delivery retains exact Electron proof and reruns ordinary
 gates before final acceptance review. No Engine, IPC/DTO, native window, apps/web
 or trusted-harness change is included. T-10 through
 T-14 remain ordered follow-ups.
+
+
+## T-10: shared owner confirmations (implemented and validated on review branch)
+
+The existing file, routine, task allowance, retained task-confirmation and memory
+deletion reviews compose one AI Elements Confirmation/Nova card. All original
+review facts, immutable callbacks, guarded controls, explicit recovery, named
+regions, focus refs and composition behavior retain their existing owners.
+Canonical source/effect/footer presentation and rose risk/expired states replace
+separate card styling. No new approval or execution semantics are introduced.
+The [scope, provenance and actual checks](evidence/t10-owner-confirmations/README.md)
+bind the product/test head `5d79f4f2a32e`: frozen preparation, all offline
+gates, 1,030 core/integration tests, 31 script passes/one Linux skip, focused
+16/16 and COMPLETE 245/245 isolated Electron journeys pass. Twelve actual native
+captures cover every affected review and answer type, including both file-review
+desktop sizes. Documentation-only delivery reruns ordinary gates and retains
+exact Electron proof before fresh final independent acceptance review.
+T-11 through T-14 remain ordered follow-ups.

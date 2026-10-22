@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-Status: **owner-selected reference (2026-10-21); foundation, T-8 desktop shell and T-9 conversation slice implemented and validated. T-10 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations implemented and validated. T-11 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope
 
@@ -109,3 +109,14 @@ information becomes library trace/status rows; the composer uses Prompt Input
 without adding unsupported controls. The existing Find, reading, draft and
 admission controllers keep ownership. The [acceptance and provenance record](../evidence/t9-conversation-components/README.md)
 tracks actual validation separately from authored code and later approval cards.
+
+
+## Owner-confirmation application (T-10)
+
+One AI Elements/Nova card presents the existing file, routine, task and memory
+confirmation flows. Actual source attribution, exact review facts and controls
+remain; source chips, inset effect lists and answer footers use canonical tokens.
+Risk/expired states use rose without adding demo holds or timers. The
+[implementation and validation record](../evidence/t10-owner-confirmations/README.md)
+records actual frozen checks and source-bound Electron captures separately from
+final independent acceptance.

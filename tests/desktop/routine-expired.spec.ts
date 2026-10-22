@@ -34,6 +34,14 @@ test('saved expired first proposal survives full quit, explicit fresh review and
   for (const value of [original.proposalId, original.routineId, b, original.content, original.expiresAt, 'Tools: None', '2 model requests', '0 tool calls', '120 seconds']) await expect(center(page)).toContainText(value);
   const oldConfirm = center(page).getByRole('button', { name: 'Confirm this exact plan', exact: true }); await expect(oldConfirm).toBeDisabled();
   expect(await page.evaluate(proposalId => window.wivyn.proactive.proposal({ proposalId }), original.proposalId)).toEqual({ state: 'expired', proposal: original });
+  const expiredCard = center(page).locator('.owner-confirmation[data-confirmation-tone="expired"]');
+  await expect(expiredCard).toHaveCount(1);
+  await expiredCard.locator('.confirmation-source').scrollIntoViewIfNeeded();
+  await expect(expiredCard.locator('.confirmation-source')).toBeInViewport({ ratio: 1 });
+  await desktop.capture('t10-expired-routine-review');
+  await oldConfirm.locator('..').getByRole('button', { name: 'Prepare a fresh review', exact: true }).scrollIntoViewIfNeeded();
+  await expect(expiredCard.getByRole('status')).toBeInViewport({ ratio: 1 });
+  await desktop.capture('t10-expired-routine-answers');
   const prepare = center(page).getByRole('button', { name: 'Prepare a fresh review', exact: true }); await prepare.focus(); await page.keyboard.press('Space');
   const instructions = editor(page).getByLabel('Instructions', { exact: true }); await expect(instructions).toBeFocused(); await expect(instructions).toBeInViewport(); await expect(instructions).toHaveValue(original.content);
   await expect(editor(page).getByLabel('UTC instant (YYYY-MM-DDTHH:mm:ss.sssZ)', { exact: true })).toHaveValue(original.schedule.kind === 'once' ? original.schedule.at : '');

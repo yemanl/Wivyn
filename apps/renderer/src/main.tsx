@@ -21,6 +21,7 @@ import { Transcript } from './Transcript';
 import { CONVERSATION_FILTER_LIMIT, filterConversations } from './conversation-filter';
 import './style.css';
 import './conversation.css';
+import './components/owner-confirmation.css';
 declare global { interface Window { wivyn: DesktopBridge } }
 
 const readMemorySource = (conversationId: string) => window.wivyn.getConversation(conversationId);

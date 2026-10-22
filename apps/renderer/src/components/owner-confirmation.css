@@ -1,0 +1,136 @@
+.owner-confirmation {
+  min-width: 0;
+  margin-block: 12px;
+}
+.owner-confirmation.memory-delete {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.owner-confirmation .owner-confirmation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--card-foreground);
+  overflow-wrap: anywhere;
+}
+.confirmation-source {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.owner-confirmation h2,
+.owner-confirmation h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.owner-confirmation p {
+  margin-block: 0;
+  line-height: 1.65;
+}
+.owner-confirmation .confirmation-effects {
+  margin: 0;
+  padding: 10px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+}
+.confirmation-effects > li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 6px;
+}
+.confirmation-effects > li::before {
+  grid-column: 1;
+  grid-row: 1;
+  content: attr(data-effect);
+  color: var(--primary);
+}
+.confirmation-effects > li > * {
+  grid-column: 2;
+  min-width: 0;
+}
+.confirmation-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.confirmation-answers > div,
+.confirmation-answers > p {
+  flex-basis: 100%;
+}
+.owner-confirmation[data-confirmation-tone] .confirmation-source,
+.owner-confirmation[data-confirmation-tone] [role="status"] {
+  color: var(--destructive);
+}
+.owner-confirmation[data-confirmation-tone] .owner-confirmation-card {
+  border-color: color-mix(in srgb, var(--destructive) 40%, var(--border));
+}
+.owner-confirmation[data-confirmation-tone="expired"] .confirmation-source {
+  background: color-mix(in srgb, var(--destructive) 8%, var(--card));
+}
+.owner-confirmation .task-confirmation-body {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+@media (forced-colors: active) {
+  .owner-confirmation[data-confirmation-tone] .owner-confirmation-card {
+    border-color: CanvasText;
+  }
+  .confirmation-effects > li::before {
+    color: CanvasText;
+  }
+}
+
+.owner-confirmation .confirmation-answers [data-slot="button"] {
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
+  box-shadow: none;
+  transform: none;
+  transition: none;
+  outline: none;
+}
+.owner-confirmation .confirmation-answers [data-slot="button"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.owner-confirmation .confirmation-answers [data-variant="default"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+@media (forced-colors: active) {
+  .owner-confirmation .confirmation-answers [data-slot="button"]:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+.owner-confirmation .confirmation-answers [data-variant="destructive"] {
+  background: color-mix(in srgb, var(--destructive) 10%, var(--card));
+  color: var(--destructive);
+}
+
+.owner-confirmation .confirmation-answers [data-slot="button"][aria-disabled="true"] {
+  opacity: .65;
+  cursor: default;
+}
+@media (forced-colors: active) {
+  .owner-confirmation .confirmation-answers [data-slot="button"]:is(:disabled, [aria-disabled="true"]) {
+    color: GrayText;
+    opacity: 1;
+  }
+}
