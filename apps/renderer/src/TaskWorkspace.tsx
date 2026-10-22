@@ -6,7 +6,9 @@ import type { ActionTarget } from './features/actions/destination-controller';
 import { createConfirmationRecovery } from './features/tasks/confirmation-recovery';
 import { TaskConfirmationRecovery } from './features/tasks/TaskConfirmationRecovery';
 import { CapabilityActivity } from './Activity';
-import React, { useEffect, useRef, useState, useId, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useId, useCallback } from 'react';
+import { captureActionSource } from './features/actions/action-source';
+import type { ActionSource } from './features/actions/action-source';
 import type { PublicPage, TaskSummary, TaskBinding, ProactiveClient } from '@wivyn/contracts';
 import { createManualConfiguration } from './features/tasks/manual-configuration';
 import type { ManualConfigurationState } from './features/tasks/manual-configuration';
@@ -30,6 +32,8 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
   conversationId: string; reportMemory?: TaskReportMemory | undefined; target?: TaskBinding; targetNavigation?: number; connected?: boolean; client?: ProactiveClient; onReference?: StageResult | undefined; onNavigate?(): void; onAction?: ((target: ActionTarget) => void) | undefined;
 }) {
   const instructionsId = useId();
+  const selectedTaskRegion = useRef<HTMLElement>(null);
+  const targetSource = useRef<ActionSource | null>(null);
   const [admissions] = useState(() => {
     let value = admissionSessions.get(client);
     if (!value) { value = createTaskAdmissions(client, (proof, cleanupError) => recoverySessions.get(client)?.recordAdmitted(proof, cleanupError)); admissionSessions.set(client, value); }
@@ -196,7 +200,26 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
     return () => { unsubscribe(); unsubscribeAdmission(); detailController.dispose(); };
   }, [detailController, session, admissions, conversationId]);
   useEffect(() => { if (previousConnection.current !== connected) revision.current++; previousConnection.current = connected; detailController.connection(connected); if (!connected) resultLookup.suspend(); }, [connected, detailController]);
-  useEffect(() => { if (target) void detailController.select(target); }, [target?.conversationId, target?.taskId, targetNavigation, detailController]);
+  useEffect(() => {
+    targetSource.current = target && !restoredReport.current ? captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) : null;
+    if (target) void detailController.select(target);
+    return () => { targetSource.current?.dispose(); targetSource.current = null; };
+  }, [target?.conversationId, target?.taskId, targetNavigation, detailController]);
+  useLayoutEffect(() => {
+    const source = targetSource.current;
+    if (!source) return;
+    if (!connected) { source.dispose(); targetSource.current = null; return; }
+    if (detailController.state() !== detailState || detailState.status !== 'ready' || !target || !detail || detail.task.taskId !== target.taskId || detail.task.conversationId !== target.conversationId) return;
+    targetSource.current = null;
+    // Reveal a new detail destination once; committed reports retain their own reader, and deliberate focus moves win.
+    if (!source.finish() || detail.resultId) return;
+    const node = selectedTaskRegion.current?.querySelector<HTMLElement>('[aria-label="Saved task instructions"]');
+    const panel = node?.closest<HTMLElement>('.capability-manager');
+    if (!node || !panel || node.closest('[hidden], [inert]')) return;
+    const bounds = node.getBoundingClientRect(), viewport = panel.getBoundingClientRect();
+    if (bounds.top < viewport.top) panel.scrollTop += bounds.top - viewport.top;
+    else if (bounds.bottom > viewport.top + panel.clientHeight) panel.scrollTop += bounds.bottom - viewport.top - panel.clientHeight;
+  }, [connected, detailState, detail, target?.conversationId, target?.taskId, targetNavigation, detailController]);
   // The accepted-navigation token changes even when the public task pair repeats.
   const openedTargetResult = useRef<ReturnType<typeof resultLookup.defer> | null>(null);
   useEffect(() => {
@@ -303,7 +326,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
   ];
   return <>
     {!connected && <p role="status">Engine connection unavailable. Loaded task history and results may be stale. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
-    {detailState.binding && <section aria-label="Selected task state" style={{ overflowWrap: 'anywhere' }}>
+    {detailState.binding && <section ref={selectedTaskRegion} aria-label="Selected task state" style={{ overflowWrap: 'anywhere' }}>
       <p>Selected task: {detailState.binding.taskId}. Source conversation: {detailState.binding.conversationId}.</p>
       {detailState.status === 'loading' && <p role="status">Reading authoritative task detail…</p>}
       {(detailState.status === 'unavailable' || (detail && detailState.status !== 'ready') || !connected) && <p role="status">Current task detail unavailable. Loaded content is last confirmed and may be stale. Refresh the exact detail before another lifecycle decision.</p>}

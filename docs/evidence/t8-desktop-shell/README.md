@@ -63,6 +63,22 @@ renderer writes only the bounded width, never panel, draft or Engine state.
 Sandbox/context isolation, app-local asset and network policies remain intact.
 The exact full-process restart assertion remains mandatory and unchanged.
 
+## Full-suite corrections
+
+The first full candidate exposed a duplicate DOM ID: the separator's generated
+`_r_2_` collided with an independently mounted task form's `_r_2_`, redirecting
+its label association. The separator now has an explicit descriptive ID, matching
+the split's already explicit panel IDs. Existing repeated-result tests retain
+all their original label, immutable binding, reading and no-effect assertions.
+
+The narrower main region also made an explicitly opened attention task's saved
+instructions fall below the viewport. TaskWorkspace now reveals that new detail
+once inside its own panel after the authoritative read. It uses the existing
+focus-source guard, retires on disconnect/navigation, respects hidden sources and
+deliberate focus moves, and leaves committed reports to their existing readers.
+Polling and restored reports do not repeatedly reveal. The original native
+cross-conversation/notification viewport assertion remains unchanged.
+
 ## Actual validation
 
 Work in progress: final check outcomes and real isolated-Electron screenshot
