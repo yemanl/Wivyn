@@ -123,3 +123,14 @@
   background: color-mix(in srgb, var(--destructive) 10%, var(--card));
   color: var(--destructive);
 }
+
+.owner-confirmation .confirmation-answers [data-slot="button"][aria-disabled="true"] {
+  opacity: .65;
+  cursor: default;
+}
+@media (forced-colors: active) {
+  .owner-confirmation .confirmation-answers [data-slot="button"]:is(:disabled, [aria-disabled="true"]) {
+    color: GrayText;
+    opacity: 1;
+  }
+}

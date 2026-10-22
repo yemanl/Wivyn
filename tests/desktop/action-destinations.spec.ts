@@ -101,6 +101,15 @@ test('saved Inbox exact B destination preserves A; explicit deny/publication, lo
   expect(desktop.calls()).toBe(calls);
   await review.getByRole('button', { name: 'Deny', exact: true }).click();
   await expect(review.getByRole('status')).toHaveText('denied: user_denied');
+  await page.emulateMedia({ forcedColors: 'active' });
+  const grayText = await page.evaluate(() => {
+    const probe = document.createElement('span'); probe.style.color = 'GrayText'; document.body.append(probe);
+    const color = getComputedStyle(probe).color; probe.remove(); return color;
+  });
+  const guardedApprove = review.getByRole('button', { name: 'Approve exact change', exact: true });
+  await expect(guardedApprove).toHaveAttribute('aria-disabled', 'true');
+  expect(await guardedApprove.evaluate(el => getComputedStyle(el).color)).toBe(grayText);
+  await page.emulateMedia({ forcedColors: 'none' });
   await destination.getByRole('button', { name: 'Back to source', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Open review file action', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
