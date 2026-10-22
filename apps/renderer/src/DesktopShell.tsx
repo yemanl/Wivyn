@@ -14,7 +14,7 @@ export function DesktopShell({ sidebar, header, children }: { sidebar: ReactNode
           groupResizeBehavior="preserve-pixel-size" onResize={size => useShellStore.getState().setSidebarWidth(size.inPixels)}>
           {sidebar}
         </ResizablePanel>
-        <ResizableHandle className="sidebar-resize" aria-label="Resize conversation sidebar" />
+        <ResizableHandle id="conversation-sidebar-resize" className="sidebar-resize" aria-label="Resize conversation sidebar" />
         <ResizablePanel id="desktop-main" minSize="440px">
           <SidebarInset className="desktop-main">
             {header}
