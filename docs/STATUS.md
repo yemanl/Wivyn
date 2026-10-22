@@ -2959,7 +2959,7 @@ presentation and authority. Native list hierarchy, exact hooks/refs, controls,
 read/unread decisions, paging and all recovery owners remain. Long text wraps
 without clamping; unread uses a pale dot.
 
-Current working-tree typecheck and 1,034 core/integration tests pass. Historical
+Current working-tree typecheck and 1,035 core/integration tests pass. Historical
 PR #127 results describe its earlier foundation-only base and are not current
 acceptance. Identical native comparison journeys will capture merged T-10 and
 this integrated candidate; full frozen/offline gates, COMPLETE isolated Electron

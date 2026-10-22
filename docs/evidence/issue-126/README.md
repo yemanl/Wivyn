@@ -36,3 +36,10 @@ Working-tree integration typecheck and complete tests pass. Those diagnostics ar
 `tests/desktop/work-rows-comparison.spec.ts` contains the two baseline-compatible native journeys. Only that identical file is overlaid on merged T-10 for baseline capture; a separate `work-rows.spec.ts` holds candidate-only checks. Both sides record actual PNG/spec/source/runtime hashes. The host must bind the baseline product and test-only overlay identities separately and inspect all comparable pairs. No Source, Electron or screenshot pass is claimed until actually collected.
 
 Native macOS IME/screen-reader/tray, Windows and packaging certification remain unverified. T-12, T-13 and T-14 follow after acceptance in the original order.
+
+The first integrated full run exposed a late detail reveal scrolling the focused
+parent return control out of view. A detecting modeled commit regression fails
+against that source (2 passed / 1 failed). The shared reveal now consumes its
+one-time request without moving a focused control outside the instructions;
+body/instruction reveal still works, and later commits cannot replay it. The
+original mounted routine-run assertion and timeout remain unchanged.

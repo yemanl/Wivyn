@@ -218,6 +218,8 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
     const node = selectedTaskRegion.current?.querySelector<HTMLElement>('[aria-label="Saved task instructions"]');
     const panel = node?.closest<HTMLElement>('.capability-manager');
     if (!node || !panel || node.closest('[hidden], [inert]')) return;
+    const active = node.ownerDocument.activeElement;
+    if (active && active !== node.ownerDocument.body && !node.contains(active)) return;
     const bounds = node.getBoundingClientRect(), viewport = panel.getBoundingClientRect();
     if (bounds.top < viewport.top) panel.scrollTop += bounds.top - viewport.top;
     else if (bounds.bottom > viewport.top + panel.clientHeight) panel.scrollTop += bounds.bottom - viewport.top - panel.clientHeight;
