@@ -23,7 +23,11 @@ async function captures(desktop: Desktop, app: ElectronApplication, page: Page, 
         await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setSize(size[0], size[1]), [width, height] as [number, number]);
         await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        if (target) await target.scrollIntoViewIfNeeded();
+        if (target) {
+          await target.evaluate(el => el.scrollIntoView({ block: 'start', inline: 'nearest' }));
+          await expect(target).toBeInViewport({ ratio: 1 });
+        }
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         const name = `work-rows-${state}-${width}`;
         await desktop.capture(name);
         const path = info.outputPath(`${name}.png`);
@@ -82,10 +86,11 @@ test('work rows comparison: native routine receipt/task/Back, Inbox decisions an
   const read = receipt.getByRole('button', { name: 'Open requested run task', exact: true });
   await expect(read).toHaveAttribute('aria-disabled', 'false');
   const capture = await captures(desktop, app, page, info);
+  await capture.state('routine-receipt-details', receipt.getByRole('heading', { name: 'Requested routine run', exact: true }));
   await capture.state('routine-receipt', read);
   await region(page, 'Routines').getByRole('button', { name: 'Refresh routines', exact: true }).click();
   await expect(row.locator(`[data-occurrence-id="${occurrence.occurrenceId}"]`)).toContainText('saved revision 1');
-  await capture.state('routine-occurrence', row.getByRole('heading', { name: 'Synthetic row plan', exact: true }));
+  await capture.state('routine-occurrence', row.locator(`[data-occurrence-id="${occurrence.occurrenceId}"]`));
   await read.focus(); await page.keyboard.press('Enter');
   const backRun = page.getByRole('button', { name: 'Back to routine runs', exact: true });
   await expect(backRun).toBeFocused(); await expect(backRun).toBeInViewport();
@@ -99,7 +104,7 @@ test('work rows comparison: native routine receipt/task/Back, Inbox decisions an
   await expect(query).toHaveValue('needle');
   expect(await answer(page).evaluate(el => el.scrollTop)).toBe(readerTop);
   await capture.state('task-history', page.getByRole('list', { name: 'Task summaries', exact: true }));
-  await capture.state('task-report', query);
+  await capture.state('task-report', answer(page));
   await backRun.click(); await expect(read).toBeFocused(); await expect(read).toBeInViewport();
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
   await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Retained ordinary draft');
@@ -126,7 +131,7 @@ test('work rows comparison: native routine receipt/task/Back, Inbox decisions an
   await query.fill('needle');
   expect(await page.evaluate(itemId => window.wivyn.proactive.inboxItem({ itemId }), item.itemId)).toEqual(item);
   await capture.state('inbox-unread-selected', savedRows.nth(items.findIndex(i => i.itemId === item.itemId)));
-  await capture.state('inbox-detail', query);
+  await capture.state('inbox-detail', answer(page));
   const unread = inbox.getByLabel('Show only unread updates', { exact: true });
   await unread.focus(); await page.keyboard.press('Space');
   await expect(unread).toBeChecked();

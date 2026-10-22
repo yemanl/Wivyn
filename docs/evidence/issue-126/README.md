@@ -28,7 +28,7 @@ The handwritten WorkRow is an application composition of Item slots, preserving 
 | A2 ordering and unread | Existing filters, explicit paging/selection/read decisions and nesting are unchanged; native comparison exercises unread/read and outside-filter detail. |
 | A3 results and Activity | Original task/result/Action bindings, report staging/Find/reader and provisional/committed/last-observed projection remain. Native comparison covers both report entry points and real tool Activity. |
 | A4 recovery | Run now, exact receipts, custody, repair/expiry/revision and focus owners remain; only presentation classes/rows change. Existing restart and held-reply suites remain mandatory. |
-| A5 appearance/accessibility | Identical comparison-spec source captures 12 native states at both desktop sizes, with forced-color/reduced-motion and keyboard checks. A separate candidate-specific native case verifies Item semantics, pale unread state and unclamped metadata. |
+| A5 appearance/accessibility | Identical comparison-spec source captures 13 native states at both desktop sizes, with forced-color/reduced-motion and keyboard checks. A separate candidate-specific native case verifies Item semantics, pale unread state and unclamped metadata. |
 | A6 full gates | Current-head frozen preparation, docs/typecheck/tests/smoke/build/bundle, COMPLETE isolated Electron, actual before/after PNG inspection and fresh independent Review are required. |
 
 Working-tree integration typecheck and complete tests pass. Those diagnostics are not exact-head host acceptance. Historical PR #127 offline results and the Docker-space failure do not establish current acceptance.
