@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-Status: **owner-selected reference (2026-10-21); not implemented.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation and T-8 desktop shell implemented and validated. Later redesign cards remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope
 

@@ -81,7 +81,54 @@ cross-conversation/notification viewport assertion remains unchanged.
 
 ## Actual validation
 
-Work in progress: final check outcomes and real isolated-Electron screenshot
-paths will be recorded here after execution. Authored tests are not passing
-Electron evidence. No native macOS IME, screen-reader, tray, Windows or packaging
-certification is claimed.
+Product/test commit: `cd9be1f33852a17a8ea20fce015247d317099fb4`, based on foundation
+`6ee0792902356a494df6264c43e52bc8932b1b3f`.
+
+| Check | Actual result |
+| --- | --- |
+| Frozen dependency preparation | Passed in Docker; Node 22.22.3 / pnpm 10.6.0 |
+| Docs and complete typecheck | Passed |
+| Core/integration tests | 1,029 passed |
+| Script tests | 31 passed, one existing platform skip in Linux |
+| Smoke, build, bundle-check | Passed |
+| Focused previously failed files | 17/17 actual Electron passed |
+| Complete isolated Electron | 244/244 passed across four shards, no retries or skips |
+| Renderer production graph | 92 external package names, zero duplicate versions |
+| Fresh independent source review | No issues found; previous persistence P1 resolved |
+
+The full suite includes genuine pointer/keyboard resizing, full-process/keyless
+restart persistence, all existing conversation/filter/pin/Find/result/recovery
+paths, both desktop sizes, forced colors and reduced motion. The focused run
+retained the original five failing assertions and passed their complete files.
+The final source review found no verified focus, Back/remount, polling or stale-read
+regression. Its source verdict remained separate from the subsequently completed
+full Electron gate.
+
+Actual source-bound machine evidence is owner-local at
+`/Users/yem/.local/share/wivyn-loop/state/manual-t8-evidence.json`.
+It retains the exact source hashes, full result, per-shard paths, focused artifacts,
+review path and the three PNG paths/hashes below. Full Electron artifacts:
+
+- `/Users/yem/.local/share/wivyn-loop/snapshots/manual-t8-cd9be1f33852a17a8ea20fce015247d317099fb4/e2e-artifacts/run-pqF49J`
+- `/Users/yem/.local/share/wivyn-loop/snapshots/manual-t8-cd9be1f33852a17a8ea20fce015247d317099fb4/e2e-artifacts/run-qvIkjo`
+- `/Users/yem/.local/share/wivyn-loop/snapshots/manual-t8-cd9be1f33852a17a8ea20fce015247d317099fb4/e2e-artifacts/run-jKLkyJ`
+- `/Users/yem/.local/share/wivyn-loop/snapshots/manual-t8-cd9be1f33852a17a8ea20fce015247d317099fb4/e2e-artifacts/run-x3Wd8J`
+
+| Real Electron screenshot | SHA-256 |
+| --- | --- |
+| shell-760x560.png | `a317f835c7e56d7f454713aa6fa4b9a334e94c37df384b49f5238e297a76cf47` |
+| shell-900x700.png | `3ff9b45384b6ddf9cb4a56a5a0badcba623ffa5a0a21a4080962aa0e3bfa2fee` |
+| shell-forced-colors-keyboard-resize.png | `7c11a1bfa71ba573ea86ad8b6ace4f93c119d295dd7140e77afae4c7b73e279c` |
+
+Screenshots contain synthetic fixture data and show the actual Electron client
+area; the native titlebar is outside the capture. The 900×700 and 760×560 captures
+follow a real resize action, rather than illustrating a fictitious default width.
+The corresponding PNG paths are in the machine evidence. Inspection confirms the
+inset lacquer sidebar, neutral hairlines, opaque surfaces, visible footer actions,
+wrapped text, 54px main header and retained composer/disclosure.
+
+Documentation-only delivery commits inherit this exact complete Electron result
+under the existing policy and rerun all ordinary frozen/offline gates. The final
+SHA/diff binding is recorded separately in `state/manual-t8-delivery.json`.
+Native macOS IME, OS screen readers/tray, Windows and packaging remain unverified;
+no performance improvement or release certification is claimed.
