@@ -69,3 +69,40 @@ rounded the enlarged Close button to an integer scroll offset, clipping about
 reserve 8px for the focused control and outline, without adding JavaScript scroll
 ownership or touching the assertion/timeout. New-head affected and complete
 verification, rather than the failed head, must establish acceptance.
+
+
+## Completed source-bound host verification
+
+Product/test head `cf3b80a16aec8a9da7f834a0b591456e2d2c3ae6` is based on merged T-11 `9207f781013f97180d14e076adfaf82f7c054ee1`.
+Frozen preparation, docs, full typecheck, 1,035 core/integration tests, 31 script
+passes/one existing Linux platform skip, smoke, build and bundle checks pass.
+Affected Skill and feature native journeys pass 7/7. COMPLETE actual isolated Electron passes
+250/250, zero failures, retries or skips. The unchanged renderer production graph
+has 105 external package names and no duplicate versions.
+
+The complete run records 24 real PNGs over twelve states at requested native
+window sizes 900×700 and 760×560. Their actual renderer images are 900×673 and
+760×533; native window chrome is excluded by page.screenshot. Focused and
+supplemental runs can exclude different chrome, so actual image dimensions and
+requested window dimensions are both retained, without cropping/resizing raw PNGs.
+The parent inspected all twelve same-source focused contact sheets. Initial MCP
+schema/tool images showed bounded details but omitted server/tool headings, so
+four additional overview PNGs are collected in a separately bound test-only
+overlay `fe80a2ba7202e931acd8c93ec4791d1b7dba8402`, based on that exact product head. Only the capture spec
+changes; two native journeys pass with the same runtime source and trusted runner.
+The server overview retains the actual reported connection state; the enabled
+overview shows connected server, exact tool, inert description, review disclosure
+and Disable tool. Supplemental images do not replace complete-suite acceptance.
+
+Owner-local `state/manual-t12-evidence.json` records actual logs/reports, all source,
+registry/CLI/spec/PNG hashes, source scope, 28 raw images and fourteen unscaled
+labelled contact sheets. Default and supplemental capture identities are separate;
+no before/after performance or pixel-identity claim is made. The configured CLI
+omits the client directive for Vite and substitutes Lucide for the registry icon
+placeholder; source behavior remains generated and those exact diffs are retained.
+The root titlebar is unchanged and outside capture. Only synthetic data is used.
+
+Final documentation-only delivery repeats frozen/offline gates and may inherit
+this exact complete Electron proof for changes under docs/. Fresh current-head
+independent Review and ordinary SHA-bound merge remain gates, recorded in PR #135
+and `state/manual-t12-delivery.json`. Native platform certification limits remain.

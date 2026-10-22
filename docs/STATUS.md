@@ -2986,3 +2986,13 @@ native control, callback, read/write, recovery, list and focus ownership remains
 Working-tree types, theme checks and 17 affected SSR cases pass; exact-head native
 acceptance is tracked in the [T-12 evidence record](evidence/t12-feature-surfaces/README.md).
 No Engine/IPC/DTO, host, web or manifest/lockfile change. T-13 then T-14 remain.
+
+
+T-12 actual frozen host verification at `cf3b80a16aec8a9da7f834a0b591456e2d2c3ae6` passes all ordinary gates
+(1,035 core/integration; 31 scripts/one existing Linux skip), 7/7 affected journeys
+and COMPLETE 250/250 isolated Electron, zero retries/skips/failures. Twenty-four
+complete-run PNGs and four separately bound test-only MCP overview PNGs cover
+fourteen states at both desktop sizes. Source/CLI/registry/graph/PNG hashes and
+actual logs remain owner-local; final documentation-only delivery and independent
+Review bind exact acceptance. The preceding working-tree note is historical;
+current proof and platform limits are in the canonical T-12 record.
