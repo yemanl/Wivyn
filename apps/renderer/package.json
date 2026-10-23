@@ -8,6 +8,8 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@dnd-kit/dom": "0.5.1",
+    "@dnd-kit/react": "0.5.1",
     "@wivyn/contracts": "workspace:*",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.0",

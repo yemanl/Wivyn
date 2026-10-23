@@ -45,6 +45,7 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | --- | --- | --- |
 | Sidebar, Button, Input, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels; sits under a 52px title strip; Linear-style peek while hidden (hover the trigger or the left edge) |
 | Collapsible | shadcn/ui radix-nova (`shadcn add collapsible`) | none |
+| Dropdown menu | shadcn/ui radix-nova (`shadcn add dropdown-menu`) | none |
 
 ## Commands
 

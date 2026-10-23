@@ -1,3 +1,4 @@
+import type { ConversationMetadata } from '@wivyn/contracts';
 import { useMemo } from 'react';
 import { toast } from 'sonner';
 import { bridge } from '@/lib/bridge';
@@ -25,5 +26,11 @@ export function useConversations() {
     }
   }
 
-  return { list, select, startNew };
+  async function setArchived(conversationId: ConversationMetadata['conversationId'], archived: boolean) {
+    try { await bridge().updateConversation({ action: 'archive', conversationId, archived }); }
+    catch { toast.error(archived ? '没能归档这个对话，请重试。' : '没能恢复这个对话，请重试。'); }
+    reload();
+  }
+
+  return { list, select, startNew, setArchived };
 }
