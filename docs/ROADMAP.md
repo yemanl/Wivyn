@@ -2,6 +2,20 @@
 
 **Status: planning, not implementation evidence.** Product owner selected **Electron + React + Playwright E2E** as the desktop-first development strategy on 2026-10-14. Pi Durable/Node TypeScript/SQLite remain the Agent core. Track live tasks in [Linear](https://linear.app/yeman).
 
+## Current: M4 v2 kernel — Wivyn can do real work
+
+Direction set by [ADR-0014](DECISIONS/0014-v2-architecture.md); issues live in Linear milestone *M4 v2 内核：能干活*. Acceptance: Wivyn completes a real coding issue end to end in a real repository.
+
+1. Governance and focus: ADR-0014, frozen extensions hidden from the UI.
+2. `computer` core: `CodingTools` in every conversation, a fresh data directory; `context` core: `~/.wivyn` identity files and project instructions.
+3. Project directory per conversation; model configuration in Settings; first conversation on a fresh install.
+4. Transcript Markdown and tool-call display; streamed answers.
+5. `evolve` (agent-written extensions, hot reload), Skills as files, Web and MCP as plugins, removal of superseded modules.
+
+**Next stage: memory** as the core of a personal agent — daily experience from conversations and coding sessions, consolidated into knowledge of the owner, brought into every turn, correctable by the owner.
+
+Inbox, Routines, background tasks, Run now and resident mode are frozen. Everything below is history.
+
 ## Completed foundation
 
 - **P0-001**: pinned TypeScript monorepo, Engine HTTP and React development diagnostic (merged [PR #2](https://github.com/Yeman-sker/Wivyn/pull/2)).

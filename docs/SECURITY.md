@@ -1,5 +1,7 @@
 # Security and privacy baseline
 
+> **Superseded for the agent, 2026-10-23 ([ADR-0014](DECISIONS/0014-v2-architecture.md)).** Wivyn is for the owner's own use and the agent is not gated: writes, shell, network and tool use need no approval, and the tool gates, approval rules and coding-tool release gate below no longer apply. What still holds: the Electron renderer boundary, provider secrets staying in the Engine, and private data staying out of Git. The rest of this page is history.
+
 Status: **policy adopted**, durable Engine controls merged in PR #4; the Electron Desktop boundary is implemented and tested in merged PR #14 (Issue #13). No production-security claims.
 
 ## Threat model
