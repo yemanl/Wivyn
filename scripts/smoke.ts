@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
-import { HealthSchema, SnapshotSchema, MAX_BODY_BYTES, WEB_ORIGIN } from '@wivyn/contracts';
+import { HealthSchema, SnapshotSchema, MAX_BODY_BYTES } from '@wivyn/contracts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,26 +18,25 @@ export async function smoke() {
     assert.ok(address !== null && typeof address !== 'string');
     assert.equal(address.address, '127.0.0.1');
     const base = `http://127.0.0.1:${address.port}`;
-    const health = await fetch(`${base}/health`, { headers: { Origin: WEB_ORIGIN } });
+    const health = await fetch(`${base}/health`);
     assert.equal(health.status, 200);
-    assert.equal(health.headers.get('Access-Control-Allow-Origin'), WEB_ORIGIN);
+    assert.equal(health.headers.get('Access-Control-Allow-Origin'), null);
     assert.deepEqual(HealthSchema.parse(await health.json()), { schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent: 'not_configured' });
     const snapshot = SnapshotSchema.parse(await (await fetch(`${base}/conversation`)).json());
     assert.deepEqual(snapshot.requests, []);
-    assert.equal((await fetch(`${base}/conversation`, { headers: { Origin: 'https://untrusted.example' } })).status, 403);
     const submission = { schemaVersion: 1, requestId: randomUUID(), conversationId: randomUUID(), message: 'Smoke test' };
-    const response = await fetch(`${base}/messages`, { method: 'POST', headers: { Origin: WEB_ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(submission) });
+    const response = await fetch(`${base}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(submission) });
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { error: 'agent_not_configured' });
-    assert.equal((await fetch(`${base}/health`, { headers: { Origin: 'https://untrusted.example' } })).status, 403);
+    for (const origin of ['http://127.0.0.1:5173', 'https://untrusted.example', 'null']) {
+      assert.equal((await fetch(`${base}/health`, { headers: { Origin: origin } })).status, 403);
+    }
     assert.equal((await fetch(`${base}/messages`, { method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/json' }, body: JSON.stringify(submission) })).status, 403);
+    assert.equal((await fetch(`${base}/messages`, { method: 'OPTIONS' })).status, 404);
     assert.equal(await new Promise<number | undefined>((resolve, reject) => {
       const req = request(`${base}/health`, { headers: { Host: `rebind.example:${address.port}` } }, res => { res.resume(); resolve(res.statusCode); });
       req.on('error', reject); req.end();
     }), 403);
-    const preflight = await fetch(`${base}/messages`, { method: 'OPTIONS', headers: { Origin: WEB_ORIGIN, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' } });
-    assert.equal(preflight.status, 204);
-    assert.equal(preflight.headers.get('Access-Control-Allow-Methods'), 'POST');
     for (const [body, status] of [['{', 400], ['{}', 400], ['x'.repeat(MAX_BODY_BYTES + 1), 413]] satisfies [string, number][]) {
       assert.equal((await fetch(`${base}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, status);
     }
@@ -52,5 +51,5 @@ export async function smoke() {
 
 if (process.argv[1]?.endsWith('/smoke.ts')) {
   await smoke();
-  process.stdout.write('API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified.\n');
+  process.stdout.write('API smoke passed. Health, not configured agent, validation, origin rejection, Host, body limits, and loopback binding verified.\n');
 }

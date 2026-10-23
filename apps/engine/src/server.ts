@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { HealthSchema, MAX_BODY_BYTES, SubmissionSchema, WEB_ORIGIN } from '@wivyn/contracts';
+import { HealthSchema, MAX_BODY_BYTES, SubmissionSchema } from '@wivyn/contracts';
 import { AdmissionError, openAgent, PrivateTransportRequiredError } from './agent.js';
 import type { Agent } from './agent.js';
 
@@ -15,20 +15,8 @@ async function handle(request: IncomingMessage, response: ServerResponse, port: 
     json(response, 403, { error: 'untrusted_host' });
     return;
   }
-  const origin = request.headers.origin;
-  if (origin !== undefined && origin !== WEB_ORIGIN) {
+  if (request.headers.origin !== undefined) {
     json(response, 403, { error: 'untrusted_origin' });
-    return;
-  }
-  if (origin === WEB_ORIGIN) {
-    response.setHeader('Access-Control-Allow-Origin', WEB_ORIGIN);
-    response.setHeader('Vary', 'Origin');
-  }
-  if (request.method === 'OPTIONS' && request.url === '/messages') {
-    response.setHeader('Access-Control-Allow-Methods', 'POST');
-    response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    response.writeHead(204);
-    response.end();
     return;
   }
   if (request.method === 'GET' && request.url === '/health') {

@@ -4,14 +4,13 @@ Status: v1 root diagnostic merged; Issue #21 extends private desktop operations 
 
 ## HTTP API
 
-The engine binds to `127.0.0.1:4318`. Browser Origin must be exactly `http://127.0.0.1:5173`; Host must be the exact loopback host and port. No-Origin local clients are allowed. Responses are JSON with `Cache-Control: no-store`. These controls are not local-client authentication. The adapter refuses startup when a Workspace setting is present or the database has a durable Workspace binding, even after grant revocation. No endpoint is exposed in that case; use private Electron IPC. The endpoint contract below applies only to never-granted no-workspace diagnostic databases. See [security](SECURITY.md).
+The engine binds to `127.0.0.1:4318`. Only no-Origin local clients are allowed: any request carrying an Origin header is rejected with 403, and there is no CORS support. Host must be the exact loopback host and port. Responses are JSON with `Cache-Control: no-store`. These controls are not local-client authentication. The adapter refuses startup when a Workspace setting is present or the database has a durable Workspace binding, even after grant revocation. No endpoint is exposed in that case; use private Electron IPC. The endpoint contract below applies only to never-granted no-workspace diagnostic databases. See [security](SECURITY.md).
 
 | Endpoint | Result |
 | --- | --- |
 | `GET /health` | 200: service `wivyn-engine`, status `ok`, runtime `pi-durable`, agent `ready`, `not_configured`, `misconfigured`, or `unavailable` |
 | `GET /conversation` | 200: stable app UUID `conversationId`, ordered `requests`, ephemeral `progress` |
 | `POST /messages` | 202 after durable admission: `conversationId`, `requestId`, `durable: true` |
-| `OPTIONS /messages` | 204: allow POST and Content-Type for exact GUI Origin |
 | Other paths or methods | 404 |
 
 A submission contains UUID `requestId`, UUID `conversationId`, and `message` of 1–4,000 characters after trimming. JSON bodies are limited to 16,384 bytes. Only the single persisted root conversation is supported; unknown UUIDs return 404. A request ID is scoped to that root: identical normalized payload retries return the same admission without another turn, including after restart; changed message returns 409. The engine first reserves input in an app-owned durable document, then submits it to Pi Durable. If a crash occurs between these steps, startup submits the reservation. A reservation can therefore appear pending even if the caller never received 202; retry the same ID after an ambiguous response.

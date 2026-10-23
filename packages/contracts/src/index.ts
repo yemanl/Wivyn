@@ -28,7 +28,6 @@ import type { MemoryWritePort, AutomaticMemoryPort } from './memory.js';
 import { z } from 'zod';
 
 export const ENGINE_URL = 'http://127.0.0.1:4318';
-export const WEB_ORIGIN = 'http://127.0.0.1:5173';
 export const MAX_BODY_BYTES = 16_384;
 
 export const SubmissionSchema = z.strictObject({
