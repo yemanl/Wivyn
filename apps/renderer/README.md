@@ -85,7 +85,7 @@ The preview accepts `?engine=down`, `?agent=not_configured`, `?conversations=0`,
 
 `/preview/confirmation.html` shows every kind of confirmation card and state: file Actions (create, hold-to-replace, about to expire, lost reply), Run now, task admission, and settled results. Answers go nowhere.
 
-The Inbox and Routines tab read a small stateful world (`preview/proactive.ts`): a pending proposal, a stopped task, results, an Action, and active, paused and ended Routines. `?inbox=empty` starts with nothing; `?inbox=lose` drops the next confirm or Routine control reply after applying it.
+The Inbox and Routines tab read a small stateful world (`preview/proactive.ts`): a pending proposal, a stopped task, results, an Action, and active, paused and ended Routines. `?inbox=empty` starts with nothing; `?inbox=lose` drops the next confirm or Routine control reply after applying it. Run now scenarios use `?runnow=lose` (the first capture reply is lost after Main's custody saved the request, and resending with the same request id is accepted), `?runnow=full` (the capture is refused before anything is saved), or `?runnow=retained` (starts with one kept request in 待核对的立即运行). A reserved run now occurrence admits on the second 刷新运行状态 read, so 打开对应任务 can be tried.
 
 Tasks and file Actions read `preview/tasks.ts`: a running, a queued, a failed and an archived task across conversations, a task that needs the owner, and file Actions to create, replace, continue and check. `?tasks=lose` loses the next start's reply after the task started, `?tasks=retained` starts with an unsettled confirmation that never reached the Engine, `?tasks=full` refuses a start before saving it, and `?tasks=empty` has neither tasks nor Actions.
 

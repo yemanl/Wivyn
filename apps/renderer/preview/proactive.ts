@@ -1,9 +1,11 @@
 // Development-only Inbox and Routines world for the preview. Every value is parsed by its contract,
 // writes change the world like the Engine would, and all text is synthetic.
 import {
-  InboxFilteredInputSchema, InboxItemSchema, OccurrenceSchema, RoutineProposalViewSchema, RoutineSchema, TaskLifecycleSchema,
-  TaskResultSchema, type ConversationMetadata, type DesktopBridge, type InboxItem, type Occurrence, type Routine,
-  type RoutineProposalView, type TaskLifecycle, type TaskResult,
+  InboxFilteredInputSchema, InboxItemSchema, OccurrenceGetInputSchema, OccurrenceGetValueSchema, OccurrenceSchema,
+  RoutineProposalViewSchema, RoutineSchema, RunNowComparisonSchema, RunNowEntrySchema, RunNowInputSchema,
+  RunNowSummariesSchema, TaskLifecycleSchema, TaskResultSchema, sameRunNowInput, type ConversationMetadata,
+  type DesktopBridge, type InboxItem, type Occurrence, type Routine, type RoutineProposalView, type RunNowComparison,
+  type RunNowEntry, type RunNowInput, type TaskLifecycle, type TaskResult,
 } from '@wivyn/contracts';
 
 type Proactive = DesktopBridge['proactive'];
@@ -40,6 +42,41 @@ export function proactivePreview(params: URLSearchParams, conversations: Convers
   ].map(({ status, reason, at }) => OccurrenceSchema.parse({
     occurrenceId: id(), routineId: daily.routineId, revision: 3, kind: 'scheduled', scheduledAt: ago(at), taskId: status === 'missed' ? null : id(), status, reason,
   }))]]);
+
+  // Run now custody, with Main's semantics: the request is saved before it is forwarded, and one
+  // retained request per routine. `?runnow=lose` drops the first capture reply after saving,
+  // `?runnow=full` refuses before saving, `?runnow=retained` starts with one kept request.
+  const runNowMode = params.get('runnow');
+  const runNowLedger = new Map<string, { entry: RunNowEntry; ack: Occurrence }>();
+  // Saved occurrences outlive their retained requests, so they live apart from the ledger.
+  const runNowOccurrences = new Map<string, Occurrence>();
+  let runNowLoseNext = runNowMode === 'lose';
+  const runNowReads = new Set<string>();
+  // The admitted run's task, created once on the first read that admits it, so 打开对应任务 lands somewhere.
+  let runNowTaskId: string | null = null;
+  const runNowAck = (input: RunNowInput) => {
+    const ack = OccurrenceSchema.parse({
+      occurrenceId: id(), routineId: input.routineId, revision: input.expectedRevision, kind: 'run_now',
+      scheduledAt: new Date().toISOString(), taskId: null, status: 'reserved', reason: 'none',
+    });
+    runNowOccurrences.set(ack.occurrenceId, ack);
+    return ack;
+  };
+  const runNowKept = (input: RunNowInput) => {
+    const ack = runNowAck(input);
+    runNowLedger.set(input.routineId, { entry: RunNowEntrySchema.parse({ input, capturedAt: new Date().toISOString() }), ack });
+    return ack;
+  };
+  if (runNowMode === 'retained') {
+    const input = RunNowInputSchema.parse({ routineId: daily.routineId, expectedRevision: daily.revision, requestId: id(), conversationId: origin });
+    runNowLedger.set(input.routineId, { entry: RunNowEntrySchema.parse({ input, capturedAt: ago(3) }), ack: runNowAck(input) });
+  }
+  const runNowCompare = (input: RunNowInput): RunNowComparison => {
+    const kept = runNowLedger.get(input.routineId);
+    return kept && sameRunNowInput(kept.entry.input, input)
+      ? RunNowComparisonSchema.parse({ input, disposition: 'accepted', acknowledgement: kept.ack })
+      : RunNowComparisonSchema.parse({ input, disposition: 'absent' });
+  };
 
   const proposals = new Map<string, RoutineProposalView>();
   const proposal = RoutineProposalViewSchema.parse({
@@ -149,6 +186,64 @@ export function proactivePreview(params: URLSearchParams, conversations: Convers
     },
     routinesFiltered: async ({ activeOnly = false, cursor, limit = 16 }) => page([...routines.values()].filter(r => !activeOnly || r.status === 'active'), cursor, limit),
     occurrences: async ({ routineId, cursor, limit = 16 }) => page(occurrences.get(routineId) ?? [], cursor, limit),
+    occurrence: async raw => {
+      const input = OccurrenceGetInputSchema.parse(raw);
+      const saved = runNowOccurrences.get(input.occurrenceId)
+        ?? [...occurrences.values()].flat().find(o => o.occurrenceId === input.occurrenceId && o.routineId === input.routineId);
+      if (!saved || saved.routineId !== input.routineId) return fail('not_found');
+      // A reserved run_now run admits on the second read back, so 打开对应任务 can be tried.
+      const admitted = saved.status === 'reserved' && runNowReads.has(input.occurrenceId);
+      runNowReads.add(input.occurrenceId);
+      const occurrence = admitted
+        ? OccurrenceSchema.parse({
+          ...saved, status: 'admitted',
+          taskId: saved.taskId ?? (runNowTaskId ??= task('按今天的保存清单整理阅读摘要，标出值得细读的两篇。', 'completed',
+            '已按今天的文章完成摘要：本地优先软件一篇、桌面应用安全一篇。').task.taskId),
+        })
+        : saved;
+      runNowOccurrences.set(occurrence.occurrenceId, occurrence);
+      return OccurrenceGetValueSchema.parse({ conversationId: input.conversationId, occurrence });
+    },
+    runNowRequests: {
+      capture: async raw => {
+        const input = RunNowInputSchema.parse(raw);
+        if (runNowMode === 'full') throw new Error('run_now_not_attempted');
+        const kept = runNowLedger.get(input.routineId);
+        if (kept && !sameRunNowInput(kept.entry.input, input)) throw new Error('run_now_conflict');
+        if (!kept) runNowKept(input);
+        if (runNowLoseNext) { runNowLoseNext = false; throw new Error('runtime_unavailable'); }
+        return runNowLedger.get(input.routineId)!.ack;
+      },
+      summaries: async () => RunNowSummariesSchema.parse([...runNowLedger.values()].map(kept => kept.entry)),
+      read: async raw => {
+        const input = RunNowInputSchema.parse(raw);
+        const kept = runNowLedger.get(input.routineId);
+        if (!kept || !sameRunNowInput(kept.entry.input, input)) return fail('not_found');
+        return kept.entry;
+      },
+      reconcile: async raw => runNowCompare(RunNowInputSchema.parse(raw)),
+      retry: async raw => {
+        const input = RunNowInputSchema.parse(raw);
+        const kept = runNowCompare(input);
+        if (kept.disposition === 'accepted') return kept;
+        const ack = runNowKept(input);
+        return RunNowComparisonSchema.parse({ input, disposition: 'accepted', acknowledgement: ack });
+      },
+      acknowledge: async raw => {
+        const proof = RunNowComparisonSchema.parse(raw);
+        const kept = runNowLedger.get(proof.input.routineId);
+        if (proof.disposition !== 'accepted' || !kept || !sameRunNowInput(kept.entry.input, proof.input)
+          || kept.ack.occurrenceId !== proof.acknowledgement.occurrenceId) throw new Error('run_now_conflict');
+        runNowLedger.delete(proof.input.routineId);
+      },
+      release: async raw => {
+        const input = RunNowInputSchema.parse(raw);
+        const kept = runNowLedger.get(input.routineId);
+        if (!kept || !sameRunNowInput(kept.entry.input, input)) throw new Error('run_now_conflict');
+        runNowLedger.delete(input.routineId);
+      },
+      legacyAck: () => fail('run_now_conflict'),
+    },
     pause: control('paused'),
     resume: control('active'),
     end: control('ended'),

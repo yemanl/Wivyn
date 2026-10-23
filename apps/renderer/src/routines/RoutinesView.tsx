@@ -1,18 +1,25 @@
-import type { Routine, RoutineProposalView } from '@wivyn/contracts';
-import { CalendarClock, CalendarOff, CalendarX, type LucideIcon } from 'lucide-react';
+import type { Routine, RoutineProposalView, RunNowInput } from '@wivyn/contracts';
+import { RunNowInputSchema } from '@wivyn/contracts';
+import { CalendarClock, CalendarOff, CalendarX, type LucideIcon, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConfirmationCard } from '@/confirmation/ConfirmationCard';
-import { fromRoutineProposal } from '@/confirmation/adapters';
+import { fromRoutineProposal, fromRunNow } from '@/confirmation/adapters';
+import type { Answer } from '@/confirmation/answer-guard';
 import { useInboxView } from '@/inbox/inbox-store';
 import { Quote } from '@/inbox/InboxDetail';
 import { relativeTime, upcomingTime } from '@/lib/time';
 import { useBridgeRead, type BridgeRead } from '@/lib/use-bridge-read';
 import { cn } from '@/lib/utils';
 import { RowGroup, WorkRow } from '@/work-row/WorkRow';
+import { RunReceipt } from './RunReceipt';
+import { RunNowRecovery } from './RunNowRecovery';
 import { budgetText, occurrenceReason, occurrenceStatus, scheduleText } from './describe';
+import { describeRunNowError } from './run-now';
 import { confirmProposal, controlRoutine, useRoutines } from './use-routines';
+import { installReceipt, submitRunNow } from './use-run-now';
 
 const statusIcon: Record<Routine['status'], LucideIcon> = { active: CalendarClock, paused: CalendarOff, ended: CalendarX };
 const groups: { status: Routine['status']; label: string }[] = [
@@ -64,6 +71,7 @@ export function RoutinesView({ pending, reloadPending, titles, writable }: Props
       {!routines.length && !proposals.length && (
         <p className="py-16 text-center text-sm text-subtle-foreground">还没有 Routine。在对话里请 Wivyn 定期做某件事，它会先发来提案，确认后才会运行。</p>
       )}
+      <RunNowRecovery routineNames={new Map(routines.map(routine => [routine.routineId, routine.title]))} titles={titles} writable={writable} />
       {groups.map(({ status, label }) => {
         const items = routines.filter(routine => routine.status === status);
         return items.length > 0 && (
@@ -98,6 +106,7 @@ function RoutineRow({ routine, writable, changed }: { routine: Routine; writable
 
 function RoutineDetail({ routine, writable, changed }: { routine: Routine; writable: boolean; changed: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<RunNowInput | null>(null);
   const run = async (control: 'pause' | 'resume' | 'end') => {
     setBusy(true);
     await controlRoutine(control, routine);
@@ -105,19 +114,46 @@ function RoutineDetail({ routine, writable, changed }: { routine: Routine; writa
     changed();
   };
   const capabilities = routine.capabilities.length ? routine.capabilities.map(c => c.label).join('、') : '不使用额外能力';
+  const runNow = async (answer: Answer, input: RunNowInput) => {
+    if (answer === 'deny') { setDraft(null); return; }
+    if (!writable) throw new Error('runtime_unavailable');
+    try {
+      const acknowledgement = await submitRunNow(input);
+      installReceipt(input, acknowledgement, 'replace');
+      setDraft(null);
+      changed();
+      toast.success('已预约这次立即运行，结果以任务为准。');
+    } catch (error) {
+      // A lost reply keeps the card in its lost phase, where resending is the same request.
+      if (error instanceof Error && error.message === 'runtime_unavailable') throw error;
+      toast.error(describeRunNowError(error));
+      setDraft(null);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-3">
       <Quote>{routine.content}</Quote>
       <p className="text-xs text-subtle-foreground">{capabilities} · {budgetText(routine)} · 第 {routine.revision} 版</p>
       <RecentRuns routine={routine} />
+      <RunReceipt routineId={routine.routineId} />
       {routine.status !== 'ended' && (
-        <div className="flex gap-2">
-          {routine.status === 'active'
-            ? <Button variant="outline" size="sm" disabled={!writable || busy} onClick={() => void run('pause')}>暂停</Button>
-            : <Button variant="outline" size="sm" disabled={!writable || busy} onClick={() => void run('resume')}>恢复</Button>}
-          <EndButton disabled={!writable || busy} onEnd={() => void run('end')} />
-        </div>
+        <>
+          <div className="flex gap-2">
+            {routine.status === 'active'
+              ? <Button variant="outline" size="sm" disabled={!writable || busy} onClick={() => void run('pause')}>暂停</Button>
+              : <Button variant="outline" size="sm" disabled={!writable || busy} onClick={() => void run('resume')}>恢复</Button>}
+            {draft
+              ? null
+              : <Button variant="outline" size="sm" disabled={!writable || busy} onClick={() => setDraft(RunNowInputSchema.parse({
+                  routineId: routine.routineId, expectedRevision: routine.revision, requestId: crypto.randomUUID(), conversationId: routine.conversationId,
+                }))}><Zap data-icon="inline-start" />立即运行</Button>}
+            <EndButton disabled={!writable || busy} onEnd={() => void run('end')} />
+          </div>
+          {draft && (
+            <ConfirmationCard key={draft.requestId} model={fromRunNow(draft, routine)} onAnswer={answer => runNow(answer, draft)} />
+          )}
+        </>
       )}
     </div>
   );
