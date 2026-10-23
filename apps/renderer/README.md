@@ -93,6 +93,6 @@ Settings reads `preview/settings.ts`: enabled and disabled Skills with discovery
 
 The Memories page reads `preview/memory.ts`: owner-written and learned memories in every category. `?memory=empty` starts with none, `?memory=off` has learning off, and `?memory=lose` drops the next write reply after applying it.
 
-Send scenarios use `?send=lose` (the first reply is lost after Main journals it), `?send=offline` (refused before journaling, as without a model), or `?send=full` (`pending_journal_full`).
+Send scenarios use `?send=lose` (the first reply is lost after Main journals it), `?send=offline` (refused before journaling, as without a model), or `?send=full` (`pending_journal_full`). `?send=stall` keeps every sent message generating for eight seconds with a committed partial: the composer's send button crossfades into 停止, stopping settles the turn as cancelled and keeps the partial, and waiting settles it answered.
 
 Transcript scenarios use `?transcript=long`, `delayed`, `updates`, `states`, `dedup`, `conflict`, `refresh-error`, `error`, or `empty`. Activity scenarios use `?activity=live`, `reconnect`, or `windowed` and can be combined with a transcript scenario. All content is synthetic. These fixtures exercise reading positions, live growth, unresolved submissions, saved pending and failed answers, and reconnects without calling a provider.

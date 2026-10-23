@@ -83,6 +83,7 @@ const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & 
   automaticMemory,
   getConversation: transcript.getConversation,
   submitMessage: transcript.submitMessage,
+  cancelTurn: transcript.cancelTurn,
   execution: { ...settings.execution, ...work.execution } as DesktopBridge['execution'],
   desktopStatus: settings.desktopStatus,
   capabilities: new Proxy({

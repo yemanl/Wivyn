@@ -22,6 +22,12 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
   // ?send=lose loses the first reply after journaling; ?send=full refuses with pending_journal_full;
   // ?send=offline rejects before journaling, as when the model is not configured.
   let sendScenario = params.get('send');
+  // ?send=stall keeps every sent message generating: a partial accumulates and the turn only
+  // settles when stopped or after STALL_MS, so the composer's stop button can be tried.
+  const PARTIAL = '这一段是停止前已经生成的部分回答。停止不会撤回你已保存的消息，这部分文本会保留在转写里。';
+  const STALL_MS = 8_000;
+  const overrides = new Map<string, Snapshot['requests'][number]['outcome']>();
+  const stalled = new Map<string, Submission>();
   const capabilities: Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'> = {
     attach: async conversationId => {
       if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
@@ -63,14 +69,16 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', durable: true, outcome: { status: 'pending' } });
       requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', durable: true, outcome: { status: 'failed', code: 'provider_failed' } });
     }
-    requests.push(...(sent.get(id) ?? []).map(input => ({ requestId: input.requestId, message: input.message, durable: true as const, outcome: { status: 'answered' as const, answer: '收到。这是预览里的示例回答。' } })));
+    requests.push(...(sent.get(id) ?? []).map(input => ({ requestId: input.requestId, message: input.message, durable: true as const, outcome: overrides.get(input.requestId) ?? (stalled.has(input.requestId) ? { status: 'pending' as const } : { status: 'answered' as const, answer: '收到。这是预览里的示例回答。' }) })));
+    const settled = requests.map(request => { const outcome = overrides.get(request.requestId); return outcome ? { ...request, outcome } : request; });
+    const working = settled.some(request => request.outcome.status === 'pending');
     const pending = journal.get(id) ?? (scenario === 'states' || scenario === 'dedup' || scenario === 'conflict' ? {
       schemaVersion: 1, conversationId: id,
       requestId: scenario === 'states' ? requestId(72) : requestId(0),
       message: scenario === 'dedup' ? requests[0]?.message : scenario === 'conflict' ? '这是同一个请求身份下保留的不同输入。' : '这条输入保留在本机，发送结果还没有确认。',
     } : null);
     return DesktopConversationSchema.parse({
-      snapshot: { schemaVersion: 1, conversationId: id, requests, progress: { durable: false, observedAt: new Date().toISOString(), agent: params.get('agent') ?? 'ready', state: scenario === 'states' ? 'working' : params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'idle' } },
+      snapshot: { schemaVersion: 1, conversationId: id, requests: settled, progress: { durable: false, observedAt: new Date().toISOString(), agent: params.get('agent') ?? 'ready', state: working ? (params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'working') : params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'idle' } },
       pending,
     });
   };
@@ -84,7 +92,26 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     if (sendScenario === 'lose') { sendScenario = null; throw new Error('runtime_unavailable'); }
     journal.delete(input.conversationId);
     sent.set(input.conversationId, [...(sent.get(input.conversationId) ?? []), input]);
+    if (sendScenario === 'stall') {
+      stalled.set(input.requestId, input);
+      setTimeout(() => { if (stalled.delete(input.requestId)) overrides.set(input.requestId, { status: 'answered', answer: '收到。这是预览里的示例回答。' }); }, STALL_MS);
+    }
     return DesktopSubmitResultSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
   };
-  return { capabilities, getConversation, submitMessage };
+  const cancelTurn: DesktopBridge['cancelTurn'] = async input => {
+    await new Promise(resolve => setTimeout(resolve, 400)); // the engine resolves the abort once nothing is outstanding
+    if (stalled.delete(input.requestId)) {
+      overrides.set(input.requestId, { status: 'cancelled', partial: PARTIAL });
+      return { status: 'cancelled' };
+    }
+    if (scenario === 'states' && input.requestId === requestId(70)) {
+      overrides.set(input.requestId, { status: 'cancelled', partial: PARTIAL });
+      return { status: 'cancelled' };
+    }
+    const settled = overrides.get(input.requestId);
+    if (settled) return settled.status === 'cancelled' ? { status: 'cancelled' } : { status: settled.status };
+    if ((sent.get(input.conversationId) ?? []).some(item => item.requestId === input.requestId)) return { status: 'answered' };
+    throw new Error('unknown_request');
+  };
+  return { capabilities, getConversation, submitMessage, cancelTurn };
 }
