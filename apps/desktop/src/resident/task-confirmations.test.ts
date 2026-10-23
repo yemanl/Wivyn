@@ -114,33 +114,3 @@ test('actual cleanup rename failure preserves bytes and latches mutations; overs
     await assert.rejects(custody.summaries(), /confirmation_uncertain/); assert.equal(sends, 1);
   } finally { await f.close(); }
 });
-test('connected custody/preload result retires only definite capacity/size rejection; uncertainty and forward errors stay unknown', async () => {
-  const { captureTaskConfirmation } = await import('../task-confirmation-admission.js');
-  const { TaskCustodyRequestSchema, TaskCustodyReplySchema, validateTaskConfirmationAdmissionResult } = await import('@wivyn/contracts');
-  const { createTaskAdmissions } = await import('../../../renderer/src/features/tasks/admission-recovery.js');
-  const f = await fixture(); let sends = 0;
-  const custody = await createTaskCustody(f.path, { compare: async input => ({ input, disposition: 'absent' }), forward: async () => { sends++; throw new Error('runtime_unavailable'); } });
-  const admit = async (input: ReviewedTaskAdmission) => {
-    const req = TaskCustodyRequestSchema.parse({ schemaVersion: 12, id: randomUUID(), operation: 'confirm', input });
-    const reply = TaskCustodyReplySchema.parse({ schemaVersion: 12, id: req.id, kind: 'confirm', value: await captureTaskConfirmation(input, value => custody.confirm(value)) });
-    assert.equal(reply.id, req.id); assert.equal(reply.kind, 'confirm'); if (reply.kind !== 'confirm') throw new Error();
-    const result = validateTaskConfirmationAdmissionResult(reply.value, input);
-    if ('admission' in result) throw new Error('confirmation_not_attempted');
-    return result;
-  };
-  const session = createTaskAdmissions({ admit, confirmations: custody, task: async () => { throw new Error('must_not_read_detail'); } });
-  try {
-    const oversized = { ...input(), content: '\u0001'.repeat(8000), capabilities: Array.from({ length: 64 }, () => ({ id: randomUUID(), label: '\u0001'.repeat(120) })) };
-    await assert.rejects(session.confirm(oversized), /confirmation_not_attempted/);
-    assert.equal(session.get(oversized.conversationId), undefined); assert.equal(session.released(oversized), true); assert.equal(sends, 0);
-    const entries = Array.from({ length: 64 }, () => input());
-    for (const saved of entries) await assert.rejects(custody.confirm(saved), /runtime_unavailable/);
-    const before = await readFile(f.path); const rejected = input();
-    await assert.rejects(session.confirm(rejected), /confirmation_not_attempted/);
-    assert.equal(session.get(rejected.conversationId), undefined); assert.deepEqual(await readFile(f.path), before); assert.equal(sends, 64);
-    await custody.release(entries[0]!); await mkdir(f.path + '.tmp');
-    const uncertain = input(); await assert.rejects(session.confirm(uncertain), /confirmation_uncertain/);
-    assert.equal(session.get(uncertain.conversationId), uncertain); assert.equal(sends, 64);
-    await assert.rejects(captureTaskConfirmation(input(), async () => { throw new Error('confirmation_full'); }), /confirmation_full/);
-  } finally { await f.close(); }
-});

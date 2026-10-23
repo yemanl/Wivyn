@@ -8,13 +8,13 @@ Two rounds of rebuilding `apps/renderer` left it still unattractive and hard to 
 
 ## Decision
 
-- Rewrite the renderer from an empty package, `apps/ui`: views, state, styles and tests. Keep only the preload bridge `window.wivyn` and `@wivyn/contracts`. The Engine and the desktop host stay.
+- Delete the previous renderer, its preview and its UI tests outright, and rewrite `apps/renderer` from an empty package: views, state, styles and tests. Nothing is carried over. Keep only the preload bridge `window.wivyn` and `@wivyn/contracts`. The Engine and the desktop host stay.
 - Design is not invented from scratch. Components come from mature libraries and designers' open-source registries, and are adapted to the Wivyn brand.
-- One library per job, listed in `apps/ui/stack.json`: shadcn/ui Nova (Radix) for base components; AI Elements, prompt-kit and Cult UI as agent-component sources; Tailwind CSS v4; Lucide; Motion; react-resizable-panels; dnd-kit; Zustand; Sonner. `scripts/ui-stack.test.mjs` rejects an unlisted package, a loose version range, or two versions of one package in the production graph.
-- A component is imported only when a screen needs it, then owned: its source is edited to the brand, never overridden from outside, and its origin is recorded in the [package README](../../apps/ui/README.md#component-sources).
+- One library per job, listed in `apps/renderer/stack.json`: shadcn/ui Nova (Radix) for base components; AI Elements, prompt-kit and Cult UI as agent-component sources; Tailwind CSS v4; Lucide; Motion; react-resizable-panels; dnd-kit; Zustand; Sonner. `scripts/renderer-stack.test.mjs` rejects an unlisted package, a loose version range, or two versions of one package in the production graph.
+- A component is imported only when a screen needs it, then owned: its source is edited to the brand, never overridden from outside, and its origin is recorded in the [package README](../../apps/renderer/README.md#component-sources).
 - Code is lean and readable, with comments that explain why. Tests cover only IPC boundaries, retry identity, safety rules and core journeys.
-- Work proceeds as foundation, then a product component tree (WIVYN-2) that orders the remaining work, then cutover (WIVYN-12). Until cutover, `WIVYN_UI=next` loads `apps/ui` in an unpackaged development build; the default stays `apps/renderer`.
+- Work proceeds as foundation, then a product component tree (WIVYN-2) that orders the remaining work. Desktop smoke journeys are rewritten as their screens return; only the UI-independent security boundary case stays meanwhile.
 
 ## Consequences
 
-The old renderer keeps working on main while the new one grows, and each step merges on its own. For a while there are two renderers and two design previews. Their shared dependencies must resolve to one version each. At cutover the old package, its tests and its preview are deleted, and the desktop smoke suite is rewritten against the new UI.
+No old code is left to work around, at a price: until the screens are rebuilt, the desktop window shows only a placeholder and the owner cannot use the product through it. Engine data is untouched and reappears as each screen returns. The old renderer stays readable in git history for reference while building the component tree.

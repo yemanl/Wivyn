@@ -7,9 +7,8 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
     rollupOptions: {
-      // Sonner 2.0.8 exports its CSS but also calls this injection helper.
-      // Bundle the exported stylesheet below instead of executing that call.
-      // Rollup removes the unused helper with the call; the CSP stays unchanged.
+      // Sonner 2.0.8 injects its CSS at runtime, which the desktop CSP forbids.
+      // theme.css imports Sonner's stylesheet instead, and this drops the injection call.
       treeshake: { manualPureFunctions: ['__insertCSS'] },
     },
   },

@@ -8,7 +8,7 @@ const agentLabel = {
   unavailable: 'Agent unavailable',
 } as const;
 
-/** Foundation placeholder: proves the bridge, tokens and providers work. The shell replaces it (WIVYN-4). */
+/** Foundation placeholder: proves the bridge, tokens and providers work. The app shell replaces it. */
 export function App() {
   const [health] = useBridgeRead(wivyn => wivyn.getHealth());
   return (

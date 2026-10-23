@@ -1,5 +1,5 @@
 {
-  "$comment": "The only packages @wivyn/ui may depend on: one library per job. Adding a package or a job needs the owner's approval and an update to docs/design/README.md#stack-one-library-per-job.",
+  "$comment": "The only packages @wivyn/renderer may depend on: one library per job. Adding a package or a job needs the owner's approval and an update to docs/design/README.md#stack-one-library-per-job.",
   "jobs": [
     { "job": "Runtime", "library": "React", "packages": ["react", "react-dom", "@types/react", "@types/react-dom", "@wivyn/contracts"] },
     { "job": "Base components", "library": "shadcn/ui Nova (Radix)", "packages": ["radix-ui", "class-variance-authority", "cn", "cmdk"] },

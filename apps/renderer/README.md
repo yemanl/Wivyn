@@ -1,37 +1,52 @@
 # Wivyn desktop renderer
 
-The React and strict-TypeScript UI inside the Electron window (`wivyn://app`). It talks to the Engine only through the narrow preload bridge `window.wivyn`, validates every reply with `@wivyn/contracts`, and renders model text as text. It never imports the Engine, Pi Durable or SQLite.
+The React UI inside the Electron window (`wivyn://app`), rewritten from scratch in the Linear project [Frontend v2](https://linear.app/yeman/project/frontend-v2-ab0690c314a4). Why and how: [ADR-0011](../../docs/DECISIONS/0011-frontend-v2.md).
+
+It reaches the Engine only through the preload bridge `window.wivyn`, whose types and reply validation come from `@wivyn/contracts`. It never imports Electron, the Engine, Pi Durable or SQLite.
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `src/main.tsx` | App composition: selection, panels, the conversation view |
-| `src/useConversation.ts` | Polling, drafts per conversation, the admission journal and its retries |
-| `src/shell/` | Sidebar, conversation header and composer |
-| `src/Transcript.tsx` | Messages, Find, follow-to-bottom scrolling |
-| `src/features/*` | Routines, Inbox, tasks, file actions, MCP, activity: view plus controller per feature |
-| `src/memory/` | Memories page and its view model |
-| `src/components/ui`, `src/components/ai-elements` | Generated shadcn/ui (Nova) and AI Elements source; edit in place |
-| `src/components/feature-page.tsx` | Shared page skeleton: header, tabs, row groups, time |
-| `src/theme.css`, `src/features.css` | Tokens and state variants; zero-specificity typography for raw domain markup |
+| `src/main.tsx` | Mounts the app inside the providers |
+| `src/app/` | App composition and app-wide providers (Motion, Sonner) |
+| `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
+| `src/lib/use-bridge-read.ts` | Reads Engine data through the bridge; loading, ready and failed states |
+| `src/components/ui/` | shadcn/ui and registry components, copied in and edited to the brand |
+| `src/theme.css` | The one theme file: brand tokens as shadcn theme variables |
+| `stack.json` | The allowed packages, one library per job |
 | `preview/` | Development-only browser preview with contract-validated sample data |
 
-Controllers and view models (`*-controller.ts`, `view-model.ts`, `*-recovery.ts`) own state and every IPC call. Views only render and forward callbacks.
+New code goes under a folder named for the product component it builds, following the product component tree (WIVYN-2).
 
 ## Rules
 
-- Style with tokens and utility classes. Change a library component by editing its generated source, never with a descendant override. See the [redesign baseline](../../docs/design/README.md#renderer-rebuild-2026-10).
-- Keep accessible names stable; the [desktop smoke suite](../../docs/E2E.md) finds elements by role and name.
-- Keyboard input stays composition-safe: Enter never submits while an IME is composing (including `keyCode` 229).
-- An uncertain send keeps the original request identity and draft until the Engine snapshot confirms it, then retries with the same ID. It never resends silently under a new one.
-- UI chrome is English. Only agent replies and user content are in other languages.
+- **One library per job.** Every package must belong to a job in `stack.json`; `scripts/renderer-stack.test.mjs` fails otherwise, and also when a version is not an exact pin or the production graph holds two versions of one package. A new package or job needs the owner's approval and a row in the [design stack table](../../docs/design/README.md#stack-one-library-per-job).
+- **Import on demand, then own it.** Add a component only when a screen needs it, through the shadcn CLI, so its source lands in `src/components/ui/`. Make it fit the brand by editing that source and the tokens. Never restyle a component from outside with a descendant selector or an override stylesheet.
+- **Record where it came from.** Each imported component gets a row in [Component sources](#component-sources).
+- **Lean and readable.** Small files, plain names, no speculative abstraction. Comments say why, and name invariants such as IME safety or retry identity.
+- **Tests only where they protect something real:** an IPC boundary, retry identity, a safety rule or a core journey. No tests that restate markup or copy ([ADR-0010](../../docs/DECISIONS/0010-lean-verification.md)).
+- UI chrome is English; dark theme and desktop sizes only.
+
+## Adding a component
+
+```bash
+cd apps/renderer
+pnpm dlx shadcn@4.21.4 add button            # base component (Nova)
+pnpm dlx shadcn@4.21.4 add @ai-elements/message   # registry component
+```
+
+Then check what it pulled in against `stack.json`, edit the source to the brand, add its row below, and run `pnpm test`.
+
+## Component sources
+
+| Component | Source | Changed for Wivyn |
+| --- | --- | --- |
+| _none yet_ | | |
 
 ## Commands
 
 ```bash
-pnpm --filter @wivyn/renderer exec vite                      # then open /preview/index.html
-pnpm --filter @wivyn/renderer exec tsx --conditions=development preview/check-mocks.ts
-pnpm build && pnpm dev:desktop                                # real app (owner only on macOS)
-pnpm e2e:isolated                                             # smoke suite in Docker
+pnpm --filter @wivyn/renderer exec vite      # then open /preview/index.html (?agent=not_configured etc.)
+pnpm dev:desktop                             # builds, then opens the real Electron window (owner only on macOS)
 ```

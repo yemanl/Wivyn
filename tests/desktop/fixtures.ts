@@ -210,7 +210,6 @@ export const test = base.extend<{ desktop: Desktop }>({
         await page.emulateMedia({ colorScheme: null });
         await app.context().tracing.start({ screenshots: true, snapshots: true });
         await expect(page.getByRole('heading', { name: 'Wivyn', exact: true, level: 1 })).toBeVisible();
-        await expect(page.getByLabel('Conversation ID')).toBeAttached();
         const metrics = await app.evaluate(({ app }) => ({ versions: process.versions, metrics: app.getAppMetrics().map(item => ({ type: item.type, name: item.name, pid: item.pid, memory: item.memory })) }));
         await info.attach(`boot-${index}.json`, { body: JSON.stringify({ launchToConversationMs: performance.now() - started, ...metrics }, null, 2), contentType: 'application/json' });
         return { app, page };
