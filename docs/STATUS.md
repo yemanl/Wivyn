@@ -12,7 +12,6 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Request idempotency | Scoped to conversation; identical normalized retries converge; changed payload conflicts | A/B/C reused UUID, concurrent retry and restart tests |
 | Independent recovery | All user conversations configured before scheduling; interrupted calls can replay; archive never aborts work | A held while B/C answer; archived A recovers after reopen |
 | Desktop admission journal | Version 2, up to 64 unresolved conversations; legacy single payload accepted; only exact matching snapshot clears its entry; short mutations and per-conversation ACK queues | Atomic mode-0600 writes, corrupt/duplicate rejection, real-window ambiguous/restart scenarios |
-| Selected-conversation Find | Issue #75 selected saved-history Find; 59/59 isolated Electron tests and required gates passed at 54647f8 (supplied controller evidence) | Scope, local checks and acceptance map |
 | Selection / drafts | Main persists selected UUID separately; corrupt preferences warn/fall back without overwriting; in-window drafts and scroll positions belong to each conversation | Real-window switching and restart tests; ordinary drafts are not saved on quit |
 | Read-only workspace tools | Merged PR #20; existing three tools apply to every authorized user conversation | Existing adversarial/replay suite plus new-conversation isolation and revocation tests |
 | HTTP diagnostic | v1 root-only, unauthenticated; current/prior workspace binding or sticky memory history prevents startup before recovery/listening; dynamic supplied-Agent checks | Existing native HTTP / process tests retained |
@@ -26,15 +25,16 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 
 ## Desktop UI
 
-The previous renderer was deleted on 2026-10-23 and is being rewritten from an empty package ([ADR-0011](DECISIONS/0011-frontend-v2.md)). **The desktop window currently shows the app shell only**, laid out like Linear: a title strip with the traffic lights and a fixed sidebar toggle; an inset sidebar (the Wivyn wordmark with New conversation, Inbox, Memories; collapsible groups for Pinned (drag or 上移/下移 to reorder, up to 32, a lost reply is checked against the Engine before a retry is offered), Conversations (newest first) and Archived (folded by default); each row has a menu to pin, reorder, archive or restore; Settings) that hides with ⌘B, remembers its state and peeks over the page on hover while hidden; and the main card. The Engine status stays out of sight unless the Engine is disconnected, which shows one quiet line in the title strip and makes the window read-only. New conversation and selecting a conversation work; the conversation, Inbox, Memories and Settings pages are empty until they are rebuilt. The Engine and its data are unaffected.
+The previous renderer was deleted on 2026-10-23 and is being rebuilt ([ADR-0011](DECISIONS/0011-frontend-v2.md)). The desktop window has a title strip with traffic lights and a fixed sidebar toggle, an inset sidebar, and a main card. The sidebar has New conversation, Inbox, Memories, Pinned, Conversations, Archived, and Settings. Pins support drag and keyboard reordering, up to 32 entries, and recovery after a lost reply. Conversation menus support pinning, archiving, and restoring. The sidebar hides with ⌘B, remembers its state, and peeks over the page on hover while hidden. Engine disconnection shows one quiet line in the title strip and makes the window read-only. New conversation, selection, and the transcript work. Inbox, Memories, Settings, the composer, and header editing await their own issues.
 - **Foundation:** brand tokens, Motion and Sonner providers, the typed bridge accessor and a dependency guard for the [stack](design/README.md#stack-one-library-per-job).
 - **Design preview:** `apps/renderer/preview/` renders the UI in a browser with contract-validated sample data.
 - **Inbox unread badge:** polls the existing filtered Inbox read every five seconds after a reply, follows continuation pages, hides zero and displays `99+` after observing 100 unread items. Loading and failure have distinct unknown states. Opening Inbox does not mark anything read.
+- **Conversation transcript (WIVYN-5):** selectable plain-text user messages and saved Wivyn answers, distinct unresolved-submission, saved-pending, and failed states. Expandable Agent activity shows temporary text and actual public tool names and states. Saved snapshots own final answers. Polling retains accepted content on refresh failure. One shared scroll context follows near the bottom, offers **回到最新**, and restores in-memory reading positions across conversation and page switches. Conversation Find is canceled. Owner visual acceptance remains pending.
 
 ## Verification
 
 The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
-- `pnpm test` runs the Engine, contract, desktop-main and script tests: durable data, safety policies, IPC validation and the native-E2E guard.
+- `pnpm test` runs the Engine, contract, desktop-main, renderer state and lifecycle, and script tests: durable data, safety policies, IPC validation, transcript recovery, and the native-E2E guard.
 - `pnpm e2e:isolated` runs the [desktop smoke suite](E2E.md), currently the security boundary only.
 
 ## Limits

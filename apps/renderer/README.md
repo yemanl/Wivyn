@@ -11,6 +11,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/main.tsx` | Mounts the app inside the providers |
 | `src/app/` | App composition and app-wide providers (Motion, Tooltip, Sonner) |
 | `src/app-shell/` | AppShell: title strip, inset sidebar, Engine status, page switching (UI state in Zustand) |
+| `src/transcript/` | Saved messages, live tool activity, and per-conversation reading positions |
 | `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
 | `src/lib/use-bridge-read.ts` | Reads Engine data through the bridge; loading, ready and failed states |
 | `src/components/ui/` | shadcn/ui and registry components, copied in and edited to the brand |
@@ -21,6 +22,10 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 New code goes under a folder named for the product component it builds, following the [product component tree](../../docs/design/component-tree.md).
 
 Inbox shows the visible unread count from `proactive.inboxFiltered`, refreshed five seconds after each completed read. The reader follows every continuation cursor, including empty pages, until it reaches the end or observes 100 items. The badge shows `99+` at that limit, hides at zero, and distinguishes loading from failure. Opening Inbox only navigates and does not mark items read.
+
+The transcript reads saved messages through `getConversation`. It distinguishes an unresolved local submission from a saved request waiting for an answer. Final answers come only from saved snapshots. Activity contributes temporary text and public tool names and states, without duplicating saved answers or inventing reasoning and tool output.
+
+One Conversation scroll context controls bottom following and **回到最新**. In-memory bookmarks preserve the reading position across conversation and page switches. Refresh failures retain the last accepted messages. There is no conversation Find.
 
 ## Rules
 
@@ -48,6 +53,9 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Sidebar, Button, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels; sits under a 52px title strip; Linear-style peek while hidden (hover the trigger or the left edge) |
 | Collapsible | shadcn/ui radix-nova (`shadcn add collapsible`) | none |
 | Dropdown menu | shadcn/ui radix-nova (`shadcn add dropdown-menu`) | none |
+| Conversation | AI Elements `conversation`, imported through shadcn with a minimal local registry | Shared `use-stick-to-bottom` context, accessible reading region, Chinese scroll button, brand tokens; download and export removed |
+| Message | AI Elements `message`, imported through shadcn with a minimal local registry | Selectable plain text, shared 15px reading size, no bubbles, Markdown renderer, or action row |
+| Chain of thought, Tool | AI Elements `chain-of-thought` and `tool`, imported through shadcn with a minimal local registry | Actual public tool names and states, existing Radix Collapsible, no private reasoning or fabricated tool output |
 
 ## Commands
 
@@ -57,3 +65,5 @@ pnpm dev:desktop                             # builds, then opens the real Elect
 ```
 
 The preview accepts `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.
+
+Transcript scenarios use `?transcript=long`, `delayed`, `updates`, `states`, `dedup`, `conflict`, `refresh-error`, `error`, or `empty`. Activity scenarios use `?activity=live`, `reconnect`, or `windowed` and can be combined with a transcript scenario. All content is synthetic. These fixtures exercise reading positions, live growth, unresolved submissions, saved pending and failed answers, and reconnects without calling a provider.

@@ -50,7 +50,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     const count = (reads.get(id) ?? 0) + 1;
     reads.set(id, count);
     if (scenario === 'delayed') await new Promise(resolve => setTimeout(resolve, 900));
-    if (scenario === 'error' || scenario === 'refresh-error' && count > 1) throw new Error('runtime_unavailable');
+    if (scenario === 'error' || scenario === 'refresh-error' && count > 2) throw new Error('runtime_unavailable');
     const length = scenario === 'empty' ? 0 : scenario === 'long' || scenario === 'delayed' || scenario === 'refresh-error' ? 18 : scenario === 'updates' ? Math.min(40, 18 + count) : 3;
     const requests: Snapshot['requests'] = Array.from({ length }, (_, index) => ({ requestId: requestId(index), message: `阅读笔记 ${index + 1}。请帮我梳理这段内容，并保留之后继续讨论的问题。`, durable: true, outcome: { status: 'answered', answer: answer(index) } }));
     if (scenario === 'states') {

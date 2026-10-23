@@ -12,7 +12,7 @@
 
 WIVYN-5 范围调整（2026-10-23）：owner 已取消对话内 Find。保留消息列表、可展开的工作轨迹、贴底跟随、回到最新和按对话记住阅读位置。结果阅读器的查找归 M2。
 
-WIVYN-5 参考 [AI Elements Conversation](https://elements.ai-sdk.dev/components/conversation) 及其 ScrollButton，共用一份滚动状态；[Message](https://elements.ai-sdk.dev/components/message) 用于消息布局，模型文本仍按文本渲染。工作轨迹参考 [Chain of Thought](https://elements.ai-sdk.dev/components/chain-of-thought) 和 [Tool](https://elements.ai-sdk.dev/components/tool)，折叠沿用 Radix Collapsible。动效使用现有 Motion，遵守系统减少动态效果设置。这些是组件选择，对话区尚未实现。
+WIVYN-5 使用 [AI Elements Conversation](https://elements.ai-sdk.dev/components/conversation) 及其 ScrollButton，共用一份滚动状态；[Message](https://elements.ai-sdk.dev/components/message) 用于消息布局，模型文本按可选择的纯文本渲染。工作轨迹使用 [Chain of Thought](https://elements.ai-sdk.dev/components/chain-of-thought) 和 [Tool](https://elements.ai-sdk.dev/components/tool) 的仓库内源码，折叠沿用 Radix Collapsible，只展示实际公开的工具名称与状态。动效使用现有 Motion，遵守系统减少动态效果设置。消息、工作轨迹和阅读位置恢复已接入，待 owner 视觉确认。
 
 ## 树
 
