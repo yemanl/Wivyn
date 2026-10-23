@@ -146,7 +146,7 @@ test('every panel opens and returns to the conversation with its draft', async (
   await openFirst(page);
   await composer(page).fill('Unsent draft');
   const panels = [
-    { link: '记忆', heading: '记忆', tabs: [] },
+    { link: 'Hiraeth', heading: 'Hiraeth', tabs: [] },
     { link: '设置', heading: '设置', tabs: ['Skills', 'MCP', 'Web', '关于'] },
   ];
   for (const { link, heading, tabs } of panels) {
@@ -166,14 +166,14 @@ test('every panel opens and returns to the conversation with its draft', async (
 test('a manual memory is saved and survives a full quit', async ({ desktop }) => {
   const text = 'Prefers a slow travel pace. 每天最多两处景点。';
   let { page } = await desktop.launch();
-  await sidebar(page).getByRole('button', { name: '记忆', exact: true }).click();
+  await sidebar(page).getByRole('button', { name: 'Hiraeth', exact: true }).click();
   await page.getByRole('button', { name: '新记忆', exact: true }).click();
   await page.getByLabel('记忆内容', { exact: true }).fill(text);
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.getByText(text).first()).toBeVisible();
   await desktop.stop('window');
   ({ page } = await desktop.launch({ keyless: true }));
-  await sidebar(page).getByRole('button', { name: '记忆', exact: true }).click();
+  await sidebar(page).getByRole('button', { name: 'Hiraeth', exact: true }).click();
   await expect(page.getByText(text).first()).toBeVisible();
   expect(desktop.calls()).toBe(0);
 });

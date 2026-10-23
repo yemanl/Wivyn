@@ -28,11 +28,11 @@ export function WebSection({ read, reload, replace, writable }: Props) {
   const send = async (enabled: boolean) => {
     const outcome = await lane.run(() => enabled ? bridge().execution.setWeb(true) : bridge().execution.revokeWeb());
     if (outcome.status === 'saved') replace(outcome.value);
-    report(outcome, () => '需要先在 心材 里配置 Web 服务并重启。');
+    report(outcome, () => '需要先在 Heartwood 里配置 Web 服务并重启。');
   };
 
   const line = web.restartRequired
-    ? <><Dot tone="waiting" />需要配置后重启 心材</>
+    ? <><Dot tone="waiting" />需要配置后重启 Heartwood</>
     : web.enabled ? <><Dot tone="success" />已开启 · {provider}</> : <><Dot tone="quiet" />已关闭</>;
 
   return (
@@ -44,9 +44,9 @@ export function WebSection({ read, reload, replace, writable }: Props) {
             onCheckedChange={value => { if (value) setAsking(true); else void send(false); }} />}>
           {web.restartRequired && (
             <div className="flex flex-col gap-1.5 rounded-md bg-muted px-3 py-2.5 text-xs text-muted-foreground">
-              <p>在 心材 的启动配置里写好下面三项，然后重启 Wivyn：</p>
+              <p>在 Heartwood 的启动配置里写好下面三项，然后重启 Wivyn：</p>
               <p className="flex flex-wrap gap-1.5"><Code>WIVYN_WEB_ENABLED=1</Code><Code>WIVYN_WEB_PROVIDER=brave</Code><Code>WIVYN_WEB_API_KEY</Code></p>
-              <p className="text-subtle-foreground">密钥只放在 心材 里，界面不会读到它。</p>
+              <p className="text-subtle-foreground">密钥只放在 Heartwood 里，界面不会读到它。</p>
             </div>
           )}
           {asking && (

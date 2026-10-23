@@ -105,8 +105,8 @@ export function ConfirmationCard({ model, onAnswer, preview }: { model: Confirma
 
 function PhaseNote({ kind, expired }: { kind: AnswerGuard['phase']['kind']; expired: boolean }) {
   if (kind === 'open') return null;
-  const lost = expired ? '没有收到回复，结果未知；等待 心材 的记录。' : '没有收到回复，心材 可能已经收到。可以原样重试。';
-  const text = { sending: '正在提交…', sent: '已提交，等待 心材 确认结果', lost }[kind];
+  const lost = expired ? '没有收到回复，结果未知；等待 Heartwood 的记录。' : '没有收到回复，Heartwood 可能已经收到。可以原样重试。';
+  const text = { sending: '正在提交…', sent: '已提交，等待 Heartwood 确认结果', lost }[kind];
   return <p role="status" className={cn('text-xs', kind === 'lost' ? 'text-destructive' : 'text-waiting')}>{text}</p>;
 }
 

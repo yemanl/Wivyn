@@ -22,7 +22,7 @@ Pergola can only show what Accord carries. Accord transcript v2 ([WIVYN-36](http
 | Input | Composer additions | Project chip, model menu, context usage | [WIVYN-39](https://linear.app/yeman/issue/WIVYN-39) |
 | Input | Ask card | The former confirmation shape, now "Wivyn 问你" behind the core `ask_owner` tool | [WIVYN-40](https://linear.app/yeman/issue/WIVYN-40) |
 | Settings | 模型, Vines, Graft, 关于 | No trust, grant, revoke or fingerprint UI | [WIVYN-42](https://linear.app/yeman/issue/WIVYN-42) |
-| Hiraeth | 记得 | The sidebar entry and page formerly called 记忆; redesigned in the memory stage | WIVYN-41 |
+| Hiraeth | Hiraeth | The sidebar entry and page formerly called 记忆; redesigned in the memory stage | WIVYN-41 |
 | Later | Turn change summary | Files changed in a turn, each opening its diff | [WIVYN-43](https://linear.app/yeman/issue/WIVYN-43) |
 
 Retired with [WIVYN-33](https://linear.app/yeman/issue/WIVYN-33): the action confirmation card, Tasks, Routines and Inbox surfaces.
@@ -30,7 +30,7 @@ Retired with [WIVYN-33](https://linear.app/yeman/issue/WIVYN-33): the action con
 ## Rules
 
 - **Generic by content, not by tool.** A new Vine's tool shows correctly without UI changes; specialised bodies exist only per content kind.
-- **The sidebar entry is 记得**, not 思念: a navigation label names what is there, quietly, and 记得 is what Wivyn says ("我记得…"). 思念 stays the meaning of Hiraeth, not a button.
+- **Part names appear in English** (Heartwood, Hiraeth, Vines, Graft) as proper nouns beside Chinese copy; see the [glossary](../GLOSSARY.md#rules).
 - **Specimen first.** Every component is shown in the preview specimen ([WIVYN-37](https://linear.app/yeman/issue/WIVYN-37)) with contract-validated sample data, reviewed by the owner, then wired to real data.
 - New dependencies: `streamdown` and `shiki`, granted by the owner on 2026-10-23; pin exact versions.
 

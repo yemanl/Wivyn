@@ -20,7 +20,7 @@ export function EngineIndicator({ engine }: { engine: Engine }) {
   return (
     <p role="status" className="flex items-center gap-1.5 text-xs text-subtle-foreground">
       <span aria-hidden className="size-1.5 rounded-full bg-destructive" />
-      心材 已断开，正在重连
+      Heartwood 已断开，正在重连
     </p>
   );
 }

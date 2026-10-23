@@ -52,7 +52,7 @@ export function SkillsSection({ read, reload, replace, writable }: Props) {
       <Facts items={facts} />
       {skills.length === 0 ? (
         <p className="py-16 text-center text-sm text-subtle-foreground">
-          没有找到 Skill。在 心材 启动配置里设置 <Code>WIVYN_SKILLS_DIRECTORY</Code>。
+          没有找到 Skill。在 Heartwood 启动配置里设置 <Code>WIVYN_SKILLS_DIRECTORY</Code>。
         </p>
       ) : (
         <RowGroup label="本地 Skill" count={skills.length}>

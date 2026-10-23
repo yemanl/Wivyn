@@ -26,7 +26,7 @@ export const mcpError: Record<McpErrorCode, string> = {
   timeout: '超时，进程已停止；调用可能已执行',
   cancelled: '已取消；调用可能已执行',
   busy: '另一个 MCP 操作正在进行',
-  settings_unavailable: '设置存储不可用，请重启 心材',
+  settings_unavailable: '设置存储不可用，请重启 Heartwood',
   invalid_request: '配置被拒绝，检查可执行文件和参数',
 };
 

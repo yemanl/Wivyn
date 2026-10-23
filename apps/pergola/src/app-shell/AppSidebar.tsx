@@ -34,7 +34,7 @@ export function AppSidebar({ engine, conversations }: Props) {
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton isActive={page === 'memories'} onClick={() => go('memories')}><Brain /><span>记忆</span></SidebarMenuButton>
+            <SidebarMenuButton isActive={page === 'memories'} onClick={() => go('memories')}><Brain /><span>Hiraeth</span></SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>

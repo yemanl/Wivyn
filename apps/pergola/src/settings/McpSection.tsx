@@ -37,7 +37,7 @@ export function McpSection({ read, reload, replace, writable }: Props) {
   const [connecting, setConnecting] = useState<string | null>(null);
   const settle = (outcome: WriteOutcome<McpSnapshot>) => {
     if (outcome.status === 'saved') replace(outcome.value);
-    report(outcome, code => `${mcpError[code as McpErrorCode] ?? '心材 没有接受'}，已重新读取。`);
+    report(outcome, code => `${mcpError[code as McpErrorCode] ?? 'Heartwood 没有接受'}，已重新读取。`);
   };
 
   if (read.status !== 'ready') return <Loading read={read} label=" MCP " />;
@@ -67,7 +67,7 @@ export function McpSection({ read, reload, replace, writable }: Props) {
     <div className="flex flex-col gap-1 pt-4">
       <Facts items={facts} />
       {servers.length === 0 && (
-        <p className="py-16 text-center text-sm text-subtle-foreground">还没有配置 MCP 服务器。在 心材 配置里加上可信的本地程序。</p>
+        <p className="py-16 text-center text-sm text-subtle-foreground">还没有配置 MCP 服务器。在 Heartwood 配置里加上可信的本地程序。</p>
       )}
       {servers.length > 0 && (
         <RowGroup label="服务器" count={servers.length}>
@@ -121,7 +121,7 @@ export function McpSection({ read, reload, replace, writable }: Props) {
           })}
         </RowGroup>
       )}
-      {busy && <Note tone="live">正在等待 心材…</Note>}
+      {busy && <Note tone="live">正在等待 Heartwood…</Note>}
     </div>
   );
 }

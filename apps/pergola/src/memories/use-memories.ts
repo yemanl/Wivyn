@@ -26,7 +26,7 @@ const runWrite = createMemoryWrites(() => bridge().memory);
 
 const refusal: Record<string, string> = {
   capacity: '最多保存 256 条记忆，先遗忘一些再添加。',
-  invalid_request: '心材 没有接受这次修改，请检查内容。',
+  invalid_request: 'Heartwood 没有接受这次修改，请检查内容。',
   unknown_conversation: '来源对话已不可用，没有保存。',
 };
 
@@ -36,7 +36,7 @@ export async function writeMemory(write: MemoryWrite): Promise<WriteOutcome | { 
     return await runWrite(write);
   } catch (error) {
     const known = refusal[error instanceof Error ? error.message : ''];
-    toast.error(known ?? '没能确认结果，心材 可能已经收到。再试一次会原样重试，不会重复保存。');
+    toast.error(known ?? '没能确认结果，Heartwood 可能已经收到。再试一次会原样重试，不会重复保存。');
     return { status: known ? 'refused' : 'lost' };
   }
 }

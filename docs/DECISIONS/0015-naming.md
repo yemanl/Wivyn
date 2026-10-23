@@ -14,4 +14,4 @@ Packages and directories are renamed now (`apps/heartwood`, `apps/pergola`, `pac
 
 ## Consequences
 
-Import paths, build scripts and docs links change once. Historical documents keep saying Engine, renderer and contracts; the glossary maps them. The old `Engine` UI wording becomes 心材.
+Import paths, build scripts and docs links change once. Historical documents keep saying Engine, renderer and contracts; the glossary maps them. The interface shows the part names in English as proper nouns (owner decision, same day): `Engine` wording becomes Heartwood, the 记忆 entry becomes Hiraeth.

@@ -17,11 +17,11 @@ const notSent: Record<NotSent, string> = {
 };
 
 function notice(phase: SendPhase, engine: Engine, archived: boolean) {
-  if (phase.kind === 'checking') return { tone: 'waiting', text: '没收到 心材 的回复，正在确认这条消息是否已保存。' };
-  if (phase.kind === 'unresolved') return { tone: 'waiting', text: '还不能确认 心材 是否收到这条消息。草稿和原请求已保留，重试会原样再发一次。' };
+  if (phase.kind === 'checking') return { tone: 'waiting', text: '没收到 Heartwood 的回复，正在确认这条消息是否已保存。' };
+  if (phase.kind === 'unresolved') return { tone: 'waiting', text: '还不能确认 Heartwood 是否收到这条消息。草稿和原请求已保留，重试会原样再发一次。' };
   if (phase.kind === 'not_sent') return { tone: 'destructive', text: notSent[phase.reason] };
   if (archived) return { tone: 'muted', text: '对话已归档，恢复后才能发送。' };
-  if (engine === 'offline' || engine === 'connecting') return { tone: 'muted', text: '心材 未连接，暂时不能发送。' };
+  if (engine === 'offline' || engine === 'connecting') return { tone: 'muted', text: 'Heartwood 未连接，暂时不能发送。' };
   if (engine === 'no_model') return { tone: 'muted', text: '配置模型后才能发送。' };
   return null;
 }

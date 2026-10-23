@@ -53,7 +53,7 @@ export function ConversationTranscript({ conversationId, positions, writable }: 
               <Message from="user" data-request-id={`journal-${turns.journal.requestId}`}>
                 <div className="text-xs text-waiting">你 · 正在确认发送结果</div>
                 <MessageContent>{turns.journal.message}</MessageContent>
-                <p className="text-xs text-waiting">{turns.journalConflict ? '发送记录与已保存内容不一致。这里保留了原始输入。' : '输入已保留在本机，尚未确认是否已由 心材 保存。'}</p>
+                <p className="text-xs text-waiting">{turns.journalConflict ? '发送记录与已保存内容不一致。这里保留了原始输入。' : '输入已保留在本机，尚未确认是否已由 Heartwood 保存。'}</p>
               </Message>
             )}
             {read.value.snapshot.progress.state === 'awaiting_configuration' && <p className="text-xs text-waiting">配置模型后，Wivyn 才能继续回答。</p>}

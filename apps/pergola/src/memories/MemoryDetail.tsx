@@ -63,7 +63,7 @@ export function MemoryDetail({ record, writable, titles, openConversation, chang
 }
 
 const forgetModel = (record: MemoryRecord): ConfirmationModel => ({
-  source: '记忆',
+  source: 'Hiraeth',
   title: '遗忘这条记忆',
   summary: record.text,
   effects: [{ sign: '−', text: '从记忆中移除，Wivyn 以后不再用到它' }, { sign: '−', text: '以后不会再自动学回这条内容' }],

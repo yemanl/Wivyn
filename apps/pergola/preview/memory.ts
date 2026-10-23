@@ -29,7 +29,7 @@ export function memoryPreview(params: URLSearchParams, conversations: Conversati
     add('我更喜欢简短的回答，先给结论，再给理由。', 'preference', 30);
     add('写代码时用两个空格缩进，注释只解释为什么。', 'preference', 60 * 26);
     add('早上通常在通勤，消息尽量放在 9 点以后。', 'preference', 60 * 50, learned());
-    add('Wivyn 是 Electron 桌面应用，心材 独占 SQLite。', 'project_fact', 60 * 4, { scope: { kind: 'project', projectKey: 'Wivyn' } });
+    add('Wivyn 是 Electron 桌面应用，Heartwood 独占 SQLite。', 'project_fact', 60 * 4, { scope: { kind: 'project', projectKey: 'Wivyn' } });
     add('阅读笔记放在 notes/reading，每周日整理一次。', 'project_fact', 60 * 72, { ...learned(), scope: { kind: 'project', projectKey: '阅读' } });
     add('界面文字用简体中文，专业名词保留英文。', 'decision', 60 * 8, { scope: { kind: 'project', projectKey: 'Wivyn' }, revision: 3 });
     add('十月去京都，住在四条附近。\n第三天下雨，改成了室内行程。', 'experience', 60 * 24 * 9, learned());

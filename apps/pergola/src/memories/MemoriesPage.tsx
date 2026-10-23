@@ -47,7 +47,7 @@ export function MemoriesPage({ titles, writable, openConversation }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex h-11 shrink-0 items-center gap-4 px-5">
-        <h1 className="text-sm font-medium">记忆</h1>
+        <h1 className="text-sm font-medium">Hiraeth</h1>
         <ToggleGroup type="single" size="sm" value={category} aria-label="分类" className="ml-auto"
           onValueChange={value => { if (value) set({ category: value as MemoryCategory | 'all' }); }}>
           {[{ value: 'all', label: '全部' }, ...categories].map(c => (

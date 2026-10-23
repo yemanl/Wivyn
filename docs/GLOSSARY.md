@@ -24,5 +24,5 @@ Wivyn's parts are named after the body of an old wisteria, not its flowers: stil
 
 - **Model-facing names stay plain.** Tool names the model sees (`read`, `bash`, `memory_search`) are ordinary English, because the model understands them best.
 - **Storage keys keep their kinds.** Document and task kinds already written (`wivyn.memory.*`, `wivyn.skills.*`) are not renamed; they change only when their module is rebuilt.
-- **The interface uses the Chinese name sparingly**, where it names the part (心材 in 关于, in a disconnection line); elsewhere it stays quiet.
+- **The interface shows these names in English**, as proper nouns beside Chinese copy, like Wivyn and MCP (owner decision, 2026-10-23): `Heartwood 未连接`, the sidebar entry **Hiraeth**. Use them only where the text names the part; ordinary nouns stay Chinese (一条记忆, 新记忆). The 中文 column gives the meaning, not a label.
 - Older documents say "Engine", "renderer" and "contracts"; read them as Heartwood, Pergola and Accord.
