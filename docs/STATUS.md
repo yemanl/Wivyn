@@ -26,7 +26,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 
 ## Desktop UI
 
-The previous renderer was deleted on 2026-10-23 and is being rewritten from an empty package ([ADR-0011](DECISIONS/0011-frontend-v2.md)). **The desktop window currently shows only a placeholder with Engine readiness**: conversations, Inbox, Routines, Memories and Settings have no UI until they are rebuilt. The Engine and its data are unaffected.
+The previous renderer was deleted on 2026-10-23 and is being rewritten from an empty package ([ADR-0011](DECISIONS/0011-frontend-v2.md)). **The desktop window currently shows the app shell only**: an inset sidebar (New conversation, Inbox, Memories; the unarchived conversations, newest first; Settings) that collapses to icons with ⌘B and remembers its state, a 54px top bar, and the Engine status (a dot at the sidebar foot, a notice when the Engine is disconnected or the model is not ready). New conversation and selecting a conversation work; the conversation, Inbox, Memories and Settings pages are empty until they are rebuilt. The Engine and its data are unaffected.
 - **Foundation:** brand tokens, Motion and Sonner providers, the typed bridge accessor and a dependency guard for the [stack](design/README.md#stack-one-library-per-job).
 - **Design preview:** `apps/renderer/preview/` renders the UI in a browser with contract-validated sample data.
 
