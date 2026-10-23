@@ -90,3 +90,28 @@ preload-key assertion still expecting read/set, while the approved private port
 now also exposes reorder. The assertion is updated to the exact three-method
 set, retaining strict equality and every other sandbox/denied-boundary assertion.
 The bridge case and pin journeys are rerun before a fresh COMPLETE execution.
+
+
+## Completed source-bound verification
+
+Product/test head `a720df61284a55d939eb69a9c99ab925a127005a` is based on merged T-12 `ccc3be2a9fa950f7cc6f655564ba16d09067689f`.
+Frozen preparation/install, docs, full typecheck, 1,039 core/integration, 32 script passes/one existing Linux platform skip, smoke, build and bundle pass. Focused affected actual native journeys pass
+9/9; COMPLETE isolated Electron passes 252/252, zero failures, retries or skips.
+The production graph has 112 external package names and no duplicate versions.
+
+Ten COMPLETE-run real PNGs cover confirmed order, forced colors/reduced motion,
+keyless full reopen, filtered hidden slots and disconnected last-confirmed state
+at both requested native window sizes 900×700 and 760×560. Actual renderer-image
+sizes and excluded native chrome heights are retained individually in the index;
+raw PNGs are unchanged. The parent inspected all five same-source focused sheets
+and sampled the COMPLETE sheets. Scrollable compact sidebar contents remain
+reachable and the capture targets/2px keyboard focus are asserted. No pixel-
+identity or performance claim is made. Only synthetic data is used.
+
+Owner-local state/manual-t13-evidence.json records exact source/spec/CLI/SDK/CSS/
+PNG/diff hashes, actual reports/logs, ten images, five unscaled labelled sheets,
+and historical failed probes separately from final acceptance. Final docs-only
+delivery repeats frozen/offline gates and inherits this exact COMPLETE proof only
+for docs/ Markdown changes. Fresh current-head independent Review and ordinary
+SHA-bound merge remain gates in PR #137 and state/manual-t13-delivery.json.
+Native macOS IME/screen-reader/tray, Windows and packaging remain unverified.

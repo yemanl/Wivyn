@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 onward remain pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 pin sorting and canonical styles implemented and validated; T-14 remains pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope
 
@@ -138,3 +138,14 @@ Nova rows and controls while original controllers, native control semantics,
 copy and exact operations retain authority. Shared theme rules replace two page
 stylesheets; memory authority uses ivory/pale-wisteria text without changing
 provenance. See the [actual validation and native image record](../evidence/t12-feature-surfaces/README.md).
+
+
+## Pin sorting and canonical styles (T-13)
+
+Separate Nova actions compose dnd-kit pointer/keyboard sensors over existing
+conversation selection rows. Confirmed Engine order alone ranks manual pins;
+filtering preserves hidden slots and cancel/IME/source changes preserve authority.
+Native li semantics are distinct from the grip source and row drop target.
+Legacy style.css is deleted into canonical/domain owners, with obsolete overrides
+merged. See the [actual native validation/image record](../evidence/t13-pin-sorting/README.md).
+T-14 remains the final implemented-feature inventory and design-gap pass.

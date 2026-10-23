@@ -3011,3 +3011,13 @@ Working-tree full types, 1,039 core/integration and 33 host script tests pass.
 Actual current-head frozen/native evidence and screenshots are in the
 [T-13 record](evidence/t13-pin-sorting/README.md); independent acceptance and merge
 remain gates. T-14 follows in order. Native platform certification remains open.
+
+
+T-13 actual verification at `a720df61284a55d939eb69a9c99ab925a127005a` passes frozen ordinary gates,
+1,039 core/integration, focused 9/9 and COMPLETE 252/252 isolated Electron, zero
+failures/retries/skips. Ten native PNGs over five states at both desktop sizes
+show confirmed order, keyboard focus/media, durable keyless reopen, filtered
+slots and disconnected recovery. [Source-bound evidence](evidence/t13-pin-sorting/README.md)
+retains exact logs, graph and image hashes owner-locally; final docs-only delivery
+and fresh independent Review still bind acceptance. Earlier probe notes above
+are historical. No native platform certification or performance claim is added.
