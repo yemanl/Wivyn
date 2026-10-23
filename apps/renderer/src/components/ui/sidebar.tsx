@@ -21,12 +21,20 @@ import { PanelLeftIcon } from "lucide-react"
 const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
+// The window's title strip, sized to the macOS traffic lights (apps/desktop: trafficLightPosition y 20).
+const TITLEBAR_HEIGHT = "52px"
+// Grace period so the pointer can travel from the trigger to the peeking sidebar.
+const PEEK_CLOSE_DELAY_MS = 200
 
 type SidebarContextProps = {
   state: "expanded" | "collapsed"
   open: boolean
   setOpen: (open: boolean) => void
   toggleSidebar: () => void
+  // Linear-style peek: while collapsed, hovering the trigger or the left edge slides the sidebar in over the page.
+  peek: boolean
+  openPeek: () => void
+  closePeek: (now?: boolean) => void
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
@@ -69,10 +77,23 @@ function SidebarProvider({
     [setOpenProp, open]
   )
 
-  // Helper to toggle the sidebar.
+  const [peek, setPeek] = React.useState(false)
+  const peekTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined)
+  const openPeek = React.useCallback(() => {
+    clearTimeout(peekTimer.current)
+    setPeek(true)
+  }, [])
+  const closePeek = React.useCallback((now = false) => {
+    clearTimeout(peekTimer.current)
+    if (now) setPeek(false)
+    else peekTimer.current = setTimeout(() => setPeek(false), PEEK_CLOSE_DELAY_MS)
+  }, [])
+
+  // Helper to toggle the sidebar. Docking or hiding always ends a peek.
   const toggleSidebar = React.useCallback(() => {
+    closePeek(true)
     setOpen((open) => !open)
-  }, [setOpen])
+  }, [setOpen, closePeek])
 
   // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
@@ -100,8 +121,11 @@ function SidebarProvider({
       open,
       setOpen,
       toggleSidebar,
+      peek: peek && !open,
+      openPeek,
+      closePeek,
     }),
-    [state, open, setOpen, toggleSidebar]
+    [state, open, setOpen, toggleSidebar, peek, openPeek, closePeek]
   )
 
   return (
@@ -112,11 +136,12 @@ function SidebarProvider({
           {
             "--sidebar-width": SIDEBAR_WIDTH,
             "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
+            "--titlebar-height": TITLEBAR_HEIGHT,
             ...style,
           } as React.CSSProperties
         }
         className={cn(
-          "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar",
+          "group/sidebar-wrapper flex min-h-svh w-full pt-(--titlebar-height) has-data-[variant=inset]:bg-sidebar",
           className
         )}
         {...props}
@@ -140,7 +165,7 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { state } = useSidebar()
+  const { state, peek, openPeek, closePeek } = useSidebar()
 
   if (collapsible === "none") {
     return (
@@ -164,8 +189,16 @@ function Sidebar({
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-variant={variant}
       data-side={side}
+      data-peek={peek}
       data-slot="sidebar"
     >
+      {state === "collapsed" && (
+        <>
+          {/* Hovering the window's left edge peeks the sidebar, as the trigger does. */}
+          <div aria-hidden className="fixed top-(--titlebar-height) bottom-0 left-0 z-20 w-2" onMouseEnter={openPeek} onMouseLeave={() => closePeek()} />
+          <div aria-hidden className={cn("fixed inset-0 top-(--titlebar-height) z-20 bg-foreground/8 transition-opacity duration-200", peek ? "opacity-100" : "pointer-events-none opacity-0")} onClick={() => closePeek(true)} />
+        </>
+      )}
       {/* This is what handles the sidebar gap on desktop */}
       <div
         data-slot="sidebar-gap"
@@ -182,19 +215,21 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-10 flex h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
+          "fixed top-(--titlebar-height) bottom-0 z-10 flex w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
-            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+            ? "px-2 pb-2 group-data-[peek=true]:left-0! group-data-[peek=true]:z-30 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
           className
         )}
+        onMouseEnter={peek ? openPeek : undefined}
+        onMouseLeave={peek ? () => closePeek() : undefined}
         {...props}
       >
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          className="flex size-full flex-col bg-sidebar group-data-[peek=true]:rounded-lg group-data-[peek=true]:shadow-lg group-data-[peek=true]:ring-1 group-data-[peek=true]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
         </div>
@@ -208,10 +243,12 @@ function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar()
+  const { toggleSidebar, state, openPeek, closePeek } = useSidebar()
 
   return (
     <Button
+      onMouseEnter={state === "collapsed" ? openPeek : undefined}
+      onMouseLeave={state === "collapsed" ? () => closePeek() : undefined}
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
       variant="ghost"
@@ -259,7 +296,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
     <main
       data-slot="sidebar-inset"
       className={cn(
-        "relative flex w-full flex-1 flex-col bg-background peer-data-[variant=inset]:m-2 peer-data-[variant=inset]:ml-0 peer-data-[variant=inset]:rounded-xl peer-data-[variant=inset]:shadow-sm peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+        "relative flex w-full flex-1 flex-col bg-background peer-data-[variant=inset]:mr-2 peer-data-[variant=inset]:mb-2 peer-data-[variant=inset]:rounded-xl peer-data-[variant=inset]:shadow-sm peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
         className
       )}
       {...props}

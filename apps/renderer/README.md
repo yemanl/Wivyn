@@ -10,7 +10,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | --- | --- |
 | `src/main.tsx` | Mounts the app inside the providers |
 | `src/app/` | App composition and app-wide providers (Motion, Tooltip, Sonner) |
-| `src/app-shell/` | AppShell: inset sidebar, top bar, Engine status, page switching (UI state in Zustand) |
+| `src/app-shell/` | AppShell: title strip, inset sidebar, Engine status, page switching (UI state in Zustand) |
 | `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
 | `src/lib/use-bridge-read.ts` | Reads Engine data through the bridge; loading, ready and failed states |
 | `src/components/ui/` | shadcn/ui and registry components, copied in and edited to the brand |
@@ -43,7 +43,8 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 
 | Component | Source | Changed for Wivyn |
 | --- | --- | --- |
-| Sidebar, Button, Input, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels |
+| Sidebar, Button, Input, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels; sits under a 52px title strip; Linear-style peek while hidden (hover the trigger or the left edge) |
+| Collapsible | shadcn/ui radix-nova (`shadcn add collapsible`) | none |
 
 ## Commands
 

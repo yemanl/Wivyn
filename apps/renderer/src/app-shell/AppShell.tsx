@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { AppSidebar } from './AppSidebar';
-import { EngineNotice, engineOf } from './EngineStatus';
+import { EngineIndicator, engineOf } from './EngineStatus';
 import { useShell, type Page } from './shell-store';
 import { useConversations } from './use-conversations';
 
 const STARTUP_GRACE_MS = 10_000;
 const pageTitle: Record<Exclude<Page, 'conversation'>, string> = { inbox: '收件箱', memories: '记忆', settings: '设置' };
 
-/** The window: an inset sidebar and one main area with a 54px top bar. Pages are mounted here as they are rebuilt. */
+/**
+ * The window, laid out like Linear: a title strip holds the traffic lights and a sidebar toggle
+ * that never moves; under it sit the sidebar and the main card. A hidden sidebar peeks on hover.
+ */
 export function AppShell() {
   const { page, sidebarOpen, setSidebarOpen } = useShell();
   const [health] = useBridgeRead(wivyn => wivyn.getHealth(), { everyMs: 2000 });
@@ -24,13 +27,16 @@ export function AppShell() {
 
   return (
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="h-svh">
+      {/* pl-[84px] clears the macOS traffic lights; the strip drags the window. */}
+      <div className="fixed inset-x-0 top-0 z-40 flex h-(--titlebar-height) items-center gap-2 pr-4 pl-[84px] [-webkit-app-region:drag]">
+        <SidebarTrigger className="text-subtle-foreground" />
+        <div className="ml-auto"><EngineIndicator engine={engine} /></div>
+      </div>
       <AppSidebar engine={engine} conversations={conversations} />
       <SidebarInset className="min-w-0 overflow-hidden">
-        <header className="flex h-[54px] shrink-0 items-center gap-2 border-b px-3 [-webkit-app-region:drag]">
-          <SidebarTrigger className="text-subtle-foreground" />
+        <header className="flex h-11 shrink-0 items-center px-5">
           <h1 className="truncate text-sm font-medium">{title}</h1>
         </header>
-        <EngineNotice engine={engine} />
         <div className="grid flex-1 place-items-center text-sm text-subtle-foreground">
           {page === 'conversation' && !current ? '选一个对话，或新建一个。' : '这一页正在重建。'}
         </div>
