@@ -23,6 +23,7 @@ export function DesktopShell({ sidebar, header, children }: { sidebar: ReactNode
           </SidebarInset>
         </ResizablePanel>
       </ResizablePanelGroup>
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 hidden h-8 [-webkit-app-region:drag] in-data-[titlebar=inset]:block" />
     </SidebarProvider>
   </TooltipProvider>;
 }
