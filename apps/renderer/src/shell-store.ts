@@ -8,6 +8,11 @@ type Panel = 'memories' | 'capabilities' | 'proactive' | null;
 interface ShellState {
   panel: Panel;
   sidebarWidth: number;
+  /** The header launcher asks the transcript to open Find; the transcript reports whether it is open. */
+  findRequests: number;
+  findOpen: boolean;
+  requestFind(): void;
+  setFindOpen(open: boolean): void;
   setPanel(panel: Panel): void;
   setSidebarWidth(width: number): void;
 }
@@ -16,6 +21,10 @@ interface ShellState {
 export const useShellStore = create<ShellState>()(persist(set => ({
   panel: null,
   sidebarWidth: SIDEBAR_DEFAULT,
+  findRequests: 0,
+  findOpen: false,
+  requestFind: () => set(state => ({ findRequests: state.findRequests + 1 })),
+  setFindOpen: findOpen => set({ findOpen }),
   setPanel: panel => set({ panel }),
   setSidebarWidth: width => {
     if (Number.isFinite(width)) set({ sidebarWidth: Math.round(Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, width))) });

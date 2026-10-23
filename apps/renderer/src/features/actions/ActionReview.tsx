@@ -1,6 +1,6 @@
 import { ConfirmationAction } from '../../components/ai-elements/confirmation';
 import React from 'react';
-import { OwnerConfirmation } from '../../components/OwnerConfirmation';
+import { OwnerConfirmation, confirmationAnswers } from '../../components/OwnerConfirmation';
 import type { ActionDecision, ActionResult } from '@wivyn/contracts';
 
 /** Pure review component: parent owns validated IPC, pending/uncertain state, and result reconciliation. */
@@ -32,7 +32,7 @@ export function ActionReview({ result, busy, error, onResume, onDecision, preser
     <p role="status">{result.status}{result.reason === 'none' ? '' : `: ${result.reason}`}</p>
     {result.status === 'uncertain' && <p>Outcome is uncertain. Inspect the target manually before proposing another operation. This action will not be retried.</p>}
     {error && <p role="alert">{error}</p>}
-    <div className="confirmation-answers">
+    <div className={confirmationAnswers}>
     {result.status === 'approved' && onResume && <div>
       <p>Approval is recorded but execution never started, for example after a restart. Resuming rechecks this exact proposal, its expiry, the workspace grant and the target; work that already ran is never repeated.</p>
       <ConfirmationAction variant="outline" ref={onResumeRemoved} type="button" disabled={preserveFocus ? undefined : busy} aria-disabled={preserveFocus ? busy : undefined} onClick={() => { if (!busy) onResume(); }}>Resume approved change</ConfirmationAction>

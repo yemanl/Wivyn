@@ -3,7 +3,7 @@
 Stage 0 #63 for [parent #62](https://github.com/Yeman-sker/Wivyn/issues/62).
 Stage 0/A/B/C are merged; normative for A #64, B #65, C #66 and D #67. No production activation is part of Stage 0. Decision:
 [ADR-0007](DECISIONS/0007-proactive-task-delivery.md). Reproducible capability proof:
-[evidence](evidence/p1-006-stage0/README.md).
+evidence.
 
 ## Authority, identities and boundaries
 
@@ -426,7 +426,7 @@ the full multi-feature startup sequence and HTTP race with actual production wir
 
 D registers the frozen strict v7 operations and adds controlled read-only `routine_get`, `routine_capabilities` and `inbox_get`, with `routine`, `capabilities` and `inbox_item` replies. Saved-ID reads do not mutate private markers, confirmation, read state or expiry. Inbox destination resolution checks current Engine result/task/routine/proposal/Action bindings rather than list membership.
 
-V7 `task_admit` additionally requires the owner's reviewed public capability selections. A digest of that immutable review joins the existing task/request definition hash; new admissions resolve the exact Engine ceiling in B's native transaction. Existing identical retries converge without requiring a revoked grant to be re-enabled. Legacy v1–v6 TaskCreate/TaskView formats stay unchanged. Main-only host/lifecycle envelopes and `desktopStatus` report actual platform state independently of desired settings. See [production transport](CONTRACTS.md#private-proactive-v7-p1-006d) and [review-branch evidence](evidence/p1-006d/README.md).
+V7 `task_admit` additionally requires the owner's reviewed public capability selections. A digest of that immutable review joins the existing task/request definition hash; new admissions resolve the exact Engine ceiling in B's native transaction. Existing identical retries converge without requiring a revoked grant to be re-enabled. Legacy v1–v6 TaskCreate/TaskView formats stay unchanged. Main-only host/lifecycle envelopes and `desktopStatus` report actual platform state independently of desired settings. See [production transport](CONTRACTS.md#private-proactive-v7-p1-006d) and review-branch evidence.
 
 ## Additive exact occurrence read and Run now receipt (Issue #115)
 

@@ -33,12 +33,12 @@ before global resume, reject redirects/deferred/unattributed task calls, enforce
 live deadline cancellation and run the complete privacy/recovery sequence.
 
 See [contract](../../../../docs/P1-006-CONTRACT.md) and
-[exact evidence/limits](../../../../docs/evidence/p1-006-stage0/README.md).
+exact evidence/limits.
 
 The PR #68 review freezes TaskHistoryPort.page, admission/reconcile and delivery
 status reads as summary-only; full TaskLifecycle is the detail port. Proposal
 lookup returns immutable preview plus separate current disposition. See
-[review follow-up](../../../../docs/evidence/p1-006-stage0/review-68/README.md).
+review follow-up.
 
 Issue #91 adds only `InboxModule.filteredPage` as an Engine-only read port for
 private v10 hidden/unread projection. Existing port inputs, frozen v7 envelopes

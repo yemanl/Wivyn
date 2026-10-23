@@ -1,7 +1,7 @@
 import { Button } from './components/ui/button';
 import { Textarea } from './components/ui/textarea';
 import { ConfirmationAction } from './components/ai-elements/confirmation';
-import { OwnerConfirmation } from './components/OwnerConfirmation';
+import { OwnerConfirmation, confirmationAnswers } from './components/OwnerConfirmation';
 import { createTaskReportMemory, restoreTaskReport } from './features/tasks/report-memory';
 import type { TaskReportMemory } from './features/tasks/report-memory';
 import { refuseResult } from './features/tasks/result-staging';
@@ -348,10 +348,10 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
       </>}
     </section>}
     {recovery && <TaskConfirmationRecovery controller={recovery} connected={connected} />}
-    <section className="work-surface" aria-label="Background tasks"><h2>Background tasks</h2>
+    <section className="work-surface flex flex-col gap-4 rounded-xl border bg-card p-5" aria-label="Background tasks"><h2>Background tasks</h2>
       {target && <p>Task source conversation: {target.conversationId}. Task: {target.taskId}.</p>}
-      <p>Review instructions and allowance before creating a hidden task. Current owner grants apply; file publication still needs exact approval.</p>
-      <label htmlFor={instructionsId}>Task instructions</label><Textarea id={instructionsId} value={configurationState.source.retryOf ? configurationState.source.content : content} maxLength={8000} disabled={!!attempt || locked || !!configurationState.source.retryOf} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); configuration.content(e.target.value); }} />
+      <p className="-mt-2 text-xs text-subtle-foreground">Review instructions and allowance before creating a hidden task. Current owner grants apply; file publication still needs exact approval.</p>
+      <label htmlFor={instructionsId} className="-mb-2 text-xs font-medium text-muted-foreground">Task instructions</label><Textarea id={instructionsId} value={configurationState.source.retryOf ? configurationState.source.content : content} maxLength={8000} disabled={!!attempt || locked || !!configurationState.source.retryOf} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); configuration.content(e.target.value); }} />
       {!attempt && <div ref={configurationRegion}>
         {configurationState.source.retryOf && <><p>Configure a separate new attempt. Source conversation: {configurationState.source.conversationId}. Earlier task: {configurationState.source.retryOf}. Original instructions are fixed.</p>
           <Button variant="outline" size="sm" ref={captureContinuationCancel} type="button" disabled={locked} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} onClick={() => { continuationVersion.current++; configuration.restore(ordinaryConfiguration.current, { conversationId, content, retryOf: null }); void configuration.refresh(); }}>Cancel new attempt</Button></>}
@@ -361,7 +361,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
           retry.current = null; setError(''); setAttempt(value); return true;
         }} />
       </div>}
-      {attempt && <Button variant="outline" size="sm" type="button" disabled>Review task</Button>}
+      {attempt && <Button size="sm" className="self-start" type="button" disabled>Review task</Button>}
       {admissionBusy && <p role="status">Confirming the retained task admission…</p>}
       {attempt && <OwnerConfirmation approvalId={attempt.requestId} source="Task allowance" className="work-surface" ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
         <ul className="confirmation-effects"><li data-effect="+"><p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs} milliseconds. Counters survive restart.</p>
@@ -369,7 +369,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
         <ol aria-label="Ordered reviewed capabilities">{attempt.capabilities.map(c => <li key={c.id}>{c.label} ({c.id})</li>)}</ol>
         {attempt.retryOf && <p>A new identity is linked to the earlier attempt {attempt.retryOf}. Uncertain operations are not replayed.</p>}
         </li></ul>
-        <div className="confirmation-answers"><ConfirmationAction type="button" disabled={!connected} aria-disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
+        <div className={confirmationAnswers}><ConfirmationAction type="button" disabled={!connected} aria-disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => {
           if (!locked && !admissions.get(attempt.conversationId)) { continuationVersion.current++; void run(() => confirm(attempt), true); }
         }}>Confirm and create task</ConfirmationAction>
         <ConfirmationAction variant="outline" type="button" disabled={locked || !!admissions.get(attempt.conversationId)} onClick={() => { if (locked || admissions.get(attempt.conversationId)) return; continuationVersion.current++; setAttempt(undefined); configuration.edit(); void configuration.refresh(); }}>Edit configuration</ConfirmationAction>

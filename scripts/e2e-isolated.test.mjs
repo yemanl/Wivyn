@@ -191,7 +191,7 @@ test('macOS direct Playwright discovery rejects native E2E without launching', {
   const env = { ...process.env };
   delete env.WIVYN_ALLOW_NATIVE_E2E;
   for (const args of [
-    ['exec', 'playwright', 'test', 'tests/desktop/desktop.spec.ts', '--list'],
+    ['exec', 'playwright', 'test', 'tests/desktop/smoke.spec.ts', '--list'],
     ['exec', 'playwright', 'test', '-c', 'tests/desktop/playwright.config.ts', '--list'],
     ['e2e:desktop'],
   ]) {

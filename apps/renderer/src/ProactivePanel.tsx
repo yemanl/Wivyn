@@ -1,4 +1,5 @@
 import { Button } from './components/ui/button';
+import { BackButton, PageHeader, PageTab, PageTabs } from './components/feature-page';
 import { RunNowRecovery } from './features/routines/RunNowRecovery';
 import { runNowRecoverySession } from './features/routines/run-now-recovery';
 import type { RunReceiptState } from './features/routines/run-receipt';
@@ -418,10 +419,10 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       panel.current?.querySelector(`[data-routine-id="${routineView.targetId}"] h3`)?.scrollIntoView({ block: 'nearest' });
     }
   }, [routineView.targetId, routineView.page, tab]);
-  return <section ref={panel} className="capability-manager work-surface feature-page" aria-label="Routines and inbox">
-    <p style={{ overflowWrap: 'anywhere' }}>Result follow-ups use selected ordinary chat: {referenceDestination ?? conversationId}. Staging keeps its draft; only Send submits.</p>
-    <Button variant="outline" size="sm" type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</Button>
-    <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <Button variant="outline" size="sm" key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</Button>)}</nav>
+  return <section ref={panel} className="capability-manager work-surface feature-page mx-auto flex w-full max-w-[880px] flex-col gap-4 px-8 pb-16" aria-label="Routines and inbox">
+    <PageHeader className="pb-1" title="Routines & inbox" back={<BackButton autoFocus disabled={busy} onClick={onBack}>Back to conversation</BackButton>}
+      description={<p>Result follow-ups use selected ordinary chat: {referenceDestination ?? conversationId}. Staging keeps its draft; only Send submits.</p>} />
+    <PageTabs aria-label="Proactive views" className="mb-6">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <PageTab key={value} active={value === tab} disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</PageTab>)}</PageTabs>
     {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
     {/* The Routines region renders this error itself, so the panel does not duplicate it. */}
     {error && tab !== 'routines' && <p role="alert">{error}</p>}

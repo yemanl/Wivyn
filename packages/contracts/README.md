@@ -51,7 +51,7 @@ HTTP extension or model operation is exported. Desktop unions accept v8 alongsid
 unchanged v1–v7 schemas. Default-discovered contract tests cover malformed/extra
 fields, duplicates, oversized sets, revision bounds and version isolation.
 See [semantics](../../docs/CONTRACTS.md#private-conversation-pins-v8-issue-83) and
-[validation limits](../../docs/evidence/issue-83/README.md).
+validation limits.
 
 ## Private instruction inspection v9 (Issue #89)
 
@@ -101,7 +101,7 @@ crosses the boundary. Production supplies the optional additive
 `ProactiveClient.confirmations` object; old private client implementations retain
 compatibility. V1–v11 and old task records keep their shapes. See the
 [v12 semantics](../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
-and [validation limits](../../docs/evidence/issue-99/README.md).
+and validation limits.
 
 
 The additive Main-only v12 custody `confirm` operation returns a strict summary or

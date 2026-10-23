@@ -1,6 +1,6 @@
 # Engine Skills (Issue #45)
 
-Local discovery, opt-in enablement and read-only Pi Durable access. P1-004D now wires this module into the real Engine/Desktop under [Issue #47](https://github.com/Yeman-sker/Wivyn/issues/47); see [integration evidence](../../../../docs/evidence/p1-004d/README.md). The original standalone handoff instructions below remain useful as module lifecycle requirements; production contracts now use stable package imports and default tests discover these suites.
+Local discovery, opt-in enablement and read-only Pi Durable access. P1-004D now wires this module into the real Engine/Desktop under [Issue #47](https://github.com/Yeman-sker/Wivyn/issues/47); see integration evidence. The original standalone handoff instructions below remain useful as module lifecycle requirements; production contracts now use stable package imports and default tests discover these suites.
 
 Entrypoints are in `index.ts`: `createSkillsLoader`, `createSkillsExtension`, `createSkillSettingsPort`, `SkillSettingsDoc`, `SkillError`, `SKILL_LIMITS`, and port types. Pure versioned DTO schemas live in `packages/contracts/src/skills.ts`; paths are Engine-derived root-relative identities, never arbitrary tool inputs or OS grants.
 
@@ -104,7 +104,7 @@ pnpm e2e:isolated
 
 Native tests use Pi Durable/Pi AI/Chord **1.2.0**, actual Engine-owned SQLite and a synthetic offline HTTP streaming provider. No real credentials/provider data are used. Tests cover progressive disclosure, strict arguments, modelTools guard, script/permission escalation denial, current disabled state during interrupted ToolTask recovery, committed-result reuse, and durable settings across actual Harness close/reopen. Loader tests cover valid/invalid metadata, unsupported optional fields, duplicate claims/keys, missing files, traversal, symlinks/hardlinks, root replacement, changed files, UTF-8/body isolation, bounds, cancellation, settings failure/corruption and serialized owner updates.
 
-Future extensions: broader YAML/spec syntax after audited parsing support, safe resource reads under the same root policy, explicit private management UI, OS-enforced traversal isolation. Remote installation, marketplace, auto-authoring and script execution require separate scope and policy. See [verification evidence](../../../../docs/evidence/p1-004b/README.md).
+Future extensions: broader YAML/spec syntax after audited parsing support, safe resource reads under the same root policy, explicit private management UI, OS-enforced traversal isolation. Remote installation, marketplace, auto-authoring and script execution require separate scope and policy. See verification evidence.
 
 ## Issue #89: explicit owner inspection through the same loader
 
@@ -118,4 +118,4 @@ owner bypass. Only the canonical metadata and instruction DTO cross IPC; failure
 collapse to fixed safe codes. One explicit open/retry owns each body read; discovery
 remains metadata-only. Current local instructions do not establish what an earlier
 model saw. See the [v9 contract](../../../../docs/CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89)
-and [acceptance record](../../../../docs/evidence/issue-89/README.md).
+and acceptance record.

@@ -1,4 +1,6 @@
 import { Button } from './components/ui/button';
+import { Pin, PinOff } from 'lucide-react';
+import { HeaderAction } from './shell/HeaderAction';
 import { useCallback, useRef } from 'react';
 import type { PinPresentation } from './conversation-pins';
 
@@ -22,15 +24,15 @@ export function ConversationPinControls({ pins, pinned, disabled, onSet, onRetry
     }
   }, []);
   const unavailable = disabled || !pins.available;
-  return <div className="conversation-pin-actions" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
+  return <div className="conversation-pin-actions contents" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
     if ((event.key === 'Enter' || event.key === ' ') && (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) { event.preventDefault(); event.stopPropagation(); }
   }} onKeyUp={event => {
     if ((event.key === 'Enter' || event.key === ' ') && (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) { event.preventDefault(); event.stopPropagation(); }
   }}>
-    <Button variant="outline" size="sm" ref={primary} type="button" disabled={unavailable} aria-disabled={pins.saving || !!pins.uncertain || !!pins.orderUncertain} onClick={() => {
+    <HeaderAction ref={primary} label={pinned ? 'Unpin conversation' : 'Pin conversation'} icon={pinned ? PinOff : Pin} disabled={unavailable} aria-disabled={pins.saving || !!pins.uncertain || !!pins.orderUncertain} onClick={() => {
       if (!unavailable && !composing.current && !pins.saving && !pins.uncertain && !pins.orderUncertain) onSet(!pinned);
-    }}>{pinned ? 'Unpin conversation' : 'Pin conversation'}</Button>
-    {(pins.uncertain || pins.orderUncertain) && <Button variant="outline" size="sm" ref={retryRef} type="button" disabled={unavailable} aria-disabled={pins.saving || !pins.retryEligible} onClick={() => {
+    }} />
+    {(pins.uncertain || pins.orderUncertain) && <Button variant="ghost" size="sm" className="text-accent" ref={retryRef} type="button" disabled={unavailable} aria-disabled={pins.saving || !pins.retryEligible} onClick={() => {
       if (!unavailable && !composing.current && !pins.saving && pins.retryEligible) onRetry();
     }}>{pins.orderUncertain ? 'Retry original pin order' : 'Retry original pin change'}</Button>}
   </div>;

@@ -75,7 +75,7 @@ Phase 1: core chat and read-only tools. Phase 2: explicit memory and restricted 
 - Broader operations and hostile-filesystem isolation require a separate decision.
 - Pagination and a cursor design before adding incremental transport.
 
-Main serves only bundled allowlisted assets from `wivyn://app`, validates sender/frame/URL and strict DTOs, and forwards requests over the supervised worker port. Journal mutations serialize briefly in main; per-conversation submission ordering keeps Engine ACK waits outside the journal queue; `desktop-pending.json` retains normalized payloads/UUIDs per conversation across ambiguous delivery and restart. Main clears each conversation entry only after an exact conversation/request/normalized-message snapshot match. This sidecar is not SQLite and does not alter the Engine schema. Renderer polls sequentially, shows only committed answers, and restores/retries the retained payload when absent from history. See [private contracts](CONTRACTS.md) and [E2E evidence](evidence/issue-13/README.md).
+Main serves only bundled allowlisted assets from `wivyn://app`, validates sender/frame/URL and strict DTOs, and forwards requests over the supervised worker port. Journal mutations serialize briefly in main; per-conversation submission ordering keeps Engine ACK waits outside the journal queue; `desktop-pending.json` retains normalized payloads/UUIDs per conversation across ambiguous delivery and restart. Main clears each conversation entry only after an exact conversation/request/normalized-message snapshot match. This sidecar is not SQLite and does not alter the Engine schema. Renderer polls sequentially, shows only committed answers, and restores/retries the retained payload when absent from history. See [private contracts](CONTRACTS.md) and E2E evidence.
 
 ## P0-004 tool execution and recovery
 
@@ -85,7 +85,7 @@ Installed Pi Durable 1.2.0 `ToolTask` version 2 records a validated `execute` ch
 
 Recovery of an uncommitted read requires both stored and current `replay: "safe"`; it rechecks current filesystem policy and may see changed source content. With no current implementation the native task settles an `interrupted` result. Committed results are reused while an interrupted subsequent generation is retried. An already prepared generation preserves its historical context/tool schemas; removing a grant does not erase prior content or rewrite this checkpoint. The current registry still refuses new execution. A workspace identity change is rejected to avoid retargeting pending calls. Native requestId admission plus the unchanged app payload ledger continue to prevent duplicate user turns; file reads and provider requests are not exactly-once or a filesystem snapshot.
 
-See [actual API and test evidence](evidence/issue-19/README.md) and [supported filesystem trust boundary](SECURITY.md). Future side-effecting tools require approval and durable external-effect semantics before registry expansion.
+See actual API and test evidence and [supported filesystem trust boundary](SECURITY.md). Future side-effecting tools require approval and durable external-effect semantics before registry expansion.
 
 ## HTTP capability restriction after PR #20 review
 
@@ -157,7 +157,7 @@ A crash between that approval commit and the executing claim would otherwise str
 
 Activity derives from native `attachActivity/projectActivity`, never a second Agent store. A private window owns one current chat attachment; P1-005D additionally permits independent task attachments under an eight-attachment Engine bound. The Engine serializes attach/poll/detach control in its existing command queue, and mailbox capacity is eight validated events. Poll drains a bounded batch every 150ms after the prior reply; an empty mailbox returns immediately. The attach response is delivered before any poll. The renderer pins conversation/stream, then `beginActivity/reduceActivity` checks sequence/generation. Overflow, native watch replacement, gaps or transport failure clears provisional state and creates a fresh attachment/snapshot. There is no historical cursor/token replay. Native tasks keep running independently of observers. Close detaches watches, drains live action promises and existing memory work, closes Harness, then releases the exclusive ownership lock.
 
-See [private v5](CONTRACTS.md#private-capabilities-v5-p1-004d), [security](SECURITY.md#p1-004d-skills-actions-and-activity) and [observed evidence](evidence/p1-004d/README.md).
+See [private v5](CONTRACTS.md#private-capabilities-v5-p1-004d), [security](SECURITY.md#p1-004d-skills-actions-and-activity) and observed evidence.
 
 
 ## P1-005D Web, MCP and user tasks
@@ -185,7 +185,7 @@ A's transaction-only `verifyAndBind` is called inside B reserve/native admission
 
 `desktop-host.ts` defines a separate validated Main↔Engine host-call/lifecycle envelope. Engine owns desired settings; Main owns actual tray/window/notification availability. `desktopStatus` returns only bounded platform status/navigation facts. Main's single-instance lock and the Engine data lock prevent parallel owners; activation recreates only BrowserWindow. Quit seals first, then joins journals/commands, disposes notification and tray resources, closes MCP/Harness and releases storage ownership.
 
-Renderer `ProactivePanel` composes the existing controlled RoutineEditor/Center and Inbox/ResidentControls. `TaskWorkspace` composes paged TaskHistory/Result components in both existing Tasks and the new panel; no second task implementation exists. Results remain in Engine catalogs. `useConversation.stageResult` stages a quoted untrusted excerpt; private result-reference binding classifies the subsequent ordinary journaled request as `reference`, never automatic-memory evidence. See [protocol](CONTRACTS.md#private-proactive-v7-p1-006d) and [integration evidence](evidence/p1-006d/README.md).
+Renderer `ProactivePanel` composes the existing controlled RoutineEditor/Center and Inbox/ResidentControls. `TaskWorkspace` composes paged TaskHistory/Result components in both existing Tasks and the new panel; no second task implementation exists. Results remain in Engine catalogs. `useConversation.stageResult` stages a quoted untrusted excerpt; private result-reference binding classifies the subsequent ordinary journaled request as `reference`, never automatic-memory evidence. See [protocol](CONTRACTS.md#private-proactive-v7-p1-006d) and integration evidence.
 
 ## Issue #83: independent native conversation pins
 
@@ -208,7 +208,7 @@ reconciliation continue using the original registry order. Per-conversation
 history, drafts, Find, scrolling, running tasks and selection storage retain their
 existing owners. No SQL, sidecar, runtime/tool/provider or registry migration is
 introduced. See [contract](CONTRACTS.md#private-conversation-pins-v8-issue-83) and
-[validation limits](evidence/issue-83/README.md).
+validation limits.
 
 ## Issue #89: explicit enabled-Skill instruction inspection
 
@@ -228,7 +228,7 @@ not restore old text. Identical metadata refreshes preserve the viewer, focus an
 reading position. The shell's existing conversation key/panel unmount owns its
 lifetime; chat, draft, Find, pins, admission and mutation recovery retain their
 existing controllers. See the [v9 contract](CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89)
-and [validation limits](evidence/issue-89/README.md).
+and validation limits.
 
 ## Issue #91: unread Inbox projection
 
@@ -255,7 +255,7 @@ fences pending reads, preserves confirmed content with a warning and disables
 live operations; local result Find still works. No new timer, provider call,
 index, native document or persistence mechanism is introduced. See
 [protocol](CONTRACTS.md#private-filtered-inbox-pages-v10-issue-91) and
-[evidence limits](evidence/issue-91/README.md).
+evidence limits.
 
 ## Issue #93: active confirmed-routine projection
 
@@ -268,7 +268,7 @@ independently of proposal/editor/mutation state. Saved-ID navigation resets the
 filter and validates the direct target; confirmed lifecycle replies refresh the
 current first page. No new document, index, provider call, timer or runtime exists.
 See [protocol](CONTRACTS.md#private-filtered-routine-pages-v11-issue-93) and
-[validation limits](evidence/issue-93/README.md).
+validation limits.
 
 ## Issue #97: exact task-detail lifecycle ownership
 
@@ -290,7 +290,7 @@ controllers owns durable authority or automatically replays a mutation.
 
 One Engine/Harness/SQLite and existing private v7 operations remain unchanged.
 Stopped proof, related Actions, current grant review, fresh retry identities and
-native capacity/accounting stay Engine-owned. [Acceptance and validation limits](evidence/issue-97/README.md)
+native capacity/accounting stay Engine-owned. Acceptance and validation limits
 include connected native, asynchronous Renderer and actual Electron source coverage.
 
 ## Issue #99: Main custody of confirmed manual admissions
@@ -327,7 +327,7 @@ The existing private Engine decision/resume and publication lifecycle own author
 Saved result task context can be revisited in either task workspace without
 changing selected chat, and disappears on complete Renderer loss. No transport,
 durable store, runtime or execution service is introduced.
-[Evidence and validation limits](evidence/issue-103/README.md).
+Evidence and validation limits.
 
 Exact Action root presentation and return focus now share `useActionNavigation`.
 Inbox captures its source before asynchronous authorization clears detail; return
@@ -380,7 +380,7 @@ Unresolved results become unavailable; late success/failure cannot alter a resto
 view. Reopening the same scope uses confirmed presentation without another result
 lookup or restored-focus request. New explicit selections and new saved-target
 navigation clear it under existing identity fences. Complete Renderer loss starts
-empty. See the [acceptance and validation map](evidence/issue-105/README.md).
+empty. See the acceptance and validation map.
 
 A newly accepted saved-task handoff invalidates the selected ordinary conversation's
 retained Skills report/Find presentation at the root, even when the public task
@@ -431,7 +431,7 @@ Engine data into browser storage. Window and protocol registration share one
 partition constant; sandbox, sender validation, permissions and network denial
 remain intact. Exact task navigation without a report reveals its instructions
 once inside its panel, using the existing focus-source guard. Reports retain their
-own reading lifecycle. See the [acceptance/provenance record](evidence/t8-desktop-shell/README.md).
+own reading lifecycle. See the acceptance/provenance record.
 
 
 ## T-9 conversation presentation ownership
@@ -443,7 +443,7 @@ uses the existing controlled draft/admission handler, including native text past
 length and composition/229 guards. No renderer model-request path is introduced:
 AI SDK imports are types only. Activity's existing reducer/attachment projects into
 library trace/status components, while committed answers remain in saved history.
-The [source/evidence record](evidence/t9-conversation-components/README.md) maps
+The source/evidence record maps
 component provenance, retained behavior, exact dependencies and real Electron proof.
 
 
@@ -455,7 +455,7 @@ ref. Existing callbacks use ConfirmationAction/Button directly so visibility res
 controls. Only presentation
 status is mapped into the library; no AI SDK model execution or approval transport
 is installed. Native file/routine/task/memory controllers remain authoritative.
-See [provenance and acceptance evidence](evidence/t10-owner-confirmations/README.md).
+See provenance and acceptance evidence.
 
 
 ### T-11 shared work-row presentation
@@ -465,7 +465,7 @@ attributes and refs. Domain consumers retain list order, callbacks and state.
 T-9 trace primitives and T-10 Confirmation remain nested presentation, with no
 second execution or result-reading owner. Late exact-detail reveal consumes its
 one-time request while respecting a focused parent control, avoiding layout-driven
-scroll over that control. The [evidence record](evidence/issue-126/README.md)
+scroll over that control. The evidence record
 binds current source, actual checks and matched native captures.
 
 
@@ -476,7 +476,7 @@ One renderer feature stylesheet replaces memory/MCP-specific styles, and preserv
 native input/select/disclosure semantics and all focus/scroll/controller ownership.
 Memory authority maps to the canonical owner/learning text colors independently
 of original source attribution. No Engine/IPC/DTO or persistence layer changes.
-See the [T-12 implementation and verification map](evidence/t12-feature-surfaces/README.md).
+See the T-12 implementation and verification map.
 
 
 ### Durable manual pin order (T-13 / Issue #136)
@@ -490,7 +490,7 @@ operation, reconciles without replay and retries only that unchanged operation.
 Dnd-kit owns gesture/accessibility/cancellation; confirmed data alone ranks DOM.
 No Renderer storage, model capability or new host authority is added. Legacy
 renderer CSS is retired into canonical/component owners. Scope rationale and
-actual checks are in the [T-13 record](evidence/t13-pin-sorting/README.md).
+actual checks are in the T-13 record.
 
 
 ### Complete renderer design coverage (T-14 / Issue #138)

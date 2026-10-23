@@ -1,7 +1,7 @@
 import { Button } from '../../components/ui/button';
 import { ConfirmationAction } from '../../components/ai-elements/confirmation';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { OwnerConfirmation } from '../../components/OwnerConfirmation';
+import { OwnerConfirmation, confirmationAnswers } from '../../components/OwnerConfirmation';
 import type { createConfirmationRecovery } from './confirmation-recovery';
 export function TaskConfirmationRecovery({ controller, connected }: { controller: ReturnType<typeof createConfirmationRecovery>; connected: boolean }) {
   const [state, setState] = useState(controller.state());
@@ -43,7 +43,7 @@ export function TaskConfirmationRecovery({ controller, connected }: { controller
       <p>These are the original reviewed selections, separate from current availability. New grants cannot widen this review.</p>
       </li></ul>
     </section>
-    <div className="confirmation-answers" ref={controlsRef}>
+    <div className={confirmationAnswers} ref={controlsRef}>
       <ConfirmationAction variant="outline" type="button" disabled={!connected} aria-disabled={waiting || state.phase === 'uncertain'} onClick={() => { if (!waiting && state.phase !== 'uncertain') void controller.reconcile(); }}>Reconcile saved confirmation</ConfirmationAction>
       <ConfirmationAction variant="outline" type="button" disabled={!connected} aria-disabled={state.phase !== 'absent'} onClick={() => { if (state.phase === 'absent') void controller.retry(); }}>Retry original confirmation</ConfirmationAction>
       <ConfirmationAction variant="outline" type="button" disabled={!connected} aria-disabled={state.phase !== 'matched'} onClick={() => { if (state.phase === 'matched') void controller.acknowledge(); }}>Acknowledge admitted confirmation</ConfirmationAction>

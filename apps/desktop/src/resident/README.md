@@ -65,11 +65,11 @@ Main must not automatically retry after restart.
 
 Tests simulate host/OS adapters. They prove callback ordering/resource cleanup,
 not actual macOS trays, permission prompts, OS delivery or sleep/shutdown behavior.
-See [evidence](../../../../docs/evidence/p1-006c/README.md).
+See evidence.
 
 
 ## D concrete host (#67)
 
 `../main.ts` now binds every host port above to the existing app/window factory, Tray, powerMonitor and single worker. Window recreation forwards new close events to the same controller; single-instance activation never forks a worker. Separate validated Main-only lifecycle messages seal/resume the Engine; desired settings and fixed generic notification requests use bounded host-call IDs. Tray bounds are checked for invalid/lost integration and degrade to visible-window/close-to-Quit behavior.
 
-The actual Electron resident journey uses a clearly named E2E-only simulated tray while keeping real Engine/SQLite/task/Inbox/window destruction. Production removes that selector. Controller/notification simulations remain unit tests; native macOS tray, permission, OS delivery and power events are not certified. [Evidence](../../../../docs/evidence/p1-006d/README.md).
+The actual Electron resident journey uses a clearly named E2E-only simulated tray while keeping real Engine/SQLite/task/Inbox/window destruction. Production removes that selector. Controller/notification simulations remain unit tests; native macOS tray, permission, OS delivery and power events are not certified. Evidence.

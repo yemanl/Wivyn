@@ -1,6 +1,6 @@
 # Web Research module (Issue #53 / track A)
 
-Production Engine/private Electron wiring is implemented on the Issue #56 review branch; see [integration evidence](../../../../docs/evidence/p1-005d/README.md). The factory contract below remains authoritative.
+Production Engine/private Electron wiring is implemented on the Issue #56 review branch; see integration evidence. The factory contract below remains authoritative.
 `createWebExtension()` installs no tools. Trusted **private Engine** code may instantiate
 `createWebExtension({ enabled: () => privateOwnerOptIn, search, fetch })` once and install
 that extension on its existing registry before opening the existing Harness. A false
@@ -75,4 +75,4 @@ pnpm exec tsc -p apps/engine/src/web/tsconfig.build.json
 
 The latter emits an isolated review build to ignored `dist/web-module/`. No default test
 glob, shared build config, lockfile or runtime bootstrap changed. Evidence and D handoff
-are in [track A evidence](../../../../docs/evidence/p1-005a/README.md).
+are in track A evidence.

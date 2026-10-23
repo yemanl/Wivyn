@@ -1,7 +1,0 @@
-
-> wivyn@0.0.0 smoke /Users/yem/Developer/personal/side-projects/Wivyn-p1-006-stage0
-> pnpm exec tsx --conditions=development scripts/smoke.ts
-
-(node:69272) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-API smoke passed. Health, not configured agent, validation, CORS, Host, body limits, and loopback binding verified.

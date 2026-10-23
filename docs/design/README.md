@@ -89,6 +89,25 @@ The redesign changes presentation, not truth. Everything listed under "Preserved
 
 The earlier exploration log (photos, palettes, voided 墨紫 sign-off) stays outside the repository. It is not part of this baseline.
 
+## Renderer rebuild (2026-10)
+
+The owner judged the T-7…T-14 result still unattractive. The cause was not the library choice; three implementation choices hid the libraries:
+
+1. Tailwind Preflight was omitted. The shadcn components assume it, so borders and buttons rendered wrongly. **Preflight is now on.**
+2. shadcn's radix styles use state variants such as `data-open:`, `data-checked:` and `data-active:`. shadcn defines them in its own stylesheet; they were missing here, so Tailwind matched attribute *presence*. Every sidebar row looked selected (`data-active="false"` still matched), and switches lost their checked colour. **`theme.css` now defines these variants** with Radix `data-state` semantics.
+3. Eight hand-written stylesheets restyled library components through descendant selectors, for example `.conversation-sidebar button { border … }`. **They are deleted.**
+
+Rules from here on:
+
+- Library components render as shipped. Change their look only through theme tokens and utility classes on the instance, or by editing the generated source in `components/ui` or `components/ai-elements` itself. Never use a descendant selector that targets `[data-slot]`, `button` or another component from outside.
+- `src/features.css` holds the only shared rules: baseline typography for raw domain markup inside `.feature-page` (headings, copy, `dl`, native fieldsets and checkboxes, `pre`), and the long-reading surfaces. Every rule is `:where()`, so it has zero specificity, sits in `@layer components`, and any utility overrides it.
+- Shared skeleton: `components/feature-page.tsx` (`PageHeader`, `BackButton`, `PageTabs`/`PageTab`, `RowGroup`, `Toolbar`, `Time`). Rows are `WorkRow`s inside one hairline `RowGroup` card with dividers, not separate boxes.
+- Explanatory copy is 12–13px `subtle-foreground`; IDs and digests are monospace 11px. Copy stays visible because the E2E suite reads it.
+- Visible times use `Time` (English, 24-hour). The exact saved instant stays in `dateTime` and the tooltip.
+- The owner accepted the library's default user message block (right-aligned, `bg-secondary`) on 2026-10-23. Of the banned list above, this replaces only "chat bubbles"; agent replies remain unboxed text.
+
+Design preview: `apps/renderer/preview/` replaces the preload bridge with contract-validated sample data, so the renderer can be designed in a plain browser. Run it with `pnpm --filter @wivyn/renderer exec vite`, then open `/preview/index.html`. It is never part of `vite build`. `pnpm --filter @wivyn/renderer exec tsx --conditions=development preview/check-mocks.ts` parses the sample data with the real contracts.
+
 
 ## Desktop shell application (T-8)
 
@@ -97,7 +116,7 @@ retaining the actual conversation management and three existing workspace entry
 points rather than copying the demo navigation. Only frame geometry, tokens and
 icons change. Existing Settings remains in Routines & inbox; no fictitious model
 selector, counts or controls are introduced. The native titlebar is unchanged.
-The [implementation and validation record](../evidence/t8-desktop-shell/README.md)
+The implementation and validation record
 distinguishes the authored shell from completed Electron proof and later cards.
 
 
@@ -107,7 +126,7 @@ The existing conversation uses library Conversation/Message structure with a
 shared reading size and color-only role distinction. Current native tool/status
 information becomes library trace/status rows; the composer uses Prompt Input
 without adding unsupported controls. The existing Find, reading, draft and
-admission controllers keep ownership. The [acceptance and provenance record](../evidence/t9-conversation-components/README.md)
+admission controllers keep ownership. The acceptance and provenance record
 tracks actual validation separately from authored code and later approval cards.
 
 
@@ -117,7 +136,7 @@ One AI Elements/Nova card presents the existing file, routine, task and memory
 confirmation flows. Actual source attribution, exact review facts and controls
 remain; source chips, inset effect lists and answer footers use canonical tokens.
 Risk/expired states use rose without adding demo holds or timers. The
-[implementation and validation record](../evidence/t10-owner-confirmations/README.md)
+implementation and validation record
 records actual frozen checks and source-bound Electron captures separately from
 final independent acceptance.
 
@@ -128,7 +147,7 @@ CLI-generated Nova Item composition supplies one native-li row across Inbox,
 routines/occurrences, task summaries and existing Activity. Original hierarchy,
 content, controls and explicit decisions remain. T-9 traces and T-10 confirmations
 retain their library presentation inside the shared composition. See the
-[matched native captures and acceptance record](../evidence/issue-126/README.md).
+matched native captures and acceptance record.
 
 
 ## Feature surfaces (T-12)
@@ -137,7 +156,7 @@ Memories, Skills/capabilities, current inspectors, MCP and existing Settings sha
 Nova rows and controls while original controllers, native control semantics,
 copy and exact operations retain authority. Shared theme rules replace two page
 stylesheets; memory authority uses ivory/pale-wisteria text without changing
-provenance. See the [actual validation and native image record](../evidence/t12-feature-surfaces/README.md).
+provenance. See the actual validation and native image record.
 
 
 ## Pin sorting and canonical styles (T-13)
@@ -147,7 +166,7 @@ conversation selection rows. Confirmed Engine order alone ranks manual pins;
 filtering preserves hidden slots and cancel/IME/source changes preserve authority.
 Native li semantics are distinct from the grip source and row drop target.
 Legacy style.css is deleted into canonical/domain owners, with obsolete overrides
-merged. See the [actual native validation/image record](../evidence/t13-pin-sorting/README.md).
+merged. See the actual native validation/image record.
 T-14 below closes the implemented-feature inventory and remaining design gaps.
 
 
@@ -225,7 +244,7 @@ Native titlebar, OS tray/menu and notification dialogs remain platform surfaces,
 not invented Renderer designs or certification claims. All newly designed routes
 are built in the product; updating the illustrative HTML demo is unnecessary.
 
-The [T-14 implementation and actual evidence record](../evidence/t14-design-gap/README.md)
+The T-14 implementation and actual evidence record
 tracks screenshot coverage and exact executed gates separately from this map.
 
 

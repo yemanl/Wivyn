@@ -9,8 +9,10 @@ import type { ActivityClientState } from './reducer.js';
 export function ActivityView({ state, showCommitted = true }: { state: ActivityClientState; showCommitted?: boolean }) {
   const projection = state.projection;
   const connected = state.connection === 'live';
-  return <section aria-label="Agent activity" aria-busy={connected && ['queued', 'running', 'tools', 'retrying'].includes(projection?.status ?? '')}>
-    <SystemMessage className="activity-status" isIconHidden role="status" aria-live="polite">{connected ? `Agent: ${projection?.status ?? 'idle'}`
+  const busy = connected && ['queued', 'running', 'tools', 'retrying'].includes(projection?.status ?? '');
+  return <section aria-label="Agent activity" aria-busy={busy} className="mt-6 text-xs text-subtle-foreground empty:hidden">
+    {/* Idle and connecting are announced, not shown: the transcript itself already says what is happening. */}
+    <SystemMessage className={`activity-status ${busy || (state.connection !== 'live' && state.connection !== 'connecting') ? '' : 'sr-only'}`} isIconHidden role="status" aria-live="polite">{connected ? `Agent: ${projection?.status ?? 'idle'}`
       : state.connection === 'connecting' ? 'Connecting to agent activity…'
         : 'Activity disconnected. Reconnect to refresh execution state.'}</SystemMessage>
     {projection?.provisional && connected && <div aria-label="Provisional assistant output">

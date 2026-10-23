@@ -921,7 +921,7 @@ export const PromptInput = ({
         ref={formRef}
         {...props}
       >
-        <InputGroup className="overflow-hidden">{children}</InputGroup>
+        <InputGroup className="h-auto flex-col overflow-hidden rounded-xl border-input bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] dark:bg-card">{children}</InputGroup>
       </form>
     </>
   );

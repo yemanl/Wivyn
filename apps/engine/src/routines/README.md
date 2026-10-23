@@ -141,14 +141,14 @@ first-write HTTP races and full new Electron journeys. Do not ship the test B
 adapter. Production integration/global documentation remain D's responsibility.
 
 Actual command logs, acceptance mapping and limitations:
-[track evidence](../../../../docs/evidence/p1-006a/README.md).
+track evidence.
 
 
 ## D production binding (#67)
 
 Production `agent.ts` now imports this service on the existing Harness. B reserve calls `verifyAndBind` inside the native admission transaction; commit precedes safe start. The shared first-private-write coordinator protects proposal/settings/task writes from unauthenticated HTTP races. The Engine wake supplies real elapsed UTC instants, deadlines and capacity recovery; module date/DST/watermark logic is unchanged. Exact capability UUID/label mappings come from current Engine permissions and freeze fingerprints in each reviewed revision. HTTP/hidden/reference/unknown origins cannot invoke the private proposal tool.
 
-The mounted Electron panel composes existing controlled components and can revise a pending or confirmed definition through a fresh preview. All routine/component suites are in default `pnpm test`. [Real A+B and Electron evidence](../../../../docs/evidence/p1-006d/README.md) supersedes the standalone-only activation status above.
+The mounted Electron panel composes existing controlled components and can revise a pending or confirmed definition through a fresh preview. All routine/component suites are in default `pnpm test`. Real A+B and Electron evidence supersedes the standalone-only activation status above.
 
 ## Active-only history (Issue #93)
 
@@ -171,7 +171,7 @@ Default native tests create over 64 retained routines through real exact
 proposal/confirm/control operations, instrument row/catalog reads, and cover
 current lifecycle, high-water, reopen and cursor compatibility. Production
 message-port and actual-window journeys are mapped in
-[Issue #93 evidence](../../../../docs/evidence/issue-93/README.md).
+Issue #93 evidence.
 
 
 Without a native manifest/signing key, filtered reads reject every supplied cursor
@@ -190,7 +190,7 @@ scheduling or settled-state semantics change. The connected production native
 regression covers scheduled/run-now admission, exact task/request/result and
 routine/occurrence association, revision change, first-page/archive exclusion,
 wrong-binding rejection and graceful keyless reopen without additional terminal
-provider sends. [Feature evidence](../../../../docs/evidence/issue-107/README.md)
+provider sends. Feature evidence
 separates those executed checks from pending actual Electron/independent Review.
 
 ## Confirmed-routine capability repair (Issue #109)
@@ -204,13 +204,13 @@ content, ceilings, limits, consumption and deadlines; current dispatch revocatio
 still applies and later grants cannot widen them.
 
 Three connected `routine repair` regressions in
-[proactive-integration.test.ts](../proactive-integration.test.ts) use real
+proactive-integration.test.ts use real
 Harness/SQLite/current authority and the production repair controller. They cover
 selected native workspace execution, omitted/empty refusal, physical sends,
 allowance/result identity across keyless reopen, stale pair/revision/confirmation
 refusal and actual admitted routine-row immutability before later revoked dispatch.
 No Engine product policy or persistence changes. The
-[feature evidence](../../../../docs/evidence/issue-109/README.md) distinguishes
+feature evidence distinguishes
 executed offline native checks from pending actual Electron/final Review.
 
 
@@ -236,7 +236,7 @@ authority refusal, concurrent revision conflict and graceful reopen. The connect
 production test uses a spec-owned stopped-Engine Harness setup, then production
 Inbox reauthorization, Renderer recovery controllers, native confirmation/Run now
 and real committed task/result identity across keyless reopen with no terminal
-redispatch. [Actual checks and pending host evidence](../../../../docs/evidence/issue-111/README.md)
+redispatch. Actual checks and pending host evidence
 separate native passes from unrun actual Electron and independent Review.
 
 ## Exact owner-entered allowance (Issue #113)
@@ -250,7 +250,7 @@ original 1001 ms deadline with zero expired dispatch. Later confirmed allowance
 changes and keyless reopen preserve the earlier task's accounting and deadline.
 Existing successful repair and expired-review native tests now enter distinct
 owner limits and retain their committed result identities across reopen.
-[Evidence and host limits](../../../../docs/evidence/issue-113/README.md) distinguish
+Evidence and host limits distinguish
 executed native tests from pending_host/unrun actual Electron and independent Review.
 
 ## Direct occurrence status (Issue #115)
@@ -264,7 +264,7 @@ instrument the complete production authorization/read path and prove zero commit
 marker-free absence, frozen-source corruption refusal, a genuine 33rd occurrence,
 original mutation retry and keyless task/result recovery. The
 [v13 contract](../../../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115)
-sets 8 reads plus 1 handle lookup; [feature evidence](../../../../docs/evidence/issue-115/README.md)
+sets 8 reads plus 1 handle lookup; feature evidence
 separates offline native execution from pending Electron/Review.
 
 ## Confirmed-revision retained-draft recovery (Issue #117)
@@ -281,8 +281,8 @@ integration suite cover Pause conflict, read-only exact inspection, retained inv
 text, explicit adoption, fresh preview, separate confirmation, actual selected
 workspace execution and keyless identity/accounting recovery. Earlier admitted
 work remains unchanged; existing repair/raw-budget tests retain omitted/later-grant,
-revocation, native binding, physical-send/tool/deadline coverage. [Actual offline
-checks and pending Electron/Review evidence](../../../../docs/evidence/issue-117/README.md)
+revocation, native binding, physical-send/tool/deadline coverage. Actual offline
+checks and pending Electron/Review evidence
 separate Coding readiness from acceptance.
 
 ## Run now custody comparison (Issue #119)
@@ -304,4 +304,4 @@ one native handle lookup. Worker v14 dispatch and receipt-time ordering live bes
 this module; the strict envelope is 4,096 bytes. Main owns the separate custody file,
 conditional retry/acknowledgement/release and capture time. See the
 [v14 contract](../../../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
-and [evidence](../../../../docs/evidence/issue-119/README.md).
+and evidence.

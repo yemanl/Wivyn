@@ -1,4 +1,6 @@
 import { Button } from '../../components/ui/button';
+import { BackButton, PageHeader } from '../../components/feature-page';
+import { RefreshCw } from 'lucide-react';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ActionClient, ActionTarget, ActionView } from './destination-controller';
 import { createActionDestination } from './destination-controller';
@@ -31,23 +33,23 @@ export function ActionDestination({ target, connected, onBack, focusOnOpen = tru
   }, [connected, controller, view]);
   const current = view.target?.proposalId === target.proposalId && view.target.conversationId === target.conversationId;
   const result = current ? view.result : null;
-  return <section className="action-destination capability-manager feature-page" aria-label="Exact file action destination"
+  return <section className="action-destination capability-manager feature-page mx-auto flex w-full max-w-[880px] flex-col gap-4 px-8 pb-16" aria-label="Exact file action destination"
     onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
     onKeyDown={event => {
       if (event.key !== 'Escape' && event.key !== 'Enter' && event.key !== ' ') return;
       if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) { event.preventDefault(); event.stopPropagation(); return; }
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onBack(); }
     }}>
-    <h2 ref={heading} tabIndex={-1}>Exact file action</h2>
-    <Button variant="outline" size="sm" type="button" onClick={onBack}>Back to source</Button>
+    <PageHeader className="pb-0" back={<BackButton onClick={onBack}>Back to source</BackButton>}
+      title={<h2 ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">Exact file action</h2>}
+      actions={<Button variant="outline" size="sm" ref={refreshButton} type="button" aria-disabled={!connected || view.phase === 'loading'} onClick={() => { if (connected && view.phase !== 'loading') void controller.refresh(); }}><RefreshCw aria-hidden="true" />Refresh exact file action</Button>} />
     {!result && <><p>Source conversation: <code>{target.conversationId}</code></p>
     <p>Proposal: <code>{target.proposalId}</code></p></>}
-    <Button variant="outline" size="sm" ref={refreshButton} type="button" aria-disabled={!connected || view.phase === 'loading'} onClick={() => { if (connected && view.phase !== 'loading') void controller.refresh(); }}>Refresh exact file action</Button>
     {(!current || view.phase === 'loading') && <p role="status">Loading exact file action…</p>}
     {!connected && <p role="status">Engine disconnected. Retained preview and status are last-confirmed; decisions and resume are unavailable.</p>}
     {view.message && <p role={view.phase === 'unavailable' || view.uncertain ? 'alert' : 'status'}>{view.message}</p>}
     {result && view.phase !== 'ready' && <p role="status">Last-confirmed preview and status; current authority is unverified.</p>}
     {result && <ActionReview preserveFocus onResumeRemoved={resumeRef} result={result} busy={!connected || view.guarded} onDecision={input => { void controller.mutate(input.decision, input); }} onResume={() => { void controller.mutate('resume', result.proposal); }} />}
-    <p>Opening this preview supplies no consent. Approval records consent; only applied confirms publication.</p>
+    <p className="text-xs text-subtle-foreground">Opening this preview supplies no consent. Approval records consent; only applied confirms publication.</p>
   </section>;
 }
