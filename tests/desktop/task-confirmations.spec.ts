@@ -44,6 +44,7 @@ test('mounted lost committed ACK: full Engine/Electron restart restores exact re
   await allowanceReview.locator('.confirmation-source').scrollIntoViewIfNeeded();
   await expect(allowanceReview.locator('.confirmation-source')).toBeInViewport({ ratio: 1 });
   await desktop.capture('t10-task-allowance-review');
+  await allowanceReview.getByRole('button', { name: 'Confirm and create task', exact: true }).scrollIntoViewIfNeeded();
   await allowanceReview.getByRole('button', { name: 'Confirm and create task', exact: true }).focus();
   await expect(allowanceReview.getByRole('button', { name: 'Confirm and create task', exact: true })).toBeInViewport({ ratio: 1 });
   await desktop.capture('t10-task-allowance-answers');

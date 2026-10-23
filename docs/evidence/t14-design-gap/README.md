@@ -46,3 +46,17 @@ and fresh independent acceptance remain pending until recorded below. Historical
 implementation notes do not claim native execution. No performance/pixel-identity
 claim. Native macOS IME/screen-reader/tray, Windows and packaging remain unverified.
 Loop remains paused and board state controller-owned.
+
+
+## Initial native probe corrections
+
+The first COMPLETE head a2674fd finished 250/252. The existing sidebar Clear
+focus-width assertion observed 3px during Nova's transition-all; shared sidebar
+controls now disable that presentation transition like the other feature controls.
+The unchanged exact 2px assertion remains. The other failure followed a screenshot
+scroll to the confirmation source: Confirm was already focused, so calling focus
+again did not return its offscreen footer into view. Capture preparation now
+explicitly scrolls that button into view before focus, preserving its original
+ratio-1 visibility assertion, focus owner, control order and all timeouts. Product
+focus logic is unchanged. Final affected and COMPLETE execution is repeated;
+failed evidence stays separately indexed rather than accepted or relabelled.
