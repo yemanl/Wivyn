@@ -8,6 +8,10 @@ The desktop E2E is one smoke suite, [`tests/desktop/smoke.spec.ts`](../tests/des
 
 The fixture ([`fixtures.ts`](../tests/desktop/fixtures.ts)) starts a deterministic local provider, a private data directory and the built app. `desktop.mode(...)` switches provider behaviour, and `desktop.capture(name)` saves a screenshot to the report.
 
+## When to run
+
+Not on every change: it is slow. [ADR-0010](DECISIONS/0010-lean-verification.md#decision) lists when it is required: desktop host, IPC, Engine lifecycle, bridge contracts, the harness itself and runtime upgrades, plus once per milestone and on the owner's request.
+
 ## Run
 
 On macOS, use only the isolated runner. It needs OrbStack already running:

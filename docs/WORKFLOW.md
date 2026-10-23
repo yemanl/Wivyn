@@ -1,63 +1,53 @@
-# Task dispatch and review workflow
+# Task planning and review workflow
 
-The [controlled local automation policy](AUTONOMOUS-DEVELOPMENT.md) defines the authorized serial local controller, independent review and narrowly scoped automatic feature merges. The manual workflow below remains the default for owner work and all high-risk operations.
+Linear plans the work; GitHub holds the code and its review. The [controlled local automation policy](AUTONOMOUS-DEVELOPMENT.md) is the one exception: the serial controller still files and closes its own GitHub Issues until it is moved to Linear.
 
 ## Roles
 
-- **Owner:** sets product priorities, approves sensitive operations, reviews/merges PRs.
-- **ChatGPT:** issues well-scoped GitHub tasks, checks alignment with product decisions, reviews PR diffs/tests, recommends follow-ups.
-- **Codex:** executes Issue-scoped work in a branch/worktree, tests, documents, opens PR, reports blockers.
+- **Owner:** sets priorities in Linear, approves sensitive operations, gives design feedback, reviews and merges PRs.
+- **Claude:** turns requests into Linear issues, implements them on a branch, tests, documents, opens the PR and reports what was and was not verified.
 
-No actor may imply an Issue has been implemented until its PR has merged and its acceptance evidence is verified.
+No one may imply an issue is done until its PR has merged and its acceptance criteria are verified.
 
-## GitHub lifecycle
+## Where things live
+
+| Thing | Home |
+| --- | --- |
+| Product goal | Linear project [Wivyn](https://linear.app/yeman/project/wivyn-0af9a45c93c8) |
+| A deliverable with its own end, such as the renderer rewrite | Linear project, split into milestones |
+| One reviewable vertical slice | Linear issue `WIVYN-<n>` |
+| Implementation and review | GitHub PR, linked to its issue |
+| Enduring technical reasons | [ADRs](DECISIONS/README.md) |
+| Verified product reality | [STATUS](STATUS.md) |
+
+## Lifecycle
 
 ```text
-Idea / request
-  -> ChatGPT writes GitHub Issue (spec + Done criteria)
-  -> Owner dispatches Issue to Codex
-  -> Codex branch/worktree + code + tests + doc updates
-  -> Draft PR (linked to Issue)
-  -> Local verification + isolated desktop smoke suite (ADR-0010)
-  -> Review feedback / revisions
-  -> Owner-approved merge
-  -> Status/documentation aligned
+Request
+  -> Linear issue (Backlog): why, outcome, scope, Done criteria
+  -> Todo when it is next; In Progress when work starts
+  -> Branch named after the issue's Linear branch name
+  -> Code + tests + docs, verified locally (ADR-0010)
+  -> PR whose description says "Fixes WIVYN-<n>"  (issue moves to In Review)
+  -> Owner review and feedback, revisions
+  -> Owner merge  (issue moves to Done)
 ```
+
+The status moves are automatic once the Linear GitHub integration is connected to the repository.
 
 ## Issue contract
 
-Every Issue must include: motivation, user-visible outcome, scope and exclusions, relevant source docs/ADRs, acceptance tests, security/performance requirements, affected areas, dependencies, and report format. Use `.github/ISSUE_TEMPLATE/implementation.yml`.
-
-Limit each Issue to a reviewable vertical slice. A difficult, uncertain item first gets a spike Issue with a decision gate, not broad permission to rewrite the app.
-
-## Codex dispatch prompt
-
-```text
-Implement GitHub Issue #<n> in <owner>/wivyn.
-Read AGENTS.md, docs/README.md, docs/STATUS.md, and the Issue.
-Stay in scope. Use a dedicated branch. Add tests and update docs in the same PR.
-Open a draft PR with the repository template, link the Issue, and report
-commands, evidence, residual risks and the unimplemented parts.
-Do not auto-merge or deploy.
-```
+Each issue states why it matters, the user-visible outcome, what is out of scope, the relevant docs or ADRs, and the Done criteria, including which checks must pass. Keep it to one reviewable slice. A difficult, uncertain item first gets a spike issue with a decision gate, not permission to rewrite the app. Record dependencies as Linear blocking relations, not prose.
 
 ## Pull request review gates
 
-1. Issue scope and defined acceptance criteria genuinely met.
-2. Typecheck, unit tests, build, docs and the isolated desktop smoke suite pass ([ADR-0010](DECISIONS/0010-lean-verification.md)). GitHub Actions are optional manual diagnostics.
+1. The issue's Done criteria are genuinely met.
+2. Typecheck, unit tests, build and docs pass. The isolated desktop smoke suite passes when the change needs it ([ADR-0010](DECISIONS/0010-lean-verification.md#decision)); otherwise the PR says why it was skipped. GitHub Actions are optional manual diagnostics.
 3. No credential leak, unsafe tool escalation, or unapproved external effects.
 4. UI states, keyboard paths, and reduced motion considered for GUI changes.
 5. Correctness cannot regress for the sake of a performance number.
-6. `docs/STATUS.md` and affected docs match the merged behavior.
+6. `docs/STATUS.md` and affected docs match the merged behaviour.
 
-## Communication protocol
+## Communication
 
-ChatGPT may create/update Issues or comment/review PRs through the connected GitHub app when asked. Codex work is initiated by the owner; no background implementation is presumed. Unresolved questions are added to the Issue or PR, not buried in chat-only assumptions.
-
-## PR and Issue source of truth
-
-- GitHub Issue tracks work and acceptance.
-- GitHub PR tracks implementation and review.
-- ADRs track enduring reasons for major technical choices.
-- `docs/STATUS.md` tracks verified product reality.
-- Tests and benchmark artifacts are evidence.
+Open questions and decisions go in the Linear issue's comments, not only in chat. Design feedback on a step goes on that step's issue, so the next round starts from it.
