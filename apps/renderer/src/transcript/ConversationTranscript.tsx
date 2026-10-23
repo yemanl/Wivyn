@@ -8,7 +8,7 @@ import { useTranscript } from './use-transcript';
 
 function SavedMessage({ turn }: { turn: SavedTurn }) {
   return (
-    <section data-request-id={turn.requestId} className="space-y-7" aria-label="一轮对话">
+    <section data-request-id={turn.requestId} className="space-y-5" aria-label="一轮对话">
       <Message from="user">
         <div className="text-xs text-subtle-foreground">你 · 已保存</div>
         <MessageContent>{turn.message}</MessageContent>

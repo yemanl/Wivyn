@@ -54,7 +54,7 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Collapsible | shadcn/ui radix-nova (`shadcn add collapsible`) | none |
 | Dropdown menu | shadcn/ui radix-nova (`shadcn add dropdown-menu`) | none |
 | Conversation | AI Elements `conversation`, imported through shadcn with a minimal local registry | Shared `use-stick-to-bottom` context, accessible reading region, Chinese scroll button, brand tokens; download and export removed |
-| Message | AI Elements `message`, imported through shadcn with a minimal local registry | Selectable plain text, shared 15px reading size, no bubbles, Markdown renderer, or action row |
+| Message | AI Elements `message`, imported through shadcn with a minimal local registry | Chat bubbles (owner right, Wivyn left), selectable plain text, shared 15px reading size, no Markdown renderer or action row |
 | Chain of thought, Tool | AI Elements `chain-of-thought` and `tool`, imported through shadcn with a minimal local registry | Actual public tool names and states, existing Radix Collapsible, no private reasoning or fabricated tool output |
 
 ## Commands

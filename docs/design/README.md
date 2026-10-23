@@ -87,7 +87,7 @@ Map these onto the shadcn theme variables (`--background`, `--card`, `--primary`
 - Photos, illustrations, textures, noise overlays and decorative backdrops.
 - Glow: blurred halos, radial light, rim glow and pulsing shadows. A border beam, if used, is a thin 1px line with no halo.
 - Glass: `backdrop-filter` blur. Surfaces are opaque.
-- Chat bubbles, pills (fully rounded buttons) and coloured left-edge stripes.
+- Pills (fully rounded buttons) and coloured left-edge stripes. (Chat bubbles were lifted by the owner on 2026-10-23 for the transcript: the owner on the right in wisteria-soft, Wivyn on the left in the well colour.)
 - Message action rows and feedback widgets (copy, thumbs, regenerate under every message).
 
 ## Preserved behaviour

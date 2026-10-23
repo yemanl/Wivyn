@@ -52,7 +52,7 @@ Wivyn
 │  ├─ Transcript 对话记录：已保存的消息、发送中、失败；轮询不跳动；回到最新；按对话记住阅读位置
 │  │  │  方法 getConversation · 参考 AI Elements Conversation、ConversationScrollButton
 │  │  │  用 StateNotice
-│  │  ├─ Message 消息：用户或 Wivyn，同一字号，只靠颜色区分
+│  │  ├─ Message 消息：聊天气泡，用户靠右、Wivyn 靠左，同一字号
 │  │  │     参考 AI Elements Message
 │  │  └─ ResultReference 引用结果：把任务结果带进对话做追问，仍需手动发送
 │  │        方法 proactive.reference · 参考 AI Elements Inline citation · 用 WorkRow
