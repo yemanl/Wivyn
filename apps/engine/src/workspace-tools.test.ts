@@ -352,7 +352,6 @@ test('HTTP and dev supervisor reject workspace startup before resuming work, rel
       assert.throws(() => process.kill(child.pid!, 0), { code: 'ESRCH' });
       await assert.rejects(access(join(f.data, 'engine.lock')), { code: 'ENOENT' });
       await denyNativeHttp(4318, input.conversationId);
-      if (entry === 'scripts/dev.mjs') await assert.rejects(fetch('http://127.0.0.1:5173', { signal: AbortSignal.timeout(1000) }));
       assert.equal(g.requests(), calls, 'Denied HTTP startup must not resume pending provider work');
     }
     const paused = await openAgent({ dataDirectory: f.data, provider: providerFromEnvironment({}) });

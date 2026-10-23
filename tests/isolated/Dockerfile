@@ -13,7 +13,6 @@ COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --chown=node:node apps/desktop/package.json apps/desktop/
 COPY --chown=node:node apps/engine/package.json apps/engine/
 COPY --chown=node:node apps/renderer/package.json apps/renderer/
-COPY --chown=node:node apps/web/package.json apps/web/
 COPY --chown=node:node packages/contracts/package.json packages/contracts/
 USER node
 ENV CI=1 WIVYN_E2E_SANDBOX=1

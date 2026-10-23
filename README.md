@@ -25,7 +25,7 @@ Only the Engine loads `.env`; use the existing opt-in provider settings below. K
 
 Use the compact sidebar to create/select conversations, rename them, or archive/restore their history. A switch preserves each in-window draft and leaves Engine work running. Reopen restores the last opened conversation; ordinary unsent drafts are not saved on quit. Old root history and ambiguous submissions migrate automatically without changing UUIDs. See migration/recovery evidence.
 
-## Run existing browser diagnostic locally
+## Run the Engine's HTTP diagnostic locally
 
 Use Node.js **22.22.3** and pnpm **10.6.0**. With Corepack available, run `corepack enable` and `corepack prepare pnpm@10.6.0 --activate`.
 
@@ -37,7 +37,7 @@ pnpm dev
 
 **This HTTP mode is unauthenticated and for non-private diagnostics only.** It refuses startup if `WIVYN_ALLOWED_WORKSPACE` is present or the selected database has ever been bound to a Workspace, including after grant revocation. Use a separate never-granted data directory for HTTP diagnostics; use Electron for Workspace tools/history. Host and Origin checks are not client authentication.
 
-Open the **legacy development diagnostic** at [127.0.0.1:5173](http://127.0.0.1:5173). Use this exact address. The GUI and engine bind to `127.0.0.1` on ports **5173** and **4318**; both ports must be free. The GUI polls health, offers **Check connection**, and reports agent readiness separately from engine availability. Ctrl+C stops both services. Restart after engine, contract, or environment edits. macOS lifecycle is tested; Linux is configured in CI; Windows is unverified.
+The Engine binds to `127.0.0.1:4318`; the port must be free. Ctrl+C stops it. Restart after engine, contract, or environment edits.
 
 Model access is opt-in. Edit ignored `.env`: set `WIVYN_MODEL_ENABLED=1`, an explicit OpenAI-compatible chat-completions base URL, model ID, and `WIVYN_MODEL_API_KEY`. The example targets a user-managed local gateway; Wivyn does not install or configure that gateway. Only the engine child loads `.env`. Missing keys leave the agent `not_configured`; malformed settings produce `misconfigured`. Neither state executes pending work. Ambient `OPENAI_API_KEY` is ignored. The configured gateway receives conversation context when model access is enabled. HTTPS is required except for explicit `127.0.0.1` gateways.
 
@@ -97,11 +97,11 @@ Default tests require no credentials. They use a local deterministic HTTP provid
 
 With a separate diagnostic environment that omits `WIVYN_ALLOWED_WORKSPACE`, to exercise a configured real provider explicitly, stop the dev server and run `node --env-file=.env scripts/real-provider-check.mjs`. It sends one synthetic prompt, checks the committed answer across two engine processes, retries the same request, and removes its temporary database. Port 4318 must be free. It outputs synthetic IDs and an answer hash without printing the key or provider diagnostics. See the recorded restart evidence.
 
-After building, run `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root, and `pnpm --filter @wivyn/web exec vite preview` separately. The legacy browser diagnostic has no chat composer; the Electron window does. Vite emits nonfatal Zod annotation warnings; assets must still pass the bundle sentinel check.
+After building, `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root runs the built Engine the same way.
 
 ## Repository layout and boundaries
 
-`apps/desktop` contains Electron main/preload; `apps/renderer` contains the desktop UI, being rewritten (ADR-0011); `apps/web` contains React/Vite diagnostics; `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Opt-in read-only workspace tools are implemented for Issue #19; durable multi-conversation management is implemented for Issue #21; exact text Action approvals are implemented; desktop release packaging remains follow-up work. The private Electron worker port is separate from the HTTP diagnostic adapter.
+`apps/desktop` contains Electron main/preload; `apps/renderer` contains the desktop UI, being rewritten (ADR-0011); `apps/engine` owns HTTP, the Pi adapter, provider configuration, and SQLite; `packages/contracts` contains strict app schemas; `packages/evals` remains a placeholder. The GUI imports no Pi or database implementation. Snapshot polling reconnects from current committed state; no streamed deltas or replay cursor are promised. Opt-in read-only workspace tools are implemented for Issue #19; durable multi-conversation management is implemented for Issue #21; exact text Action approvals are implemented; desktop release packaging remains follow-up work. The private Electron worker port is separate from the HTTP diagnostic adapter.
 
 Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. GitHub Issues define scope. Changes require tests and an owner-reviewed PR; no automatic merge or deployment.
 
