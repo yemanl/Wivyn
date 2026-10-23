@@ -4,14 +4,14 @@ Status: owner decision, 2026-10-23. Tracked in Linear (WIVYN-1, WIVYN-3). Extend
 
 ## Context
 
-Two rounds of rebuilding `apps/renderer` left it still unattractive and hard to change. The libraries were not the problem. The code around them was: registry components were imported in bulk, generated source and hand-written state code grew large, and styles were layered over components from outside. Tauri was considered as a host at the same time and rejected for now: the Engine is Node, so its size and memory gains shrink, while the desktop host and E2E would have to be rewritten.
+Two rounds of rebuilding `apps/pergola` left it still unattractive and hard to change. The libraries were not the problem. The code around them was: registry components were imported in bulk, generated source and hand-written state code grew large, and styles were layered over components from outside. Tauri was considered as a host at the same time and rejected for now: the Engine is Node, so its size and memory gains shrink, while the desktop host and E2E would have to be rewritten.
 
 ## Decision
 
-- Delete the previous renderer, its preview and its UI tests outright, and rewrite `apps/renderer` from an empty package: views, state, styles and tests. Nothing is carried over. Keep only the preload bridge `window.wivyn` and `@wivyn/contracts`. The Engine and the desktop host stay.
+- Delete the previous renderer, its preview and its UI tests outright, and rewrite `apps/pergola` from an empty package: views, state, styles and tests. Nothing is carried over. Keep only the preload bridge `window.wivyn` and `@wivyn/accord`. The Engine and the desktop host stay.
 - Design is not invented from scratch. Components come from mature libraries and designers' open-source registries, and are adapted to the Wivyn brand.
-- One library per job, listed in `apps/renderer/stack.json`: shadcn/ui Nova (Radix) for base components; AI Elements, prompt-kit and Cult UI as agent-component sources; Tailwind CSS v4; Lucide; Motion; react-resizable-panels; dnd-kit; Zustand; Sonner. `scripts/renderer-stack.test.mjs` rejects an unlisted package, a loose version range, or two versions of one package in the production graph.
-- A component is imported only when a screen needs it, then owned: its source is edited to the brand, never overridden from outside, and its origin is recorded in the [package README](../../apps/renderer/README.md#component-sources).
+- One library per job, listed in `apps/pergola/stack.json`: shadcn/ui Nova (Radix) for base components; AI Elements, prompt-kit and Cult UI as agent-component sources; Tailwind CSS v4; Lucide; Motion; react-resizable-panels; dnd-kit; Zustand; Sonner. `scripts/renderer-stack.test.mjs` rejects an unlisted package, a loose version range, or two versions of one package in the production graph.
+- A component is imported only when a screen needs it, then owned: its source is edited to the brand, never overridden from outside, and its origin is recorded in the [package README](../../apps/pergola/README.md#component-sources).
 - Code is lean and readable, with comments that explain why. Tests cover only IPC boundaries, retry identity, safety rules and core journeys.
 - Work proceeds as foundation, then a product component tree (WIVYN-2) that orders the remaining work. Desktop smoke journeys are rewritten as their screens return; only the UI-independent security boundary case stays meanwhile.
 

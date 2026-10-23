@@ -69,7 +69,7 @@ Each actual `_electron.launch` records time from launch initiation to visible co
 
 ## Issue #19 offline tool baseline v1
 
-Run `pnpm exec tsx --conditions=development --test apps/engine/src/workspace-tools.test.ts`. It starts a local OpenAI-compatible SSE endpoint, emits genuine function calls, checks actual returned tool messages, then sends a deterministic final answer. Pi Durable/Pi AI/Chord are 1.2.0; Harness and SQLite are real. No external key or private workspace is used. This checks application correctness against observable fixture outcomes, not a real model's planning quality or self-rating.
+Run `pnpm exec tsx --conditions=development --test apps/heartwood/src/workspace-tools.test.ts`. It starts a local OpenAI-compatible SSE endpoint, emits genuine function calls, checks actual returned tool messages, then sends a deterministic final answer. Pi Durable/Pi AI/Chord are 1.2.0; Harness and SQLite are real. No external key or private workspace is used. This checks application correctness against observable fixture outcomes, not a real model's planning quality or self-rating.
 
 | Fixture task | Expected observable result | Local result |
 | --- | --- | --- |

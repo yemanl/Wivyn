@@ -4,7 +4,7 @@ Status: **Pi Durable + SQLite Engine merged in [PR #4](https://github.com/Yeman-
 
 ## Current implementation
 
-Node HTTP in `apps/engine/src/server.ts` validates Host, Origin, JSON size, and submissions. `agent.ts` alone owns the actual Harness and SQLite. Its per-conversation admissions v1 document stores the stable UUID and ordered immutable request reservations; the session registry maps public UUIDs to native handles. It reconciles admission before resuming configured work. Snapshot translation reads native committed answers and exposes app schemas, never raw runtime records. `provider.ts` owns explicit model configuration and credentials. Issue #19 adds an opt-in read-only workspace extension; without a grant the registry contains no file tools.
+Node HTTP in `apps/heartwood/src/server.ts` validates Host, Origin, JSON size, and submissions. `agent.ts` alone owns the actual Harness and SQLite. Its per-conversation admissions v1 document stores the stable UUID and ordered immutable request reservations; the session registry maps public UUIDs to native handles. It reconciles admission before resuming configured work. Snapshot translation reads native committed answers and exposes app schemas, never raw runtime records. `provider.ts` owns explicit model configuration and credentials. Issue #19 adds an opt-in read-only workspace extension; without a grant the registry contains no file tools.
 
 An exclusive engine directory lock protects the single-writer invariant; stale locks require manual recovery. Shutdown aborts unfinished generation, awaits Harness close, then releases ownership. Missing configuration leaves pending work paused. See [run and recovery instructions](../README.md).
 
@@ -108,7 +108,7 @@ PR #22 review recovery semantics: capacity is a validated definite pre-admission
 
 ## P1-002D: native Session memory integration
 
-The existing store factory binds once to the Engine's existing Harness. `wivyn.memory.store` v2 (native migration from v1) is the memory authority: a Session document with up to 256 active records and a sticky `everWritten` marker. Native `snapshot`/`commit`/`tx.doc` provide reads and atomic writes; no SQL schema changes, index, secondary database or transcript ingestion is introduced. Canonical domain DTOs now live in `packages/contracts/src/memory.ts`, with the Engine domain re-exporting them and retaining its internal store error.
+The existing store factory binds once to the Engine's existing Harness. `wivyn.memory.store` v2 (native migration from v1) is the memory authority: a Session document with up to 256 active records and a sticky `everWritten` marker. Native `snapshot`/`commit`/`tx.doc` provide reads and atomic writes; no SQL schema changes, index, secondary database or transcript ingestion is introduced. Canonical domain DTOs now live in `packages/accord/src/memory.ts`, with the Engine domain re-exporting them and retaining its internal store error.
 
 Before opening the Harness, private mode installs `createMemoryExtension(reader)` as `wivyn.memory`, using a deferred read port bound to the real store immediately after open and before any scheduling. All registered root/additional/restored conversations receive both memory tools and the current `wivyn.workspace` extension, if granted, before admissions can resume. Newly created ownerless conversations use the same configuration. HTTP mode installs no memory extension, validates sticky history immediately after open, and rejects ever-memory storage before configuration/recovery.
 
@@ -162,7 +162,7 @@ See [private v5](CONTRACTS.md#private-capabilities-v5-p1-004d), [security](SECUR
 
 ## P1-005D Web, MCP and user tasks
 
-The production `desktop.ts` entry invokes the private worker service; it does not start HTTP. The separately compiled E2E worker injects offline search/HTML transport seams and is selected only by the test Main build. Production Main eliminates that branch. All runtime imports use compiled `@wivyn/contracts`; fixture/test support is absent from production entrypoint imports.
+The production `desktop.ts` entry invokes the private worker service; it does not start HTTP. The separately compiled E2E worker injects offline search/HTML transport seams and is selected only by the test Main build. Production Main eliminates that branch. All runtime imports use compiled `@wivyn/accord`; fixture/test support is absent from production entrypoint imports.
 
 Startup ordering is authoritative: install guarded extensions → open the existing Harness paused → validate all sticky privacy documents, even with removed configuration → bind Web/MCP settings, workspace and Actions → verify/configure every ordinary handle → bind task origin/current-capability dispatch gates → reconcile all task bindings and quarantine unsafe/attention native checkpoints → reconcile automatic memory → replay ordinary admissions/resume. In Pi Durable 1.2.0, submit/abort/idle waits can enable global scheduling; none may precede quarantine. Configuration alone does not resume work. No second scheduler, Harness, task database or Agent loop exists.
 
@@ -422,4 +422,4 @@ remain unchanged. Conditions/bounds are in the
 
 ## Desktop renderer
 
-`apps/renderer` is being rewritten ([ADR-0011](DECISIONS/0011-frontend-v2.md)). It reaches the Engine only through the preload bridge `window.wivyn`; Engine data never goes into browser storage, and UI state stays in the renderer.
+`apps/pergola` is being rewritten ([ADR-0011](DECISIONS/0011-frontend-v2.md)). It reaches the Engine only through the preload bridge `window.wivyn`; Engine data never goes into browser storage, and UI state stays in the renderer.

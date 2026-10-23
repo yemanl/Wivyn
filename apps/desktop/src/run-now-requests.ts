@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { constants } from 'node:fs';
 import { open, chmod, writeFile, rename } from 'node:fs/promises';
-import { RunNowJournalSchema, RunNowInputSchema, RunNowComparisonSchema, MAX_RUN_NOW_FILE_BYTES, sameRunNowInput } from '@wivyn/contracts';
-import type { RunNowInput, RunNowEntry, RunNowComparison, Occurrence } from '@wivyn/contracts';
+import { RunNowJournalSchema, RunNowInputSchema, RunNowComparisonSchema, MAX_RUN_NOW_FILE_BYTES, sameRunNowInput } from '@wivyn/accord';
+import type { RunNowInput, RunNowEntry, RunNowComparison, Occurrence } from '@wivyn/accord';
 export class RunNowPreflightError extends Error { constructor() { super('run_now_full'); } }
 export async function readRunNowRequests(path: string): Promise<RunNowEntry[]> {
   let file;

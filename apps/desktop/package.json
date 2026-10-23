@@ -9,8 +9,8 @@
     "build:e2e": "node build.mjs --e2e"
   },
   "dependencies": {
-    "@wivyn/contracts": "workspace:*",
-    "@wivyn/engine": "workspace:*",
-    "@wivyn/renderer": "workspace:*"
+    "@wivyn/accord": "workspace:*",
+    "@wivyn/heartwood": "workspace:*",
+    "@wivyn/pergola": "workspace:*"
   }
 }

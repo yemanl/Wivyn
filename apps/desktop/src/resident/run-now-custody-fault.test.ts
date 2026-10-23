@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRunNowCustody, readRunNowRequests } from '../run-now-requests.js';
-import type { Occurrence, RunNowComparison, RunNowInput } from '@wivyn/contracts';
+import type { Occurrence, RunNowComparison, RunNowInput } from '@wivyn/accord';
 
 /**
  * Default-discovered diagnostic for the Electron cleanup-failure journeys: it exercises

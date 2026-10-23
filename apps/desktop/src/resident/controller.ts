@@ -1,4 +1,4 @@
-import { ResidentSettingsSchema, type ResidentSettings } from '@wivyn/contracts';
+import { ResidentSettingsSchema, type ResidentSettings } from '@wivyn/accord';
 
 type Event = { preventDefault(): void };
 export type ResidentStatus = {

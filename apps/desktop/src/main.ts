@@ -1,18 +1,18 @@
-import { RunNowCompareRequestSchema, validateRunNowCompareReply, RunNowCustodyRequestSchema, RunNowCustodyReplySchema, RunNowCustodyErrorSchema, MAX_RUN_NOW_CUSTODY_BYTES } from '@wivyn/contracts';
+import { RunNowCompareRequestSchema, validateRunNowCompareReply, RunNowCustodyRequestSchema, RunNowCustodyReplySchema, RunNowCustodyErrorSchema, MAX_RUN_NOW_CUSTODY_BYTES } from '@wivyn/accord';
 import { createRunNowCustody, RunNowPreflightError } from './run-now-requests.js';
-import { OccurrenceGetRequestSchema, validateOccurrenceGetReply, MAX_OCCURRENCE_BYTES } from '@wivyn/contracts';
-import { TaskAdmissionCompareRequestSchema, validateTaskAdmissionCompareReply, TaskCustodyRequestSchema, TaskCustodyReplySchema, TaskCustodyErrorSchema, ProactiveErrorSchema } from '@wivyn/contracts';
+import { OccurrenceGetRequestSchema, validateOccurrenceGetReply, MAX_OCCURRENCE_BYTES } from '@wivyn/accord';
+import { TaskAdmissionCompareRequestSchema, validateTaskAdmissionCompareReply, TaskCustodyRequestSchema, TaskCustodyReplySchema, TaskCustodyErrorSchema, ProactiveErrorSchema } from '@wivyn/accord';
 import { captureTaskConfirmation } from './task-confirmation-admission.js';
 import { createTaskCustody } from './task-confirmations.js';
-import { RoutineFilteredRequestSchema, validateRoutineFilteredReply, MAX_ROUTINE_FILTER_REQUEST_BYTES } from '@wivyn/contracts';
-import { InboxFilteredRequestSchema, validateInboxFilteredReply, MAX_INBOX_FILTER_REQUEST_BYTES } from '@wivyn/contracts';
-import { SkillInstructionsRequestSchema, validateSkillInstructionsReply, MAX_SKILL_REQUEST_BYTES, MAX_SKILL_REPLY_BYTES } from '@wivyn/contracts';
-import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYTES } from '@wivyn/contracts';
-import { TurnCancelRequestSchema, validateTurnCancelReply, MAX_TURN_CANCEL_BYTES } from '@wivyn/contracts';
-import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/contracts';
+import { RoutineFilteredRequestSchema, validateRoutineFilteredReply, MAX_ROUTINE_FILTER_REQUEST_BYTES } from '@wivyn/accord';
+import { InboxFilteredRequestSchema, validateInboxFilteredReply, MAX_INBOX_FILTER_REQUEST_BYTES } from '@wivyn/accord';
+import { SkillInstructionsRequestSchema, validateSkillInstructionsReply, MAX_SKILL_REQUEST_BYTES, MAX_SKILL_REPLY_BYTES } from '@wivyn/accord';
+import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYTES } from '@wivyn/accord';
+import { TurnCancelRequestSchema, validateTurnCancelReply, MAX_TURN_CANCEL_BYTES } from '@wivyn/accord';
+import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/accord';
 import { createResidentController, createNotificationAdapter } from './resident/index.js';
-import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/contracts';
-import { ExecutionRequestSchema, ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/contracts';
+import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/accord';
+import { ExecutionRequestSchema, ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/accord';
 import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { EventEmitter } from 'node:events';
@@ -20,16 +20,16 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CapabilityRequestSchema, CapabilityReplySchema, MAX_CAPABILITY_BYTES, MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/contracts';
+import { CapabilityRequestSchema, CapabilityReplySchema, MAX_CAPABILITY_BYTES, MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/accord';
 import { readPending, writePending } from './pending.js';
-import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/contracts';
+import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/accord';
 
 declare const __WIVYN_TEST__: boolean;
 const APP_URL = 'wivyn://app/index.html';
 const DESKTOP_PARTITION = 'persist:wivyn-desktop';
 const here = dirname(fileURLToPath(import.meta.url));
-const rendererRoot = resolve(here, '../../renderer/dist');
-const workerPath = resolve(here, __WIVYN_TEST__ && process.argv.includes('--test-execution') ? '../../engine/dist/desktop-e2e.js' : '../../engine/dist/desktop.js');
+const rendererRoot = resolve(here, '../../pergola/dist');
+const workerPath = resolve(here, __WIVYN_TEST__ && process.argv.includes('--test-execution') ? '../../heartwood/dist/desktop-e2e.js' : '../../heartwood/dist/desktop.js');
 const workerEnv = { ...process.env };
 // Provider settings are forwarded only to the worker.
 for (const name of Object.keys(process.env)) if ((name === 'WIVYN_SKILLS_DIRECTORY' || name.startsWith('WIVYN_WEB_') || name === 'WIVYN_MCP_SERVERS') || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
@@ -44,7 +44,7 @@ let runNowCustody: Awaited<ReturnType<typeof createRunNowCustody>>;
 let taskCustody: Awaited<ReturnType<typeof createTaskCustody>>;
 let resident: ReturnType<typeof createResidentController>;
 let notifications: ReturnType<typeof createNotificationAdapter>;
-let platform: import('@wivyn/contracts').DesktopPlatform = { resident: 'disabled', notification: 'disabled', navigation: null };
+let platform: import('@wivyn/accord').DesktopPlatform = { resident: 'disabled', notification: 'disabled', navigation: null };
 const windowCloseListeners = new Set<(event: { preventDefault(): void }) => void>();
 function showWindow() {
   if (!window || window.isDestroyed()) { createWindow(); void window.loadURL(APP_URL); }
@@ -75,7 +75,7 @@ let blockedConversation: string | undefined;
 let dropAck = __WIVYN_TEST__ && process.argv.includes('--test-lost-ack');
 let memoryFault = __WIVYN_TEST__ && (process.argv.includes('--test-memory-lost-ack') ? 'lost' : process.argv.includes('--test-memory-uncertain') ? 'before' : '');
 let activityGap = __WIVYN_TEST__ && process.argv.includes('--test-activity-gap');
-const activityEvidence = __WIVYN_TEST__ ? { attachments: 0, gapDropped: false, events: [] as import('@wivyn/contracts').ActivityEvent[] } : undefined;
+const activityEvidence = __WIVYN_TEST__ ? { attachments: 0, gapDropped: false, events: [] as import('@wivyn/accord').ActivityEvent[] } : undefined;
 if (__WIVYN_TEST__) Object.assign(globalThis, { __wivynActivityEvidence: activityEvidence });
 const testNotifications = __WIVYN_TEST__ && process.argv.includes('--test-notifications') ? [] as EventEmitter[] : undefined;
 if (__WIVYN_TEST__ && testNotifications) Object.assign(globalThis, { __wivynNotifications: testNotifications });
@@ -174,7 +174,7 @@ async function start() {
       return reply.value;
     },
   });
-  worker = utilityProcess.fork(workerPath, [], { env: { ...workerEnv, WIVYN_DATA_DIRECTORY: directory }, stdio: 'ignore', serviceName: 'Wivyn Engine' });
+  worker = utilityProcess.fork(workerPath, [], { env: { ...workerEnv, WIVYN_DATA_DIRECTORY: directory }, stdio: 'ignore', serviceName: 'Wivyn Heartwood' });
   exited = new Promise(resolveExit => worker!.once('exit', () => { worker = undefined; rejectRequests(); resolveExit(); }));
   worker.on('message', data => {
     const hostRequest = DesktopHostRequestSchema.safeParse(data);
@@ -388,7 +388,7 @@ async function start() {
       return { schemaVersion: 12, id: request.id, kind: 'error', code: code.success ? code.data : 'confirmation_unavailable' };
     }
   });
-  for (const operation of Object.keys(PROACTIVE_REPLY_KINDS) as import('@wivyn/contracts').ProactiveRequest['operation'][]) {
+  for (const operation of Object.keys(PROACTIVE_REPLY_KINDS) as import('@wivyn/accord').ProactiveRequest['operation'][]) {
     ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
       const id = randomUUID();
       try {
@@ -423,7 +423,7 @@ async function start() {
     });
   }
   ipcMain.handle('wivyn:occurrence_get', async (event, ...args: unknown[]) => {
-    let request: import('@wivyn/contracts').OccurrenceGetRequest;
+    let request: import('@wivyn/accord').OccurrenceGetRequest;
     try {
       trusted(event, args, true);
       if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_OCCURRENCE_BYTES) throw new Error();
@@ -433,7 +433,7 @@ async function start() {
     catch { return { schemaVersion: 13, id: request.id, kind: 'error', code: 'runtime_unavailable' }; }
   });
   ipcMain.handle('wivyn:routine_page_filtered', async (event, ...args: unknown[]) => {
-    let request: import('@wivyn/contracts').RoutineFilteredRequest;
+    let request: import('@wivyn/accord').RoutineFilteredRequest;
     try {
       trusted(event, args, true);
       if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_ROUTINE_FILTER_REQUEST_BYTES) throw new Error();
@@ -443,7 +443,7 @@ async function start() {
     catch { return { schemaVersion: 11, id: request.id, kind: 'error', code: 'runtime_unavailable' }; }
   });
   ipcMain.handle('wivyn:inbox_page_filtered', async (event, ...args: unknown[]) => {
-    let request: import('@wivyn/contracts').InboxFilteredRequest;
+    let request: import('@wivyn/accord').InboxFilteredRequest;
     try {
       trusted(event, args, true);
       if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_INBOX_FILTER_REQUEST_BYTES) throw new Error();
@@ -454,7 +454,7 @@ async function start() {
   });
   ipcMain.handle('wivyn:skill_instructions_get', async (event, ...args: unknown[]) => {
     // Preload supplies a complete, correlation-bound v9 envelope.
-    let request: import('@wivyn/contracts').SkillInstructionsRequest;
+    let request: import('@wivyn/accord').SkillInstructionsRequest;
     try {
       trusted(event, args, true);
       if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_SKILL_REQUEST_BYTES) throw new Error();
@@ -533,7 +533,7 @@ async function start() {
   ipcMain.handle('wivyn:turn_cancel', async (event, ...args: unknown[]) => {
     // Preload supplies a complete, correlation-bound v15 envelope. No journal: a lost cancel just
     // leaves the turn running and the owner can stop it again.
-    let request: import('@wivyn/contracts').TurnCancelRequest;
+    let request: import('@wivyn/accord').TurnCancelRequest;
     try {
       trusted(event, args, true);
       if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_TURN_CANCEL_BYTES) throw new Error();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 
-for (const app of ['renderer']) {
+for (const app of ['pergola']) {
   const directory = new URL(`../apps/${app}/dist/assets/`, import.meta.url);
   const assets = await readdir(directory);
   assert.ok(assets.some(file => file.endsWith('.js')), 'Built frontend JavaScript exists');

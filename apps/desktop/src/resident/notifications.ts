@@ -1,4 +1,4 @@
-import { InboxItemSchema, type InboxItem } from '@wivyn/contracts';
+import { InboxItemSchema, type InboxItem } from '@wivyn/accord';
 
 export type NotificationHandle = {
   on(event: 'click' | 'close' | 'failed', listener: () => void): void;

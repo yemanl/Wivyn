@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const engine = spawn(process.execPath, ['--env-file-if-exists=.env', '--import=tsx', '--conditions=development', 'apps/engine/src/main.ts'], {
+const engine = spawn(process.execPath, ['--env-file-if-exists=.env', '--import=tsx', '--conditions=development', 'apps/heartwood/src/main.ts'], {
   cwd: root, stdio: 'inherit', detached: process.platform !== 'win32',
 });
 let stopping = false;

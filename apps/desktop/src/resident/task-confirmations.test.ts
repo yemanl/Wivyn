@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, mkdir, writeFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTaskCustody, readTaskConfirmations } from '../task-confirmations.js';
-import type { ReviewedTaskAdmission, TaskSummary } from '@wivyn/contracts';
+import type { ReviewedTaskAdmission, TaskSummary } from '@wivyn/accord';
 const input = (conversationId: ReviewedTaskAdmission['conversationId'] = randomUUID()): ReviewedTaskAdmission => ({ conversationId, taskId: randomUUID(), requestId: randomUUID(), content: 'Saved exact 中文 <b>instructions</b>', capabilities: [{ id: randomUUID(), label: 'Original review label' }], budget: { modelRequests: 2, toolCalls: 0, durationMs: 5000 }, retryOf: null });
 const binding = ({ conversationId, taskId, requestId }: ReviewedTaskAdmission) => ({ conversationId, taskId, requestId });
 async function fixture() { const directory = await mkdtemp(join(tmpdir(), 'wivyn-custody-')); return { directory, path: join(directory, 'desktop-task-confirmations.json'), close: () => rm(directory, { recursive: true, force: true }) }; }

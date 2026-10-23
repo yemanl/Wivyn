@@ -19,6 +19,7 @@ The documentation system is deliberately small, linked, and accountable. A [Line
 | [STATUS](STATUS.md) | What demonstrably exists right now | Every implementation change |
 | [WORKFLOW](WORKFLOW.md) | Linear issue -> commits on main -> acceptance | Process changes |
 | [DECISIONS](DECISIONS/README.md) | Why significant choices were made | New/reversed choice |
+| [GLOSSARY](GLOSSARY.md) | The names of Wivyn's parts | A new part or a rename |
 | [REFERENCES](REFERENCES.md) | External sources and version notes | Upstream/API review |
 | [BOOTSTRAP](BOOTSTRAP.md) | Repo creation/import steps | Setup changes |
 

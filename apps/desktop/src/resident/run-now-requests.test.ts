@@ -5,7 +5,7 @@ import { mkdtemp, rm, readFile, writeFile, mkdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRunNowCustody, readRunNowRequests, RunNowPreflightError } from '../run-now-requests.js';
-import type { RunNowInput, Occurrence, Routine } from '@wivyn/contracts';
+import type { RunNowInput, Occurrence, Routine } from '@wivyn/accord';
 const input = (): RunNowInput => ({ conversationId: randomUUID(), routineId: randomUUID(), requestId: randomUUID(), expectedRevision: 1 });
 const ack = (i: RunNowInput): Occurrence => ({ occurrenceId: randomUUID(), routineId: i.routineId, revision: i.expectedRevision, kind: 'run_now', scheduledAt: new Date().toISOString(), status: 'reserved', reason: 'none', taskId: null });
 async function fixture() { const directory = await mkdtemp(join(tmpdir(), 'wivyn-run-custody-')); return { path: join(directory, 'desktop-run-now-requests.json'), close: () => rm(directory, { recursive: true, force: true }) }; }

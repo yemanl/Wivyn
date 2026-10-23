@@ -1,6 +1,6 @@
 import { TaskConfirmationPreflightError } from './task-confirmations.js';
-import { TaskConfirmationAdmissionResultSchema } from '@wivyn/contracts';
-import type { ReviewedTaskAdmission, TaskSummary } from '@wivyn/contracts';
+import { TaskConfirmationAdmissionResultSchema } from '@wivyn/accord';
+import type { ReviewedTaskAdmission, TaskSummary } from '@wivyn/accord';
 
 /** Only the custody preflight's definite bound error may claim not attempted. */
 export async function captureTaskConfirmation(input: ReviewedTaskAdmission, confirm: (input: ReviewedTaskAdmission) => Promise<TaskSummary>) {

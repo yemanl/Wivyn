@@ -16,7 +16,7 @@ const directory = await mkdtemp(join(tmpdir(), 'wivyn-real-check-'));
 let running;
 
 async function start() {
-  const child = spawn(process.execPath, ['--import=tsx', '--conditions=development', 'apps/engine/src/main.ts'], {
+  const child = spawn(process.execPath, ['--import=tsx', '--conditions=development', 'apps/heartwood/src/main.ts'], {
     cwd: root, env: { ...process.env, WIVYN_DATA_DIRECTORY: directory }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const closed = new Promise(resolve => child.once('close', (code, signal) => resolve({ code, signal })));

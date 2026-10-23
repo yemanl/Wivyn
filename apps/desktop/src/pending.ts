@@ -1,6 +1,6 @@
 import { chmod, readFile, rename, writeFile } from 'node:fs/promises';
-import { SubmissionSchema, PendingJournalSchema } from '@wivyn/contracts';
-import type { Submission } from '@wivyn/contracts';
+import { SubmissionSchema, PendingJournalSchema } from '@wivyn/accord';
+import type { Submission } from '@wivyn/accord';
 
 export async function readPending(path: string): Promise<Submission[]> {
   let data: Buffer;

@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
-import type { DesktopBridge } from '@wivyn/contracts';
+import type { DesktopBridge } from '@wivyn/accord';
 assertNativeE2E();
 declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
@@ -22,7 +22,7 @@ export type Desktop = {
 export const test = base.extend<{ desktop: Desktop }>({
   desktop: async ({}, use, info) => {
     const directory = await mkdtemp(join(tmpdir(), 'wivyn-electron-'));
-    const data = join(directory, 'engine');
+    const data = join(directory, 'heartwood');
     let calls = 0;
     let mode: 'answer' | 'fail' | 'stall' = 'answer';
     const server = createServer(async (request, response) => {

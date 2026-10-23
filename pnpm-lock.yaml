@@ -14,9 +14,9 @@ importers:
       '@types/node':
         specifier: 22.19.15
         version: 22.19.15
-      '@wivyn/contracts':
+      '@wivyn/accord':
         specifier: workspace:*
-        version: link:packages/contracts
+        version: link:packages/accord
       electron:
         specifier: 44.7.2
         version: 44.7.2
@@ -35,17 +35,17 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@wivyn/contracts':
+      '@wivyn/accord':
         specifier: workspace:*
-        version: link:../../packages/contracts
-      '@wivyn/engine':
+        version: link:../../packages/accord
+      '@wivyn/heartwood':
         specifier: workspace:*
-        version: link:../engine
-      '@wivyn/renderer':
+        version: link:../heartwood
+      '@wivyn/pergola':
         specifier: workspace:*
-        version: link:../renderer
+        version: link:../pergola
 
-  apps/engine:
+  apps/heartwood:
     dependencies:
       '@earendil-works/chord':
         specifier: 1.2.0
@@ -62,14 +62,14 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 2.3.1
         version: 2.3.1
-      '@wivyn/contracts':
+      '@wivyn/accord':
         specifier: workspace:*
-        version: link:../../packages/contracts
+        version: link:../../packages/accord
       zod:
         specifier: 4.6.7
         version: 4.6.7
 
-  apps/renderer:
+  apps/pergola:
     dependencies:
       '@dnd-kit/dom':
         specifier: 0.5.1
@@ -77,9 +77,9 @@ importers:
       '@dnd-kit/react':
         specifier: 0.5.1
         version: 0.5.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@wivyn/contracts':
+      '@wivyn/accord':
         specifier: workspace:*
-        version: link:../../packages/contracts
+        version: link:../../packages/accord
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -124,7 +124,7 @@ importers:
         specifier: 4.3.3
         version: 4.3.3
 
-  packages/contracts:
+  packages/accord:
     dependencies:
       zod:
         specifier: 4.6.7

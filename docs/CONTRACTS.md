@@ -1,6 +1,6 @@
 # GUI and engine transport contract
 
-Status: v1 root diagnostic merged; Issue #21 extends private desktop operations with explicit v2 envelopes. [Schemas](../packages/contracts/src/index.ts) are authoritative. Transport schemas are strict: legacy HTTP payloads use `schemaVersion: 1`; private desktop management and scoped snapshot envelopes use version 2 while retaining v1 health, submission, admission and snapshot data. Unknown fields and unsupported versions are rejected.
+Status: v1 root diagnostic merged; Issue #21 extends private desktop operations with explicit v2 envelopes. [Schemas](../packages/accord/src/index.ts) are authoritative. Transport schemas are strict: legacy HTTP payloads use `schemaVersion: 1`; private desktop management and scoped snapshot envelopes use version 2 while retaining v1 health, submission, admission and snapshot data. Unknown fields and unsupported versions are rejected.
 
 ## HTTP API
 
@@ -102,7 +102,7 @@ Disable prevents new automatic scheduling/provider calls/final writes, subject t
 
 ## Private capabilities v5 (P1-004D)
 
-Canonical Actions/Skills/Activity DTOs are exported from `@wivyn/contracts`, with strict aggregation in `capabilities.ts`. Existing v1–v4 data/envelopes remain unchanged. No capability endpoint exists on HTTP. Requests are `{schemaVersion:5,id:UUID,operation,input}`; replies use matching `id`, fixed `kind`, validated `value`, or `kind:error` with only `invalid_request | capability_unavailable`. Main validates owner/frame/app URL, argument count, strict schemas and a 16,384-byte renderer request bound. Engine/main/preload validate replies; maximum v5 reply is 16,000,000 serialized UTF-8 bytes (bounded full action lists), plus each activity event's 1,000,000-byte bound. Existing 64 in-flight / five-second timeouts remain. These are bounds, not a large-history performance claim.
+Canonical Actions/Skills/Activity DTOs are exported from `@wivyn/accord`, with strict aggregation in `capabilities.ts`. Existing v1–v4 data/envelopes remain unchanged. No capability endpoint exists on HTTP. Requests are `{schemaVersion:5,id:UUID,operation,input}`; replies use matching `id`, fixed `kind`, validated `value`, or `kind:error` with only `invalid_request | capability_unavailable`. Main validates owner/frame/app URL, argument count, strict schemas and a 16,384-byte renderer request bound. Engine/main/preload validate replies; maximum v5 reply is 16,000,000 serialized UTF-8 bytes (bounded full action lists), plus each activity event's 1,000,000-byte bound. Existing 64 in-flight / five-second timeouts remain. These are bounds, not a large-history performance claim.
 
 | Operation | `window.wivyn.capabilities` method | Input / value |
 | --- | --- | --- |

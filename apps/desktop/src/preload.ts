@@ -1,17 +1,17 @@
-import { RunNowCustodyRequestSchema, validateRunNowCustodyReply } from '@wivyn/contracts';
-import { OccurrenceGetRequestSchema, validateOccurrenceGetReply } from '@wivyn/contracts';
-import { TaskCustodyRequestSchema, TaskCustodyReplySchema, validateTaskConfirmationAdmissionResult } from '@wivyn/contracts';
-import { RoutineFilteredRequestSchema, validateRoutineFilteredReply } from '@wivyn/contracts';
-import { InboxFilteredRequestSchema, validateInboxFilteredReply } from '@wivyn/contracts';
-import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '@wivyn/contracts';
-import { ConversationPinsReplySchema } from '@wivyn/contracts';
-import { TurnCancelRequestSchema, validateTurnCancelReply } from '@wivyn/contracts';
-import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/contracts';
-import { ExecutionReplySchema } from '@wivyn/contracts';
+import { RunNowCustodyRequestSchema, validateRunNowCustodyReply } from '@wivyn/accord';
+import { OccurrenceGetRequestSchema, validateOccurrenceGetReply } from '@wivyn/accord';
+import { TaskCustodyRequestSchema, TaskCustodyReplySchema, validateTaskConfirmationAdmissionResult } from '@wivyn/accord';
+import { RoutineFilteredRequestSchema, validateRoutineFilteredReply } from '@wivyn/accord';
+import { InboxFilteredRequestSchema, validateInboxFilteredReply } from '@wivyn/accord';
+import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '@wivyn/accord';
+import { ConversationPinsReplySchema } from '@wivyn/accord';
+import { TurnCancelRequestSchema, validateTurnCancelReply } from '@wivyn/accord';
+import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/accord';
+import { ExecutionReplySchema } from '@wivyn/accord';
 import { contextBridge, ipcRenderer } from 'electron';
-import type { DesktopBridge } from '@wivyn/contracts';
+import type { DesktopBridge } from '@wivyn/accord';
 // Main validates the owning frame; validate the v3 result again before publishing it.
-import { CapabilityReplySchema, MemoryReplySchema, AutomaticMemoryReplySchema } from '@wivyn/contracts';
+import { CapabilityReplySchema, MemoryReplySchema, AutomaticMemoryReplySchema } from '@wivyn/accord';
 async function memoryCall(operation: string, input: unknown) {
   const reply = MemoryReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
   if (reply.kind === 'error') throw new Error(reply.code);
@@ -24,20 +24,20 @@ async function automaticCall(operation: 'automatic_status' | 'automatic_set', in
   if (reply.kind !== operation) throw new Error('runtime_unavailable');
   return reply.value;
 }
-type CapabilityValues = { [R in Exclude<import('@wivyn/contracts').CapabilityReply, { kind: 'error' }> as R['kind']]: R['value'] };
+type CapabilityValues = { [R in Exclude<import('@wivyn/accord').CapabilityReply, { kind: 'error' }> as R['kind']]: R['value'] };
 async function capabilityCall<K extends keyof CapabilityValues>(operation: K, input: object): Promise<CapabilityValues[K]> {
   const reply = CapabilityReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
   if (reply.kind === 'error' || reply.kind !== operation) throw new Error('capability_unavailable');
   return reply.value as CapabilityValues[K];
 }
-type ExecutionValues = { [R in Exclude<import('@wivyn/contracts').ExecutionReply, { kind: 'error' }> as R['kind']]: R['value'] };
+type ExecutionValues = { [R in Exclude<import('@wivyn/accord').ExecutionReply, { kind: 'error' }> as R['kind']]: R['value'] };
 async function executionCall<K extends keyof ExecutionValues>(operation: K, input: object): Promise<ExecutionValues[K]> {
   const reply = ExecutionReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
   if (reply.kind === 'error') throw new Error(reply.code);
   if (reply.kind !== operation) throw new Error('runtime_unavailable');
   return reply.value as ExecutionValues[K];
 }
-type ProactiveValues = { [R in Exclude<import('@wivyn/contracts').ProactiveReply, { kind: 'error' }> as R['kind']]: R['value'] };
+type ProactiveValues = { [R in Exclude<import('@wivyn/accord').ProactiveReply, { kind: 'error' }> as R['kind']]: R['value'] };
 async function proactiveCall<K extends keyof typeof PROACTIVE_REPLY_KINDS>(operation: K, input: object): Promise<ProactiveValues[(typeof PROACTIVE_REPLY_KINDS)[K]]> {
   const reply = ProactiveReplySchema.parse(await ipcRenderer.invoke(`wivyn:${operation}`, input));
   if (reply.kind === 'error') throw new Error(reply.code);
@@ -72,18 +72,18 @@ const bridge: DesktopBridge = {
     runNowRequests: {
       capture: async (...args) => {
         if (args.length !== 1) throw new Error('invalid_input');
-        const value = await runNowCall('capture', args[0]) as import('@wivyn/contracts').Occurrence | { admission: string };
+        const value = await runNowCall('capture', args[0]) as import('@wivyn/accord').Occurrence | { admission: string };
         if ('admission' in value) throw new Error('run_now_not_attempted'); return value;
       },
-      summaries: async (...args: []) => { if (args.length) throw new Error('invalid_input'); return await runNowCall('summaries', {}) as import('@wivyn/contracts').RunNowEntry[]; },
-      read: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('read', args[0]) as import('@wivyn/contracts').RunNowEntry; },
-      reconcile: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('reconcile', args[0]) as import('@wivyn/contracts').RunNowComparison; },
-      retry: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('retry', args[0]) as import('@wivyn/contracts').RunNowComparison; },
+      summaries: async (...args: []) => { if (args.length) throw new Error('invalid_input'); return await runNowCall('summaries', {}) as import('@wivyn/accord').RunNowEntry[]; },
+      read: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('read', args[0]) as import('@wivyn/accord').RunNowEntry; },
+      reconcile: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('reconcile', args[0]) as import('@wivyn/accord').RunNowComparison; },
+      retry: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await runNowCall('retry', args[0]) as import('@wivyn/accord').RunNowComparison; },
       acknowledge: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await runNowCall('acknowledge', args[0]); },
       release: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await runNowCall('release', args[0]); },
       legacyAck: async (...args: unknown[]) => { if (args.length !== 1) throw new Error('invalid_input'); await runNowCall('legacy_ack', args[0]); },
     },
-    occurrence: async (...args: [import('@wivyn/contracts').OccurrenceGetInput]) => {
+    occurrence: async (...args: [import('@wivyn/accord').OccurrenceGetInput]) => {
       if (args.length !== 1) throw new Error('invalid_input');
       const parsed = OccurrenceGetRequestSchema.safeParse({ schemaVersion: 13, id: globalThis.crypto.randomUUID(), operation: 'occurrence_get', input: args[0] });
       if (!parsed.success) throw new Error('invalid_input');
@@ -93,14 +93,14 @@ const bridge: DesktopBridge = {
       return reply.value;
     },
     confirmations: {
-      summaries: async (...args: []) => { if (args.length) throw new Error('invalid_input'); return await custodyCall('summaries', {}) as Awaited<ReturnType<import('@wivyn/contracts').TaskConfirmationClient['summaries']>>; },
-      read: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await custodyCall('read', args[0]) as import('@wivyn/contracts').ReviewedTaskAdmission; },
-      reconcile: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await custodyCall('reconcile', args[0]) as import('@wivyn/contracts').TaskAdmissionComparison; },
+      summaries: async (...args: []) => { if (args.length) throw new Error('invalid_input'); return await custodyCall('summaries', {}) as Awaited<ReturnType<import('@wivyn/accord').TaskConfirmationClient['summaries']>>; },
+      read: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await custodyCall('read', args[0]) as import('@wivyn/accord').ReviewedTaskAdmission; },
+      reconcile: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); return await custodyCall('reconcile', args[0]) as import('@wivyn/accord').TaskAdmissionComparison; },
       retry: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await custodyCall('retry', args[0]); },
       acknowledge: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await custodyCall('acknowledge', args[0]); },
       release: async (...args) => { if (args.length !== 1) throw new Error('invalid_input'); await custodyCall('release', args[0]); },
     },
-    routinesFiltered: async (...args: [import('@wivyn/contracts').RoutineFilteredInput]) => {
+    routinesFiltered: async (...args: [import('@wivyn/accord').RoutineFilteredInput]) => {
       if (args.length !== 1) throw new Error('invalid_input');
       const parsed = RoutineFilteredRequestSchema.safeParse({ schemaVersion: 11, id: globalThis.crypto.randomUUID(), operation: 'routine_page_filtered', input: args[0] });
       if (!parsed.success) throw new Error('invalid_input');
@@ -109,7 +109,7 @@ const bridge: DesktopBridge = {
       if (reply.kind === 'error') throw new Error(reply.code);
       return reply.value;
     },
-    inboxFiltered: async (...args: [import('@wivyn/contracts').InboxFilteredInput]) => {
+    inboxFiltered: async (...args: [import('@wivyn/accord').InboxFilteredInput]) => {
       if (args.length !== 1) throw new Error('invalid_input');
       const parsed = InboxFilteredRequestSchema.safeParse({ schemaVersion: 10, id: globalThis.crypto.randomUUID(), operation: 'inbox_page_filtered', input: args[0] });
       if (!parsed.success) throw new Error('invalid_input');
@@ -194,7 +194,7 @@ const bridge: DesktopBridge = {
   createConversation: id => ipcRenderer.invoke('wivyn:create', id),
   updateConversation: input => ipcRenderer.invoke('wivyn:update', input),
   submitMessage: input => ipcRenderer.invoke('wivyn:submit', input),
-  cancelTurn: async (...args: [import('@wivyn/contracts').TurnCancelInput]) => {
+  cancelTurn: async (...args: [import('@wivyn/accord').TurnCancelInput]) => {
     if (args.length !== 1) throw new Error('invalid_input');
     const parsed = TurnCancelRequestSchema.safeParse({ schemaVersion: 15, id: globalThis.crypto.randomUUID(), operation: 'turn_cancel', input: args[0] });
     if (!parsed.success) throw new Error('invalid_input');

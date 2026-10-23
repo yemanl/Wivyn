@@ -1,0 +1,28 @@
+# Glossary
+
+Wivyn's parts are named after the body of an old wisteria, not its flowers: still, old and weighty, so the names carry calm and nobility while the romance stays in how they are used ([ADR-0015](DECISIONS/0015-naming.md)). This page is the single source of names. A new part takes its name from the same plant.
+
+> A wisteria grows in a quiet garden. Its **Heartwood** keeps every moment in its **Rings**. It reaches into the world with **Tendrils** and climbs a **Trellis**. Its **Hiraeth** holds what it longs to remember of you. At dusk it keeps **Vesper**. You sit beneath it in the **Pergola**.
+
+| Name | 中文 | What it is | In code |
+| --- | --- | --- | --- |
+| **Heartwood** | 心材 | The long-lived core process that owns the Harness and the database (formerly "Engine") | `apps/heartwood`, `@wivyn/heartwood` |
+| **Rings** | 年轮 | The durable log: every commit is a ring | `rings.sqlite` |
+| **Tendril** | 卷须 | The real computer: `read`, `write`, `edit`, `bash` | `core/tendril.ts`, `wivyn.tendril` |
+| **Mien** | 风仪 | Context assembly: how Wivyn carries itself in each moment (identity, owner, project, environment) | `core/mien.ts`, `wivyn.mien` |
+| **Hiraeth** | 思念 | Memory | `hiraeth/`, `wivyn.hiraeth` |
+| **Graft** | 嫁接 | Skills, grafted onto the vine | `graft/`, `wivyn.graft` |
+| **Burgeon** | 萌 | Extensions Wivyn writes for itself, hot-reloaded | planned (WIVYN-30) |
+| **Trellis** | 藤架 | The plugin host: where every vine climbs | planned |
+| **Vine** | 藤 | A plugin: a Pi Durable extension plus a manifest | planned |
+| **Pergola** | 花廊 | The desktop interface, where the owner sits with Wivyn | `apps/pergola`, `@wivyn/pergola` |
+| **Accord** | 契 | The protocol between Pergola and Heartwood | `packages/accord`, `@wivyn/accord` |
+| **Vesper** | 暮省 | Reflection after turns and at day's end: the learning loop | planned (memory stage) |
+| **Pruning** | 修剪 | Testing, evaluation and simplification | — |
+
+## Rules
+
+- **Model-facing names stay plain.** Tool names the model sees (`read`, `bash`, `memory_search`) are ordinary English, because the model understands them best.
+- **Storage keys keep their kinds.** Document and task kinds already written (`wivyn.memory.*`, `wivyn.skills.*`) are not renamed; they change only when their module is rebuilt.
+- **The interface uses the Chinese name sparingly**, where it names the part (心材 in 关于, in a disconnection line); elsewhere it stays quiet.
+- Older documents say "Engine", "renderer" and "contracts"; read them as Heartwood, Pergola and Accord.

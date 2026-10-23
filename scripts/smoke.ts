@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
-import { HealthSchema, SnapshotSchema, MAX_BODY_BYTES } from '@wivyn/contracts';
+import { HealthSchema, SnapshotSchema, MAX_BODY_BYTES } from '@wivyn/accord';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openAgent } from '../apps/engine/src/agent.js';
-import { providerFromEnvironment } from '../apps/engine/src/provider.js';
-import { startEngine } from '../apps/engine/src/server.js';
+import { openAgent } from '../apps/heartwood/src/agent.js';
+import { providerFromEnvironment } from '../apps/heartwood/src/provider.js';
+import { startEngine } from '../apps/heartwood/src/server.js';
 
 export async function smoke() {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-smoke-'));

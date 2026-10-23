@@ -1,0 +1,99 @@
+# Wivyn desktop renderer
+
+The React UI inside the Electron window (`wivyn://app`), rewritten from scratch in the Linear project [Frontend v2](https://linear.app/yeman/project/frontend-v2-ab0690c314a4). Why and how: [ADR-0011](../../docs/DECISIONS/0011-frontend-v2.md).
+
+It reaches the Engine only through the preload bridge `window.wivyn`, whose types and reply validation come from `@wivyn/accord`. It never imports Electron, the Engine, Pi Durable or SQLite.
+
+## Layout
+
+| Path | Role |
+| --- | --- |
+| `src/main.tsx` | Mounts the app inside the providers |
+| `src/app/` | App composition and app-wide providers (Motion, Tooltip, Sonner) |
+| `src/app-shell/` | AppShell: title strip, inset sidebar, Engine status, page switching (UI state in Zustand) |
+| `src/transcript/` | Saved messages, live tool activity, and per-conversation reading positions |
+| `src/composer/` | Per-conversation drafts and the safe send: IME guard, same-ID retry after a lost reply |
+| `src/inbox/` | The Inbox page: the feed of saved updates (groups, filters, paging, explicit read and hide) and each update's in-place detail |
+| `src/tasks/` | The Inbox Tasks tab: tasks from every conversation, in-place detail with live activity and the saved answer, stop, reminder closing, archive, new task and new attempt through the confirmation card, and the check of starts whose reply was lost |
+| `src/actions/` | File Actions confirmed in place in the conversation: the exact content or diff, approve and deny by digest, continue an approved Action that never ran |
+| `src/routines/` | The Routines tab: pending proposals, saved Routines, latest runs, pause/resume/end and Run now with same-ID retry, and the editor that proposes modifications with a frozen proposal identity, stale-capability repair and revision-conflict recovery |
+| `src/memories/` | The Memories page: automatic-memory switch, search, category groups, in-place detail with the learned source, the editor and forget; writes that survive a lost reply |
+| `src/settings/` | The Settings page: Skills, MCP, Web, background (tray and notifications) and About; writes go through one lane per section that never resends a lost reply |
+| `src/inspector/` | Inspector, the read-only viewer for untrusted text (Skill instructions, MCP schemas) |
+| `src/work-row/` | WorkRow, the shared two-line row that opens in place, and RowGroup |
+| `src/confirmation/` | The one confirmation card, its answer guard (owner-only answers, hold for irreversible effects, same-answer retry) and the adapters from Engine records |
+| `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
+| `src/lib/use-bridge-read.ts` | Reads Engine data through the bridge; loading, ready and failed states |
+| `src/lib/allowance.tsx` | The execution-allowance limits and inline fields shared by the task and Routine forms |
+| `src/components/ui/` | shadcn/ui and registry components, copied in and edited to the brand |
+| `src/theme.css` | The one theme file: brand tokens as shadcn theme variables |
+| `stack.json` | The allowed packages, one library per job |
+| `preview/` | Development-only browser preview with contract-validated sample data |
+
+New code goes under a folder named for the product component it builds, following the [product component tree](../../docs/design/component-tree.md).
+
+Inbox shows the visible unread count from `proactive.inboxFiltered`, refreshed five seconds after each completed read. The reader follows every continuation cursor, including empty pages, until it reaches the end or observes 100 items. The badge shows `99+` at that limit, hides at zero, and distinguishes loading from failure. Opening Inbox only navigates and does not mark items read.
+
+The transcript reads saved messages through `getConversation`. It distinguishes an unresolved local submission from a saved request waiting for an answer. Final answers come only from saved snapshots. Activity contributes temporary text and public tool names and states, without duplicating saved answers or inventing reasoning and tool output.
+
+One Conversation scroll context controls bottom following and **回到最新**. In-memory bookmarks preserve the reading position across conversation and page switches. Refresh failures retain the last accepted messages. There is no conversation Find.
+
+## Rules
+
+- **One library per job.** Every package must belong to a job in `stack.json`; `scripts/renderer-stack.test.mjs` fails otherwise, and also when a version is not an exact pin or the production graph holds two versions of one package. A new package or job needs the owner's approval and a row in the [design stack table](../../docs/design/README.md#stack-one-library-per-job).
+- **Import on demand, then own it.** Add a component only when a screen needs it, through the shadcn CLI, so its source lands in `src/components/ui/`. Make it fit the brand by editing that source and the tokens. Never restyle a component from outside with a descendant selector or an override stylesheet.
+- **Record where it came from.** Each imported component gets a row in [Component sources](#component-sources).
+- **Lean and readable.** Small files, plain names, no speculative abstraction. Comments say why, and name invariants such as IME safety or retry identity.
+- **Tests only where they protect something real:** an IPC boundary, retry identity, a safety rule or a core journey. No tests that restate markup or copy ([ADR-0010](../../docs/DECISIONS/0010-lean-verification.md)).
+- UI text is Simplified Chinese, except technical terms (MCP, Skill, Agent, model names); light theme and desktop sizes only.
+
+## Adding a component
+
+```bash
+cd apps/pergola
+pnpm dlx shadcn@4.21.4 add button            # base component (Nova)
+pnpm dlx shadcn@4.21.4 add @ai-elements/message   # registry component
+```
+
+Then check what it pulled in against `stack.json`, edit the source to the brand, add its row below, and run `pnpm test`.
+
+## Component sources
+
+| Component | Source | Changed for Wivyn |
+| --- | --- | --- |
+| Sidebar, Button, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels; sits under a 52px title strip; Linear-style peek while hidden (hover the trigger or the left edge) |
+| Collapsible | shadcn/ui radix-nova (`shadcn add collapsible`) | none |
+| Dropdown menu | shadcn/ui radix-nova (`shadcn add dropdown-menu`) | none |
+| Conversation | AI Elements `conversation`, imported through shadcn with a minimal local registry | Shared `use-stick-to-bottom` context, accessible reading region, Chinese scroll button, brand tokens; download and export removed |
+| Message | AI Elements `message`, imported through shadcn with a minimal local registry | Chat bubbles (owner right, Wivyn left), selectable plain text, shared 15px reading size, no Markdown renderer or action row |
+| Input group, Input, Textarea | shadcn/ui radix-nova (`shadcn add input-group`) | none |
+| Prompt input | AI Elements `prompt-input`, copied by hand from the registry source and trimmed | Only form, textarea, footer and submit; the IME guard also checks keyCode 229; no attachments, model select, command menu or stop (WIVYN-17) |
+| Alert | shadcn/ui radix-nova (`shadcn add alert`) | none |
+| Confirmation | AI Elements `confirmation`, copied by hand from the registry source and trimmed | Follows Wivyn's confirmation status instead of the AI SDK tool state (no `ai` dependency); `group` role instead of `alert`; accepted/rejected parts replaced by the card's status line |
+| Tabs, Toggle group | shadcn/ui radix-nova (`shadcn add tabs toggle-group`) | none |
+| Switch | shadcn/ui radix-nova (`shadcn add switch`) | none |
+| Select, Checkbox | shadcn/ui radix-nova (`shadcn add select checkbox`) | Checkbox: `"use client"` removed |
+| Chain of thought, Tool | AI Elements `chain-of-thought` and `tool`, imported through shadcn with a minimal local registry | Actual public tool names and states, existing Radix Collapsible, no private reasoning or fabricated tool output |
+
+## Commands
+
+```bash
+pnpm --filter @wivyn/pergola exec vite      # then open /preview/index.html (?agent=not_configured etc.)
+pnpm dev:desktop                             # builds, then opens the real Electron window (owner only on macOS)
+```
+
+The preview accepts `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.
+
+`/preview/confirmation.html` shows every kind of confirmation card and state: file Actions (create, hold-to-replace, about to expire, lost reply), Run now, task admission, and settled results. Answers go nowhere.
+
+The Inbox and Routines tab read a small stateful world (`preview/proactive.ts`): a pending proposal, a stopped task, results, an Action, and active, paused and ended Routines. `?inbox=empty` starts with nothing; `?inbox=lose` drops the next confirm or Routine control reply after applying it. Run now scenarios use `?runnow=lose` (the first capture reply is lost after Main's custody saved the request, and resending with the same request id is accepted), `?runnow=full` (the capture is refused before anything is saved), or `?runnow=retained` (starts with one kept request in 待核对的立即运行). A reserved run now occurrence admits on the second 刷新运行状态 read, so 打开对应任务 can be tried.
+
+Tasks and file Actions read `preview/tasks.ts`: a running, a queued, a failed and an archived task across conversations, a task that needs the owner, and file Actions to create, replace, continue and check. `?tasks=lose` loses the next start's reply after the task started, `?tasks=retained` starts with an unsettled confirmation that never reached the Engine, `?tasks=full` refuses a start before saving it, and `?tasks=empty` has neither tasks nor Actions.
+
+Settings reads `preview/settings.ts`: enabled and disabled Skills with discovery errors, a connected, a failed and an untrusted MCP server, Web off, and the tray on. `?settings=empty` has nothing configured and Web needing a restart; `?settings=replaced` changes an enabled Skill's file after the first read; `?settings=lose` drops the next write reply after applying it.
+
+The Memories page reads `preview/memory.ts`: owner-written and learned memories in every category. `?memory=empty` starts with none, `?memory=off` has learning off, and `?memory=lose` drops the next write reply after applying it.
+
+Send scenarios use `?send=lose` (the first reply is lost after Main journals it), `?send=offline` (refused before journaling, as without a model), or `?send=full` (`pending_journal_full`). `?send=stall` keeps every sent message generating for eight seconds with a committed partial: the composer's send button crossfades into 停止, stopping settles the turn as cancelled and keeps the partial, and waiting settles it answered.
+
+Transcript scenarios use `?transcript=long`, `delayed`, `updates`, `states`, `dedup`, `conflict`, `refresh-error`, `error`, or `empty`. Activity scenarios use `?activity=live`, `reconnect`, or `windowed` and can be combined with a transcript scenario. All content is synthetic. These fixtures exercise reading positions, live growth, unresolved submissions, saved pending and failed answers, and reconnects without calling a provider.

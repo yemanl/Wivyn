@@ -13,11 +13,11 @@ If a request conflicts with an invariant below, stop and say so instead of worki
 ## Invariants
 
 - Wivyn is an **Electron desktop app**, not a website. **Pi Durable is the only Agent runtime** and its only kernel ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md)).
-- Core capabilities (computer, context, memory, skills, evolve) are always installed; everything else is a plugin: a Pi Durable extension plus a small manifest.
+- Core capabilities (Tendril, Mien, Hiraeth, Graft, Burgeon) are always installed; everything else is a Vine (plugin): a Pi Durable extension plus a small manifest. Names come from the [glossary](docs/GLOSSARY.md) ([ADR-0015](docs/DECISIONS/0015-naming.md)).
 - The agent is not gated: writes, shell commands, network access and tool use run without approval. Do not add permission layers, approval flows or capability ceilings.
 - Identity, memory, skills and extensions are files in the Wivyn home (`~/.wivyn`); databases only index them.
-- Only the Engine process owns and writes the SQLite database. The GUI never depends on Pi Durable or the schema.
-- Renderer: no Node integration, context isolation and sandbox on, a narrow preload API, validated senders and payloads. Provider secrets stay in the Engine.
+- Only Heartwood (the core process) owns and writes the SQLite database. The GUI never depends on Pi Durable or the schema.
+- Renderer: no Node integration, context isolation and sandbox on, a narrow preload API, validated senders and payloads. Provider secrets stay in Heartwood.
 - Never commit secrets, transcripts, private memories, local SQLite data or prompts with private content.
 - Pin dependency versions. A new framework, database or process manager needs the owner's approval.
 
@@ -36,7 +36,7 @@ pnpm typecheck && pnpm test && pnpm build && pnpm run docs   # every change
 pnpm e2e:isolated   # only when needed: desktop smoke suite in OrbStack Docker + Linux + Xvfb
 ```
 
-Desktop E2E is slow; do not run it on every change. Run it only for the cases listed in [ADR-0010](docs/DECISIONS/0010-lean-verification.md#decision) (desktop host, IPC, Engine lifecycle, bridge contracts, the E2E harness, runtime upgrades), at the end of a milestone, or when the owner asks. Use `pnpm run docs`, not `pnpm docs`. On macOS, run desktop E2E only through `pnpm e2e:isolated`. Never run native Electron E2E or set `WIVYN_ALLOW_NATIVE_E2E=1` unless the owner opts in. A Docker failure is a blocker, not a reason to fall back to native.
+Desktop E2E is slow; do not run it on every change. Run it only for the cases listed in [ADR-0010](docs/DECISIONS/0010-lean-verification.md#decision) (desktop host, IPC, Heartwood lifecycle, bridge contracts, the E2E harness, runtime upgrades), at the end of a milestone, or when the owner asks. Use `pnpm run docs`, not `pnpm docs`. On macOS, run desktop E2E only through `pnpm e2e:isolated`. Never run native Electron E2E or set `WIVYN_ALLOW_NATIVE_E2E=1` unless the owner opts in. A Docker failure is a blocker, not a reason to fall back to native.
 
 ## Delivery
 

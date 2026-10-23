@@ -11,9 +11,9 @@ WORKDIR /work
 RUN chown node:node /work
 COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --chown=node:node apps/desktop/package.json apps/desktop/
-COPY --chown=node:node apps/engine/package.json apps/engine/
-COPY --chown=node:node apps/renderer/package.json apps/renderer/
-COPY --chown=node:node packages/contracts/package.json packages/contracts/
+COPY --chown=node:node apps/heartwood/package.json apps/heartwood/
+COPY --chown=node:node apps/pergola/package.json apps/pergola/
+COPY --chown=node:node packages/accord/package.json packages/accord/
 USER node
 ENV CI=1 WIVYN_E2E_SANDBOX=1
 RUN pnpm install --frozen-lockfile && ELECTRON_GET_USE_PROXY=1 pnpm exec install-electron

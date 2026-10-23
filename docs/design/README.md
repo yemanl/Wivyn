@@ -38,7 +38,7 @@ Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conv
 | Client state | Zustand | UI state only; Engine data stays in the existing hooks and IPC |
 | Toasts | Sonner | Drop its `next-themes` peer; there is one theme |
 
-`apps/renderer` enforces this table through [`apps/renderer/stack.json`](../../apps/renderer/stack.json); see [ADR-0011](../DECISIONS/0011-frontend-v2.md).
+`apps/pergola` enforces this table through [`apps/pergola/stack.json`](../../apps/pergola/stack.json); see [ADR-0011](../DECISIONS/0011-frontend-v2.md).
 
 Dependency rules:
 
@@ -59,7 +59,7 @@ These are visual patterns to reuse where an implemented feature needs them, not 
 
 ## Tokens
 
-**These tokens fix the colour palette only.** The owner chose **藤雾 (Wisteria Mist)** on 2026-10-23 from three prototypes, for the feeling of purple, noble, calm and longing (思念). Component design, detailed layout, spacing and type are not decided yet; when they are designed, they must take every colour from these tokens. The source of truth is [`apps/renderer/src/theme.css`](../../apps/renderer/src/theme.css).
+**These tokens fix the colour palette only.** The owner chose **藤雾 (Wisteria Mist)** on 2026-10-23 from three prototypes, for the feeling of purple, noble, calm and longing (思念). Component design, detailed layout, spacing and type are not decided yet; when they are designed, they must take every colour from these tokens. The source of truth is [`apps/pergola/src/theme.css`](../../apps/pergola/src/theme.css).
 
 Light theme only. The system font only (SF Pro / PingFang SC), no remote fonts. The whole window sits in a faint wisteria grey so no colour jumps out; ink is violet-black, never pure black; fog blue marks "not yet" states. Every text pair used for reading is at least 4.5:1.
 
@@ -100,4 +100,4 @@ The earlier exploration log (photos, palettes, voided 墨紫 sign-off) stays out
 
 ## Frontend v2 (2026-10)
 
-The previous renderer and its T-7…T-14 application log were deleted on 2026-10-23; they remain in git history before [ADR-0011](../DECISIONS/0011-frontend-v2.md). The rewrite in `apps/renderer` follows this baseline and the rules in its [README](../../apps/renderer/README.md). Its feature list comes from the [product component tree](component-tree.md).
+The previous renderer and its T-7…T-14 application log were deleted on 2026-10-23; they remain in git history before [ADR-0011](../DECISIONS/0011-frontend-v2.md). The rewrite in `apps/pergola` follows this baseline and the rules in its [README](../../apps/pergola/README.md). Its feature list comes from the [product component tree](component-tree.md).

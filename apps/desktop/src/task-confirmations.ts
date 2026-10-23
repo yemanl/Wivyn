@@ -1,7 +1,7 @@
 import { chmod, open, rename, writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { TaskConfirmationJournalSchema, ReviewedTaskAdmissionSchema, fitsTaskConfirmation, MAX_TASK_CONFIRMATION_FILE_BYTES } from '@wivyn/contracts';
-import type { ReviewedTaskAdmission, TaskAdmissionComparison, TaskSummary } from '@wivyn/contracts';
+import { TaskConfirmationJournalSchema, ReviewedTaskAdmissionSchema, fitsTaskConfirmation, MAX_TASK_CONFIRMATION_FILE_BYTES } from '@wivyn/accord';
+import type { ReviewedTaskAdmission, TaskAdmissionComparison, TaskSummary } from '@wivyn/accord';
 
 export class TaskConfirmationPreflightError extends Error { constructor() { super('confirmation_full'); } }
 
