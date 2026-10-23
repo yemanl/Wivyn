@@ -93,4 +93,4 @@ The earlier exploration log (photos, palettes, voided 墨紫 sign-off) stays out
 
 ## Frontend v2 (2026-10)
 
-The previous renderer and its T-7…T-14 application log were deleted on 2026-10-23; they remain in git history before [ADR-0011](../DECISIONS/0011-frontend-v2.md). The rewrite in `apps/renderer` follows this baseline and the rules in its [README](../../apps/renderer/README.md). Its feature list comes from the product component tree (WIVYN-2).
+The previous renderer and its T-7…T-14 application log were deleted on 2026-10-23; they remain in git history before [ADR-0011](../DECISIONS/0011-frontend-v2.md). The rewrite in `apps/renderer` follows this baseline and the rules in its [README](../../apps/renderer/README.md). Its feature list comes from the [product component tree](component-tree.md).

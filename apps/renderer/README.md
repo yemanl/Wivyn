@@ -17,7 +17,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `stack.json` | The allowed packages, one library per job |
 | `preview/` | Development-only browser preview with contract-validated sample data |
 
-New code goes under a folder named for the product component it builds, following the product component tree (WIVYN-2).
+New code goes under a folder named for the product component it builds, following the [product component tree](../../docs/design/component-tree.md).
 
 ## Rules
 
