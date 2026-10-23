@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useBridgeRead } from '@/lib/use-bridge-read';
+import { ConversationTranscript } from '@/transcript/ConversationTranscript';
+import type { ReadingPosition } from '@/transcript/model';
 import { AppSidebar } from './AppSidebar';
 import { EngineIndicator, engineOf } from './EngineStatus';
 import { useShell, type Page } from './shell-store';
@@ -21,7 +23,10 @@ export function AppShell() {
   const engine = engineOf(health, graceOver || health.status === 'ready');
   const conversations = useConversations();
 
-  const list = conversations.list.status === 'ready' ? conversations.list.value : null;
+  const lastList = useRef(conversations.list.status === 'ready' ? conversations.list.value : null);
+  if (conversations.list.status === 'ready') lastList.current = conversations.list.value;
+  const list = lastList.current;
+  const positions = useRef(new Map<string, ReadingPosition>());
   const current = list?.conversations.find(item => item.conversationId === list.selectedConversationId);
   const title = page === 'conversation' ? current?.title ?? '' : pageTitle[page];
 
@@ -33,13 +38,17 @@ export function AppShell() {
         <div className="ml-auto"><EngineIndicator engine={engine} /></div>
       </div>
       <AppSidebar engine={engine} conversations={conversations} />
-      <SidebarInset className="min-w-0 overflow-hidden">
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <header className="flex h-11 shrink-0 items-center px-5">
           <h1 className="truncate text-sm font-medium">{title}</h1>
         </header>
-        <div className="grid flex-1 place-items-center text-sm text-subtle-foreground">
-          {page === 'conversation' && !current ? '选一个对话，或新建一个。' : '这一页正在重建。'}
-        </div>
+        {page === 'conversation' && current ? (
+          <ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} />
+        ) : (
+          <div className="grid min-h-0 flex-1 place-items-center text-sm text-subtle-foreground">
+            {page === 'conversation' ? '选一个对话，或新建一个。' : '这一页正在重建。'}
+          </div>
+        )}
       </SidebarInset>
     </SidebarProvider>
   );

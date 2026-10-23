@@ -1,0 +1,71 @@
+import {
+  ActivityEventSchema, DesktopConversationSchema, SubmissionSchema, type ConversationMetadata, type DesktopBridge, type Snapshot,
+} from '@wivyn/contracts';
+
+type Stream = { conversationId: string; seq: number; generation: string };
+const requestId = (index: number) => SubmissionSchema.shape.requestId.parse(`10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`);
+const answer = (index: number) => [
+  `第 ${index + 1} 条阅读笔记可以归到「方法与实践」里。先记下作者要解决的问题，再留下你自己的判断。`,
+  '今天值得继续追问的是：这个方法在什么条件下成立？下一次阅读时，可以带着这个问题比较不同的答案。',
+  '示例原文 <section>保持为文本</section>，**不会变成 Markdown**。\n这些内容可以直接选择和复制。',
+].join('\n\n');
+
+export function transcriptPreview(params: URLSearchParams, conversations: ConversationMetadata[]) {
+  const scenario = params.get('transcript');
+  const activityScenario = params.get('activity');
+  const reads = new Map<string, number>();
+  const streams = new Map<string, Stream>();
+  let disrupted = false;
+  const capabilities: Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'> = {
+    attach: async conversationId => {
+      if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
+      if (scenario === 'delayed') await new Promise(resolve => setTimeout(resolve, 800));
+      const streamId = crypto.randomUUID();
+      streams.set(streamId, { conversationId, seq: 0, generation: crypto.randomUUID() });
+      return { streamId };
+    },
+    poll: async streamId => {
+      const stream = streams.get(streamId);
+      if (!stream) throw new Error('activity_unavailable');
+      if (activityScenario === 'reconnect' && stream.seq >= 3 && !disrupted) {
+        disrupted = true;
+        throw new Error('runtime_unavailable');
+      }
+      stream.seq += 1;
+      const live = activityScenario === 'live' || activityScenario === 'reconnect';
+      const toolCount = live ? Math.min(3, Math.ceil(stream.seq / 4)) : 3;
+      const tools = ['skills_list', 'read_text_file', 'search_text'].slice(0, toolCount).map((name, index) => ({ id: String(index + 1).padStart(32, '0'), name, status: live && index === toolCount - 1 ? 'running' : 'completed' }));
+      const projection = {
+        status: live ? 'tools' : 'idle', tools, requests: [], windowed: activityScenario === 'windowed',
+        provisional: live ? { text: Array.from({ length: Math.min(12, Math.ceil(stream.seq / 4)) }, (_, index) => `正在整理第 ${index + 1} 个要点。这里是临时生成的内容，保存完成前仍可能变化。`).join('\n\n'), truncated: false } : null,
+      };
+      return [ActivityEventSchema.parse({ schemaVersion: 1, conversationId: stream.conversationId, streamId, seq: stream.seq, snapshotGeneration: stream.generation, kind: stream.seq === 1 ? 'snapshot' : 'update', projection })];
+    },
+    detach: async streamId => { streams.delete(streamId); return null; },
+  };
+  const getConversation: DesktopBridge['getConversation'] = async conversationId => {
+    if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
+    const id = conversationId ?? conversations[0]?.conversationId;
+    if (!id) throw new Error('conversation_not_found');
+    const count = (reads.get(id) ?? 0) + 1;
+    reads.set(id, count);
+    if (scenario === 'delayed') await new Promise(resolve => setTimeout(resolve, 900));
+    if (scenario === 'error' || scenario === 'refresh-error' && count > 1) throw new Error('runtime_unavailable');
+    const length = scenario === 'empty' ? 0 : scenario === 'long' || scenario === 'delayed' || scenario === 'refresh-error' ? 18 : scenario === 'updates' ? Math.min(40, 18 + count) : 3;
+    const requests: Snapshot['requests'] = Array.from({ length }, (_, index) => ({ requestId: requestId(index), message: `阅读笔记 ${index + 1}。请帮我梳理这段内容，并保留之后继续讨论的问题。`, durable: true, outcome: { status: 'answered', answer: answer(index) } }));
+    if (scenario === 'states') {
+      requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', durable: true, outcome: { status: 'pending' } });
+      requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', durable: true, outcome: { status: 'failed', code: 'provider_failed' } });
+    }
+    const pending = scenario === 'states' || scenario === 'dedup' || scenario === 'conflict' ? {
+      schemaVersion: 1, conversationId: id,
+      requestId: scenario === 'states' ? requestId(72) : requestId(0),
+      message: scenario === 'dedup' ? requests[0]?.message : scenario === 'conflict' ? '这是同一个请求身份下保留的不同输入。' : '这条输入保留在本机，发送结果还没有确认。',
+    } : null;
+    return DesktopConversationSchema.parse({
+      snapshot: { schemaVersion: 1, conversationId: id, requests, progress: { durable: false, observedAt: new Date().toISOString(), agent: params.get('agent') ?? 'ready', state: scenario === 'states' ? 'working' : params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'idle' } },
+      pending,
+    });
+  };
+  return { capabilities, getConversation };
+}

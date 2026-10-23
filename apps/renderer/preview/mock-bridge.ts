@@ -1,9 +1,10 @@
 // Development-only stand-in for the preload bridge, so the UI can be designed in a plain browser.
 // Never imported by src/ and never part of `vite build`. Every sample value is parsed by its contract.
 import {
-  ConversationMetadataSchema, ConversationPinsSchema, HealthSchema, InboxFilteredInputSchema, InboxFilteredPageSchema,
+  ConversationMetadataSchema, ConversationPinsSchema, DesktopConversationListSchema, HealthSchema, InboxFilteredInputSchema, InboxFilteredPageSchema,
   InboxItemSchema, type ConversationMetadata, type ConversationPins, type DesktopBridge,
 } from '@wivyn/contracts';
+import { transcriptPreview } from './transcript';
 
 const params = new URLSearchParams(location.search);
 const agent = params.get('agent') ?? 'ready';
@@ -60,7 +61,15 @@ const unavailable = (name: string) => () => {
   return Promise.reject(new Error('Not available in the design preview'));
 };
 
-const implemented: Partial<Omit<DesktopBridge, 'proactive'>> & { proactive: Partial<DesktopBridge['proactive']> } = {
+const transcript = transcriptPreview(params, conversations);
+const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & { proactive: Partial<DesktopBridge['proactive']>; capabilities: Partial<DesktopBridge['capabilities']> } = {
+  getConversation: transcript.getConversation,
+  capabilities: new Proxy(transcript.capabilities, {
+    get: (target, key) => {
+      if (typeof key === 'symbol' || key === 'then') return undefined;
+      return Reflect.get(target, key) ?? unavailable(`capabilities.${key}`);
+    },
+  }),
   proactive: new Proxy(proactive, {
     get: (target, key) => {
       if (typeof key === 'symbol' || key === 'then') return undefined;
@@ -71,7 +80,7 @@ const implemented: Partial<Omit<DesktopBridge, 'proactive'>> & { proactive: Part
     if (engineDown) throw new Error('runtime_unavailable');
     return HealthSchema.parse({ schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent });
   },
-  listConversations: async () => ({ schemaVersion: 2, conversations: [...conversations], selectedConversationId: selected as never, selectionWarning: null }),
+  listConversations: async () => DesktopConversationListSchema.parse({ schemaVersion: 2, conversations: [...conversations], selectedConversationId: selected, selectionWarning: null }),
   selectConversation: async id => { selected = id; },
   updateConversation: async input => {
     const index = conversations.findIndex(item => item.conversationId === input.conversationId);
