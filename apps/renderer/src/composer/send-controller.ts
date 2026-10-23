@@ -2,7 +2,7 @@ import type { DesktopBridge, Submission } from '@wivyn/contracts';
 
 export const MAX_MESSAGE = 4000;
 
-export type SendPort = Pick<DesktopBridge, 'submitMessage' | 'getConversation'>;
+export type SendPort = Pick<DesktopBridge, 'submitMessage' | 'getConversation' | 'cancelTurn'>;
 
 /** Why a message was confirmed not saved. The draft stays editable and the next send draws a new ID. */
 export type NotSent = 'agent_not_configured' | 'conversation_archived' | 'journal_full' | 'other';
@@ -16,7 +16,16 @@ export type SendPhase =
   | { kind: 'unresolved'; submission: Submission }
   | { kind: 'not_sent'; reason: NotSent };
 
-export type ComposerState = { draft: string; phase: SendPhase };
+export type ComposerState = {
+  draft: string;
+  phase: SendPhase;
+  /** Last admitted submission: the turn the stop button targets until a snapshot shows it terminal. */
+  turn?: Submission | undefined;
+  /** The engine affirmed no outstanding work; suppresses stale pending signals until the next send. */
+  quiet?: true | undefined;
+  /** A stop is in flight. `verify` marks a lost reply that is re-checked by request ID. */
+  stopping?: { requestId: string; verify: boolean } | undefined;
+};
 
 const IDLE: ComposerState = { draft: '', phase: { kind: 'idle' } };
 const CODES = ['agent_not_configured', 'conversation_archived'] as const;
@@ -74,11 +83,41 @@ export class SendController {
       const result = await this.port.submitMessage(submission);
       // Main refused before writing anything: nothing was saved or journaled.
       if ('code' in result) return this.set(id, { phase: { kind: 'not_sent', reason: 'journal_full' } });
-      this.set(id, { draft: '', phase: { kind: 'idle' } });
+      this.set(id, { draft: '', phase: { kind: 'idle' }, turn: submission, quiet: undefined });
     } catch (error) {
       this.set(id, { phase: { kind: 'checking', submission, reason: notSentReason(error) } });
       await this.check(id);
     }
+  }
+
+  /**
+   * Stop the conversation's outstanding generation. The saved message stays and the draft stays
+   * editable; sends stay allowed. A lost reply is never guessed: the same request ID is re-checked
+   * against the snapshot until it reads back terminal.
+   */
+  async stop(id: string, requestId: string) {
+    if (this.get(id).stopping) return;
+    this.set(id, { stopping: { requestId, verify: false } });
+    try {
+      const outcome = await this.port.cancelTurn({ conversationId: id, requestId });
+      if (this.get(id).stopping?.requestId !== requestId) return;
+      // The engine resolves the cancel only once nothing is outstanding; pending means keep checking.
+      if (outcome.status === 'pending') this.set(id, { stopping: { requestId, verify: true } });
+      else this.set(id, { stopping: undefined, turn: undefined, quiet: true });
+    } catch {
+      if (this.get(id).stopping?.requestId === requestId) this.set(id, { stopping: { requestId, verify: true } });
+    }
+  }
+
+  /** Snapshot step for a stop whose outcome was unknown. A failed read decides nothing; the timer retries. */
+  async checkStop(id: string) {
+    const stopping = this.get(id).stopping;
+    if (!stopping?.verify) return;
+    let read;
+    try { read = await this.port.getConversation(id); } catch { return; }
+    if (this.get(id).stopping !== stopping) return;
+    const request = read.snapshot.requests.find(item => item.requestId === stopping.requestId);
+    if (request && request.outcome.status !== 'pending') this.set(id, { stopping: undefined, turn: undefined, quiet: true });
   }
 
   /** Decide a lost reply from a snapshot read started now. A failed read decides nothing; call again later. */
@@ -90,7 +129,8 @@ export class SendController {
     try { read = await this.port.getConversation(id); } catch { return; }
     if (this.get(id).phase !== phase) return;
     const saved = read.snapshot.requests.find(request => request.requestId === submission.requestId);
-    if (saved?.message === submission.message) this.set(id, { draft: '', phase: { kind: 'idle' } });
+    // Confirmed saved means the engine holds it as a live turn: the stop button targets it.
+    if (saved?.message === submission.message) this.set(id, { draft: '', phase: { kind: 'idle' }, turn: submission, quiet: undefined });
     else if (read.pending?.requestId === submission.requestId) this.set(id, { phase: { kind: 'unresolved', submission } });
     else this.set(id, { phase: { kind: 'not_sent', reason } });
   }

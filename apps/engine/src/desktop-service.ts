@@ -12,6 +12,8 @@ import { skillInstructionsRequest } from './skill-inspection-service.js';
 import { MAX_SKILL_REQUEST_BYTES } from '@wivyn/contracts';
 import { conversationPinsRequest } from './conversation-pins-service.js';
 import { MAX_PIN_BYTES } from '@wivyn/contracts';
+import { turnCancelRequest } from './turn-cancel-service.js';
+import { MAX_TURN_CANCEL_BYTES } from '@wivyn/contracts';
 import { randomUUID } from 'node:crypto';
 import { DesktopHostRequestSchema, DesktopHostReplySchema, DesktopLifecycleSchema } from '@wivyn/contracts';
 import { ProactiveReplySchema, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/contracts';
@@ -69,13 +71,14 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
   port.on('message', event => {
     let parsed;
     try {
-      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 14 ? MAX_RUN_NOW_COMPARE_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 13 ? MAX_OCCURRENCE_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 12 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 11 ? MAX_ROUTINE_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 10 ? MAX_INBOX_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 9 ? MAX_SKILL_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 8 ? MAX_PIN_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
+      if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 15 ? MAX_TURN_CANCEL_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 14 ? MAX_RUN_NOW_COMPARE_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 13 ? MAX_OCCURRENCE_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 12 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 11 ? MAX_ROUTINE_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 10 ? MAX_INBOX_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 9 ? MAX_SKILL_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 8 ? MAX_PIN_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
       parsed = DesktopRequestSchema.safeParse(event.data);
     } catch { return; }
     if (!parsed.success) return;
     const request = parsed.data;
     if (request.operation === 'close') agent?.proactive.seal();
     const run = async () => {
+      if (request.schemaVersion === 15) { port.postMessage(await turnCancelRequest(agent, request)); return; }
       if (request.schemaVersion === 14) { port.postMessage(await runNowCompareRequest(agent, request)); return; }
       if (request.schemaVersion === 13) { port.postMessage(await occurrenceGetRequest(agent, request)); return; }
       if (request.schemaVersion === 12) { port.postMessage(await taskAdmissionCompareRequest(agent, request)); return; }
@@ -200,7 +203,8 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
       memoryOperations.add(operation); void operation.finally(() => memoryOperations.delete(operation)); return;
     }
     // Memory CRUD never waits for chat admission or model work in the legacy queue.
-    if (request.schemaVersion === 13 || request.schemaVersion === 11 || request.schemaVersion === 10 || request.schemaVersion === 9 || request.schemaVersion === 8 || request.schemaVersion === 7 || request.schemaVersion === 6 || request.schemaVersion === 3 || request.schemaVersion === 4 || request.schemaVersion === 5 && !request.operation.startsWith('activity_')) {
+    // Turn cancel runs here too: abort can wait for idle, and must never stall the legacy chat queue.
+    if (request.schemaVersion === 15 || request.schemaVersion === 13 || request.schemaVersion === 11 || request.schemaVersion === 10 || request.schemaVersion === 9 || request.schemaVersion === 8 || request.schemaVersion === 7 || request.schemaVersion === 6 || request.schemaVersion === 3 || request.schemaVersion === 4 || request.schemaVersion === 5 && !request.operation.startsWith('activity_')) {
       const operation = run();
       memoryOperations.add(operation);
       void operation.finally(() => memoryOperations.delete(operation));

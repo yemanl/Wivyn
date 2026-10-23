@@ -19,3 +19,4 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0010: Lean verification](0010-lean-verification.md)
 - [ADR-0011: Frontend v2, a full renderer rewrite on a fixed stack](0011-frontend-v2.md)
 - [ADR-0012: Develop directly on main](0012-direct-to-main.md)
+- [ADR-0013: Conversation turn cancellation](0013-turn-cancellation.md)

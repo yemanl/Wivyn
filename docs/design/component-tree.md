@@ -16,6 +16,8 @@ WIVYN-5 使用 [AI Elements Conversation](https://elements.ai-sdk.dev/components
 
 WIVYN-6 范围调整（2026-10-23）：owner 决定暂不做 Composer 的停止。`window.wivyn` 没有取消对话回合的方法，发送中只显示忙碌状态；Composer 已接入：输入法保护、按对话保存草稿、回复丢失后先读快照再用同一 ID 原样重试，待 owner 视觉确认。停止在 [WIVYN-17](https://linear.app/yeman/issue/WIVYN-17/composer-stop-cancel-a-conversation-turn) 跟踪，等 Engine 支持后再接。
 
+WIVYN-17（2026-10-23）：停止落地。Engine 新增私有 `turn_cancel`（v15），Composer 的发送按钮在回合进行中按 wisteria 规格交叉淡入淡出为停止（`data-prompt-mode` 标注 send/busy/stop/stopping 四态）；点击取消该对话所有未完成的生成（进行中的回合中止、排队中的消息撤下），已保存的消息不撤回，已生成的部分文本以「Wivyn · 已停止」保留在转写里。取消回复丢失时按同一请求 ID 读快照核对，不盲发。转写数据提升为共享 store，Composer 只读订阅，全程单一活动流 watcher。待 owner 视觉确认。
+
 WIVYN-7（2026-10-23）：Confirmation 用 AI Elements Confirmation 的仓库内源码，按 Wivyn 自己的状态显示。批准只认 owner 的真实点击；不可撤销的影响（替换文件）需长按约 1.2 秒，提前松开取消。适配器覆盖文件 Action、Run now 和任务确认；本期只有卡片、适配器和预览（`preview/confirmation.html`），接入 ActionConfirmation、RoutinesView 和 NewTask 由各自的 issue 完成。待 owner 视觉确认。
 
 WIVYN-8（2026-10-23）：InboxPage 分「动态」和「Routines」两个标签。动态按 需要你 / 今天 / 更早 分组，筛选只留 Engine 支持的 全部 / 未读 / 已隐藏（不按类型筛，避免空页翻页）；行由共享 WorkRow 构成，读取目标拿标题，原地展开详情，悬停给 已读/未读、隐藏。Routines 不用筛选，按 进行中 / 已暂停 / 已结束 分组，待确认提案置顶，用 Confirmation 显示（「忽略」只在本窗口搁置，Engine 无拒绝）。本期未做：Run now（RunReceipt、RunNowRecovery）、RoutineEditor、RevisionConflict、ResultReference、FindBar、TasksView、后台运行开关。待 owner 视觉确认。

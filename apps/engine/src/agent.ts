@@ -7,8 +7,8 @@ import { resolve, sep } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, defineDocFamily, Harness, defineExtension, section, hook, GenerationTask, CompactionTask, LiveDoc } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema } from '@wivyn/contracts';
-import type { ActionDecision, ActionResume, Submission, ConversationUpdate } from '@wivyn/contracts';
+import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema, TurnCancelInputSchema } from '@wivyn/contracts';
+import type { ActionDecision, ActionResume, Submission, ConversationUpdate, TurnCancelOutcome } from '@wivyn/contracts';
 import { createAutomaticMemory, createAutomaticInference } from './memory/automatic.js';
 import { MemoryStoreDoc, applyAutoDecisionInTx } from './memory/store.js';
 import { createMemoryPolicy, memoryPolicyInTx, MAX_SUPPRESSIONS } from './memory/policy.js';
@@ -22,7 +22,7 @@ import type { ProviderConfiguration } from './provider.js';
 import { createActionStore, createActionFilesystem, createActionService, createActionExtension } from './actions/index.js';
 import { createSkillsLoader, createSkillsExtension, createSkillSettingsPort, SkillSettingsDoc } from './skills/index.js';
 import type { SkillsLoader } from './skills/index.js';
-import type { Extension, Tx, ConversationId } from '@earendil-works/pi-durable';
+import type { Extension, Tx, ConversationId, SubmissionRecord, EntryRecord, EntryId } from '@earendil-works/pi-durable';
 import { createWebExtension } from './web/extension.js';
 import type { WebPorts } from './web/extension.js';
 import { McpService, createMcpExtension, createMcpSettingsPort, McpSettingsDoc, validateSettings, initialSettings } from './mcp/index.js';
@@ -74,6 +74,30 @@ function metadata(conversationId: string) {
 export class AdmissionError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
+
+/** Settled turn state of an admitted request. An aborted settlement is a cancellation, not a provider failure. */
+function turnStatus(record: SubmissionRecord | undefined): 'answered' | 'cancelled' | 'failed' | 'pending' {
+  if (record?.type === 'input' && record.status === 'done') return 'answered';
+  if (record?.type === 'input' && record.status === 'unanswered') return record.reason === 'aborted' ? 'cancelled' : 'failed';
+  return 'pending';
+}
+
+/** A cancelled turn keeps its generated partial: the aborted assistant entries between the request's user entry and the next one. */
+function partialAnswer(entries: readonly EntryRecord[], userEntry: EntryId | undefined): string {
+  if (userEntry === undefined) return '';
+  const segments: string[] = [];
+  for (const entry of entries.slice(entries.findIndex(item => item.id === userEntry) + 1)) {
+    if (entry.kind === 'pi.user') break;
+    if (entry.kind !== 'pi.assistant') continue;
+    for (const message of entry.model ?? []) {
+      if (message.role === 'assistant' && message.stopReason === 'aborted') {
+        segments.push(message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n'));
+      }
+    }
+  }
+  return segments.filter(text => text.length > 0).join('\n');
+}
+
 
 export class PrivateTransportRequiredError extends Error {
   constructor() { super('Workspace and memory data and history require private Engine IPC. Use Electron; the HTTP development adapter is disabled.'); }
@@ -750,14 +774,26 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
               if (text === undefined) throw new Error('Committed answer missing.');
               return { ...request, durable: true, outcome: { status: 'answered', answer: text } };
             }
-            return { ...request, durable: true, outcome: record?.status === 'unanswered'
-              ? { status: 'failed', code: 'provider_failed' } : { status: 'pending' } };
+            const status = turnStatus(record);
+            return { ...request, durable: true, outcome: status === 'cancelled'
+              ? { status: 'cancelled', partial: partialAnswer(state.value.entries, record?.type === 'input' ? record.entry : undefined) }
+              : status === 'failed' ? { status: 'failed', code: 'provider_failed' } : { status: 'pending' } };
           });
           const pending = requests.some(request => request.outcome.status === 'pending');
           return SnapshotSchema.parse({ schemaVersion: 1, conversationId: stored.conversationId, requests,
             progress: { durable: false, observedAt: new Date().toISOString(), agent: readiness,
               state: readiness === 'unavailable' ? 'unavailable' : pending ? readiness === 'ready' ? 'working' : 'awaiting_configuration' : 'idle' } });
         } finally { state.dispose(); }
+      },
+      /** Cancel the conversation's outstanding generation (live turn and queued inputs). Saved messages stay; repeated calls are safe. */
+      async cancelTurn(input: { conversationId: string; requestId: string }): Promise<{ requestId: string; outcome: TurnCancelOutcome }> {
+        const parsed = TurnCancelInputSchema.parse(input);
+        if (closing || sealed || readiness !== 'ready') throw new AdmissionError(503, readiness === 'unavailable' ? 'runtime_unavailable' : 'agent_not_configured');
+        const { conversation } = await lookup(parsed.conversationId);
+        if (!(await ledger(conversation)).requests.some(request => request.requestId === parsed.requestId)) throw new AdmissionError(404, 'unknown_request');
+        const record = await conversation.commit(async tx => tx.submissionByRequest(conversation.id, parsed.requestId), context);
+        if (turnStatus(record) === 'pending') await conversation.abort(context);
+        return { requestId: parsed.requestId, outcome: { status: turnStatus(await conversation.commit(async tx => tx.submissionByRequest(conversation.id, parsed.requestId), context)) } };
       },
       async submit(input: Submission, submissionTransport: 'private' | 'http' = transport) {
         const admit = async () => {

@@ -10,10 +10,11 @@ assertNativeE2E();
 declare global { interface Window { wivyn: DesktopBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
+export const PARTIAL = 'Partial answer before stop.';
 export type Desktop = {
   directory: string; calls: () => number;
-  /** How the offline provider replies: the fixed answer, or an authentication failure. */
-  mode(value: 'answer' | 'fail'): void;
+  /** How the offline provider replies: the fixed answer, a held partial stream, or an authentication failure. */
+  mode(value: 'answer' | 'fail' | 'stall'): void;
   capture(name: string): Promise<void>;
   launch(options?: { keyless?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
@@ -23,13 +24,19 @@ export const test = base.extend<{ desktop: Desktop }>({
     const directory = await mkdtemp(join(tmpdir(), 'wivyn-electron-'));
     const data = join(directory, 'engine');
     let calls = 0;
-    let mode: 'answer' | 'fail' = 'answer';
+    let mode: 'answer' | 'fail' | 'stall' = 'answer';
     const server = createServer(async (request, response) => {
       if (request.url !== '/v1/chat/completions' || request.headers.authorization !== 'Bearer offline-fixture-key') { response.writeHead(400); response.end(); return; }
       calls++;
       for await (const _chunk of request);
       if (mode === 'fail') { response.writeHead(401); response.end(JSON.stringify({ error: { message: 'PRIVATE_PROVIDER_ERROR', type: 'authentication_error' } })); return; }
       const chunk = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+      if (mode === 'stall') {
+        // One content delta, then the stream stays open: the turn keeps working until stopped.
+        response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        response.write(chunk({ role: 'assistant', content: PARTIAL }, null));
+        return;
+      }
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       response.end(chunk({ role: 'assistant', content: ANSWER }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n');
     });

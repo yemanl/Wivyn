@@ -1,11 +1,14 @@
 import { useRef, type ComponentProps, type KeyboardEvent } from 'react';
-import { ArrowUpIcon, LoaderCircleIcon } from 'lucide-react';
+import { ArrowUpIcon, LoaderCircleIcon, SquareIcon } from 'lucide-react';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
 import { sendsOnEnter } from '@/composer/keys';
 import { cn } from '@/lib/utils';
 
 // AI Elements Prompt Input, trimmed to the form, textarea, footer and submit: no attachments,
-// model select, command menu or stop (the Engine cannot cancel a turn yet, WIVYN-17).
+// model select or command menu. The submit crossfades into stop (Cult UI): two stacked buttons,
+// opacity and transform only.
+
+export type PromptInputMode = 'send' | 'busy' | 'stop' | 'stopping';
 
 export function PromptInput({ className, children, onSubmit, ...props }: Omit<ComponentProps<'form'>, 'onSubmit'> & { onSubmit: () => void }) {
   return (
@@ -40,10 +43,17 @@ export function PromptInputFooter({ className, ...props }: Omit<ComponentProps<t
   return <InputGroupAddon align="block-end" className={cn('justify-between gap-2 px-3 pb-2.5', className)} {...props} />;
 }
 
-export function PromptInputSubmit({ busy, className, ...props }: ComponentProps<typeof InputGroupButton> & { busy: boolean }) {
+export function PromptInputSubmit({ mode = 'send', onStop, className, ...props }: ComponentProps<typeof InputGroupButton> & { mode?: PromptInputMode | undefined; onStop?: (() => void) | undefined }) {
+  const stopped = mode === 'stop' || mode === 'stopping';
+  const fade = 'transition-[opacity,transform] duration-200 ease-out';
   return (
-    <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={busy ? '正在发送' : '发送'} aria-busy={busy} className={cn('ml-auto', className)} {...props}>
-      {busy ? <LoaderCircleIcon className="animate-spin" /> : <ArrowUpIcon />}
-    </InputGroupButton>
+    <span data-prompt-mode={mode} className={cn('relative ml-auto inline-flex', className)}>
+      <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={mode === 'busy' ? '正在发送' : '发送'} aria-busy={mode === 'busy'} tabIndex={stopped ? -1 : undefined} className={cn(fade, stopped && 'pointer-events-none scale-[.88] opacity-0')} {...props}>
+        {mode === 'busy' ? <LoaderCircleIcon className="animate-spin" /> : <ArrowUpIcon />}
+      </InputGroupButton>
+      <InputGroupButton type="button" variant="default" size="icon-sm" aria-label="停止" aria-busy={mode === 'stopping'} onClick={onStop} disabled={mode === 'stopping'} className={cn('absolute inset-0', fade, stopped ? 'opacity-100' : 'pointer-events-none scale-[.88] opacity-0')}>
+        {mode === 'stopping' ? <LoaderCircleIcon className="animate-spin" /> : <SquareIcon className="size-3 fill-current" />}
+      </InputGroupButton>
+    </span>
   );
 }

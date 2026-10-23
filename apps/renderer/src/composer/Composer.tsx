@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import type { Engine } from '@/app-shell/EngineStatus';
+import { useTranscriptState } from '@/transcript/use-transcript';
 import { Button } from '@/components/ui/button';
-import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from '@/components/ui/prompt-input';
+import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, type PromptInputMode } from '@/components/ui/prompt-input';
 import { cn } from '@/lib/utils';
 import { isLocked, MAX_MESSAGE, type NotSent, type SendPhase } from './send-controller';
 import { composer, useComposer } from './use-composer';
@@ -27,7 +28,8 @@ function notice(phase: SendPhase, engine: Engine, archived: boolean) {
 
 /** The docked input of a conversation. Its draft and send survive switching conversations. */
 export function Composer({ conversationId, engine, archived }: { conversationId: string; engine: Engine; archived: boolean }) {
-  const { draft, phase } = useComposer(conversationId);
+  const { draft, phase, turn, quiet, stopping } = useComposer(conversationId);
+  const transcript = useTranscriptState(conversationId);
 
   useEffect(() => { void composer.restore(conversationId); }, [conversationId]);
   // A lost reply is decided only by a fresh snapshot; keep reading until one arrives.
@@ -36,12 +38,32 @@ export function Composer({ conversationId, engine, archived }: { conversationId:
     const timer = setTimeout(() => void composer.check(conversationId), CHECK_AGAIN_MS);
     return () => clearTimeout(timer);
   }, [conversationId, phase]);
+  // Same for a stop whose reply was lost: keep reading until the request reads back terminal.
+  useEffect(() => {
+    if (!stopping?.verify) return;
+    const timer = setTimeout(() => void composer.checkStop(conversationId), CHECK_AGAIN_MS);
+    return () => clearTimeout(timer);
+  }, [conversationId, stopping]);
 
   const locked = isLocked(phase);
   const readOnly = archived || engine === 'offline' || engine === 'connecting';
   const tooLong = draft.trim().length > MAX_MESSAGE;
   const canSend = !locked && !readOnly && engine === 'ready' && !!draft.trim() && !tooLong;
   const message = notice(phase, engine, archived);
+
+  // A turn is outstanding when the snapshot still has a pending request, the activity stream
+  // shows live work, or a just-admitted send has not been observed terminal yet.
+  const pending = transcript.read.status === 'ready'
+    ? [...transcript.read.value.snapshot.requests].reverse().find(request => request.outcome.status === 'pending') ?? null
+    : null;
+  const live = ['queued', 'running', 'tools', 'retrying'].includes(transcript.activity?.projection?.status ?? 'idle');
+  const observed = transcript.read.status === 'ready' && turn
+    ? transcript.read.value.snapshot.requests.find(request => request.requestId === turn.requestId)
+    : undefined;
+  const turnActive = turn !== undefined && (observed === undefined || observed.outcome.status === 'pending');
+  const active = !quiet && (pending !== null || live || turnActive);
+  const stopRequestId = pending?.requestId ?? turn?.requestId ?? null;
+  const mode: PromptInputMode = stopping ? 'stopping' : active ? 'stop' : phase.kind === 'sending' || phase.kind === 'checking' ? 'busy' : 'send';
 
   return (
     <div className="mx-auto w-full max-w-[808px] shrink-0 px-6 pb-5">
@@ -66,7 +88,11 @@ export function Composer({ conversationId, engine, archived }: { conversationId:
           <span className={cn('text-xs tabular-nums', tooLong ? 'text-destructive' : 'text-subtle-foreground')}>
             {draft.trim().length > MAX_MESSAGE * 0.8 ? `${draft.trim().length} / ${MAX_MESSAGE}` : 'Enter 发送，Shift + Enter 换行'}
           </span>
-          <PromptInputSubmit busy={phase.kind === 'sending' || phase.kind === 'checking'} disabled={!canSend} />
+          <PromptInputSubmit
+            mode={mode}
+            disabled={!canSend}
+            onStop={stopRequestId === null ? undefined : () => void composer.stop(conversationId, stopRequestId)}
+          />
         </PromptInputFooter>
       </PromptInput>
     </div>

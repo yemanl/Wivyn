@@ -19,6 +19,16 @@ function SavedMessage({ turn }: { turn: SavedTurn }) {
           <div className="text-xs text-subtle-foreground">Wivyn</div>
           <MessageContent>{turn.outcome.answer}</MessageContent>
         </Message>
+      ) : turn.outcome.status === 'cancelled' ? (
+        <>
+          {turn.outcome.partial && (
+            <Message from="assistant">
+              <div className="text-xs text-subtle-foreground">Wivyn · 已停止</div>
+              <MessageContent>{turn.outcome.partial}</MessageContent>
+            </Message>
+          )}
+          <p className="text-xs text-subtle-foreground" role="status">已停止。你的消息已保存。</p>
+        </>
       ) : turn.outcome.status === 'failed' ? (
         <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>
       ) : <p className="text-xs text-waiting" role="status">消息已保存，等待 Wivyn 回答。</p>}

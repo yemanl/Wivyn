@@ -8,6 +8,7 @@ import { RoutineFilteredRequestSchema, validateRoutineFilteredReply, MAX_ROUTINE
 import { InboxFilteredRequestSchema, validateInboxFilteredReply, MAX_INBOX_FILTER_REQUEST_BYTES } from '@wivyn/contracts';
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply, MAX_SKILL_REQUEST_BYTES, MAX_SKILL_REPLY_BYTES } from '@wivyn/contracts';
 import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYTES } from '@wivyn/contracts';
+import { TurnCancelRequestSchema, validateTurnCancelReply, MAX_TURN_CANCEL_BYTES } from '@wivyn/contracts';
 import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/contracts';
 import { createResidentController, createNotificationAdapter } from './resident/index.js';
 import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/contracts';
@@ -527,6 +528,18 @@ async function start() {
       }
       return { snapshot: reply.value, pending: pending.find(item => item.conversationId === reply.value.conversationId) ?? null };
     });
+  });
+  ipcMain.handle('wivyn:turn_cancel', async (event, ...args: unknown[]) => {
+    // Preload supplies a complete, correlation-bound v15 envelope. No journal: a lost cancel just
+    // leaves the turn running and the owner can stop it again.
+    let request: import('@wivyn/contracts').TurnCancelRequest;
+    try {
+      trusted(event, args, true);
+      if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_TURN_CANCEL_BYTES) throw new Error();
+      request = TurnCancelRequestSchema.parse(args[0]);
+    } catch { throw new Error('invalid_request'); }
+    try { return validateTurnCancelReply(await call(request), request); }
+    catch { return { schemaVersion: 15, id: request.id, kind: 'error', code: 'runtime_unavailable' as const }; }
   });
   ipcMain.handle('wivyn:submit', async (event, ...args: unknown[]) => {
     trusted(event, args, true);

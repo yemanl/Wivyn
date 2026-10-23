@@ -1,7 +1,7 @@
 // Desktop smoke suite: the few journeys whose failure would mean the product is unsafe or broken
 // (ADR-0010). Detailed behaviour belongs in Engine/contract tests and the design preview.
 import type { Page } from '@playwright/test';
-import { test, expect, ANSWER } from './fixtures.js';
+import { test, expect, ANSWER, PARTIAL } from './fixtures.js';
 
 const composer = (page: Page) => page.getByRole('textbox', { name: '消息', exact: true });
 const send = (page: Page) => page.getByRole('button', { name: '发送', exact: true });
@@ -33,7 +33,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
   await expect(send(page)).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, origin: location.href })))
     .toEqual({ node: 'undefined', process: 'undefined', origin: 'wivyn://app/index.html' });
-  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['automaticMemory', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation']);
+  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['automaticMemory', 'cancelTurn', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation']);
   expect(await app.evaluate(({ BrowserWindow }) => {
     const prefs = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
     return { nodeIntegration: prefs.nodeIntegration, contextIsolation: prefs.contextIsolation, sandbox: prefs.sandbox };
@@ -90,6 +90,24 @@ test('provider failure is shown and does not invent an answer', async ({ desktop
   await expect(transcript(page)).toContainText('Synthetic provider failure.');
   await expect(transcript(page)).not.toContainText(ANSWER);
   await expect(transcript(page)).not.toContainText('PRIVATE_PROVIDER_ERROR');
+});
+
+test('stop cancels a working turn, keeps the saved message and the generated partial', async ({ desktop }) => {
+  desktop.mode('stall');
+  const { page } = await desktop.launch();
+  await openFirst(page);
+  await sendMessage(page, 'Synthetic stop diagnostic.');
+  const stop = page.getByRole('button', { name: '停止', exact: true });
+  await expect(page.locator('[data-prompt-mode=stop]')).toBeVisible();
+  await expect(transcript(page).getByText('Agent 正在处理')).toBeVisible();
+  await stop.click();
+  await expect(page.locator('[data-prompt-mode=stopping]')).toBeVisible();
+  await expect(page.locator('[data-prompt-mode=send]')).toBeVisible();
+  await expect(composer(page)).toHaveValue('');
+  await expect(transcript(page).getByText(PARTIAL)).toBeVisible();
+  await expect(transcript(page).getByText('已停止。你的消息已保存。')).toBeVisible();
+  await desktop.capture('turn-stopped');
+  expect(desktop.calls()).toBe(1);
 });
 
 test('conversations: create, rename, switch with separate drafts, archive', async ({ desktop }) => {

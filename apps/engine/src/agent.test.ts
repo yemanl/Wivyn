@@ -12,7 +12,7 @@ import type { Agent } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
 
 async function fakeGateway() {
-  let mode: 'answer' | 'hold' | 'fail' = 'answer';
+  let mode: 'answer' | 'hold' | 'fail' | 'partial' = 'answer';
   let calls = 0;
   const server = createServer(async (request, response) => {
     calls++;
@@ -21,6 +21,12 @@ async function fakeGateway() {
     for await (const _chunk of request) {}
     if (mode === 'hold') return;
     if (mode === 'fail') { response.writeHead(401); response.end(JSON.stringify({ error: { message: 'PRIVATE_ERROR_SENTINEL', type: 'authentication_error' } })); return; }
+    if (mode === 'partial') {
+      // One content delta, then the stream stays open with no finish: the turn hangs mid-generation.
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.write(`data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta: { role: 'assistant', content: 'Partial answer text.' }, finish_reason: null }] })}\n\n`);
+      return;
+    }
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     response.end(`data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta: { role: 'assistant', content: 'Deterministic answer.' }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
   });
@@ -107,6 +113,60 @@ test('provider failure is terminal and snapshot redacts raw SDK errors', async (
     assert.deepEqual(failed.requests[0]?.outcome, { status: 'failed', code: 'provider_failed' });
     assert.equal(JSON.stringify(failed).includes('PRIVATE_ERROR_SENTINEL'), false);
     assert.equal(JSON.stringify(failed).includes('offline-test-key'), false);
+  } finally { await agent.close(); await gateway.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test('cancelTurn aborts a held turn, keeps the saved message and the generated partial, and survives reopen', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wivyn-cancel-'));
+  const gateway = await fakeGateway();
+  gateway.mode('partial');
+  let agent = await openAgent({ dataDirectory: directory, provider: gateway.config() });
+  try {
+    const initial = await agent.snapshot();
+    const input = { conversationId: initial.conversationId, requestId: randomUUID(), message: 'Synthetic cancellable request.' };
+    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, ...input }));
+    for (let attempt = 0; gateway.calls() === 0 && attempt < 200; attempt++) await pause(10);
+    await pause(250); // let the partial delta accumulate before the abort
+    const turn = { conversationId: input.conversationId, requestId: input.requestId };
+    assert.deepEqual(await agent.cancelTurn(turn), { requestId: input.requestId, outcome: { status: 'cancelled' } });
+    const snapshot = await settled(agent);
+    assert.equal(snapshot.requests[0]?.message, input.message);
+    assert.deepEqual(snapshot.requests[0]?.outcome, { status: 'cancelled', partial: 'Partial answer text.' });
+    assert.equal(snapshot.progress.state, 'idle');
+    // Settled fast path: the same cancel repeats the same terminal outcome without new native work.
+    assert.deepEqual(await agent.cancelTurn(turn), { requestId: input.requestId, outcome: { status: 'cancelled' } });
+    await assert.rejects(agent.cancelTurn({ ...turn, requestId: randomUUID() }), error => error instanceof AdmissionError && error.status === 404 && error.code === 'unknown_request');
+    await assert.rejects(agent.cancelTurn({ conversationId: randomUUID(), requestId: input.requestId }), error => error instanceof AdmissionError && error.status === 404 && error.code === 'unknown_conversation');
+    await agent.close();
+    agent = await openAgent({ dataDirectory: directory, provider: gateway.config() });
+    const reopened = await agent.snapshot();
+    assert.deepEqual(reopened.requests[0]?.outcome, { status: 'cancelled', partial: 'Partial answer text.' });
+  } finally { await agent.close(); await gateway.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test('cancelTurn withdraws queued inputs together with the live turn and reports answered races', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wivyn-cancel-queue-'));
+  const gateway = await fakeGateway();
+  gateway.mode('hold');
+  let agent = await openAgent({ dataDirectory: directory, provider: gateway.config() });
+  try {
+    const initial = await agent.snapshot();
+    const first = { conversationId: initial.conversationId, requestId: randomUUID() };
+    const second = { conversationId: initial.conversationId, requestId: randomUUID() };
+    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, ...first, message: 'First held request.' }));
+    for (let attempt = 0; gateway.calls() === 0 && attempt < 200; attempt++) await pause(10);
+    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, ...second, message: 'Second queued request.' }));
+    assert.deepEqual(await agent.cancelTurn(second), { requestId: second.requestId, outcome: { status: 'cancelled' } });
+    const stopped = await settled(agent);
+    assert.deepEqual(stopped.requests.map(request => request.outcome.status), ['cancelled', 'cancelled']);
+    assert.equal(stopped.progress.state, 'idle');
+    gateway.mode('answer');
+    const third = { conversationId: initial.conversationId, requestId: randomUUID() };
+    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, ...third, message: 'Third request, answered.' }));
+    const answered = await settled(agent);
+    assert.deepEqual(answered.requests[2]?.outcome, { status: 'answered', answer: 'Deterministic answer.' });
+    // A cancel racing a finished turn reports the finished state instead of cancelling it.
+    assert.deepEqual(await agent.cancelTurn(third), { requestId: third.requestId, outcome: { status: 'answered' } });
   } finally { await agent.close(); await gateway.close(); await rm(directory, { recursive: true, force: true }); }
 });
 

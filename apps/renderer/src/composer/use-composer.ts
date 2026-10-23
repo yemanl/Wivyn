@@ -8,7 +8,7 @@ type Store = { states: Record<string, ComposerState> };
 const useStore = create<Store>(() => ({ states: {} }));
 
 export const composer = new SendController(
-  { submitMessage: input => bridge().submitMessage(input), getConversation: id => bridge().getConversation(id) },
+  { submitMessage: input => bridge().submitMessage(input), getConversation: id => bridge().getConversation(id), cancelTurn: input => bridge().cancelTurn(input) },
   (id, state) => useStore.setState(store => ({ states: { ...store.states, [id]: state } })),
 );
 

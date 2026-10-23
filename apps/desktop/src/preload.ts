@@ -5,6 +5,7 @@ import { RoutineFilteredRequestSchema, validateRoutineFilteredReply } from '@wiv
 import { InboxFilteredRequestSchema, validateInboxFilteredReply } from '@wivyn/contracts';
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '@wivyn/contracts';
 import { ConversationPinsReplySchema } from '@wivyn/contracts';
+import { TurnCancelRequestSchema, validateTurnCancelReply } from '@wivyn/contracts';
 import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/contracts';
 import { ExecutionReplySchema } from '@wivyn/contracts';
 import { contextBridge, ipcRenderer } from 'electron';
@@ -193,5 +194,14 @@ const bridge: DesktopBridge = {
   createConversation: id => ipcRenderer.invoke('wivyn:create', id),
   updateConversation: input => ipcRenderer.invoke('wivyn:update', input),
   submitMessage: input => ipcRenderer.invoke('wivyn:submit', input),
+  cancelTurn: async (...args: [import('@wivyn/contracts').TurnCancelInput]) => {
+    if (args.length !== 1) throw new Error('invalid_input');
+    const parsed = TurnCancelRequestSchema.safeParse({ schemaVersion: 15, id: globalThis.crypto.randomUUID(), operation: 'turn_cancel', input: args[0] });
+    if (!parsed.success) throw new Error('invalid_input');
+    const request = parsed.data;
+    const reply = validateTurnCancelReply(await ipcRenderer.invoke('wivyn:turn_cancel', request), request);
+    if (reply.kind === 'error') throw new Error(reply.code);
+    return reply.value.outcome;
+  },
 };
 contextBridge.exposeInMainWorld('wivyn', bridge);
