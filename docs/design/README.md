@@ -5,15 +5,15 @@ Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conv
 ## Scope
 
 - **Chinese UI.** Every label, button, status, placeholder and message is Simplified Chinese (owner decision, 2026-10-23). Keep technical terms as they are: Wivyn, Agent, MCP, Skill, Web, Token, model names and file paths.
-- **Dark theme only.** Do not build a light theme or a theme switcher.
+- **Light theme only** (owner decision, 2026-10-23; replaces the earlier dark-only rule). Do not build a dark theme or a theme switcher.
 - **Desktop Electron only.** No mobile or tablet layouts. Do not add breakpoints below the desktop minimum window.
 - **Library-first, branding later.** Build the product from mature component libraries. Deep branding is a later, separate phase: the crest, the raceme and bud glyphs, and bespoke motion. Until then, use the text wordmark and Lucide icons as placeholders.
 
 ## How to build: libraries first, the demo as visual reference
 
-**Function first.** The demo predates much of the implemented product, and its screens and flows differ from what the app actually does. The implemented features decide **what** each screen contains and how it behaves: its structure, navigation, flows, states and copy. The demo only guides **how it looks**: colour, type, density, spacing, surfaces and component styling. When they differ, follow the implemented feature and give it the demo's look. Never drop, hide, reorder or reshape a working feature to match the demo, and never add a demo element the product doesn't back.
+**Function first.** The demo predates much of the implemented product, and its screens and flows differ from what the app actually does. The implemented features decide **what** each screen contains and how it behaves: its structure, navigation, flows, states and copy. The demo only guides **how it looks**: type, density, spacing and component shapes. Colour comes from the [tokens](#tokens) below, not from the demo, which is still dark. When they differ, follow the implemented feature and give it the demo's look. Never drop, hide, reorder or reshape a working feature to match the demo, and never add a demo element the product doesn't back.
 
-[`wisteria-elements.html`](wisteria-elements.html) is a **visual reference**, not a pixel spec. It is one self-contained HTML demo with a Conversation view and a Components sheet; open it in a browser, it loads nothing remote. It shows the intended layout, density, colour and component states. Its sample content (Kyoto trip, calendar, model names, routines) is illustration only. Never ship a fictitious panel, control or number that the Engine does not back.
+[`wisteria-elements.html`](wisteria-elements.html) is a **visual reference**, not a pixel spec. It is one self-contained HTML demo with a Conversation view and a Components sheet; open it in a browser, it loads nothing remote. It shows the intended density and component states; its dark colours are superseded by the tokens. Its sample content (Kyoto trip, calendar, model names, routines) is illustration only. Never ship a fictitious panel, control or number that the Engine does not back.
 
 1. Compose every screen from the libraries in the stack below. Install components through the shadcn CLI and its registries, so their source lives in the repo and stays editable.
 2. Keep a library component's structure, behaviour and accessibility. Make it look like the demo through theme tokens and Tailwind classes, not by rewriting it.
@@ -51,7 +51,7 @@ Dependency rules:
 
 These are visual patterns to reuse where an implemented feature needs them, not a feature list.
 
-- **Layout:** an inset sidebar on the left (wordmark, New conversation, Inbox, conversation groups, and Memories and Settings at the foot) and one main area. A 54px top bar, a centred 760px reading column and a docked composer at the bottom. No top tab bar.
+- **Layout (owner sketch, 2026-10-23, like the Claude Code and Codex desktop apps):** an inset sidebar on the left with three blocks: features at the top (New conversation, Inbox, Memories), conversations in the middle, and Settings at the foot; one main area on the right. A 54px top bar, a centred 760px reading column and a docked composer at the bottom. No top tab bar.
 - **Agent work as a trace:** every step is one line: an icon, a title in the right tense, a quiet description and an expandable body. Reasoning, Chain of thought, Subagent, Plan and Queue reuse that row.
 - **Confirmation:** one card shape for every restricted action. It has a source chip, a title and summary, an inset list of effects (`+` add, `~` change, `−` remove), and a footer with the answers.
 - **Inbox, Memories, Settings:** the same row component, opening in place. Unread is a pale dot, never an edge line.
@@ -59,19 +59,21 @@ These are visual patterns to reuse where an implemented feature needs them, not 
 
 ## Tokens
 
-The system font only (SF Pro / PingFang SC). No remote fonts.
+The system font only (SF Pro / PingFang SC). No remote fonts. Light theme only. The accent is a Linear-like violet; neutrals lean slightly violet so they sit with it. The source of truth is [`apps/renderer/src/theme.css`](../../apps/renderer/src/theme.css).
 
 | Token | Value | Role |
 | --- | --- | --- |
-| night | `#0D0A13` → `#110C15` | App background (flat vertical gradient only) |
-| lacquer | `#16111D` / `#1C1625` / `#221B2C` | Sidebar, raised surfaces, popovers |
-| wisteria | `#8E7DC4` | Live work, settled checks, focus ring |
-| wisteria-pale | `#CFC3EE` | Highlights, shimmer, waiting state, quiet links |
-| ivory | `#EFE6D6` (hover `#F6F0E6`, pressed `#D9CFBF`) | The one primary action per view; memories you wrote yourself |
-| moon | `#E8E3EE` / `#B9B1C6` | Primary text / secondary text and the user's words |
-| mute | `#7D758C` / `#5A5366` | Tertiary text, labels |
-| rose | `#D29A98` | Errors, risk, unknown outcome |
-| hair | `rgba(255,255,255,.07)` / `.11` | Hairlines and inset borders |
+| paper | `#FFFFFF` | Main area, cards, popovers |
+| mist | `#F5F5F8` | Window and sidebar background |
+| haze | `#EFEFF4` / strong `#E6E6EE` | Hover and muted fills / selected row |
+| ink | `#1B1B25` | Primary text, the agent's words |
+| ink-2 | `#5B5B6B` | Secondary text, the user's words |
+| ink-3 / ink-4 | `#6E6E7E` / `#B5B5C2` | Labels and tertiary text / disabled |
+| line | `rgba(27,27,37,.08)` / strong `.14` | Hairlines / input borders |
+| violet | `#5E6AD2` (hover `#5360C9`, pressed `#4852B8`) | The one primary action per view, live work, focus ring |
+| violet-soft / violet-ink | `#EEEFFC` / `#3F48A8` | Highlight fill and the text on it: current page, memories you wrote, quiet links |
+| green | `#2A7F57` | Done, settled checks (icons and short labels) |
+| red / red-soft | `#C23843` / `#FCEDEE` | Errors, risk, unknown outcome / their fill |
 
 Map these onto the shadcn theme variables (`--background`, `--card`, `--primary`, `--muted`, `--border`, `--ring`, `--destructive` and so on) instead of inventing a parallel set. The agent and the user share one reading size (15px, line-height 1.75). They are told apart by colour only.
 
