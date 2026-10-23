@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type SettingsTab = 'skills' | 'mcp' | 'web' | 'background' | 'about';
+export type SettingsTab = 'skills' | 'mcp' | 'web' | 'about';
 
 type SettingsView = {
   tab: SettingsTab;

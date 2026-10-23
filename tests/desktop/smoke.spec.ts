@@ -146,9 +146,8 @@ test('every panel opens and returns to the conversation with its draft', async (
   await openFirst(page);
   await composer(page).fill('Unsent draft');
   const panels = [
-    { link: /^收件箱/, heading: '收件箱', tabs: ['动态', '任务', 'Routines'] },
     { link: '记忆', heading: '记忆', tabs: [] },
-    { link: '设置', heading: '设置', tabs: ['Skills', 'MCP', 'Web', '后台运行', '关于'] },
+    { link: '设置', heading: '设置', tabs: ['Skills', 'MCP', 'Web', '关于'] },
   ];
   for (const { link, heading, tabs } of panels) {
     await sidebar(page).getByRole('button', { name: link }).click();

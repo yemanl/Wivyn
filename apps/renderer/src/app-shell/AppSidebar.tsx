@@ -4,7 +4,6 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { ConversationGroups } from './ConversationGroups';
-import { InboxLink } from './InboxLink';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Engine } from './EngineStatus';
 import { useShell } from './shell-store';
@@ -12,7 +11,7 @@ import type { useConversations } from './use-conversations';
 
 type Props = { engine: Engine; conversations: ReturnType<typeof useConversations> };
 
-/** Three blocks: the wordmark with New conversation and the feature links; the conversations; Settings at the foot. */
+/** Three blocks (Inbox is frozen, ADR-0014): the wordmark with New conversation and the feature links; the conversations; Settings at the foot. */
 export function AppSidebar({ engine, conversations }: Props) {
   const { page, go } = useShell();
   // A lost Engine makes the window read-only.
@@ -34,7 +33,6 @@ export function AppSidebar({ engine, conversations }: Props) {
           </Tooltip>
         </div>
         <SidebarMenu>
-          <InboxLink active={page === 'inbox'} open={() => go('inbox')} />
           <SidebarMenuItem>
             <SidebarMenuButton isActive={page === 'memories'} onClick={() => go('memories')}><Brain /><span>记忆</span></SidebarMenuButton>
           </SidebarMenuItem>
