@@ -1,7 +1,8 @@
+import { SavedConversations } from './SavedConversations';
 import { Presentation } from './Presentation';
 import { Button } from '@/components/ui/button';
 import { PromptInput, PromptInputHeader, PromptInputFooter, PromptInputTextarea } from './components/ai-elements/prompt-input';
-import { ArrowUp, RotateCcw, Plus, Inbox, BookOpen, Blocks, MessageSquare } from 'lucide-react';
+import { ArrowUp, RotateCcw, Plus, Inbox, BookOpen, Blocks } from 'lucide-react';
 import { DesktopShell } from './DesktopShell';
 import { Sidebar, SidebarHeader, SidebarContent, SidebarFooter, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from './components/ui/sidebar';
 import { useShellStore } from './shell-store';
@@ -19,7 +20,11 @@ import { CapabilityManager } from './Capabilities';
 import { ProactivePanel } from './ProactivePanel';
 import { Transcript } from './Transcript';
 import { CONVERSATION_FILTER_LIMIT, filterConversations } from './conversation-filter';
-import './style.css';
+import './theme.css';
+import './components/work-row.css';
+import './features/tasks/task-surfaces.css';
+import './components/presentation.css';
+import './components/pin-sorting.css';
 import './conversation.css';
 import './components/owner-confirmation.css';
 import './feature-surfaces.css';
@@ -28,7 +33,7 @@ declare global { interface Window { wivyn: DesktopBridge } }
 const readMemorySource = (conversationId: string) => window.wivyn.getConversation(conversationId);
 
 function App() {
-  const { pins, setPin, retryPin, stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
+  const { pins, setPin, reorderPins, retryPin, stageResult, health, snapshot, connected, draft, setDraft, unknown, sending, error, submit, conversations, selected, select, create, update } = useConversation();
   const [reportViews] = useState(() => new Map<string, { skills: ReturnType<typeof createTaskReportMemory>; proactive: ReturnType<typeof createProactiveReportMemory> }>());
   let reports = reportViews.get(selected);
   if (!reports) { reports = { skills: createTaskReportMemory(), proactive: createProactiveReportMemory() }; reportViews.set(selected, reports); }
@@ -76,7 +81,9 @@ function App() {
   const [title, setTitle] = useState('');
   const [conversationFilter, setConversationFilter] = useState('');
   const filterComposing = useRef(false);
-  const visibleConversations = filterConversations(orderConversations(conversations, pins.confirmed), conversationFilter);
+  const orderedConversations = orderConversations(conversations, pins.confirmed);
+  const visibleConversations = filterConversations(orderedConversations, conversationFilter);
+  const orderedPins = orderedConversations.filter(item => pins.confirmed?.conversationIds.includes(item.conversationId)).map(item => item.conversationId);
   const current = conversations.find(item => item.conversationId === selected);
   const ready = connected && health?.agent === 'ready' && !current?.archived && snapshot?.conversationId === selected;
   const status = connected && !snapshot ? 'Opening conversation' : !connected ? snapshot ? 'Engine disconnected' : 'Connecting to Engine' : health?.agent === 'ready' ? 'Engine ready' : health?.agent === 'not_configured' ? 'Model not configured' : 'Model unavailable';
@@ -105,9 +112,7 @@ function App() {
       <p id="conversation-filter-count" className="conversation-filter-count" role="status" aria-live="polite">{!conversations.length ? 'Conversations loading / unavailable' : `${visibleConversations.length} of ${conversations.length} conversations`}</p>
       {conversations.length > 0 && !visibleConversations.length && <p>No matching conversations</p>}
       {current && !visibleConversations.some(item => item.conversationId === selected) && <p className="conversation-filter-outside">Current conversation is outside the filter: {current.title}</p>}
-      <nav aria-label="Saved conversations"><SidebarMenu>{visibleConversations.map(item => <SidebarMenuItem className="conversation-row" key={item.conversationId} data-conversation-id={item.conversationId}>
-        <SidebarMenuButton type="button" disabled={!!actionTarget || memoryLocked} aria-describedby={pins.confirmed?.conversationIds.includes(item.conversationId) ? `pin-${item.conversationId}` : undefined} aria-current={item.conversationId === selected ? 'page' : undefined} onClick={() => select(item.conversationId)}><MessageSquare aria-hidden="true" size={14} /><span>{item.title}{item.archived ? ' (archived)' : ''}</span></SidebarMenuButton>{pins.confirmed?.conversationIds.includes(item.conversationId) && <span id={`pin-${item.conversationId}`} className="conversation-pin-indicator">Pinned</span>}
-      </SidebarMenuItem>)}</SidebarMenu></nav>
+      <SavedConversations items={visibleConversations} orderedPins={orderedPins} pins={pins} selected={selected} selectionDisabled={!!actionTarget || memoryLocked} connected={connected} filter={conversationFilter} onSelect={select} onReorder={input => { void reorderPins(input); }} />
       </SidebarContent>
       <SidebarFooter>
         <div className="conversation-management">
@@ -122,7 +127,7 @@ function App() {
           <button type="submit">Save title</button><button type="button" onClick={() => setRename(null)}>Cancel</button>
         </form>}
       </div>}
-      {(pins.message || pins.saving || pins.uncertain) && <p className="conversation-pin-status" role="status" aria-live="polite">{pins.message}{pins.uncertain && ` Original conversation: ${conversations.find(item => item.conversationId === pins.uncertain!.conversationId)?.title ?? pins.uncertain.conversationId} (${pins.uncertain.conversationId}); desired state: ${pins.uncertain.pinned ? 'pinned' : 'unpinned'}.`}</p>}
+      {(pins.message || pins.saving || pins.uncertain) && <p className="conversation-pin-status" role="status" aria-live="polite">{pins.message}{pins.orderUncertain && ` Original desired order: ${pins.orderUncertain.conversationIds.join(", ")}.`}{pins.uncertain && ` Original conversation: ${conversations.find(item => item.conversationId === pins.uncertain!.conversationId)?.title ?? pins.uncertain.conversationId} (${pins.uncertain.conversationId}); desired state: ${pins.uncertain.pinned ? 'pinned' : 'unpinned'}.`}</p>}
         </div>
         <nav aria-label="Workspace panels"><SidebarMenu>
         <SidebarMenuItem><SidebarMenuButton ref={capabilitiesButton} type="button" onClick={() => setCapabilitiesOpen(true)} disabled={memoryOpen || capabilitiesOpen || proactiveOpen || !!actionTarget}><Blocks aria-hidden="true" /><span>Skills & actions</span></SidebarMenuButton></SidebarMenuItem>

@@ -31,3 +31,12 @@ test('pin indicators never enter title matching; archived and duplicate UUIDs re
   assert.equal(filterConversations(ordered, '  ').length, list.length);
   assert.equal(list[1].archived, true);
 });
+
+test('explicit manual order ranks only pins, preserves registry fallback and reorders filtered slots without touching hidden pins', async () => {
+  const { reorderVisiblePins } = await import('../apps/renderer/src/conversation-pin-order.ts');
+  assert.deepEqual(orderConversations(list, { revision: 3, conversationIds: ['d', 'b'], manualOrder: true }).map(x => x.conversationId), ['d', 'b', 'a', 'c']);
+  const full = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(reorderVisiblePins(full, ['a', 'c', 'd'], 'd', 'a'), ['d', 'b', 'a', 'c']);
+  assert.deepEqual(full, ['a', 'b', 'c', 'd']);
+  for (const [visible, source, target] of [[['a', 'a'], 'a', 'a'], [['a', 'x'], 'a', 'x'], [['a', 'c'], 'a', 'b'], [['a', 'c'], 'a', 'a']]) assert.equal(reorderVisiblePins(full, visible, source, target), null);
+});

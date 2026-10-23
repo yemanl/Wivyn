@@ -171,14 +171,20 @@ An explicit `result_reference` binds resultId/conversationId/new requestId after
 
 ## Private conversation pins v8 (Issue #83)
 
-`window.wivyn.pins` exposes only `read()` and `set({conversationId, pinned})`.
+`window.wivyn.pins` exposes `read()`, `set({conversationId, pinned})` and
+`reorder({expectedRevision, conversationIds})` (T-13 / Issue #136).
 Strict private version-8 requests are `{schemaVersion:8,id:UUID,operation,input}`;
 `pins_read` takes an empty object and `pins_set` requires a public UUID and a
-boolean desired state. There is no toggle command. Both successful replies are
-`{schemaVersion:8,id,kind:operation,value:{revision,conversationIds}}`.
+boolean desired state. `pins_reorder` requires a safe expected revision and a
+unique full order of the current pinned UUIDs; it cannot add or remove pins.
+There is no toggle command. Successful replies are
+`{schemaVersion:8,id,kind:operation,value:{revision,conversationIds,manualOrder?}}`.
+The optional literal-true marker records an explicit owner-selected ordering
+mode. Absence means the existing registry-order presentation remains authoritative.
 The revision is a nonnegative safe integer; the UUID array is unique and bounded
 to 32. Failure replies have `kind:error` and only `invalid_request`,
-`unknown_conversation`, `capacity`, `pins_unavailable` or `runtime_unavailable`.
+`unknown_conversation`, `capacity`, `pins_conflict`, `pins_unavailable` or
+`runtime_unavailable`.
 Main validates owning sender, top frame, exact app URL, argument count, payload,
 reply correlation and expected kind. Engine/Main bound both serialized UTF-8
 requests and replies to 4,096 bytes; preload validates reply shape and kind.
@@ -199,10 +205,27 @@ archive flags, messages and native/public mappings keep their existing formats.
 Pin reads and writes share a short Engine queue. A reconciliation read issued
 after a mutation reply or timeout waits for earlier mutation processing. Renderer
 mutation epochs, read ordering and revisions fence stale replies. Rendering uses
-only confirmed state: pinned rows first, original registry order inside each
-set, followed by the existing title filter. Current metadata, selection fallback,
+only confirmed state: pinned rows first and original registry order inside each
+set until an explicit reorder selects manual order. Manual pins use the confirmed
+UUID sequence; unpinned rows keep registry order. The title filter runs afterwards. Current metadata, selection fallback,
 journals and history lookup still use the original full list. Archive is
 independent and Restore remains necessary before new messages.
+
+Reorder uses the same Engine queue and one native transaction. Expected revision
+and complete current membership must match, otherwise `pins_conflict` leaves the
+document unchanged. A repeat of the already-confirmed manual order returns current
+state without another revision, allowing lost-ACK reconciliation. Set/unset keep
+existing semantics; in manual mode a newly pinned UUID appends and unpin removes
+only that UUID. Filtered drags replace visible slots in the complete order, leaving
+hidden pins in their current slots. No journal, provider, model tool or Renderer
+storage is added.
+
+An uncertain reorder captures the complete original operation. A fresh read can
+confirm it, authorize only an explicit original retry at the unchanged revision,
+or retire it with a safe changed-pins explanation. Saving/unavailable/uncertain
+operations serialize with regular set/unset. No automatic mutation replay or
+revision rebasing occurs. The library cancels drag lifetimes on source/lock/filter
+or composition changes; only confirmed Engine state ranks the actual rows.
 
 A failed first read reports unavailable and disables pin writes. A later failure
 retains the last confirmed presentation with a warning. An ambiguous write keeps

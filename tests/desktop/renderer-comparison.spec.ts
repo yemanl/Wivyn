@@ -97,7 +97,7 @@ test('renderer comparison: equivalent synthetic states and hashed Electron captu
   await expect(page.locator('.failed .outcome')).toContainText('No answer was saved');
   await capturesAtBothSizes('failed');
   expect(desktop.calls()).toBe(2);
-  const sourcePaths = ['apps/renderer/src/main.tsx', 'apps/renderer/src/style.css',
+  const sourcePaths = ['apps/renderer/src/main.tsx',
     'apps/renderer/src/memory/MemoryManager.tsx', 'apps/renderer/src/features/mcp/McpManager.tsx',
     'apps/renderer/package.json', 'pnpm-lock.yaml'];
   for await (const path of glob('apps/renderer/src/**/*.css', { cwd: resolve(import.meta.dirname, '../..') })) {

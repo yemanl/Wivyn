@@ -24,7 +24,9 @@ async function create(page: Page, title: string) {
   await rename(page, title); return selectedId(page);
 }
 async function select(page: Page, id: string) {
-  await row(page, id).getByRole('button').click();
+  const selection = row(page, id).locator('button[data-slot="sidebar-menu-button"]');
+  await expect(selection).toHaveRole('button');
+  await selection.click();
   await expect(page.getByLabel('Conversation ID')).toHaveText(id);
 }
 async function pin(page: Page, pinned: boolean, key?: 'Enter' | 'Space') {
@@ -61,8 +63,8 @@ test('pins: exact public UUID ordering, duplicate histories, archives and comple
   await pin(page, true, 'Enter');
   await expect.poll(() => ids(page)).toEqual([all[3], all[0], all[1], all[2]]);
   await expect(row(page, all[3]!).getByText('Pinned', { exact: true })).toBeVisible();
-  await expect(row(page, all[3]!).getByRole('button')).toHaveAccessibleDescription('Pinned');
-  await expect(row(page, all[3]!).getByRole('button')).toHaveText('Archived (archived)');
+  await expect(row(page, all[3]!).locator('button[data-slot="sidebar-menu-button"]')).toHaveAccessibleDescription('Pinned');
+  await expect(row(page, all[3]!).locator('button[data-slot="sidebar-menu-button"]')).toHaveText('Archived (archived)');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   await select(page, all[2]!); await pin(page, true, 'Space');
   await expect.poll(() => ids(page)).toEqual([all[2], all[3], all[0], all[1]]);
@@ -120,7 +122,7 @@ test('pins: title-only filtering preserves selected draft, Find, reader and arch
   await filter(page).fill('Pinned'); await expect(page.locator('#conversation-filter-count')).toHaveText('0 of 2 conversations');
   await filter(page).fill('Alpha'); await pin(page, true);
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
-  await expect(row(page, a).getByRole('button')).toHaveText('Alpha (archived)');
+  await expect(row(page, a).locator('button[data-slot="sidebar-menu-button"]')).toHaveText('Alpha (archived)');
   await expect(row(page, a).getByText('Pinned', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   await expect(find).toHaveValue('needle');

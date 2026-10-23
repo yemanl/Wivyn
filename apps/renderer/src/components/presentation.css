@@ -1,0 +1,21 @@
+/* Component-owned canonical theme composition. */
+.wivyn-toaster[data-sonner-toaster] { font-family: var(--font-sans); --border-radius: var(--radius); }
+.wivyn-toaster [data-sonner-toast][data-styled="true"] { background: var(--popover); color: var(--popover-foreground); border-color: var(--input); border-radius: var(--radius); box-shadow: none; }
+.wivyn-toaster [data-sonner-toast] [data-description] { color: var(--muted-foreground); }
+.wivyn-toaster [data-sonner-toast] [data-close-button] { background: var(--popover); color: var(--foreground); border-color: var(--input); border-radius: 4px; }
+.wivyn-toaster :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .wivyn-toaster, .wivyn-toaster * { animation: none !important; transition: none !important; }
+}
+@media (forced-colors: active) {
+  .wivyn-toaster :focus-visible { outline-color: Highlight; }
+}
+@media (forced-colors: active) {
+  .wivyn-toaster [data-sonner-toast][data-styled="true"] { background: Canvas; color: CanvasText; border-color: CanvasText; }
+}
+@media (forced-colors: active) {
+  .wivyn-toaster [data-sonner-toast] [data-close-button] { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
+}
+.wivyn-toaster[data-sonner-toaster][data-sonner-theme="dark"] { --normal-bg: var(--popover); --normal-bg-hover: var(--secondary);
+  --normal-text: var(--foreground); --normal-border: var(--input); --normal-border-hover: var(--ring); }
+.wivyn-toaster [data-sonner-toast]:focus-visible, .wivyn-toaster [data-sonner-toast] [data-close-button]:focus-visible { box-shadow: none; }

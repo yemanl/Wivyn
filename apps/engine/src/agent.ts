@@ -535,6 +535,10 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
           if (transport !== 'private' || closing || sealed) throw new PrivateTransportRequiredError();
           return pins.set(input);
         },
+        async reorder(input: import('@wivyn/contracts').ConversationPinsReorder) {
+          if (transport !== 'private' || closing || sealed) throw new PrivateTransportRequiredError();
+          return pins.reorder(input);
+        },
       },
       proactive: {
         check(write: boolean) { if (transport !== 'private' || closing || write && sealed) throw new TaskLifecycleError('policy_denied'); },

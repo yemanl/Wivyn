@@ -111,14 +111,42 @@ test('pin writes reject real hidden task public identities; HTTP has no pin oper
     agent = await openAgent({ dataDirectory: httpDirectory, provider: keyless, transport: 'http' });
     await assert.rejects(agent.pins.read(), /private Engine IPC/);
     await assert.rejects(agent.pins.set(desired((await agent.snapshot()).conversationId, true)), /private Engine IPC/);
+    await assert.rejects(agent.pins.reorder({ expectedRevision: 0, conversationIds: [] }), /private Engine IPC/);
     const server = await startEngine({ port: 0, agent });
     try {
       const address = server.address(); assert.ok(address && typeof address !== 'string');
-      for (const path of ['/pins', '/pins_read', '/pins_set']) {
+      for (const path of ['/pins', '/pins_read', '/pins_set', '/pins_reorder']) {
         const response: Response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(desired(root, true)) });
         assert.equal(response.status, 404);
       }
       assert.equal((await fetch(`http://127.0.0.1:${address.port}/conversation`)).status, 200);
     } finally { await server.shutdown(); }
+  } finally { await agent.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test('native pin reorder is atomic, revision-checked, membership-only, idempotent and durable without changing chat', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wivyn-pin-order-'));
+  let agent = await openAgent({ dataDirectory: directory, provider: keyless });
+  try {
+    const a = (await agent.snapshot()).conversationId, b = (await agent.createConversation()).conversationId, c = (await agent.createConversation()).conversationId;
+    await agent.pins.set(desired(a, true)); const before = await agent.pins.set(desired(b, true));
+    const registry = await agent.listConversations(), history = await agent.snapshot(a);
+    for (const conversationIds of [[a], [a, c], [a, a], [a, randomUUID()]]) await assert.rejects(agent.pins.reorder({ expectedRevision: before.revision, conversationIds }));
+    assert.deepEqual(await agent.pins.read(), before);
+    const input = { expectedRevision: before.revision, conversationIds: [b, a] };
+    const ordered = await agent.pins.reorder(input);
+    assert.deepEqual(ordered, { revision: before.revision + 1, conversationIds: [b, a], manualOrder: true });
+    assert.deepEqual(await agent.pins.reorder(input), ordered);
+    await assert.rejects(agent.pins.reorder({ expectedRevision: before.revision, conversationIds: [a, b] }), /pins_conflict/);
+    assert.deepEqual(await agent.pins.read(), ordered);
+    assert.deepEqual(await agent.listConversations(), registry); assert.deepEqual((await agent.snapshot(a)).requests, history.requests);
+    assert.equal((await agent.snapshot(a)).conversationId, history.conversationId);
+    await agent.close(); agent = await openAgent({ dataDirectory: directory, provider: keyless });
+    assert.deepEqual(await agent.pins.read(), ordered);
+    const newer = await agent.pins.set(desired(c, true));
+    assert.deepEqual(newer.conversationIds, [b, a, c]); assert.equal(newer.manualOrder, true);
+    await assert.rejects(agent.pins.reorder({ expectedRevision: newer.revision, conversationIds: [b, a] }), /pins_conflict/);
+    const results = await Promise.allSettled([agent.pins.reorder({ expectedRevision: newer.revision, conversationIds: [c, b, a] }), agent.pins.reorder({ expectedRevision: newer.revision, conversationIds: [a, b, c] })]);
+    assert.equal(results.filter(x => x.status === 'fulfilled').length, 1); assert.equal(results.filter(x => x.status === 'rejected').length, 1);
   } finally { await agent.close(); await rm(directory, { recursive: true, force: true }); }
 });

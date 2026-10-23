@@ -50,8 +50,8 @@ covered by bundle checks, and do not certify native OS delivery or permissions.
 
 ## Private conversation pins (Issue #83)
 
-The preload's fixed `pins` object exposes only `read()` and desired-state `set()`.
-Two allowlisted private v8 channels use the existing sender/frame/app-URL checks,
+The preload's fixed `pins` object exposes `read()`, desired-state `set()` and
+revision-bound `reorder()` (T-13 / Issue #136). Three allowlisted private v8 channels use the existing sender/frame/app-URL checks,
 strict schemas, 4,096-byte request/reply bounds and correlation/kind validation.
 Pin authority stays in Engine's native Session document; Main adds no file or
 journal. V1–v7, selection, pending-message recovery and renderer isolation retain

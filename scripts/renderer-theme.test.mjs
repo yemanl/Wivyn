@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = path => readFileSync(new URL(`../apps/renderer/src/${path}`, import.meta.url), 'utf8');
-const stylesheets = ['style.css', 'feature-surfaces.css'];
+const stylesheets = ['shell.css', 'conversation.css', 'feature-surfaces.css', 'features/tasks/task-surfaces.css', 'components/work-row.css', 'components/presentation.css', 'components/pin-sorting.css'];
 
 test('renderer stylesheet consumers keep shadcn muted surfaces separate from text and share one palette', () => {
   const theme = read('theme.css');

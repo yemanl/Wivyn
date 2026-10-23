@@ -477,3 +477,17 @@ native input/select/disclosure semantics and all focus/scroll/controller ownersh
 Memory authority maps to the canonical owner/learning text colors independently
 of original source attribution. No Engine/IPC/DTO or persistence layer changes.
 See the [T-12 implementation and verification map](evidence/t12-feature-surfaces/README.md).
+
+
+### Durable manual pin order (T-13 / Issue #136)
+
+The existing private v8 pin boundary now carries full-order/expected-revision
+reorder. Engine atomically validates current membership and revision in the same
+native Session document; manualOrder records explicit owner-selected order while
+uninitialized order retains registry presentation. Existing set/unset, byte/sender
+checks and ordinary conversation/admission state remain. Renderer captures one
+operation, reconciles without replay and retries only that unchanged operation.
+Dnd-kit owns gesture/accessibility/cancellation; confirmed data alone ranks DOM.
+No Renderer storage, model capability or new host authority is added. Legacy
+renderer CSS is retired into canonical/component owners. Scope rationale and
+actual checks are in the [T-13 record](evidence/t13-pin-sorting/README.md).

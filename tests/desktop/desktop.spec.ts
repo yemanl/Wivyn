@@ -8,7 +8,7 @@ test('real Electron: keyless history, narrow bridge, sandbox and denied boundari
   await expect(page.locator('.connection[role=status]')).toContainText('Model not configured');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, bridge: Object.keys(window.wivyn).sort(), origin: location.href }))).toEqual({ node: 'undefined', process: 'undefined', bridge: ['automaticMemory', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation'], origin: 'wivyn://app/index.html' });
-  expect(await page.evaluate(() => Object.keys(window.wivyn.pins).sort())).toEqual(['read', 'set']);
+  expect(await page.evaluate(() => Object.keys(window.wivyn.pins).sort())).toEqual(['read', 'reorder', 'set']);
   expect(await page.evaluate(() => Object.keys(window.wivyn.proactive).sort())).toEqual(['admit', 'archive', 'capabilities', 'closeAttention', 'confirm', 'confirmations', 'decideInbox', 'end', 'inbox', 'inboxFiltered', 'inboxItem', 'occurrence', 'occurrences', 'pause', 'pendingProposals', 'proposal', 'propose', 'reference', 'resident', 'result', 'resume', 'routine', 'routines', 'routinesFiltered', 'runNow', 'runNowRequests', 'setResident', 'task', 'tasks']);
   // Receiver-side retirement of an exact legacy Run now reply is a narrow allowlisted
   // method on the custody client only; there is no second top-level bridge route.

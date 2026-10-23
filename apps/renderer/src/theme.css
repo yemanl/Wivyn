@@ -99,3 +99,25 @@
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
 }
+
+/* Shared platform defaults; domain geometry lives beside its owner. */
+:root { font-family: var(--font-sans);
+  color: var(--foreground);
+  background: var(--background);
+  font-size: var(--body-size); }
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, textarea { font: inherit; }
+button, summary { cursor: pointer; }
+button { color: var(--ink); }
+button:disabled { cursor: default; }
+button, textarea, summary { -webkit-app-region: no-drag; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+ol { list-style: none; margin: 0; padding: 0; }
+textarea { display: block; resize: none; width: 100%; field-sizing: content; min-height: 53px; max-height: clamp(53px, 18dvh, 126px); overflow-y: auto; padding: 4px 0; border: 0; background: transparent; color: var(--ink); font-size: 14px; line-height: 1.6; border-radius: 2px; }
+textarea:focus-visible { outline: none; }
+textarea::placeholder { color: var(--muted-foreground); }
+textarea[readonly] { color: var(--muted-foreground); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}

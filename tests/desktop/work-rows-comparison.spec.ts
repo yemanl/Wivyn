@@ -41,7 +41,7 @@ async function captures(desktop: Desktop, app: ElectronApplication, page: Page, 
     },
     async finish() {
       const paths = ['apps/renderer/src/components/WorkRow.tsx', 'apps/renderer/src/components/ui/item.tsx', 'apps/renderer/src/components/ui/separator.tsx',
-        'apps/renderer/src/features/inbox/Inbox.tsx', 'apps/renderer/src/features/routines/RoutineCenter.tsx', 'apps/renderer/src/features/tasks/TaskHistory.tsx', 'apps/renderer/src/features/activity/ActivityView.tsx', 'apps/renderer/src/style.css', 'pnpm-lock.yaml'];
+        'apps/renderer/src/features/inbox/Inbox.tsx', 'apps/renderer/src/features/routines/RoutineCenter.tsx', 'apps/renderer/src/features/tasks/TaskHistory.tsx', 'apps/renderer/src/features/activity/ActivityView.tsx', 'apps/renderer/src/components/work-row.css', 'pnpm-lock.yaml'];
       const sourceFiles = [];
       for (const path of paths) {
         try { sourceFiles.push({ path, sha256: createHash('sha256').update(await readFile(resolve(import.meta.dirname, '../..', path))).digest('hex') }); }
