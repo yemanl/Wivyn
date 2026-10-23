@@ -1,3 +1,4 @@
+import { ConversationActions } from '@/actions/ActionConfirmation';
 import { Conversation, ConversationContent, ConversationScrollButton } from '@/components/ui/conversation';
 import { Message, MessageContent } from '@/components/ui/message';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -25,7 +26,7 @@ function SavedMessage({ turn }: { turn: SavedTurn }) {
   );
 }
 
-export function ConversationTranscript({ conversationId, positions }: { conversationId: string; positions: Map<string, ReadingPosition> }) {
+export function ConversationTranscript({ conversationId, positions, writable }: { conversationId: string; positions: Map<string, ReadingPosition>; writable: boolean }) {
   const { read, activity } = useTranscript(conversationId);
   const turns = read.status === 'ready' ? transcriptTurns(read.value) : null;
   return (
@@ -46,6 +47,7 @@ export function ConversationTranscript({ conversationId, positions }: { conversa
               </Message>
             )}
             {read.value.snapshot.progress.state === 'awaiting_configuration' && <p className="text-xs text-waiting">配置模型后，Wivyn 才能继续回答。</p>}
+            <ConversationActions conversationId={conversationId} writable={writable} />
             <ActivityTrace activity={activity} />
           </>
         )}

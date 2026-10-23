@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { isToday, relativeTime } from '@/lib/time';
+import { useTasksView } from '@/tasks/tasks-store';
 import { RowGroup, WorkRow } from '@/work-row/WorkRow';
 import { kindLabel, needsYou } from './describe';
 import { InboxDetail } from './InboxDetail';
@@ -68,6 +69,7 @@ export function InboxFeed({ titles, writable, openConversation }: Props) {
           actions={{
             openConversation: origin !== null ? () => openConversation(item.conversationId) : undefined,
             showRoutine: routineId => set({ tab: 'routines', openRoutine: routineId }),
+            showTask: taskId => { useTasksView.getState().set({ archived: false }); set({ tab: 'tasks', openTask: taskId }); },
             setAside: async () => {
               if (!(await decide(item, { read: true, hidden: true }))) throw new Error('runtime_unavailable');
               const view = views.get(item.itemId);

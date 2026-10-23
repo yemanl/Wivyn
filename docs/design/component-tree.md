@@ -20,6 +20,8 @@ WIVYN-7（2026-10-23）：Confirmation 用 AI Elements Confirmation 的仓库内
 
 WIVYN-8（2026-10-23）：InboxPage 分「动态」和「Routines」两个标签。动态按 需要你 / 今天 / 更早 分组，筛选只留 Engine 支持的 全部 / 未读 / 已隐藏（不按类型筛，避免空页翻页）；行由共享 WorkRow 构成，读取目标拿标题，原地展开详情，悬停给 已读/未读、隐藏。Routines 不用筛选，按 进行中 / 已暂停 / 已结束 分组，待确认提案置顶，用 Confirmation 显示（「忽略」只在本窗口搁置，Engine 无拒绝）。本期未做：Run now（RunReceipt、RunNowRecovery）、RoutineEditor、RevisionConflict、ResultReference、FindBar、TasksView、后台运行开关。待 owner 视觉确认。
 
+WIVYN-11（2026-10-23）：TasksView 成为收件箱的第三个标签「任务」（动态 / 任务 / Routines），头部放 当前 / 已归档 和「新任务」。任务属于对话，列表逐个对话读取后合并，按 需要你 / 进行中 / 已结束 分组；行原地展开为 TaskDetail（指令、来源、额度用量、进行中的实时过程、结果）。实时过程用 `execution.attachTask` 的独立活动流，只在行展开时连接。NewTask 不单独做 CapabilityPicker / AllowanceFields 组件，直接在表单里用 Checkbox 和数字输入；确认走 Confirmation，开始结果按 Main 保存的确认核对。TaskConfirmationRecovery 落地为「待核对」区，核对只读，采纳与重试都由 owner 点。ActionConfirmation 按待定问题 2 的设计在对话里就地确认（预览内容或差异；已结束的折叠）。`execution.tasks.create` 不用（待定问题 3）。新增 shadcn Select、Checkbox。待 owner 视觉确认。
+
 WIVYN-9（2026-10-23）：MemoriesPage 头部放分类筛选（全部 / 关于你 / 项目 / 决定 / 经历）和「新记忆」；下面是自动记忆开关、搜索和按分类分组的 WorkRow（笔 = 你维护的，星 = Wivyn 学到的）。记忆最多 256 条，一次读完，不需要 Pager；搜索取 Engine 前 10 条。详情原地展开，学到的记忆可按需读取来源原话（Inspector 用 Quote 代替）。编辑原地进行，丢回复后草稿锁定、原样重试；遇到别的版本保留草稿并显示现存内容。遗忘用 Confirmation 长按。待 owner 视觉确认。
 
 WIVYN-10（2026-10-23）：SettingsPage 分 Skills / MCP / Web / 后台运行 / 关于 五个标签，标签上带启用数或状态点。每个能力标签顶部是几条短须知，完整说明放在提示里。Skills 和 MCP 用 WorkRow，开关常驻行尾（WorkRow 新增 `control`）；Web、后台运行、关于用不展开的 SettingRow。信任 MCP 服务器、授权工具、开启 Web 都走 Confirmation，绑定屏幕上显示的指纹；关闭和撤销立即生效。Inspector 落地为共享只读查看器（Skill 说明、MCP schema；schema 默认显示参数列表，可切到原始 JSON）。每次修改只发一次，回复丢失不重发，重新读取后由 owner 再决定。owner 已于 2026-10-23 视觉确认。

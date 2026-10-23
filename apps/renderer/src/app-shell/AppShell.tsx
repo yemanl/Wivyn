@@ -13,6 +13,7 @@ import { useShell } from './shell-store';
 import { useConversations } from './use-conversations';
 
 const STARTUP_GRACE_MS = 10_000;
+const noConversations: never[] = [];
 
 /**
  * The window, laid out like Linear: a title strip holds the traffic lights and a sidebar toggle
@@ -49,14 +50,14 @@ export function AppShell() {
           </header>
         )}
         {page === 'inbox' ? (
-          <InboxPage titles={titles} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
+          <InboxPage titles={titles} conversations={list?.conversations ?? noConversations} currentConversationId={list?.selectedConversationId ?? null} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
         ) : page === 'memories' ? (
           <MemoriesPage titles={titles} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
         ) : page === 'settings' ? (
           <SettingsPage health={health} writable={engine === 'ready' || engine === 'no_model'} />
         ) : current ? (
           <>
-            <ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} />
+            <ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} writable={engine === 'ready' || engine === 'no_model'} />
             <Composer key={`composer-${current.conversationId}`} conversationId={current.conversationId} engine={engine} archived={current.archived} />
           </>
         ) : (

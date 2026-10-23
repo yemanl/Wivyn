@@ -7,6 +7,7 @@ import {
 import { memoryPreview } from './memory';
 import { proactivePreview } from './proactive';
 import { settingsPreview } from './settings';
+import { tasksPreview } from './tasks';
 import { transcriptPreview } from './transcript';
 
 const params = new URLSearchParams(location.search);
@@ -60,12 +61,14 @@ const unreadPreview: DesktopBridge['proactive']['inboxFiltered'] = async raw => 
 };
 const world = proactivePreview(params, conversations);
 const settings = settingsPreview(params);
+const work = tasksPreview(params, conversations, world);
 const proactive: Partial<DesktopBridge['proactive']> = {
-  ...world,
+  ...world.proactive,
   ...settings.proactive,
+  ...work.proactive,
   inboxFiltered: async raw => {
     if (engineDown) throw new Error('runtime_unavailable');
-    return unreadScenario ? unreadPreview(raw) : world.inboxFiltered!(raw);
+    return unreadScenario ? unreadPreview(raw) : world.proactive.inboxFiltered!(raw);
   },
 };
 const unavailable = (name: string) => () => {
@@ -80,9 +83,14 @@ const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & 
   automaticMemory,
   getConversation: transcript.getConversation,
   submitMessage: transcript.submitMessage,
-  execution: settings.execution as DesktopBridge['execution'],
+  execution: { ...settings.execution, ...work.execution } as DesktopBridge['execution'],
   desktopStatus: settings.desktopStatus,
-  capabilities: new Proxy({ ...transcript.capabilities, ...settings.capabilities }, {
+  capabilities: new Proxy({
+    ...transcript.capabilities, ...settings.capabilities, ...work.capabilities,
+    // Task streams live in the tasks world; conversation streams in the transcript's.
+    poll: async (streamId: string) => (work.ownsStream(streamId) ? work.pollTask(streamId) : transcript.capabilities.poll(streamId)),
+    detach: async (streamId: string) => (work.detachTask(streamId) ? null : transcript.capabilities.detach(streamId)),
+  }, {
     get: (target, key) => {
       if (typeof key === 'symbol' || key === 'then') return undefined;
       return Reflect.get(target, key) ?? unavailable(`capabilities.${key}`);

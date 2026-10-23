@@ -11,6 +11,7 @@ export type DetailActions = {
   /** Absent when the originating conversation is not in the list. */
   openConversation?: (() => void) | undefined;
   showRoutine: (routineId: string) => void;
+  showTask: (taskId: string) => void;
   /** Sets a proposal aside: it is marked read and hidden, and expires on its own. */
   setAside: () => Promise<void>;
   confirmed: () => void;
@@ -24,6 +25,7 @@ export function InboxDetail({ item, view, origin, writable, actions }: Props) {
   if (!view) return <p className="text-xs text-subtle-foreground" role="status">正在读取…</p>;
   const { detail } = view;
   const open = actions.openConversation && <Button variant="outline" size="sm" onClick={actions.openConversation}>打开对话</Button>;
+  const task = item.taskId && <Button variant="outline" size="sm" onClick={() => actions.showTask(item.taskId!)}>查看任务</Button>;
 
   switch (detail.kind) {
     case 'result': {
@@ -31,7 +33,7 @@ export function InboxDetail({ item, view, origin, writable, actions }: Props) {
       return (
         <Body
           meta={[origin && `来自「${origin}」`, !result.sourcesKnown ? '来源未记录' : result.sources.length > 0 && `${result.sources.length} 个来源`]}
-          footer={open}
+          footer={<>{task}{open}</>}
         >
           <div className="max-h-80 overflow-y-auto text-sm leading-relaxed break-words whitespace-pre-wrap select-text">{result.answer || '（结果为空）'}</div>
         </Body>
@@ -42,7 +44,7 @@ export function InboxDetail({ item, view, origin, writable, actions }: Props) {
       return (
         <Body
           meta={[origin && `来自「${origin}」`, execution && `已用 ${execution.modelRequests}/${execution.limit.modelRequests} 次模型请求 · ${execution.toolCalls}/${execution.limit.toolCalls} 次工具调用`]}
-          footer={open}
+          footer={<><Button variant="outline" size="sm" onClick={() => actions.showTask(detail.task.task.taskId)}>处理任务</Button>{open}</>}
         >
           {/* The title is the first line; show the instruction only when there is more of it. */}
           {task.content.trim() !== view.title && <Quote>{task.content}</Quote>}

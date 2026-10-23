@@ -3,7 +3,11 @@ import { applyActivity, beginActivity, staleActivity, type ActivityState } from 
 
 type ActivityPort = Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'>;
 
-export function watchActivity(port: ActivityPort, conversationId: string, publish: (state: ActivityState) => void) {
+/**
+ * Follows one activity stream. A conversation's stream is the default; a task's stream is opened with
+ * `open` and its events carry the task id where a conversation's carry the conversation id.
+ */
+export function watchActivity(port: ActivityPort, conversationId: string, publish: (state: ActivityState) => void, open = () => port.attach(conversationId)) {
   let live = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let attached: string | null = null;
@@ -31,7 +35,7 @@ export function watchActivity(port: ActivityPort, conversationId: string, publis
   };
   const attach = async () => {
     try {
-      const { streamId } = await port.attach(conversationId);
+      const { streamId } = await open();
       if (!live) { detach(streamId); return; }
       attached = streamId;
       state = beginActivity(conversationId, streamId);

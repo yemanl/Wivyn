@@ -153,5 +153,5 @@ export function proactivePreview(params: URLSearchParams, conversations: Convers
     resume: control('active'),
     end: control('ended'),
   };
-  return proactive;
+  return { proactive, tasks, results };
 }

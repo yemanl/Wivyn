@@ -14,6 +14,8 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/transcript/` | Saved messages, live tool activity, and per-conversation reading positions |
 | `src/composer/` | Per-conversation drafts and the safe send: IME guard, same-ID retry after a lost reply |
 | `src/inbox/` | The Inbox page: the feed of saved updates (groups, filters, paging, explicit read and hide) and each update's in-place detail |
+| `src/tasks/` | The Inbox Tasks tab: tasks from every conversation, in-place detail with live activity and the saved answer, stop, reminder closing, archive, new task and new attempt through the confirmation card, and the check of starts whose reply was lost |
+| `src/actions/` | File Actions confirmed in place in the conversation: the exact content or diff, approve and deny by digest, continue an approved Action that never ran |
 | `src/routines/` | The Routines tab: pending proposals, saved Routines, latest runs, and pause/resume/end with same-ID retry |
 | `src/memories/` | The Memories page: automatic-memory switch, search, category groups, in-place detail with the learned source, the editor and forget; writes that survive a lost reply |
 | `src/settings/` | The Settings page: Skills, MCP, Web, background (tray and notifications) and About; writes go through one lane per section that never resends a lost reply |
@@ -69,6 +71,7 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Confirmation | AI Elements `confirmation`, copied by hand from the registry source and trimmed | Follows Wivyn's confirmation status instead of the AI SDK tool state (no `ai` dependency); `group` role instead of `alert`; accepted/rejected parts replaced by the card's status line |
 | Tabs, Toggle group | shadcn/ui radix-nova (`shadcn add tabs toggle-group`) | none |
 | Switch | shadcn/ui radix-nova (`shadcn add switch`) | none |
+| Select, Checkbox | shadcn/ui radix-nova (`shadcn add select checkbox`) | Checkbox: `"use client"` removed |
 | Chain of thought, Tool | AI Elements `chain-of-thought` and `tool`, imported through shadcn with a minimal local registry | Actual public tool names and states, existing Radix Collapsible, no private reasoning or fabricated tool output |
 
 ## Commands
@@ -83,6 +86,8 @@ The preview accepts `?engine=down`, `?agent=not_configured`, `?conversations=0`,
 `/preview/confirmation.html` shows every kind of confirmation card and state: file Actions (create, hold-to-replace, about to expire, lost reply), Run now, task admission, and settled results. Answers go nowhere.
 
 The Inbox and Routines tab read a small stateful world (`preview/proactive.ts`): a pending proposal, a stopped task, results, an Action, and active, paused and ended Routines. `?inbox=empty` starts with nothing; `?inbox=lose` drops the next confirm or Routine control reply after applying it.
+
+Tasks and file Actions read `preview/tasks.ts`: a running, a queued, a failed and an archived task across conversations, a task that needs the owner, and file Actions to create, replace, continue and check. `?tasks=lose` loses the next start's reply after the task started, `?tasks=retained` starts with an unsettled confirmation that never reached the Engine, `?tasks=full` refuses a start before saving it, and `?tasks=empty` has neither tasks nor Actions.
 
 Settings reads `preview/settings.ts`: enabled and disabled Skills with discovery errors, a connected, a failed and an untrusted MCP server, Web off, and the tray on. `?settings=empty` has nothing configured and Web needing a restart; `?settings=replaced` changes an enabled Skill's file after the first read; `?settings=lose` drops the next write reply after applying it.
 

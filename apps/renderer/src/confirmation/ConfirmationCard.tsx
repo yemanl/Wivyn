@@ -1,4 +1,4 @@
-import { useEffect, useId, useReducer, useRef, useState } from 'react';
+import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from 'react';
 import { CheckIcon, CircleAlertIcon, ClockIcon, LoaderIcon, MinusIcon, XIcon } from 'lucide-react';
 import {
   Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDescription, ConfirmationRequest, ConfirmationTitle,
@@ -46,9 +46,10 @@ const remaining = (ms: number) => {
 
 /**
  * The one confirmation card for every restricted action. Answers reach `onAnswer` only through
- * AnswerGuard, i.e. from the owner's own click or hold.
+ * AnswerGuard, i.e. from the owner's own click or hold. `preview` shows exactly what will be
+ * written, e.g. a file Action's content, between the effects and the terms.
  */
-export function ConfirmationCard({ model, onAnswer }: { model: ConfirmationModel; onAnswer: (answer: Answer) => Promise<void> }) {
+export function ConfirmationCard({ model, onAnswer, preview }: { model: ConfirmationModel; onAnswer: (answer: Answer) => Promise<void>; preview?: ReactNode }) {
   const titleId = useId();
   const now = useNow(model.expiresAt);
   const guard = useAnswerGuard(model, onAnswer);
@@ -81,6 +82,7 @@ export function ConfirmationCard({ model, onAnswer }: { model: ConfirmationModel
           ))}
         </ul>
       )}
+      {preview}
       <ConfirmationRequest>
         {model.terms.map((term, i) => <p key={i} className="text-xs text-subtle-foreground">{term}</p>)}
       </ConfirmationRequest>
