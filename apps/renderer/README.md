@@ -13,6 +13,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/app-shell/` | AppShell: title strip, inset sidebar, Engine status, page switching (UI state in Zustand) |
 | `src/transcript/` | Saved messages, live tool activity, and per-conversation reading positions |
 | `src/composer/` | Per-conversation drafts and the safe send: IME guard, same-ID retry after a lost reply |
+| `src/confirmation/` | The one confirmation card, its answer guard (owner-only answers, hold for irreversible effects, same-answer retry) and the adapters from Engine records |
 | `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
 | `src/lib/use-bridge-read.ts` | Reads Engine data through the bridge; loading, ready and failed states |
 | `src/components/ui/` | shadcn/ui and registry components, copied in and edited to the brand |
@@ -58,6 +59,8 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Message | AI Elements `message`, imported through shadcn with a minimal local registry | Chat bubbles (owner right, Wivyn left), selectable plain text, shared 15px reading size, no Markdown renderer or action row |
 | Input group, Input, Textarea | shadcn/ui radix-nova (`shadcn add input-group`) | none |
 | Prompt input | AI Elements `prompt-input`, copied by hand from the registry source and trimmed | Only form, textarea, footer and submit; the IME guard also checks keyCode 229; no attachments, model select, command menu or stop (WIVYN-17) |
+| Alert | shadcn/ui radix-nova (`shadcn add alert`) | none |
+| Confirmation | AI Elements `confirmation`, copied by hand from the registry source and trimmed | Follows Wivyn's confirmation status instead of the AI SDK tool state (no `ai` dependency); `group` role instead of `alert`; accepted/rejected parts replaced by the card's status line |
 | Chain of thought, Tool | AI Elements `chain-of-thought` and `tool`, imported through shadcn with a minimal local registry | Actual public tool names and states, existing Radix Collapsible, no private reasoning or fabricated tool output |
 
 ## Commands
@@ -68,6 +71,8 @@ pnpm dev:desktop                             # builds, then opens the real Elect
 ```
 
 The preview accepts `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.
+
+`/preview/confirmation.html` shows every kind of confirmation card and state: file Actions (create, hold-to-replace, about to expire, lost reply), Run now, task admission, and settled results. Answers go nowhere.
 
 Send scenarios use `?send=lose` (the first reply is lost after Main journals it), `?send=offline` (refused before journaling, as without a model), or `?send=full` (`pending_journal_full`).
 

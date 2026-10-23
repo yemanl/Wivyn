@@ -16,6 +16,8 @@ WIVYN-5 使用 [AI Elements Conversation](https://elements.ai-sdk.dev/components
 
 WIVYN-6 范围调整（2026-10-23）：owner 决定暂不做 Composer 的停止。`window.wivyn` 没有取消对话回合的方法，发送中只显示忙碌状态；Composer 已接入：输入法保护、按对话保存草稿、回复丢失后先读快照再用同一 ID 原样重试，待 owner 视觉确认。停止在 [WIVYN-17](https://linear.app/yeman/issue/WIVYN-17/composer-stop-cancel-a-conversation-turn) 跟踪，等 Engine 支持后再接。
 
+WIVYN-7（2026-10-23）：Confirmation 用 AI Elements Confirmation 的仓库内源码，按 Wivyn 自己的状态显示。批准只认 owner 的真实点击；不可撤销的影响（替换文件）需长按约 1.2 秒，提前松开取消。适配器覆盖文件 Action、Run now 和任务确认；本期只有卡片、适配器和预览（`preview/confirmation.html`），接入 ActionConfirmation、RoutinesView 和 NewTask 由各自的 issue 完成。待 owner 视觉确认。
+
 ## 树
 
 ```text
