@@ -18,7 +18,7 @@ Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conv
 1. Compose every screen from the libraries in the stack below. Install components through the shadcn CLI and its registries, so their source lives in the repo and stays editable.
 2. Keep a library component's structure, behaviour and accessibility. Make it look like the demo through theme tokens and Tailwind classes, not by rewriting it.
 3. When the demo and a library component disagree, the library component wins. Match the demo's look as closely as tokens allow.
-4. Hand-write a component only when no listed library has one that fits. Say why in the PR.
+4. Hand-write a component only when no listed library has one that fits. Say why in the Linear issue.
 5. Never add a second library for a job that the stack already covers.
 
 ## Stack (one library per job)

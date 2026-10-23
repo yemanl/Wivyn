@@ -11,7 +11,7 @@ By October 2026 the repository held about 880 test cases and 24 MB of evidence r
 - Keep tests that protect something real: durable data, safety policies (file writes, tools, MCP, Skills, Web), strict IPC and contract validation, the native-E2E guard, and a handful of core desktop journeys.
 - Desktop E2E is one smoke suite, [`tests/desktop/smoke.spec.ts`](../../tests/desktop/smoke.spec.ts): the security boundary, an answer surviving a full quit, a visible provider failure, conversation management, every panel opening, and memory durability. It still runs only through `pnpm e2e:isolated`.
 - The renderer has no markup-level unit tests. UI behaviour is covered by the smoke suite and by review in the design preview (`apps/renderer/preview/`).
-- Verification before every merge: `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm run docs`. The PR lists what ran. Per-Issue evidence directories are no longer kept.
+- Verification before every push to `main` ([ADR-0012](0012-direct-to-main.md)): `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm run docs`. The Linear issue lists what ran. Per-Issue evidence directories are no longer kept.
 - Desktop E2E (`pnpm e2e:isolated`) is slow, so it runs only when a change touches what only a real window proves:
   - the desktop host: `apps/desktop` main or preload, IPC handlers, the `wivyn://` protocol and CSP, window or process lifecycle;
   - Engine startup, shutdown, restart persistence or its worker transport;
@@ -19,7 +19,7 @@ By October 2026 the repository held about 880 test cases and 24 MB of evidence r
   - the E2E harness itself (`tests/desktop`, `tests/isolated`, `scripts/e2e-*`);
   - Electron, Playwright or Node upgrades.
 
-  It also runs once at the end of each milestone, and whenever the owner asks. Everything else, including renderer-only UI work, docs and Engine logic covered by unit tests, skips it; UI is checked in the design preview. The PR says whether E2E ran, and why or why not.
+  It also runs once at the end of each milestone, and whenever the owner asks. Everything else, including renderer-only UI work, docs and Engine logic covered by unit tests, skips it; UI is checked in the design preview. The Linear issue says whether E2E ran, and why or why not.
 
 ## Consequences
 

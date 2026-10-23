@@ -38,4 +38,4 @@ Desktop E2E is slow; do not run it on every change. Run it only for the cases li
 
 ## Delivery
 
-Work on a branch and open a PR using `.github/PULL_REQUEST_TEMPLATE.md`, listing what was run and what was not. Releases, deployments, and changes to security rules or this file are owner-only.
+Work directly on `main` ([ADR-0012](docs/DECISIONS/0012-direct-to-main.md)): commit verified changes that name their Linear issue, push, and keep the issue's status current. Report what was run and what was not in the issue. Releases, deployments, and changes to security rules or this file are owner-only.

@@ -16,8 +16,8 @@ The documentation system is deliberately small, linked, and accountable. A [Line
 | [DESIGN-PREVIEW](DESIGN-PREVIEW.md) | Historical Issue #18 shell; interactions the redesign must preserve | Preserved interaction change |
 | [BRAND](BRAND.md) | Wivyn identity, visual behavior | Visual and copy change |
 | [ROADMAP](ROADMAP.md) | Priorities and staged gates | Scope/priority changes |
-| [STATUS](STATUS.md) | What demonstrably exists right now | Every implementation PR |
-| [WORKFLOW](WORKFLOW.md) | Linear issue -> branch -> PR -> acceptance | Process changes |
+| [STATUS](STATUS.md) | What demonstrably exists right now | Every implementation change |
+| [WORKFLOW](WORKFLOW.md) | Linear issue -> commits on main -> acceptance | Process changes |
 | [DECISIONS](DECISIONS/README.md) | Why significant choices were made | New/reversed choice |
 | [REFERENCES](REFERENCES.md) | External sources and version notes | Upstream/API review |
 | [BOOTSTRAP](BOOTSTRAP.md) | Repo creation/import steps | Setup changes |
@@ -26,14 +26,14 @@ The documentation system is deliberately small, linked, and accountable. A [Line
 
 - **Proposed**: concept, not implemented. Link to a Linear issue when scheduled.
 - **Accepted decision**: record in an ADR, including the consequences.
-- **Implemented**: demonstrated by a merged PR and reproducible validation; update STATUS.
+- **Implemented**: demonstrated on `main` with reproducible validation; update STATUS.
 - **Deprecated**: retain history, point to the superseding decision.
 
-Use Linear as the task backlog and GitHub PRs as the implementation record. Do not maintain a second independent task board in docs or GitHub Issues. The [Roadmap](ROADMAP.md) gives priorities, not live completion claims.
+Use Linear as the task backlog and progress tracker; commits on `main` are the implementation record. Do not maintain a second independent task board in docs or GitHub Issues. The [Roadmap](ROADMAP.md) gives priorities, not live completion claims.
 
 ## Change policy
 
-- Each PR updates the relevant docs in the same PR; do not defer documentation cleanup.
+- Each change updates the relevant docs in the same commit; do not defer documentation cleanup.
 - Prefer linking to a canonical document, not duplicating paragraphs across documents.
 - Architectural reversals get a new ADR marked as superseding the previous decision.
 - Keep descriptions candid. No benchmark, feature, or test is "done" without evidence.
@@ -43,8 +43,8 @@ See [controlled local automation](AUTONOMOUS-DEVELOPMENT.md) for the approved se
 
 ## Workflow roles
 
-- **Product owner:** chooses priorities, approves risky actions, merges accepted PRs.
-- **Claude:** turns requests into Linear issues, implements them, tests, documents, and opens a PR.
+- **Product owner:** chooses priorities, approves risky actions, accepts finished issues.
+- **Claude:** turns requests into Linear issues, implements them on `main`, tests, documents, pushes and updates Linear.
 
 See [WORKFLOW](WORKFLOW.md) for the exact contract.
 
