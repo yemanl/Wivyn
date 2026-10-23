@@ -14,7 +14,7 @@ test('native guard requires exact owner opt-in only on macOS', () => {
   assert.doesNotThrow(() => assertNativeE2E('linux', {}));
 });
 
-for (const scenario of ['missing-cli', 'daemon', 'build', 'pass', 'fail', 'artifact-failure', 'interrupt', 'remote-context', 'remote-host', 'tcp-context', 'bad-context', 'local-context-overrides-host']) {
+for (const scenario of ['missing-cli', 'daemon', 'build', 'pass', 'sweep', 'fail', 'artifact-failure', 'interrupt', 'remote-context', 'remote-host', 'tcp-context', 'bad-context', 'local-context-overrides-host']) {
   test(`isolated runner: ${scenario}`, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'wivyn-runner-'));
     const calls = join(directory, 'calls.jsonl');
@@ -33,6 +33,13 @@ if (args[0] !== 'context') {
 }
 if (args[0] === 'build') require('node:assert/strict').equal(args[args.indexOf('--builder') + 1], 'default');
 if (args[0] === 'info') { console.log('linux/aarch64'); process.exit(process.env.SCENARIO === 'daemon' ? 1 : 0); }
+if (process.env.SCENARIO === 'sweep' && (args[0] === 'ps' || args[0] === 'images')) {
+  const now = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' +0000 UTC';
+  const suffix = args[0] === 'images' ? ':local' : '';
+  const tab = String.fromCharCode(9);
+  console.log('wivyn-e2e-old' + suffix + tab + '2026-01-01 00:00:00 +0800 CST');
+  console.log('wivyn-e2e-fresh' + suffix + tab + now);
+}
 if (args[0] === 'cp' && process.env.SCENARIO === 'artifact-failure') process.exit(1);
 if (args[0] === 'build' && process.env.SCENARIO === 'build') process.exit(7);
 if (args[0] === 'start' && process.env.SCENARIO === 'interrupt') { console.log('READY_FOR_SIGNAL'); setInterval(() => {}, 1000); }
@@ -48,9 +55,16 @@ else if (args[0] === 'create') console.log('fake-container');
       child.stderr.on('data', chunk => { output += chunk; });
       const code = await new Promise(done => child.on('close', done));
       artifacts = output.match(/Isolated artifacts: (.+)/)?.[1];
-      assert.equal(code, ['pass', 'local-context-overrides-host'].includes(scenario) ? 0 : scenario === 'fail' ? 9 : scenario === 'interrupt' ? 143 : 1, output);
+      assert.equal(code, ['pass', 'sweep', 'local-context-overrides-host'].includes(scenario) ? 0 : scenario === 'fail' ? 9 : scenario === 'interrupt' ? 143 : 1, output);
       const commands = (await readFile(calls, 'utf8')).trim().split('\n').filter(Boolean).map(JSON.parse);
-      if (['pass', 'fail', 'artifact-failure', 'interrupt', 'local-context-overrides-host'].includes(scenario)) {
+      if (scenario === 'sweep') {
+        // Leftovers older than a run are removed before the build; recent ones may belong to a concurrent run.
+        const removed = commands.filter(args => args[0] === 'rm' || (args[0] === 'image' && args[1] === 'rm')).map(args => args.at(-1));
+        assert.ok(removed.includes('wivyn-e2e-old') && removed.includes('wivyn-e2e-old:local'));
+        assert.ok(!removed.some(name => name.startsWith('wivyn-e2e-fresh')));
+        assert.ok(commands.findIndex(args => args[0] === 'image' && args.at(-1) === 'wivyn-e2e-old:local') < commands.findIndex(args => args[0] === 'build'));
+      }
+      if (['pass', 'sweep', 'fail', 'artifact-failure', 'interrupt', 'local-context-overrides-host'].includes(scenario)) {
         const create = commands.find(args => args[0] === 'create');
         assert.equal(create[create.indexOf('--network') + 1], 'none');
         assert.ok(!create.some(value => /^(--privileged|--volume|--mount|--ipc|--pid|--platform)$|DISPLAY|docker.sock/.test(value)));

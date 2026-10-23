@@ -16,7 +16,7 @@ On macOS, use only the isolated runner. It needs OrbStack already running:
 pnpm e2e:isolated
 ```
 
-It builds a source-only Linux image, runs the suite under Xvfb with no network and no host mounts, then copies the results to `e2e-artifacts/run-<id>/` (`test-results/`, `playwright-report/desktop/index.html`, logs). The container and image are removed afterwards. Runner inputs and the sandbox profile are described in [tests/isolated/README.md](../tests/isolated/README.md).
+It builds a source-only Linux image, runs the suite under Xvfb with no network and no host mounts, then copies the results to `e2e-artifacts/run-<id>/` (`test-results/`, `playwright-report/desktop/index.html`, logs). The container and image are removed afterwards. A run that was killed before cleanup leaves them behind, so each run first removes stopped `wivyn-e2e-*` containers and their images that are more than an hour old; anything newer may belong to a concurrent run. Docker's build cache is not touched; it grows by about 1.5 GB each time the lockfile changes, so prune it with `docker builder prune` when space runs low. Runner inputs and the sandbox profile are described in [tests/isolated/README.md](../tests/isolated/README.md).
 
 `pnpm e2e:desktop` runs the same suite natively and is meant for Linux CI. On macOS it refuses to start unless the owner sets `WIVYN_ALLOW_NATIVE_E2E=1`; agents never set it. If Docker fails, that is a blocker, not a reason to fall back to native.
 

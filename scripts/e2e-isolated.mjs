@@ -36,6 +36,26 @@ function run(args, { capture = false, log } = {}) {
     current.on('close', code => { clearTimeout(timer); stream?.end(); if (child === current) child = undefined; done({ code: timedOut ? 1 : code ?? 1, output: output.trim() }); });
   });
 }
+// Docker prints times like "2026-10-23 05:16:29 +0000 UTC".
+function createdAt(text) {
+  const match = /^(\S+) (\S+) ([+-]\d{2})(\d{2})/.exec(text);
+  return match ? Date.parse(`${match[1]}T${match[2]}${match[3]}:${match[4]}`) : NaN;
+}
+// Removes what interrupted earlier runs left behind: stopped wivyn-e2e containers, then their
+// images. Only items older than an hour go, longer than a whole run (build 15 min + test 30 min),
+// so a concurrent run in another worktree keeps its container and image. Failures only warn.
+async function sweepStale() {
+  const cutoff = Date.now() - 3_600_000;
+  const stale = output => output.split('\n').map(line => line.split('\t')).filter(([name, time]) => name && createdAt(time) < cutoff).map(([name]) => name);
+  const containers = await run(['ps', '-a', '--filter', 'name=^wivyn-e2e-', '--filter', 'status=exited', '--filter', 'status=created', '--format', '{{.Names}}\t{{.CreatedAt}}'], { capture: true });
+  for (const name of containers.code === 0 ? stale(containers.output) : []) {
+    if ((await run(['rm', name], { capture: true })).code !== 0) console.error(`Could not remove stale container ${name}.`);
+  }
+  const images = await run(['images', '--filter', 'reference=wivyn-e2e-*', '--format', '{{.Repository}}:{{.Tag}}\t{{.CreatedAt}}'], { capture: true });
+  for (const reference of images.code === 0 ? stale(images.output) : []) {
+    if ((await run(['image', 'rm', reference], { capture: true })).code !== 0) console.error(`Could not remove stale image ${reference}.`);
+  }
+}
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
   process.on(signal, () => {
     if (interrupted) return;
@@ -59,6 +79,7 @@ try {
   const info = await run(['info', '--format', '{{.OSType}}/{{.Architecture}}'], { capture: true });
   if (info.code !== 0) throw new Error('Docker daemon unavailable. Start OrbStack yourself and check docker info.');
   if (!info.output.startsWith('linux/')) throw new Error(`A Linux Docker engine is required; got ${info.output}`);
+  await sweepStale();
   await mkdir(join(root, 'e2e-artifacts'), { recursive: true });
   artifacts = await mkdtemp(join(root, 'e2e-artifacts', 'run-'));
   console.log(`Isolated artifacts: ${artifacts}`);
