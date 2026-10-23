@@ -50,7 +50,10 @@ function showWindow() {
   window.show(); window.focus();
 }
 function createWindow() {
-  window = new BrowserWindow({ title: 'Wivyn', width: 900, height: 700, webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: DESKTOP_PARTITION } });
+  window = new BrowserWindow({ title: 'Wivyn', width: 900, height: 700,
+    // macOS: no native title bar; the traffic lights sit inside the sidebar card.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 20, y: 20 } } : {}),
+    webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: DESKTOP_PARTITION } });
   window.on('close', event => { for (const listener of windowCloseListeners) listener(event); });
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   window.webContents.session.setPermissionCheckHandler(() => false);

@@ -25,6 +25,9 @@ import './components/pin-sorting.css';
 import './features.css';
 declare global { interface Window { wivyn: DesktopBridge } }
 
+// The macOS window has no native title bar (see desktop main); leave room for the traffic lights.
+if (navigator.userAgent.includes('Macintosh')) document.documentElement.dataset.titlebar = 'inset';
+
 const readMemorySource = (conversationId: string) => window.wivyn.getConversation(conversationId);
 
 function App() {

@@ -17,7 +17,7 @@ export function AppSidebar({ filter, onFilter, count, empty, outside, createDisa
   const composing = useRef(false);
   return <aside className="conversation-sidebar h-full py-2 pl-2" aria-label="Conversations">
     <Sidebar collapsible="none" className="h-full w-full rounded-xl border border-sidebar-border">
-      <SidebarHeader className="gap-3 px-3 pt-4">
+      <SidebarHeader className="gap-3 px-3 pt-4 in-data-[titlebar=inset]:pt-10">
         <h1 className="px-2 text-[15px] font-semibold tracking-tight text-foreground">Wivyn</h1>
         <SidebarMenu>
           <SidebarMenuItem><SidebarMenuButton type="button" disabled={createDisabled} onClick={() => { onFilter(''); onCreate(); }}><SquarePen aria-hidden="true" /><span>New conversation</span></SidebarMenuButton></SidebarMenuItem>
