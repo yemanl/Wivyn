@@ -1,5 +1,5 @@
 import {
-  ActivityEventSchema, DesktopConversationSchema, SubmissionSchema, type ConversationMetadata, type DesktopBridge, type Snapshot,
+  ActivityEventSchema, DesktopConversationSchema, DesktopSubmitResultSchema, SubmissionSchema, type ConversationMetadata, type DesktopBridge, type Snapshot, type Submission,
 } from '@wivyn/contracts';
 
 type Stream = { conversationId: string; seq: number; generation: string };
@@ -16,6 +16,12 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
   const reads = new Map<string, number>();
   const streams = new Map<string, Stream>();
   let disrupted = false;
+  // Sent messages, and Main's journal of submissions whose outcome is not yet known.
+  const sent = new Map<string, Submission[]>();
+  const journal = new Map<string, Submission>();
+  // ?send=lose loses the first reply after journaling; ?send=full refuses with pending_journal_full;
+  // ?send=offline rejects before journaling, as when the model is not configured.
+  let sendScenario = params.get('send');
   const capabilities: Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'> = {
     attach: async conversationId => {
       if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
@@ -57,15 +63,28 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', durable: true, outcome: { status: 'pending' } });
       requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', durable: true, outcome: { status: 'failed', code: 'provider_failed' } });
     }
-    const pending = scenario === 'states' || scenario === 'dedup' || scenario === 'conflict' ? {
+    requests.push(...(sent.get(id) ?? []).map(input => ({ requestId: input.requestId, message: input.message, durable: true as const, outcome: { status: 'answered' as const, answer: '收到。这是预览里的示例回答。' } })));
+    const pending = journal.get(id) ?? (scenario === 'states' || scenario === 'dedup' || scenario === 'conflict' ? {
       schemaVersion: 1, conversationId: id,
       requestId: scenario === 'states' ? requestId(72) : requestId(0),
       message: scenario === 'dedup' ? requests[0]?.message : scenario === 'conflict' ? '这是同一个请求身份下保留的不同输入。' : '这条输入保留在本机，发送结果还没有确认。',
-    } : null;
+    } : null);
     return DesktopConversationSchema.parse({
       snapshot: { schemaVersion: 1, conversationId: id, requests, progress: { durable: false, observedAt: new Date().toISOString(), agent: params.get('agent') ?? 'ready', state: scenario === 'states' ? 'working' : params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'idle' } },
       pending,
     });
   };
-  return { capabilities, getConversation };
+  const submitMessage: DesktopBridge['submitMessage'] = async raw => {
+    const input = SubmissionSchema.parse(raw);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
+    if (sendScenario === 'full') return DesktopSubmitResultSchema.parse({ schemaVersion: 1, code: 'pending_journal_full', admission: 'not_attempted', persisted: false });
+    if (sendScenario === 'offline') { sendScenario = null; throw new Error("Error invoking remote method 'wivyn:submit': Error: agent_not_configured"); }
+    journal.set(input.conversationId, input);
+    if (sendScenario === 'lose') { sendScenario = null; throw new Error('runtime_unavailable'); }
+    journal.delete(input.conversationId);
+    sent.set(input.conversationId, [...(sent.get(input.conversationId) ?? []), input]);
+    return DesktopSubmitResultSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
+  };
+  return { capabilities, getConversation, submitMessage };
 }

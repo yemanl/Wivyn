@@ -64,6 +64,7 @@ const unavailable = (name: string) => () => {
 const transcript = transcriptPreview(params, conversations);
 const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & { proactive: Partial<DesktopBridge['proactive']>; capabilities: Partial<DesktopBridge['capabilities']> } = {
   getConversation: transcript.getConversation,
+  submitMessage: transcript.submitMessage,
   capabilities: new Proxy(transcript.capabilities, {
     get: (target, key) => {
       if (typeof key === 'symbol' || key === 'then') return undefined;

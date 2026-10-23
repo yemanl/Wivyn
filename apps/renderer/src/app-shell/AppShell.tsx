@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Composer } from '@/composer/Composer';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { ConversationTranscript } from '@/transcript/ConversationTranscript';
@@ -43,7 +44,10 @@ export function AppShell() {
           <h1 className="truncate text-sm font-medium">{title}</h1>
         </header>
         {page === 'conversation' && current ? (
-          <ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} />
+          <>
+            <ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} />
+            <Composer key={`composer-${current.conversationId}`} conversationId={current.conversationId} engine={engine} archived={current.archived} />
+          </>
         ) : (
           <div className="grid min-h-0 flex-1 place-items-center text-sm text-subtle-foreground">
             {page === 'conversation' ? '选一个对话，或新建一个。' : '这一页正在重建。'}
