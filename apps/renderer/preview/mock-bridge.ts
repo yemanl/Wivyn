@@ -4,6 +4,7 @@ import {
   ConversationMetadataSchema, ConversationPinsSchema, DesktopConversationListSchema, HealthSchema, InboxFilteredInputSchema, InboxFilteredPageSchema,
   InboxItemSchema, type ConversationMetadata, type ConversationPins, type DesktopBridge,
 } from '@wivyn/contracts';
+import { memoryPreview } from './memory';
 import { proactivePreview } from './proactive';
 import { transcriptPreview } from './transcript';
 
@@ -70,7 +71,10 @@ const unavailable = (name: string) => () => {
 };
 
 const transcript = transcriptPreview(params, conversations);
+const { memory, automaticMemory } = memoryPreview(params, conversations);
 const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & { proactive: Partial<DesktopBridge['proactive']>; capabilities: Partial<DesktopBridge['capabilities']> } = {
+  memory,
+  automaticMemory,
   getConversation: transcript.getConversation,
   submitMessage: transcript.submitMessage,
   capabilities: new Proxy(transcript.capabilities, {

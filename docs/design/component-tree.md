@@ -20,6 +20,8 @@ WIVYN-7（2026-10-23）：Confirmation 用 AI Elements Confirmation 的仓库内
 
 WIVYN-8（2026-10-23）：InboxPage 分「动态」和「Routines」两个标签。动态按 需要你 / 今天 / 更早 分组，筛选只留 Engine 支持的 全部 / 未读 / 已隐藏（不按类型筛，避免空页翻页）；行由共享 WorkRow 构成，读取目标拿标题，原地展开详情，悬停给 已读/未读、隐藏。Routines 不用筛选，按 进行中 / 已暂停 / 已结束 分组，待确认提案置顶，用 Confirmation 显示（「忽略」只在本窗口搁置，Engine 无拒绝）。本期未做：Run now（RunReceipt、RunNowRecovery）、RoutineEditor、RevisionConflict、ResultReference、FindBar、TasksView、后台运行开关。待 owner 视觉确认。
 
+WIVYN-9（2026-10-23）：MemoriesPage 头部放分类筛选（全部 / 关于你 / 项目 / 决定 / 经历）和「新记忆」；下面是自动记忆开关、搜索和按分类分组的 WorkRow（笔 = 你维护的，星 = Wivyn 学到的）。记忆最多 256 条，一次读完，不需要 Pager；搜索取 Engine 前 10 条。详情原地展开，学到的记忆可按需读取来源原话（Inspector 用 Quote 代替）。编辑原地进行，丢回复后草稿锁定、原样重试；遇到别的版本保留草稿并显示现存内容。遗忘用 Confirmation 长按。待 owner 视觉确认。
+
 ## 树
 
 ```text

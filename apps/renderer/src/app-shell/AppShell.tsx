@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Composer } from '@/composer/Composer';
 import { InboxPage } from '@/inbox/InboxPage';
+import { MemoriesPage } from '@/memories/MemoriesPage';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { ConversationTranscript } from '@/transcript/ConversationTranscript';
@@ -43,13 +44,15 @@ export function AppShell() {
       </div>
       <AppSidebar engine={engine} conversations={conversations} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
-        {page !== 'inbox' && (
+        {page !== 'inbox' && page !== 'memories' && (
           <header className="flex h-11 shrink-0 items-center px-5">
             <h1 className="truncate text-sm font-medium">{title}</h1>
           </header>
         )}
         {page === 'inbox' ? (
           <InboxPage titles={titles} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
+        ) : page === 'memories' ? (
+          <MemoriesPage titles={titles} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
         ) : page === 'conversation' && current ? (
           <>
             <ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} />
