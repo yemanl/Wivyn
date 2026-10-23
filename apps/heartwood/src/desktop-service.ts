@@ -179,7 +179,7 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
         }
         if (!agent) throw new Error('unavailable');
         if (request.operation === 'health') port.postMessage({ ...base, kind: 'health', value: { schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent: agent.readiness() } });
-        if (request.operation === 'snapshot') port.postMessage({ ...base, schemaVersion: request.schemaVersion, kind: 'snapshot', value: await agent.snapshot(request.schemaVersion === 2 ? request.conversationId : undefined) });
+        if (request.operation === 'snapshot') port.postMessage({ ...base, schemaVersion: 2, kind: 'snapshot', value: await agent.snapshot(request.conversationId, request.page) });
         if (request.operation === 'list') port.postMessage({ ...base, schemaVersion: 2, kind: 'list', value: await agent.listConversations() });
         if (request.operation === 'create') port.postMessage({ ...base, schemaVersion: 2, kind: 'create', value: await agent.createConversation(request.conversationId) });
         if (request.operation === 'update') port.postMessage({ ...base, schemaVersion: 2, kind: 'update', value: await agent.updateConversation(request.input) });

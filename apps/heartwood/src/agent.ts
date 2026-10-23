@@ -8,7 +8,8 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, defineDocFamily, Harness, defineExtension, section, hook, GenerationTask, CompactionTask, LiveDoc } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema, TurnCancelInputSchema } from '@wivyn/accord';
-import type { ActionDecision, ActionResume, Submission, ConversationUpdate, TurnCancelOutcome } from '@wivyn/accord';
+import type { ActionDecision, ActionResume, Submission, ConversationUpdate, TurnCancelOutcome, TranscriptPage } from '@wivyn/accord';
+import { projectTranscript, transcriptPage, turnStatus } from './transcript.js';
 import { createAutomaticMemory, createAutomaticInference } from './hiraeth/automatic.js';
 import { MemoryStoreDoc, applyAutoDecisionInTx } from './hiraeth/store.js';
 import { createMemoryPolicy, memoryPolicyInTx, MAX_SUPPRESSIONS } from './hiraeth/policy.js';
@@ -23,7 +24,7 @@ import type { ProviderConfiguration } from './provider.js';
 import { createActionStore, createActionFilesystem, createActionService } from './actions/index.js';
 import { createSkillsLoader, createSkillsExtension, createSkillSettingsPort, SkillSettingsDoc } from './graft/index.js';
 import type { SkillsLoader } from './graft/index.js';
-import type { Extension, Tx, ConversationId, SubmissionRecord, EntryRecord, EntryId } from '@earendil-works/pi-durable';
+import type { Extension, Tx, ConversationId, EntryRecord, LiveState } from '@earendil-works/pi-durable';
 import { createWebExtension } from './web/extension.js';
 import type { WebPorts } from './web/extension.js';
 import { McpService, createMcpExtension, createMcpSettingsPort, McpSettingsDoc, validateSettings, initialSettings } from './mcp/index.js';
@@ -71,30 +72,6 @@ function metadata(conversationId: string) {
 export class AdmissionError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
-
-/** Settled turn state of an admitted request. An aborted settlement is a cancellation, not a provider failure. */
-function turnStatus(record: SubmissionRecord | undefined): 'answered' | 'cancelled' | 'failed' | 'pending' {
-  if (record?.type === 'input' && record.status === 'done') return 'answered';
-  if (record?.type === 'input' && record.status === 'unanswered') return record.reason === 'aborted' ? 'cancelled' : 'failed';
-  return 'pending';
-}
-
-/** A cancelled turn keeps its generated partial: the aborted assistant entries between the request's user entry and the next one. */
-function partialAnswer(entries: readonly EntryRecord[], userEntry: EntryId | undefined): string {
-  if (userEntry === undefined) return '';
-  const segments: string[] = [];
-  for (const entry of entries.slice(entries.findIndex(item => item.id === userEntry) + 1)) {
-    if (entry.kind === 'pi.user') break;
-    if (entry.kind !== 'pi.assistant') continue;
-    for (const message of entry.model ?? []) {
-      if (message.role === 'assistant' && message.stopReason === 'aborted') {
-        segments.push(message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n'));
-      }
-    }
-  }
-  return segments.filter(text => text.length > 0).join('\n');
-}
-
 
 export class PrivateTransportRequiredError extends Error {
   constructor() { super('Workspace and memory data and history require private Engine IPC. Use Electron; the HTTP development adapter is disabled.'); }
@@ -750,31 +727,26 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
           return ConversationMetadataSchema.parse(publicEntry);
         }, context);
       },
-      async snapshot(conversationId?: string) {
+      /** Transcript v2: the full turn ledger and one page of the conversation's Rings, read from fork-aware history. */
+      async snapshot(conversationId?: string, page?: TranscriptPage) {
         const { conversation } = await lookup(conversationId ?? (await ledger(root)).conversationId);
         const stored = await ledger(conversation);
         const records = await conversation.commit(async tx => Promise.all(stored.requests.map(request => tx.submissionByRequest(conversation.id, request.requestId))), context);
+        const entries: EntryRecord[] = [];
+        let cursor: Parameters<typeof conversation.entries>[2];
+        do {
+          const read = await conversation.entries({ order: 'ascending' }, 500, cursor, context);
+          entries.push(...read.items);
+          cursor = read.next;
+        } while (cursor);
         const state = await conversation.viewState(context);
-        try {
-          const requests = stored.requests.map((request, index) => {
-            const record = records[index];
-            if (record?.type === 'input' && record.status === 'done') {
-              const answer = state.value.entries.find(entry => entry.id === record.answer);
-              const text = answer?.model?.flatMap(message => message.role === 'assistant'
-                ? message.content.flatMap(block => block.type === 'text' ? [block.text] : []) : []).join('\n');
-              if (text === undefined) throw new Error('Committed answer missing.');
-              return { ...request, durable: true, outcome: { status: 'answered', answer: text } };
-            }
-            const status = turnStatus(record);
-            return { ...request, durable: true, outcome: status === 'cancelled'
-              ? { status: 'cancelled', partial: partialAnswer(state.value.entries, record?.type === 'input' ? record.entry : undefined) }
-              : status === 'failed' ? { status: 'failed', code: 'provider_failed' } : { status: 'pending' } };
-          });
-          const pending = requests.some(request => request.outcome.status === 'pending');
-          return SnapshotSchema.parse({ schemaVersion: 1, conversationId: stored.conversationId, requests,
-            progress: { durable: false, observedAt: new Date().toISOString(), agent: readiness,
-              state: readiness === 'unavailable' ? 'unavailable' : pending ? readiness === 'ready' ? 'working' : 'awaiting_configuration' : 'idle' } });
-        } finally { state.dispose(); }
+        let live: LiveState;
+        try { live = structuredClone((state.value.docs['pi.live'] ?? {}) as LiveState); } finally { state.dispose(); }
+        const { turns, items } = projectTranscript({ entries, live, ledger: stored.requests, records });
+        const pending = turns.some(turn => turn.status === 'pending');
+        return SnapshotSchema.parse({ schemaVersion: 2, conversationId: stored.conversationId, turns, ...transcriptPage(items, page),
+          progress: { durable: false, observedAt: new Date().toISOString(), agent: readiness,
+            state: readiness === 'unavailable' ? 'unavailable' : pending ? readiness === 'ready' ? 'working' : 'awaiting_configuration' : 'idle' } });
       },
       /** Cancel the conversation's outstanding generation (live turn and queued inputs). Saved messages stay; repeated calls are safe. */
       async cancelTurn(input: { conversationId: string; requestId: string }): Promise<{ requestId: string; outcome: TurnCancelOutcome }> {

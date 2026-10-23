@@ -71,22 +71,22 @@ try {
   let committed;
   for (let attempt = 0; attempt < 480; attempt++) {
     const snapshot = await read('/conversation');
-    const request = snapshot.requests.find(item => item.requestId === input.requestId);
-    assert.notEqual(request?.outcome.status, 'failed', 'Real provider returned a terminal failure.');
-    if (request?.outcome.status === 'answered') { committed = snapshot; break; }
+    const turn = snapshot.turns.find(item => item.requestId === input.requestId);
+    assert.notEqual(turn?.status, 'failed', 'Real provider returned a terminal failure.');
+    if (turn?.status === 'answered') { committed = snapshot; break; }
     await pause(250);
   }
   assert.ok(committed, 'Real answer did not commit within 120 seconds.');
-  assert.equal(committed.requests.length, 1);
-  const answer = committed.requests[0].outcome.answer;
+  assert.equal(committed.turns.length, 1);
+  const answer = committed.items.filter(item => item.type === 'message' && item.role === 'wivyn').map(item => item.text).join('\n');
   assert.ok(answer.includes(marker), 'Real provider did not return the synthetic marker.');
   await stop();
   await start();
   const reopened = await read('/conversation');
   assert.equal(reopened.conversationId, initial.conversationId);
-  assert.deepEqual(reopened.requests, committed.requests);
+  assert.deepEqual([reopened.turns, reopened.items], [committed.turns, committed.items]);
   await submit(input);
-  assert.deepEqual((await read('/conversation')).requests, committed.requests);
+  assert.deepEqual((await read('/conversation')).turns, committed.turns);
   await stop();
   process.stdout.write(`${JSON.stringify({ result: 'passed', conversationId: initial.conversationId,
     requestId: input.requestId, committedRequests: 1, restartIdentity: 'unchanged',

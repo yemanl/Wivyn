@@ -9,13 +9,13 @@ The engine binds to `127.0.0.1:4318`. Only no-Origin local clients are allowed: 
 | Endpoint | Result |
 | --- | --- |
 | `GET /health` | 200: service `wivyn-engine`, status `ok`, runtime `pi-durable`, agent `ready`, `not_configured`, `misconfigured`, or `unavailable` |
-| `GET /conversation` | 200: stable app UUID `conversationId`, ordered `requests`, ephemeral `progress` |
+| `GET /conversation` | 200: the root conversation's [Transcript v2](#transcript-v2-wivyn-36) snapshot (newest page) |
 | `POST /messages` | 202 after durable admission: `conversationId`, `requestId`, `durable: true` |
 | Other paths or methods | 404 |
 
 A submission contains UUID `requestId`, UUID `conversationId`, and `message` of 1–4,000 characters after trimming. JSON bodies are limited to 16,384 bytes. Only the single persisted root conversation is supported; unknown UUIDs return 404. A request ID is scoped to that root: identical normalized payload retries return the same admission without another turn, including after restart; changed message returns 409. The engine first reserves input in an app-owned durable document, then submits it to Pi Durable. If a crash occurs between these steps, startup submits the reservation. A reservation can therefore appear pending even if the caller never received 202; retry the same ID after an ambiguous response.
 
-Each snapshot request contains `requestId`, normalized `message`, `durable: true`, and `outcome`: `{status: "pending"}`, `{status: "answered", answer: string}`, `{status: "failed", code: "provider_failed"}`, or `{status: "cancelled", partial: string}`. Only committed assistant text is returned. Thinking, tool internals, partial generation, provider errors, and runtime IDs are excluded, except that a cancelled turn returns the assistant text the runtime had already committed before the abort (`partial`, empty when none). Terminal failure requires a new request ID to try again. The array preserves admission order and contains one entry per request ID.
+The snapshot is [Transcript v2](#transcript-v2-wivyn-36): the ordered `turns` ledger, one page of transcript `items`, and `progress`. It replaced the v1 `requests` array, whose outcomes carried only final answer text.
 
 `progress` contains `durable: false`, ISO UTC `observedAt`, `agent` readiness, and `state`: `idle`, `working`, `awaiting_configuration`, or `unavailable`. This is an observation, not a durable event. It may change without a new committed answer. Health indicates the HTTP service is available; `agent` separately determines whether it can admit work. Keyless/misconfigured engines keep history readable and do not schedule pending work.
 
@@ -40,7 +40,7 @@ The strict HTTP v1 endpoints above remain **root-only**. Desktop retains v1 heal
 | `list` | No payload | `{ schemaVersion: 2, conversations: [...] }` in stable creation order, including archived |
 | `create` | Public UUID `conversationId` for idempotent creation | Public conversation metadata after the atomic native creation commit |
 | `update` | `{ action: "rename", conversationId, title }` or `{ action: "archive", conversationId, archived }` | Updated public metadata |
-| `snapshot` | Explicit UUID `conversationId` | Existing v1 snapshot shape scoped to that UUID |
+| `snapshot` | Explicit UUID `conversationId`, optional `page: { before?, limit? }` | [Transcript v2](#transcript-v2-wivyn-36) snapshot scoped to that UUID |
 
 Public metadata is `{ conversationId, title, createdAt, updatedAt, archived }`; titles trim to 1–100 characters, default `Conversation`; UTC timestamps are app metadata/admission times. No native ID/tool records/provider settings appear. Fixed errors continue using the shared v1 error envelope, adding `conversation_archived`; unknown IDs remain `unknown_conversation`, and same-conversation changed payload remains `request_id_conflict`. New admissions to archived conversations fail; previously admitted identical retries remain valid. Request UUIDs may be reused independently in different conversations. ACK means durable admission only.
 
@@ -592,3 +592,15 @@ See the A1-A6 evidence record.
 The private desktop bridge gains one operation, `turn_cancel` (v15): preload builds the correlation envelope, Main validates the owning frame and payload, and the Engine cancels a conversation's outstanding generation. Stopping is conversation-scoped, matching what the runtime can actually abort: the live turn is aborted through Pi Durable and every queued, not-yet-started input of the same conversation is withdrawn. Cancelling never retracts saved messages; each affected request settles durably as `unanswered` with reason `aborted`, which the snapshot reports as `{status: "cancelled", partial}`. Cancel replies carry status only (`pending`/`answered`/`failed`/`cancelled`) — partial text and answers travel through the snapshot, never through the cancel reply.
 
 `cancelTurn({conversationId, requestId})` is idempotent by request ID: an already-settled request returns its current terminal status without native work, an unknown conversation is `unknown_conversation`, and a request outside the admission ledger is `unknown_request`. The cancel is not journaled by Main; a lost cancel leaves the turn running and can simply be repeated. The request stays unsettled only for work the abort cannot reach (task-owned reference requests), and the renderer then keeps verifying by request ID. The cancel runs outside the legacy serial queue because an abort can wait for idle; it must never stall chat admission. The HTTP diagnostic remains submit-only: there is no HTTP cancel.
+
+## Transcript v2 (WIVYN-36)
+
+The snapshot (`SnapshotSchema`, `schemaVersion: 2`, defined in [transcript.ts](../packages/accord/src/transcript.ts)) is Heartwood's projection of a conversation's Rings: fork-aware Pi Durable history plus the live `pi.live` document. It replaces the v1 `requests` structure. The desktop v1 root `snapshot` operation is removed; `getConversation(conversationId, page?)` always names its conversation. The HTTP diagnostic returns the same shape for the root conversation.
+
+- `turns`: the whole admission ledger in order, one `{ requestId, message, status }` per request, `status` one of `pending`, `answered`, `failed`, `cancelled`. Main's journal reconciliation and the composer read only this; they ask for `page: { limit: 0 }`.
+- `items`: one page of the ordered transcript. Every item has `seq` (its position in the whole projection), `requestId` (null when the entry belongs to no admitted request) and `live`. Types: `message` (`role` `owner` or `wivyn`, `text`), `reasoning` (`text`), `tool` (`callId`, `name`, `arguments`, `status` `pending`/`running`/`done`/`error`, `output` text, `truncated`, `details`, `contentType`), `error` (`code: "provider_failed"`, after a failed turn's items) and `partial` (text committed before the owner stopped the turn).
+- `contentType` is decided by Heartwood: `terminal` for `bash`, `diff` when `details` carries a `diff` string (`edit`), `file` for `read`, otherwise `json` when the output parses as a JSON object or array, else `text`.
+- Live items come from the in-flight generation and running tool slots; the next read may replace them. Committed items never change `seq`, except that a tool item's status, output and details fill in when its result commits.
+- Paging: without `before`, the newest `limit` items (default 100, at most 200); with `before`, the `limit` items just before that `seq`. `page.before` is the cursor for the next older page, or null at the first item. Each text field and every string inside `arguments`/`details` is capped at 65,536 characters.
+
+Each read projects the whole history; caching the committed projection is a follow-up if long conversations make polling slow.

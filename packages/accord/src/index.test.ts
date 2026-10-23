@@ -17,12 +17,19 @@ test('submission survives JSON roundtrip and rejects malformed inputs', () => {
 });
 
 test('snapshot distinguishes committed outcomes and ephemeral observations', () => {
-  const snapshot = { schemaVersion: 1, conversationId: submission.conversationId,
-    requests: [{ requestId: submission.requestId, message: submission.message, durable: true, outcome: { status: 'answered', answer: 'Hello' } }],
+  const snapshot = { schemaVersion: 2, conversationId: submission.conversationId,
+    turns: [{ requestId: submission.requestId, message: submission.message, status: 'answered' }],
+    items: [
+      { seq: 0, type: 'message', role: 'owner', requestId: submission.requestId, live: false, text: submission.message },
+      { seq: 1, type: 'tool', requestId: submission.requestId, live: false, callId: 'call_1', name: 'edit', arguments: { path: 'a.txt' }, status: 'done', output: 'ok', truncated: false, details: { diff: '+a' }, contentType: 'diff' },
+      { seq: 2, type: 'message', role: 'wivyn', requestId: submission.requestId, live: true, text: 'Hel' },
+    ],
+    page: { before: null },
     progress: { durable: false, observedAt: '2026-10-14T00:00:00.000Z', agent: 'ready', state: 'idle' } };
   assert.deepEqual(SnapshotSchema.parse(JSON.parse(JSON.stringify(snapshot))), snapshot);
   assert.equal(SnapshotSchema.safeParse({ ...snapshot, progress: { ...snapshot.progress, durable: true } }).success, false);
-  assert.equal(SnapshotSchema.safeParse({ ...snapshot, schemaVersion: 2 }).success, false);
+  assert.equal(SnapshotSchema.safeParse({ ...snapshot, schemaVersion: 1 }).success, false);
+  assert.equal(SnapshotSchema.safeParse({ ...snapshot, items: [{ ...snapshot.items[1], contentType: 'html' }] }).success, false);
   assert.equal(SnapshotSchema.safeParse({ ...snapshot, token: 'unexpected' }).success, false);
 });
 
@@ -38,12 +45,14 @@ test('private desktop IPC rejects arbitrary operations, unknown fields and raw r
   assert.equal(DesktopReplySchema.safeParse({ ...reply, stack: 'private stack' }).success, false);
 });
 
-test('v2 conversation IPC is scoped and strict while legacy root snapshot stays v1', () => {
+test('v2 conversation IPC is scoped and strict; transcript pages are bounded and the v1 root snapshot is gone', () => {
   const base = { schemaVersion: 2, id: submission.requestId };
   for (const request of [{ ...base, operation: 'list' }, { ...base, operation: 'create', conversationId: submission.conversationId }, { ...base, operation: 'snapshot', conversationId: submission.conversationId }, { ...base, operation: 'update', input: { action: 'rename', conversationId: submission.conversationId, title: '  Title  ' } }, { ...base, operation: 'update', input: { action: 'archive', conversationId: submission.conversationId, archived: false } }]) assert.equal(DesktopRequestSchema.safeParse(request).success, true);
   for (const request of [{ ...base, operation: 'snapshot' }, { ...base, operation: 'snapshot', conversationId: 'unknown' }, { ...base, operation: 'list', nativeId: 1 }, { ...base, operation: 'update', input: { action: 'rename', conversationId: submission.conversationId, title: ' ' } }, { ...base, operation: 'update', input: { action: 'archive', conversationId: submission.conversationId, archived: true, delete: true } }]) assert.equal(DesktopRequestSchema.safeParse(request).success, false);
-  assert.equal(DesktopRequestSchema.safeParse({ schemaVersion: 1, id: submission.requestId, operation: 'snapshot' }).success, true);
-  assert.equal(DesktopRequestSchema.safeParse({ schemaVersion: 1, id: submission.requestId, operation: 'snapshot', conversationId: submission.conversationId }).success, false);
+  const snapshot = { ...base, operation: 'snapshot', conversationId: submission.conversationId };
+  assert.equal(DesktopRequestSchema.safeParse({ ...snapshot, page: { before: 10, limit: 200 } }).success, true);
+  for (const page of [{ limit: 201 }, { before: -1 }, { cursor: 'x' }]) assert.equal(DesktopRequestSchema.safeParse({ ...snapshot, page }).success, false);
+  assert.equal(DesktopRequestSchema.safeParse({ schemaVersion: 1, id: submission.requestId, operation: 'snapshot' }).success, false);
 });
 
 

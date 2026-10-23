@@ -1,3 +1,4 @@
+import { outcomes } from './fixtures/outcomes.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile, readFile, stat } from 'node:fs/promises';
@@ -39,7 +40,7 @@ async function fixture() {
 }
 const input = (conversationId: string, message: string, requestId = randomUUID()) => SubmissionSchema.parse({ schemaVersion: 1, conversationId, message, requestId });
 async function answered(agent: Agent, id: string) {
-  await until(async () => (await agent.snapshot(id)).requests.every(item => item.outcome.status === 'answered'));
+  await until(async () => outcomes(await agent.snapshot(id)).every(item => item.outcome.status === 'answered'));
   return agent.snapshot(id);
 }
 
@@ -59,9 +60,9 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     await agent.submit(ai); await until(() => f.calls.length === 1);
     await Promise.all([agent.submit(bi), agent.submit(bi), agent.submit(ci)]);
     const bs = await answered(agent, b.conversationId); const cs = await answered(agent, c.conversationId);
-    assert.equal((await agent.snapshot(a.conversationId)).requests[0]?.outcome.status, 'pending');
-    assert.deepEqual(bs.requests[0]?.outcome, { status: 'answered', answer: 'Answer: B independent' });
-    assert.deepEqual(cs.requests[0]?.outcome, { status: 'answered', answer: 'Answer: C isolated' });
+    assert.equal(outcomes(await agent.snapshot(a.conversationId))[0]?.outcome.status, 'pending');
+    assert.deepEqual(outcomes(bs)[0]?.outcome, { status: 'answered', answer: 'Answer: B independent' });
+    assert.deepEqual(outcomes(cs)[0]?.outcome, { status: 'answered', answer: 'Answer: C isolated' });
     for (const call of f.calls) { assert.equal(call.messages.filter(item => item.role === 'user').length, 1); assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), ['bash', 'edit', 'memory_read', 'memory_search', 'propose_routine', 'read', 'write']); }
     await assert.rejects(agent.submit({ ...bi, message: 'changed' }), /request_id_conflict/);
     await assert.rejects(agent.snapshot(randomUUID()), /unknown_conversation/);
@@ -80,14 +81,14 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     assert.deepEqual(await agent.listConversations(), list);
     assert.deepEqual(await agent.pins.read(), { revision: 1, conversationIds: [a.conversationId] });
     assert.deepEqual(await agent.createConversation(creationId), list.conversations.find(item => item.conversationId === creationId));
-    assert.deepEqual((await agent.snapshot(b.conversationId)).requests, bs.requests);
-    assert.deepEqual((await agent.snapshot(c.conversationId)).requests, cs.requests);
+    assert.deepEqual(outcomes(await agent.snapshot(b.conversationId)), outcomes(bs));
+    assert.deepEqual(outcomes(await agent.snapshot(c.conversationId)), outcomes(cs));
     assert.equal((await agent.snapshot(a.conversationId)).progress.state, 'awaiting_configuration');
     assert.equal(f.calls.length, 3);
     await agent.close(); f.release();
     agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
     const recovered = await answered(agent, a.conversationId);
-    assert.deepEqual(recovered.requests[0]?.outcome, { status: 'answered', answer: 'Answer: A HOLD' });
+    assert.deepEqual(outcomes(recovered)[0]?.outcome, { status: 'answered', answer: 'Answer: A HOLD' });
     assert.equal(f.calls.length, 4); // Only A replays; B/C committed results are reused.
     await agent.updateConversation({ action: 'archive', conversationId: b.conversationId, archived: false });
     await agent.submit(input(b.conversationId, 'B second'));
@@ -124,7 +125,7 @@ test('native A/B answers with a withheld client ACK close twice, release storage
     assert.equal(ackSettled, false);
     assert.deepEqual(await readPending(journal), [ai]);
     for (const [index, request] of [ai, bi].entries()) {
-      assert.deepEqual(saved[index]!.requests, [{ requestId: request.requestId, message: request.message, durable: true, outcome: { status: 'answered', answer: 'Answer: ' + request.message } }]);
+      assert.deepEqual(outcomes(saved[index]!), [{ requestId: request.requestId, message: request.message, durable: true, outcome: { status: 'answered', answer: 'Answer: ' + request.message } }]);
     }
     const chatCalls = () => f.calls.filter(call => call.messages.some(message => message.role === 'user' && [ai.message, bi.message].includes(message.content)));
     assert.equal(chatCalls().length, 2);
@@ -137,7 +138,7 @@ test('native A/B answers with a withheld client ACK close twice, release storage
     // Default automatic memory remains enabled. Configured reopen, exact reads
     // and the second shutdown must not replay either committed chat request.
     agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
-    for (const [index, id] of [a, b].entries()) assert.deepEqual((await agent.snapshot(id)).requests, saved[index]!.requests);
+    for (const [index, id] of [a, b].entries()) assert.deepEqual(outcomes(await agent.snapshot(id)), outcomes(saved[index]!));
     assert.deepEqual(await readPending(journal), [ai]);
     agent.proactive.seal();
     await agent.close();
@@ -145,7 +146,7 @@ test('native A/B answers with a withheld client ACK close twice, release storage
     assert.equal(chatCalls().length, 2);
     const settledCalls = f.calls.length;
     agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
-    for (const [index, id] of [a, b].entries()) assert.deepEqual((await agent.snapshot(id)).requests, saved[index]!.requests);
+    for (const [index, id] of [a, b].entries()) assert.deepEqual(outcomes(await agent.snapshot(id)), outcomes(saved[index]!));
     await agent.close();
     await assert.rejects(stat(join(f.directory, 'engine.lock')), { code: 'ENOENT' });
     assert.equal(f.calls.length, settledCalls, 'keyless reads and close cannot dispatch any provider work');
@@ -173,7 +174,7 @@ test('upgrade from pre-change root SQLite + legacy journal preserves exact UUID,
       agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
       assert.equal((await agent.listConversations()).conversations[0]?.conversationId, root);
       assert.deepEqual(await agent.pins.read(), { revision: 0, conversationIds: [] });
-      assert.deepEqual((await agent.snapshot()).requests, before.requests);
+      assert.deepEqual(outcomes(await agent.snapshot()), before.requests);
       assert.deepEqual(await readPending(journal), [absent]);
       await agent.close(); agent = undefined;
     }
@@ -182,14 +183,14 @@ test('upgrade from pre-change root SQLite + legacy journal preserves exact UUID,
     await agent.close();
     agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
     assert.deepEqual(await agent.pins.read(), { revision: 1, conversationIds: [root] });
-    assert.deepEqual((await agent.snapshot()).requests, before.requests);
+    assert.deepEqual(outcomes(await agent.snapshot()), before.requests);
     assert.equal(f.calls.length, 2);
     await agent.close();
     f.release(); agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
     await agent.submit((await readPending(journal))[0]!); await agent.submit(absent);
     const result = await answered(agent, root);
-    assert.deepEqual(result.requests.map(item => item.requestId), [committed.requestId, pending.requestId, absent.requestId]);
-    assert.deepEqual(result.requests[0], before.requests[0]);
+    assert.deepEqual(outcomes(result).map(item => item.requestId), [committed.requestId, pending.requestId, absent.requestId]);
+    assert.deepEqual(outcomes(result)[0], before.requests[0]);
     assert.equal(f.calls.length, 4);
     const other = await agent.createConversation();
     const second = input(other.conversationId, 'Other pending');
@@ -237,7 +238,7 @@ test('two independently pending native tasks recover across reopen, including ar
     agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
     for (const id of [a, b]) {
       const snapshot = await agent.snapshot(id);
-      assert.equal(snapshot.requests[0]?.outcome.status, 'pending');
+      assert.equal(outcomes(snapshot)[0]?.outcome.status, 'pending');
       assert.equal(snapshot.progress.state, 'awaiting_configuration');
     }
     assert.equal(f.calls.length, 3); await agent.close(); f.release();
@@ -245,10 +246,10 @@ test('two independently pending native tasks recover across reopen, including ar
     await Promise.all([agent.submit(ai), agent.submit(bi)]);
     for (const [id, message] of [[a, ai.message], [b, bi.message]] as const) {
       const result = await answered(agent, id);
-      assert.equal(result.requests.length, 1);
-      assert.deepEqual(result.requests[0]?.outcome, { status: 'answered', answer: `Answer: ${message}` });
+      assert.equal(outcomes(result).length, 1);
+      assert.deepEqual(outcomes(result)[0]?.outcome, { status: 'answered', answer: `Answer: ${message}` });
     }
-    assert.deepEqual((await agent.snapshot(c)).requests, cs.requests);
+    assert.deepEqual(outcomes(await agent.snapshot(c)), outcomes(cs));
     assert.equal(f.calls.length, 5);
   } finally { await agent.close(); await f.close(); }
 });
@@ -271,6 +272,6 @@ test('strict v1 HTTP stays root-only after native conversations are added privat
     assert.equal((await (await fetch(url + '/conversation')).json()).conversationId, root);
     assert.equal((await post(input(root, 'Root diagnostic'))).status, 202);
     await answered(agent, root);
-    assert.deepEqual((await agent.snapshot(second.conversationId)).requests, []);
+    assert.deepEqual(outcomes(await agent.snapshot(second.conversationId)), []);
   } finally { await server.shutdown(); await agent.close(); await f.close(); }
 });

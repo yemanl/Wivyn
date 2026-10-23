@@ -28,6 +28,8 @@ export * from './memory.js';
 import { MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema } from './memory.js';
 import type { MemoryWritePort, AutomaticMemoryPort } from './memory.js';
 import { z } from 'zod';
+import { TurnSchema, TranscriptItemSchema, TranscriptPageSchema, PageInfoSchema, TRANSCRIPT_LIMITS, type TranscriptPage } from './transcript.js';
+export * from './transcript.js';
 
 export const ENGINE_URL = 'http://127.0.0.1:4318';
 export const MAX_BODY_BYTES = 16_384;
@@ -57,21 +59,13 @@ export const AdmissionSchema = z.strictObject({
   requestId: SubmissionSchema.shape.requestId,
   durable: z.literal(true),
 });
-export const RequestStateSchema = z.strictObject({
-  requestId: SubmissionSchema.shape.requestId,
-  message: z.string(),
-  durable: z.literal(true),
-  outcome: z.discriminatedUnion('status', [
-    z.strictObject({ status: z.literal('pending') }),
-    z.strictObject({ status: z.literal('answered'), answer: z.string() }),
-    z.strictObject({ status: z.literal('failed'), code: z.literal('provider_failed') }),
-    z.strictObject({ status: z.literal('cancelled'), partial: z.string() }),
-  ]),
-});
+/** Transcript v2: the full turn ledger plus one page of the ordered transcript items. */
 export const SnapshotSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   conversationId: SubmissionSchema.shape.conversationId,
-  requests: z.array(RequestStateSchema),
+  turns: z.array(TurnSchema),
+  items: z.array(TranscriptItemSchema).max(TRANSCRIPT_LIMITS.maxPage),
+  page: PageInfoSchema,
   progress: z.strictObject({
     durable: z.literal(false),
     observedAt: z.iso.datetime(),
@@ -89,7 +83,6 @@ export type ConnectionState =
 // Private desktop transport: no runtime objects or arbitrary channel names.
 const LegacyDesktopRequestSchema = z.discriminatedUnion('operation', [
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), operation: z.literal('health') }),
-  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), operation: z.literal('snapshot') }),
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), operation: z.literal('submit'), input: SubmissionSchema }),
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), operation: z.literal('close') }),
 ]);
@@ -112,12 +105,11 @@ export const DesktopRequestSchema = z.union([RunNowCompareRequestSchema, Occurre
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('list') }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('create'), conversationId: ConversationIdSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('update'), input: ConversationUpdateSchema }),
-  z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('snapshot'), conversationId: ConversationIdSchema }),
+  z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('snapshot'), conversationId: ConversationIdSchema, page: TranscriptPageSchema.optional() }),
 ])]);
 export type DesktopRequest = z.infer<typeof DesktopRequestSchema>;
 const LegacyDesktopReplySchema = z.discriminatedUnion('kind', [
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('health'), value: HealthSchema }),
-  z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('snapshot'), value: SnapshotSchema }),
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('submit'), value: AdmissionSchema }),
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('close') }),
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('error'), code: z.enum(['invalid_submission', 'unknown_conversation', 'conversation_archived', 'request_id_conflict', 'agent_not_configured', 'runtime_unavailable']) }),
@@ -146,7 +138,7 @@ export interface DesktopBridge {
   selectConversation(conversationId: string): Promise<void>;
   createConversation(conversationId: string): Promise<ConversationMetadata>;
   updateConversation(input: ConversationUpdate): Promise<ConversationMetadata>;
-  getConversation(conversationId?: string): Promise<z.infer<typeof DesktopConversationSchema>>;
+  getConversation(conversationId: string, page?: TranscriptPage): Promise<z.infer<typeof DesktopConversationSchema>>;
   submitMessage(input: Submission): Promise<z.infer<typeof DesktopSubmitResultSchema>>;
   cancelTurn(input: import('./turn-cancel.js').TurnCancelInput): Promise<import('./turn-cancel.js').TurnCancelOutcome>;
 }

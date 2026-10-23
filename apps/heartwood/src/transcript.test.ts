@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { test } from 'node:test';
+import { SubmissionSchema } from '@wivyn/accord';
+import { openAgent } from './agent.js';
+import { providerFromEnvironment } from './provider.js';
+
+const chunk = (delta: object, finish: string | null = null) =>
+  `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+const call = (index: number, id: string, name: string, args: object) => ({ index, id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
+
+test('tool calls, their output and diffs read back unchanged after a restart, page by page', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-transcript-'));
+  const home = join(root, 'home');
+  const file = join(root, 'notes.txt');
+  let requests = 0;
+  const server = createServer(async (request, response) => {
+    for await (const _ of request) { /* drain */ }
+    requests++;
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    // First request: one bash call and one edit in the same round. Second: the answer.
+    if (requests === 1) response.end(chunk({ role: 'assistant', tool_calls: [call(0, 'call_bash', 'bash', { command: 'printf hello' }), call(1, 'call_edit', 'edit', { path: file, edits: [{ oldText: 'old line', newText: 'new line' }] })] }) + chunk({}, 'tool_calls') + 'data: [DONE]\n\n');
+    else response.end(chunk({ role: 'assistant', content: 'Done.' }) + chunk({}, 'stop') + 'data: [DONE]\n\n');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const provider = providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-test-key' });
+  await mkdir(home);
+  await writeFile(file, 'old line\n');
+  const open = () => openAgent({ dataDirectory: join(root, 'data'), home, provider });
+  let agent = await open();
+  try {
+    const { conversationId } = await agent.snapshot();
+    const requestId = randomUUID();
+    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'Run it and fix the note.' }));
+    let snapshot = await agent.snapshot();
+    for (let i = 0; i < 200 && snapshot.turns[0]?.status !== 'answered'; i++) { await pause(25); snapshot = await agent.snapshot(); }
+    assert.equal(snapshot.turns[0]?.status, 'answered');
+
+    const { items } = snapshot;
+    assert.deepEqual(items.map(item => [item.seq, item.type, item.requestId, item.live]), [
+      [0, 'message', requestId, false], [1, 'tool', requestId, false], [2, 'tool', requestId, false], [3, 'message', requestId, false],
+    ]);
+    const [bash, edit] = items.filter(item => item.type === 'tool');
+    assert.ok(bash?.type === 'tool' && edit?.type === 'tool');
+    assert.deepEqual([bash.name, bash.status, bash.contentType, bash.arguments], ['bash', 'done', 'terminal', { command: 'printf hello' }]);
+    assert.match(bash.output, /hello/);
+    assert.deepEqual([edit.name, edit.status, edit.contentType], ['edit', 'done', 'diff']);
+    assert.ok(edit.details && typeof edit.details === 'object' && !Array.isArray(edit.details));
+    assert.match(String(edit.details.diff), /new line/);
+    assert.deepEqual(items.at(-1), { seq: 3, type: 'message', role: 'wivyn', requestId, live: false, text: 'Done.' });
+
+    await agent.close();
+    agent = await open();
+    const reopened = await agent.snapshot(conversationId);
+    assert.deepEqual([reopened.turns, reopened.items, reopened.page], [snapshot.turns, items, { before: null }]);
+
+    // The newest two items, then the page before them.
+    const newest = await agent.snapshot(conversationId, { limit: 2 });
+    assert.deepEqual([newest.items, newest.page], [items.slice(2), { before: 2 }]);
+    const older = await agent.snapshot(conversationId, { before: 2, limit: 2 });
+    assert.deepEqual([older.items, older.page], [items.slice(0, 2), { before: null }]);
+  } finally {
+    await agent.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});

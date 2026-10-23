@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, Harness } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { AdmissionSchema, SnapshotSchema, SubmissionSchema } from '@wivyn/accord';
+import { AdmissionSchema, SubmissionSchema } from '@wivyn/accord';
 import type { Submission } from '@wivyn/accord';
 import { workspaceTools } from '../workspace-tools.js';
 import { providerFromEnvironment } from '../provider.js';
@@ -97,7 +97,8 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
               ? { status: 'failed', code: 'provider_failed' } : { status: 'pending' } };
           });
           const pending = requests.some(request => request.outcome.status === 'pending');
-          return SnapshotSchema.parse({ schemaVersion: 1, conversationId: stored.conversationId, requests,
+          // The v1 snapshot shape this historical code returned, kept as written then (Transcript v2 replaced it).
+          return ({ schemaVersion: 1 as const, conversationId: stored.conversationId, requests,
             progress: { durable: false, observedAt: new Date().toISOString(), agent: readiness,
               state: readiness === 'unavailable' ? 'unavailable' : pending ? readiness === 'ready' ? 'working' : 'awaiting_configuration' : 'idle' } });
         } finally { state.dispose(); }

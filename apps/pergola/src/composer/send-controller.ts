@@ -1,6 +1,8 @@
 import type { DesktopBridge, Submission } from '@wivyn/accord';
 
 export const MAX_MESSAGE = 4000;
+/** Send decisions need only the turn ledger, not transcript items. */
+const TURNS_ONLY = { limit: 0 };
 
 export type SendPort = Pick<DesktopBridge, 'submitMessage' | 'getConversation' | 'cancelTurn'>;
 
@@ -114,10 +116,10 @@ export class SendController {
     const stopping = this.get(id).stopping;
     if (!stopping?.verify) return;
     let read;
-    try { read = await this.port.getConversation(id); } catch { return; }
+    try { read = await this.port.getConversation(id, TURNS_ONLY); } catch { return; }
     if (this.get(id).stopping !== stopping) return;
-    const request = read.snapshot.requests.find(item => item.requestId === stopping.requestId);
-    if (request && request.outcome.status !== 'pending') this.set(id, { stopping: undefined, turn: undefined, quiet: true });
+    const turn = read.snapshot.turns.find(item => item.requestId === stopping.requestId);
+    if (turn && turn.status !== 'pending') this.set(id, { stopping: undefined, turn: undefined, quiet: true });
   }
 
   /** Decide a lost reply from a snapshot read started now. A failed read decides nothing; call again later. */
@@ -126,9 +128,9 @@ export class SendController {
     if (phase.kind !== 'checking') return;
     const { submission, reason } = phase;
     let read;
-    try { read = await this.port.getConversation(id); } catch { return; }
+    try { read = await this.port.getConversation(id, TURNS_ONLY); } catch { return; }
     if (this.get(id).phase !== phase) return;
-    const saved = read.snapshot.requests.find(request => request.requestId === submission.requestId);
+    const saved = read.snapshot.turns.find(turn => turn.requestId === submission.requestId);
     // Confirmed saved means the engine holds it as a live turn: the stop button targets it.
     if (saved?.message === submission.message) this.set(id, { draft: '', phase: { kind: 'idle' }, turn: submission, quiet: undefined });
     else if (read.pending?.requestId === submission.requestId) this.set(id, { phase: { kind: 'unresolved', submission } });
@@ -139,10 +141,10 @@ export class SendController {
   async restore(id: string) {
     if (this.get(id).phase.kind !== 'idle') return;
     let read;
-    try { read = await this.port.getConversation(id); } catch { return; }
+    try { read = await this.port.getConversation(id, TURNS_ONLY); } catch { return; }
     const pending = read.pending;
     if (!pending || pending.conversationId !== id || this.get(id).phase.kind !== 'idle') return;
-    if (read.snapshot.requests.some(request => request.requestId === pending.requestId)) return;
+    if (read.snapshot.turns.some(turn => turn.requestId === pending.requestId)) return;
     this.set(id, { draft: pending.message, phase: { kind: 'unresolved', submission: pending } });
   }
 }

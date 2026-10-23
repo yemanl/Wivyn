@@ -51,16 +51,16 @@ export function Composer({ conversationId, engine, archived }: { conversationId:
   const canSend = !locked && !readOnly && engine === 'ready' && !!draft.trim() && !tooLong;
   const message = notice(phase, engine, archived);
 
-  // A turn is outstanding when the snapshot still has a pending request, the activity stream
+  // A turn is outstanding when the snapshot still has a pending turn, the activity stream
   // shows live work, or a just-admitted send has not been observed terminal yet.
   const pending = transcript.read.status === 'ready'
-    ? [...transcript.read.value.snapshot.requests].reverse().find(request => request.outcome.status === 'pending') ?? null
+    ? [...transcript.read.value.snapshot.turns].reverse().find(turn => turn.status === 'pending') ?? null
     : null;
   const live = ['queued', 'running', 'tools', 'retrying'].includes(transcript.activity?.projection?.status ?? 'idle');
   const observed = transcript.read.status === 'ready' && turn
-    ? transcript.read.value.snapshot.requests.find(request => request.requestId === turn.requestId)
+    ? transcript.read.value.snapshot.turns.find(saved => saved.requestId === turn.requestId)
     : undefined;
-  const turnActive = turn !== undefined && (observed === undefined || observed.outcome.status === 'pending');
+  const turnActive = turn !== undefined && (observed === undefined || observed.status === 'pending');
   const active = !quiet && (pending !== null || live || turnActive);
   const stopRequestId = pending?.requestId ?? turn?.requestId ?? null;
   const mode: PromptInputMode = stopping ? 'stopping' : active ? 'stop' : phase.kind === 'sending' || phase.kind === 'checking' ? 'busy' : 'send';

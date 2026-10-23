@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Submission, Snapshot } from '@wivyn/accord';
+import type { Submission, Turn } from '@wivyn/accord';
 import { sendsOnEnter } from './keys';
 import { SendController, type SendPort } from './send-controller';
 
@@ -8,7 +8,7 @@ const a = '00000000-0000-4000-8000-00000000000a';
 const b = '00000000-0000-4000-8000-00000000000b';
 const ids = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'];
 
-type Outcome = Snapshot['requests'][number]['outcome'];
+type Outcome = Turn['status'];
 
 /** A fake Main: journals each submission before admission, can lose the reply after either step, and answers cancels. */
 function host() {
@@ -40,8 +40,9 @@ function host() {
       if (journal && saved.some(s => s.requestId === journal!.requestId)) journal = null;
       return {
         snapshot: {
-          schemaVersion: 1, conversationId: id as Submission['conversationId'],
-          requests: saved.filter(s => s.conversationId === id).map(s => ({ requestId: s.requestId, message: s.message, durable: true as const, outcome: outcomes.get(s.requestId) ?? { status: 'pending' as const } })),
+          schemaVersion: 2, conversationId: id as Submission['conversationId'],
+          turns: saved.filter(s => s.conversationId === id).map(s => ({ requestId: s.requestId, message: s.message, status: outcomes.get(s.requestId) ?? 'pending' })),
+          items: [], page: { before: null },
           progress: { durable: false, observedAt: new Date().toISOString(), agent: 'ready', state: 'idle' },
         },
         pending: journal?.conversationId === id ? journal : null,
@@ -52,9 +53,9 @@ function host() {
       const mode = cancelNext;
       if (mode === 'hang') return new Promise<{ status: 'cancelled' }>(resolve => { releaseHang = () => resolve({ status: 'cancelled' }); });
       if (mode === 'lose') throw new Error("Error invoking remote method 'wivyn:turn_cancel': Error: runtime_unavailable");
-      if (mode === 'answered_race') { outcomes.set(input.requestId, { status: 'answered', answer: 'Deterministic answer.' }); return { status: 'answered' as const }; }
+      if (mode === 'answered_race') { outcomes.set(input.requestId, 'answered'); return { status: 'answered' as const }; }
       if (mode === 'pending_reply') return { status: 'pending' as const };
-      outcomes.set(input.requestId, { status: 'cancelled', partial: '' });
+      outcomes.set(input.requestId, 'cancelled');
       return { status: 'cancelled' as const };
     },
   };
@@ -156,7 +157,7 @@ test('a lost stop reply is re-checked by the same request ID and never guessed',
   assert.deepEqual(c.get(a).stopping, { requestId: h.sent[0]!.requestId, verify: true });
   await c.checkStop(a); // the snapshot still reads pending: decides nothing
   assert.deepEqual(c.get(a).stopping, { requestId: h.sent[0]!.requestId, verify: true });
-  h.settle(h.sent[0]!.requestId, { status: 'cancelled', partial: '' });
+  h.settle(h.sent[0]!.requestId, 'cancelled');
   await c.checkStop(a);
   assert.deepEqual(c.get(a), { draft: '', phase: { kind: 'idle' }, turn: undefined, quiet: true, stopping: undefined });
 });

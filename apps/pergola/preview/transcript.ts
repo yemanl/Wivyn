@@ -1,8 +1,28 @@
 import {
-  ActivityEventSchema, DesktopConversationSchema, DesktopSubmitResultSchema, SubmissionSchema, type ConversationMetadata, type DesktopBridge, type Snapshot, type Submission,
+  ActivityEventSchema, DesktopConversationSchema, DesktopSubmitResultSchema, SubmissionSchema, type ConversationMetadata, type DesktopBridge, type Submission, type TranscriptItem, type TranscriptPage, type Turn,
 } from '@wivyn/accord';
 
 type Stream = { conversationId: string; seq: number; generation: string };
+// The preview's own turn model; `snapshotOf` projects it into Transcript v2 the way Heartwood would.
+type Outcome = { status: 'pending' } | { status: 'answered'; answer: string } | { status: 'failed' } | { status: 'cancelled'; partial: string };
+type PreviewTurn = { requestId: string; message: string; outcome: Outcome };
+
+function snapshotOf(turns: PreviewTurn[], page: TranscriptPage = {}) {
+  const items: TranscriptItem[] = [];
+  const seq = () => items.length;
+  for (const { requestId, message, outcome } of turns) {
+    items.push({ seq: seq(), type: 'message', role: 'owner', requestId, live: false, text: message });
+    if (outcome.status === 'answered') items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: false, text: outcome.answer });
+    if (outcome.status === 'cancelled' && outcome.partial) items.push({ seq: seq(), type: 'partial', requestId, live: false, text: outcome.partial });
+    if (outcome.status === 'failed') items.push({ seq: seq(), type: 'error', requestId, live: false, code: 'provider_failed' });
+  }
+  const end = Math.min(page.before ?? items.length, items.length);
+  const start = Math.max(0, end - (page.limit ?? 100));
+  return {
+    turns: turns.map(({ requestId, message, outcome }): Turn => ({ requestId, message, status: outcome.status })),
+    items: items.slice(start, end), page: { before: start > 0 ? start : null },
+  };
+}
 const requestId = (index: number) => SubmissionSchema.shape.requestId.parse(`10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`);
 const answer = (index: number) => [
   `第 ${index + 1} 条阅读笔记可以归到「方法与实践」里。先记下作者要解决的问题，再留下你自己的判断。`,
@@ -26,7 +46,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
   // settles when stopped or after STALL_MS, so the composer's stop button can be tried.
   const PARTIAL = '这一段是停止前已经生成的部分回答。停止不会撤回你已保存的消息，这部分文本会保留在转写里。';
   const STALL_MS = 8_000;
-  const overrides = new Map<string, Snapshot['requests'][number]['outcome']>();
+  const overrides = new Map<string, Outcome>();
   const stalled = new Map<string, Submission>();
   const capabilities: Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'> = {
     attach: async conversationId => {
@@ -55,7 +75,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     },
     detach: async streamId => { streams.delete(streamId); return null; },
   };
-  const getConversation: DesktopBridge['getConversation'] = async conversationId => {
+  const getConversation: DesktopBridge['getConversation'] = async (conversationId, page) => {
     if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
     const id = conversationId ?? conversations[0]?.conversationId;
     if (!id) throw new Error('conversation_not_found');
@@ -63,13 +83,13 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     reads.set(id, count);
     if (scenario === 'delayed') await new Promise(resolve => setTimeout(resolve, 900));
     if (scenario === 'error' || scenario === 'refresh-error' && count > 2) throw new Error('runtime_unavailable');
-    const length = scenario === 'empty' ? 0 : scenario === 'long' || scenario === 'delayed' || scenario === 'refresh-error' ? 18 : scenario === 'updates' ? Math.min(40, 18 + count) : 3;
-    const requests: Snapshot['requests'] = Array.from({ length }, (_, index) => ({ requestId: requestId(index), message: `阅读笔记 ${index + 1}。请帮我梳理这段内容，并保留之后继续讨论的问题。`, durable: true, outcome: { status: 'answered', answer: answer(index) } }));
+    const length = scenario === 'empty' ? 0 : scenario === 'history' ? 80 : scenario === 'long' || scenario === 'delayed' || scenario === 'refresh-error' ? 18 : scenario === 'updates' ? Math.min(40, 18 + count) : 3;
+    const requests: PreviewTurn[] = Array.from({ length }, (_, index) => ({ requestId: requestId(index), message: `阅读笔记 ${index + 1}。请帮我梳理这段内容，并保留之后继续讨论的问题。`, outcome: { status: 'answered', answer: answer(index) } }));
     if (scenario === 'states') {
-      requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', durable: true, outcome: { status: 'pending' } });
-      requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', durable: true, outcome: { status: 'failed', code: 'provider_failed' } });
+      requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', outcome: { status: 'pending' } });
+      requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', outcome: { status: 'failed' } });
     }
-    requests.push(...(sent.get(id) ?? []).map(input => ({ requestId: input.requestId, message: input.message, durable: true as const, outcome: overrides.get(input.requestId) ?? (stalled.has(input.requestId) ? { status: 'pending' as const } : { status: 'answered' as const, answer: '收到。这是预览里的示例回答。' }) })));
+    requests.push(...(sent.get(id) ?? []).map((input): PreviewTurn => ({ requestId: input.requestId, message: input.message, outcome: overrides.get(input.requestId) ?? (stalled.has(input.requestId) ? { status: 'pending' as const } : { status: 'answered' as const, answer: '收到。这是预览里的示例回答。' }) })));
     const settled = requests.map(request => { const outcome = overrides.get(request.requestId); return outcome ? { ...request, outcome } : request; });
     const working = settled.some(request => request.outcome.status === 'pending');
     const pending = journal.get(id) ?? (scenario === 'states' || scenario === 'dedup' || scenario === 'conflict' ? {
@@ -78,7 +98,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       message: scenario === 'dedup' ? requests[0]?.message : scenario === 'conflict' ? '这是同一个请求身份下保留的不同输入。' : '这条输入保留在本机，发送结果还没有确认。',
     } : null);
     return DesktopConversationSchema.parse({
-      snapshot: { schemaVersion: 1, conversationId: id, requests: settled, progress: { durable: false, observedAt: new Date().toISOString(), agent: params.get('agent') ?? 'ready', state: working ? (params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'working') : params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'idle' } },
+      snapshot: { schemaVersion: 2, conversationId: id, ...snapshotOf(settled, page), progress: { durable: false, observedAt: new Date().toISOString(), agent: params.get('agent') ?? 'ready', state: working ? (params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'working') : params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'idle' } },
       pending,
     });
   };

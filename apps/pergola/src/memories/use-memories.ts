@@ -43,9 +43,9 @@ export async function writeMemory(write: MemoryWrite): Promise<WriteOutcome | { 
 
 /** The saved user message an automatic memory was learned from, read only when the owner asks. */
 export async function readSource(source: Extract<MemoryRecord['source'], { kind: 'auto' }>) {
-  const { snapshot } = await bridge().getConversation(source.conversationId);
-  const request = snapshot.conversationId === source.conversationId
-    ? snapshot.requests.find(item => item.requestId === source.requestId)
+  const { snapshot } = await bridge().getConversation(source.conversationId, { limit: 0 });
+  const turn = snapshot.conversationId === source.conversationId
+    ? snapshot.turns.find(item => item.requestId === source.requestId)
     : undefined;
-  return request?.outcome.status === 'answered' ? request.message : null;
+  return turn?.status === 'answered' ? turn.message : null;
 }

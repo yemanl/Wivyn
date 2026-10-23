@@ -188,7 +188,7 @@ const bridge: DesktopBridge = {
     remove: async input => { const reply = await memoryCall('memory_delete', input); if (reply.kind !== 'memory_delete') throw new Error('runtime_unavailable'); return reply.value; },
   },
   getHealth: () => ipcRenderer.invoke('wivyn:health'),
-  getConversation: id => id === undefined ? ipcRenderer.invoke('wivyn:snapshot') : ipcRenderer.invoke('wivyn:snapshot', id),
+  getConversation: (id, page = {}) => ipcRenderer.invoke('wivyn:snapshot', id, page),
   listConversations: () => ipcRenderer.invoke('wivyn:list'),
   selectConversation: id => ipcRenderer.invoke('wivyn:select', id),
   createConversation: id => ipcRenderer.invoke('wivyn:create', id),

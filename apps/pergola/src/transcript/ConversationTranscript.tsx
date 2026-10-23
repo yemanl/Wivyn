@@ -3,42 +3,59 @@ import { Conversation, ConversationContent, ConversationScrollButton } from '@/c
 import { Message, MessageContent } from '@/components/ui/message';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ActivityTrace } from './ActivityTrace';
-import { transcriptTurns, type ReadingPosition, type SavedTurn } from './model';
+import type { TranscriptItem } from '@wivyn/accord';
+import { Button } from '@/components/ui/button';
+import { transcriptView, type ReadingPosition, type TranscriptGroup } from './model';
 import { TranscriptReadingPosition } from './ReadingPosition';
-import { useTranscript } from './use-transcript';
+import { loadEarlier, useTranscript } from './use-transcript';
 
-function SavedMessage({ turn }: { turn: SavedTurn }) {
+function OwnerMessage({ text }: { text: string }) {
   return (
-    <section data-request-id={turn.requestId} className="space-y-5" aria-label="一轮对话">
-      <Message from="user">
-        <div className="text-xs text-subtle-foreground">你 · 已保存</div>
-        <MessageContent>{turn.message}</MessageContent>
-      </Message>
-      {turn.outcome.status === 'answered' ? (
-        <Message from="assistant">
-          <div className="text-xs text-subtle-foreground">Wivyn</div>
-          <MessageContent>{turn.outcome.answer}</MessageContent>
-        </Message>
-      ) : turn.outcome.status === 'cancelled' ? (
-        <>
-          {turn.outcome.partial && (
-            <Message from="assistant">
-              <div className="text-xs text-subtle-foreground">Wivyn · 已停止</div>
-              <MessageContent>{turn.outcome.partial}</MessageContent>
-            </Message>
-          )}
-          <p className="text-xs text-subtle-foreground" role="status">已停止。你的消息已保存。</p>
-        </>
-      ) : turn.outcome.status === 'failed' ? (
-        <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>
-      ) : <p className="text-xs text-waiting" role="status">消息已保存，等待 Wivyn 回答。</p>}
+    <Message from="user">
+      <div className="text-xs text-subtle-foreground">你 · 已保存</div>
+      <MessageContent>{text}</MessageContent>
+    </Message>
+  );
+}
+
+/** Messages, stopped partials and failures; reasoning and tool calls get their own trace rows (WIVYN-38). Live items wait for streaming (WIVYN-28). */
+function Item({ item }: { item: TranscriptItem }) {
+  if (item.live) return null;
+  if (item.type === 'message') return item.role === 'owner' ? <OwnerMessage text={item.text} /> : (
+    <Message from="assistant">
+      <div className="text-xs text-subtle-foreground">Wivyn</div>
+      <MessageContent>{item.text}</MessageContent>
+    </Message>
+  );
+  if (item.type === 'partial') return (
+    <Message from="assistant">
+      <div className="text-xs text-subtle-foreground">Wivyn · 已停止</div>
+      <MessageContent>{item.text}</MessageContent>
+    </Message>
+  );
+  if (item.type === 'error') return <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>;
+  return null;
+}
+
+function Group({ group }: { group: TranscriptGroup }) {
+  const first = group.items[0];
+  // A page can start mid-turn; the ledger still knows the owner's message.
+  const ownerMissing = group.message !== null && !(first?.type === 'message' && first.role === 'owner');
+  const failed = group.items.some(item => item.type === 'error');
+  return (
+    <section data-request-id={group.key} className="space-y-5" aria-label="一轮对话">
+      {ownerMissing && <OwnerMessage text={group.message!} />}
+      {group.items.map(item => <Item key={item.seq} item={item} />)}
+      {group.status === 'cancelled' && <p className="text-xs text-subtle-foreground" role="status">已停止。你的消息已保存。</p>}
+      {group.status === 'failed' && !failed && <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>}
+      {group.status === 'pending' && <p className="text-xs text-waiting" role="status">消息已保存，等待 Wivyn 回答。</p>}
     </section>
   );
 }
 
 export function ConversationTranscript({ conversationId, positions, writable }: { conversationId: string; positions: Map<string, ReadingPosition>; writable: boolean }) {
-  const { read, activity } = useTranscript(conversationId);
-  const turns = read.status === 'ready' ? transcriptTurns(read.value) : null;
+  const { read, activity, items, loadingEarlier } = useTranscript(conversationId);
+  const turns = read.status === 'ready' ? transcriptView(read.value, items) : null;
   return (
     <Conversation aria-label="对话内容">
       <ConversationContent>
@@ -47,8 +64,9 @@ export function ConversationTranscript({ conversationId, positions, writable }: 
         {read.status === 'ready' && turns && (
           <>
             {read.refreshFailed && <p className="text-xs text-waiting" role="status">暂时无法更新，已保留上次读取的内容。</p>}
-            {!turns.saved.length && !turns.journal && <p className="py-16 text-center text-sm text-subtle-foreground">这个对话还没有消息。</p>}
-            {turns.saved.map(turn => <SavedMessage key={turn.requestId} turn={turn} />)}
+            {turns.hasEarlier && <Button variant="ghost" size="sm" className="self-center" disabled={loadingEarlier} onClick={() => void loadEarlier(conversationId)}>{loadingEarlier ? '正在读取…' : '显示更早的内容'}</Button>}
+            {!turns.groups.length && !turns.journal && <p className="py-16 text-center text-sm text-subtle-foreground">这个对话还没有消息。</p>}
+            {turns.groups.map(group => <Group key={group.key} group={group} />)}
             {turns.journal && (
               <Message from="user" data-request-id={`journal-${turns.journal.requestId}`}>
                 <div className="text-xs text-waiting">你 · 正在确认发送结果</div>

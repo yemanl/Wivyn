@@ -1,3 +1,4 @@
+import { outcomes } from '../fixtures/outcomes.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -38,7 +39,7 @@ test('an ordinary conversation runs bash ungated, with identity files in its pro
     const { conversationId } = await agent.snapshot();
     await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Write the file.' }));
     let outcome;
-    for (let i = 0; i < 200 && outcome?.status !== 'answered'; i++) { outcome = (await agent.snapshot()).requests[0]?.outcome; await pause(25); }
+    for (let i = 0; i < 200 && outcome?.status !== 'answered'; i++) { outcome = outcomes(await agent.snapshot())[0]?.outcome; await pause(25); }
     assert.deepEqual(outcome, { status: 'answered', answer: 'Wrote it.' });
     assert.equal(await readFile(target, 'utf8'), 'done');
     assert.deepEqual(['read', 'write', 'edit', 'bash'].filter(name => bodies[0]!.tools?.some(t => t.function.name === name)), ['read', 'write', 'edit', 'bash']);

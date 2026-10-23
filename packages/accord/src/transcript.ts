@@ -1,0 +1,57 @@
+import { z } from 'zod';
+
+/**
+ * Transcript v2 (WIVYN-36): Heartwood's ordered projection of a conversation's Rings. Every item is
+ * either committed or, with `live: true`, the in-flight generation that the next read may replace.
+ */
+export const TRANSCRIPT_LIMITS = {
+  /** Items per page when the caller does not ask; a page never exceeds `maxPage`. */
+  page: 100,
+  maxPage: 200,
+  /** Characters of one text field (message, reasoning, tool output) and of any string inside JSON values. */
+  text: 65_536,
+} as const;
+
+const RequestIdSchema = z.uuid();
+/** Position of an item in the whole projection; stable for committed items, so it doubles as the page cursor. */
+const SeqSchema = z.number().int().nonnegative();
+const base = { seq: SeqSchema, requestId: RequestIdSchema.nullable(), live: z.boolean() };
+const TextSchema = z.string().max(TRANSCRIPT_LIMITS.text);
+
+/** How Pergola should render a tool's output; decided by Heartwood, never by the renderer. */
+export const ToolContentTypeSchema = z.enum(['terminal', 'diff', 'file', 'text', 'json']);
+export type ToolContentType = z.infer<typeof ToolContentTypeSchema>;
+
+export const TranscriptItemSchema = z.discriminatedUnion('type', [
+  z.strictObject({ ...base, type: z.literal('message'), role: z.enum(['owner', 'wivyn']), text: TextSchema }),
+  z.strictObject({ ...base, type: z.literal('reasoning'), text: TextSchema }),
+  z.strictObject({
+    ...base, type: z.literal('tool'), callId: z.string().min(1).max(256), name: z.string().min(1).max(256),
+    arguments: z.json(), status: z.enum(['pending', 'running', 'done', 'error']),
+    output: TextSchema, truncated: z.boolean(), details: z.json().nullable(), contentType: ToolContentTypeSchema,
+  }),
+  z.strictObject({ ...base, type: z.literal('error'), code: z.literal('provider_failed') }),
+  /** Text the runtime had committed before the owner stopped the turn. */
+  z.strictObject({ ...base, type: z.literal('partial'), text: TextSchema }),
+]);
+export type TranscriptItem = z.infer<typeof TranscriptItemSchema>;
+
+/** The admission ledger: one entry per request, in order, with its settled state. Content lives in `items`. */
+export const TurnSchema = z.strictObject({
+  requestId: RequestIdSchema,
+  message: z.string(),
+  status: z.enum(['pending', 'answered', 'failed', 'cancelled']),
+});
+export type Turn = z.infer<typeof TurnSchema>;
+
+/** Which slice of items to read: the newest `limit` items, or those just before the `before` cursor. */
+export const TranscriptPageSchema = z.strictObject({
+  before: SeqSchema.optional(),
+  limit: z.number().int().min(0).max(TRANSCRIPT_LIMITS.maxPage).optional(),
+});
+export type TranscriptPage = z.infer<typeof TranscriptPageSchema>;
+
+export const PageInfoSchema = z.strictObject({
+  /** Cursor for the next older page, or null when this page reaches the first item. */
+  before: SeqSchema.nullable(),
+});

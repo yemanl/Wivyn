@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CapabilityRequestSchema, CapabilityReplySchema, MAX_CAPABILITY_BYTES, MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema } from '@wivyn/accord';
+import { CapabilityRequestSchema, CapabilityReplySchema, MAX_CAPABILITY_BYTES, MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema, TranscriptPageSchema } from '@wivyn/accord';
 import { readPending, writePending } from './pending.js';
 import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/accord';
 
@@ -95,8 +95,9 @@ function call(request: DesktopRequest): Promise<DesktopReply> {
     worker!.postMessage(request);
   });
 }
-function trusted(event: IpcMainInvokeEvent, args: unknown[], submission = false) {
-  if (closing || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== APP_URL || args.length !== (submission ? 1 : 0)) throw new Error('invalid_submission');
+/** `arity`: true for exactly one argument, or the exact argument count. */
+function trusted(event: IpcMainInvokeEvent, args: unknown[], arity: boolean | number = false) {
+  if (closing || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== APP_URL || args.length !== (arity === true ? 1 : arity === false ? 0 : arity)) throw new Error('invalid_submission');
 }
 async function persistPending(next: Submission[]) {
   try { await writePending(pendingPath, next); pending = next; }
@@ -514,16 +515,17 @@ async function start() {
     return privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'update', input });
   });
   ipcMain.handle('wivyn:snapshot', async (event, ...args: unknown[]) => {
-    trusted(event, args, args.length === 1);
-    const conversationId = args.length ? ConversationIdSchema.parse(args[0]) : undefined;
-    if (pendingBroken || (__WIVYN_TEST__ && blockedConversation !== undefined && (conversationId === undefined || conversationId === blockedConversation))) throw new Error('runtime_unavailable');
-    const reply = await call(conversationId ? { schemaVersion: 2, id: randomUUID(), operation: 'snapshot', conversationId } : { schemaVersion: 1, id: randomUUID(), operation: 'snapshot' });
+    trusted(event, args, 2);
+    const conversationId = ConversationIdSchema.parse(args[0]);
+    const page = TranscriptPageSchema.parse(args[1]);
+    if (pendingBroken || (__WIVYN_TEST__ && blockedConversation === conversationId)) throw new Error('runtime_unavailable');
+    const reply = await call({ schemaVersion: 2, id: randomUUID(), operation: 'snapshot', conversationId, page });
     if (reply.kind === 'error') throw new Error(reply.code);
     if (reply.kind !== 'snapshot') throw new Error('runtime_unavailable');
-    if (conversationId && reply.value.conversationId !== conversationId) throw new Error('unknown_conversation');
+    if (reply.value.conversationId !== conversationId) throw new Error('unknown_conversation');
     return mutateJournal(async () => {
       const original = pending.find(item => item.conversationId === reply.value.conversationId);
-      if (original && reply.value.requests.some(request => request.requestId === original.requestId && request.message === original.message)) {
+      if (original && reply.value.turns.some(turn => turn.requestId === original.requestId && turn.message === original.message)) {
         const next = pending.filter(item => item !== original);
         await persistPending(next);
       }
@@ -556,11 +558,11 @@ async function start() {
       const status = await call({ schemaVersion: 1, id: randomUUID(), operation: 'health' });
       if (status.kind !== 'health') throw new Error('runtime_unavailable');
       if (status.value.agent !== 'ready') throw new Error('agent_not_configured');
-      const current = await call({ schemaVersion: 2, id: randomUUID(), operation: 'snapshot', conversationId: input.conversationId });
+      const current = await call({ schemaVersion: 2, id: randomUUID(), operation: 'snapshot', conversationId: input.conversationId, page: { limit: 0 } });
       if (current.kind === 'error') throw new Error(current.code);
       if (current.kind !== 'snapshot') throw new Error('runtime_unavailable');
       if (current.value.conversationId !== input.conversationId) throw new Error('unknown_conversation');
-      const existing = current.value.requests.find(request => request.requestId === input.requestId);
+      const existing = current.value.turns.find(turn => turn.requestId === input.requestId);
       if (existing && existing.message !== input.message) throw new Error('request_id_conflict');
       const saved = await mutateJournal(async () => {
         const original = pending.find(item => item.conversationId === input.conversationId);

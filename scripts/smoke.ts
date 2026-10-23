@@ -23,7 +23,7 @@ export async function smoke() {
     assert.equal(health.headers.get('Access-Control-Allow-Origin'), null);
     assert.deepEqual(HealthSchema.parse(await health.json()), { schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent: 'not_configured' });
     const snapshot = SnapshotSchema.parse(await (await fetch(`${base}/conversation`)).json());
-    assert.deepEqual(snapshot.requests, []);
+    assert.deepEqual(snapshot.turns, []);
     const submission = { schemaVersion: 1, requestId: randomUUID(), conversationId: randomUUID(), message: 'Smoke test' };
     const response = await fetch(`${base}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(submission) });
     assert.equal(response.status, 503);
