@@ -16,7 +16,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/inbox/` | The Inbox page: the feed of saved updates (groups, filters, paging, explicit read and hide) and each update's in-place detail |
 | `src/tasks/` | The Inbox Tasks tab: tasks from every conversation, in-place detail with live activity and the saved answer, stop, reminder closing, archive, new task and new attempt through the confirmation card, and the check of starts whose reply was lost |
 | `src/actions/` | File Actions confirmed in place in the conversation: the exact content or diff, approve and deny by digest, continue an approved Action that never ran |
-| `src/routines/` | The Routines tab: pending proposals, saved Routines, latest runs, and pause/resume/end with same-ID retry |
+| `src/routines/` | The Routines tab: pending proposals, saved Routines, latest runs, pause/resume/end and Run now with same-ID retry, and the editor that proposes modifications with a frozen proposal identity, stale-capability repair and revision-conflict recovery |
 | `src/memories/` | The Memories page: automatic-memory switch, search, category groups, in-place detail with the learned source, the editor and forget; writes that survive a lost reply |
 | `src/settings/` | The Settings page: Skills, MCP, Web, background (tray and notifications) and About; writes go through one lane per section that never resends a lost reply |
 | `src/inspector/` | Inspector, the read-only viewer for untrusted text (Skill instructions, MCP schemas) |
@@ -24,6 +24,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/confirmation/` | The one confirmation card, its answer guard (owner-only answers, hold for irreversible effects, same-answer retry) and the adapters from Engine records |
 | `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
 | `src/lib/use-bridge-read.ts` | Reads Engine data through the bridge; loading, ready and failed states |
+| `src/lib/allowance.tsx` | The execution-allowance limits and inline fields shared by the task and Routine forms |
 | `src/components/ui/` | shadcn/ui and registry components, copied in and edited to the brand |
 | `src/theme.css` | The one theme file: brand tokens as shadcn theme variables |
 | `stack.json` | The allowed packages, one library per job |

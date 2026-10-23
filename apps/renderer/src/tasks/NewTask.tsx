@@ -3,14 +3,14 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { AllowanceFields, budgetLimits, toBudget } from '@/lib/allowance';
 import { ConfirmationCard } from '@/confirmation/ConfirmationCard';
 import { fromTaskAdmission } from '@/confirmation/adapters';
 import { useBridgeRead, type BridgeRead } from '@/lib/use-bridge-read';
-import { budgetLimits, refusalText, toBudget } from './describe';
+import { refusalText } from './describe';
 import { useTasksView, type TaskDraft } from './tasks-store';
 import { confirmations, startTask } from './use-tasks';
 
@@ -173,15 +173,7 @@ function DraftForm({ draft, conversations, capabilities, reloadCapabilities, pro
       </Field>
 
       <Field label="额度" hint="用完任何一项，任务就会停下。">
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sm text-muted-foreground">
-          最多
-          <Amount label="模型请求次数" value={draft.modelRequests} limit={budgetLimits.modelRequests} onChange={modelRequests => change({ modelRequests })} />
-          次模型请求 ·
-          <Amount label="工具调用次数" value={draft.toolCalls} limit={budgetLimits.toolCalls} onChange={toolCalls => change({ toolCalls })} />
-          次工具调用 ·
-          <Amount label="运行时长（分钟）" value={draft.minutes} limit={budgetLimits.minutes} onChange={minutes => change({ minutes })} />
-          分钟
-        </div>
+        <AllowanceFields value={draft} onChange={change} />
       </Field>
 
       {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
@@ -201,16 +193,5 @@ function Field({ label, htmlFor, hint, children }: { label: string; htmlFor?: st
       {children}
       {hint && <p className="text-xs text-subtle-foreground">{hint}</p>}
     </div>
-  );
-}
-
-function Amount({ label, value, limit, onChange }: { label: string; value: number; limit: { min: number; max: number }; onChange: (value: number) => void }) {
-  return (
-    <Input
-      type="number" inputMode="numeric" aria-label={label} min={limit.min} max={limit.max} step={1}
-      value={Number.isNaN(value) ? '' : value}
-      className="h-7 w-16 bg-background text-center tabular-nums"
-      onChange={event => onChange(event.target.value === '' ? Number.NaN : Number(event.target.value))}
-    />
   );
 }

@@ -75,8 +75,6 @@ export function tasksPreview(params: URLSearchParams, conversations: Conversatio
   };
   const compare = (input: ReviewedTaskAdmission) => ({ input: exact(input), disposition: tasks.has(input.taskId) ? 'matched' as const : 'absent' as const });
 
-  const capabilityList = [{ id: id(), label: '读取工作区文件' }, { id: id(), label: 'Web 访问' }, { id: id(), label: 'MCP · GitHub' }];
-
   const proactive: Partial<DesktopBridge['proactive']> = {
     tasks: async ({ conversationId, archived = false, cursor, limit = 16 }) => {
       const all = [...tasks.values()].filter(t => t.task.conversationId === conversationId && t.archived === archived).map(summary);
@@ -88,7 +86,6 @@ export function tasksPreview(params: URLSearchParams, conversations: Conversatio
       const task = update(taskId, t => ({ ...t, attentionClosedAt: t.attentionClosedAt ?? new Date().toISOString() }));
       return task ? summary(task) : fail('not_found');
     },
-    capabilities: async () => capabilityList,
     admit: async raw => {
       const input = ReviewedTaskAdmissionSchema.parse(raw);
       if (scenario === 'full') throw new Error('confirmation_not_attempted');

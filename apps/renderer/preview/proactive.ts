@@ -2,39 +2,53 @@
 // writes change the world like the Engine would, and all text is synthetic.
 import {
   InboxFilteredInputSchema, InboxItemSchema, OccurrenceGetInputSchema, OccurrenceGetValueSchema, OccurrenceSchema,
-  RoutineProposalViewSchema, RoutineSchema, RunNowComparisonSchema, RunNowEntrySchema, RunNowInputSchema,
-  RunNowSummariesSchema, TaskLifecycleSchema, TaskResultSchema, sameRunNowInput, type ConversationMetadata,
-  type DesktopBridge, type InboxItem, type Occurrence, type Routine, type RoutineProposalView, type RunNowComparison,
-  type RunNowEntry, type RunNowInput, type TaskLifecycle, type TaskResult,
+  RoutineProposalSchema, RoutineProposalViewSchema, RoutineSchema, RunNowComparisonSchema, RunNowEntrySchema, RunNowInputSchema,
+  RunNowSummariesSchema, TaskLifecycleSchema, TaskResultSchema, sameRunNowInput,
+  type ConversationMetadata, type DesktopBridge, type InboxItem, type Occurrence, type Routine,
+  type RoutineProposalView, type RunNowComparison, type RunNowEntry, type RunNowInput, type TaskLifecycle, type TaskResult,
 } from '@wivyn/contracts';
 
 type Proactive = DesktopBridge['proactive'];
+type CapabilitySelection = Routine['capabilities'][number];
 const id = () => crypto.randomUUID();
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const ahead = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 const budget = { modelRequests: 8, toolCalls: 16, durationMs: 600_000 };
 const fail = (code: string) => Promise.reject(new Error(code));
+const ProposeInputSchema = RoutineProposalSchema.omit({ digest: true, expiresAt: true });
 
 /** ?inbox=empty starts with nothing; ?inbox=lose drops the next confirm or control reply after applying it. */
 export function proactivePreview(params: URLSearchParams, conversations: ConversationMetadata[]) {
   const empty = params.get('inbox') === 'empty';
   let loseNext = params.get('inbox') === 'lose';
+  // ?edit=lose drops the first propose reply after saving it; ?edit=conflict changes the plan
+  // elsewhere right before the first propose lands, so the refused edit must be re-aimed.
+  const editMode = params.get('edit');
+  let editLose = editMode === 'lose';
+  let editConflict = editMode === 'conflict';
   const origin = conversations[1]?.conversationId ?? id();
   const chat = conversations[0]?.conversationId ?? id();
 
+  // Saved selections share identity with the offered list, except 读取工作区文件: it is no longer
+  // granted, so a Routine that still carries it shows the stale-selection flow in the editor.
+  const WEB: CapabilitySelection = { id: id(), label: 'Web 访问' };
+  const SHOT: CapabilitySelection = { id: id(), label: '截图分析' };
+  const FILES: CapabilitySelection = { id: id(), label: '读取工作区文件' };
+  const offered = [WEB, SHOT];
+
   const routines = new Map<string, Routine>();
-  const routine = (title: string, content: string, schedule: Routine['schedule'], status: Routine['status'], capabilities: string[] = []) => {
+  const routine = (title: string, content: string, schedule: Routine['schedule'], status: Routine['status'], capabilities: CapabilitySelection[] = []) => {
     const value = RoutineSchema.parse({
       routineId: id(), revision: status === 'active' ? 3 : 1, status, conversationId: origin, title, content, schedule,
-      capabilities: capabilities.map(label => ({ id: id(), label })), budget,
+      capabilities, budget,
       confirmedAt: ago(60 * 24 * 6), nextAt: status === 'active' ? ahead(14 * 60) : null,
     });
     routines.set(value.routineId, value);
     return value;
   };
-  const daily = routine('每日阅读摘要', '每天早上整理前一天保存的文章，按主题写一段摘要，标出值得细读的两三篇。', { kind: 'daily', zone: 'Asia/Shanghai', time: '08:00' }, 'active', ['Web 访问']);
-  const weekly = routine('每周依赖检查', '每周一检查仓库的依赖有没有安全公告，列出需要升级的包和原因。', { kind: 'weekly', zone: 'Asia/Shanghai', time: '09:30', weekdays: [1] }, 'paused', ['读取工作区文件']);
-  routine('出发前天气提醒', '出发前一天晚上查一下京都的天气，提醒要不要带伞。', { kind: 'once', zone: 'Asia/Tokyo', at: ago(60 * 24 * 3) }, 'ended', ['Web 访问']);
+  const daily = routine('每日阅读摘要', '每天早上整理前一天保存的文章，按主题写一段摘要，标出值得细读的两三篇。', { kind: 'daily', zone: 'Asia/Shanghai', time: '08:00' }, 'active', [WEB]);
+  const weekly = routine('每周依赖检查', '每周一检查仓库的依赖有没有安全公告，列出需要升级的包和原因。', { kind: 'weekly', zone: 'Asia/Shanghai', time: '09:30', weekdays: [1] }, 'paused', [FILES]);
+  routine('出发前天气提醒', '出发前一天晚上查一下京都的天气，提醒要不要带伞。', { kind: 'once', zone: 'Asia/Tokyo', at: ago(60 * 24 * 3) }, 'ended', [WEB]);
 
   const occurrences = new Map<string, Occurrence[]>([[daily.routineId, [
     { status: 'admitted', reason: 'none', at: 60 * 10 }, { status: 'settled', reason: 'none', at: 60 * 34 },
@@ -84,7 +98,7 @@ export function proactivePreview(params: URLSearchParams, conversations: Convers
     proposal: {
       proposalId: id(), routineId: id(), conversationId: origin, expectedRevision: 0, digest: 'a'.repeat(64), expiresAt: ahead(14),
       title: '周五晚上的周报草稿', content: '每周五晚上根据这周的对话和任务结果，起草一份周报，列出完成的事、卡住的事和下周计划。',
-      schedule: { kind: 'weekly', zone: 'Asia/Shanghai', time: '20:00', weekdays: [5] }, capabilities: [{ id: id(), label: '读取工作区文件' }], budget,
+      schedule: { kind: 'weekly', zone: 'Asia/Shanghai', time: '20:00', weekdays: [5] }, capabilities: [FILES], budget,
     },
   });
   proposals.set(proposal.proposal.proposalId, proposal);
@@ -177,12 +191,47 @@ export function proactivePreview(params: URLSearchParams, conversations: Convers
       if (!view || view.proposal.digest !== sent) return fail('conflict');
       if (current(view).state === 'expired') return fail('proposal_expired');
       const { proposalId: _, digest: __, expectedRevision, expiresAt: ___, ...definition } = view.proposal;
-      const confirmed = routines.get(view.proposal.routineId) ?? RoutineSchema.parse({
-        ...definition, revision: expectedRevision + 1, status: 'active', confirmedAt: new Date().toISOString(), nextAt: ahead(60 * 24 * 2),
+      const existing = routines.get(view.proposal.routineId);
+      const confirmed = RoutineSchema.parse({
+        ...(existing ?? {}), ...definition, revision: expectedRevision + 1, status: 'active',
+        confirmedAt: new Date().toISOString(),
+        nextAt: definition.schedule.kind === 'once' ? definition.schedule.at : ahead(60 * 24 * 2),
       });
       routines.set(confirmed.routineId, confirmed);
       proposals.set(proposalId, { ...view, state: 'confirmed' });
       return reply(confirmed);
+    },
+    capabilities: async () => offered,
+    propose: async raw => {
+      const input = ProposeInputSchema.parse(raw);
+      const saved = proposals.get(input.proposalId);
+      if (saved) {
+        // The Engine is idempotent by proposal id: the same content returns the saved preview,
+        // different content is a definite conflict.
+        const { digest: _d, expiresAt: _e, ...definition } = saved.proposal;
+        if (JSON.stringify(definition) !== JSON.stringify(input)) return fail('conflict');
+        return saved.proposal;
+      }
+      if (editConflict) {
+        editConflict = false;
+        const routine = routines.get(input.routineId);
+        if (routine) {
+          const time = routine.schedule.kind === 'daily' ? '08:30' : routine.schedule.kind === 'weekly' ? '09:30' : undefined;
+          routines.set(routine.routineId, RoutineSchema.parse(time
+            ? { ...routine, revision: routine.revision + 1, schedule: { ...routine.schedule, kind: routine.schedule.kind, zone: routine.schedule.zone, time } }
+            : { ...routine, revision: routine.revision + 1 }));
+        }
+        return fail('conflict');
+      }
+      const routine = routines.get(input.routineId);
+      if (routine ? routine.revision !== input.expectedRevision || routine.status === 'ended' : input.expectedRevision !== 0) return fail('conflict');
+      for (const [pid, view] of proposals) {
+        if (view.state === 'pending' && view.proposal.routineId === input.routineId) proposals.set(pid, { ...view, state: 'superseded' });
+      }
+      const next = RoutineProposalSchema.parse({ ...input, digest: 'c'.repeat(64), expiresAt: ahead(15) });
+      proposals.set(input.proposalId, { proposal: next, state: 'pending' });
+      if (editLose) { editLose = false; return fail('runtime_unavailable'); }
+      return next;
     },
     routinesFiltered: async ({ activeOnly = false, cursor, limit = 16 }) => page([...routines.values()].filter(r => !activeOnly || r.status === 'active'), cursor, limit),
     occurrences: async ({ routineId, cursor, limit = 16 }) => page(occurrences.get(routineId) ?? [], cursor, limit),

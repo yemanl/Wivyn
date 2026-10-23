@@ -53,7 +53,7 @@ export function InboxPage({ titles, conversations, currentConversationId, writab
           <TasksView conversations={conversations} currentConversationId={currentConversationId} writable={writable} openConversation={openConversation} />
         </div>
       </TabsContent>
-      <TabsContent value="routines" className="min-h-0 overflow-y-auto">
+      <TabsContent value="routines" data-scroller className="min-h-0 overflow-y-auto">
         <div className="mx-auto max-w-3xl px-5"><RoutinesView pending={pending} reloadPending={reloadPending} titles={titles} writable={writable} /></div>
       </TabsContent>
     </Tabs>

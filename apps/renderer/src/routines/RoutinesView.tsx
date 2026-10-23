@@ -10,10 +10,13 @@ import { fromRoutineProposal, fromRunNow } from '@/confirmation/adapters';
 import type { Answer } from '@/confirmation/answer-guard';
 import { useInboxView } from '@/inbox/inbox-store';
 import { Quote } from '@/inbox/InboxDetail';
-import { relativeTime, upcomingTime } from '@/lib/time';
+import { upcomingTime, relativeTime } from '@/lib/time';
 import { useBridgeRead, type BridgeRead } from '@/lib/use-bridge-read';
+import { Details } from '@/settings/parts';
 import { cn } from '@/lib/utils';
 import { RowGroup, WorkRow } from '@/work-row/WorkRow';
+import { useRoutineEdit } from './edit-store';
+import { RoutineEditor } from './RoutineEditor';
 import { RunReceipt } from './RunReceipt';
 import { RunNowRecovery } from './RunNowRecovery';
 import { budgetText, occurrenceReason, occurrenceStatus, scheduleText } from './describe';
@@ -41,7 +44,13 @@ export function RoutinesView({ pending, reloadPending, titles, writable }: Props
   if (read.status === 'ready') last.current = read.value;
   const routines = last.current;
   const { setAside, set } = useInboxView();
+  const pendingSection = useRef<HTMLElement>(null);
   const proposals = pending.status === 'ready' ? pending.value.filter(view => !setAside.has(view.proposal.proposalId)) : [];
+  // A fresh proposal is confirmed on the shared card at the top, so bring it into view.
+  const onProposed = () => {
+    reloadPending();
+    pendingSection.current?.closest<HTMLElement>('[data-scroller]')?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   if (!routines) {
     return read.status === 'failed'
@@ -53,7 +62,7 @@ export function RoutinesView({ pending, reloadPending, titles, writable }: Props
     <div className="flex flex-col pb-8">
       {read.status === 'failed' && <p className="px-3 pt-3 text-xs text-waiting" role="status">暂时无法更新，显示的是上次读取的内容。</p>}
       {proposals.length > 0 && (
-        <section aria-label="待确认" className="flex flex-col gap-3 pt-5">
+        <section ref={pendingSection} aria-label="待确认" className="flex flex-col gap-3 pt-5">
           <h2 className="px-3 text-xs font-medium text-subtle-foreground">待确认 <span className="font-normal text-disabled-foreground tabular-nums">{proposals.length}</span></h2>
           {proposals.map(view => (
             <ConfirmationCard
@@ -76,7 +85,7 @@ export function RoutinesView({ pending, reloadPending, titles, writable }: Props
         const items = routines.filter(routine => routine.status === status);
         return items.length > 0 && (
           <RowGroup key={status} label={label} count={items.length}>
-            {items.map(routine => <RoutineRow key={routine.routineId} routine={routine} writable={writable} changed={reload} />)}
+            {items.map(routine => <RoutineRow key={routine.routineId} routine={routine} writable={writable} changed={reload} onProposed={onProposed} />)}
           </RowGroup>
         );
       })}
@@ -84,7 +93,7 @@ export function RoutinesView({ pending, reloadPending, titles, writable }: Props
   );
 }
 
-function RoutineRow({ routine, writable, changed }: { routine: Routine; writable: boolean; changed: () => void }) {
+function RoutineRow({ routine, writable, changed, onProposed }: { routine: Routine; writable: boolean; changed: () => void; onProposed: () => void }) {
   const { openRoutine, set } = useInboxView();
   const open = openRoutine === routine.routineId;
   const next = routine.status === 'active' && routine.nextAt ? `下次 ${upcomingTime(routine.nextAt)}` : null;
@@ -99,21 +108,22 @@ function RoutineRow({ routine, writable, changed }: { routine: Routine; writable
       reveal
       onOpenChange={value => set({ openRoutine: value ? routine.routineId : null })}
     >
-      <RoutineDetail routine={routine} writable={writable} changed={changed} />
+      <RoutineDetail routine={routine} writable={writable} changed={changed} onProposed={onProposed} />
     </WorkRow>
   );
 }
 
-function RoutineDetail({ routine, writable, changed }: { routine: Routine; writable: boolean; changed: () => void }) {
+function RoutineDetail({ routine, writable, changed, onProposed }: { routine: Routine; writable: boolean; changed: () => void; onProposed: () => void }) {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<RunNowInput | null>(null);
+  const edit = useRoutineEdit();
+  if (edit.draft?.routineId === routine.routineId) return <RoutineEditor writable={writable} onProposed={onProposed} />;
   const run = async (control: 'pause' | 'resume' | 'end') => {
     setBusy(true);
     await controlRoutine(control, routine);
     setBusy(false);
     changed();
   };
-  const capabilities = routine.capabilities.length ? routine.capabilities.map(c => c.label).join('、') : '不使用额外能力';
   const runNow = async (answer: Answer, input: RunNowInput) => {
     if (answer === 'deny') { setDraft(null); return; }
     if (!writable) throw new Error('runtime_unavailable');
@@ -132,14 +142,19 @@ function RoutineDetail({ routine, writable, changed }: { routine: Routine; writa
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       <Quote>{routine.content}</Quote>
-      <p className="text-xs text-subtle-foreground">{capabilities} · {budgetText(routine)} · 第 {routine.revision} 版</p>
+      <Details rows={[
+        ['日程', <>{scheduleText(routine.schedule)}{routine.status === 'active' && routine.nextAt && <span className="text-subtle-foreground"> · 下次 {upcomingTime(routine.nextAt)}</span>}</>],
+        ['能力', routine.capabilities.map(c => c.label).join('、') || '不使用额外能力'],
+        ['额度', budgetText(routine)],
+        ['版本', `第 ${routine.revision} 版`],
+      ]} />
       <RecentRuns routine={routine} />
       <RunReceipt routineId={routine.routineId} />
       {routine.status !== 'ended' && (
         <>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {routine.status === 'active'
               ? <Button variant="outline" size="sm" disabled={!writable || busy} onClick={() => void run('pause')}>暂停</Button>
               : <Button variant="outline" size="sm" disabled={!writable || busy} onClick={() => void run('resume')}>恢复</Button>}
@@ -148,6 +163,7 @@ function RoutineDetail({ routine, writable, changed }: { routine: Routine; writa
               : <Button variant="outline" size="sm" disabled={!writable || busy} onClick={() => setDraft(RunNowInputSchema.parse({
                   routineId: routine.routineId, expectedRevision: routine.revision, requestId: crypto.randomUUID(), conversationId: routine.conversationId,
                 }))}><Zap data-icon="inline-start" />立即运行</Button>}
+            <Button variant="outline" size="sm" disabled={!writable || busy} onClick={() => edit.open(routine)}>编辑</Button>
             <EndButton disabled={!writable || busy} onEnd={() => void run('end')} />
           </div>
           {draft && (
