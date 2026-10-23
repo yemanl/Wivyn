@@ -6,6 +6,7 @@ import {
 } from '@wivyn/contracts';
 import { memoryPreview } from './memory';
 import { proactivePreview } from './proactive';
+import { settingsPreview } from './settings';
 import { transcriptPreview } from './transcript';
 
 const params = new URLSearchParams(location.search);
@@ -58,8 +59,10 @@ const unreadPreview: DesktopBridge['proactive']['inboxFiltered'] = async raw => 
     return InboxFilteredPageSchema.parse({ items: visible.slice(offset, end), next: end < visible.length ? `preview:${end}` : null });
 };
 const world = proactivePreview(params, conversations);
+const settings = settingsPreview(params);
 const proactive: Partial<DesktopBridge['proactive']> = {
   ...world,
+  ...settings.proactive,
   inboxFiltered: async raw => {
     if (engineDown) throw new Error('runtime_unavailable');
     return unreadScenario ? unreadPreview(raw) : world.inboxFiltered!(raw);
@@ -77,7 +80,9 @@ const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & 
   automaticMemory,
   getConversation: transcript.getConversation,
   submitMessage: transcript.submitMessage,
-  capabilities: new Proxy(transcript.capabilities, {
+  execution: settings.execution as DesktopBridge['execution'],
+  desktopStatus: settings.desktopStatus,
+  capabilities: new Proxy({ ...transcript.capabilities, ...settings.capabilities }, {
     get: (target, key) => {
       if (typeof key === 'symbol' || key === 'then') return undefined;
       return Reflect.get(target, key) ?? unavailable(`capabilities.${key}`);

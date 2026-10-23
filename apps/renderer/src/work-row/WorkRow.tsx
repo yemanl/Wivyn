@@ -14,6 +14,8 @@ type Props = {
   unread?: boolean;
   /** Quiet controls on the right; shown on hover, on focus and while the row is open. */
   actions?: ReactNode;
+  /** A control that is always shown, e.g. a switch; it never opens the row. */
+  control?: ReactNode;
   open: boolean;
   /** Scroll the row into view if it mounts open, e.g. after a jump from another tab. */
   reveal?: boolean;
@@ -22,7 +24,7 @@ type Props = {
 };
 
 /** The one list row of work surfaces: two lines that open in place to show the detail. */
-export function WorkRow({ icon: Icon, iconTone, title, line, meta, unread = false, actions, open, reveal = false, onOpenChange, children }: Props) {
+export function WorkRow({ icon: Icon, iconTone, title, line, meta, unread = false, actions, control, open, reveal = false, onOpenChange, children }: Props) {
   const row = useRef<HTMLLIElement>(null);
   // Only on mount: a row the owner opens by hand is already where they are looking.
   useEffect(() => { if (reveal && open) row.current?.scrollIntoView({ block: 'nearest' }); }, []);
@@ -43,6 +45,7 @@ export function WorkRow({ icon: Icon, iconTone, title, line, meta, unread = fals
             </div>
           )}
           {meta && <span className="relative shrink-0 text-xs text-subtle-foreground tabular-nums">{meta}</span>}
+          {control && <div className="relative flex shrink-0 items-center gap-2">{control}</div>}
           <span className={cn('size-1.5 shrink-0 rounded-full', unread ? 'bg-primary' : 'bg-transparent')} aria-label={unread ? '未读' : undefined} />
         </div>
         <CollapsibleContent className="px-3 pb-4 pl-10">{children}</CollapsibleContent>

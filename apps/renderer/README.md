@@ -16,6 +16,8 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/inbox/` | The Inbox page: the feed of saved updates (groups, filters, paging, explicit read and hide) and each update's in-place detail |
 | `src/routines/` | The Routines tab: pending proposals, saved Routines, latest runs, and pause/resume/end with same-ID retry |
 | `src/memories/` | The Memories page: automatic-memory switch, search, category groups, in-place detail with the learned source, the editor and forget; writes that survive a lost reply |
+| `src/settings/` | The Settings page: Skills, MCP, Web, background (tray and notifications) and About; writes go through one lane per section that never resends a lost reply |
+| `src/inspector/` | Inspector, the read-only viewer for untrusted text (Skill instructions, MCP schemas) |
 | `src/work-row/` | WorkRow, the shared two-line row that opens in place, and RowGroup |
 | `src/confirmation/` | The one confirmation card, its answer guard (owner-only answers, hold for irreversible effects, same-answer retry) and the adapters from Engine records |
 | `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
@@ -81,6 +83,8 @@ The preview accepts `?engine=down`, `?agent=not_configured`, `?conversations=0`,
 `/preview/confirmation.html` shows every kind of confirmation card and state: file Actions (create, hold-to-replace, about to expire, lost reply), Run now, task admission, and settled results. Answers go nowhere.
 
 The Inbox and Routines tab read a small stateful world (`preview/proactive.ts`): a pending proposal, a stopped task, results, an Action, and active, paused and ended Routines. `?inbox=empty` starts with nothing; `?inbox=lose` drops the next confirm or Routine control reply after applying it.
+
+Settings reads `preview/settings.ts`: enabled and disabled Skills with discovery errors, a connected, a failed and an untrusted MCP server, Web off, and the tray on. `?settings=empty` has nothing configured and Web needing a restart; `?settings=replaced` changes an enabled Skill's file after the first read; `?settings=lose` drops the next write reply after applying it.
 
 The Memories page reads `preview/memory.ts`: owner-written and learned memories in every category. `?memory=empty` starts with none, `?memory=off` has learning off, and `?memory=lose` drops the next write reply after applying it.
 
