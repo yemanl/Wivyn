@@ -1,159 +1,185 @@
-# Product component tree
+# 产品组件树
 
-Status: **draft for owner review (WIVYN-2).** Once confirmed, each node or group of nodes becomes a Linear issue in Frontend v2 (M1/M2), with sub-issues for parent/child and blocking relations for build order.
+状态：**草稿，待 owner 确认（WIVYN-2）。** 确认后按树拆 Frontend v2 的 M1/M2 issue：父子关系用 sub-issue，开发顺序用 blocking。
 
-Every node is one Wivyn component. Each lists the `window.wivyn` methods it calls, the library component to start from (see the [stack](README.md#stack-one-library-per-job)) and the shared components it is built from. Features come from the deleted renderer (`git show 72899d6:docs/design/README.md`, "Implemented feature inventory"); layout and look come from [`wisteria-elements.html`](wisteria-elements.html). Nothing here adds an Engine capability.
+每个节点是一个组件。节点下面一行写：
 
-## Overview
+- **方法**：调用的 `window.wivyn` 方法
+- **参考**：起步用的库组件（见[技术栈](README.md#stack-one-library-per-job)）
+- **用**：依赖的共享组件
+
+功能来自旧 renderer（`git show 72899d6:docs/design/README.md` 的功能清单），外观来自 [`wisteria-elements.html`](wisteria-elements.html)。这棵树不新增任何 Engine 能力。组件名是代码名，保留英文。
+
+## 树
 
 ```text
-App
-├─ AppShell ─────────────── EngineStatus · DesktopNavigation
-│  └─ Sidebar ───────────── NewConversation · InboxLink · ConversationFilter
-│                           ConversationList (Pinned / Recent / Archived) · SidebarFoot
-├─ ConversationPage ─────── ConversationHeader · FindBar · Transcript · ActivityTrace
-│                           ActionConfirmation · Composer
-├─ InboxPage ────────────── InboxFeed · InboxDetail
-│  ├─ TasksView ─────────── TaskList · TaskDetail · NewTask · TaskConfirmationRecovery
-│  └─ RoutinesView ──────── RoutineList · RoutineDetail · ProposalReview · RoutineEditor
-│                           RevisionConflict · RunReceipt · RunNowRecovery
-├─ ActionDestination
-├─ MemoriesPage ─────────── AutomaticMemorySwitch · MemoryList · MemoryDetail · MemoryEditor
-└─ SettingsPage ─────────── SkillsSection · WebAccessSection · McpSection · BackgroundSection · AboutSection
-
-Shared: WorkRow · Confirmation · TraceRow · Inspector · ResultReader · FindBar · RecoveryPanel
-        AllowanceFields · CapabilityPicker · Pager · StateNotice
+Wivyn
+│
+├─ AppShell 外壳：内嵌侧栏 + 主区域，54px 顶栏，切换页面
+│  │  参考 shadcn Sidebar (inset)、react-resizable-panels
+│  │
+│  ├─ EngineStatus 引擎状态：Engine 是否可达、模型是否配置；断开时全部只读
+│  │     方法 getHealth · 参考 prompt-kit System message · 用 StateNotice
+│  │
+│  ├─ DesktopNavigation 系统跳转：点托盘或系统通知后打开对应目标
+│  │     方法 desktopStatus
+│  │
+│  └─ Sidebar 侧栏　参考 shadcn Sidebar
+│     ├─ NewConversation 新对话：新建并选中，清空筛选
+│     │     方法 createConversation、selectConversation
+│     ├─ InboxLink 收件箱入口：未读数
+│     │     方法 proactive.inboxFiltered
+│     ├─ ConversationFilter 筛选：按标题字面筛选；选中项不在结果里时提示
+│     │     参考 shadcn Input
+│     ├─ ConversationList 对话列表：置顶 / 最近 / 已归档
+│     │  │  方法 listConversations、selectConversation
+│     │  ├─ PinnedGroup 置顶组：拖拽或键盘排序、取消、容量上限、结果未知时重试
+│     │  │     方法 pins.read、pins.set、pins.reorder · 参考 dnd-kit Sortable
+│     │  └─ ConversationRow 对话行：标题、归档状态、置顶开关
+│     │        方法 pins.set · 参考 shadcn Sidebar menu item、Dropdown menu
+│     └─ SidebarFoot 侧栏底部：Memories、Settings 入口
+│
+├─ ConversationPage 对话页
+│  ├─ ConversationHeader 标题栏：改名、归档/恢复、置顶、查找、信息
+│  │  │  方法 updateConversation、pins.set · 参考 shadcn Button、Tooltip
+│  │  └─ ConversationInfo 对话信息：对话 ID；本地存储，可能发给模型服务商
+│  │        参考 shadcn Popover
+│  ├─ Transcript 对话记录：已保存的消息、发送中、失败；轮询不跳动；回到最新；按对话记住阅读位置
+│  │  │  方法 getConversation · 参考 AI Elements Conversation、prompt-kit Scroll button
+│  │  │  用 FindBar、StateNotice
+│  │  ├─ Message 消息：用户或 Wivyn，同一字号，只靠颜色区分
+│  │  │     参考 AI Elements Message
+│  │  └─ ResultReference 引用结果：把任务结果带进对话做追问，仍需手动发送
+│  │        方法 proactive.reference · 参考 AI Elements Inline citation · 用 WorkRow
+│  ├─ ActivityTrace 工作过程：临时文本、工具结果和错误、断线重连；不会冒充最终回答
+│  │     方法 capabilities.attach / poll / detach、execution.attachTask
+│  │     参考 AI Elements Chain of Thought、Tool、Task · 用 TraceRow
+│  ├─ ActionConfirmation 操作确认：本对话的文件 Action，预览、批准、拒绝、继续；过期、目标已变、结果未知
+│  │     方法 capabilities.actions、decide、resume · 用 Confirmation
+│  └─ Composer 输入框：4000 字、Enter 发送 / Shift+Enter 换行、输入法保护；结果未知时保留草稿和 ID 原样重试
+│        方法 submitMessage · 参考 AI Elements Prompt Input、Cult UI 发送/停止 · 用 StateNotice
+│
+├─ InboxPage 收件箱（筛选：全部 / 需要你 / 结果 / Routines）
+│  ├─ InboxFeed 动态：按 需要你 / 现在 / 今天 / 更早 分组；未读/隐藏分页；计数
+│  │     方法 proactive.inboxFiltered · 参考 shadcn Toggle group · 用 WorkRow、Pager
+│  ├─ InboxDetail 详情：原地展开；标为已读或隐藏；跳到对应任务、Routine 提案或 Action
+│  │     方法 proactive.inboxItem、decideInbox、result · 用 ResultReader
+│  │
+│  ├─ TasksView 任务
+│  │  ├─ TaskList 任务列表：分页、显示已归档、状态计数
+│  │  │     方法 proactive.tasks、archive · 用 WorkRow、Pager
+│  │  ├─ TaskDetail 任务详情：原始指令、状态、取消、关闭提醒（拒绝/核对）、实时过程、结果、再试一次
+│  │  │     方法 proactive.task、closeAttention、result、execution.tasks.cancel
+│  │  │     参考 AI Elements Task · 用 ActivityTrace、ResultReader、Inspector
+│  │  ├─ NewTask 新任务：指令、可用能力、额度；冻结后复核，再提交
+│  │  │     方法 proactive.capabilities、proactive.admit
+│  │  │     用 CapabilityPicker、AllowanceFields、Confirmation
+│  │  └─ TaskConfirmationRecovery 确认恢复：回复丢失后核对是否已提交；确认、重试、释放
+│  │        方法 proactive.confirmations.* · 用 RecoveryPanel、Confirmation
+│  │
+│  └─ RoutinesView Routines
+│     ├─ RoutineList 列表：分页、只看进行中；暂停、恢复、结束、立即运行
+│     │     方法 proactive.routinesFiltered、pause、resume、end · 用 WorkRow、Pager
+│     ├─ RoutineDetail 详情：已保存的计划和每次运行；打开某次运行的任务
+│     │     方法 proactive.routine、occurrences · 用 Inspector、WorkRow
+│     ├─ ProposalReview 提案确认：精确预览、确认、拒绝、倒计时；过期后重新准备
+│     │     方法 proactive.pendingProposals、proposal、confirm · 用 Confirmation
+│     ├─ RoutineEditor 编辑：标题、指令、一次/每天/每周、时区、星期、额度、修复失效能力
+│     │     方法 proactive.propose、capabilities · 参考 shadcn Field、Native select
+│     │     用 AllowanceFields、CapabilityPicker
+│     ├─ RevisionConflict 版本冲突：查看更新的计划、取消，或基于它重新准备修改
+│     │     方法 proactive.routine · 用 RecoveryPanel、Inspector
+│     ├─ RunReceipt 运行回执：已预约 ≠ 任务成功；刷新、未知、打开任务
+│     │     方法 proactive.runNow、occurrence、runNowRequests.legacyAck · 用 RecoveryPanel
+│     └─ RunNowRecovery 立即运行恢复：核对、确认、重试、释放
+│           方法 proactive.runNowRequests.* · 用 RecoveryPanel
+│
+├─ ActionDestination Action 详情页：从收件箱或结果链接打开原始 Action；不可用/断开、刷新、返回
+│     方法 capabilities.actions、decide、resume · 用 Confirmation、StateNotice
+│
+├─ MemoriesPage 记忆
+│  ├─ AutomaticMemorySwitch 自动记忆开关
+│  │     方法 automaticMemory.status、setEnabled · 参考 shadcn Switch
+│  ├─ MemoryList 记忆列表：分类、筛选、搜索、分页；象牙色 = 你写的，浅紫 = Wivyn 学到的
+│  │  │  方法 memory.list、search · 用 WorkRow、Pager
+│  │  ├─ MemoryDetail 详情：权限、来源证据、范围、版本
+│  │  │     方法 memory.get · 用 Inspector
+│  │  ├─ MemoryEditor 编辑：新建、修改、版本冲突
+│  │  │     方法 memory.create、update · 参考 shadcn Field、Textarea
+│  │  └─ ForgetMemory 遗忘：两步删除
+│  │        方法 memory.remove · 用 Confirmation
+│
+├─ SettingsPage 设置
+│  ├─ SkillsSection Skills：默认关闭、开关、替换和来源警告、查看说明
+│  │     方法 capabilities.skills、setSkill、readSkill · 用 WorkRow、Inspector
+│  ├─ WebAccessSection Web 访问：开启、撤销、需重启、隐私说明
+│  │     方法 execution.webStatus、setWeb、revokeWeb · 用 WorkRow
+│  ├─ McpSection MCP：服务器信任、连接/断开、错误；工具 schema、授权、身份变化、撤销
+│  │     方法 execution.mcp.* · 用 WorkRow、Inspector、Confirmation
+│  ├─ BackgroundSection 后台运行：托盘和通知开关，显示系统真实状态（不支持、被拒绝）
+│  │     方法 proactive.resident、setResident、desktopStatus · 用 WorkRow
+│  └─ AboutSection 关于：Engine 和模型服务状态、本地数据说明
+│        方法 getHealth · 用 StateNotice
+│
+└─ Shared 共享组件（各页面都由它们拼成；一种形状通用所有情况，不按操作类型各做一张卡）
+   ├─ StateNotice 状态提示：加载、空、失败、断开、结果未知，可带重试
+   │     参考 prompt-kit System message、shadcn Alert、Skeleton
+   ├─ WorkRow 通用行：图标、标题、说明、元信息、未读点；原地展开
+   │     参考 shadcn Item、Collapsible
+   ├─ TraceRow 过程行：图标、按时态写的标题、说明、可展开内容
+   │     参考 AI Elements Chain of Thought / Tool、prompt-kit Text shimmer
+   ├─ Inspector 只读查看器：可选中、有边界的文本（Skill 说明、记忆来源、MCP schema、计划）
+   │     参考 shadcn Scroll area · 用 StateNotice
+   ├─ FindBar 查找：字面匹配、计数、上下跳转、输入法安全；按阅读器记住查询
+   │     参考 shadcn Input group
+   ├─ Confirmation 确认卡：来源、标题、摘要、影响（+ ~ −）、条款、倒计时、回答；可撤销点击，不可撤销长按
+   │     参考 AI Elements Confirmation · 用 StateNotice
+   ├─ ResultReader 结果阅读：任务报告、来源、Action 链接、查找
+   │     参考 AI Elements Message、Inline citation · 用 FindBar、Inspector
+   ├─ RecoveryPanel 恢复面板：Engine 保存的事实和保留的请求分开显示，给出下一步（重试、确认、释放）
+   │     参考 shadcn Alert、Button · 用 StateNotice
+   ├─ AllowanceFields 额度输入：上限、预算，带范围、说明、错误
+   │     参考 shadcn Field、Input
+   ├─ CapabilityPicker 能力选择：任务或 Routine 可用的 Skill 和工具；显示失效的旧选择
+   │     参考 shadcn Checkbox、Item · 用 StateNotice
+   └─ Pager 分页：上一页 / 下一页
+         参考 shadcn Pagination
 ```
 
-## Shared components
+## 方法覆盖
 
-Built first; every page composes them. One generic, schema-driven shape per job: no per-action-type cards, no message action rows.
+每个 `window.wivyn` 方法都在树里有归属。旧界面从没用过的：
 
-| Node | Does | Reference | Uses |
-| --- | --- | --- | --- |
-| `StateNotice` | Loading, empty, failed, disconnected and unknown-outcome states, with an optional Retry | prompt-kit System message, shadcn Alert, Skeleton | — |
-| `WorkRow` | One row for Inbox, tasks, routines, memories and settings: icon, title, quiet line, meta, unread dot; opens in place | shadcn Item, Collapsible | — |
-| `Confirmation` | One card for every restricted action: source chip, title, summary, effects (`+ ~ −`), terms, expiry, answers; reversible = click/⌘↵, irreversible = hold | AI Elements Confirmation | `StateNotice` |
-| `TraceRow` | One line of agent work: icon, tense-aware title, description, expandable body | AI Elements Chain of Thought / Tool, prompt-kit Text shimmer | — |
-| `Inspector` | Bounded, selectable, inert text: skill instructions, memory sources, MCP schemas, saved plans | shadcn Scroll area | `StateNotice` |
-| `FindBar` | Literal find with match count, next/previous, IME-safe input; restores query per reader | shadcn Input group | — |
-| `ResultReader` | A committed task report at the reading size, with provenance, recorded Action links and Find | AI Elements Message (response), Inline citation | `FindBar`, `Inspector` |
-| `RecoveryPanel` | "Saved fact beside retained intent": shows the Engine's fact and the kept request apart, with the explicit next step (retry, acknowledge, release) | shadcn Alert, Button | `StateNotice` |
-| `AllowanceFields` | Raw allowance inputs (limits, budgets) with range, help and error text | shadcn Field, Input | — |
-| `CapabilityPicker` | Choose the skills and tools a task or routine may use; shows unavailable or replaced saved choices | shadcn Checkbox, Item | `StateNotice` |
-| `Pager` | Explicit previous / next for paged Engine lists | shadcn Pagination | — |
+- `proactive.inbox`、`proactive.routines`：已被带筛选的版本取代，不用。
+- `execution.revokeWeb`：旧界面用 `setWeb(false)` 关闭；新界面在 WebAccessSection 里用它。
+- `execution.tasks.create`、`list`、`get`：旧界面通过 `proactive.admit` 建任务，没用过这条路径。见待定问题 3。
 
-## App shell
+## 必须保留的行为
 
-| Node | Does | Bridge | Reference | Uses |
-| --- | --- | --- | --- | --- |
-| `AppShell` | Window layout: inset sidebar + main area, 54px top bar; routes between pages | — | shadcn Sidebar (inset), react-resizable-panels | `Sidebar`, pages |
-| `EngineStatus` | Engine reachable / provider configured; disconnects make every page read-only | `getHealth` | prompt-kit System message | `StateNotice` |
-| `DesktopNavigation` | Opens the target when a tray or OS notification is clicked | `desktopStatus` (`navigation`) | — | — |
-| `Sidebar` | Wordmark, actions, conversation groups, foot links | — | shadcn Sidebar | children below |
-| `NewConversation` | Creates and selects a conversation; clears the filter | `createConversation`, `selectConversation` | shadcn Sidebar menu button | — |
-| `InboxLink` | Opens Inbox; shows the unread count | `proactive.inboxFiltered` | shadcn Sidebar menu badge | — |
-| `ConversationFilter` | Literal title filter, clear, "selected chat is outside the filter" note | — | shadcn Input | — |
-| `ConversationList` | Pinned, Recent and Archived groups; selection | `listConversations`, `selectConversation` | shadcn Sidebar group | `ConversationRow`, `PinnedGroup` |
-| `PinnedGroup` | Pin order by drag or keyboard, cancellation, capacity and unknown-change retry | `pins.read`, `pins.set`, `pins.reorder` | dnd-kit Sortable | `ConversationRow` |
-| `ConversationRow` | Title, archived state, pin toggle in a hover menu | `pins.set` | shadcn Sidebar menu item, Dropdown menu | — |
-| `SidebarFoot` | Memories and Settings links | — | shadcn Sidebar footer | — |
+来自 [DESIGN-PREVIEW](../DESIGN-PREVIEW.md#preserved-interaction-and-truth) 和旧功能清单：
 
-## Conversation page
+- Composer：输入法组字时不发送；结果未知时保留草稿和 ID；发送中 ≠ 已回答，失败 = 没有保存。
+- Transcript：轮询不跳动；只在接近底部时跟随；每个对话记住阅读位置。
+- ConversationInfo：真实对话 ID；说明本地存储和可能发给模型服务商；不承诺离线或加密。
+- RunReceipt、RunNowRecovery、TaskConfirmationRecovery：预约、调度、任务完成、清理是不同的事实，文案和按钮分开；读取不会自动采纳或重试。
+- Confirmation：所有受限操作都经过它，带原始操作；重试用同一个身份。
+- 控件保留稳定的无障碍名称，供桌面 smoke 测试定位。
 
-| Node | Does | Bridge | Reference | Uses |
-| --- | --- | --- | --- | --- |
-| `ConversationHeader` | Title, inline rename, archive/restore, pin, Find launcher, Info | `updateConversation`, `pins.set` | shadcn Button, Tooltip | `ConversationInfo` |
-| `ConversationInfo` | Conversation ID, local storage and provider-transmission disclosure | — | shadcn Popover | — |
-| `Transcript` | Committed history; pending and failed turns; scroll anchoring and Latest; per-chat reading position | `getConversation` (polling) | AI Elements Conversation + Message, prompt-kit Scroll button | `Message`, `FindBar`, `StateNotice` |
-| `Message` | One turn, user or Wivyn, plain selectable text at one reading size, told apart by colour | — | AI Elements Message | — |
-| `ResultReference` | A task result brought into the chat as context for a follow-up (still needs Send) | `proactive.reference` | AI Elements Inline citation | `WorkRow` |
-| `ActivityTrace` | Live work: provisional text, tool observations and errors, reconnect; never a second final answer | `capabilities.attach` / `poll` / `detach`, `execution.attachTask` | AI Elements Chain of Thought, Tool, Task | `TraceRow` |
-| `ActionConfirmation` | File Actions for this chat: preview, approve, deny, resume; expired, changed-target and unknown outcomes | `capabilities.actions`, `decide`, `resume` | — | `Confirmation` |
-| `Composer` | Draft, 4,000 chars, Enter / Shift+Enter, IME composition guard, send ↔ checking; unknown admission keeps draft and ID for same-ID retry | `submitMessage` | AI Elements Prompt Input, Cult UI send/stop | `StateNotice` |
+## 开发顺序
 
-## Inbox page
+上面的步骤阻塞下面的；同一步内可以并行。
 
-The demo's Inbox with filters All / Needs you / Results / Routines, plus Tasks and Routines as sub-views of the same page (they were tabs of the old "Routines & inbox" panel).
+1. M1 基础：StateNotice、WorkRow、TraceRow、Inspector、FindBar
+2. M1 外壳：AppShell、EngineStatus、Sidebar → ConversationList、PinnedGroup、NewConversation、ConversationFilter
+3. M1 对话：Transcript + Message、Composer、ConversationHeader + ConversationInfo
+4. M1 工作：Confirmation → ActivityTrace、ActionConfirmation
+5. M2 结果：ResultReader、RecoveryPanel、Pager → InboxFeed、InboxDetail、ResultReference、ActionDestination、DesktopNavigation
+6. M2 任务：AllowanceFields、CapabilityPicker → TasksView
+7. M2 Routines：RoutinesView
+8. M2 记忆和设置（不依赖 5–7）：MemoriesPage、SettingsPage
 
-| Node | Does | Bridge | Reference | Uses |
-| --- | --- | --- | --- | --- |
-| `InboxFeed` | Grouped feed (Needs you, Now, Today, Earlier), filters, unread/hidden pages, counts | `proactive.inboxFiltered` | shadcn Toggle group | `WorkRow`, `Pager` |
-| `InboxDetail` | Opens a row in place; mark read or hidden; jumps to its task, routine proposal or Action | `proactive.inboxItem`, `decideInbox`, `result` | — | `ResultReader`, `ProposalReview`, `TaskDetail` |
-| `TaskList` | Paged tasks, archived toggle, status counters | `proactive.tasks`, `archive` | — | `WorkRow`, `Pager` |
-| `TaskDetail` | Exact instructions, status, cancel, close attention (with refusal and reconcile), live activity, result, new attempt | `proactive.task`, `closeAttention`, `result`, `execution.tasks.cancel` | AI Elements Task | `ActivityTrace`, `ResultReader`, `Inspector` |
-| `NewTask` | Instructions, capability choices, allowances; frozen review, then admission | `proactive.capabilities`, `proactive.admit` | — | `CapabilityPicker`, `AllowanceFields`, `Confirmation` |
-| `TaskConfirmationRecovery` | Retained confirmations after a lost reply: compare, admitted / absent / unavailable, acknowledge, retry, release | `proactive.confirmations.*` | — | `RecoveryPanel`, `Confirmation` |
-| `RoutineList` | Paged routines, active-only filter; pause, resume, end, run now | `proactive.routinesFiltered`, `pause`, `resume`, `end` | — | `WorkRow`, `Pager` |
-| `RoutineDetail` | Saved plan and its occurrence pages; open a run's task | `proactive.routine`, `occurrences` | — | `Inspector`, `WorkRow` |
-| `ProposalReview` | Pending routine proposals: exact preview, confirm, refuse, expiry; expired → prepare a fresh review | `proactive.pendingProposals`, `proposal`, `confirm` | — | `Confirmation` |
-| `RoutineEditor` | Title, instructions, once/daily/weekly schedule with zone and weekdays, allowances, capability repair | `proactive.propose`, `capabilities` | shadcn Field, Native select | `AllowanceFields`, `CapabilityPicker` |
-| `RevisionConflict` | Newer saved plan found: inspect it, cancel, or prepare retained edits against it | `proactive.routine` | — | `RecoveryPanel`, `Inspector` |
-| `RunReceipt` | Run-now acknowledgement: reserved ≠ task succeeded; refresh, unknown, open saved task | `proactive.runNow`, `occurrence`, `runNowRequests.legacyAck` | — | `RecoveryPanel` |
-| `RunNowRecovery` | Retained run-now requests: compare, accepted receipt / absent, acknowledge, retry, release | `proactive.runNowRequests.*` | — | `RecoveryPanel` |
+## 待定问题
 
-## Action destination
-
-| Node | Does | Bridge | Reference | Uses |
-| --- | --- | --- | --- | --- |
-| `ActionDestination` | Opens the exact Action behind an Inbox item or result link; unavailable / disconnected preview, Refresh, Back | `capabilities.actions`, `decide`, `resume` | — | `Confirmation`, `StateNotice` |
-
-## Memories page
-
-| Node | Does | Bridge | Reference | Uses |
-| --- | --- | --- | --- | --- |
-| `AutomaticMemorySwitch` | "Remember on its own" | `automaticMemory.status`, `setEnabled` | shadcn Switch | — |
-| `MemoryList` | Categories, filter, search, paging, empty; ivory = you wrote it, pale = Wivyn learned it | `memory.list`, `search` | — | `WorkRow`, `Pager` |
-| `MemoryDetail` | In-place detail: authority, source evidence, scope, revision | `memory.get` | — | `Inspector` |
-| `MemoryEditor` | Create, edit, conflict on stale revision | `memory.create`, `update` | shadcn Field, Textarea | `StateNotice` |
-| `ForgetMemory` | Two-step delete | `memory.remove` | — | `Confirmation` |
-
-## Settings page
-
-| Node | Does | Bridge | Reference | Uses |
-| --- | --- | --- | --- | --- |
-| `SkillsSection` | Installed skills (start disabled), enable/disable, replacement and source warnings, read instructions | `capabilities.skills`, `setSkill`, `readSkill` | shadcn Switch | `WorkRow`, `Inspector` |
-| `WebAccessSection` | Web opt-in, revoke, restart-required, privacy disclosure | `execution.webStatus`, `setWeb`, `revokeWeb` | shadcn Switch | `WorkRow` |
-| `McpSection` | Servers: trust, connect/disconnect, errors; tools: schema, consent, changed identity, revoke | `execution.mcp.*` | — | `WorkRow`, `Inspector`, `Confirmation` |
-| `BackgroundSection` | Resident (tray) and notification opt-ins with the real platform state (unsupported, denied) | `proactive.resident`, `setResident`, `desktopStatus` | shadcn Switch | `WorkRow` |
-| `AboutSection` | Engine and provider health, local data disclosure | `getHealth` | — | `StateNotice` |
-
-## Bridge coverage
-
-Every `window.wivyn` method has an owner above, except these, which the old renderer never called:
-
-| Method | Note |
-| --- | --- |
-| `proactive.inbox`, `proactive.routines` | Unfiltered pages; superseded by `inboxFiltered` / `routinesFiltered`. Leave unused. |
-| `execution.tasks.create`, `list`, `get` | Conversation-scoped task path. Old UI created tasks through `proactive.admit`. Leave unused unless the owner wants "start a task from this chat". |
-| `execution.revokeWeb` | Old UI turned Web off with `setWeb(false)`. Use `revokeWeb` in `WebAccessSection`. |
-
-## Behaviour that must survive
-
-From [DESIGN-PREVIEW](../DESIGN-PREVIEW.md#preserved-interaction-and-truth) and the old inventory; each belongs to the node named.
-
-- `Composer`: IME / keyCode 229 guard; unknown admission keeps the draft and its ID; pending ≠ answered, failed = nothing saved.
-- `Transcript`: polling never jumps the view; follow only near the bottom; reading position survives per chat.
-- `ConversationInfo`: real conversation ID; local storage plus possible transmission to the provider; no offline or encryption promise.
-- `RunReceipt`, `RunNowRecovery`, `TaskConfirmationRecovery`: reservation, scheduling, task completion and custody cleanup are separate truths with separate copy; a read never adopts or retries anything.
-- `Confirmation`: every restricted action goes through it, with the exact original operation; retries reuse the same identity.
-- Controls keep stable accessible names for the desktop smoke suite.
-
-## Build order
-
-Blocking flows downward; nodes on one line can be built in parallel.
-
-1. **M1 primitives:** `StateNotice`, `WorkRow`, `TraceRow`, `Inspector`, `FindBar`
-2. **M1 shell:** `AppShell`, `EngineStatus`, `Sidebar` → `ConversationList`, `PinnedGroup`, `NewConversation`, `ConversationFilter`
-3. **M1 conversation:** `Transcript` + `Message`, `Composer`, `ConversationHeader` + `ConversationInfo`
-4. **M1 work:** `Confirmation` → `ActivityTrace`, `ActionConfirmation`
-5. **M2 results:** `ResultReader`, `RecoveryPanel`, `Pager` → `InboxFeed`, `InboxDetail`, `ResultReference`, `ActionDestination`, `DesktopNavigation`
-6. **M2 tasks:** `AllowanceFields`, `CapabilityPicker` → `TaskList`, `TaskDetail`, `NewTask`, `TaskConfirmationRecovery`
-7. **M2 routines:** `RoutineList`, `RoutineDetail`, `ProposalReview`, `RoutineEditor`, `RevisionConflict`, `RunReceipt`, `RunNowRecovery`
-8. **M2 memories and settings** (independent of 5–7): Memories page, Settings page
-
-## Open questions for the owner
-
-1. **Navigation.** The old app had three panels ("Routines & inbox", "Skills & actions", Memories). This tree follows the demo: Inbox in the sidebar (Tasks and Routines inside it), Memories and Settings at the foot, Skills / Web / MCP / Background under Settings. OK?
-2. **Actions.** The old app listed a chat's file Actions on the "Skills & actions" panel. This tree shows them inline in the conversation as `ActionConfirmation`, next to the work that asked for them. OK?
-3. **`execution.tasks.create`.** Leave it unused, or add "start a task from this chat" to the Composer?
+1. **导航**：旧界面是三个面板。这棵树按 demo：侧栏放收件箱（任务、Routines 在里面），底部放记忆和设置；Skills、Web、MCP、后台运行都归到设置。可以吗？
+2. **文件 Action**：旧界面放在 "Skills & actions" 面板。这里改成在对话里就地确认。可以吗？
+3. **`execution.tasks.create`**：不用，还是在输入框加“从当前对话发起任务”？
