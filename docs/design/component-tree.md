@@ -10,6 +10,10 @@
 
 功能来自旧 renderer（`git show 72899d6:docs/design/README.md` 的功能清单），布局按 owner 草图（左侧上中下三块侧栏 + 右侧主区域），颜色用[藤雾 token](README.md#tokens)，组件形态参考 [`wisteria-elements.html`](wisteria-elements.html)。这棵树不新增任何 Engine 能力。组件名是代码名，保留英文。
 
+WIVYN-5 范围调整（2026-10-23）：owner 已取消对话内 Find。保留消息列表、可展开的工作轨迹、贴底跟随、回到最新和按对话记住阅读位置。结果阅读器的查找归 M2。
+
+WIVYN-5 参考 [AI Elements Conversation](https://elements.ai-sdk.dev/components/conversation) 及其 ScrollButton，共用一份滚动状态；[Message](https://elements.ai-sdk.dev/components/message) 用于消息布局，模型文本仍按文本渲染。工作轨迹参考 [Chain of Thought](https://elements.ai-sdk.dev/components/chain-of-thought) 和 [Tool](https://elements.ai-sdk.dev/components/tool)，折叠沿用 Radix Collapsible。动效使用现有 Motion，遵守系统减少动态效果设置。这些是组件选择，对话区尚未实现。
+
 ## 树
 
 ```text
@@ -41,20 +45,20 @@ Wivyn
 │     └─ SidebarFoot 底部（下）：设置入口
 │
 ├─ ConversationPage 对话页
-│  ├─ ConversationHeader 标题栏：改名、归档/恢复、置顶、查找、信息
+│  ├─ ConversationHeader 标题栏：改名、归档/恢复、置顶、信息
 │  │  │  方法 updateConversation、pins.set · 参考 shadcn Button、Tooltip
 │  │  └─ ConversationInfo 对话信息：对话 ID；本地存储，可能发给模型服务商
 │  │        参考 shadcn Popover
 │  ├─ Transcript 对话记录：已保存的消息、发送中、失败；轮询不跳动；回到最新；按对话记住阅读位置
-│  │  │  方法 getConversation · 参考 AI Elements Conversation、prompt-kit Scroll button
-│  │  │  用 FindBar、StateNotice
+│  │  │  方法 getConversation · 参考 AI Elements Conversation、ConversationScrollButton
+│  │  │  用 StateNotice
 │  │  ├─ Message 消息：用户或 Wivyn，同一字号，只靠颜色区分
 │  │  │     参考 AI Elements Message
 │  │  └─ ResultReference 引用结果：把任务结果带进对话做追问，仍需手动发送
 │  │        方法 proactive.reference · 参考 AI Elements Inline citation · 用 WorkRow
 │  ├─ ActivityTrace 工作过程：临时文本、工具结果和错误、断线重连；不会冒充最终回答
 │  │     方法 capabilities.attach / poll / detach、execution.attachTask
-│  │     参考 AI Elements Chain of Thought、Tool、Task · 用 TraceRow
+│  │     参考 AI Elements Chain of Thought、Tool、Radix Collapsible · 用 TraceRow
 │  ├─ ActionConfirmation 操作确认：本对话的文件 Action，预览、批准、拒绝、继续；过期、目标已变、结果未知
 │  │     方法 capabilities.actions、decide、resume · 用 Confirmation
 │  └─ Composer 输入框：4000 字、Enter 发送 / Shift+Enter 换行、输入法保护；结果未知时保留草稿和 ID 原样重试
@@ -131,7 +135,7 @@ Wivyn
    │     参考 AI Elements Chain of Thought / Tool、prompt-kit Text shimmer
    ├─ Inspector 只读查看器：可选中、有边界的文本（Skill 说明、记忆来源、MCP schema、计划）
    │     参考 shadcn Scroll area · 用 StateNotice
-   ├─ FindBar 查找：字面匹配、计数、上下跳转、输入法安全；按阅读器记住查询
+   ├─ FindBar 结果阅读器查找：字面匹配、计数、上下跳转、输入法安全；按阅读器记住查询
    │     参考 shadcn Input group
    ├─ Confirmation 确认卡：来源、标题、摘要、影响（+ ~ −）、条款、倒计时、回答；可撤销点击，不可撤销长按
    │     参考 AI Elements Confirmation · 用 StateNotice
@@ -170,11 +174,11 @@ Wivyn
 
 上面的步骤阻塞下面的；同一步内可以并行。
 
-1. M1 基础：StateNotice、WorkRow、TraceRow、Inspector、FindBar
+1. M1 基础：StateNotice、WorkRow、TraceRow、Inspector
 2. M1 外壳：AppShell、EngineStatus、Sidebar 及其三块
 3. M1 对话：Transcript + Message、Composer、ConversationHeader + ConversationInfo
 4. M1 工作：Confirmation → ActivityTrace、ActionConfirmation
-5. M2 结果：ResultReader、RecoveryPanel、Pager → InboxFeed、InboxDetail、ResultReference、ActionDestination、DesktopNavigation
+5. M2 结果：FindBar、ResultReader、RecoveryPanel、Pager → InboxFeed、InboxDetail、ResultReference、ActionDestination、DesktopNavigation
 6. M2 任务：AllowanceFields、CapabilityPicker → TasksView
 7. M2 Routines：RoutinesView
 8. M2 记忆和设置（不依赖 5–7）：MemoriesPage、SettingsPage
