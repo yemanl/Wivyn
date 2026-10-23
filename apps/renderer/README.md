@@ -26,7 +26,7 @@ New code goes under a folder named for the product component it builds, followin
 - **Record where it came from.** Each imported component gets a row in [Component sources](#component-sources).
 - **Lean and readable.** Small files, plain names, no speculative abstraction. Comments say why, and name invariants such as IME safety or retry identity.
 - **Tests only where they protect something real:** an IPC boundary, retry identity, a safety rule or a core journey. No tests that restate markup or copy ([ADR-0010](../../docs/DECISIONS/0010-lean-verification.md)).
-- UI chrome is English; dark theme and desktop sizes only.
+- UI text is Simplified Chinese, except technical terms (MCP, Skill, Agent, model names); dark theme and desktop sizes only.
 
 ## Adding a component
 
