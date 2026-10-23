@@ -1,4 +1,8 @@
 import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
+import { Time } from '../../components/feature-page';
+import { RefreshCw, Zap } from 'lucide-react';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { RunNowCustodyClient, RunNowComparison } from '@wivyn/contracts';
 import { createRunNowRecovery, runNowRecoverySession } from './run-now-recovery.js';
@@ -86,34 +90,48 @@ export function RunNowRecovery({ client, connected, busy, activeReceipt, onAccep
     const target = pending.restore(() => root.current?.querySelector<HTMLElement>('[data-run-request-detail] button:not(:disabled):not([aria-disabled="true"])') ?? refresh.current);
     if (target) revealRoutineControl(root.current?.closest<HTMLElement>('.capability-manager') ?? null, document.activeElement as HTMLElement | null);
   });
-  return <section ref={root} className="work-surface work-recovery" aria-label="Retained Run now requests" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
-    <h2>Retained Run now requests</h2>
-    <p>Retained requests remain available independently of routine pages and history membership. Inspecting one never resends it.</p>
-    <p>Local capture preserves the original request across quit. Discovery and inspection do not resend it.</p>
-    <Button variant="outline" size="sm" ref={refresh} type="button" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => { if (!blocked) void controller.refresh(); }}>Refresh retained Run now requests</Button>
-    {!state.ready && <p role="status">Local request discovery unavailable or pending. Do not assume there are no retained requests.</p>}
-    {state.entries.map(entry => <p key={entry.input.requestId}><Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => {
+  const quiet = state.ready && !state.entries.length && !input && !state.message;
+  return <section ref={root} data-quiet={quiet || undefined} className="work-surface work-recovery flex flex-col gap-3 rounded-xl border bg-card px-5 py-4 data-quiet:py-2.5" aria-label="Retained Run now requests" style={{ overflowWrap: 'anywhere' }}>
+    <div className="flex items-start gap-3">
+      <Zap aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-subtle-foreground in-data-quiet:mt-1.5" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-h-7 items-center gap-2"><h2 className="text-sm">Retained Run now requests</h2>{quiet && <span className="text-xs text-subtle-foreground">None</span>}{state.ready && state.entries.length > 0 && <Badge variant="secondary">{state.entries.length}</Badge>}</div>
+        {!quiet && <p className="text-xs text-subtle-foreground">Retained requests remain available independently of routine pages and history membership. Inspecting one never resends it.</p>}
+        {!quiet && <p className="text-xs text-subtle-foreground">Local capture preserves the original request across quit. Discovery and inspection do not resend it.</p>}
+      </div>
+      <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" className="shrink-0 text-subtle-foreground" aria-label="Refresh retained Run now requests" ref={refresh} type="button" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => { if (!blocked) void controller.refresh(); }}><RefreshCw aria-hidden="true" /></Button></TooltipTrigger><TooltipContent>Refresh</TooltipContent></Tooltip>
+    </div>
+    {!state.ready && <p role="status" className="text-xs">Local request discovery unavailable or pending. Do not assume there are no retained requests.</p>}
+    <ul aria-label="Retained Run now request list" className="flex flex-col divide-y overflow-hidden rounded-lg border empty:hidden">{state.entries.map(entry => <li key={entry.input.requestId} className="flex items-center gap-3 px-3 py-2.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="text-xs text-foreground">Run now · captured <Time value={entry.capturedAt} /></p>
+        <p className="font-mono text-[11px] text-subtle-foreground">Routine {entry.input.routineId} · Control {entry.input.requestId}</p>
+      </div>
+      <Button variant="outline" size="xs" className="shrink-0" aria-label={`Inspect retained Run now: ${entry.input.routineId}`} type="button" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => {
       if (blocked) return;
       captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null);
       void controller.inspect(entry.input);
-    }}>Inspect retained Run now: {entry.input.routineId}</Button> Control: {entry.input.requestId}. Captured locally: {entry.capturedAt}.</p>)}
-    {input && state.accepted?.input.requestId === input.requestId && <p role="status">Verified accepted. Occurrence: {state.accepted.acknowledgement.occurrenceId}. Source conversation: {state.accepted.input.conversationId}. Local custody cleanup is separate from acceptance.{state.proof?.disposition !== 'accepted' ? ' Compare this exact retained request again before acknowledgement.' : ''}</p>}
-    <p data-run-request-status role={state.phase === 'unavailable' || state.phase === 'uncertain' ? 'alert' : 'status'} aria-live="polite">{state.message}</p>
-    {input && <div data-run-request-detail ref={detailRef}>
-      <h3>Exact retained request</h3>
-      <p>Source conversation: {input.conversationId}. Routine: {input.routineId}. Expected revision: {input.expectedRevision}. Control request: {input.requestId}.</p>
-      <p>Captured locally: <time dateTime={state.entry!.capturedAt}>{state.entry!.capturedAt}</time>. This is not Engine acceptance or reservation time.</p>
-      <Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked || state.phase === 'uncertain'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.compare(); } }}>Compare retained request</Button>
-      {state.phase === 'checking' && <p role="status">Checking exact Engine custody without resending…</p>}
-      {state.proof?.disposition === 'accepted' && <>
-        {activeReceipt && activeReceipt !== input.requestId && <p role="status">A different run receipt is open. Choose View to make this exact retained request the current receipt; late comparisons cannot replace it automatically.</p>}
+    }}>Inspect</Button>
+    </li>)}</ul>
+    {input && state.accepted?.input.requestId === input.requestId && <p role="status" className="text-xs">Verified accepted. Occurrence: {state.accepted.acknowledgement.occurrenceId}. Source conversation: {state.accepted.input.conversationId}. Local custody cleanup is separate from acceptance.{state.proof?.disposition !== 'accepted' ? ' Compare this exact retained request again before acknowledgement.' : ''}</p>}
+    <p data-run-request-status className="text-xs" role={state.phase === 'unavailable' || state.phase === 'uncertain' ? 'alert' : 'status'} aria-live="polite">{state.message}</p>
+    {input && <div data-run-request-detail ref={detailRef} className="flex flex-col gap-2 rounded-lg border bg-background p-4">
+      <h3 className="text-[13px]">Exact retained request</h3>
+      <p className="font-mono text-[11px] text-subtle-foreground">Source conversation: {input.conversationId}. Routine: {input.routineId}. Expected revision: {input.expectedRevision}. Control request: {input.requestId}.</p>
+      <p className="text-xs">Captured locally: <Time value={state.entry!.capturedAt} />. This is not Engine acceptance or reservation time.</p>
+      <div className="mt-1 flex flex-wrap gap-2">
+      <Button size="sm" type="button" disabled={!connected} aria-disabled={blocked || state.phase === 'uncertain'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.compare(); } }}>Compare retained request</Button>
+      </div>
+      {state.phase === 'checking' && <p role="status" className="text-xs">Checking exact Engine custody without resending…</p>}
+      {state.proof?.disposition === 'accepted' && <div className="flex flex-wrap gap-2">
+        {activeReceipt && activeReceipt !== input.requestId && <p role="status" className="text-xs">A different run receipt is open. Choose View to make this exact retained request the current receipt; late comparisons cannot replace it automatically.</p>}
         <Button variant="outline" size="sm" type="button" disabled={blocked} onKeyDown={guard} onClick={() => { if (!blocked && state.proof?.disposition === 'accepted') onReceipt(state.proof); }}>View accepted requested run</Button>
         <Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked || state.proof?.disposition !== 'accepted'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.acknowledge(); } }}>Acknowledge accepted request</Button>
-      </>}
-      {state.proof?.disposition === 'absent' && <>
+      </div>}
+      {state.proof?.disposition === 'absent' && <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked || state.proof?.disposition !== 'absent'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.retry(); } }}>Retry original request</Button>
         <Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked || state.proof?.disposition !== 'absent'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.release(); } }}>Release retained request</Button>
-      </>}
+      </div>}
     </div>}
   </section>;
 }
