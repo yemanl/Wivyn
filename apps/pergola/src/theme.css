@@ -5,6 +5,8 @@
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(".");
 @import "sonner/dist/styles.css" layer(components);
+/* Streamdown styles its Markdown with Tailwind utilities that live in its bundle. */
+@source "../node_modules/streamdown/dist/*.js";
 /* shadcn's radix-nova components style Radix states through these variants. */
 @custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
 @custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
@@ -79,6 +81,22 @@
   --sidebar-border: var(--line-2);
   --sidebar-ring: var(--wisteria);
 
+  /* Code colours for shiki's CSS-variables theme, from the same palette. */
+  --shiki-foreground: var(--ink);
+  --shiki-background: var(--well);
+  --shiki-token-keyword: var(--wisteria-ink);
+  --shiki-token-constant: var(--fog);
+  --shiki-token-string: var(--moss);
+  --shiki-token-string-expression: var(--moss);
+  --shiki-token-comment: var(--ink-3);
+  --shiki-token-function: var(--wisteria);
+  --shiki-token-parameter: var(--ink-2);
+  --shiki-token-punctuation: var(--ink-3);
+  --shiki-token-link: var(--wisteria-ink);
+  --shiki-token-inserted: var(--moss);
+  --shiki-token-deleted: var(--rose);
+  --shiki-token-changed: var(--fog);
+
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
   --radius: 8px;
 }
@@ -130,6 +148,9 @@
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
   --radius-xl: calc(var(--radius) + 6px);
+  /* Text shimmer for live work: a gradient that moves through the text, no glow. */
+  --animate-shimmer: shimmer 2.4s linear infinite;
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 }
 
 /* Platform defaults only. Never style a component from here. */

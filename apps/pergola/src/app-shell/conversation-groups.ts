@@ -29,3 +29,17 @@ export function movePin(pins: ConversationPins, shown: readonly string[], from: 
   let next = 0;
   return base.map(id => shown.includes(id) ? moved[next++]! : id);
 }
+
+/** Conversations under their project directory, most recently active project first; those without one under 日常, last. */
+export function groupByProject<T extends ConversationMetadata & { cwd: string | null }>(items: readonly T[]) {
+  const projects = new Map<string, T[]>();
+  const daily: T[] = [];
+  for (const item of [...items].filter(item => !item.archived).sort(newestFirst)) {
+    if (item.cwd === null) daily.push(item);
+    else projects.set(item.cwd, [...(projects.get(item.cwd) ?? []), item]);
+  }
+  return [
+    ...[...projects].map(([cwd, list]) => ({ key: cwd, label: cwd.split('/').filter(Boolean).pop() ?? cwd, cwd, items: list })),
+    ...(daily.length ? [{ key: 'daily', label: '日常', cwd: null, items: daily }] : []),
+  ];
+}

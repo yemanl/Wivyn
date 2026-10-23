@@ -19,6 +19,9 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/routines/` | The Routines tab: pending proposals, saved Routines, latest runs, pause/resume/end and Run now with same-ID retry, and the editor that proposes modifications with a frozen proposal identity, stale-capability repair and revision-conflict recovery |
 | `src/memories/` | The Memories page: automatic-memory switch, search, category groups, in-place detail with the learned source, the editor and forget; writes that survive a lost reply |
 | `src/settings/` | The Settings page: Skills, MCP, Web, background (tray and notifications) and About; writes go through one lane per section that never resends a lost reply |
+| `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json) and the folded reasoning line |
+| `src/markdown/` | Markdown (Streamdown) and the shared shiki highlighter and CodeView |
+| `src/ask/` | AskCard, "Wivyn 问你" (draft until `ask_owner` lands in Accord) |
 | `src/inspector/` | Inspector, the read-only viewer for untrusted text (Skill instructions, MCP schemas) |
 | `src/work-row/` | WorkRow, the shared two-line row that opens in place, and RowGroup |
 | `src/confirmation/` | The one confirmation card, its answer guard (owner-only answers, hold for irreversible effects, same-answer retry) and the adapters from Engine records |
@@ -66,13 +69,15 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Dropdown menu | shadcn/ui radix-nova (`shadcn add dropdown-menu`) | none |
 | Conversation | AI Elements `conversation`, imported through shadcn with a minimal local registry | Shared `use-stick-to-bottom` context, accessible reading region, Chinese scroll button, brand tokens; download and export removed |
 | Message | AI Elements `message`, imported through shadcn with a minimal local registry | Chat bubbles (owner right, Wivyn left), selectable plain text, shared 15px reading size, no Markdown renderer or action row |
-| Input group, Input, Textarea | shadcn/ui radix-nova (`shadcn add input-group`) | none |
+| Input group, Input, Textarea | shadcn/ui radix-nova (`shadcn add input-group`) | Input group greys out only when its input is disabled, not when a button in it is |
 | Prompt input | AI Elements `prompt-input`, copied by hand from the registry source and trimmed | Only form, textarea, footer and submit; the IME guard also checks keyCode 229; no attachments, model select, command menu or stop (WIVYN-17) |
 | Alert | shadcn/ui radix-nova (`shadcn add alert`) | none |
 | Confirmation | AI Elements `confirmation`, copied by hand from the registry source and trimmed | Follows Wivyn's confirmation status instead of the AI SDK tool state (no `ai` dependency); `group` role instead of `alert`; accepted/rejected parts replaced by the card's status line |
 | Tabs, Toggle group | shadcn/ui radix-nova (`shadcn add tabs toggle-group`) | none |
 | Switch | shadcn/ui radix-nova (`shadcn add switch`) | none |
 | Select, Checkbox | shadcn/ui radix-nova (`shadcn add select checkbox`) | Checkbox: `"use client"` removed |
+| Trace row | AI Elements Trace pattern, hand-written on the existing Collapsible | Content-kind bodies instead of tool-specific ones; reasoning title shimmer (prompt-kit Text shimmer) |
+| Markdown | `streamdown` | Code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); only the code copy control; Chinese labels |
 | Chain of thought, Tool | AI Elements `chain-of-thought` and `tool`, imported through shadcn with a minimal local registry | Actual public tool names and states, existing Radix Collapsible, no private reasoning or fabricated tool output |
 
 ## Commands
@@ -83,6 +88,8 @@ pnpm dev:desktop                             # builds, then opens the real Elect
 ```
 
 The preview accepts `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.
+
+`/preview/specimen.html` is the v2 component specimen (WIVYN-37): the whole window, then every component and its states — Message, Markdown and code, streaming text, Trace rows of each content kind, reasoning, the Composer additions, the ask card, the conversation header and the sidebar grouped by project. Transcript items and conversations are parsed by their Accord schemas; the project directory, branch, models, context usage and `ask_owner` are draft shapes until their contracts exist.
 
 `/preview/confirmation.html` shows every kind of confirmation card and state: file Actions (create, hold-to-replace, about to expire, lost reply), Run now, task admission, and settled results. Answers go nowhere.
 
