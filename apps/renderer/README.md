@@ -20,6 +20,10 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 
 New code goes under a folder named for the product component it builds, following the [product component tree](../../docs/design/component-tree.md).
 
+The sidebar filters conversation titles by a trimmed, case-insensitive literal substring across pinned, recent, and archived conversations. Matching groups open while filtering, and clearing restores their previous folded state. The current conversation stays selected when hidden by a filter. Escape or the clear button clears the filter, and New conversation clears it before creating. Reordering pins is unavailable while filtering.
+
+Inbox shows the visible unread count from `proactive.inboxFiltered`, refreshed five seconds after each completed read. The reader follows every continuation cursor, including empty pages, until it reaches the end or observes 100 items. The badge shows `99+` at that limit, hides at zero, and distinguishes loading from failure. Opening Inbox only navigates and does not mark items read.
+
 ## Rules
 
 - **One library per job.** Every package must belong to a job in `stack.json`; `scripts/renderer-stack.test.mjs` fails otherwise, and also when a version is not an exact pin or the production graph holds two versions of one package. A new package or job needs the owner's approval and a row in the [design stack table](../../docs/design/README.md#stack-one-library-per-job).
@@ -53,3 +57,5 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 pnpm --filter @wivyn/renderer exec vite      # then open /preview/index.html (?agent=not_configured etc.)
 pnpm dev:desktop                             # builds, then opens the real Electron window (owner only on macOS)
 ```
+
+The preview accepts `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.

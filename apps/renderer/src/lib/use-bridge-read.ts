@@ -15,7 +15,7 @@ type Options = {
 };
 
 /** Reads Engine data through the bridge, optionally polling, and again on reload(). Writes never go through here. */
-export function useBridgeRead<T>(read: (wivyn: DesktopBridge) => Promise<T>, { deps = [], everyMs }: Options = {}) {
+export function useBridgeRead<T>(read: (wivyn: DesktopBridge, signal: AbortSignal) => Promise<T>, { deps = [], everyMs }: Options = {}) {
   const [state, setState] = useState<BridgeRead<T>>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt(n => n + 1), []);
@@ -27,15 +27,19 @@ export function useBridgeRead<T>(read: (wivyn: DesktopBridge) => Promise<T>, { d
 
   useEffect(() => {
     let live = true;
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const run = () => {
-      Promise.resolve().then(() => latest.current(bridge())).then(
+      Promise.resolve().then(() => {
+        controller.signal.throwIfAborted();
+        return latest.current(bridge(), controller.signal);
+      }).then(
         value => { if (live) setState({ status: 'ready', value }); },
         (error: unknown) => { if (live) setState({ status: 'failed', error: error instanceof Error ? error.message : 'runtime_unavailable' }); },
       ).finally(() => { if (live && everyMs) timer = setTimeout(run, everyMs); });
     };
     run();
-    return () => { live = false; clearTimeout(timer); };
+    return () => { live = false; controller.abort(); clearTimeout(timer); };
   }, [attempt, everyMs, ...deps]);
 
   return [state, reload] as const;

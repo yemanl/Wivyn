@@ -1,11 +1,14 @@
 // Development-only stand-in for the preload bridge, so the UI can be designed in a plain browser.
 // Never imported by src/ and never part of `vite build`. Every sample value is parsed by its contract.
-// Query: ?agent=not_configured etc., ?engine=down (health fails), ?conversations=0 (empty list), ?pins=lose.
-import { ConversationMetadataSchema, ConversationPinsSchema, HealthSchema, type ConversationMetadata, type ConversationPins, type DesktopBridge } from '@wivyn/contracts';
+import {
+  ConversationMetadataSchema, ConversationPinsSchema, HealthSchema, InboxFilteredInputSchema, InboxFilteredPageSchema,
+  InboxItemSchema, type ConversationMetadata, type ConversationPins, type DesktopBridge,
+} from '@wivyn/contracts';
 
 const params = new URLSearchParams(location.search);
 const agent = params.get('agent') ?? 'ready';
 const engineDown = params.get('engine') === 'down';
+const unreadScenario = params.get('unread');
 
 const sample = (title: string, minutesAgo: number, archived = false) => ConversationMetadataSchema.parse({
   conversationId: crypto.randomUUID(), title, archived,
@@ -27,7 +30,43 @@ const pinReply = () => {
   return Promise.resolve(pins);
 };
 
-const implemented: Partial<DesktopBridge> = {
+const inboxItems = Array.from({ length: 100 }, () => InboxItemSchema.parse({
+  itemId: crypto.randomUUID(), eventId: crypto.randomUUID(), conversationId: crypto.randomUUID(),
+  taskId: null, routineId: null, target: { kind: 'result', resultId: crypto.randomUUID() },
+  createdAt: new Date().toISOString(), read: false, hidden: false,
+}));
+let unreadPoll = 0;
+let unreadTotal = 3;
+const proactive: Pick<DesktopBridge['proactive'], 'inboxFiltered'> = {
+  inboxFiltered: async raw => {
+    const input = InboxFilteredInputSchema.parse(raw);
+    if (engineDown) throw new Error('runtime_unavailable');
+    if (unreadScenario === 'loading') return new Promise<never>(() => {});
+    if (!input.cursor) {
+      unreadPoll += 1;
+      unreadTotal = unreadScenario === '0' ? 0 : unreadScenario === '100' ? 100 : unreadScenario === 'updates' && unreadPoll % 2 === 0 ? 5 : 3;
+      return InboxFilteredPageSchema.parse({ items: [], next: unreadTotal ? 'preview:0' : null });
+    }
+    if (unreadScenario === 'error') throw new Error('runtime_unavailable');
+    if (!/^preview:\d+$/.test(input.cursor)) throw new Error('invalid_cursor');
+    const offset = Number(input.cursor.slice('preview:'.length));
+    const visible = input.hidden ? [] : inboxItems.slice(0, unreadTotal);
+    const end = offset + input.limit;
+    return InboxFilteredPageSchema.parse({ items: visible.slice(offset, end), next: end < visible.length ? `preview:${end}` : null });
+  },
+};
+const unavailable = (name: string) => () => {
+  console.warn(`[preview] window.wivyn.${name} is not mocked`);
+  return Promise.reject(new Error('Not available in the design preview'));
+};
+
+const implemented: Partial<Omit<DesktopBridge, 'proactive'>> & { proactive: Partial<DesktopBridge['proactive']> } = {
+  proactive: new Proxy(proactive, {
+    get: (target, key) => {
+      if (typeof key === 'symbol' || key === 'then') return undefined;
+      return Reflect.get(target, key) ?? unavailable(`proactive.${key}`);
+    },
+  }),
   getHealth: async () => {
     if (engineDown) throw new Error('runtime_unavailable');
     return HealthSchema.parse({ schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent });
@@ -66,6 +105,6 @@ window.wivyn = new Proxy(implemented, {
   get: (target, key) => {
     if (typeof key === 'symbol' || key === 'then') return undefined;
     if (key in target) return target[key as keyof DesktopBridge];
-    return () => { console.warn(`[preview] window.wivyn.${key} is not mocked`); return Promise.reject(new Error('Not available in the design preview')); };
+    return unavailable(key);
   },
 }) as DesktopBridge;
