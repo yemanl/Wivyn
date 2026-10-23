@@ -59,21 +59,25 @@ These are visual patterns to reuse where an implemented feature needs them, not 
 
 ## Tokens
 
-The system font only (SF Pro / PingFang SC). No remote fonts. Light theme only. The accent is a Linear-like violet; neutrals lean slightly violet so they sit with it. The source of truth is [`apps/renderer/src/theme.css`](../../apps/renderer/src/theme.css).
+**These tokens fix the colour palette only.** The owner chose **藤雾 (Wisteria Mist)** on 2026-10-23 from three prototypes, for the feeling of purple, noble, calm and longing (思念). Component design, detailed layout, spacing and type are not decided yet; when they are designed, they must take every colour from these tokens. The source of truth is [`apps/renderer/src/theme.css`](../../apps/renderer/src/theme.css).
+
+Light theme only. The system font only (SF Pro / PingFang SC), no remote fonts. The whole window sits in a faint wisteria grey so no colour jumps out; ink is violet-black, never pure black; fog blue marks "not yet" states. Every text pair used for reading is at least 4.5:1.
 
 | Token | Value | Role |
 | --- | --- | --- |
-| paper | `#FFFFFF` | Main area, cards, popovers |
-| mist | `#F5F5F8` | Window and sidebar background |
-| haze | `#EFEFF4` / strong `#E6E6EE` | Hover and muted fills / selected row |
-| ink | `#1B1B25` | Primary text, the agent's words |
-| ink-2 | `#5B5B6B` | Secondary text, the user's words |
-| ink-3 / ink-4 | `#6E6E7E` / `#B5B5C2` | Labels and tertiary text / disabled |
-| line | `rgba(27,27,37,.08)` / strong `.14` | Hairlines / input borders |
-| violet | `#5E6AD2` (hover `#5360C9`, pressed `#4852B8`) | The one primary action per view, live work, focus ring |
-| violet-soft / violet-ink | `#EEEFFC` / `#3F48A8` | Highlight fill and the text on it: current page, memories you wrote, quiet links |
-| green | `#2A7F57` | Done, settled checks (icons and short labels) |
-| red / red-soft | `#C23843` / `#FCEDEE` | Errors, risk, unknown outcome / their fill |
+| canvas | `#F1EFF6` | Window and sidebar background |
+| paper | `#FBFAFD` | Main area, cards, popovers |
+| well | `#F4F2F9` | Inset areas inside a card |
+| hover / select | `#E9E6F0` / `#E2DEEC` | Hover fill / selected row |
+| ink | `#261F36` | Primary text, Wivyn's words |
+| ink-2 | `#5D5570` | Secondary text, the owner's words |
+| ink-3 / ink-4 | `#6E6684` / `#A9A2B9` | Labels and placeholders / disabled |
+| line / line-2 | `#E7E3EF` / `#D9D3E5` | Hairlines / input and card borders |
+| wisteria | `#6956B0` (hover `#5D4AA4`, pressed `#523F98`) | The one primary action per view, live work, focus ring |
+| wisteria-soft / wisteria-ink | `#ECE8F7` / `#4B3B8E` | Highlight fill and the text on it; links |
+| fog | `#5E6894` | Waiting, time, "waiting for you" |
+| moss | `#3A7868` | Done, settled checks |
+| rose / rose-soft | `#AE3F57` / `#F8ECEF` | Errors, risk, unknown outcome / their fill |
 
 Map these onto the shadcn theme variables (`--background`, `--card`, `--primary`, `--muted`, `--border`, `--ring`, `--destructive` and so on) instead of inventing a parallel set. The agent and the user share one reading size (15px, line-height 1.75). They are told apart by colour only.
 

@@ -14,28 +14,34 @@
 @custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
 @custom-variant data-vertical (&:where([data-orientation="vertical"]));
 
-/* Light theme only, with a Linear-like violet accent. Names follow docs/design/README.md#tokens. */
+/* 藤雾 (Wisteria Mist): light only, the owner's chosen palette (2026-10-23). Colour only;
+ * component design and layout come later and must use these tokens. Names follow
+ * docs/design/README.md#tokens. Every text pair used for reading is at least 4.5:1. */
 :root {
   color-scheme: light;
-  /* Neutrals lean slightly violet so they sit with the accent instead of reading as plain grey. */
-  --mist: #F5F5F8;
-  --paper: #FFFFFF;
-  --haze: #EFEFF4;
-  --haze-strong: #E6E6EE;
-  --ink: #1B1B25;
-  --ink-2: #5B5B6B;
-  --ink-3: #6E6E7E;
-  --ink-4: #B5B5C2;
-  --line: rgba(27, 27, 37, .08);
-  --line-strong: rgba(27, 27, 37, .14);
-  --violet: #5E6AD2;
-  --violet-hover: #5360C9;
-  --violet-pressed: #4852B8;
-  --violet-soft: #EEEFFC;
-  --violet-ink: #3F48A8;
-  --green: #2A7F57;
-  --red: #C23843;
-  --red-soft: #FCEDEE;
+  /* Everything sits in a faint wisteria grey, so no colour jumps out. */
+  --canvas: #F1EFF6;
+  --paper: #FBFAFD;
+  --well: #F4F2F9;
+  --hover: #E9E6F0;
+  --select: #E2DEEC;
+  /* Ink is violet-black, never pure black. */
+  --ink: #261F36;
+  --ink-2: #5D5570;
+  --ink-3: #6E6684;
+  --ink-4: #A9A2B9;
+  --line: #E7E3EF;
+  --line-2: #D9D3E5;
+  --wisteria: #6956B0;
+  --wisteria-hover: #5D4AA4;
+  --wisteria-pressed: #523F98;
+  --wisteria-soft: #ECE8F7;
+  --wisteria-ink: #4B3B8E;
+  /* Fog blue: waiting, time and other "not yet" states, as if seen through mist. */
+  --fog: #5E6894;
+  --moss: #3A7868;
+  --rose: #AE3F57;
+  --rose-soft: #F8ECEF;
 
   --background: var(--paper);
   --foreground: var(--ink);
@@ -43,40 +49,42 @@
   --card-foreground: var(--ink);
   --popover: var(--paper);
   --popover-foreground: var(--ink);
-  --primary: var(--violet);
-  --primary-foreground: var(--paper);
-  --secondary: var(--haze);
+  --primary: var(--wisteria);
+  --primary-foreground: #FFFFFF;
+  --secondary: var(--hover);
   --secondary-foreground: var(--ink);
-  --muted: var(--haze);
+  --muted: var(--well);
   --muted-foreground: var(--ink-2);
   --subtle-foreground: var(--ink-3);
   --disabled-foreground: var(--ink-4);
-  --accent: var(--haze);
+  --accent: var(--hover);
   --accent-foreground: var(--ink);
-  --highlight: var(--violet-soft);
-  --highlight-foreground: var(--violet-ink);
-  --live: var(--violet);
-  --success: var(--green);
-  --destructive: var(--red);
-  --destructive-soft: var(--red-soft);
-  --destructive-foreground: var(--paper);
+  --highlight: var(--wisteria-soft);
+  --highlight-foreground: var(--wisteria-ink);
+  --live: var(--wisteria);
+  --waiting: var(--fog);
+  --success: var(--moss);
+  --destructive: var(--rose);
+  --destructive-soft: var(--rose-soft);
+  --destructive-foreground: #FFFFFF;
   --border: var(--line);
-  --input: var(--line-strong);
-  --ring: var(--violet);
-  --sidebar: var(--mist);
+  --input: var(--line-2);
+  --ring: var(--wisteria);
+  --sidebar: var(--canvas);
   --sidebar-foreground: var(--ink);
-  --sidebar-primary: var(--violet);
-  --sidebar-primary-foreground: var(--paper);
-  --sidebar-accent: var(--haze-strong);
+  --sidebar-primary: var(--wisteria);
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: var(--select);
   --sidebar-accent-foreground: var(--ink);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--violet);
+  --sidebar-border: var(--line-2);
+  --sidebar-ring: var(--wisteria);
 
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
   --radius: 8px;
 }
 
 @theme inline {
+  --color-canvas: var(--canvas);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -85,8 +93,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-primary-hover: var(--violet-hover);
-  --color-primary-pressed: var(--violet-pressed);
+  --color-primary-hover: var(--wisteria-hover);
+  --color-primary-pressed: var(--wisteria-pressed);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -98,6 +106,7 @@
   --color-highlight: var(--highlight);
   --color-highlight-foreground: var(--highlight-foreground);
   --color-live: var(--live);
+  --color-waiting: var(--waiting);
   --color-success: var(--success);
   --color-destructive: var(--destructive);
   --color-destructive-soft: var(--destructive-soft);
@@ -129,9 +138,9 @@
   html, body, #root { height: 100%; }
   body {
     font-family: var(--font-sans); font-size: 14px; color: var(--foreground);
-    background: var(--background); -webkit-font-smoothing: antialiased;
+    background: var(--canvas); -webkit-font-smoothing: antialiased;
   }
   button:not(:disabled), summary, [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
   button, textarea, input, select, summary, a { -webkit-app-region: no-drag; }
-  ::selection { background: color-mix(in oklch, var(--violet) 22%, transparent); }
+  ::selection { background: color-mix(in oklch, var(--wisteria) 22%, transparent); }
 }

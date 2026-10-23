@@ -8,7 +8,7 @@
 - **参考**：起步用的库组件（见[技术栈](README.md#stack-one-library-per-job)）
 - **用**：依赖的共享组件
 
-功能来自旧 renderer（`git show 72899d6:docs/design/README.md` 的功能清单），布局按 owner 草图（左侧上中下三块侧栏 + 右侧主区域），颜色用[亮色 token](README.md#tokens)，组件形态参考 [`wisteria-elements.html`](wisteria-elements.html)。这棵树不新增任何 Engine 能力。组件名是代码名，保留英文。
+功能来自旧 renderer（`git show 72899d6:docs/design/README.md` 的功能清单），布局按 owner 草图（左侧上中下三块侧栏 + 右侧主区域），颜色用[藤雾 token](README.md#tokens)，组件形态参考 [`wisteria-elements.html`](wisteria-elements.html)。这棵树不新增任何 Engine 能力。组件名是代码名，保留英文。
 
 ## 树
 
