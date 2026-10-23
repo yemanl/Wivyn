@@ -26,14 +26,12 @@ Wivyn
 │  │
 │  └─ Sidebar 侧栏：上中下三块，像 Claude Code / Codex 桌面版　参考 shadcn Sidebar
 │     ├─ SidebarFeatures 功能区（上）
-│     │  ├─ NewConversation 新对话：新建并选中，清空筛选
+│     │  ├─ NewConversation 新对话：新建并选中
 │     │  │     方法 createConversation、selectConversation · 参考 shadcn Sidebar menu button
 │     │  ├─ InboxLink 收件箱入口：未读数
 │     │  │     方法 proactive.inboxFiltered · 参考 shadcn Sidebar menu badge
 │     │  └─ MemoriesLink 记忆入口
 │     ├─ SidebarConversations 对话区（中）：Engine 目前没有“项目”，先只放对话
-│     │  ├─ ConversationFilter 筛选：按标题字面筛选；选中项不在结果里时提示
-│     │  │     参考 shadcn Input
 │     │  └─ ConversationList 对话列表：置顶 / 最近 / 已归档
 │     │     │  方法 listConversations、selectConversation · 参考 shadcn Sidebar group
 │     │     ├─ PinnedGroup 置顶组：拖拽或键盘排序、取消、容量上限、结果未知时重试

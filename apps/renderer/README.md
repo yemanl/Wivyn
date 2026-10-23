@@ -20,8 +20,6 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 
 New code goes under a folder named for the product component it builds, following the [product component tree](../../docs/design/component-tree.md).
 
-The sidebar filters conversation titles by a trimmed, case-insensitive literal substring across pinned, recent, and archived conversations. Matching groups open while filtering, and clearing restores their previous folded state. The current conversation stays selected when hidden by a filter. Escape or the clear button clears the filter, and New conversation clears it before creating. Reordering pins is unavailable while filtering.
-
 Inbox shows the visible unread count from `proactive.inboxFiltered`, refreshed five seconds after each completed read. The reader follows every continuation cursor, including empty pages, until it reaches the end or observes 100 items. The badge shows `99+` at that limit, hides at zero, and distinguishes loading from failure. Opening Inbox only navigates and does not mark items read.
 
 ## Rules
@@ -47,7 +45,7 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 
 | Component | Source | Changed for Wivyn |
 | --- | --- | --- |
-| Sidebar, Button, Input, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels; sits under a 52px title strip; Linear-style peek while hidden (hover the trigger or the left edge) |
+| Sidebar, Button, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels; sits under a 52px title strip; Linear-style peek while hidden (hover the trigger or the left edge) |
 | Collapsible | shadcn/ui radix-nova (`shadcn add collapsible`) | none |
 | Dropdown menu | shadcn/ui radix-nova (`shadcn add dropdown-menu`) | none |
 
