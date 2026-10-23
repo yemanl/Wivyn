@@ -1,3 +1,4 @@
+import { Input } from '../../components/ui/input.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -10,13 +11,13 @@ const routine: Routine = { routineId: randomUUID(), conversationId: randomUUID()
 const { conversationId, title, content, capabilities, budget: savedBudget, schedule } = routine;
 const definition = { conversationId, title, content, capabilities, budget: savedBudget, schedule };
 const fields = { modelRequests: '8', toolCalls: '16', durationMs: '600000' };
-type Node = { type?: string; props?: { children?: unknown; value?: unknown; onChange?: (e: { target: { value: string } }) => void } };
+type Node = { type?: unknown; props?: { children?: unknown; value?: unknown; onChange?: (e: { target: { value: string } }) => void } };
 function nodes(value: unknown): Node[] { if (Array.isArray(value)) return value.flatMap(nodes); if (!value || typeof value !== 'object') return []; const node = value as Node; return [node, ...nodes(node.props?.children)]; }
 test('routine tool allowance clearing emits original text without converting blank into zero', () => {
   let tree!: ReturnType<typeof RoutineEditor>; const numeric: unknown[] = [], raw: unknown[] = [];
   const props = { value: definition, fields, busy: false, onChange: (v: unknown) => numeric.push(v), onField: (key: string, text: string) => raw.push([key, text]), onPropose() {} };
   function Capture() { tree = RoutineEditor(props); return tree; } renderToStaticMarkup(createElement(Capture));
-  nodes(tree).find(n => n.type === 'input' && (n.props?.value === 16 || n.props?.value === '16'))!.props!.onChange!({ target: { value: '' } });
+  nodes(tree).find(n => n.type === Input && (n.props?.value === 16 || n.props?.value === '16'))!.props!.onChange!({ target: { value: '' } });
   assert.deepEqual(numeric, []); assert.deepEqual(raw, [['toolCalls', '']]);
 });
 test('production review refuses precision-losing raw input even when previous numeric budget is valid', async () => {

@@ -1011,3 +1011,18 @@ is deleted; canonical theme/frame/conversation/task/row/presentation modules own
 its still-used rules, and overridden geometry is merged. Public E2E hooks remain.
 The [acceptance and actual verification record](../../docs/evidence/t13-pin-sorting/README.md)
 tracks source/API scope, dependency/CSS provenance, native captures and Review.
+
+
+## Complete implemented design coverage (T-14 / Issue #138)
+
+The [mounted-feature inventory](../../docs/design/README.md#implemented-feature-inventory-t-14--issue-138)
+records what the demo covered only as a pattern and every later feature it omitted.
+Remaining native button/text-field presentations compose the installed generated
+Nova controls at the same DOM positions, retaining refs, labels, raw values,
+callbacks, guarded/native disabled semantics, IME229 and controller focus owners.
+Native checkboxes, fieldsets, Info and inert saved text remain. Shared feature-page
+forms style Tasks/Routines and exact Action/retained-revision inspectors; compact
+Find fields keep existing bounded geometry. No new dependency, controller,
+protocol, state or OS screen. The unmounted TaskCenter remains a controlled module,
+not an invented product route. [Actual evidence](../../docs/evidence/t14-design-gap/README.md)
+separates working-tree diagnostics from full current-head native acceptance.

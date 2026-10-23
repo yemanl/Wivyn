@@ -1,3 +1,4 @@
+import { captureDesign } from './design-capture.js';
 import { test, expect } from './fixtures.js';
 import { legacyRunNow } from './run-now-legacy.js';
 import type { Page, ElectronApplication } from '@playwright/test';
@@ -51,6 +52,8 @@ test('native Pause conflict retains edits through inspect/cancel/adopt, fresh se
   await editor(page).getByLabel('Instructions', { exact: true }).fill('Search Web');
   await editor(page).getByLabel('IANA time zone', { exact: true }).fill('Asia/Tokyo');
   await editor(page).getByLabel('UTC instant (YYYY-MM-DDTHH:mm:ss.sssZ)', { exact: true }).fill('2099-02-02T03:04:00.000Z');
+  await captureDesign(desktop, app, page, 'routine-editor-definition', editor(page).getByLabel('Instructions', { exact: true }));
+  await captureDesign(desktop, app, page, 'routine-editor-allowance', editor(page).getByLabel('Duration in milliseconds', { exact: true }));
   await row.getByRole('button', { name: 'Pause', exact: true }).click(); await expect(row).toContainText('paused; revision 2');
   await review(page).focus(); await page.keyboard.press('Enter'); await expect(recovery(page)).toContainText('proposal was refused with a conflict');
   await editor(page).getByLabel('Model requests', { exact: true }).fill(' 03 ');
@@ -65,6 +68,7 @@ test('native Pause conflict retains edits through inspect/cancel/adopt, fresh se
   await expect(current(page)).toContainText('Saved before conflict'); await expect(current(page)).toContainText('Earlier admitted instructions'); await expect(current(page)).toContainText(setup.b);
   await expect(current(page)).toContainText('revision 2, paused'); await expect(current(page)).toContainText('2 model requests; 0 tool executions; 123457 milliseconds');
   for (const pair of setup.r.capabilities) { await expect(current(page)).toContainText(pair.id); await expect(current(page)).toContainText(pair.label); }
+  await captureDesign(desktop, app, page, 'routine-revision-inspection', current(page).getByRole('heading'));
   await page.keyboard.press('Enter'); await expect(current(page)).toHaveCount(0); await expect(inspect).toBeFocused();
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click(); await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Ordinary A draft retained');
   await open(page); await expect(editor(page).getByLabel('Tool calls', { exact: true })).toHaveValue(''); await expect(current(page)).toHaveCount(0);
@@ -100,6 +104,7 @@ test('native Pause conflict retains edits through inspect/cancel/adopt, fresh se
   const result = await page.evaluate(resultId => window.wivyn.proactive.result({ resultId }), task.resultId!);
   expect(result).toMatchObject({ taskId: binding.taskId, conversationId: setup.b, occurrenceId, routineId: confirmed.routineId }); expect(result.answer).toContain('SYNTHETIC_WEB_FACT_73');
   await receipt.getByRole('button', { name: 'Refresh run status', exact: true }).click();
+  await captureDesign(desktop, app, page, 'requested-run-receipt', receipt.getByRole('button', { name: 'Refresh run status', exact: true }));
   await receipt.getByRole('button', { name: 'Open requested run task', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Task details', exact: true })).toContainText(binding.taskId);
   await expect(page.getByRole('region', { name: 'Scrollable committed answer', exact: true })).toContainText('SYNTHETIC_WEB_FACT_73');

@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 pin sorting and canonical styles implemented and validated; T-14 remains pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 pin sorting and canonical styles implemented and validated; T-14 mounted-feature coverage implemented and validated; final independent acceptance remains a merge gate.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope
 
@@ -148,4 +148,88 @@ filtering preserves hidden slots and cancel/IME/source changes preserve authorit
 Native li semantics are distinct from the grip source and row drop target.
 Legacy style.css is deleted into canonical/domain owners, with obsolete overrides
 merged. See the [actual native validation/image record](../evidence/t13-pin-sorting/README.md).
-T-14 remains the final implemented-feature inventory and design-gap pass.
+T-14 below closes the implemented-feature inventory and remaining design gaps.
+
+
+## Implemented feature inventory (T-14 / Issue #138)
+
+This inventory follows mounted production composition at merged T-13, then the
+T-14 presentation changes. “Pattern only” means the demo illustrated an appearance,
+not this implemented feature or authority. Nothing in the demo adds a route.
+The source links identify actual screens and shared components; their existing
+controllers still own each state and operation. All rows use the canonical dark
+palette, native titlebar, 54px frame header and shared reading typography.
+
+| Implemented feature / states | Production screen or component | Demo coverage | Delivered design |
+| --- | --- | --- | --- |
+| New/select/rename/archive/restore conversation, Info and local-history/provider disclosure | [shell/root](../../apps/renderer/src/main.tsx), [DesktopShell](../../apps/renderer/src/DesktopShell.tsx) | Conversation frame pattern only | Nova inset Sidebar/Resizable; existing management form now uses Nova Button/Input. Original Info remains native disclosure. |
+| Literal title filter, empty/outside-filter selection, bounded input and clear | [root filter](../../apps/renderer/src/main.tsx) | Not covered | Nova Input and secondary Button in existing sidebar flow; truthful counts and hidden selection explanation remain. |
+| Pin/unpin, capacity/unknown change, explicit retry, persisted manual/filtered order, drag/keyboard cancellation | [PinControls](../../apps/renderer/src/ConversationPinControls.tsx), [SavedConversations](../../apps/renderer/src/SavedConversations.tsx) | Not covered | Nova controls and separate dnd-kit grips; read/set/reorder authority from T-13 remains. |
+| Committed conversation history, pending/failed/no-history, draft/send/read-only unknown admission, provider/disconnection/archive status | [root/composer](../../apps/renderer/src/main.tsx), [Transcript](../../apps/renderer/src/Transcript.tsx) | Conversation pattern; recovery not covered | T-9 Conversation/Message/Prompt Input with unchanged ordinary admission; existing Button recovery, wrapped status and equal 15px/1.75 reading. |
+| Transcript Find, literal matches/occurrences, keyboard/IME, scroll/Latest and per-chat reading | [Transcript](../../apps/renderer/src/Transcript.tsx) | Not covered | Nova secondary controls and multiline Textarea in the existing search region; bounded geometry, highlights and reading owner remain. |
+| Native live activity, provisional versus committed text, tool observations/errors, reconnect | [Activity adapter](../../apps/renderer/src/Activity.tsx), [ActivityView](../../apps/renderer/src/features/activity/ActivityView.tsx) | Trace pattern only | AI Elements ChainOfThoughtStep, prompt-kit SystemMessage and Nova WorkRow; never another final answer. |
+| Workspace grant/Skills list, enable/disable/replacement, local instruction inspection and current-source warnings | [Capabilities](../../apps/renderer/src/Capabilities.tsx), [SkillInstructions](../../apps/renderer/src/SkillInstructions.tsx) | Not covered | T-12 Nova Item/control/inspector language; native exact-identity checkboxes and inert text. |
+| General file Action preview/approve/deny/resume, expiry/changed-target/unknown outcomes | [ActionReview](../../apps/renderer/src/features/actions/ActionReview.tsx) | Confirmation pattern only | T-10 AI Elements Confirmation/Nova Alert; separate consent/publication facts and original actions. |
+| Saved Inbox/result reference → exact Action origin, unavailable/disconnected preview, Refresh and Back | [ActionDestination](../../apps/renderer/src/features/actions/ActionDestination.tsx) | Not covered | Shared feature-page inspector and Nova controls surrounding the unchanged owner-confirmation card. |
+| Web opt-in/revocation and provider/privacy disclosures | [ExecutionManager](../../apps/renderer/src/Execution.tsx) | Not covered | T-12 section/secondary Button, existing copy and current Engine status only. |
+| MCP server trust/start/stop, tool/schema inspection, explicit consent/change/revocation and connection errors | [McpManager](../../apps/renderer/src/features/mcp/McpManager.tsx) | Not covered | T-12 Nova Item/controls and inert bounded inspector; no server/tool invented by demo. |
+| Manual and automatic memories, filter/paging/empty, create/edit/conflict/delete, authority/source provenance | [MemoryManager](../../apps/renderer/src/memory/MemoryManager.tsx) | Memory row pattern only | T-12 Item/Input/Textarea/NativeSelect/Switch; ivory user and pale-wisteria automatic reading, T-10 deletion confirmation. |
+| Memory source read/loading/unavailable/disconnected evidence | [SourceInspector](../../apps/renderer/src/memory/SourceInspector.tsx) | Not covered | T-12 wrapped selectable 15px/1.75 inspector with original guards/labels and retry. |
+| Proactive Inbox/Routines/Tasks/Settings navigation and immutable original-operation retry | [ProactivePanel](../../apps/renderer/src/ProactivePanel.tsx) | Not covered | Nova secondary buttons remain in the existing navigation landmark/order; outlined current page, no tab-widget behavior or new route. |
+| Inbox unread/hidden pages, current-page counts, explicit read/hidden decisions, selected item outside filter and saved navigation | [Inbox](../../apps/renderer/src/features/inbox/Inbox.tsx) | Inbox row pattern only | T-11 WorkRow with Nova controls; native independent checkboxes, explicit paging and pale unread dot. |
+| Shared manual task instructions/current capability choices/unavailable saved choices, raw allowance validation, edit/cancel/new attempt | [TaskWorkspace](../../apps/renderer/src/TaskWorkspace.tsx), [ManualTaskConfiguration](../../apps/renderer/src/features/tasks/ManualTaskConfiguration.tsx) | Not covered | Nova Textarea/Input/Button in native labelled fieldsets; flat canonical group surfaces, explicit range/help/error text and native checkbox focus. Both entrypoints share it. |
+| Frozen task allowance/identity review and exact confirmation | [TaskWorkspace](../../apps/renderer/src/TaskWorkspace.tsx), [OwnerConfirmation](../../apps/renderer/src/components/OwnerConfirmation.tsx) | Confirmation pattern only | T-10 card with unchanged immutable origin/tool/allowance review and separate final admission. |
+| Retained task confirmation discovery, exact review, verified admitted/absent/unavailable, acknowledge/retry/release | [TaskConfirmationRecovery](../../apps/renderer/src/features/tasks/TaskConfirmationRecovery.tsx) | Not covered | Nova discovery/inspection controls plus existing T-10 card; custody and admitted-versus-cleanup truth remain separate. |
+| Task paged/archive history, current counters/status, cancel, exact cross-chat detail, attention closure/refusal/reconciliation, new attempt | [TaskHistory/TaskDetails](../../apps/renderer/src/features/tasks/TaskHistory.tsx), [TaskWorkspace](../../apps/renderer/src/TaskWorkspace.tsx) | Not covered | WorkRow and shared feature forms/secondary controls; exact instructions are inert/selectable, original lifecycle and focus owners remain. |
+| Committed report, provenance/recorded Action links, result follow-up to selected ordinary chat, staging refusal | [TaskResultView](../../apps/renderer/src/features/tasks/TaskHistory.tsx), [ResultAnswer](../../apps/renderer/src/features/tasks/ResultAnswer.tsx) | Not covered | Shared WorkRow/result surroundings, Nova controls and bounded 15px/1.75 answer; follow-up still needs separate Send. |
+| Result Find and restored query/occurrence/reading across same-report return, disconnected local reading | [ResultAnswer](../../apps/renderer/src/features/tasks/ResultAnswer.tsx) | Not covered | Nova multiline Textarea/secondary buttons in existing search landmark; compact 44px search field and bounded result viewport retain their owners. |
+| Pending exact routine previews, confirm/refusal/expiry, lifecycle and occurrence pages, direct saved routine and run-task Back | [RoutineCenter](../../apps/renderer/src/features/routines/RoutineCenter.tsx), [ProactivePanel](../../apps/renderer/src/ProactivePanel.tsx) | Not covered | T-11 Item rows/T-10 Confirmation with Nova controls; native active-only filter and original scheduling-versus-task truth. |
+| Routine title/instructions, once/daily/weekly/zone/weekday editing, raw allowance and independent review | [RoutineEditor](../../apps/renderer/src/features/routines/RoutineEditor.tsx) | Not covered | Nova Input/Textarea/NativeSelect/Button within original native form/fieldsets and checkbox labels; no picker or new scheduling semantics. |
+| Missing/replaced/revoked routine capability repair, explicit none, stale/empty discovery | [RoutineCapabilities](../../apps/renderer/src/features/routines/RoutineCapabilities.tsx) | Not covered | Native UUID/label-bound checkbox rows and Nova Refresh in shared fieldsets; disabled controls and owned-focus recovery remain. |
+| Conflict: inspect exact newer saved plan, cancel, explicitly prepare complete retained edits against its revision | [RevisionRecovery](../../apps/renderer/src/features/routines/RevisionRecovery.tsx) | Not covered | Bordered opaque feature inspector separates saved facts from retained editor; Nova Inspect/Prepare/Cancel without read-as-adoption. |
+| Expired first-time review → prepare editable fresh review, unknown original proposal retry | [ProactivePanel](../../apps/renderer/src/ProactivePanel.tsx), [RoutineEditor](../../apps/renderer/src/features/routines/RoutineEditor.tsx) | Not covered | Reuses existing exact preview, canonical editor and secondary controls; separate fresh Review/Confirm remain. |
+| Requested Run now acknowledgement, exact refresh/unknown/disconnected status and saved-task Open | [RunReceipt](../../apps/renderer/src/features/routines/RunReceipt.tsx) | Not covered | Flat shared recovery surface/Nova controls with full source/time/revision; reservation is never styled as task success. |
+| Retained Run now discovery/capture time, exact comparison, accepted receipt/acknowledge versus absent retry/release, persistence uncertainty | [RunNowRecovery](../../apps/renderer/src/features/routines/RunNowRecovery.tsx) | Not covered | Shared recovery surface and Nova controls; existing one-use focus/reading and immutable operation owners remain. |
+| Resident/notification opt-ins, actual Main platform status and unsupported/denied states | [ResidentControls](../../apps/renderer/src/features/inbox/Inbox.tsx) | Settings row pattern only | T-12 Nova Item and original native independent checkboxes. Actual OS tray/notification implementation stays outside Renderer; no demo-only Settings route. |
+
+### Patterns for the demo gaps
+
+- **Local tools around reading.** Find/filter/metadata compose the existing Nova
+  input and button primitives around the same labelled search/form/Info owners.
+  Search stays multiline and compact; no Command palette or navigation replacement.
+- **Explicit configuration before consent.** Task and routine editors keep native
+  fieldsets, checkbox identity, raw controlled text and error associations. Nova
+  fields and canonical flat groups supply appearance; the established review and
+  confirmation boundary remains visible and separate.
+- **Saved fact beside retained intent.** Revision inspection, task attention and
+  custody recovery use opaque bounded inspectors, full wrapped provenance and
+  secondary Nova controls. No automatic adoption/retry, fabricated progress or
+  success from a read. Existing WorkRow and Confirmation remain reusable owners.
+- **One operation, distinct truths.** Run now local capture, Engine reservation,
+  scheduling state, task completion and custody cleanup retain separate copy and
+  controls in the shared recovery surface. Rose remains risk/unknown; wisteria is
+  focus/live work, with no edge stripes, pills, glow or extra badges/counts.
+- **Native semantics stay native.** Checkboxes, fieldsets, details, labelled
+  scrollable readers and current-page navigation remain their existing elements.
+  Button/Input/Textarea render the original native controls with original refs
+  and handlers. NativeSelect adds its standard library wrapper only. Generated
+  components are reused unchanged; no dependency or custom behavior is introduced.
+
+`TaskCenter.tsx` is an exported unmounted controlled view, superseded in production
+by TaskWorkspace; it is not an extra shipped route or a new screenshot claim.
+[Presentation](../../apps/renderer/src/Presentation.tsx) supplies the existing
+MotionConfig and one dark Toaster; it creates no automatic toast or extra route.
+Nonvisual controllers, transport, reducers and window-only report sessions are
+mapped through their owning screen above and retain their state authority.
+Native titlebar, OS tray/menu and notification dialogs remain platform surfaces,
+not invented Renderer designs or certification claims. All newly designed routes
+are built in the product; updating the illustrative HTML demo is unnecessary.
+
+The [T-14 implementation and actual evidence record](../evidence/t14-design-gap/README.md)
+tracks screenshot coverage and exact executed gates separately from this map.
+
+
+T-14 actual source-bound isolated verification passes 16/16 affected and COMPLETE
+252/252 Electron with thirty-six new native captures over eighteen surface views.
+The canonical evidence distinguishes product/test identity, final docs-only
+inheritance, generated-source reuse and remaining physical-platform limits.

@@ -1,3 +1,4 @@
+import { captureDesign } from './design-capture.js';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PendingJournalSchema, SubmissionSchema } from '@wivyn/contracts';
@@ -11,7 +12,7 @@ const editorName = { name: 'Message', exact: true };
 test('conversations: independent held work, drafts, metadata, selection and full app recovery', async ({ desktop }) => {
   desktop.mode('hold');
   desktop.answer((ANSWER + '\n').repeat(80));
-  let { page } = await desktop.launch();
+  let { app, page } = await desktop.launch();
   const a = await page.getByLabel('Conversation ID').textContent();
   await page.getByRole('textbox', editorName).fill('A held request');
   await page.getByRole('textbox', editorName).press('Enter');
@@ -23,6 +24,7 @@ test('conversations: independent held work, drafts, metadata, selection and full
   const b = await page.getByLabel('Conversation ID').textContent();
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
   await page.getByRole('textbox', { name: 'Conversation title' }).fill('B independent');
+  await captureDesign(desktop, app, page, 'conversation-management-rename', page.getByRole('textbox', { name: 'Conversation title' }));
   await page.getByRole('button', { name: 'Save title' }).click();
   await expect(page.getByLabel('Current conversation', { exact: true })).toHaveText('B independent');
   await page.getByRole('textbox', editorName).fill('B unsent draft');

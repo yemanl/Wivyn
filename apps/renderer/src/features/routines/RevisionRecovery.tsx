@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button';
 import React, { useLayoutEffect, useRef } from 'react';
 import type { createRoutineRepair, RepairState } from './repair-controller.js';
 import { captureActionSource } from '../actions/action-source.js';
@@ -45,13 +46,13 @@ export function RevisionRecovery({ controller, state, disabled, connected }: {
   }
   const inspection = state.inspection, saved = inspection.current;
   const inspectable = !disabled && connected && controller.canInspectRevision();
-  return <section ref={root} aria-label="Recover retained routine edits" style={{ minWidth: 0, overflowWrap: 'anywhere' }} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }}>
+  return <section ref={root} className="work-recovery feature-inspector" aria-label="Recover retained routine edits" style={{ minWidth: 0, overflowWrap: 'anywhere' }} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }}>
     {state.conflict && <>
       <p role="status">The proposal was refused with a conflict. Your complete edited draft is retained at expected revision {state.draft?.expectedRevision}. Inspect the exact current saved plan before explicitly preparing these edits against a newer revision.</p>
-      <button data-inspect-revision="" type="button" disabled={disabled || !connected} aria-disabled={!inspectable || inspection.status === 'loading'} onClick={() => {
+      <Button variant="outline" size="sm" data-inspect-revision="" type="button" disabled={disabled || !connected} aria-disabled={!inspectable || inspection.status === 'loading'} onClick={() => {
         if (!inspectable || inspection.status === 'loading') return;
         capture('inspect'); void controller.inspectRevision();
-      }}>Inspect current saved plan</button>
+      }}>Inspect current saved plan</Button>
     </>}
     {inspection.message && <p role={inspection.status === 'unavailable' ? 'alert' : 'status'}>{inspection.message}</p>}
     {saved && <section aria-label="Inspected current saved plan">
@@ -65,13 +66,13 @@ export function RevisionRecovery({ controller, state, disabled, connected }: {
       <p>Saved allowance: {saved.budget.modelRequests} model requests; {saved.budget.toolCalls} tool executions; {saved.budget.durationMs} milliseconds.</p>
       <p>Confirmed at: {saved.confirmedAt}. Next UTC execution: {saved.nextAt ?? 'None'}.</p>
       <p>Preparing retains your entire edited definition below, including invalid allowance text. Fresh review and separate exact confirmation would replace the current saved definition with that complete draft; saved changes are not merged. Confirmation activates normal scheduling, including a paused plan, and eligible due work may start immediately. Run now is separate.</p>
-      <button type="button" disabled={disabled || !connected} aria-disabled={!controller.canAdoptRevision()} onClick={() => {
+      <Button variant="outline" size="sm" type="button" disabled={disabled || !connected} aria-disabled={!controller.canAdoptRevision()} onClick={() => {
         if (disabled || !connected || !controller.canAdoptRevision()) return;
         capture('adopt'); controller.adoptRevision();
-      }}>Prepare retained edits against revision {saved.revision}</button>
+      }}>Prepare retained edits against revision {saved.revision}</Button>
     </section>}
-    {inspection.status !== 'idle' && <button data-cancel-inspection="" type="button" disabled={disabled || !connected} onClick={() => {
+    {inspection.status !== 'idle' && <Button variant="outline" size="sm" data-cancel-inspection="" type="button" disabled={disabled || !connected} onClick={() => {
       if (disabled || !connected) return; capture('cancel'); controller.cancelInspection();
-    }}>Cancel inspection</button>}
+    }}>Cancel inspection</Button>}
   </section>;
 }

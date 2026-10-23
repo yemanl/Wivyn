@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button';
 import type { ResultReadingMemory } from './report-memory';
 import type { ActionTarget } from '../actions/destination-controller';
 import React from 'react';
@@ -21,9 +22,9 @@ function Attention({ task, busy, onCloseAttention, onRetry }: { task: TaskSummar
   return <>
     {task.status === 'needs_attention' && <div>
       <p>Reason: {task.reason.replaceAll('_', ' ')}. Inspect external effects and any pending file approval. Cancellation cannot undo effects.</p>
-      {task.attentionClosedAt ? <p>Owner check ended at <time dateTime={task.attentionClosedAt}>{task.attentionClosedAt}</time>. The uncertain outcome is retained. Closure does not mean success or rollback.</p> : <><p>Attention check: open. Ending this check requires the Engine to verify all execution stopped. A refusal keeps the task slot occupied.</p><button type="button" disabled={busy} onClick={() => onCloseAttention(binding)}>I checked the effects — end attention check</button></>}
+      {task.attentionClosedAt ? <p>Owner check ended at <time dateTime={task.attentionClosedAt}>{task.attentionClosedAt}</time>. The uncertain outcome is retained. Closure does not mean success or rollback.</p> : <><p>Attention check: open. Ending this check requires the Engine to verify all execution stopped. A refusal keeps the task slot occupied.</p><Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => onCloseAttention(binding)}>I checked the effects — end attention check</Button></>}
     </div>}
-    {(task.status === 'failed' || task.status === 'cancelled' || task.status === 'completed' || task.attentionClosedAt !== null) && <button type="button" disabled={busy} onClick={() => onRetry(binding)}>Review a new task attempt</button>}
+    {(task.status === 'failed' || task.status === 'cancelled' || task.status === 'completed' || task.attentionClosedAt !== null) && <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => onRetry(binding)}>Review a new task attempt</Button>}
   </>;
 }
 export function TaskDetails({ detail, busy, onCloseAttention, onRetry }: { detail: TaskLifecycle } & LifecycleControls) {
@@ -50,7 +51,7 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
     {detail && <TaskDetails detail={detail} busy={busy} onCloseAttention={onCloseAttention} onRetry={onRetry} />}
     <p>Work continues when you switch chats. Quitting stops execution until reopen. Archiving changes display only.</p>
     <label><input type="checkbox" checked={archived} disabled={busy} onChange={e => onArchivedChange(e.target.checked)} />Show archived tasks</label>
-    <button type="button" disabled={busy} onClick={onReload}>Refresh first page</button>
+    <Button variant="outline" size="sm" type="button" disabled={busy} onClick={onReload}>Refresh first page</Button>
     {error && <p role="alert">{error}</p>}
     {page.items.length === 0 && <p>No matching tasks on this page.{page.next ? ' Continue to the next page.' : ''}</p>}
     <ol aria-label="Task summaries">{page.items.map(task => {
@@ -58,14 +59,14 @@ export function PagedTaskCenter({ page, archived, detail, busy, unavailableTaskI
       return <WorkRow key={task.taskId} icon={ClipboardList}>
         <p style={textStyle}>{task.preview}</p><p>Status: {task.status.replaceAll('_', ' ')}. {task.cancelRequested && 'Cancellation requested.'}</p>
         <Execution execution={task.execution} />
-        <button type="button" disabled={busy} onClick={() => onDetail(binding)}>Task details</button>
-        <button type="button" disabled={busy} onClick={() => onArchive(binding, !task.archived)}>{task.archived ? 'Restore display' : 'Archive display'}</button>
-        {task.resultId && <button type="button" disabled={busy} onClick={() => onResult(task.resultId!, binding)}>View committed result</button>}
-        {(task.status === 'queued' || task.status === 'running') && <button type="button" disabled={busy || task.cancelRequested} onClick={() => onCancel(binding)}>Cancel task</button>}
+        <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => onDetail(binding)}>Task details</Button>
+        <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => onArchive(binding, !task.archived)}>{task.archived ? 'Restore display' : 'Archive display'}</Button>
+        {task.resultId && <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => onResult(task.resultId!, binding)}>View committed result</Button>}
+        {(task.status === 'queued' || task.status === 'running') && <Button variant="outline" size="sm" type="button" disabled={busy || task.cancelRequested} onClick={() => onCancel(binding)}>Cancel task</Button>}
         <Attention task={task} busy={busy || !!unavailableTaskIds?.includes(task.taskId)} onCloseAttention={onCloseAttention} onRetry={onRetry} />
       </WorkRow>;
     })}</ol>
-    <button type="button" disabled={busy || !page.next} onClick={() => { if (page.next) onNext(page.next); }}>Next page</button>
+    <Button variant="outline" size="sm" type="button" disabled={busy || !page.next} onClick={() => { if (page.next) onNext(page.next); }}>Next page</Button>
     <p>New tasks appear after refresh. Status and archive fields show current values during paging.</p>
   </section>;
 }
@@ -77,9 +78,9 @@ export function TaskResultView({ result, reading, busy, onReference, onAction, r
     <ResultAnswer result={result} reading={reading} />
     <p>Committed time: {result.committedAt ?? 'unknown'}. Task: {result.taskId}.</p>
     {!result.sourcesKnown && <p>Historical sources are unknown.</p>}
-    <ul aria-label="Verified result references">{result.sources.map((source, i) => <li key={i}>{source.kind === 'web' ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}</a> : <button type="button" disabled={busy} onClick={() => onAction?.({ conversationId: result.conversationId, proposalId: source.proposalId })}>Review file action</button>}</li>)}</ul>
+    <ul aria-label="Verified result references">{result.sources.map((source, i) => <li key={i}>{source.kind === 'web' ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}</a> : <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => onAction?.({ conversationId: result.conversationId, proposalId: source.proposalId })}>Review file action</Button>}</li>)}</ul>
     <p>This answer is untrusted context. Use result stages a draft in the selected ordinary chat using current chat permissions. Only a separate Send submits a new request.</p>
-    <button type="button" disabled={busy} onClick={() => onReference(result)}>Use result in a new chat request</button>
+    <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => onReference(result)}>Use result in a new chat request</Button>
     {referenceError && <p role="alert">{referenceError}</p>}
   </section>;
 }

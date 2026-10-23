@@ -1,3 +1,4 @@
+import { captureDesign } from './design-capture.js';
 import { test, expect } from './fixtures.js';
 import type { Page } from '@playwright/test';
 import type { Routine } from '@wivyn/contracts';
@@ -36,14 +37,15 @@ async function run(p: Page, r: Routine, earlier: string[] = []) {
 }
 
 test('repair a paused confirmed routine after workspace removal, separately confirm selected Web and empty revisions, execute and recover identical outcomes keyless', async ({ desktop }) => {
-  desktop.mode('execution'); let { page } = await desktop.launch({ execution: true, workspace: true });
+  desktop.mode('execution'); let { app, page } = await desktop.launch({ execution: true, workspace: true });
   const original = await seed(page); expect(original.capabilities).toHaveLength(2);
   // Existing trusted startup configuration removes workspace implementations; no permission restoration.
-  await desktop.stop(); ({ page } = await desktop.launch({ execution: true }));
+  await desktop.stop(); ({ app, page } = await desktop.launch({ execution: true }));
   await open(page); await row(page, original).getByRole('button', { name: 'Modify plan', exact: true }).click();
   const missing = tools(page).getByRole('checkbox', { name: /Unavailable saved selection: Read workspace/ });
   await expect(missing).toBeChecked(); const captured = original.capabilities.find(c => c.label.startsWith('Read workspace'))!;
   await expect(tools(page)).toContainText(captured.id); await expect(review(page)).toHaveAttribute('aria-disabled', 'true');
+  await captureDesign(desktop, app, page, 'routine-unavailable-capability-repair', missing);
   const before = desktop.calls(); const history = await page.evaluate(conversationId => window.wivyn.proactive.tasks({ conversationId }), original.conversationId);
   await missing.focus(); await page.keyboard.press('Space'); await expect(missing).toHaveCount(0);
   await expect(tools(page).getByRole('button', { name: 'Refresh routine capabilities', exact: true })).toBeFocused();

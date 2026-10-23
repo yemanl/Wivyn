@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button';
 import React from 'react';
 import type { RunReceiptState } from './run-receipt.js';
 export function RunReceipt({ state, connected, busy, onRefresh, onOpen }: { state: RunReceiptState; connected: boolean; busy: boolean; onRefresh(): void; onOpen(): void }) {
@@ -15,8 +16,8 @@ export function RunReceipt({ state, connected, busy, onRefresh, onOpen }: { stat
     <p role="status" aria-live="polite">{state.status === 'loading' ? 'Reading exact run status…' : current ? `Last confirmed scheduling state: ${current.status} (${current.reason}). Saved task: ${current.taskId ?? 'None'}.` : 'Current run status has not been read. Refresh run status explicitly.'}</p>
     {state.message && <p role="alert">{state.message}</p>}
     {!connected && <p role="status">Disconnected. Last confirmed content may be out of date.</p>}
-    <button type="button" data-receipt-refresh="" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => { if (!blocked) onRefresh(); }}>Refresh run status</button>
-    {current?.taskId ? <button type="button" data-receipt-open="" disabled={!connected} aria-disabled={blocked || state.status !== 'ready'} onKeyDown={guard} onClick={() => { if (!blocked && state.status === 'ready') onOpen(); }}>Open requested run task</button> : <p>No validated saved task destination is available for this run.</p>}
+    <Button variant="outline" size="sm" type="button" data-receipt-refresh="" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => { if (!blocked) onRefresh(); }}>Refresh run status</Button>
+    {current?.taskId ? <Button variant="outline" size="sm" type="button" data-receipt-open="" disabled={!connected} aria-disabled={blocked || state.status !== 'ready'} onKeyDown={guard} onClick={() => { if (!blocked && state.status === 'ready') onOpen(); }}>Open requested run task</Button> : <p>No validated saved task destination is available for this run.</p>}
   </section>;
 }
 function guard(event: React.KeyboardEvent<HTMLButtonElement>) { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }

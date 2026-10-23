@@ -95,3 +95,14 @@
 
 .conversation-sidebar .conversation-row[data-pin-drop-target="true"] { outline: 1px solid var(--ring); outline-offset: -1px; }
 @media (forced-colors: active) { .conversation-sidebar .conversation-row[data-pin-drop-target="true"] { outline-color: Highlight; } }
+
+/* Nova controls retain the existing sidebar flow, wrapping and focus ownership. */
+.conversation-sidebar [data-slot="button"] { min-height: 28px; height: auto; max-width: 100%; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; padding: 6px 8px; box-shadow: none; transform: none; transition: none; }
+.conversation-sidebar [data-slot="button"][data-variant="outline"] { background: var(--secondary); border-color: var(--input); color: var(--foreground); }
+.conversation-sidebar [data-slot="button"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.conversation-sidebar [data-slot="button"]:disabled, .conversation-sidebar [data-slot="button"][aria-disabled="true"] { color: var(--muted-foreground); }
+@media (forced-colors: active) {
+  .conversation-sidebar [data-slot="button"][data-variant="outline"] { background: ButtonFace; border-color: ButtonText; color: ButtonText; }
+  .conversation-sidebar [data-slot="button"]:focus-visible { outline-color: Highlight; }
+  .conversation-sidebar [data-slot="button"]:disabled, .conversation-sidebar [data-slot="button"][aria-disabled="true"] { color: GrayText; }
+}

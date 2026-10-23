@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
@@ -18,7 +19,7 @@ test('receipt announces exact inert acknowledgement separately from last-confirm
 test('loading and stale controls guard callbacks and composition/229 keyboard activation', () => {
   let reads = 0, opens = 0;
   const tree = RunReceipt({ state: { ...state, confirmed: { ...ack, taskId: id, status: 'admitted' }, status: 'loading' }, connected: true, busy: false, onRefresh() { reads++; }, onOpen() { opens++; } });
-  assert.ok(tree); const buttons = (tree.props.children as React.ReactElement<{ onClick(): void; onKeyDown(event: unknown): void }>[]).filter(el => React.isValidElement(el) && el.type === 'button');
+  assert.ok(tree); const buttons = (tree.props.children as React.ReactElement<{ onClick(): void; onKeyDown(event: unknown): void }>[]).filter(el => React.isValidElement(el) && el.type === Button);
   assert.equal(buttons.length, 2); for (const button of buttons) button.props.onClick(); assert.equal(reads, 0); assert.equal(opens, 0);
   for (const nativeEvent of [{ isComposing: true }, { keyCode: 229 }]) { let prevented = false; buttons[0]!.props.onKeyDown({ nativeEvent, preventDefault() { prevented = true; } }); assert.equal(prevented, true); }
 });

@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ActionClient, ActionTarget, ActionView } from './destination-controller';
 import { createActionDestination } from './destination-controller';
@@ -30,7 +31,7 @@ export function ActionDestination({ target, connected, onBack, focusOnOpen = tru
   }, [connected, controller, view]);
   const current = view.target?.proposalId === target.proposalId && view.target.conversationId === target.conversationId;
   const result = current ? view.result : null;
-  return <section className="action-destination capability-manager" aria-label="Exact file action destination"
+  return <section className="action-destination capability-manager feature-page" aria-label="Exact file action destination"
     onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
     onKeyDown={event => {
       if (event.key !== 'Escape' && event.key !== 'Enter' && event.key !== ' ') return;
@@ -38,10 +39,10 @@ export function ActionDestination({ target, connected, onBack, focusOnOpen = tru
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onBack(); }
     }}>
     <h2 ref={heading} tabIndex={-1}>Exact file action</h2>
-    <button type="button" onClick={onBack}>Back to source</button>
+    <Button variant="outline" size="sm" type="button" onClick={onBack}>Back to source</Button>
     {!result && <><p>Source conversation: <code>{target.conversationId}</code></p>
     <p>Proposal: <code>{target.proposalId}</code></p></>}
-    <button ref={refreshButton} type="button" aria-disabled={!connected || view.phase === 'loading'} onClick={() => { if (connected && view.phase !== 'loading') void controller.refresh(); }}>Refresh exact file action</button>
+    <Button variant="outline" size="sm" ref={refreshButton} type="button" aria-disabled={!connected || view.phase === 'loading'} onClick={() => { if (connected && view.phase !== 'loading') void controller.refresh(); }}>Refresh exact file action</Button>
     {(!current || view.phase === 'loading') && <p role="status">Loading exact file action…</p>}
     {!connected && <p role="status">Engine disconnected. Retained preview and status are last-confirmed; decisions and resume are unavailable.</p>}
     {view.message && <p role={view.phase === 'unavailable' || view.uncertain ? 'alert' : 'status'}>{view.message}</p>}

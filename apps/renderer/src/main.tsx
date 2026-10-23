@@ -1,3 +1,4 @@
+import { Input } from './components/ui/input';
 import { SavedConversations } from './SavedConversations';
 import { Presentation } from './Presentation';
 import { Button } from '@/components/ui/button';
@@ -91,7 +92,7 @@ function App() {
   return <DesktopShell sidebar={
     <aside className="conversation-sidebar" aria-label="Conversations"><Sidebar collapsible="none" variant="inset">
       <SidebarHeader><h1>Wivyn</h1>
-      <button type="button" onClick={() => { setConversationFilter(''); void create(); }} disabled={!!actionTarget || memoryLocked || !health || health.agent === 'unavailable'}><Plus aria-hidden="true" size={16} />New conversation</button>
+      <Button variant="outline" size="sm" type="button" onClick={() => { setConversationFilter(''); void create(); }} disabled={!!actionTarget || memoryLocked || !health || health.agent === 'unavailable'}><Plus aria-hidden="true" size={16} />New conversation</Button>
       </SidebarHeader>
       <SidebarContent>
       <div className="conversation-filter" onCompositionStart={() => { filterComposing.current = true; }} onCompositionEnd={() => { filterComposing.current = false; }} onKeyDown={event => {
@@ -106,8 +107,8 @@ function App() {
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
       }}>
         <label htmlFor="conversation-filter">Filter conversations</label>
-        <input id="conversation-filter" type="text" autoComplete="off" maxLength={CONVERSATION_FILTER_LIMIT} value={conversationFilter} aria-describedby="conversation-filter-count" onChange={event => setConversationFilter(event.target.value)} />
-        <button type="button" onClick={() => { if (!filterComposing.current) setConversationFilter(''); }}>Clear conversation filter</button>
+        <Input id="conversation-filter" type="text" autoComplete="off" maxLength={CONVERSATION_FILTER_LIMIT} value={conversationFilter} aria-describedby="conversation-filter-count" onChange={event => setConversationFilter(event.target.value)} />
+        <Button variant="outline" size="sm" type="button" onClick={() => { if (!filterComposing.current) setConversationFilter(''); }}>Clear conversation filter</Button>
       </div>
       <p id="conversation-filter-count" className="conversation-filter-count" role="status" aria-live="polite">{!conversations.length ? 'Conversations loading / unavailable' : `${visibleConversations.length} of ${conversations.length} conversations`}</p>
       {conversations.length > 0 && !visibleConversations.length && <p>No matching conversations</p>}
@@ -117,14 +118,14 @@ function App() {
       <SidebarFooter>
         <div className="conversation-management">
       {current && <div className="conversation-actions">
-        <button type="button" disabled={!!actionTarget || memoryLocked} onClick={() => { setRename(selected); setTitle(current.title); }}>Rename</button>
-        <button type="button" disabled={!!actionTarget || memoryLocked} onClick={() => void update({ action: 'archive', conversationId: current.conversationId, archived: !current.archived })}>{current.archived ? 'Restore' : 'Archive'}</button>
+        <Button variant="outline" size="sm" type="button" disabled={!!actionTarget || memoryLocked} onClick={() => { setRename(selected); setTitle(current.title); }}>Rename</Button>
+        <Button variant="outline" size="sm" type="button" disabled={!!actionTarget || memoryLocked} onClick={() => void update({ action: 'archive', conversationId: current.conversationId, archived: !current.archived })}>{current.archived ? 'Restore' : 'Archive'}</Button>
         <ConversationPinControls pins={pins} pinned={pins.confirmed?.conversationIds.includes(current.conversationId) ?? false}
           disabled={!!actionTarget || memoryLocked || !connected} onSet={pinned => { void setPin({ conversationId: current.conversationId, pinned }); }}
           onRetry={() => { void retryPin(); }} />
         {rename === selected && <form onSubmit={event => { event.preventDefault(); if (title.trim()) { void update({ action: 'rename', conversationId: current.conversationId, title }); setRename(null); } }}>
-          <label htmlFor="conversation-title">Conversation title</label><input id="conversation-title" maxLength={100} value={title} onChange={event => setTitle(event.target.value)} autoFocus required />
-          <button type="submit">Save title</button><button type="button" onClick={() => setRename(null)}>Cancel</button>
+          <label htmlFor="conversation-title">Conversation title</label><Input id="conversation-title" maxLength={100} value={title} onChange={event => setTitle(event.target.value)} autoFocus required />
+          <Button variant="outline" size="sm" type="submit">Save title</Button><Button variant="outline" size="sm" type="button" onClick={() => setRename(null)}>Cancel</Button>
         </form>}
       </div>}
       {(pins.message || pins.saving || pins.uncertain) && <p className="conversation-pin-status" role="status" aria-live="polite">{pins.message}{pins.orderUncertain && ` Original desired order: ${pins.orderUncertain.conversationIds.join(", ")}.`}{pins.uncertain && ` Original conversation: ${conversations.find(item => item.conversationId === pins.uncertain!.conversationId)?.title ?? pins.uncertain.conversationId} (${pins.uncertain.conversationId}); desired state: ${pins.uncertain.pinned ? 'pinned' : 'unpinned'}.`}</p>}

@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { RunNowRecovery } from './features/routines/RunNowRecovery';
 import { runNowRecoverySession } from './features/routines/run-now-recovery';
 import type { RunReceiptState } from './features/routines/run-receipt';
@@ -417,14 +418,14 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
       panel.current?.querySelector(`[data-routine-id="${routineView.targetId}"] h3`)?.scrollIntoView({ block: 'nearest' });
     }
   }, [routineView.targetId, routineView.page, tab]);
-  return <section ref={panel} className="capability-manager work-surface" aria-label="Routines and inbox">
+  return <section ref={panel} className="capability-manager work-surface feature-page" aria-label="Routines and inbox">
     <p style={{ overflowWrap: 'anywhere' }}>Result follow-ups use selected ordinary chat: {referenceDestination ?? conversationId}. Staging keeps its draft; only Send submits.</p>
-    <button type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</button>
-    <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <button key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</button>)}</nav>
+    <Button variant="outline" size="sm" type="button" autoFocus disabled={busy} onClick={onBack}>Back to conversation</Button>
+    <nav aria-label="Proactive views">{(['inbox', 'routines', 'tasks', 'settings'] as const).map(value => <Button variant="outline" size="sm" key={value} type="button" disabled={busy} data-routine-tab={value === 'routines' ? '' : undefined} aria-current={value === tab ? 'page' : undefined} onClick={() => { retireSavedNavigation(); setTab(value); }}>{value[0]!.toUpperCase() + value.slice(1)}</Button>)}</nav>
     {!connected && <p role="status">Engine connection unavailable. Loaded results remain readable and searchable. Reopen Wivyn to reconnect.</p>}
     {/* The Routines region renders this error itself, so the panel does not duplicate it. */}
     {error && tab !== 'routines' && <p role="alert">{error}</p>}
-    {pending.current && <button data-original-operation="" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (runReceiptWrites.has(pending.current!)) { receiptFocus.current?.source.dispose(); receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: receipt.state().receipt, navigation: navigationGeneration.current }; } if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</button>}
+    {pending.current && <Button variant="outline" size="sm" data-original-operation="" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} disabled={busy || !connected || !!repairSession.execution()} type="button" onClick={() => { if (connected && !busy && !repairSession.execution()) { if (runReceiptWrites.has(pending.current!)) { receiptFocus.current?.source.dispose(); receiptFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null), before: receipt.state().receipt, navigation: navigationGeneration.current }; } if (proposalWrites.has(pending.current!)) { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; } void run(pending.current!, true); } }}>Retry original operation</Button>}
     {client.runNowRequests && !routineRun && <RunNowRecovery client={client.runNowRequests} connected={connected} busy={busy} activeReceipt={receiptState.receipt?.requestId ?? null} navigation={() => navigationGeneration.current} onAccepted={proof => { if (receipt.recover(proof)) receipt.connection(connected); }} onReceipt={proof => {
       // Explicit owner choice establishes this exact receipt, replacing an older one.
       if (!receipt.recover(proof, { replace: true })) return;
@@ -443,9 +444,9 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
         onEdit={editRoutine}
         onReload={() => { if (connected && !busy) { void routinePages.refresh(); void loadProposals(undefined, true); } }}
         {...(routines.next ? { onMore: () => { if (connected && !busy) void routinePages.next(); } } : {})} />
-      {proposals.filter(p => p.state === 'pending').map(({ proposal }) => <button key={proposal.proposalId} type="button" disabled={busy || !connected} onClick={() => editRoutine(proposal)}>Revise proposed plan: {proposal.title}</button>)}
-      {routines.items.filter(r => occurrenceNext[r.routineId]).map(r => <button key={r.routineId} type="button" disabled={busy || !connected || routineView.status !== 'ready'} onClick={() => { if (connected && !busy) void routinePages.moreOccurrences(r.routineId); }}>More occurrences: {r.title}</button>)}
-      {proposalNext && <button type="button" disabled={busy || !connected} onClick={() => void run(() => loadProposals(proposalNext))}>Next proposal page</button>}
+      {proposals.filter(p => p.state === 'pending').map(({ proposal }) => <Button variant="outline" size="sm" key={proposal.proposalId} type="button" disabled={busy || !connected} onClick={() => editRoutine(proposal)}>Revise proposed plan: {proposal.title}</Button>)}
+      {routines.items.filter(r => occurrenceNext[r.routineId]).map(r => <Button variant="outline" size="sm" key={r.routineId} type="button" disabled={busy || !connected || routineView.status !== 'ready'} onClick={() => { if (connected && !busy) void routinePages.moreOccurrences(r.routineId); }}>More occurrences: {r.title}</Button>)}
+      {proposalNext && <Button variant="outline" size="sm" type="button" disabled={busy || !connected} onClick={() => void run(() => loadProposals(proposalNext))}>Next proposal page</Button>}
       {editor && <>
         <RevisionRecovery key={editor.identity} controller={repair} state={repairState} disabled={busy || !!pending.current || !!repairSession.execution()} connected={connected} />
         <h3>Retained edited definition — expected revision {editor.expectedRevision}</h3>
@@ -459,7 +460,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
           proposalWrites.add(review.execute);
           void run(review.execute, true, true);
         }} />
-        <button type="button" disabled={busy || !connected} onClick={() => { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; expiredReview.invalidate(); repair.cancel(); }}>Cancel modifications</button>
+        <Button variant="outline" size="sm" type="button" disabled={busy || !connected} onClick={() => { repairFocus.current?.source.dispose(); repairFocus.current = { source: captureActionSource(document.activeElement instanceof HTMLElement ? document.activeElement : null) }; expiredReview.invalidate(); repair.cancel(); }}>Cancel modifications</Button>
       </>}
     </div>}
     {tab === 'inbox' && <Inbox reading={reportMemory.reading} referenceError={referenceError} items={inboxView.page?.items ?? []} selected={selected} result={resultState.result} resultStatus={resultState.status}
@@ -485,7 +486,7 @@ export function ProactivePanel({ conversationId, reportMemory: suppliedReportMem
         if (outcome.status === 'refused') setReferenceError(outcome.message);
       }} />}
     {tab === 'tasks' && routineRun && <section aria-label="Routine run destination" style={{ overflowWrap: 'anywhere' }}>
-      <button ref={runReturn} type="button" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={returnToRoutineRuns}>Back to routine runs</button>
+      <Button variant="outline" size="sm" ref={runReturn} type="button" onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={returnToRoutineRuns}>Back to routine runs</Button>
       <p>{routineRun.title}: {routineRun.occurrence.scheduledAt}. {routineRun.occurrence.kind === 'scheduled' ? 'Scheduled' : 'Run now'}; saved revision {routineRun.occurrence.revision}.</p>
       <p>Saved task: {routineRun.binding.taskId}. Source conversation: {routineRun.binding.conversationId}. The task detail below determines the outcome.</p>
     </section>}
