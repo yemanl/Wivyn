@@ -8,7 +8,7 @@
 - **参考**：起步用的库组件（见[技术栈](README.md#stack-one-library-per-job)）
 - **用**：依赖的共享组件
 
-功能来自旧 renderer（`git show 72899d6:docs/design/README.md` 的功能清单），外观来自 [`wisteria-elements.html`](wisteria-elements.html)。这棵树不新增任何 Engine 能力。组件名是代码名，保留英文。
+功能来自旧 renderer（`git show 72899d6:docs/design/README.md` 的功能清单），布局按 owner 草图（左侧上中下三块侧栏 + 右侧主区域），颜色用[亮色 token](README.md#tokens)，组件形态参考 [`wisteria-elements.html`](wisteria-elements.html)。这棵树不新增任何 Engine 能力。组件名是代码名，保留英文。
 
 ## 树
 
@@ -24,20 +24,23 @@ Wivyn
 │  ├─ DesktopNavigation 系统跳转：点托盘或系统通知后打开对应目标
 │  │     方法 desktopStatus
 │  │
-│  └─ Sidebar 侧栏　参考 shadcn Sidebar
-│     ├─ NewConversation 新对话：新建并选中，清空筛选
-│     │     方法 createConversation、selectConversation
-│     ├─ InboxLink 收件箱入口：未读数
-│     │     方法 proactive.inboxFiltered
-│     ├─ ConversationFilter 筛选：按标题字面筛选；选中项不在结果里时提示
-│     │     参考 shadcn Input
-│     ├─ ConversationList 对话列表：置顶 / 最近 / 已归档
-│     │  │  方法 listConversations、selectConversation
-│     │  ├─ PinnedGroup 置顶组：拖拽或键盘排序、取消、容量上限、结果未知时重试
-│     │  │     方法 pins.read、pins.set、pins.reorder · 参考 dnd-kit Sortable
-│     │  └─ ConversationRow 对话行：标题、归档状态、置顶开关
-│     │        方法 pins.set · 参考 shadcn Sidebar menu item、Dropdown menu
-│     └─ SidebarFoot 侧栏底部：Memories、Settings 入口
+│  └─ Sidebar 侧栏：上中下三块，像 Claude Code / Codex 桌面版　参考 shadcn Sidebar
+│     ├─ SidebarFeatures 功能区（上）
+│     │  ├─ NewConversation 新对话：新建并选中，清空筛选
+│     │  │     方法 createConversation、selectConversation · 参考 shadcn Sidebar menu button
+│     │  ├─ InboxLink 收件箱入口：未读数
+│     │  │     方法 proactive.inboxFiltered · 参考 shadcn Sidebar menu badge
+│     │  └─ MemoriesLink 记忆入口
+│     ├─ SidebarConversations 对话区（中）：Engine 目前没有“项目”，先只放对话
+│     │  ├─ ConversationFilter 筛选：按标题字面筛选；选中项不在结果里时提示
+│     │  │     参考 shadcn Input
+│     │  └─ ConversationList 对话列表：置顶 / 最近 / 已归档
+│     │     │  方法 listConversations、selectConversation · 参考 shadcn Sidebar group
+│     │     ├─ PinnedGroup 置顶组：拖拽或键盘排序、取消、容量上限、结果未知时重试
+│     │     │     方法 pins.read、pins.set、pins.reorder · 参考 dnd-kit Sortable
+│     │     └─ ConversationRow 对话行：标题、归档状态、置顶开关
+│     │           方法 pins.set · 参考 shadcn Sidebar menu item、Dropdown menu
+│     └─ SidebarFoot 底部（下）：设置入口
 │
 ├─ ConversationPage 对话页
 │  ├─ ConversationHeader 标题栏：改名、归档/恢复、置顶、查找、信息
@@ -100,7 +103,7 @@ Wivyn
 ├─ MemoriesPage 记忆
 │  ├─ AutomaticMemorySwitch 自动记忆开关
 │  │     方法 automaticMemory.status、setEnabled · 参考 shadcn Switch
-│  ├─ MemoryList 记忆列表：分类、筛选、搜索、分页；象牙色 = 你写的，浅紫 = Wivyn 学到的
+│  ├─ MemoryList 记忆列表：分类、筛选、搜索、分页；紫色标记 = 你写的，灰色 = Wivyn 学到的
 │  │  │  方法 memory.list、search · 用 WorkRow、Pager
 │  │  ├─ MemoryDetail 详情：权限、来源证据、范围、版本
 │  │  │     方法 memory.get · 用 Inspector
@@ -170,7 +173,7 @@ Wivyn
 上面的步骤阻塞下面的；同一步内可以并行。
 
 1. M1 基础：StateNotice、WorkRow、TraceRow、Inspector、FindBar
-2. M1 外壳：AppShell、EngineStatus、Sidebar → ConversationList、PinnedGroup、NewConversation、ConversationFilter
+2. M1 外壳：AppShell、EngineStatus、Sidebar 及其三块
 3. M1 对话：Transcript + Message、Composer、ConversationHeader + ConversationInfo
 4. M1 工作：Confirmation → ActivityTrace、ActionConfirmation
 5. M2 结果：ResultReader、RecoveryPanel、Pager → InboxFeed、InboxDetail、ResultReference、ActionDestination、DesktopNavigation
@@ -180,6 +183,6 @@ Wivyn
 
 ## 待定问题
 
-1. **导航**：旧界面是三个面板。这棵树按 demo：侧栏放收件箱（任务、Routines 在里面），底部放记忆和设置；Skills、Web、MCP、后台运行都归到设置。可以吗？
+1. **导航**：侧栏按草图分三块：上面放新对话、收件箱、记忆，中间放对话，下面放设置；任务和 Routines 在收件箱里；Skills、Web、MCP、后台运行归到设置。可以吗？
 2. **文件 Action**：旧界面放在 "Skills & actions" 面板。这里改成在对话里就地确认。可以吗？
 3. **`execution.tasks.create`**：不用，还是在输入框加“从当前对话发起任务”？
