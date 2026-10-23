@@ -26,31 +26,27 @@ async function waitFor(predicate, detail) {
   assert.fail(detail());
 }
 
-test('dev signal stops both actual loopback servers', { timeout: 15_000 }, async () => {
+test('dev signal stops the Engine server', { timeout: 15_000 }, async () => {
   const run = dev();
   try {
-    await waitFor(async () => (await reachable(5173)) && (await reachable(4318)), run.output);
+    await waitFor(() => reachable(4318), run.output);
     const closed = once(run.child, 'exit');
     run.child.kill('SIGTERM');
     const [code] = await closed;
     assert.equal(code, 0, run.output());
-    assert.equal(await reachable(5173), false);
     assert.equal(await reachable(4318), false);
   } finally { run.child.kill('SIGTERM'); }
 });
 
-for (const port of [4318, 5173]) {
-  test(`dev startup failure on occupied port ${port} stops its other server`, { timeout: 15_000 }, async () => {
-    const blocker = createServer();
-    await new Promise(resolve => blocker.listen(port, '127.0.0.1', resolve));
-    const run = dev();
-    try {
-      await waitFor(() => run.child.exitCode !== null, run.output);
-      assert.notEqual(run.child.exitCode, 0, run.output());
-      assert.equal(await reachable(port === 4318 ? 5173 : 4318), false);
-    } finally {
-      run.child.kill('SIGTERM');
-      await new Promise(resolve => blocker.close(resolve));
-    }
-  });
-}
+test('dev exits with failure when the Engine port is occupied', { timeout: 15_000 }, async () => {
+  const blocker = createServer();
+  await new Promise(resolve => blocker.listen(4318, '127.0.0.1', resolve));
+  const run = dev();
+  try {
+    await waitFor(() => run.child.exitCode !== null, run.output);
+    assert.notEqual(run.child.exitCode, 0, run.output());
+  } finally {
+    run.child.kill('SIGTERM');
+    await new Promise(resolve => blocker.close(resolve));
+  }
+});

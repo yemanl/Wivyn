@@ -36,7 +36,7 @@ new-chat reference callbacks. No root mount is included.
 Reproduce both old and new native/component regressions from the repository root:
 
 ```sh
-pnpm exec tsx --conditions=development --test apps/engine/src/tasks/*.test.ts apps/renderer/src/features/tasks/*.test.ts
+pnpm exec tsx --conditions=development --test apps/engine/src/tasks/*.test.ts
 ```
 
 ## Historical production adapter (#55 / Track C)
@@ -152,7 +152,7 @@ private too. Do not retire either document.
 Run isolated tests from repository root:
 
 ```sh
-pnpm exec tsx --conditions=development --test apps/engine/src/tasks/*.test.ts apps/renderer/src/features/tasks/*.test.ts
+pnpm exec tsx --conditions=development --test apps/engine/src/tasks/*.test.ts
 ```
 
 See evidence for actual verification,

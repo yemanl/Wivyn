@@ -1,15 +1,10 @@
 # Desktop E2E
 
-The desktop E2E is one smoke suite, [`tests/desktop/smoke.spec.ts`](../tests/desktop/smoke.spec.ts), run against the real Electron app with Playwright. The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
+The desktop E2E is one smoke suite, [`tests/desktop/smoke.spec.ts`](../tests/desktop/smoke.spec.ts), run against the real Electron app with Playwright. It holds only the security boundary until the Frontend v2 renderer rebuilds the journeys ([ADR-0011](DECISIONS/0011-frontend-v2.md)). The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
 
 | Case | Protects |
 | --- | --- |
 | Security boundary | Sandboxed renderer without Node, the exact preload bridge, strict IPC payloads, no direct Engine access, denied navigation and popups, an untrusted second window refused |
-| Answer survives a full quit | One provider call, the committed answer persisted and reloaded keyless |
-| Provider failure | The failure is shown and no answer is invented |
-| Conversations | Create, rename, per-conversation drafts, switching, archive disables sending |
-| Panels | Every panel and Routines & inbox view opens; Back returns focus and keeps the draft (captures each view) |
-| Memory | A manual memory survives a full quit |
 
 The fixture ([`fixtures.ts`](../tests/desktop/fixtures.ts)) starts a deterministic local provider, a private data directory and the built app. `desktop.mode(...)` switches provider behaviour, and `desktop.capture(name)` saves a screenshot to the report.
 

@@ -81,7 +81,7 @@ notification crash windows. No Activity or renderer exists in those tests.
 Run from root; default test discovery now includes these suites:
 
 ```sh
-pnpm exec tsx --conditions=development --test apps/engine/src/inbox/*.test.ts apps/renderer/src/features/inbox/*.test.ts apps/desktop/src/resident/*.test.ts
+pnpm exec tsx --conditions=development --test apps/engine/src/inbox/*.test.ts apps/desktop/src/resident/*.test.ts
 ```
 
 Evidence and Integrator wiring.
