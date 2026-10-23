@@ -10,7 +10,7 @@ const agentLabel = {
 
 /** Foundation placeholder: proves the bridge, tokens and providers work. The app shell replaces it. */
 export function App() {
-  const [health] = useBridgeRead(wivyn => wivyn.getHealth());
+  const [health] = useBridgeRead(wivyn => wivyn.getHealth(), { everyMs: 1000 });
   return (
     <main className="grid h-full place-items-center [-webkit-app-region:drag]">
       <div className="flex flex-col items-center gap-3">
