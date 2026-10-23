@@ -18,6 +18,8 @@ WIVYN-6 范围调整（2026-10-23）：owner 决定暂不做 Composer 的停止�
 
 WIVYN-7（2026-10-23）：Confirmation 用 AI Elements Confirmation 的仓库内源码，按 Wivyn 自己的状态显示。批准只认 owner 的真实点击；不可撤销的影响（替换文件）需长按约 1.2 秒，提前松开取消。适配器覆盖文件 Action、Run now 和任务确认；本期只有卡片、适配器和预览（`preview/confirmation.html`），接入 ActionConfirmation、RoutinesView 和 NewTask 由各自的 issue 完成。待 owner 视觉确认。
 
+WIVYN-8（2026-10-23）：InboxPage 分「动态」和「Routines」两个标签。动态按 需要你 / 今天 / 更早 分组，筛选只留 Engine 支持的 全部 / 未读 / 已隐藏（不按类型筛，避免空页翻页）；行由共享 WorkRow 构成，读取目标拿标题，原地展开详情，悬停给 已读/未读、隐藏。Routines 不用筛选，按 进行中 / 已暂停 / 已结束 分组，待确认提案置顶，用 Confirmation 显示（「忽略」只在本窗口搁置，Engine 无拒绝）。本期未做：Run now（RunReceipt、RunNowRecovery）、RoutineEditor、RevisionConflict、ResultReference、FindBar、TasksView、后台运行开关。待 owner 视觉确认。
+
 ## 树
 
 ```text

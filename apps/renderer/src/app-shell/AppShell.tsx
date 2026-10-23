@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Composer } from '@/composer/Composer';
+import { InboxPage } from '@/inbox/InboxPage';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { ConversationTranscript } from '@/transcript/ConversationTranscript';
@@ -17,7 +18,7 @@ const pageTitle: Record<Exclude<Page, 'conversation'>, string> = { inbox: 'æ”¶ä»
  * that never moves; under it sit the sidebar and the main card. A hidden sidebar peeks on hover.
  */
 export function AppShell() {
-  const { page, sidebarOpen, setSidebarOpen } = useShell();
+  const { page, go, sidebarOpen, setSidebarOpen } = useShell();
   const [health] = useBridgeRead(wivyn => wivyn.getHealth(), { everyMs: 2000 });
   const [graceOver, setGraceOver] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setGraceOver(true), STARTUP_GRACE_MS); return () => clearTimeout(timer); }, []);
@@ -30,6 +31,8 @@ export function AppShell() {
   const positions = useRef(new Map<string, ReadingPosition>());
   const current = list?.conversations.find(item => item.conversationId === list.selectedConversationId);
   const title = page === 'conversation' ? current?.title ?? '' : pageTitle[page];
+  const titles = useMemo(() => new Map(list?.conversations.map(item => [item.conversationId, item.title])), [list]);
+  const openConversation = (conversationId: string) => { go('conversation'); void conversations.select(conversationId); };
 
   return (
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="h-svh">
@@ -40,10 +43,14 @@ export function AppShell() {
       </div>
       <AppSidebar engine={engine} conversations={conversations} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
-        <header className="flex h-11 shrink-0 items-center px-5">
-          <h1 className="truncate text-sm font-medium">{title}</h1>
-        </header>
-        {page === 'conversation' && current ? (
+        {page !== 'inbox' && (
+          <header className="flex h-11 shrink-0 items-center px-5">
+            <h1 className="truncate text-sm font-medium">{title}</h1>
+          </header>
+        )}
+        {page === 'inbox' ? (
+          <InboxPage titles={titles} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
+        ) : page === 'conversation' && current ? (
           <>
             <ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} />
             <Composer key={`composer-${current.conversationId}`} conversationId={current.conversationId} engine={engine} archived={current.archived} />

@@ -4,6 +4,7 @@ import {
   ConversationMetadataSchema, ConversationPinsSchema, DesktopConversationListSchema, HealthSchema, InboxFilteredInputSchema, InboxFilteredPageSchema,
   InboxItemSchema, type ConversationMetadata, type ConversationPins, type DesktopBridge,
 } from '@wivyn/contracts';
+import { proactivePreview } from './proactive';
 import { transcriptPreview } from './transcript';
 
 const params = new URLSearchParams(location.search);
@@ -38,8 +39,8 @@ const inboxItems = Array.from({ length: 100 }, () => InboxItemSchema.parse({
 }));
 let unreadPoll = 0;
 let unreadTotal = 3;
-const proactive: Pick<DesktopBridge['proactive'], 'inboxFiltered'> = {
-  inboxFiltered: async raw => {
+// ?unread=… keeps the badge scenarios; otherwise the Inbox world backs every read.
+const unreadPreview: DesktopBridge['proactive']['inboxFiltered'] = async raw => {
     const input = InboxFilteredInputSchema.parse(raw);
     if (engineDown) throw new Error('runtime_unavailable');
     if (unreadScenario === 'loading') return new Promise<never>(() => {});
@@ -54,6 +55,13 @@ const proactive: Pick<DesktopBridge['proactive'], 'inboxFiltered'> = {
     const visible = input.hidden ? [] : inboxItems.slice(0, unreadTotal);
     const end = offset + input.limit;
     return InboxFilteredPageSchema.parse({ items: visible.slice(offset, end), next: end < visible.length ? `preview:${end}` : null });
+};
+const world = proactivePreview(params, conversations);
+const proactive: Partial<DesktopBridge['proactive']> = {
+  ...world,
+  inboxFiltered: async raw => {
+    if (engineDown) throw new Error('runtime_unavailable');
+    return unreadScenario ? unreadPreview(raw) : world.inboxFiltered!(raw);
   },
 };
 const unavailable = (name: string) => () => {

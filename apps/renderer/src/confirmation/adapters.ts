@@ -1,6 +1,7 @@
 // Engine records → the one confirmation shape. Pure functions: the card never sees raw records,
 // and each answer is built from the record itself, so a retry carries the same identity.
-import type { ActionDecision, ActionResult, ExecutionBudget, ReviewedTaskAdmission, Routine, RunNowInput } from '@wivyn/contracts';
+import type { ActionDecision, ActionResult, DesktopBridge, ExecutionBudget, ReviewedTaskAdmission, Routine, RoutineProposalView, RunNowInput } from '@wivyn/contracts';
+import { scheduleText } from '../routines/describe';
 import type { Answer } from './answer-guard';
 import type { ConfirmationModel, ConfirmationStatus, Effect } from './model';
 
@@ -84,3 +85,43 @@ export function fromTaskAdmission(input: ReviewedTaskAdmission, status: Confirma
     status,
   };
 }
+
+type RoutineDecision = Parameters<DesktopBridge['proactive']['confirm']>[0];
+
+const proposalStatus: Record<RoutineProposalView['state'], ConfirmationStatus> = {
+  pending: 'pending', confirmed: 'done', superseded: 'stale', expired: 'expired',
+};
+
+/**
+ * A Routine the Agent proposed. The Engine has no rejection for proposals: one that is not
+ * confirmed simply expires, so the deny answer only sets it aside and starts nothing.
+ */
+export function fromRoutineProposal({ proposal, state }: RoutineProposalView, origin?: string): ConfirmationModel {
+  const revising = proposal.expectedRevision > 0;
+  return {
+    source: 'Routine 提案',
+    title: `${revising ? '修改' : '新建'} Routine「${proposal.title}」`,
+    summary: proposal.content,
+    effects: [
+      ...(revising ? [{ sign: '~' as const, text: `替换第 ${proposal.expectedRevision} 版计划` }] : []),
+      { sign: '+', text: `按时运行：${scheduleText(proposal.schedule, 'always')}` },
+      ...proposal.capabilities.map(c => ({ sign: '+' as const, text: `可使用 ${c.label}` })),
+      budgetEffect(proposal.budget),
+    ],
+    terms: [
+      ...(origin ? [`来自对话「${origin}」。`] : []),
+      '每次运行新建一个后台任务，结果送到收件箱。',
+      '电脑睡眠或 Wivyn 退出时不运行；超过 1 小时没赶上的一次记为错过，不补跑。',
+    ],
+    expiresAt: Date.parse(proposal.expiresAt),
+    irreversible: false,
+    approveLabel: revising ? '确认修改' : '确认 Routine',
+    denyLabel: '忽略',
+    status: proposalStatus[state],
+  };
+}
+
+/** The exact confirmation: same proposal, digest and revision, so a retry converges on one Routine. */
+export const routineDecision = ({ proposal }: RoutineProposalView): RoutineDecision => ({
+  proposalId: proposal.proposalId, digest: proposal.digest, expectedRevision: proposal.expectedRevision,
+});
