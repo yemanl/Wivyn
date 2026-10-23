@@ -35,28 +35,17 @@ cp -n .env.example .env
 pnpm dev
 ```
 
-**This HTTP mode is unauthenticated and for non-private diagnostics only.** It refuses startup if `WIVYN_ALLOWED_WORKSPACE` is present or the selected database has ever been bound to a Workspace, including after grant revocation. Use a separate never-granted data directory for HTTP diagnostics; use Electron for Workspace tools/history. Host and Origin checks are not client authentication.
+**This HTTP mode is unauthenticated and for non-private diagnostics only.** Its conversations have the same ungated computer as the desktop. It is slated for removal (WIVYN-33). Host and Origin checks are not client authentication.
 
 The Engine binds to `127.0.0.1:4318`; the port must be free. Ctrl+C stops it. Restart after engine, contract, or environment edits.
 
 Model access is opt-in. Edit ignored `.env`: set `WIVYN_MODEL_ENABLED=1`, an explicit OpenAI-compatible chat-completions base URL, model ID, and `WIVYN_MODEL_API_KEY`. The example targets a user-managed local gateway; Wivyn does not install or configure that gateway. Only the engine child loads `.env`. Missing keys leave the agent `not_configured`; malformed settings produce `misconfigured`. Neither state executes pending work. Ambient `OPENAI_API_KEY` is ignored. The configured gateway receives conversation context when model access is enabled. HTTPS is required except for explicit `127.0.0.1` gateways.
 
-## Authorize a read-only workspace (Issue #19)
+## Wivyn's computer and home ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md))
 
-Filesystem tools are **off by default**. On macOS or Linux, deliberately set the Engine-only variable in ignored `.env`, then start or restart **Electron with `pnpm dev:desktop`**:
+Every conversation has a real computer: Pi Durable's `read`, `write`, `edit` and `bash`, with no approval step. Tools start in the owner's home directory. **The agent can change or delete anything your user account can**; use git and the transcript to recover.
 
-```sh
-# Use a small synthetic directory first, separate from Wivyn's private data.
-WIVYN_ALLOWED_WORKSPACE=/absolute/path/to/your/workspace
-```
-
-This grants `list_directory`, `read_text_file`, and literal recursive `search_text` to the actual Pi Durable Agent. Tool paths are workspace-relative (`notes/report.txt`); `.` means root. The grant authorizes sending extracted file contents to the **configured model provider**, retaining tool calls/results in private SQLite and reusing them in later conversation context. Removing the variable on restart prevents further file access; it does not erase already persisted content. A database is bound to its first granted canonical root and filesystem identity; use a separate private data directory to change workspaces. Invalid grants fail Engine startup closed.
-
-The unauthenticated HTTP entry (`pnpm dev` / `apps/engine/dist/main.js`) refuses this configuration before opening SQLite or listening. A previously granted database also remains private-IPC-only after the grant is removed, because history can retain file-derived content; HTTP rejection closes any opened Harness and releases its ownership lock before resuming work. Electron utilityProcess and its validated private IPC remain available.
-
-Hidden paths, credential-like names, database/key files, symbolic links, hard-linked files, binary/invalid UTF-8 and oversized files are denied. No write, edit, shell, generic script or network tools are installed. See [Security](docs/SECURITY.md) for the exact policy and resource limits.
-
-**Scope limitation:** use a user-controlled, stable local directory. Portable Node checks do not protect against a hostile local process swapping parent directories between checks, nor against secrets stored under ordinary allowed names. Do not authorize adversarial concurrently modified trees. Windows grants fail closed pending separate validation. Cooperative deadlines cannot forcibly interrupt a blocked filesystem syscall. This is a bounded read policy, not an OS sandbox.
+Wivyn's identity lives in plain files in `~/.wivyn` (override with `WIVYN_HOME`): `SOUL.md` (seeded on first start; who Wivyn is) and `USER.md` (what Wivyn knows about you). Both go into every prompt, together with `AGENTS.md` or `CLAUDE.md` from the working directory. Wivyn may edit them itself. The desktop keeps its database in a fresh `engine-v2` directory; the old `engine` directory is not opened.
 
 ## Exercise a conversation
 
@@ -95,7 +84,7 @@ node scripts/check-docs.mjs
 
 Default tests require no credentials. They use a local deterministic HTTP provider with the actual Pi Durable Harness and SQLite, including answer settlement, idempotency, shutdown/reopen, interrupted generation, safe failures, HTTP boundaries, and process lifecycle. No real-provider quality or speed claim follows from these checks. Lifecycle tests need the fixed dev ports free. Node 22 may print its SQLite experimental warning.
 
-With a separate diagnostic environment that omits `WIVYN_ALLOWED_WORKSPACE`, to exercise a configured real provider explicitly, stop the dev server and run `node --env-file=.env scripts/real-provider-check.mjs`. It sends one synthetic prompt, checks the committed answer across two engine processes, retries the same request, and removes its temporary database. Port 4318 must be free. It outputs synthetic IDs and an answer hash without printing the key or provider diagnostics. See the recorded restart evidence.
+To exercise a configured real provider explicitly, stop the dev server and run `node --env-file=.env scripts/real-provider-check.mjs`. It sends one synthetic prompt, checks the committed answer across two engine processes, retries the same request, and removes its temporary database. Port 4318 must be free. It outputs synthetic IDs and an answer hash without printing the key or provider diagnostics. See the recorded restart evidence.
 
 After building, `node --env-file-if-exists=.env apps/engine/dist/main.js` from the repository root runs the built Engine the same way.
 

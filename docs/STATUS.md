@@ -13,11 +13,12 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Independent recovery | All user conversations configured before scheduling; interrupted calls can replay; archive never aborts work | A held while B/C answer; archived A recovers after reopen |
 | Desktop admission journal | Version 2, up to 64 unresolved conversations; legacy single payload accepted; only exact matching snapshot clears its entry; short mutations and per-conversation ACK queues | Atomic mode-0600 writes, corrupt/duplicate rejection, real-window ambiguous/restart scenarios |
 | Selection / drafts | Main persists selected UUID separately; corrupt preferences warn/fall back without overwriting; in-window drafts and scroll positions belong to each conversation | Real-window switching and restart tests; ordinary drafts are not saved on quit |
-| Read-only workspace tools | Merged PR #20; existing three tools apply to every authorized user conversation | Existing adversarial/replay suite plus new-conversation isolation and revocation tests |
+| Computer (v2 core) | Every conversation has Pi Durable `read`/`write`/`edit`/`bash`, ungated, starting in the home directory ([ADR-0014](DECISIONS/0014-v2-architecture.md)); the read-only workspace tools are no longer installed | Real-Harness bash call writes a file (`core/computer.test.ts`) |
+| Context (v2 core) | Prompt assembled from `~/.wivyn/SOUL.md` (seeded), `USER.md`, the working directory's `AGENTS.md`/`CLAUDE.md` and the environment; desktop data starts fresh in `engine-v2` | Same test checks identity files in the system prompt |
 | HTTP diagnostic | v1 root-only, unauthenticated; current/prior workspace binding or sticky memory history prevents startup before recovery/listening; dynamic supplied-Agent checks | Existing native HTTP / process tests retained |
 | Security boundary | Renderer sandbox, context isolation, strict sender/payload checks, CSP and private IPC | Existing Electron security assertions retained; [Security](SECURITY.md) |
 | Manual long-term memory | Issue #27 integration: Session store, native read tools, private CRUD and existing management UI | Integration evidence |
-| Approved text actions | Private exact-preview create/replace; durable intent and startup reconciliation | P1-004D evidence |
+| Approved text actions | No longer installed (superseded by the computer core); code removal in WIVYN-33 | — |
 | Local Skills | Explicit Engine directory, default-disabled discovery, persistent enablement, native list/read | P1-004D evidence |
 | Agent activity | Native watch projection over bounded private v5 mailboxes, snapshot reattachment | P1-004D evidence |
 | Proactive plans, budgets and Inbox | P1-006D production entrypoints on this review branch; exact owner confirmation, paged task/result history, default-off resident/notifications | Connected and Electron evidence |

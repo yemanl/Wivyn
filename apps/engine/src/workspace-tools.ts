@@ -1,3 +1,4 @@
+// Superseded by the computer core (ADR-0014); only the uninstalled Actions module and the legacy fixture still use it (WIVYN-33).
 import { constants } from 'node:fs';
 import { lstat, open, opendir, realpath } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';

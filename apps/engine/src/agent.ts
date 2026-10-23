@@ -3,7 +3,7 @@ import { createConversationPins } from './conversation-pins.js';
 import { z } from 'zod';
 import { randomUUID, createHash } from 'node:crypto';
 import { mkdir, rmdir, unlink, writeFile, realpath } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
+import { resolve } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, defineDocFamily, Harness, defineExtension, section, hook, GenerationTask, CompactionTask, LiveDoc } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
@@ -16,10 +16,11 @@ import { planAutomaticMemories } from './memory/consolidator.js';
 import { createMemoryStore } from './memory/store.js';
 import { createMemoryExtension } from './memory/extension.js';
 import { MemoryCreateSchema } from './memory/domain.js';
-import { workspaceTools } from './workspace-tools.js';
+import { computerEnv, computerExtension } from './core/computer.js';
+import { createContextExtension, prepareHome, wivynHome } from './core/context.js';
 import { providerFromEnvironment } from './provider.js';
 import type { ProviderConfiguration } from './provider.js';
-import { createActionStore, createActionFilesystem, createActionService, createActionExtension } from './actions/index.js';
+import { createActionStore, createActionFilesystem, createActionService } from './actions/index.js';
 import { createSkillsLoader, createSkillsExtension, createSkillSettingsPort, SkillSettingsDoc } from './skills/index.js';
 import type { SkillsLoader } from './skills/index.js';
 import type { Extension, Tx, ConversationId, SubmissionRecord, EntryRecord, EntryId } from '@earendil-works/pi-durable';
@@ -56,10 +57,6 @@ const ResultReferenceDoc = defineDocFamily<{ resultId: string | null }, null>({
 });
 const LearningBoundary = defineDoc<{ after: number }>({
   kind: 'wivyn.memory.learning-boundary', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ after: 0 }),
-});
-const WorkspaceGrant = defineDoc<{ identity: string | null }>({
-  kind: 'wivyn.workspace-grant', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
-  initial: () => ({ identity: null }),
 });
 const RegistrySchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema.extend({ nativeId: z.number().int().nonnegative() })).min(1) }).superRefine((value, ctx) => {
   for (const key of ['conversationId', 'nativeId'] as const) if (new Set(value.conversations.map(item => item[key])).size !== value.conversations.length) ctx.addIssue({ code: 'custom', message: 'Duplicate conversation identity' });
@@ -103,11 +100,11 @@ export class PrivateTransportRequiredError extends Error {
   constructor() { super('Workspace and memory data and history require private Engine IPC. Use Electron; the HTTP development adapter is disabled.'); }
 }
 
-export async function openAgent({ dataDirectory = resolve('data'), provider = providerFromEnvironment(), workspace = process.env.WIVYN_ALLOWED_WORKSPACE, skillsRoot = process.env.WIVYN_SKILLS_DIRECTORY, transport = 'private', desktop, execution = executionFromEnvironment() }: {
+export async function openAgent({ dataDirectory = resolve('data'), home = wivynHome(), provider = providerFromEnvironment(), skillsRoot = process.env.WIVYN_SKILLS_DIRECTORY, transport = 'private', desktop, execution = executionFromEnvironment() }: {
   desktop?: Pick<import('./proactive-contracts/ports.js').InboxModulePorts, 'notifications' | 'resident'>;
-  dataDirectory?: string; provider?: ProviderConfiguration; workspace?: string; skillsRoot?: string; transport?: 'private' | 'http'; execution?: { web?: WebPorts; mcpServers: readonly McpServerConfig[] };
+  dataDirectory?: string; home?: string; provider?: ProviderConfiguration; skillsRoot?: string; transport?: 'private' | 'http'; execution?: { web?: WebPorts; mcpServers: readonly McpServerConfig[] };
 } = {}) {
-  if (transport === 'http' && (workspace !== undefined || skillsRoot !== undefined || execution.web?.enabled() || execution.mcpServers.length > 0)) throw new PrivateTransportRequiredError();
+  if (transport === 'http' && (skillsRoot !== undefined || execution.web?.enabled() || execution.mcpServers.length > 0)) throw new PrivateTransportRequiredError();
   await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
   const lock = resolve(dataDirectory, 'engine.lock');
   await mkdir(lock, { mode: 0o700 }).catch(() => { throw new Error('Engine data directory is already locked. See README ownership recovery instructions.'); });
@@ -117,15 +114,12 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
   try {
     await writeFile(resolve(lock, 'owner'), `${process.pid}\n`, { mode: 0o600 });
     release = async () => { await unlink(resolve(lock, 'owner')); await rmdir(lock); };
-    const grant = await workspaceTools(workspace, dataDirectory);
-    const extension = grant?.extension;
+    await prepareHome(home);
+    const contextExtension = createContextExtension(home);
     let loader: SkillsLoader | undefined;
     let canonicalSkills: string | undefined;
     if (skillsRoot !== undefined) {
-      const checked = await workspaceTools(skillsRoot, dataDirectory);
-      if (!checked) throw new Error('Invalid Skills directory.');
-      canonicalSkills = checked.root;
-      if (grant && (canonicalSkills === grant.root || canonicalSkills.startsWith(grant.root + sep) || grant.root.startsWith(canonicalSkills + sep))) throw new Error('Skills directory overlaps workspace.');
+      canonicalSkills = await realpath(skillsRoot);
     }
     const skillsExtension = canonicalSkills ? createSkillsExtension({
       list: signal => { if (!loader) throw new Error('Skills not initialized'); return loader.list(signal); },
@@ -133,7 +127,6 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     }) : undefined;
     let actions: ReturnType<typeof createActionService>;
     let resolvePublic: (nativeId: number) => Promise<string> = async () => { throw new Error('Actions not initialized'); };
-    const actionExtension = transport === 'private' && grant ? createActionExtension({ propose: (...args) => actions.propose(...args) }, nativeId => resolvePublic(nativeId)) : undefined;
     let closing: Promise<void> | undefined;
     let sealed = false;
     let dispatchEpoch = 0;
@@ -238,7 +231,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     const memoryExtension = transport === 'private' ? createMemoryExtension({
       list: input => memory.list(input), get: id => memory.get(id), search: input => memory.search(input),
     }) : undefined;
-    const extensions = [...(webExtension ? [webExtension] : []), ...(mcpExtension ? [mcpExtension] : []), ...(skillsExtension ? [skillsExtension] : []), ...(actionExtension ? [actionExtension] : []), ...(extension ? [extension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(routineExtension ? [routineExtension] : []), ...(automatic ? [automatic.extension] : [])].map(guarded);
+    const extensions = [...(webExtension ? [webExtension] : []), ...(mcpExtension ? [mcpExtension] : []), ...(skillsExtension ? [skillsExtension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(routineExtension ? [routineExtension] : []), ...(automatic ? [automatic.extension] : [])].map(guarded);
     const dispatchExtension = defineExtension({ name: 'wivyn.dispatch', hooks: [
       hook(GenerationTask, { beforeRequest: async (_request, api, ctx) => {
         await dispatch(api.conversationId, null, {});
@@ -276,9 +269,11 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     });
     const registry = createRegistry();
     registry.install(dispatchExtension);
+    registry.install(contextExtension);
+    registry.install(computerExtension);
     for (const extension of extensions) registry.install(extension);
     const harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'session.sqlite')), {
-      models: provider.models, registry, onReport: () => {},
+      models: provider.models, registry, env: computerEnv, onReport: () => {},
     }, context);
     opened = harness;
     memory = createMemoryStore(harness);
@@ -287,7 +282,6 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     let readiness = provider.readiness;
     harness.subscribeClose(() => { readiness = 'unavailable'; });
     const root = await harness.root(context);
-    const previousGrant = await harness.snapshot(WorkspaceGrant, root.id, context);
     const historicalSkills = await harness.snapshot(SkillHistory, context);
     const settings = await harness.snapshot(SkillSettingsDoc, context);
     if (historicalSkills !== undefined) z.strictObject({ private: z.boolean() }).parse(historicalSkills);
@@ -296,7 +290,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     if (webHistory?.revoked) webEnabled = false;
     const mcpSettings = validateSettings(await harness.snapshot(McpSettingsDoc, context) ?? initialSettings());
     const taskHistory = (await Promise.all([hasBackgroundTaskHistory(harness), hasRoutineHistory(harness), hasInboxHistory(harness), hasDeliveryHistory(harness)])).some(Boolean);
-    const requiresPrivateTransport = webInstalled || webHistory?.private === true || execution.mcpServers.length > 0 || mcpSettings.privateHistory || mcpSettings.servers.length > 0 || taskHistory || grant !== undefined || previousGrant?.identity != null || canonicalSkills !== undefined || historicalSkills?.private === true || settings !== undefined;
+    const requiresPrivateTransport = webInstalled || webHistory?.private === true || execution.mcpServers.length > 0 || mcpSettings.privateHistory || mcpSettings.servers.length > 0 || taskHistory || canonicalSkills !== undefined || historicalSkills?.private === true || settings !== undefined;
     if (transport === 'http' && (requiresPrivateTransport || everMemory)) throw new PrivateTransportRequiredError();
     if (webInstalled) await harness.commit(async tx => { (await tx.doc(WebHistory)).private = true; }, context);
     if (transport === 'private') mcp = await McpService.open(execution.mcpServers, createMcpSettingsPort(harness), [process.env.WIVYN_MODEL_API_KEY ?? '', process.env.WIVYN_WEB_API_KEY ?? '']);
@@ -315,12 +309,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
       const parsed = RegistrySchema.parse(index);
       if (parsed.conversations[0]?.nativeId !== root.id || parsed.conversations[0].conversationId !== ledger.conversationId) throw new Error('Invalid root mapping.');
     }, context);
-    if (grant) await root.commit(async tx => {
-      const stored = await tx.doc(WorkspaceGrant, root.id);
-      if (stored.identity !== null && stored.identity !== grant.identity) throw new Error('Workspace grant changed; use a separate Engine data directory.');
-      stored.identity = grant.identity;
-    }, context);
-    actions = createActionService(createActionStore(harness), createActionFilesystem({ dataDirectory, currentGrant: async () => grant ? { root: grant.root, identity: grant.identity } : undefined }));
+    actions = createActionService(createActionStore(harness), createActionFilesystem({ dataDirectory, currentGrant: async () => undefined }));
     for (const pending of await actions.pendingRecovery()) await actions.reconcile(pending.proposalId, pending.conversationId);
     const index = async () => RegistrySchema.parse(await harness.snapshot(Conversations, context));
     const pins = createConversationPins(harness, async tx =>
@@ -349,7 +338,9 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     let pendingTaskAttachments = 0;
     const attachments = new Map<string, Awaited<ReturnType<typeof attachActivity>>>();
 
-    const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: extensions.flatMap(item => item.tools ?? []), extensions: [...extensions, dispatchExtension] };
+    // Context renders first; computer and the other extensions follow in install order.
+    const core = [contextExtension, computerExtension];
+    const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: [...core, ...extensions].flatMap(item => item.tools ?? []), extensions: [...core, ...extensions, dispatchExtension] };
     // Configure every handle before the first submit enables scheduling across the session.
     const handles = [];
     for (const entry of (await index()).conversations) {
@@ -362,7 +353,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
     const taskTools = taskExtensions.flatMap(e => e.tools ?? []);
     async function permissions(tx: Tx) {
       const settings = validateSettings(await tx.doc(McpSettingsDoc));
-      return [...(grant ? [`workspace:${createHash('sha256').update(grant.identity).digest('hex')}`] : []), ...(webEnabled && execution.web?.enabled() ? [`web:${execution.web.search?.id ?? 'none'}`] : []),
+      return [...(webEnabled && execution.web?.enabled() ? [`web:${execution.web.search?.id ?? 'none'}`] : []),
         ...settings.servers.filter(s => s.enabled && serverIdentities.get(s.id) === s.identity).flatMap(s => s.tools.map(t => `mcp:${s.id}:${s.identity}:${t}`))];
     }
     async function capabilitySelections(tx: Tx) {
@@ -606,7 +597,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
           try {
             const source = await tasks!.observation(binding);
             const attachment = await attachActivity({ conversation: source.conversation, conversationId: binding.taskId,
-              recentRequestIds: async () => [source.requestId], secrets: [await realpath(dataDirectory), ...(grant ? [grant.root] : []), process.env.WIVYN_MODEL_API_KEY ?? '', process.env.WIVYN_WEB_API_KEY ?? ''],
+              recentRequestIds: async () => [source.requestId], secrets: [await realpath(dataDirectory), process.env.WIVYN_MODEL_API_KEY ?? '', process.env.WIVYN_WEB_API_KEY ?? ''],
             }, context);
             attachments.set(attachment.streamId, attachment);
             return { streamId: attachment.streamId };
@@ -669,7 +660,7 @@ export async function openAgent({ dataDirectory = resolve('data'), provider = pr
           if (chatStream) { await attachments.get(chatStream)?.close(); attachments.delete(chatStream); }
           const attachment = await attachActivity({ conversation, conversationId,
             recentRequestIds: async () => (await ledger(conversation)).requests.map(r => r.requestId),
-            secrets: [await realpath(dataDirectory), ...(grant ? [grant.root] : []), ...(canonicalSkills ? [canonicalSkills] : []), process.env.WIVYN_MODEL_API_KEY ?? '', process.env.WIVYN_WEB_API_KEY ?? ''],
+            secrets: [await realpath(dataDirectory), ...(canonicalSkills ? [canonicalSkills] : []), process.env.WIVYN_MODEL_API_KEY ?? '', process.env.WIVYN_WEB_API_KEY ?? ''],
           }, context);
           attachments.set(attachment.streamId, attachment); chatStream = attachment.streamId;
           return { streamId: attachment.streamId };

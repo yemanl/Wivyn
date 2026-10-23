@@ -31,8 +31,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const rendererRoot = resolve(here, '../../renderer/dist');
 const workerPath = resolve(here, __WIVYN_TEST__ && process.argv.includes('--test-execution') ? '../../engine/dist/desktop-e2e.js' : '../../engine/dist/desktop.js');
 const workerEnv = { ...process.env };
-// Provider settings and workspace grant are forwarded only to the worker.
-for (const name of Object.keys(process.env)) if ((name === 'WIVYN_ALLOWED_WORKSPACE' || name === 'WIVYN_SKILLS_DIRECTORY' || name.startsWith('WIVYN_WEB_') || name === 'WIVYN_MCP_SERVERS') || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
+// Provider settings are forwarded only to the worker.
+for (const name of Object.keys(process.env)) if ((name === 'WIVYN_SKILLS_DIRECTORY' || name.startsWith('WIVYN_WEB_') || name === 'WIVYN_MCP_SERVERS') || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { resident?.open(); });
 protocol.registerSchemesAsPrivileged([{ scheme: 'wivyn', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -130,7 +130,8 @@ async function privateValue(request: DesktopRequest) {
 let selectionQueue: Promise<unknown> = Promise.resolve();
 
 async function start() {
-  const directory = resolve(process.env.WIVYN_DATA_DIRECTORY ?? resolve(app.getPath('userData'), 'engine'));
+  // v2 starts from fresh data (ADR-0014); the old `engine` directory is left untouched.
+  const directory = resolve(process.env.WIVYN_DATA_DIRECTORY ?? resolve(app.getPath('userData'), 'engine-v2'));
   await mkdir(directory, { recursive: true, mode: 0o700 });
   pendingPath = resolve(directory, 'desktop-pending.json');
   selectionPath = resolve(directory, 'desktop-selection.json');
