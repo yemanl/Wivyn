@@ -28,7 +28,7 @@ export function PageTabs({ className, ...props }: React.ComponentProps<'nav'>) {
 }
 export function PageTab({ active, className, ...props }: React.ComponentProps<'button'> & { active: boolean }) {
   return <button type="button" aria-current={active ? 'page' : undefined} className={cn(
-    'h-7 rounded-md px-3 text-[13px] font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+    'h-7 rounded-md px-3 text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
     active && 'bg-foreground/10 text-foreground', className)} {...props} />;
 }
 

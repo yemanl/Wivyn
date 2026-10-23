@@ -50,7 +50,33 @@ function lifecycle(summary: TaskSummary): TaskLifecycle {
 }
 const page = <T,>(items: T[]) => ({ items, next: null });
 
+// Custody journals (Main-owned in the app). `?custody=1` seeds one retained entry of each kind.
+const seeded = typeof location !== 'undefined' && new URLSearchParams(location.search).has('custody');
+export const runNowInput = { conversationId: conversation, routineId: id(300), expectedRevision: 2, requestId: id(330) };
+export let runNowEntries = seeded ? [{ input: runNowInput, capturedAt: ago(4) }] : [];
+export const admission = { taskId: id(403), conversationId: conversation, requestId: id(413), content: '把行程表保存到 ~/Documents/Travel/kyoto.md', budget, retryOf: null, capabilities: [capabilities[1]!] };
+export let confirmationEntries = seeded ? [admission] : [];
+const runNowRequests = {
+  summaries: async () => runNowEntries,
+  read: async () => runNowEntries[0]!,
+  reconcile: async (input: typeof runNowInput) => ({ input, disposition: 'absent' as const }),
+  retry: async (input: typeof runNowInput) => ({ input, disposition: 'absent' as const }),
+  acknowledge: async () => { runNowEntries = []; },
+  release: async () => { runNowEntries = []; },
+  capture: async () => { throw new Error('unavailable'); },
+  legacyAck: async () => { throw new Error('unavailable'); },
+};
+const confirmations = {
+  summaries: async () => confirmationEntries.map(({ conversationId, taskId, requestId }) => ({ conversationId, taskId, requestId })),
+  read: async () => confirmationEntries[0]!,
+  reconcile: async (input: typeof admission) => ({ input, disposition: 'absent' as const }),
+  retry: async () => undefined,
+  acknowledge: async () => { confirmationEntries = []; },
+  release: async () => { confirmationEntries = []; },
+};
+
 export const proactive = {
+  runNowRequests, confirmations,
   capabilities: async () => capabilities,
   proposal: async () => proposal,
   pendingProposals: async () => page([{ proposalId: proposal.proposal.proposalId, routineId: proposal.proposal.routineId, conversationId: conversation, title: proposal.proposal.title, expectedRevision: 0, expiresAt: proposal.proposal.expiresAt }]),
