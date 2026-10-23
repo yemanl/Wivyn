@@ -119,14 +119,11 @@ returns the same pending preview, without renewing expiry. The extension has no
 confirm/resume/control/Connect/authorization tool. Install only for ordinary
 private chats, never task or extraction agents. D owns production registration.
 
-Controlled `RoutineCenter` and `RoutineEditor` live in renderer features/routines.
-Their [README](../../../renderer/src/features/routines/README.md) describes parent
-ownership, accessibility and transport seams. These are unmounted components.
 
 ## Verification and Integrator checklist
 
 ```sh
-pnpm exec tsx --conditions=development --test apps/engine/src/routines/*.test.ts apps/renderer/src/features/routines/*.test.ts
+pnpm exec tsx --conditions=development --test apps/engine/src/routines/*.test.ts
 ```
 
 D must: add these globs to default test discovery; install the proposal extension

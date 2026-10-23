@@ -4,7 +4,7 @@ Status: **Pi Durable + SQLite Engine merged in [PR #4](https://github.com/Yeman-
 
 ## Current implementation
 
-`apps/web` validates health through `packages/contracts`; it remains a connection diagnostic. Node HTTP in `apps/engine/src/server.ts` validates Host, Origin, JSON size, and submissions. `agent.ts` alone owns the actual Harness and SQLite. Its per-conversation admissions v1 document stores the stable UUID and ordered immutable request reservations; the session registry maps public UUIDs to native handles. It reconciles admission before resuming configured work. Snapshot translation reads native committed answers and exposes app schemas, never raw runtime records. `provider.ts` owns explicit model configuration and credentials. Issue #19 adds an opt-in read-only workspace extension; without a grant the registry contains no file tools.
+Node HTTP in `apps/engine/src/server.ts` validates Host, Origin, JSON size, and submissions. `agent.ts` alone owns the actual Harness and SQLite. Its per-conversation admissions v1 document stores the stable UUID and ordered immutable request reservations; the session registry maps public UUIDs to native handles. It reconciles admission before resuming configured work. Snapshot translation reads native committed answers and exposes app schemas, never raw runtime records. `provider.ts` owns explicit model configuration and credentials. Issue #19 adds an opt-in read-only workspace extension; without a grant the registry contains no file tools.
 
 An exclusive engine directory lock protects the single-writer invariant; stale locks require manual recovery. Shutdown aborts unfinished generation, awaits Harness close, then releases ownership. Missing configuration leaves pending work paused. See [run and recovery instructions](../README.md).
 
@@ -420,85 +420,6 @@ remain unchanged. Conditions/bounds are in the
 [v14 contract](CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119).
 
 
-## T-8 desktop presentation ownership
+## Desktop renderer
 
-`apps/renderer/src/DesktopShell.tsx` composes the generated Nova Sidebar and
-Resizable primitives. Zustand owns shell panel selection and bounded sidebar
-width only; the persistent app-local Electron session retains the width through
-Quit. Engine snapshots, conversation selection, drafts, committed reports and
-operation/recovery identities keep their existing owners. The renderer writes no
-Engine data into browser storage. Window and protocol registration share one
-partition constant; sandbox, sender validation, permissions and network denial
-remain intact. Exact task navigation without a report reveals its instructions
-once inside its panel, using the existing focus-source guard. Reports retain their
-own reading lifecycle. See the acceptance/provenance record.
-
-
-## T-9 conversation presentation ownership
-
-The saved Transcript composes AI Elements Conversation/Message; its existing
-Find, per-conversation offset and follow controller retains sole reading ownership
-through the library's public scroller reference and target callback. Prompt Input
-uses the existing controlled draft/admission handler, including native text paste,
-length and composition/229 guards. No renderer model-request path is introduced:
-AI SDK imports are types only. Activity's existing reducer/attachment projects into
-library trace/status components, while committed answers remain in saved history.
-The source/evidence record maps
-component provenance, retained behavior, exact dependencies and real Electron proof.
-
-
-### T-10 owner-confirmation presentation
-
-`OwnerConfirmation` composes generated AI Elements Confirmation and Nova Alert;
-its native section retains the caller's accessible identity, keyboard handler and
-ref. Existing callbacks use ConfirmationAction/Button directly so visibility restricted to approval requests cannot remove terminal or recovery
-controls. Only presentation
-status is mapped into the library; no AI SDK model execution or approval transport
-is installed. Native file/routine/task/memory controllers remain authoritative.
-See provenance and acceptance evidence.
-
-
-### T-11 shared work-row presentation
-
-WorkRow composes Nova Item slots around native li nodes, forwarding public hooks,
-attributes and refs. Domain consumers retain list order, callbacks and state.
-T-9 trace primitives and T-10 Confirmation remain nested presentation, with no
-second execution or result-reading owner. Late exact-detail reveal consumes its
-one-time request while respecting a focused parent control, avoiding layout-driven
-scroll over that control. The evidence record
-binds current source, actual checks and matched native captures.
-
-
-### Shared desktop feature surfaces (T-12)
-
-Existing domain components compose Nova Item/WorkRow, form primitives and Switch.
-One renderer feature stylesheet replaces memory/MCP-specific styles, and preserves
-native input/select/disclosure semantics and all focus/scroll/controller ownership.
-Memory authority maps to the canonical owner/learning text colors independently
-of original source attribution. No Engine/IPC/DTO or persistence layer changes.
-See the T-12 implementation and verification map.
-
-
-### Durable manual pin order (T-13 / Issue #136)
-
-The existing private v8 pin boundary now carries full-order/expected-revision
-reorder. Engine atomically validates current membership and revision in the same
-native Session document; manualOrder records explicit owner-selected order while
-uninitialized order retains registry presentation. Existing set/unset, byte/sender
-checks and ordinary conversation/admission state remain. Renderer captures one
-operation, reconciles without replay and retries only that unchanged operation.
-Dnd-kit owns gesture/accessibility/cancellation; confirmed data alone ranks DOM.
-No Renderer storage, model capability or new host authority is added. Legacy
-renderer CSS is retired into canonical/component owners. Scope rationale and
-actual checks are in the T-13 record.
-
-
-### Complete renderer design coverage (T-14 / Issue #138)
-
-The actual mounted feature inventory lives in [the design baseline](design/README.md#implemented-feature-inventory-t-14--issue-138).
-Existing Nova controls now also compose shell reading tools, native task/routine
-configuration and exact recovery inspectors. Shared feature-page form/inspector
-rules supply presentation; domain controllers, direct native controls/refs and
-state ownership remain. No transport, storage, runtime, navigation or security
-boundary is changed. Existing native Checkbox/fieldset/details and exact operation
-callbacks remain in place; compact local Find retains its separate geometry.
+`apps/renderer` is being rewritten ([ADR-0011](DECISIONS/0011-frontend-v2.md)). It reaches the Engine only through the preload bridge `window.wivyn`; Engine data never goes into browser storage, and UI state stays in the renderer.

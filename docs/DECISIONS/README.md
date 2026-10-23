@@ -17,3 +17,4 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 
 - [ADR-0009: Exact-head local verification and optional manual Actions](0009-local-verification-gates.md)
 - [ADR-0010: Lean verification](0010-lean-verification.md)
+- [ADR-0011: Frontend v2, a full renderer rewrite on a fixed stack](0011-frontend-v2.md)

@@ -1,0 +1,15 @@
+{
+  "$comment": "The only packages @wivyn/renderer may depend on: one library per job. Adding a package or a job needs the owner's approval and an update to docs/design/README.md#stack-one-library-per-job.",
+  "jobs": [
+    { "job": "Runtime", "library": "React", "packages": ["react", "react-dom", "@types/react", "@types/react-dom", "@wivyn/contracts"] },
+    { "job": "Base components", "library": "shadcn/ui Nova (Radix)", "packages": ["radix-ui", "class-variance-authority", "cn", "cmdk"] },
+    { "job": "Agent components", "library": "AI Elements, prompt-kit, Cult UI", "packages": ["use-stick-to-bottom", "@radix-ui/react-use-controllable-state", "ai", "nanoid"] },
+    { "job": "Styling", "library": "Tailwind CSS v4", "packages": ["tailwindcss", "@tailwindcss/vite"] },
+    { "job": "Icons", "library": "Lucide", "packages": ["lucide-react"] },
+    { "job": "Motion", "library": "Motion", "packages": ["motion"] },
+    { "job": "Layout", "library": "react-resizable-panels", "packages": ["react-resizable-panels"] },
+    { "job": "Drag and drop", "library": "dnd-kit", "packages": ["@dnd-kit/react", "@dnd-kit/dom"] },
+    { "job": "Client state", "library": "Zustand", "packages": ["zustand"] },
+    { "job": "Toasts", "library": "Sonner", "packages": ["sonner"] }
+  ]
+}

@@ -5,29 +5,10 @@ import { mkdtemp, rm, readFile, writeFile, mkdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRunNowCustody, readRunNowRequests, RunNowPreflightError } from '../run-now-requests.js';
-import { createRunReceipt, createRunReceiptSession } from '../../../renderer/src/features/routines/run-receipt.js';
-import { createRunNowRecovery, createRunNowRecoverySession } from '../../../renderer/src/features/routines/run-now-recovery.js';
 import type { RunNowInput, Occurrence, Routine } from '@wivyn/contracts';
 const input = (): RunNowInput => ({ conversationId: randomUUID(), routineId: randomUUID(), requestId: randomUUID(), expectedRevision: 1 });
 const ack = (i: RunNowInput): Occurrence => ({ occurrenceId: randomUUID(), routineId: i.routineId, revision: i.expectedRevision, kind: 'run_now', scheduledAt: new Date().toISOString(), status: 'reserved', reason: 'none', taskId: null });
 async function fixture() { const directory = await mkdtemp(join(tmpdir(), 'wivyn-run-custody-')); return { path: join(directory, 'desktop-run-now-requests.json'), close: () => rm(directory, { recursive: true, force: true }) }; }
-test('regression: destroy every Renderer receipt/session after a lost committed ACK; real-disk custody restores the original tuple without resend', async () => {
-  const f = await fixture(); let sends = 0; const committed = new Map<string, Occurrence>();
-  const ports = { compare: async (i: RunNowInput) => committed.has(i.requestId) ? { input: i, disposition: 'accepted' as const, acknowledgement: committed.get(i.requestId)! } : { input: i, disposition: 'absent' as const }, forward: async (i: RunNowInput) => { assert.deepEqual((await readRunNowRequests(f.path))[0]!.input, i); sends++; committed.set(i.requestId, ack(i)); throw new Error('runtime_unavailable'); } };
-  try {
-    let custody = await createRunNowCustody(f.path, ports);
-    const i = input(); const routine: Routine = { routineId: i.routineId, revision: 1, conversationId: i.conversationId, title: 'Original', content: 'Saved', capabilities: [], budget: { modelRequests: 1, toolCalls: 0, durationMs: 1000 }, schedule: { kind: 'once', zone: 'UTC', at: '2099-10-21T00:00:00.000Z' }, status: 'active', confirmedAt: new Date().toISOString(), nextAt: null };
-    const old = createRunReceipt({ runNow: async () => { throw new Error('bypass'); }, runNowRequests: custody }, createRunReceiptSession());
-    await assert.rejects(old.operation(routine)()); old.dispose(); custody.seal(); await custody.drain();
-    const saved = (await readRunNowRequests(f.path))[0]!;
-    assert.equal(createRunReceiptSession().state().receipt, null); // The old implementation loses its only identity here.
-    custody = await createRunNowCustody(f.path, ports);
-    const recovery = createRunNowRecovery(custody, createRunNowRecoverySession());
-    await recovery.refresh(); await recovery.inspect(saved.input); await recovery.compare();
-    assert.equal(recovery.state().phase, 'accepted'); assert.deepEqual(recovery.state().entry, saved); assert.equal(sends, 1);
-    await recovery.acknowledge(); assert.deepEqual(await readRunNowRequests(f.path), []); assert.equal((await stat(f.path)).mode & 0o777, 0o600);
-  } finally { await f.close(); }
-});
 test('captured absent request survives recreation; retries unchanged only explicitly and acceptance wins a retry race', async () => {
   const f = await fixture(); const i = input(); let accepted: Occurrence | null = null, sends = 0;
   const ports = { compare: async (v: RunNowInput) => accepted ? { input: v, disposition: 'accepted' as const, acknowledgement: accepted } : { input: v, disposition: 'absent' as const }, forward: async (v: RunNowInput) => { assert.deepEqual(v, i); sends++; if (sends === 1) throw new Error('runtime_unavailable'); accepted = ack(v); return accepted; } };

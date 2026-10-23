@@ -1,6 +1,6 @@
 # ADR-0010: Lean verification
 
-Status: owner decision, 2026-10-23. Supersedes the "complete isolated Electron suite", exact-head evidence and per-Issue evidence-record requirements of [ADR-0009](0009-local-verification-gates.md) and [AUTONOMOUS-DEVELOPMENT](../AUTONOMOUS-DEVELOPMENT.md). ADR-0006's choice of Electron with Playwright stays. Amended the same day by the owner: desktop E2E runs on demand, not on every change (see Decision).
+Status: owner decision, 2026-10-23. Supersedes the "complete isolated Electron suite", exact-head evidence and per-Issue evidence-record requirements of [ADR-0009](0009-local-verification-gates.md) and [AUTONOMOUS-DEVELOPMENT](../AUTONOMOUS-DEVELOPMENT.md). ADR-0006's choice of Electron with Playwright stays. Amended by [ADR-0011](0011-frontend-v2.md): the UI journeys were removed with the old renderer and come back as the new one is built. Amended the same day by the owner: desktop E2E runs on demand, not on every change (see Decision).
 
 ## Context
 

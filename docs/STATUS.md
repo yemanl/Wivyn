@@ -26,16 +26,15 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 
 ## Desktop UI
 
-The renderer was rebuilt in October 2026 on shadcn/ui (Nova), AI Elements and Tailwind v4, with Preflight on and no override stylesheets. The rules are in [the redesign baseline](design/README.md#renderer-rebuild-2026-10).
-- **Shell:** inset sidebar (new conversation, Routines & inbox, search, conversation list, Memories and Skills & actions), a header with icon actions, the conversation and a card composer.
-- **Feature pages:** Routines & inbox (Inbox, Routines, Tasks and Settings views), Memories, Skills & actions and the exact file-action review share `components/feature-page.tsx`.
-- **Design preview:** `apps/renderer/preview/` renders the app in a browser with contract-validated sample data.
+The previous renderer was deleted on 2026-10-23 and is being rewritten from an empty package ([ADR-0011](DECISIONS/0011-frontend-v2.md)). **The desktop window currently shows only a placeholder with Engine readiness**: conversations, Inbox, Routines, Memories and Settings have no UI until they are rebuilt. The Engine and its data are unaffected.
+- **Foundation:** brand tokens, Motion and Sonner providers, the typed bridge accessor and a dependency guard for the [stack](design/README.md#stack-one-library-per-job).
+- **Design preview:** `apps/renderer/preview/` renders the UI in a browser with contract-validated sample data.
 
 ## Verification
 
 The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
 - `pnpm test` runs the Engine, contract, desktop-main and script tests: durable data, safety policies, IPC validation and the native-E2E guard.
-- `pnpm e2e:isolated` runs the [desktop smoke suite](E2E.md). On 2026-10-23 on this branch, 6/6 passed in 49 s (OrbStack Linux arm64, Xvfb).
+- `pnpm e2e:isolated` runs the [desktop smoke suite](E2E.md), currently the security boundary only.
 
 ## Limits
 
