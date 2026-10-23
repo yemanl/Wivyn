@@ -35,12 +35,12 @@ pnpm exec tsx --conditions=development --test apps/renderer/src/features/routine
 ```
 
 See [Engine wiring checklist](../../../../engine/src/routines/README.md) and
-[evidence](../../../../../docs/evidence/p1-006a/README.md).
+evidence.
 
 
 ## D mounted parent
 
-`../../../ProactivePanel.tsx` now supplies verified origin, exact revision/digest, current UTC clock, authoritative public capability choices, retained original retry closures, proposal discovery/get and paged occurrences. It strips current-record metadata when creating a revised definition and supports revising pending previews. Default tests include the module suite; [actual Electron flows](../../../../../docs/evidence/p1-006d/README.md) provide mounted production evidence.
+`../../../ProactivePanel.tsx` now supplies verified origin, exact revision/digest, current UTC clock, authoritative public capability choices, retained original retry closures, proposal discovery/get and paged occurrences. It strips current-record metadata when creating a revised definition and supports revising pending previews. Default tests include the module suite; actual Electron flows provide mounted production evidence.
 
 ## Controlled active-only pages (Issue #93)
 
@@ -58,7 +58,7 @@ completion refreshes the current first page. Saved navigation clears active-only
 and bypasses page membership. Unmount/disconnect fences old success and failure;
 confirmed disconnected content remains readable. See the
 [panel behavior](../../../README.md#issue-93-show-only-active-confirmed-routines)
-and [acceptance record](../../../../../docs/evidence/issue-93/README.md).
+and acceptance record.
 
 
 Occurrence continuations fence both outcomes by the latest request identity for
@@ -83,7 +83,7 @@ and restores the exact launcher or an enabled routine control after render with
 preventScroll, respecting owner focus movement. Full Renderer loss clears this
 navigation context; it grants no task admission or execution authority. Existing
 attention, Action and report follow-up controls retain their exact Engine checks.
-[Acceptance and real offline checks](../../../../../docs/evidence/issue-107/README.md)
+Acceptance and real offline checks
 distinguish native Harness evidence from authored, unrun Electron journeys.
 
 Explicit routine-run entry and return also reveal the accepted focused control
@@ -119,7 +119,7 @@ activates the revision, including a paused routine; Run now remains explicit.
 Focused removal returns to enabled Refresh with preventScroll/panel reveal when
 the retired control still owns focus. Review completion waits for rendered enabled
 confirmation; failed review and cancellation retain usable recovery focus, respecting
-owner movement. The [Issue #109 acceptance and actual checks](../../../../../docs/evidence/issue-109/README.md)
+owner movement. The Issue #109 acceptance and actual checks
 separate default controller/native results from authored genuine and supplemental
 Electron journeys and mandatory pending host validation/Review. No durable draft
 journal, permission restoration or Engine enforcement change is added.
@@ -139,7 +139,7 @@ uses the enabled Routines tab if a held routine-page refresh leaves ordinary
 controls unavailable. Current and unavailable capability controls share ownership
 capture at detachment and post-render focus recovery to enabled capability Refresh.
 Changing discovery cannot steal focus deliberately moved elsewhere, including blur.
-See the [Review corrections and actual checks](../../../../../docs/evidence/issue-109/README.md#independent-review-corrections)
+See the Review corrections and actual checks
 for the detecting regressions, native due-confirmation case and unrun mounted tests.
 
 When Space deselects a current choice during loading or stale discovery, that
@@ -149,7 +149,7 @@ then focuses enabled capability Refresh with preventScroll and panel-only reveal
 The checkbox keeps its UUID/label key and the original addition/review guards.
 Ready-state deselection keeps focus on the current checkbox. Background changes,
 deliberately moved focus and later discovery replies cannot replay recovery.
-[Focused correction evidence](../../../../../docs/evidence/issue-109/README.md#focus-before-native-disabling)
+Focused correction evidence
 distinguishes controlled handler regressions from the authored mounted keyboard cases.
 
 
@@ -158,7 +158,7 @@ associated through React's unique per-instance ID. Initial saved text and later
 controlled edits cannot become part of the label text. Clicking the label still
 focuses its textarea, including after panel remount. Static association/escaping
 regressions and the exact-label Electron recovery/due-confirmation assertions are
-mapped in the [label correction record](../../../../../docs/evidence/issue-109/README.md#instructions-label-and-supplied-electron-failures).
+mapped in the label correction record.
 
 ## Fresh review of an expired first-time proposal (Issue #111)
 
@@ -186,7 +186,7 @@ presentation, and post-confirmation page reloads cannot replace a newer saved
 destination. Keyboard preparation focuses the enabled copied instructions after
 render with preventScroll/panel-only reveal, respecting owner movement and blur;
 existing cancellation/review/confirmation focus remains. No protocol, storage,
-Engine scheduler or durable draft changes. [Acceptance and actual offline results](../../../../../docs/evidence/issue-111/README.md)
+Engine scheduler or durable draft changes. Acceptance and actual offline results
 distinguish passing native/controller tests from pending_host/unrun actual Electron,
 complete exact-head validation and fresh independent Review.
 
@@ -197,8 +197,8 @@ A late old failure cannot replace the newer saved destination's refusal or previ
 Exact settlement stays independent: definite refusal releases its original attempt,
 ambiguous replies retain its frozen retry input, and refresh failure cannot undo
 successful mutation settlement. Current-operation failures remain announced; no
-new global error status or automatic resend is added. The [Review correction and
-command evidence](../../../../../docs/evidence/issue-111/README.md#independent-review-correction-stale-mutation-failure-presentation)
+new global error status or automatic resend is added. The Review correction and
+command evidence
 record the detecting production-handler tests and pending_host/unrun mounted cases.
 
 
@@ -207,7 +207,7 @@ loader's current request/navigation/draft/connection/lifetime fence. Newer refre
 editor or saved navigation retires both old success and failure; a superseded page
 starts no exact-preview reads. Current failures remain announced. Retained mutation
 closures and reviewed payloads are independent of this read-only path. The
-[explicit-refresh correction record](../../../../../docs/evidence/issue-111/README.md#independent-review-correction-explicit-proposal-refresh-ownership)
+explicit-refresh correction record
 separates passing production-handler diagnostics from pending_host/unrun mounted
 Electron and final host verification/Review.
 
@@ -232,7 +232,7 @@ frozen operation. Later text edits cannot change a preview or its original retry
 Separate exact confirmation still activates normal scheduling; due work may start
 immediately, and Run now stays separate. Delivered #111 uses this same editor.
 
-[Acceptance and actual offline results](../../../../../docs/evidence/issue-113/README.md)
+Acceptance and actual offline results
 map default controller/component and real Harness/SQLite regressions to authored
 Electron correction/confirmation/run/restart journeys. Actual isolated Electron,
 final exact-head host validation and fresh independent Review remain pending_host/unrun.
@@ -256,7 +256,7 @@ copy. Explicit saved-task Open reuses TaskWorkspace and the existing one-use
 entry/return focus and panel reveal, independent of page membership. Receipt entry
 and original-retry focus also wait for enabled controls, respect owner movement
 and composition/229, and use preventScroll. Full Renderer loss clears presentation;
-existing history recovers durable identities. [Acceptance and actual checks](../../../../../docs/evidence/issue-115/README.md).
+existing history recovers durable identities. Acceptance and actual checks.
 
 ## Retained edits after a confirmed-revision conflict (Issue #117)
 
@@ -280,7 +280,7 @@ adoption and fresh review while unresolved; original retry remains immutable.
 Keyboard focus waits for enabled controls after render, uses preventScroll and
 panel reveal, and respects owner movement/blur. Delivered receipt/task return,
 capability repair and expired first-time recovery retain their owners. See the
-[A1–A6 evidence and actual offline results](../../../../../docs/evidence/issue-117/README.md)
+A1–A6 evidence and actual offline results
 for native checks, authored Electron cases and pending_host/unrun host validation.
 
 Pending inspection focus also observes direct native blur of the still-mounted
@@ -288,7 +288,7 @@ Inspect control. Blurring to body without focusing another control retires focus
 and reveal ownership for both successful and failed reads. Listener disposal is
 scoped to inspection; cancellation/adoption retain their intentional removal
 transfers. Disconnect discards the inspected candidate/adoption action and retains
-the complete draft and expected revision. The [Review corrections and regressions](../../../../../docs/evidence/issue-117/README.md#independent-review-direct-inspection-blur-and-disconnect-expectations)
+the complete draft and expected revision. The Review corrections and regressions
 map production capture/layout/static tests and authored mounted coverage, whose
 actual Electron execution remains pending_host/unrun in Coding.
 
@@ -332,7 +332,7 @@ opens or resends work. One-use focus waits for enabled controls, uses
 composition/229 is guarded. The delivered run receipt remains the accepted
 status/task handoff. No persistence, automatic replay or execution permission is
 added. See the [v14 contract](../../../../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
-and [evidence](../../../../../docs/evidence/issue-119/README.md).
+and evidence.
 
 Issue #126 composes proposal, confirmed-routine and nested occurrence rows from
 the shared Nova WorkRow. Exact routine/occurrence/confirmation hooks and native
@@ -340,6 +340,6 @@ list nesting remain, with full unclamped instructions, provenance and warnings.
 Existing receipt/retained-request surfaces receive compatible dark classes;
 mutation/discovery/recovery controllers, raw edits, immutable retry identities and
 conditional focus/viewport owners are unchanged. The
-[shared-row acceptance record](../../../../../docs/evidence/issue-126/README.md)
+shared-row acceptance record
 records actual offline checks, matched native comparisons, complete validation
 and independent acceptance.

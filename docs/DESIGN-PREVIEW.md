@@ -23,7 +23,7 @@ Dark surfaces are `#171717` / `#1c1c1c` / `#222222`, with neutral text and a res
 
 ## Evidence and limits
 
-[Six current actual Electron screenshots and validation](evidence/issue-18/README.md) show both themes at 900×700 and 760×560 plus pending/failure. The [Issue #15 gallery](evidence/issue-15/README.md) and [Issue #17 gallery](evidence/issue-17/README.md) remain historical, superseded visual evidence. [E2E](E2E.md) describes the real Harness/SQLite fixtures and CI.
+Six current actual Electron screenshots and validation show both themes at 900×700 and 760×560 plus pending/failure. The Issue #15 gallery and Issue #17 gallery remain historical, superseded visual evidence. [E2E](E2E.md) describes the real Harness/SQLite fixtures and CI.
 
 All ten existing Playwright Electron scenarios retain their substantive assertions; exactly one current Conversation context is also checked. Captures are Electron client-area screenshots, excluding the OS titlebar, using isolated synthetic offline fixtures. No private transcript, SQLite or real provider key is committed.
 

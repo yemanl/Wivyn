@@ -1,0 +1,46 @@
+/* Raw domain markup inside feature pages (headings, copy, native fieldsets and checkboxes).
+ * Everything is zero-specificity in the components layer, so any utility class wins, and no rule
+ * here targets a library component ([data-slot]) — those render exactly as shipped. */
+@layer components {
+  :where(.feature-page) { color: var(--foreground); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+  :where(.feature-page) :where(h2) { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--foreground); }
+  :where(.feature-page) :where(h3) { font-size: 14px; font-weight: 500; color: var(--foreground); }
+  :where(.feature-page) :where(h4) { font-size: 13px; font-weight: 500; }
+  :where(.feature-page) :where(p, li) { color: var(--muted-foreground); font-size: 13px; }
+  :where(.feature-page) :where(p + p, p + ul, p + ol, ul + p, ol + p) { margin-top: 6px; }
+  :where(.feature-page) :where(small, dt, legend) { color: var(--subtle-foreground); font-size: 12px; }
+  :where(.feature-page) :where(dl) { display: grid; grid-template-columns: minmax(72px, auto) minmax(0, 1fr); gap: 2px 12px; margin-top: 8px; font-size: 12px; }
+  :where(.feature-page) :where(dd) { color: var(--muted-foreground); user-select: text; }
+  :where(.feature-page) :where(code, pre, kbd) { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; user-select: text; }
+  :where(.feature-page) :where(pre) { max-height: 240px; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; padding: 10px 12px; border-radius: var(--radius-md); background: var(--background); border: 1px solid var(--border); }
+  :where(.feature-page) :where(a) { color: var(--accent); text-underline-offset: 3px; }
+  :where(.feature-page) :where(a:hover) { text-decoration: underline; }
+  :where(.feature-page) :where([role="alert"]) { color: var(--destructive); }
+  :where(.feature-page) :where([role="alert"], [role="status"]):empty { display: none; }
+  :where(.feature-page) :where(fieldset) { display: grid; gap: 8px; min-width: 0; padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+  :where(.feature-page) :where(legend) { padding-inline: 6px; margin-inline-start: -6px; font-weight: 500; color: var(--muted-foreground); }
+  :where(.feature-page) :where(fieldset label:not(:has(input[type="checkbox"], input[type="radio"]))) { color: var(--muted-foreground); font-size: 12px; margin-top: 4px; }
+  :where(.feature-page) :where(label:has(> input[type="checkbox"], > input[type="radio"])) { display: inline-flex; align-items: center; gap: 8px; color: var(--foreground); font-size: 13px; cursor: pointer; }
+  :where(.feature-page) :where(input[type="checkbox"], input[type="radio"]) { width: 15px; height: 15px; flex: none; accent-color: var(--ring); cursor: pointer; }
+  :where(.feature-page) :where(details > summary) { color: var(--accent); font-size: 13px; padding-block: 4px; }
+  :where(.feature-page) :where(time) { font-variant-numeric: tabular-nums; }
+  :where(.feature-page) :where(mark) { border-radius: 3px; background: color-mix(in oklch, var(--find) 35%, transparent); color: inherit; }
+  :where(.feature-page) :where(mark[data-active="true"]) { background: var(--find-active); color: var(--find-active-foreground); }
+
+  /* Long reading surfaces owned by task results, skill instructions and memory sources. */
+  :where(.result-scroll, .task-detail-instructions, .skill-instruction-body, .memory-source-message, .task-confirmation-body) {
+    max-height: min(280px, 40dvh); overflow: auto; overscroll-behavior: contain; overflow-anchor: none; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+    font-size: var(--reading-size); line-height: var(--reading-leading); color: var(--foreground);
+  }
+  :where(.task-detail-instructions, .skill-instruction-body, .memory-source-message) { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); font-size: 13px; }
+
+  /* Confirmation effects: one +/~/− glyph per line, from the shared Confirmation shape. */
+  :where(.confirmation-effects) { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--background); border: 1px solid var(--border); }
+  :where(.confirmation-effects > li) { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; }
+  :where(.confirmation-effects > li)::before { content: attr(data-effect); color: var(--accent); font-family: ui-monospace, monospace; }
+  :where(.confirmation-effects > li > *) { grid-column: 2; min-width: 0; }
+
+  @media (forced-colors: active) {
+    :where(.feature-page) :where(fieldset, pre, .confirmation-effects) { border-color: CanvasText; }
+  }
+}

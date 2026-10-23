@@ -3,7 +3,7 @@ import { DragDropProvider, useDragDropManager, useDragDropMonitor } from '@dnd-k
 import { useSortable } from '@dnd-kit/react/sortable';
 import { Feedback, KeyboardSensor, PointerSensor, PointerActivationConstraints, StyleInjector, defaultPreset } from '@dnd-kit/dom';
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable';
-import { GripVertical, MessageSquare } from 'lucide-react';
+import { GripVertical, Pin } from 'lucide-react';
 import type { ConversationPinsReorder } from '@wivyn/contracts';
 import type { PinPresentation } from './conversation-pins';
 import { reorderVisiblePins } from './conversation-pin-order';
@@ -73,8 +73,10 @@ function ConversationRow({ item, index, pinned, selected, selectionDisabled, una
 }) {
   // Feedback/keyboard targeting are library-owned; only Engine ACKs reorder rows.
   const { sourceRef, targetRef, isDragging, isDropping, isDropTarget } = useSortable({ id: item.conversationId, index, disabled: guarded || !pinned, transition: null, plugins: [SortableKeyboardPlugin] });
-  return <SidebarMenuItem ref={targetRef} className="conversation-row" data-conversation-id={item.conversationId} data-pin-dragging={isDragging || undefined} data-pin-drop-target={isDropTarget || undefined}>
-    <SidebarMenuButton type="button" disabled={selectionDisabled} aria-describedby={pinned ? `pin-${item.conversationId}` : undefined} aria-current={selected ? 'page' : undefined} onClick={() => onSelect(item.conversationId)}><MessageSquare aria-hidden="true" size={14} /><span>{item.title}{item.archived ? ' (archived)' : ''}</span></SidebarMenuButton>
-    {pinned && <><span id={`pin-${item.conversationId}`} className="conversation-pin-indicator">Pinned</span><SidebarMenuAction ref={sourceRef} type="button" disabled={unavailable} aria-disabled={guarded || isDropping} aria-label={`Reorder pinned conversation: ${item.title}`}><GripVertical aria-hidden="true" /></SidebarMenuAction></>}
+  return <SidebarMenuItem ref={targetRef} className="conversation-row data-pin-dragging:opacity-60 data-pin-drop-target:rounded-md data-pin-drop-target:ring-1 data-pin-drop-target:ring-ring" data-conversation-id={item.conversationId} data-pin-dragging={isDragging || undefined} data-pin-drop-target={isDropTarget || undefined}>
+    <SidebarMenuButton type="button" isActive={selected} disabled={selectionDisabled} className="text-secondary-foreground data-active:text-foreground" aria-describedby={pinned ? `pin-${item.conversationId}` : undefined} aria-current={selected ? 'page' : undefined} onClick={() => onSelect(item.conversationId)}>
+      {pinned && <Pin aria-hidden="true" className="text-subtle-foreground" />}<span className={item.archived ? 'text-subtle-foreground' : undefined}>{item.title}{item.archived ? ' (archived)' : ''}</span>
+    </SidebarMenuButton>
+    {pinned && <><span id={`pin-${item.conversationId}`} className="conversation-pin-indicator sr-only">Pinned</span><SidebarMenuAction ref={sourceRef} showOnHover type="button" disabled={unavailable} aria-disabled={guarded || isDropping} aria-label={`Reorder pinned conversation: ${item.title}`} className="cursor-grab text-subtle-foreground"><GripVertical aria-hidden="true" /></SidebarMenuAction></>}
   </SidebarMenuItem>;
 }

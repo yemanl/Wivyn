@@ -16,3 +16,4 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0008: Controlled local serial development](0008-local-development-loop.md)
 
 - [ADR-0009: Exact-head local verification and optional manual Actions](0009-local-verification-gates.md)
+- [ADR-0010: Lean verification](0010-lean-verification.md)

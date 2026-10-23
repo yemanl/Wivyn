@@ -27,8 +27,8 @@ fresh owner-confirmed exact authority. `attentionSafe` is mandatory to close
 Action-capable work, otherwise closure refuses. Both are Engine-only factory
 options; no DTO/port changes were made.
 
-[Evidence and acceptance mapping](../../../../docs/evidence/p1-006b/README.md),
-[ordered D integration checklist](../../../../docs/evidence/p1-006b/INTEGRATION.md).
+Evidence and acceptance mapping,
+ordered D integration checklist.
 The controlled renderer `TaskHistory.tsx` exports PagedTaskCenter/TaskResultView;
 parent supplies paging, state, mutations, new-attempt confirmation and explicit
 new-chat reference callbacks. No root mount is included.
@@ -41,7 +41,7 @@ pnpm exec tsx --conditions=development --test apps/engine/src/tasks/*.test.ts ap
 
 ## Historical production adapter (#55 / Track C)
 
-Status: merged in PR #61 (Issue #56), connected to the existing Engine, private v6 IPC, TaskCenter and independent bounded Activity. See [integration evidence](../../../../docs/evidence/p1-005d/README.md). The handoff sequence below documents the integration contract.
+Status: merged in PR #61 (Issue #56), connected to the existing Engine, private v6 IPC, TaskCenter and independent bounded Activity. See integration evidence. The handoff sequence below documents the integration contract.
 
 `createBackgroundTaskService(ports)` owns one bounded Session `wivyn.tasks`
 document on the existing Harness/SQLite. It creates a native ownerless, non-fork
@@ -155,7 +155,7 @@ Run isolated tests from repository root:
 pnpm exec tsx --conditions=development --test apps/engine/src/tasks/*.test.ts apps/renderer/src/features/tasks/*.test.ts
 ```
 
-See [evidence](../../../../docs/evidence/p1-005c/README.md) for actual verification,
+See evidence for actual verification,
 acceptance mapping and the distinction between native subprocess recovery and
 Engine ownership-lock reclamation.
 
@@ -176,7 +176,7 @@ old factory, not the new storage module.
 
 The production Engine now uses only `createTaskLifecycleService`; the legacy factory remains a migration fixture, never a concurrent writer. `initialize` upgrades before progress; `recover` retries stable committed starts without creating replacement IDs. A verifyAndBind/native admission are one transaction. Configuration validation happens before native table writes, preserving pinned 1.2.0 no-read-after-write semantics. Optional reviewed manual admission resolves exact ceilings in that transaction after idempotency lookup; its public review digest participates in immutable definition comparison. The nullable defaulted reviewDigest field accepts pre-integration records without treating them as reviewed. Identical legacy v6 retries return the unchanged existing task without replacing its review/ceiling. Providerless new admissions retain the exact existing ceiling for later provider recovery.
 
-Actual injected provider fetches, including internal retries, reserve persisted model attempts immediately before sending. Final guarded execute reserves with actual native ToolTask ID and args hash; current grants/status/deadline remain live checks. Related pending/approved/executing/uncertain Actions in the verified native scope block owner attention closure; no callback can approve or replay them. The Engine wake provides deadline checks and stable starts; close disposes guards before Harness shutdown. Default test discovery includes this module and real A+B/production/101-completion regressions. [Evidence](../../../../docs/evidence/p1-006d/README.md).
+Actual injected provider fetches, including internal retries, reserve persisted model attempts immediately before sending. Final guarded execute reserves with actual native ToolTask ID and args hash; current grants/status/deadline remain live checks. Related pending/approved/executing/uncertain Actions in the verified native scope block owner attention closure; no callback can approve or replay them. The Engine wake provides deadline checks and stable starts; close disposes guards before Harness shutdown. Default test discovery includes this module and real A+B/production/101-completion regressions. Evidence.
 
 
 PR #72: `schedulingReady` means all startup scopes have been safely reconciled,
@@ -200,8 +200,8 @@ historical evidence and repeated timestamps, and inspect saved linkage across
 reopen. Production private-service regressions exercise real Action refusal,
 occupied capacity, wrong-binding rejection and Renderer read-only reconciliation
 when a real committed closure's reply is lost in a test adapter. No Engine runtime,
-private protocol, storage or safety-policy change is required. [Authored coverage
-and local execution limits](../../../../docs/evidence/issue-97/README.md) distinguish
+private protocol, storage or safety-policy change is required. Authored coverage
+and local execution limits distinguish
 these unexecuted dependency-backed tests from the available pure controller checks.
 
 
@@ -210,7 +210,7 @@ schema before delegation: reconciliation after panel remount must send only the
 conversation/task binding to task_detail, while explicit closure retry keeps its
 original request UUID. Genuine refusal retains occupancy until authorized Action
 denial and Engine stopped proof; a lost successful ACK still reconciles by reading.
-The [strict-binding correction record](../../../../docs/evidence/issue-97/README.md#strict-reconciliation-binding-and-supplied-101102-validation)
+The strict-binding correction record
 separates current local controller execution from this unexecuted updated native test.
 
 
@@ -219,7 +219,7 @@ recovery request before measuring no-replay behavior. It checks exact request
 counts independently for the uncertain original, unrelated task and admitted but
 unstarted new attempt, and samples the keyless baseline only after full configured
 Harness shutdown. Closure still releases exactly its slot while preserving
-unrelated occupancy and all original evidence. The [recovery observation record](../../../../docs/evidence/issue-97/README.md#configured-recovery-observation-and-keyless-reopen-baseline)
+unrelated occupancy and all original evidence. The recovery observation record
 documents the supplied failed native assertion and locally unavailable corrected
 native execution; it grants no runtime or stopped-proof change.
 
@@ -242,7 +242,7 @@ values, is denied. Missing conversation metadata or an ID mismatch cannot prove
 ordinary provenance. An active manifest reference prevents absent success even
 when public indexes and the task record are missing. Legacy/null proof remains readable by older clients but cannot prove a reviewed confirmation.
 See [v12](../../../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
-and [coverage/execution limits](../../../../docs/evidence/issue-99/README.md).
+and coverage/execution limits.
 
 Issue #101 adds shared Renderer configuration before manual/new-attempt review.
 The Engine remains unchanged: exact public UUID/label pairs resolve only at new
@@ -252,7 +252,7 @@ New connected production tests configure workspace-only versus omitted Web,
 empty ceilings, nondefault request/tool exhaustion and exact deadline refusal,
 then compare accounting across reopen and same-identity retry. Existing dispatch,
 conservative reservation, stopped-proof, Action and unsafe-replay assertions remain.
-[The acceptance map](../../../../docs/evidence/issue-101/README.md) distinguishes
+The acceptance map distinguishes
 authored native/Electron regressions from locally executed dependency-free checks.
 
 
@@ -264,4 +264,4 @@ answer; genuine failed/aborted ToolTasks and committed error results keep their
 existing attention semantics. A new native service regression checks zero effects
 and ToolTasks plus completed projection through reopen, while the connected
 production test verifies omitted schemas, the exact refusal and physical accounting.
-See the [supplied failure and revised coverage](../../../../docs/evidence/issue-101/README.md#supplied-native-failure-and-unavailable-tool-regression-correction).
+See the supplied failure and revised coverage.

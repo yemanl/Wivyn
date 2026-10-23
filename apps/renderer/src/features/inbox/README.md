@@ -34,12 +34,12 @@ navigation. These are not mounted Electron or OS accessibility certification.
 D adds actual Inbox/keyboard/Back/focus/compact-size E2E scenarios to shared fixtures;
 C runs the existing actual Electron baseline separately.
 
-[Evidence and wiring checklist](../../../../../docs/evidence/p1-006c/README.md).
+Evidence and wiring checklist.
 
 
 ## D mounted parent
 
-`../../../ProactivePanel.tsx` now owns v7 page/detail loading, saved-ID reauthorization, read/hide decisions, independent platform/desired settings and explicit Back/focus behavior. Result/task/routine/proposal/Action destinations stay distinct; `TaskWorkspace` and the existing Action review own follow-on decisions. Result references stage a normal draft and wait for owner Send. Default tests include the static suite, while [actual Electron evidence](../../../../../docs/evidence/p1-006d/README.md) separately verifies mounted flows and simulated OS adapters.
+`../../../ProactivePanel.tsx` now owns v7 page/detail loading, saved-ID reauthorization, read/hide decisions, independent platform/desired settings and explicit Back/focus behavior. Result/task/routine/proposal/Action destinations stay distinct; `TaskWorkspace` and the existing Action review own follow-on decisions. Result references stage a normal draft and wait for owner Send. Default tests include the static suite, while actual Electron evidence separately verifies mounted flows and simulated OS adapters.
 
 ## Selected committed-result Find (#85)
 
@@ -64,7 +64,7 @@ The shared matcher/lookup tests and saved-item selection tests are default
 actual Electron journeys create native reports, inspect real Inbox items and
 compare read/hidden state before/after searching. Eight pure tests passed locally;
 dependency-backed and Electron checks were unavailable here. See the
-[Issue #85 acceptance record](../../../../../docs/evidence/issue-85/README.md).
+Issue #85 acceptance record.
 
 ## Unread pages (Issue #91)
 
@@ -82,7 +82,7 @@ and an out-of-filter selection is explained. A confirmed decision refreshes the
 current first page while retaining the same result component/Find/reader. Tabs
 keep the ephemeral filters; panel/conversation remount resets them. Existing
 uncertain-write closures remain authoritative and filtering cannot replay them.
-[Protocol and evidence](../../../../../docs/evidence/issue-91/README.md).
+Protocol and evidence.
 
 Issue #103 carries a reauthorized action_approval's complete public
 conversation/proposal binding into the shared exact Action destination. A saved
@@ -90,7 +90,7 @@ result's explicit Open also carries its exact task binding to Tasks; the existin
 private full detail supplies its result ID. Neither route selects the originating
 ordinary chat, marks an update, supplies consent or dispatches work. Action and
 routine-proposal discriminants remain distinct. See the
-[exact destination evidence](../../../../../docs/evidence/issue-103/README.md).
+exact destination evidence.
 
 
 Saved Action Open captures its source before the read clears selected detail.
@@ -129,7 +129,7 @@ allocation. Refusal is an alert beside the report and leaves it mounted with
 Find/reader/control state. Only confirmed local staging closes the source;
 only separate owner Send binds/submits an ordinary request through existing
 Engine validation and journal semantics. See the
-[acceptance and command record](../../../../../docs/evidence/issue-105/README.md).
+acceptance and command record.
 
 The Issue #105 shell supplies window-only presentation memory for ordinary Back.
 The selected exact saved item/report and Find query/occurrence/reader offsets can
@@ -148,7 +148,7 @@ opening an approval or changing read/hidden decisions. The connected regression
 executes the production callback, navigation and selection controller before
 rendering this alert, and compares both Action-navigation Electron expectations
 with that output. Existing mounted fallback and owner-moved-focus assertions stay
-in place. The [Issue #111 host correction record](../../../../../docs/evidence/issue-111/README.md#supplied-full-electron-validation-saved-navigation-alert-assertions)
+in place. The Issue #111 host correction record
 separates the supplied failed full run from pending corrected-head Electron/Review.
 
 Issue #126 gives saved-update rows the shared presentation-only Nova WorkRow.
@@ -156,5 +156,5 @@ The native ordered list/direct li, original item order, explicit read/hidden
 controls, exact saved-ID selection and outside-filter detail remain. A decorative
 pale dot accompanies Unread; opening/Find never changes decisions. Scoped dark
 controls and full wrapped metadata preserve disconnected/busy guards. See the
-[shared-row evidence](../../../../../docs/evidence/issue-126/README.md) records
+shared-row evidence records
 actual validation, matched native captures and independent acceptance.

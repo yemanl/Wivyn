@@ -1,5 +1,7 @@
+import { ArrowDown, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Textarea } from './components/ui/textarea';
+import { useShellStore } from './shell-store';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Conversation, ConversationContent } from './components/ai-elements/conversation';
 import { Message, MessageContent } from './components/ai-elements/message';
@@ -11,7 +13,6 @@ import type { Snapshot } from '@wivyn/contracts';
 
 export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conversationId, active }: { conversationId: string; snapshot: Snapshot | undefined; awaitingAdmission: boolean; active: boolean }) {
   const snapshot = suppliedSnapshot?.conversationId === conversationId ? suppliedSnapshot : undefined;
-  const launcher = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const activeMark = useRef<HTMLElement>(null);
   const composing = useRef(false);
@@ -26,7 +27,7 @@ export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conv
   const selectedIndex = Math.max(0, matches.ordered.findIndex(match => match.id === currentFind.selected));
   const selectedId = matches.ordered[selectedIndex]?.id;
   function openFind() { setFind(state => ({ ...state, open: true })); input.current?.focus(); }
-  function closeFind() { setFind(emptyFind); composing.current = false; launcher.current?.focus(); }
+  function closeFind() { setFind(emptyFind); composing.current = false; document.getElementById('find-launcher')?.focus(); }
   function navigate(direction: number) {
     if (!matches.ordered.length) return;
     const index = (selectedIndex + direction + matches.ordered.length) % matches.ordered.length;
@@ -45,6 +46,14 @@ export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conv
     return () => window.removeEventListener('keydown', shortcut);
   }, [active, conversationId, open]);
   useLayoutEffect(() => { if (open && active) input.current?.focus(); }, [open, active]);
+  const findRequests = useShellStore(state => state.findRequests);
+  const handledRequests = useRef(findRequests);
+  useEffect(() => {
+    if (findRequests === handledRequests.current) return;
+    handledRequests.current = findRequests;
+    if (active) openFind();
+  }, [findRequests, active]);
+  useEffect(() => { useShellStore.getState().setFindOpen(active && open); }, [active, open]);
   useLayoutEffect(() => {
     if (selectedId) setFind(state => state.selected === selectedId ? state : { ...state, selected: selectedId });
   }, [selectedId]);
@@ -55,7 +64,7 @@ export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conv
     let offset = 0;
     for (const match of occurrences) {
       nodes.push(text.slice(offset, match.start));
-      nodes.push(<mark key={match.id} data-find-id={match.id} data-active={match.id === selectedId}
+      nodes.push(<mark key={match.id} className="rounded-[3px] bg-find/35 text-inherit data-[active=true]:bg-find-active data-[active=true]:text-find-active-foreground" data-find-id={match.id} data-active={match.id === selectedId}
         ref={match.id === selectedId ? activeMark : undefined} aria-current={match.id === selectedId ? 'true' : undefined}>{text.slice(match.start, match.end)}</mark>);
       offset = match.end;
     }
@@ -110,23 +119,22 @@ export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conv
     follow.current = true; setAway(false);
     if (element) positions.current.set(conversationId, { top: element.scrollTop, follow: true });
   }
-  return <section className="transcript" aria-label="Transcript">
-    <Button variant="outline" size="sm" className="find-launcher" ref={launcher} type="button" aria-expanded={open} onClick={openFind}>Find in conversation</Button>
-    {open && <div className="transcript-find" role="search" aria-label="Find in conversation" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
+  return <section className="transcript relative flex min-h-0 flex-1 flex-col" aria-label="Transcript">
+    {open && <div className="transcript-find absolute top-2 right-5 z-10 flex items-center gap-1 rounded-lg border border-input bg-popover p-1 pl-3 shadow-lg" role="search" aria-label="Find in conversation" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
       if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeFind(); }
       if (event.key === 'Enter' && event.target === input.current) { event.preventDefault(); event.stopPropagation(); navigate(event.shiftKey ? -1 : 1); }
     }}>
-      <label htmlFor="transcript-query">Find saved text</label>
-      <Textarea ref={input} id="transcript-query" rows={1} maxLength={FIND_QUERY_LIMIT} value={query} onChange={event => {
+      <label htmlFor="transcript-query" className="sr-only">Find saved text</label>
+      <Textarea ref={input} id="transcript-query" rows={1} placeholder="Find" maxLength={FIND_QUERY_LIMIT} value={query} onChange={event => {
         if (event.target.value.length <= FIND_QUERY_LIMIT) setFind(state => ({ ...state, query: event.target.value, selected: '', navigation: state.navigation + 1 }));
-      }} aria-describedby="find-count" />
-      <span id="find-count" role="status" aria-live="polite">{!snapshot ? 'History loading / unavailable' : !query ? 'Enter text to find' : !matches.ordered.length ? 'No matches' : `${selectedIndex + 1} of ${matches.ordered.length}`}</span>
-      <Button variant="outline" size="sm" type="button" disabled={!matches.ordered.length} onClick={() => navigate(-1)}>Previous</Button>
-      <Button variant="outline" size="sm" type="button" disabled={!matches.ordered.length} onClick={() => navigate(1)}>Next</Button>
-      <Button variant="outline" size="sm" type="button" onClick={closeFind}>Close Find</Button>
+      }} aria-describedby="find-count" className="h-7 min-h-7 w-48 resize-none overflow-hidden border-0 bg-transparent px-0 py-1 text-sm leading-5 shadow-none [field-sizing:fixed] focus-visible:ring-0 dark:bg-transparent" />
+      <span id="find-count" role="status" aria-live="polite" className="px-1 text-xs whitespace-nowrap text-subtle-foreground tabular-nums">{!snapshot ? 'History loading / unavailable' : !query ? 'Enter text to find' : !matches.ordered.length ? 'No matches' : `${selectedIndex + 1} of ${matches.ordered.length}`}</span>
+      <Button variant="ghost" size="icon-sm" type="button" aria-label="Previous" disabled={!matches.ordered.length} onClick={() => navigate(-1)}><ChevronUp aria-hidden="true" /></Button>
+      <Button variant="ghost" size="icon-sm" type="button" aria-label="Next" disabled={!matches.ordered.length} onClick={() => navigate(1)}><ChevronDown aria-hidden="true" /></Button>
+      <Button variant="ghost" size="icon-sm" type="button" aria-label="Close Find" onClick={closeFind}><X aria-hidden="true" /></Button>
     </div>}
-    <Conversation className="conversation-stream" initial={false} resize="instant" contextRef={conversationContext}
+    <Conversation className="conversation-stream min-h-0 flex-1" initial={false} resize="instant" contextRef={conversationContext}
       targetScrollTop={(_, { scrollElement }) => scrollElement.scrollTop} onScrollCapture={event => {
       const element = scroller.current;
       if (!element || event.target !== element) return;
@@ -134,25 +142,25 @@ export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conv
       positions.current.set(conversationId, { top: element.scrollTop, follow: follow.current });
       setAway(!follow.current);
     }}>
-      <ConversationContent scrollClassName="history-scroll" className="reading-column conversation-reading">
-        {!requests?.length && <div className="empty-state">
-          <h2>{awaitingAdmission ? 'Checking your message' : snapshot ? 'No messages yet' : 'Opening conversation'}</h2>
-          <p>{awaitingAdmission ? 'Your original message is retained below until its saved state is confirmed.' : snapshot ? 'Write a message below. This conversation stays here when you return.' : 'Loading your saved history.'}</p>
+      <ConversationContent scrollClassName="history-scroll [scrollbar-gutter:stable_both-edges] overscroll-contain focus-visible:outline-none" className="reading-column mx-auto block w-full max-w-[760px] px-8 pt-8 pb-12">
+        {!requests?.length && <div className="empty-state flex min-h-[50vh] flex-col items-center justify-center gap-2 text-center">
+          <h2 className="text-lg font-medium text-foreground">{awaitingAdmission ? 'Checking your message' : snapshot ? 'No messages yet' : 'Opening conversation'}</h2>
+          <p className="max-w-xs text-sm leading-relaxed text-subtle-foreground">{awaitingAdmission ? 'Your original message is retained below until its saved state is confirmed.' : snapshot ? 'Write a message below. This conversation stays here when you return.' : 'Loading your saved history.'}</p>
         </div>}
-        <ol aria-label="Conversation history">{requests?.map(request => <li className="turn" key={request.requestId}>
-          <Message from="user" className="conversation-message"><MessageContent className="message user-message" role="article" aria-label="Your message">
-            <h2>You</h2><p>{highlight(request.message, messageKey(request.requestId, 'user'))}</p>
+        <ol aria-label="Conversation history" className="flex flex-col gap-10">{requests?.map(request => <li className="turn flex flex-col gap-6" key={request.requestId}>
+          <Message from="user" className="max-w-[85%]"><MessageContent className="message user-message px-4 py-2.5 text-[15px] leading-[1.7] text-muted-foreground group-[.is-user]:text-muted-foreground" role="article" aria-label="Your message">
+            <h2 className="sr-only">You</h2><p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{highlight(request.message, messageKey(request.requestId, 'user'))}</p>
           </MessageContent></Message>
-          <Message from="assistant" className="conversation-message"><MessageContent className={`message assistant-message ${request.outcome.status}`} role="article" aria-label="Wivyn response">
-            <h2>Wivyn</h2>
-            {request.outcome.status === 'answered' ? <p>{highlight(request.outcome.answer, messageKey(request.requestId, 'assistant'))}</p> : request.outcome.status === 'failed' ?
-              <div className="outcome"><strong>Provider failed</strong><p>No answer was saved. Your message is in history; you can send a new message.</p></div> :
-              <div className="outcome"><strong>Admitted — awaiting committed answer</strong><p>Your message is saved. The reply will appear when complete.</p></div>}
+          <Message from="assistant" className="max-w-full"><MessageContent className={`message assistant-message ${request.outcome.status} w-full text-[15px] leading-[1.75]`} role="article" aria-label="Wivyn response">
+            <h2 className="sr-only">Wivyn</h2>
+            {request.outcome.status === 'answered' ? <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{highlight(request.outcome.answer, messageKey(request.requestId, 'assistant'))}</p> : request.outcome.status === 'failed' ?
+              <div className="outcome flex flex-col gap-1 text-[13px]"><strong className="font-medium text-destructive">Provider failed</strong><p className="text-subtle-foreground">No answer was saved. Your message is in history; you can send a new message.</p></div> :
+              <div className="outcome text-[13px]"><span aria-hidden="true" className="text-shimmer font-medium">Thinking…</span><strong className="sr-only">Admitted — awaiting committed answer</strong><p className="sr-only">Your message is saved. The reply will appear when complete.</p></div>}
           </MessageContent></Message>
         </li>)}</ol>
         {conversationId && <CapabilityActivity key={conversationId} conversationId={conversationId} />}
       </ConversationContent>
     </Conversation>
-    {away && <Button variant="outline" size="sm" className="latest-button" type="button" onClick={latest}>Latest messages <span aria-hidden="true">↓</span></Button>}
+    {away && <Button variant="secondary" size="sm" className="latest-button absolute bottom-4 left-1/2 -translate-x-1/2 shadow-lg" type="button" onClick={latest}>Latest messages <ArrowDown aria-hidden="true" /></Button>}
   </section>;
 }

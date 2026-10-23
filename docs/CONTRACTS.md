@@ -167,7 +167,7 @@ Production `DesktopRequest`/`DesktopReply` include strict v7 envelopes and a fix
 
 Main-only `desktopStatus` validates a bounded `DesktopPlatform` object (actual resident/notification state plus nullable itemId navigation). Separate strict host/lifecycle messages allow only settings apply, generic item notification and seal/resume hints; they expose no generic renderer IPC. Clicking a system notification resolves saved itemId through Engine, opens its destination and never marks read, approves, sends a model request or writes files.
 
-An explicit `result_reference` binds resultId/conversationId/new requestId after Engine lookup. Renderer stages untrusted quoted text and waits for owner Send, then uses the unchanged conversation admission journal. The Engine persists `reference` provenance atomically with new admission, including after restart/retry. See [frozen semantics](P1-006-CONTRACT.md), [security](SECURITY.md) and [evidence](evidence/p1-006d/README.md).
+An explicit `result_reference` binds resultId/conversationId/new requestId after Engine lookup. Renderer stages untrusted quoted text and waits for owner Send, then uses the unchanged conversation admission journal. The Engine persists `reference` provenance atomically with new admission, including after restart/retry. See [frozen semantics](P1-006-CONTRACT.md), [security](SECURITY.md) and evidence.
 
 ## Private conversation pins v8 (Issue #83)
 
@@ -238,7 +238,7 @@ without replay. The retry identifies its original conversation even
 when selection has changed. Disconnection disables writes and preserves loaded
 history/presentation. Pin management is keyless and never requests a provider.
 Unconfirmed operations live only in-window; after quit, Engine state is read
-again. See the [acceptance record](evidence/issue-83/README.md) for execution limits.
+again. See the acceptance record for execution limits.
 
 ## Private Skill instruction inspection v9 (Issue #89)
 
@@ -283,7 +283,7 @@ ordinary same-ID discovery does not reload instructions or move focus/reading.
 Loaded text can survive disconnection with a last-read warning; fresh attempts
 fail honestly and reconnect never automatically reopens a viewer. Instructions
 remain inert text, grant no permissions and do not prove historical model use.
-See the [acceptance record](evidence/issue-89/README.md).
+See the acceptance record.
 
 ## Private filtered Inbox pages v10 (Issue #91)
 
@@ -319,7 +319,7 @@ There is no global unread count. Reads never create a native document/privacy
 marker or change read, hidden, notification, approval or delivery state.
 Selected details still use the existing saved-ID reauthorization and result
 binding independently of list membership. See [architecture](ARCHITECTURE.md#issue-91-unread-inbox-projection)
-and [acceptance record](evidence/issue-91/README.md).
+and acceptance record.
 
 ## Private filtered routine pages v11 (Issue #93)
 
@@ -352,7 +352,7 @@ is ephemeral within the panel; saved-routine Inbox navigation clears it and uses
 existing exact UUID lookup. Filter/page/occurrence reads never replay mutations,
 change lifecycle or dispatch work. Confirmed exact owner controls refresh current
 filters; their existing input identities and uncertainty handling remain binding.
-See [acceptance/evidence](evidence/issue-93/README.md).
+See acceptance/evidence.
 
 ## Private task confirmation custody v12 (Issue #99)
 
@@ -450,7 +450,7 @@ read-only until explicit edit/cancel. Only final confirmation invokes custody.
 No protocol, Engine authority, accounting range, immutable comparison or recovery
 format changes. An already confirmed payload always retains its original array
 order and exact milliseconds through existing reconciliation/retry/cleanup;
-current discovery/defaults never rebuild it. [Implementation and evidence map](evidence/issue-101/README.md)
+current discovery/defaults never rebuild it. Implementation and evidence map
 records unexecuted host verification separately from local pure checks.
 
 ## Exact Action destination interaction (Issue #103)
@@ -463,7 +463,7 @@ Existing action_decide/action_resume bind the displayed immutable digest. A
 window-only operation session preserves unknown outcomes across view lifetimes;
 reads and reconnect never replay mutations. Consent/outcome ACK and read freshness
 remain separate, and only authoritative applied confirms publication. No wire or
-storage format changes. [Implementation and validation limits](evidence/issue-103/README.md).
+storage format changes. Implementation and validation limits.
 
 ## Private exact routine occurrence v13 (Issue #115)
 
@@ -512,7 +512,7 @@ retains labelled last-confirmed content and disables Open; disconnect invalidate
 pending reads and live controls. Reconnect/remount never resends, refreshes or opens
 work. Only an explicit validated saved task binding reaches the existing exact
 TaskWorkspace and return path. Settlement alone never claims successful execution.
-See [implementation and evidence limits](evidence/issue-115/README.md).
+See implementation and evidence limits.
 
 ## Private Run now custody and exact comparison v14 (Issue #119)
 
@@ -588,4 +588,4 @@ present-but-null task manifest is corrupt evidence, not absence; only an absent
 manifest proves no stale active slot survived. The Renderer discovers the tuple without
 source-chat/history membership, labels local capture separately from Engine
 acceptance/reservation, and never resends from inspection, remount or reconnect.
-See the [A1-A6 evidence record](evidence/issue-119/README.md).
+See the A1-A6 evidence record.

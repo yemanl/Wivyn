@@ -10,7 +10,7 @@ export function SkillInstructions({ inspection, connected, onClose, onRetry }: {
   const composing = useRef(false);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); heading.current?.scrollIntoView({ block: 'nearest' }); }, [inspection.skill.id]);
   const skill = inspection.status === 'available' ? inspection.value.skill : inspection.skill;
-  return <section className="skill-inspector feature-inspector" aria-label="Skill instructions" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
+  return <section className="skill-inspector feature-inspector flex flex-col gap-3 rounded-xl border bg-card p-5" aria-label="Skill instructions" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.stopPropagation();
     if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
@@ -25,7 +25,7 @@ export function SkillInstructions({ inspection, connected, onClose, onRetry }: {
     <p role="status" aria-live="polite">{!connected ? 'Engine disconnected. Loaded instructions remain last-read content and may be stale; fresh reads may be unavailable.' : 'Instructions are read only on explicit open or retry; discovery refreshes do not refresh the body.'}</p>
     <p role={inspection.status === 'unavailable' ? 'alert' : 'status'} aria-live="polite">{inspection.status === 'loading' ? 'Loading instructions…' : inspection.status === 'available' ? 'Instructions available from the last successful read.' : 'Instructions unavailable. The read could not be completed or validated; this does not establish that the file is missing or disabled. Retry explicitly when the Engine is available.'}</p>
     {inspection.status === 'available' && <div className="skill-instruction-body" role="region" aria-label="Local instruction body" tabIndex={0}>{inspection.value.instructions}</div>}
-    <div className="skill-inspector-controls">
+    <div className="skill-inspector-controls flex flex-wrap gap-2">
       <Button variant="outline" size="sm" type="button" aria-disabled={inspection.status === 'loading'} onClick={() => { if (inspection.status !== 'loading') onRetry(); }}>Retry instruction read</Button>
       <Button variant="outline" size="sm" type="button" onClick={onClose}>Close instruction viewer</Button>
     </div>

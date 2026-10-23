@@ -45,4 +45,4 @@ Earlier [GPUI PoC PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) compiled 
 
 ## Implementation compatibility evidence
 
-Issue #13 uses Electron 44.7.2/embedded Node 24.21.0 and Playwright 1.64.1. Actual-window tests prove the current Pi Durable 1.2.0 built ESM and node:sqlite work inside utilityProcess; no alternate system Node child is needed. Main loads local build assets in both dev and test modes. Installer/ASAR compatibility and OS release verification remain deferred; see [evidence](../evidence/issue-13/README.md).
+Issue #13 uses Electron 44.7.2/embedded Node 24.21.0 and Playwright 1.64.1. Actual-window tests prove the current Pi Durable 1.2.0 built ESM and node:sqlite work inside utilityProcess; no alternate system Node child is needed. Main loads local build assets in both dev and test modes. Installer/ASAR compatibility and OS release verification remain deferred; see evidence.

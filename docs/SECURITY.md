@@ -170,7 +170,7 @@ Task configuration snapshots explicit ceilings; model/Skill/Web/MCP content cann
 
 First Web state changes, MCP consent/settings and task creation share the HTTP privacy/admission coordinator; task history presence is sticky, including an empty document. Guarded tool dispatch verifies ordinary registered chat/ledger identities before task resolution, so ordinary tool use does not create that private marker. Supplied-Agent checks and post-snapshot/admission checks retain the same fail-closed behavior. Hidden task history is absent from ordinary conversations and automatic-memory evidence. Separate bounded task Activity streams omit raw arguments/results, prompts, native IDs and credentials; observation never grants permission or aborts chat.
 
-Full app exit stops native work; configured reopen may repeat an interrupted provider generation, but not an unsafe ambiguous tool effect. Cancellation does not undo an executed operation. Attention requires investigation and has no automatic resume. No secure erasure, encryption, continuous daemon, OS sandbox, power-loss durability, hostile-tree safety, Windows or distribution certification is claimed. Synthetic evidence is [recorded here](evidence/p1-005d/README.md).
+Full app exit stops native work; configured reopen may repeat an interrupted provider generation, but not an unsafe ambiguous tool effect. Cancellation does not undo an executed operation. Attention requires investigation and has no automatic resume. No secure erasure, encryption, continuous daemon, OS sandbox, power-loss durability, hostile-tree safety, Windows or distribution certification is claimed. Synthetic evidence is recorded here.
 
 
 ## P1-006D routine, dispatch and delivery boundaries
@@ -190,4 +190,4 @@ Inbox is durable metadata plus references, independent of Renderer. Engine reaut
 
 Proposal/task/Inbox/delivery/settings markers participate in the same startup/dynamic/post-snapshot HTTP privacy checks and first-private-write coordinator. Disable/read/hide/archive/end never declassifies history. Empty/default reads remain non-private; corrupt persisted markers fail closed. Tests race first proposal/settings writes against supplied-Agent snapshot and submit. Result-reference requests are explicitly owner staged, still untrusted and excluded from automatic-memory evidence/proposal provenance. Model-provider requests can contain authorized instructions/tool context; no forensic deletion or prompt-injection completeness claim is added.
 
-[Evidence and platform limitations](evidence/p1-006d/README.md).
+Evidence and platform limitations.

@@ -84,14 +84,14 @@ Run from root; default test discovery now includes these suites:
 pnpm exec tsx --conditions=development --test apps/engine/src/inbox/*.test.ts apps/renderer/src/features/inbox/*.test.ts apps/desktop/src/resident/*.test.ts
 ```
 
-[Evidence and Integrator wiring](../../../../docs/evidence/p1-006c/README.md).
+Evidence and Integrator wiring.
 
 
 ## D production delivery binding (#67)
 
 Production `agent.ts` binds this service to the same Harness and coordinator. `delivery.ts` merges real B task/result events and existing committed Action proposal facts into paged native journal records; A supplies its existing event port directly. A bounded Engine wake reconciles C at startup and while no Renderer exists. The source cursors/dedupe remain recoverable after missed hints or restart.
 
-Private v7 `inbox_get` re-fetches saved itemId and reauthorizes current result/task/routine/proposal/Action targets. Opening never marks read or approves. Main binds generic notifications and desired settings to existing adapters; claim semantics remain unchanged. Inbox/delivery/settings markers join startup/dynamic HTTP exclusion. All module suites now run in default `pnpm test`; [production and mounted Electron evidence](../../../../docs/evidence/p1-006d/README.md) distinguishes native integration from OS simulations.
+Private v7 `inbox_get` re-fetches saved itemId and reauthorizes current result/task/routine/proposal/Action targets. Opening never marks read or approves. Main binds generic notifications and desired settings to existing adapters; claim semantics remain unchanged. Inbox/delivery/settings markers join startup/dynamic HTTP exclusion. All module suites now run in default `pnpm test`; production and mounted Electron evidence distinguishes native integration from OS simulations.
 
 ## Unread projection (Issue #91)
 
@@ -110,4 +110,4 @@ native tests instrument actual catalog snapshot calls over 101 mixed-state facts
 exercise all four filter pairs, empty 32-position prefixes, append/high-water,
 mutable-state refresh, close/reopen, signature/filter/store/protocol/expiry failures
 and legacy traversal. Production private v10 delegates only to this read through
-`../inbox-filter-service.ts`. [Acceptance and execution limits](../../../../docs/evidence/issue-91/README.md).
+`../inbox-filter-service.ts`. Acceptance and execution limits.

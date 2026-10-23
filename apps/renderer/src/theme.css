@@ -1,9 +1,19 @@
-/* Intentionally omit Preflight: existing native controls and desktop geometry own resets. */
+/* Preflight on: the shadcn/AI Elements components assume Tailwind's reset. */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(".");
 @import "sonner/dist/styles.css" layer(components);
 @custom-variant dark (&:is(.dark *));
+/* shadcn's radix styles name Radix states (data-state="open" …) with these variants; they ship in
+ * shadcn's own stylesheet, so without them switches, menus and active rows lose their state styling. */
+@custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
+@custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
+@custom-variant data-checked (&:where([data-state="checked"], [data-checked]:not([data-checked="false"])));
+@custom-variant data-unchecked (&:where([data-state="unchecked"], [data-unchecked]:not([data-unchecked="false"])));
+@custom-variant data-active (&:where([data-state="active"], [data-active]:not([data-active="false"])));
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
 
 /* Canonical dark Wivyn palette. Legacy aliases below contain no independent colors. */
 :root {
@@ -98,26 +108,27 @@
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 6px);
 }
 
-/* Shared platform defaults; domain geometry lives beside its owner. */
-:root { font-family: var(--font-sans);
-  color: var(--foreground);
-  background: var(--background);
-  font-size: var(--body-size); }
-* { box-sizing: border-box; }
-body { margin: 0; }
-button, textarea { font: inherit; }
-button, summary { cursor: pointer; }
-button { color: var(--ink); }
-button:disabled { cursor: default; }
-button, textarea, summary { -webkit-app-region: no-drag; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-ol { list-style: none; margin: 0; padding: 0; }
-textarea { display: block; resize: none; width: 100%; field-sizing: content; min-height: 53px; max-height: clamp(53px, 18dvh, 126px); overflow-y: auto; padding: 4px 0; border: 0; background: transparent; color: var(--ink); font-size: 14px; line-height: 1.6; border-radius: 2px; }
-textarea:focus-visible { outline: none; }
-textarea::placeholder { color: var(--muted-foreground); }
-textarea[readonly] { color: var(--muted-foreground); }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; }
+/* Platform defaults only. Components are styled with utilities, never by descendant overrides. */
+@layer base {
+  * { border-color: var(--border); }
+  html, body, #root { height: 100%; }
+  body { font-family: var(--font-sans); font-size: var(--body-size); color: var(--foreground);
+    background: linear-gradient(var(--background), var(--background-end)); -webkit-font-smoothing: antialiased; }
+  button:not(:disabled), summary, [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
+  button, textarea, input, select, summary, a { -webkit-app-region: no-drag; }
+  ::selection { background: color-mix(in oklch, var(--ring) 45%, transparent); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; }
+  }
+}
+
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@utility text-shimmer {
+  color: transparent; background-clip: text; background-size: 200% 100%;
+  background-image: linear-gradient(90deg, var(--subtle-foreground) 35%, var(--accent) 50%, var(--subtle-foreground) 65%);
+  animation: shimmer 2.4s linear infinite;
+  @media (prefers-reduced-motion: reduce) { animation: none; color: var(--subtle-foreground); }
 }

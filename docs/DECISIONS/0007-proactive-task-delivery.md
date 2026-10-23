@@ -60,4 +60,4 @@ The preflight uses the installed declarations and real SQLite, local synthetic
 HTTP and native tasks. B still implements production validation, migration and
 lifecycle; D still installs attribution/gates on every dispatch path before
 recovery. A/C use synthetic ports until integration. Evidence and limits are
-[recorded here](../evidence/p1-006-stage0/README.md). Owner merges; agents do not.
+recorded here. Owner merges; agents do not.

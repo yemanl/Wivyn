@@ -1,39 +1,18 @@
-## Linked Issue
+## What and why
 
-Closes #
-
-## Summary and scope
-
-- What user-visible behavior changed?
+- What changed for the user?
 - What was deliberately left out?
 
-## Evidence
+## Verification ([ADR-0010](../docs/DECISIONS/0010-lean-verification.md))
 
-| Check | Command / method | Result / artifact |
-| --- | --- | --- |
-| Docs | `node scripts/check-docs.mjs` | |
-| Typecheck | | |
-| Unit/integration tests | | |
-| End-to-end demo / screenshots | | |
-| Performance baseline (if relevant) | | |
+- [ ] `pnpm typecheck && pnpm test && pnpm build && pnpm run docs`
+- [ ] `pnpm e2e:isolated` (desktop smoke suite)
+- Not run, and why:
 
-## Security and data handling
+## Safety
 
 - [ ] No secrets or private data committed.
-- [ ] Permissions and untrusted inputs reviewed.
-- [ ] Side effects, retries and recovery handled or explicitly excluded.
+- [ ] New permissions, untrusted input or side effects are reviewed, or there are none.
+- [ ] `docs/STATUS.md` matches the change.
 
-## Documentation
-
-- [ ] `docs/STATUS.md` is truthful and updated if implementation changed.
-- [ ] Architecture, contracts, security, eval or ADR updated where necessary.
-
-## Risks, known limitations, follow-ups
-
-State what was not tested, possible regressions, and any work requiring a follow-up Issue.
-
-**Owner approval is required for governance/high-risk PRs; feature merges may use only the approved local controller gates.**
-
-## Controlled local automation
-
-If this PR is controller-managed, apply [the approved policy](../docs/AUTONOMOUS-DEVELOPMENT.md): independent current-head logical review, complete exact-head local verification and isolated E2E, SHA-bound non-admin merge, and owner-only governance/security changes.
+## Risks and follow-ups

@@ -16,7 +16,7 @@ The gateway adapter uses conservative text-only settings (32,768 context tokens,
 
 ## Read-only Agent tools
 
-See [setup and provider consent](../../README.md#authorize-a-read-only-workspace-issue-19), [policy and limitations](../../docs/SECURITY.md), and [installed API / recovery evidence](../../docs/evidence/issue-19/README.md). Registration uses installed 1.2.0 `defineTool`, TypeBox schemas via Pi AI `Type`, `defineExtension`, `section`, `createRegistry().install`, and `root.configure`. Every tool is `replay: "safe"`, `callers: ["model"]`; the implementation performs current process-local policy checks on each attempt. No environment adapter granting ambient filesystem or shell access is provided. The separate `wivyn.workspace-grant` versioned app document binds a database to one canonical workspace identity; upstream SQLite schema is unchanged.
+See [setup and provider consent](../../README.md#authorize-a-read-only-workspace-issue-19), [policy and limitations](../../docs/SECURITY.md), and installed API / recovery evidence. Registration uses installed 1.2.0 `defineTool`, TypeBox schemas via Pi AI `Type`, `defineExtension`, `section`, `createRegistry().install`, and `root.configure`. Every tool is `replay: "safe"`, `callers: ["model"]`; the implementation performs current process-local policy checks on each attempt. No environment adapter granting ambient filesystem or shell access is provided. The separate `wivyn.workspace-grant` versioned app document binds a database to one canonical workspace identity; upstream SQLite schema is unchanged.
 
 Run `pnpm exec tsx --conditions=development --test apps/engine/src/workspace-tools.test.ts` from root. The local HTTP provider emits actual streamed function calls; the real Harness validates and executes tools. Test-only `afterTool` interception holds the genuine result before settlement to exercise native ToolTask recovery; it never replaces tool execution. The subprocess fixture is excluded from production builds. Existing keyless chat and public snapshot contracts are unchanged; no raw tool records or absolute workspace paths are exposed to renderer snapshots.
 
@@ -30,22 +30,22 @@ Use Electron's `utilityProcess` + validated private IPC for granted workspaces o
 
 `agent.ts` owns a session-scoped `wivyn.conversations` v1 index mapping public UUIDs to native numeric IDs. Root remains the first real conversation with its unchanged `wivyn.admissions` v1 ledger. Additional chats are native ownerless conversations, initialized and indexed in the creation commit. Startup verifies mappings/ledgers, configures all handles, then reconciles every conversation before native scheduling. Archives are reversible metadata; pending work still recovers and existing admissions remain retryable. New archived inputs fail explicitly.
 
-Desktop v2 operations manage the list and scoped snapshots; v1 HTTP stays root-only. The workspace marker remains database-wide on root; every new conversation has the current workspace tools plus private read-only memory tools. No per-chat Harness/database, raw SQL mutation, alternate runtime or new dependency. See [contracts](../../docs/CONTRACTS.md) and [upgrade/recovery tests](../../docs/evidence/issue-21/README.md). Historical `fixtures/legacy-agent.ts` generates genuine pre-change upgrade data and is excluded from production builds.
+Desktop v2 operations manage the list and scoped snapshots; v1 HTTP stays root-only. The workspace marker remains database-wide on root; every new conversation has the current workspace tools plus private read-only memory tools. No per-chat Harness/database, raw SQL mutation, alternate runtime or new dependency. See [contracts](../../docs/CONTRACTS.md) and upgrade/recovery tests. Historical `fixtures/legacy-agent.ts` generates genuine pre-change upgrade data and is excluded from production builds.
 
 Creation is idempotent by public UUID: the Engine serializes lookup/create operations, returns existing metadata on a duplicate identity, and preserves this behavior across restart. The native creation commit still initializes ledger plus registry mapping atomically.
 
 
 ## Manual Session memory (Issue #27)
 
-Private mode binds the existing Session store once to the Harness and installs `wivyn.memory` read tools in every user conversation alongside current workspace tools. Management CRUD works keyless via strict private v3 operations; optional provenance is verified against registered user chats. HTTP mode installs no memory tools and rejects sticky ever-memory storage before recovery; supplied-Agent/listener checks stay dynamic after first save and final deletion. HTTP-tagged admissions and manual memory creates share a short Engine queue covering the privacy check through both app reservation and native submit. A first save cannot race an in-flight POST into private history; model completion and private submissions stay outside this queue. The domain schemas are shared contracts, with storage/errors remaining Engine-only. See [memory architecture](../../docs/ARCHITECTURE.md#p1-002d-native-session-memory-integration), [privacy](../../docs/SECURITY.md), and [integration evidence](../../docs/evidence/issue-27/README.md).
+Private mode binds the existing Session store once to the Harness and installs `wivyn.memory` read tools in every user conversation alongside current workspace tools. Management CRUD works keyless via strict private v3 operations; optional provenance is verified against registered user chats. HTTP mode installs no memory tools and rejects sticky ever-memory storage before recovery; supplied-Agent/listener checks stay dynamic after first save and final deletion. HTTP-tagged admissions and manual memory creates share a short Engine queue covering the privacy check through both app reservation and native submit. A first save cannot race an in-flight POST into private history; model completion and private submissions stay outside this queue. The domain schemas are shared contracts, with storage/errors remaining Engine-only. See [memory architecture](../../docs/ARCHITECTURE.md#p1-002d-native-session-memory-integration), [privacy](../../docs/SECURITY.md), and integration evidence.
 
 
-Issue #36 registers the private task-only automatic extension before Harness open and connects B extraction/checkpoints to C planning and A atomic writes. Completion cursors initialize before recovery, and request-origin family documents preserve v1 admissions while excluding HTTP/unknown sources. Final native memory/receipt/task commits share the existing HTTP admission coordinator. See [automatic architecture](../../docs/ARCHITECTURE.md#p1-003d-native-automatic-memory) and [connected evidence](../../docs/evidence/p1-003d/README.md).
+Issue #36 registers the private task-only automatic extension before Harness open and connects B extraction/checkpoints to C planning and A atomic writes. Completion cursors initialize before recovery, and request-origin family documents preserve v1 admissions while excluding HTTP/unknown sources. Final native memory/receipt/task commits share the existing HTTP admission coordinator. See [automatic architecture](../../docs/ARCHITECTURE.md#p1-003d-native-automatic-memory) and connected evidence.
 
 
 ## Personal Agent capabilities (P1-004D)
 
-Private startup also wires bounded Actions, Skills and Activity into this same Harness. `WIVYN_SKILLS_DIRECTORY` selects an explicit local Skills root disjoint from Engine data and workspace; discovery/settings work keyless. `propose_text_action` is available only with the existing workspace grant and resolves the verified conversation on every native invocation. Owner decisions arrive only through strict private v5 IPC; Engine executes the reviewed durable-intent service and reconciles pending intents before resume. Activity observes native watch/state through one bounded mailbox attachment. Skills metadata/history has a sticky HTTP privacy marker even after configuration removal. See [lifecycle](../../docs/ARCHITECTURE.md#p1-004d-lifecycle-and-capabilities), [security](../../docs/SECURITY.md#p1-004d-skills-actions-and-activity) and [evidence](../../docs/evidence/p1-004d/README.md).
+Private startup also wires bounded Actions, Skills and Activity into this same Harness. `WIVYN_SKILLS_DIRECTORY` selects an explicit local Skills root disjoint from Engine data and workspace; discovery/settings work keyless. `propose_text_action` is available only with the existing workspace grant and resolves the verified conversation on every native invocation. Owner decisions arrive only through strict private v5 IPC; Engine executes the reviewed durable-intent service and reconciles pending intents before resume. Activity observes native watch/state through one bounded mailbox attachment. Skills metadata/history has a sticky HTTP privacy marker even after configuration removal. See [lifecycle](../../docs/ARCHITECTURE.md#p1-004d-lifecycle-and-capabilities), [security](../../docs/SECURITY.md#p1-004d-skills-actions-and-activity) and evidence.
 
 
 ## MCP dependency preflight (historical Stage 0, merged PR #59)
@@ -54,7 +54,7 @@ Private startup also wires bounded Actions, Skills and Activity into this same H
 used it only for compatibility tests; merged PR #61 now imports the SDK through
 the opt-in production MCP service described below. The synthetic `src/mcp-sdk-preflight.test.ts` checks modern stdio,
 AJV and coexistence with Pi Durable 1.2.0; a Desktop test repeats it inside
-Electron's utilityProcess. See [preflight evidence and required B/D notes](../../docs/evidence/p1-005-stage0/README.md).
+Electron's utilityProcess. See preflight evidence and required B/D notes.
 
 
 ## P1-005D execution integration
@@ -67,7 +67,7 @@ Web defaults off. Trusted startup variables `WIVYN_WEB_ENABLED=1`, `WIVYN_WEB_PR
 
 [Tasks](src/tasks/README.md) are independent hidden native conversations with verified originating chat and immutable capability ceilings. Startup reconciliation/quarantine precedes any global progress, including automatic memory. Task MCP discovery skips servers without any current exact snapshotted tool grant before sending `tools/list`, then filters returned descriptions/schemas against those same identities; ordinary private chat discovery uses current grants. Guarded ordinary chat dispatch validates its registry/ledger before task lookup, preserving absent task history. Task tool dispatch rechecks current permission/status; exact owner Actions approve publication. No second scheduler, daemon or database exists.
 
-Use root verification scripts and [isolated Electron E2E](../../docs/E2E.md); [P1-005D evidence](../../docs/evidence/p1-005d/README.md) records original review-branch results and limits; integration is merged via PR #61. Test-only `fixtures/desktop-execution.ts` compiles separately and is absent from production entrypoint imports.
+Use root verification scripts and [isolated Electron E2E](../../docs/E2E.md); P1-005D evidence records original review-branch results and limits; integration is merged via PR #61. Test-only `fixtures/desktop-execution.ts` compiles separately and is absent from production entrypoint imports.
 
 
 ## P1-006 Stage 0
@@ -76,7 +76,7 @@ Use root verification scripts and [isolated Electron E2E](../../docs/E2E.md); [P
 proofs, excluded from production entrypoints. Pi packages remain 1.2.0; Temporal
 polyfill 0.5.1 is pinned for A's date calculations and tested inside Electron.
 That historical checkpoint activated no production service. D now binds the modules below. See [frozen ports/semantics](../../docs/P1-006-CONTRACT.md)
-and [evidence](../../docs/evidence/p1-006-stage0/README.md).
+and evidence.
 
 
 ## P1-006D production composition
@@ -85,14 +85,14 @@ and [evidence](../../docs/evidence/p1-006-stage0/README.md).
 
 `provider.ts` gates every physical injected fetch, including SDK retries; generation signal attribution separates ordinary/automatic/task contexts. Actual guarded ToolTask execute reserves with native task ID and argument hash. Current fingerprints/deadline/status are checked before every task send/implementation; failures persist quarantine. Strict v7 uses `proactive.ts`; Main-only settings/notification adapters use separate validated host envelopes. Result references remain ordinary owner-journaled admissions with excluded automatic-memory/proposal provenance.
 
-Close seals new work, stops wakes, disposes B deadlines, joins queues/Actions/MCP/Harness and only then releases the owner lock. Proposal/Inbox/delivery/settings stores extend sticky HTTP exclusion, including supplied-Agent races. Empty reads remain marker-free. [Connected production and actual Electron evidence](../../docs/evidence/p1-006d/README.md) is authoritative for this integration branch; native OS delivery and power-loss recovery are not certified.
+Close seals new work, stops wakes, disposes B deadlines, joins queues/Actions/MCP/Harness and only then releases the owner lock. Proposal/Inbox/delivery/settings stores extend sticky HTTP exclusion, including supplied-Agent races. Empty reads remain marker-free. Connected production and actual Electron evidence is authoritative for this integration branch; native OS delivery and power-loss recovery are not certified.
 
 
 PR #72 review follow-up separates completed global bootstrap from per-task
 readiness: quarantined old work cannot disable future B recovery/C delivery.
 Dispatch captures a seal epoch before awaits and rechecks it after budget commit;
 provider fetch also runs a synchronous final check. Reservations remain charged
-when seal/cancellation prevents invocation. See [regressions](../../docs/evidence/p1-006d/review-72/README.md).
+when seal/cancellation prevents invocation. See regressions.
 
 ## Conversation pins (Issue #83)
 
@@ -111,7 +111,7 @@ there is no model tool, HTTP route, provider request or renderer storage. Keyles
 management uses the same native commits. Native regressions are automatically
 discovered in `src/conversation-pins*.test.ts`, with legacy/running-work assertions
 in `src/conversations.test.ts`. See the [contract](../../docs/CONTRACTS.md#private-conversation-pins-v8-issue-83)
-and [actual local checks and unexecuted runtime coverage](../../docs/evidence/issue-83/README.md).
+and actual local checks and unexecuted runtime coverage.
 
 ## Issue #89: owner instruction inspection
 
@@ -130,7 +130,7 @@ Skills history remains private after disablement/configuration removal. Connecte
 native/message-port tests cover keyless reopen, read-only chat/settings/task
 semantics, replacement/disabled IDs, actual text/settings failures and HTTP
 exclusion. See [contract](../../docs/CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89)
-and [execution limits](../../docs/evidence/issue-89/README.md).
+and execution limits.
 
 ## Filtered Inbox reads (Issue #91)
 
@@ -141,7 +141,7 @@ uses the existing shutdown drain, 4,096-byte request and 4,000,000-byte reply ca
 Read/hidden state remains in existing native rows; no write, wake, model/tool call,
 new document or HTTP operation is added. Legacy v7 pages/cursors remain supported.
 Connected message-port tests use real native task delivery and keyless reopen;
-[the evidence record](../../docs/evidence/issue-91/README.md) distinguishes authored
+the evidence record distinguishes authored
 coverage from locally executed checks.
 
 ## Filtered confirmed-routine history (Issue #93)
@@ -153,7 +153,7 @@ codes. The shared catalog scanner reads at most the requested 1–32 positions;
 filtering never fills from subsequent pages. Native storage, scheduler, proposal
 and lifecycle authority are unchanged. V7 routine/proposal/occurrence pages remain
 compatible; empty reads remain marker-free. See [routine semantics](src/routines/README.md#active-only-history-issue-93)
-and [evidence limits](../../docs/evidence/issue-93/README.md).
+and evidence limits.
 
 Issue #99 adds strict private v12 `task_admission_compare`, dispatched through
 `task-confirmation-service.ts` under the same worker arrival ordering as v7 manual
@@ -161,7 +161,7 @@ admissions. Comparison is a direct read-only immutable review check on the task
 lifecycle queue; it does not use task-detail refresh or wake execution. All old
 versions retain their formats. Main's separate transport file never owns native
 execution or SQLite. [Contract and bounds](../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
-and [authored/actually executed coverage](../../docs/evidence/issue-99/README.md).
+and authored/actually executed coverage.
 
 
 Native provenance accepts the pinned view's omitted optional owner/parent fields
@@ -170,7 +170,7 @@ and mismatched or missing conversation identity. A default-discovered mock-view
 unit test exercises interpretation, context forwarding and disposal. Connected
 native corruption fixtures create task-owned conversations while a separate real
 generation is held active; completed native output supplies the fork fixture.
-[Validation correction and limits](../../docs/evidence/issue-99/README.md#native-optional-metadata-and-live-owner-fixtures)
+Validation correction and limits
 distinguish these authored native tests from locally executed mock-view coverage.
 
 Issue #103 extends the connected native proactive regression to create multiple
@@ -178,8 +178,8 @@ real task-origin Action proposals in B, compare committed references and saved
 Inbox reauthorization, reject a foreign A decision, explicitly deny/publish exact
 proposals, and reopen original previews/results/flags/outcomes keyless. Engine
 product code and authority stay unchanged. The Renderer exact destination uses
-existing bounded Action list, decision and resume operations. [Authored evidence
-and host-owned execution limits](../../docs/evidence/issue-103/README.md).
+existing bounded Action list, decision and resume operations. Authored evidence
+and host-owned execution limits.
 
 
 Issue #107's conversation-preservation diagnostic in `src/conversations.test.ts`
@@ -189,7 +189,7 @@ to release the Engine lock without chat replay. Exact public requests/answers
 survive; subsequent keyless inspection and close add no provider sends. Default
 automatic memory remains enabled. This native test passes locally; it does not
 reproduce the separately supplied Electron fixture teardown timeout or test Main's
-lost IPC reply. See the [current evidence and host limits](../../docs/evidence/issue-107/README.md#current-validation-conversation-recovery-teardown-diagnostic).
+lost IPC reply. See the current evidence and host limits.
 
 ## Exact occurrence inspection (Issue #115)
 
@@ -203,7 +203,7 @@ lookup are allowed (current success: five reads). No commit, marker creation,
 reconciliation, task refresh, wake or execution occurs. Worker validates strict
 4,096-byte complete envelopes and drains the read before shutdown. See
 [contract](../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115) and
-[actual offline checks/pending host evidence](../../docs/evidence/issue-115/README.md).
+actual offline checks/pending host evidence.
 
 ## Run now custody comparison (Issue #119)
 
@@ -221,4 +221,4 @@ T-13 / Issue #136 adds atomic full-membership reorder under the expected revisio
 A stale revision/member set rejects without mutation; already-confirmed desired
 manual order is idempotent. Default registry-order presentation remains until the
 owner first reorders. Existing set/unset, corruption and private-only guards remain.
-See the [T-13 acceptance record](../../docs/evidence/t13-pin-sorting/README.md).
+See the T-13 acceptance record.

@@ -1,5 +1,0 @@
-
-> wivyn@0.0.0 bundle-check /Users/yem/Developer/personal/side-projects/Wivyn-p1-006-stage0
-> node scripts/check-web-bundle.mjs
-
-Both frontend bundles exclude provider secrets/runtime; production host excludes test flags.

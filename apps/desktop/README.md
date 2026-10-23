@@ -30,7 +30,7 @@ P1-004D adds the fixed `capabilities` preload object: actions/decide, skills/set
 
 Main owns lifecycle, exact sender/frame/app-URL validation and fixed private IPC channels. Sandbox/context isolation stay enabled; Renderer has no Node, raw IPC, process or database access. Preload exposes typed allowlisted operations from compiled `@wivyn/contracts`, including private v6 Web/MCP/Tasks management. Configurations, executable authority, provider keys and native identities remain Engine-only.
 
-Production Main forks built `apps/engine/dist/desktop.js`. `build:e2e` additionally builds test Main and `desktop-e2e.js` with deterministic offline transport seams; the production build removes that selector. App shutdown joins private operations/MCP/Harness before releasing storage ownership. Run unattended macOS Electron checks only via root `pnpm e2e:isolated`. See [E2E](../../docs/E2E.md) and [P1-005D evidence](../../docs/evidence/p1-005d/README.md).
+Production Main forks built `apps/engine/dist/desktop.js`. `build:e2e` additionally builds test Main and `desktop-e2e.js` with deterministic offline transport seams; the production build removes that selector. App shutdown joins private operations/MCP/Harness before releasing storage ownership. Run unattended macOS Electron checks only via root `pnpm e2e:isolated`. See [E2E](../../docs/E2E.md) and P1-005D evidence.
 
 
 ## P1-006D resident and private proactive host
@@ -39,7 +39,7 @@ Preload now exposes only a fixed typed `proactive` client and read-only `desktop
 
 Main binds [resident/notification adapters](src/resident/README.md) to the existing app, BrowserWindow factory, Tray and powerMonitor. Resident and notifications default OFF. Only a working tray allows hide/keep-running; loss restores visibility and close-to-Quit. Activate/second-instance recreates only Renderer on the existing worker. Single-instance ownership and the Engine data lock remain independent safeguards. Suspend seals dispatch, resume reconciles elapsed time, and full Quit seals before draining journals/worker/MCP/Harness and releasing resources. No automatic worker/MCP reconnect or login startup is added.
 
-The E2E-only simulated-tray flag is compiled out of production and checked by bundle inspection. Linux/Xvfb tests demonstrate real Engine execution/Inbox with all Renderers destroyed, while OS adapter simulations remain explicitly labelled. [Evidence and native platform limits](../../docs/evidence/p1-006d/README.md).
+The E2E-only simulated-tray flag is compiled out of production and checked by bundle inspection. Linux/Xvfb tests demonstrate real Engine execution/Inbox with all Renderers destroyed, while OS adapter simulations remain explicitly labelled. Evidence and native platform limits.
 
 
 PR #72 E2E-only controls additionally drop one committed manual-task admission
@@ -58,7 +58,7 @@ journal. V1–v7, selection, pending-message recovery and renderer isolation ret
 their existing paths. No pin fault flag or test-host API is added. The ordinary
 Electron specs exercise controls, keyless restart and Engine disconnect through
 the unchanged shared fixture. See [contracts](../../docs/CONTRACTS.md#private-conversation-pins-v8-issue-83)
-and [acceptance/execution limits](../../docs/evidence/issue-83/README.md).
+and acceptance/execution limits.
 
 ## Issue #89: narrow private instruction read
 
@@ -71,7 +71,7 @@ The fixed error allowlist and complete 4,096-byte request/131,072-byte reply lim
 are documented in the [v9 contract](../../docs/CONTRACTS.md#private-skill-instruction-inspection-v9-issue-89).
 Existing transport timeout/in-flight limits and v1–v8 operations remain intact.
 No generic IPC or filesystem bridge is added. Actual-window regressions use the
-unchanged shared fixture; their [evidence record](../../docs/evidence/issue-89/README.md)
+unchanged shared fixture; their evidence record
 distinguishes source coverage from executed acceptance.
 
 ## Filtered Inbox read v10 (Issue #91)
@@ -84,7 +84,7 @@ and complete serialized UTF-8 bounds (4,096 request / 4,000,000 reply bytes).
 Existing timeout/in-flight limits and all v1–v9 channels remain unchanged. There
 is no generic IPC, HTTP route, journal, new host state or test-host fault API.
 [Protocol](../../docs/CONTRACTS.md#private-filtered-inbox-pages-v10-issue-91) and
-[actual validation limits](../../docs/evidence/issue-91/README.md).
+actual validation limits.
 
 ## Filtered routine read v11 (Issue #93)
 
@@ -96,7 +96,7 @@ active predicate and complete UTF-8 byte bounds (4,096 request / 4,000,000 reply
 Worker dispatch uses the existing private-operation drain and timeout/in-flight
 limits. No host state, generic IPC, HTTP route or test-host fault API is added.
 See [protocol](../../docs/CONTRACTS.md#private-filtered-routine-pages-v11-issue-93)
-and [validation record](../../docs/evidence/issue-93/README.md).
+and validation record.
 
 ## Confirmed manual-task custody (Issue #99)
 
@@ -114,7 +114,7 @@ forwards work. Main repeats exact comparison before retry/removal; worker arriva
 ordering keeps that comparison behind older received admissions after timeout.
 The Renderer must accept complete matched proof before acknowledging cleanup.
 See the [contract](../../docs/CONTRACTS.md#private-task-confirmation-custody-v12-issue-99)
-and [execution limits](../../docs/evidence/issue-99/README.md). This is unencrypted
+and execution limits. This is unencrypted
 transport custody, without an execution queue or power-loss guarantee.
 
 
@@ -125,7 +125,7 @@ the typed exception raised before capture/forward can produce that proof; an
 uncertain file operation or forwarded failure cannot. Preload validates it before
 reporting `confirmation_not_attempted`, allowing the exact rejected draft to stay
 editable. The legacy v7 protocol and its error set retain their shapes. See
-[review regressions and pending host checks](../../docs/evidence/issue-99/README.md#independent-review-r1r5-corrections).
+review regressions and pending host checks.
 
 ## Exact run status v13 (Issue #115)
 
@@ -135,7 +135,7 @@ exactly one strict UUID triple. Main accepts exactly one full envelope on
 the existing bounded worker transport. Both full envelopes are capped at 4,096
 UTF-8 bytes; Main and preload validate correlation/kind/exact returned triple.
 There is no journal or generic IPC. [Protocol](../../docs/CONTRACTS.md#private-exact-routine-occurrence-v13-issue-115)
-and [executed boundary tests/pending Electron proof](../../docs/evidence/issue-115/README.md)
+and executed boundary tests/pending Electron proof
 record the scope and limits.
 
 ## Retained Run now custody (Issue #119)
@@ -156,7 +156,7 @@ custody before Engine shutdown. Complete custody envelopes are 32,768 bytes; the
 worker comparison is 4,096 bytes each way. No generic IPC, storage bridge or
 provider/native detail is exposed. See the
 [v14 contract](../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119)
-and [validation limits](../../docs/evidence/issue-119/README.md).
+and validation limits.
 
 Legacy allowlisted v7 `proactive.runNow` also enters custody: Main resolves the
 immutable source inside per-routine custody ordering, captures it, compares the
