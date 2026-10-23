@@ -42,7 +42,7 @@ Each issue states why it matters, the user-visible outcome, what is out of scope
 ## Pull request review gates
 
 1. The issue's Done criteria are genuinely met.
-2. Typecheck, unit tests, build, docs and the isolated desktop smoke suite pass ([ADR-0010](DECISIONS/0010-lean-verification.md)). GitHub Actions are optional manual diagnostics.
+2. Typecheck, unit tests, build and docs pass. The isolated desktop smoke suite passes when the change needs it ([ADR-0010](DECISIONS/0010-lean-verification.md#decision)); otherwise the PR says why it was skipped. GitHub Actions are optional manual diagnostics.
 3. No credential leak, unsafe tool escalation, or unapproved external effects.
 4. UI states, keyboard paths, and reduced motion considered for GUI changes.
 5. Correctness cannot regress for the sake of a performance number.

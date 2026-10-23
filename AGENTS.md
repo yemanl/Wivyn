@@ -30,11 +30,11 @@ If a request conflicts with a safety invariant below, stop and say so instead of
 ## Verification ([ADR-0010](docs/DECISIONS/0010-lean-verification.md))
 
 ```bash
-pnpm typecheck && pnpm test && pnpm build && pnpm run docs
-pnpm e2e:isolated   # desktop smoke suite in OrbStack Docker + Linux + Xvfb
+pnpm typecheck && pnpm test && pnpm build && pnpm run docs   # every change
+pnpm e2e:isolated   # only when needed: desktop smoke suite in OrbStack Docker + Linux + Xvfb
 ```
 
-Use `pnpm run docs`, not `pnpm docs`. On macOS, run desktop E2E only through `pnpm e2e:isolated`. Never run native Electron E2E or set `WIVYN_ALLOW_NATIVE_E2E=1` unless the owner opts in. A Docker failure is a blocker, not a reason to fall back to native.
+Desktop E2E is slow; do not run it on every change. Run it only for the cases listed in [ADR-0010](docs/DECISIONS/0010-lean-verification.md#decision) (desktop host, IPC, Engine lifecycle, bridge contracts, the E2E harness, runtime upgrades), at the end of a milestone, or when the owner asks. Use `pnpm run docs`, not `pnpm docs`. On macOS, run desktop E2E only through `pnpm e2e:isolated`. Never run native Electron E2E or set `WIVYN_ALLOW_NATIVE_E2E=1` unless the owner opts in. A Docker failure is a blocker, not a reason to fall back to native.
 
 ## Delivery
 
