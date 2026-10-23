@@ -21,7 +21,7 @@ test('every @wivyn/renderer dependency is pinned to an exact version', () => {
 });
 
 test('the production dependency graph has one version of every package', () => {
-  const [root] = JSON.parse(execFileSync('pnpm', ['--filter', '@wivyn/renderer', 'list', '--prod', '--depth', 'Infinity', '--json'], { encoding: 'utf8' }));
+  const [root] = JSON.parse(execFileSync('pnpm', ['--filter', '@wivyn/renderer', 'list', '--prod', '--depth', 'Infinity', '--json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
   const versions = new Map();
   const walk = dependencies => {
     for (const [name, entry] of Object.entries(dependencies ?? {})) {
