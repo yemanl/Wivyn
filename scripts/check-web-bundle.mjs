@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 
-for (const app of ['web', 'renderer']) {
+for (const app of ['web', 'renderer', 'ui']) {
   const directory = new URL(`../apps/${app}/dist/assets/`, import.meta.url);
   const assets = await readdir(directory);
   assert.ok(assets.some(file => file.endsWith('.js')), 'Built frontend JavaScript exists');
@@ -16,4 +16,4 @@ const host = await readFile(new URL('../apps/desktop/dist/main.js', import.meta.
 for (const hook of ['--test-lost-ack', '--test-before-admission', 'dropAck', 'blockSnapshots', 'beforeAdmission', '--test-memory-lost-ack', '--test-memory-uncertain', 'memoryFault', '--test-execution', '--test-resident-tray', 'desktop-e2e.js', '--test-task-lost-ack', '--test-notifications', '__wivynNotifications']) {
   assert.equal(host.includes(hook), false, `Production host includes test hook: ${hook}`);
 }
-process.stdout.write('Both frontend bundles exclude provider secrets/runtime; production host excludes test flags.\n');
+process.stdout.write('All frontend bundles exclude provider secrets/runtime; production host excludes test flags.\n');

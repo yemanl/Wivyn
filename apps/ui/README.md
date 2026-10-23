@@ -1,0 +1,52 @@
+# Wivyn UI (Frontend v2)
+
+The rewrite of the desktop renderer, tracked in the Linear project [Frontend v2](https://linear.app/yeman/project/frontend-v2-ab0690c314a4). It lives next to `apps/renderer` until the cutover (WIVYN-12), then replaces it. Why and how: [ADR-0011](../../docs/DECISIONS/0011-frontend-v2.md).
+
+It reaches the Engine only through the preload bridge `window.wivyn`, whose types and reply validation come from `@wivyn/contracts`. It never imports Electron, the Engine, Pi Durable or SQLite.
+
+## Layout
+
+| Path | Role |
+| --- | --- |
+| `src/main.tsx` | Mounts the app inside the providers |
+| `src/app/` | App composition and app-wide providers (Motion, Sonner) |
+| `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
+| `src/lib/use-bridge-read.ts` | Reads Engine data through the bridge; loading, ready and failed states |
+| `src/components/ui/` | shadcn/ui and registry components, copied in and edited to the brand |
+| `src/theme.css` | The one theme file: brand tokens as shadcn theme variables |
+| `stack.json` | The allowed packages, one library per job |
+| `preview/` | Development-only browser preview with contract-validated sample data |
+
+New code goes under a folder named for the product component it builds, following the product component tree (WIVYN-2).
+
+## Rules
+
+- **One library per job.** Every package must belong to a job in `stack.json`; `scripts/ui-stack.test.mjs` fails otherwise, and also when a version is not an exact pin or the production graph holds two versions of one package. A new package or job needs the owner's approval and a row in the [design stack table](../../docs/design/README.md#stack-one-library-per-job).
+- **Import on demand, then own it.** Add a component only when a screen needs it, through the shadcn CLI, so its source lands in `src/components/ui/`. Make it fit the brand by editing that source and the tokens. Never restyle a component from outside with a descendant selector or an override stylesheet.
+- **Record where it came from.** Each imported component gets a row in [Component sources](#component-sources).
+- **Lean and readable.** Small files, plain names, no speculative abstraction. Comments say why, and name invariants such as IME safety or retry identity.
+- **Tests only where they protect something real:** an IPC boundary, retry identity, a safety rule or a core journey. No tests that restate markup or copy ([ADR-0010](../../docs/DECISIONS/0010-lean-verification.md)).
+- UI chrome is English; dark theme and desktop sizes only.
+
+## Adding a component
+
+```bash
+cd apps/ui
+pnpm dlx shadcn@4.21.4 add button            # base component (Nova)
+pnpm dlx shadcn@4.21.4 add @ai-elements/message   # registry component
+```
+
+Then check what it pulled in against `stack.json`, edit the source to the brand, add its row below, and run `pnpm test`.
+
+## Component sources
+
+| Component | Source | Changed for Wivyn |
+| --- | --- | --- |
+| _none yet_ | | |
+
+## Commands
+
+```bash
+pnpm --filter @wivyn/ui exec vite            # then open /preview/index.html (?agent=not_configured etc.)
+pnpm dev:ui                                  # builds, then opens a real Electron window with this UI (owner only on macOS)
+```

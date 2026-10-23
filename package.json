@@ -17,6 +17,7 @@
     "docs": "node scripts/check-docs.mjs",
     "bundle-check": "node scripts/check-web-bundle.mjs",
     "dev:desktop": "pnpm build && electron apps/desktop/dist/main.js",
+    "dev:ui": "pnpm build && WIVYN_UI=next electron apps/desktop/dist/main.js",
     "e2e:desktop": "node scripts/e2e-desktop.mjs",
     "e2e:isolated": "node scripts/e2e-isolated.mjs"
   },

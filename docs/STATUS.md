@@ -30,6 +30,7 @@ The renderer was rebuilt in October 2026 on shadcn/ui (Nova), AI Elements and Ta
 - **Shell:** inset sidebar (new conversation, Routines & inbox, search, conversation list, Memories and Skills & actions), a header with icon actions, the conversation and a card composer.
 - **Feature pages:** Routines & inbox (Inbox, Routines, Tasks and Settings views), Memories, Skills & actions and the exact file-action review share `components/feature-page.tsx`.
 - **Design preview:** `apps/renderer/preview/` renders the app in a browser with contract-validated sample data.
+- **Frontend v2:** `apps/ui` is the in-progress rewrite ([ADR-0011](DECISIONS/0011-frontend-v2.md)). It has the foundation only: tokens, providers, the bridge accessor and a placeholder that shows Engine readiness. `pnpm dev:ui` loads it in development; the shipped window still uses `apps/renderer`.
 
 ## Verification
 

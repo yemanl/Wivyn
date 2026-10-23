@@ -37,6 +37,8 @@ Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conv
 | Client state | Zustand | UI state only; Engine data stays in the existing hooks and IPC |
 | Toasts | Sonner | Drop its `next-themes` peer; there is one theme |
 
+`apps/ui` (Frontend v2) enforces this table through [`apps/ui/stack.json`](../../apps/ui/stack.json); see [ADR-0011](../DECISIONS/0011-frontend-v2.md).
+
 Dependency rules:
 
 - Pin exact versions.

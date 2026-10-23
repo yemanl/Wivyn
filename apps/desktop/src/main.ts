@@ -27,7 +27,8 @@ declare const __WIVYN_TEST__: boolean;
 const APP_URL = 'wivyn://app/index.html';
 const DESKTOP_PARTITION = 'persist:wivyn-desktop';
 const here = dirname(fileURLToPath(import.meta.url));
-const rendererRoot = resolve(here, '../../renderer/dist');
+// WIVYN_UI=next loads the Frontend v2 package instead, only in an unpackaged development build.
+const rendererRoot = resolve(here, !app.isPackaged && process.env.WIVYN_UI === 'next' ? '../../ui/dist' : '../../renderer/dist');
 const workerPath = resolve(here, __WIVYN_TEST__ && process.argv.includes('--test-execution') ? '../../engine/dist/desktop-e2e.js' : '../../engine/dist/desktop.js');
 const workerEnv = { ...process.env };
 // Provider settings and workspace grant are forwarded only to the worker.

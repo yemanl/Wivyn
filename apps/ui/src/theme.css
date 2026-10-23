@@ -1,0 +1,130 @@
+/* The one theme file. Brand tokens live here as shadcn theme variables; components read them
+ * through Tailwind utilities. Add a token here before using a new colour anywhere else. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(".");
+@import "sonner/dist/styles.css" layer(components);
+@custom-variant dark (&:is(.dark *));
+/* shadcn's radix-nova components style Radix states through these variants. */
+@custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
+@custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
+@custom-variant data-checked (&:where([data-state="checked"], [data-checked]:not([data-checked="false"])));
+@custom-variant data-unchecked (&:where([data-state="unchecked"], [data-unchecked]:not([data-unchecked="false"])));
+@custom-variant data-active (&:where([data-state="active"], [data-active]:not([data-active="false"])));
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
+
+/* Wisteria palette, dark only. Names follow docs/design/README.md#tokens. */
+:root {
+  color-scheme: dark;
+  --night: #0D0A13;
+  --night-end: #110C15;
+  --lacquer-1: #16111D;
+  --lacquer-2: #1C1625;
+  --lacquer-3: #221B2C;
+  --wisteria: #8E7DC4;
+  --wisteria-pale: #CFC3EE;
+  --ivory: #EFE6D6;
+  --ivory-hover: #F6F0E6;
+  --ivory-pressed: #D9CFBF;
+  --moon: #E8E3EE;
+  --moon-dim: #B9B1C6;
+  --mute: #7D758C;
+  --mute-dim: #5A5366;
+  --rose: #D29A98;
+  --hair: rgba(255, 255, 255, .07);
+  --hair-strong: rgba(255, 255, 255, .11);
+
+  --background: var(--night);
+  --foreground: var(--moon);
+  --card: var(--lacquer-1);
+  --card-foreground: var(--moon);
+  --popover: var(--lacquer-3);
+  --popover-foreground: var(--moon);
+  --primary: var(--ivory);
+  --primary-foreground: var(--night);
+  --secondary: var(--lacquer-2);
+  --secondary-foreground: var(--moon-dim);
+  --muted: var(--lacquer-2);
+  --muted-foreground: var(--moon-dim);
+  --subtle-foreground: var(--mute);
+  --disabled-foreground: var(--mute-dim);
+  --accent: var(--lacquer-2);
+  --accent-foreground: var(--moon);
+  --highlight: var(--wisteria-pale);
+  --live: var(--wisteria);
+  --destructive: var(--rose);
+  --destructive-foreground: var(--night);
+  --border: var(--hair);
+  --input: var(--hair-strong);
+  --ring: var(--wisteria);
+  --sidebar: var(--lacquer-1);
+  --sidebar-foreground: var(--moon);
+  --sidebar-primary: var(--ivory);
+  --sidebar-primary-foreground: var(--night);
+  --sidebar-accent: var(--lacquer-2);
+  --sidebar-accent-foreground: var(--moon);
+  --sidebar-border: var(--hair);
+  --sidebar-ring: var(--wisteria);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --radius: 6px;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--ivory-hover);
+  --color-primary-pressed: var(--ivory-pressed);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-disabled-foreground: var(--disabled-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
+  --color-live: var(--live);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans: var(--font-sans);
+  /* One reading size for the agent and the owner; they differ by colour only. */
+  --text-read: 15px;
+  --text-read--line-height: 1.75;
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 6px);
+}
+
+/* Platform defaults only. Never style a component from here. */
+@layer base {
+  * { border-color: var(--border); }
+  html, body, #root { height: 100%; }
+  body {
+    font-family: var(--font-sans); font-size: 14px; color: var(--foreground);
+    background: linear-gradient(var(--night), var(--night-end)); -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled), summary, [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
+  button, textarea, input, select, summary, a { -webkit-app-region: no-drag; }
+  ::selection { background: color-mix(in oklch, var(--wisteria) 45%, transparent); }
+}
