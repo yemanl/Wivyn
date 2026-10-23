@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
@@ -9,9 +10,9 @@ const item: InboxItem = { itemId: id, eventId: id, conversationId: id, taskId: i
 const result: TaskResult = { resultId: id, taskId: id, conversationId: id, requestId: id, routineId: null, occurrenceId: null, answer: '<script>synthetic result</script>', committedAt: null, sources: [], sourcesKnown: false };
 const props: InboxProps = { items: [item], selected: item, result, hidden: false, next: 'opaque', busy: false,
   onSelect() {}, onReload() {}, onNext() {}, onHidden() {}, onDecide() {}, onNavigate() {}, onReference() {} };
-type Node = { type?: string; props?: { children?: unknown; onClick?: () => void; onChange?: (event: { target: { checked: boolean } }) => void } };
+type Node = { type?: unknown; props?: { children?: unknown; onClick?: () => void; onChange?: (event: { target: { checked: boolean } }) => void } };
 function nodes(value: unknown): Node[] { if (Array.isArray(value)) return value.flatMap(nodes); if (!value || typeof value !== 'object') return []; const node = value as Node; return [node, ...nodes(node.props?.children)]; }
-function click(tree: unknown, text: string) { const button = nodes(tree).find(n => n.type === 'button' && n.props?.children === text); assert.ok(button, text); button.props!.onClick!(); }
+function click(tree: unknown, text: string) { const button = nodes(tree).find(n => n.type === Button && n.props?.children === text); assert.ok(button, text); button.props!.onClick!(); }
 test('controlled Inbox escapes result text and exposes empty/error/filtered paging plus truthful approval copy', () => {
   const html = renderToStaticMarkup(createElement(Inbox, props));
   assert.match(html, /&lt;script&gt;synthetic result&lt;\/script&gt;/); assert.doesNotMatch(html, /<script>/);
@@ -30,7 +31,7 @@ test('read/hide, pagination, navigation and explicit new-request callback stay d
     const decisions: unknown[] = [], navigation: unknown[] = [], references: string[] = [], pages: string[] = [];
     const tree = Inbox({ ...props, busy, onDecide: value => decisions.push(value), onNavigate: value => navigation.push(value), onReference: value => references.push(value), onNext: value => pages.push(value) });
     click(tree, 'Mark read'); click(tree, 'Hide update'); click(tree, 'Next page'); click(tree, 'Use result in a new request');
-    const open = nodes(tree).find(n => n.type === 'button' && Array.isArray(n.props?.children) && n.props?.children[0] === 'Open '); assert.ok(open); open.props!.onClick!();
+    const open = nodes(tree).find(n => n.type === Button && Array.isArray(n.props?.children) && n.props?.children[0] === 'Open '); assert.ok(open); open.props!.onClick!();
     assert.deepEqual(decisions, busy ? [] : [{ itemId: id, read: true, hidden: false }, { itemId: id, read: false, hidden: true }]);
     assert.deepEqual(navigation, busy ? [] : [item]); assert.deepEqual(references, busy ? [] : [id]); assert.deepEqual(pages, busy ? [] : ['opaque']);
   }

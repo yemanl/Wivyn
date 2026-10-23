@@ -1,3 +1,4 @@
+import { captureDesign } from './design-capture.js';
 import { test, expect, ANSWER } from './fixtures.js';
 
 async function propose(page: import('@playwright/test').Page, delay = 5000) {
@@ -236,6 +237,7 @@ test('Cross-conversation archived attention opens exact task outside first page;
   const detailBefore = page.getByRole('region', { name: 'Task details', exact: true });
   await expect(detailBefore).toContainText(`Reason: ${initial.task.reason.replaceAll('_', ' ')}`);
   await expect(detailBefore).toContainText('Attention check: open');
+  await captureDesign(desktop, app, page, 'task-exact-attention-detail', detailBefore.getByRole('heading'));
   await expect(detailBefore.getByRole('button', { name: 'Review a new task attempt' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
   await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Ordinary A unsent draft');
@@ -270,6 +272,7 @@ test('Cross-conversation archived attention opens exact task outside first page;
   const operation = page.getByRole('region', { name: 'Attention closure operation', exact: true });
   await expect(operation).toContainText('slot occupied');
   await expect(operation).toContainText('quit and reopen Wivyn');
+  await captureDesign(desktop, app, page, 'task-attention-closure-refusal', operation.getByRole('button', { name: 'Reconcile original attention closure', exact: true }));
   await expect(detail).toContainText('Attention check: open');
   await expect(detail.getByRole('button', { name: 'Review a new task attempt', exact: true })).toHaveCount(0);
   expect((await page.evaluate(value => window.wivyn.proactive.task(value), binding)).attentionClosedAt).toBeNull();
@@ -307,6 +310,7 @@ test('Cross-conversation archived attention opens exact task outside first page;
   await page.getByLabel('Tool executions', { exact: true }).fill('0');
   await page.getByLabel('Duration (milliseconds)', { exact: true }).fill('123456');
   await page.getByRole('form', { name: 'Configure task', exact: true }).getByRole('checkbox').uncheck();
+  await captureDesign(desktop, app, page, 'task-new-attempt-configuration', page.getByLabel('Model requests', { exact: true }));
   await page.getByRole('button', { name: 'Review task', exact: true }).click();
   const review = page.getByRole('region', { name: 'Confirm task allowance', exact: true });
   await expect(review).toContainText(source.b); await expect(review).toContainText(target.taskId);

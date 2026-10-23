@@ -491,3 +491,14 @@ Dnd-kit owns gesture/accessibility/cancellation; confirmed data alone ranks DOM.
 No Renderer storage, model capability or new host authority is added. Legacy
 renderer CSS is retired into canonical/component owners. Scope rationale and
 actual checks are in the [T-13 record](evidence/t13-pin-sorting/README.md).
+
+
+### Complete renderer design coverage (T-14 / Issue #138)
+
+The actual mounted feature inventory lives in [the design baseline](design/README.md#implemented-feature-inventory-t-14--issue-138).
+Existing Nova controls now also compose shell reading tools, native task/routine
+configuration and exact recovery inspectors. Shared feature-page form/inspector
+rules supply presentation; domain controllers, direct native controls/refs and
+state ownership remain. No transport, storage, runtime, navigation or security
+boundary is changed. Existing native Checkbox/fieldset/details and exact operation
+callbacks remain in place; compact local Find retains its separate geometry.

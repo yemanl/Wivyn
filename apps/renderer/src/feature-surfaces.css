@@ -79,3 +79,16 @@
 @media (prefers-reduced-motion: reduce) {
   .feature-page, .feature-page * { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
+
+/* Existing domain forms keep native grouping and their controller-owned lifetimes. */
+.feature-page :is([aria-label="Configure task"], [aria-label="Modify routine"]) label:not(:has(input[type="checkbox"])) { display: block; margin-block: 6px; color: var(--muted-foreground); font-size: 12px; }
+.feature-page :is([aria-label="Configure task"], [aria-label="Modify routine"]) legend { padding-inline: 4px; color: var(--accent); font-size: 12px; }
+.feature-page :is([aria-label="Configure task"], [aria-label="Modify routine"]) fieldset p { font-size: 12px; line-height: 1.6; }
+.feature-page [aria-label="Proactive views"] { display: flex; flex-wrap: wrap; gap: 4px; padding-block: 8px; border-bottom: 1px solid var(--border); }
+.feature-page [aria-label="Proactive views"] [aria-current="page"] { color: var(--accent); border-color: var(--ring); background: var(--secondary); }
+@media (forced-colors: active) {
+  .feature-page :is([aria-label="Configure task"], [aria-label="Modify routine"]) :is(label, legend) { color: CanvasText; }
+  .feature-page [aria-label="Proactive views"] [aria-current="page"] { color: Highlight; border-color: Highlight; }
+}
+/* Local Find retains its compact multiline geometry inside a feature page. */
+.feature-page .result-find [data-slot="textarea"] { min-height: 44px; height: 44px; max-height: 80px; width: 180px; padding: 5px; line-height: 16px; }

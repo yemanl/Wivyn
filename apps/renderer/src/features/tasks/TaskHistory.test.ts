@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
@@ -58,6 +59,6 @@ test('each recorded Action reference carries its result origin and clicked UUID,
   const result: TaskResult = { resultId: id, taskId: id, conversationId: origin, requestId: id, routineId: null, occurrenceId: null, answer: 'Committed report', committedAt: null, sources: [{ kind: 'action', proposalId: first }, { kind: 'action', proposalId: second }], sourcesKnown: true };
   const destinations: unknown[] = [];
   const references = nodes(TaskResultView({ result, busy: false, onReference() {}, onAction: value => destinations.push(value) }));
-  references.filter(n => n.type === 'button' && n.props?.children === 'Review file action').forEach(n => n.props!.onClick!());
+  references.filter(n => n.type === Button && n.props?.children === 'Review file action').forEach(n => n.props!.onClick!());
   assert.deepEqual(destinations, [{ conversationId: origin, proposalId: first }, { conversationId: origin, proposalId: second }]);
 });

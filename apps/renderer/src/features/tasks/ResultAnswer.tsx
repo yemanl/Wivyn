@@ -1,3 +1,5 @@
+import { Button } from '../../components/ui/button';
+import { Textarea } from '../../components/ui/textarea';
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ResultReadingMemory } from './report-memory';
 import type { ReactNode } from 'react';
@@ -59,7 +61,7 @@ function SearchableAnswer({ result, reading }: { result: TaskResult; reading?: R
   });
   text.push(result.answer.slice(offset));
   return <div className="result-answer" data-result-id={result.resultId}>
-    <button ref={launcher} type="button" aria-expanded={open} aria-controls={`${id}-find`} onClick={() => { setOpen(true); input.current?.focus({ preventScroll: true }); }}>Find in result</button>
+    <Button variant="outline" size="sm" ref={launcher} type="button" aria-expanded={open} aria-controls={`${id}-find`} onClick={() => { setOpen(true); input.current?.focus({ preventScroll: true }); }}>Find in result</Button>
     {open && <div id={`${id}-find`} className="result-find" role="search" aria-label="Find in result"
       onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={event => {
@@ -73,13 +75,13 @@ function SearchableAnswer({ result, reading }: { result: TaskResult; reading?: R
         if (event.key === 'Enter' && event.target === input.current) { event.preventDefault(); event.stopPropagation(); navigate(event.shiftKey ? -1 : 1); }
       }}>
       <label htmlFor={`${id}-query`}>Find saved result text</label>
-      <textarea ref={input} id={`${id}-query`} rows={2} maxLength={RESULT_QUERY_LIMIT} value={query} aria-describedby={`${id}-count`} onChange={event => {
+      <Textarea ref={input} id={`${id}-query`} rows={2} maxLength={RESULT_QUERY_LIMIT} value={query} aria-describedby={`${id}-count`} onChange={event => {
         if (event.target.value.length <= RESULT_QUERY_LIMIT) { setQuery(event.target.value); setSelection(value => ({ index: 0, navigation: value.navigation + 1 })); }
       }} />
       <span id={`${id}-count`} role="status" aria-live="polite">{!query ? 'Enter text to find' : !matches.length ? 'No matches' : `${index + 1} of ${matches.length}`}</span>
-      <button type="button" disabled={!matches.length} onClick={() => { if (!composing.current) navigate(-1); }}>Previous</button>
-      <button type="button" disabled={!matches.length} onClick={() => { if (!composing.current) navigate(1); }}>Next</button>
-      <button type="button" onClick={() => { if (!composing.current) close(); }}>Close Find</button>
+      <Button variant="outline" size="sm" type="button" disabled={!matches.length} onClick={() => { if (!composing.current) navigate(-1); }}>Previous</Button>
+      <Button variant="outline" size="sm" type="button" disabled={!matches.length} onClick={() => { if (!composing.current) navigate(1); }}>Next</Button>
+      <Button variant="outline" size="sm" type="button" onClick={() => { if (!composing.current) close(); }}>Close Find</Button>
     </div>}
     <div ref={viewport} className="result-scroll" onScroll={rememberReading} role="region" aria-label="Scrollable committed answer" tabIndex={0}>{text}</div>
   </div>;

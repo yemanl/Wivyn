@@ -1,3 +1,4 @@
+import { captureDesign } from './design-capture.js';
 import { test, expect } from './fixtures.js';
 import type { Page } from '@playwright/test';
 
@@ -18,7 +19,7 @@ async function completed(page: Page, origin: string, count: number) {
 
 for (const skills of [true, false]) test(`manual configuration from ${skills ? 'Skills & actions' : 'Routines Tasks'} admits only the chosen native ceiling and persists exact allowance`, async ({ desktop }) => {
   desktop.mode('execution');
-  let { page } = await desktop.launch({ execution: true, workspace: true });
+  let { app, page } = await desktop.launch({ execution: true, workspace: true });
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
   const origin = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
   await open(page, skills);
@@ -28,6 +29,7 @@ for (const skills of [true, false]) test(`manual configuration from ${skills ? '
   await workspace.focus(); await page.keyboard.press('Space'); await expect(workspace).not.toBeChecked();
   await limits(page); await page.getByLabel('Task instructions', { exact: true }).fill('Search Web');
   const before = desktop.calls();
+  await captureDesign(desktop, app, page, skills ? 'task-configuration-skills' : 'task-configuration-proactive', page.getByLabel('Model requests', { exact: true }));
   await page.getByRole('button', { name: 'Review task', exact: true }).focus(); await page.keyboard.press('Enter');
   const review = page.getByRole('region', { name: 'Confirm task allowance', exact: true });
   await expect(review).toContainText(origin); await expect(review).toContainText('3 model requests; 1 tool executions; 123457 milliseconds');
@@ -35,6 +37,7 @@ for (const skills of [true, false]) test(`manual configuration from ${skills ? '
   await expect(review.getByRole('list', { name: 'Ordered reviewed capabilities' })).not.toContainText('Read workspace');
   expect(desktop.calls()).toBe(before); expect(await page.evaluate(() => window.wivyn.proactive.confirmations!.summaries())).toEqual([]);
   await expect(page.getByRole('button', { name: 'Confirm and create task', exact: true })).toBeFocused();
+  await captureDesign(desktop, app, page, skills ? 'task-frozen-review-skills' : 'task-frozen-review-proactive', review.getByRole('button', { name: 'Confirm and create task', exact: true }));
   await page.keyboard.press('Space');
   const task = (await completed(page, origin, 1)).items[0]!;
   expect(task.execution).toMatchObject({ limit: { modelRequests: 3, toolCalls: 1, durationMs: 123457 }, modelRequests: 2, toolCalls: 1 });
@@ -126,6 +129,7 @@ test('configuration validation, cancel/edit, keyboard and compact media never ad
   expect((await page.evaluate(id => window.wivyn.proactive.tasks({ conversationId: id }), origin)).items).toEqual([]);
   expect(await page.evaluate(() => window.wivyn.proactive.confirmations!.summaries())).toEqual([]); expect(desktop.calls()).toBe(0);
   await desktop.capture('manual-configuration-validation-keyboard');
+  await captureDesign(desktop, app, page, 'task-configuration-forced-reduced', review);
 });
 
 test('current capability refresh keeps explicit none and leaves a later grant unchecked', async ({ desktop }) => {

@@ -3021,3 +3021,18 @@ slots and disconnected recovery. [Source-bound evidence](evidence/t13-pin-sortin
 retains exact logs, graph and image hashes owner-locally; final docs-only delivery
 and fresh independent Review still bind acceptance. Earlier probe notes above
 are historical. No native platform certification or performance claim is added.
+
+
+## T-14 implemented-feature design coverage — Issue #138 (review branch)
+
+T-13 merged as f70d600a901a6cebd3fa0b90ef98c607a635a6b6 after independent
+A1–A5 acceptance; PR #137/Issue #136 are merged/closed and merge/tested trees match.
+T-14 now inventories every mounted renderer feature with explicit demo gaps and
+source links. Remaining shell/Find/configuration/repair/attention/custody controls
+reuse installed Nova primitives and existing feature-page/inspector styles. Native
+checkbox/grouping semantics, copy, focus, raw edits and authoritative controllers
+remain. No protocol, runtime, OS or apps/web change. Working-tree full types and
+1,039 core/integration tests pass; current-head complete native acceptance and
+real images remain pending in the [T-14 record](evidence/t14-design-gap/README.md).
+The original earlier STATUS sections are historical per-Issue snapshots; the
+latest source-bound evidence records describe the current redesign.

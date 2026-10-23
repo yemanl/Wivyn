@@ -1,3 +1,4 @@
+import { captureDesign } from './design-capture.js';
 import { test, expect } from './fixtures.js';
 import type { Page, ElectronApplication } from '@playwright/test';
 import { readFile, stat } from 'node:fs/promises';
@@ -80,6 +81,7 @@ test('saved Inbox exact B destination preserves A; explicit deny/publication, lo
   const flags = await page.evaluate(() => window.wivyn.proactive.inbox({ hidden: false, limit: 32 }));
   const calls = desktop.calls();
   let destination = await openInbox(page, rows[0]!.proposal.proposalId);
+  await captureDesign(desktop, app, page, 'exact-action-destination', destination.getByRole('button', { name: 'Refresh exact file action', exact: true }));
   await expect(destination.getByRole('heading', { name: 'Exact file action', exact: true })).toBeFocused();
   const review = destination.getByRole('region', { name: 'Review file action', exact: true });
   await expect(review).toContainText(ids.b); await expect(review).toContainText(rows[0]!.proposal.proposalId);

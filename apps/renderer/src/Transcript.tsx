@@ -1,3 +1,5 @@
+import { Button } from './components/ui/button';
+import { Textarea } from './components/ui/textarea';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Conversation, ConversationContent } from './components/ai-elements/conversation';
 import { Message, MessageContent } from './components/ai-elements/message';
@@ -109,20 +111,20 @@ export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conv
     if (element) positions.current.set(conversationId, { top: element.scrollTop, follow: true });
   }
   return <section className="transcript" aria-label="Transcript">
-    <button className="find-launcher" ref={launcher} type="button" aria-expanded={open} onClick={openFind}>Find in conversation</button>
+    <Button variant="outline" size="sm" className="find-launcher" ref={launcher} type="button" aria-expanded={open} onClick={openFind}>Find in conversation</Button>
     {open && <div className="transcript-find" role="search" aria-label="Find in conversation" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => {
       if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeFind(); }
       if (event.key === 'Enter' && event.target === input.current) { event.preventDefault(); event.stopPropagation(); navigate(event.shiftKey ? -1 : 1); }
     }}>
       <label htmlFor="transcript-query">Find saved text</label>
-      <textarea ref={input} id="transcript-query" rows={1} maxLength={FIND_QUERY_LIMIT} value={query} onChange={event => {
+      <Textarea ref={input} id="transcript-query" rows={1} maxLength={FIND_QUERY_LIMIT} value={query} onChange={event => {
         if (event.target.value.length <= FIND_QUERY_LIMIT) setFind(state => ({ ...state, query: event.target.value, selected: '', navigation: state.navigation + 1 }));
       }} aria-describedby="find-count" />
       <span id="find-count" role="status" aria-live="polite">{!snapshot ? 'History loading / unavailable' : !query ? 'Enter text to find' : !matches.ordered.length ? 'No matches' : `${selectedIndex + 1} of ${matches.ordered.length}`}</span>
-      <button type="button" disabled={!matches.ordered.length} onClick={() => navigate(-1)}>Previous</button>
-      <button type="button" disabled={!matches.ordered.length} onClick={() => navigate(1)}>Next</button>
-      <button type="button" onClick={closeFind}>Close Find</button>
+      <Button variant="outline" size="sm" type="button" disabled={!matches.ordered.length} onClick={() => navigate(-1)}>Previous</Button>
+      <Button variant="outline" size="sm" type="button" disabled={!matches.ordered.length} onClick={() => navigate(1)}>Next</Button>
+      <Button variant="outline" size="sm" type="button" onClick={closeFind}>Close Find</Button>
     </div>}
     <Conversation className="conversation-stream" initial={false} resize="instant" contextRef={conversationContext}
       targetScrollTop={(_, { scrollElement }) => scrollElement.scrollTop} onScrollCapture={event => {
@@ -151,6 +153,6 @@ export function Transcript({ snapshot: suppliedSnapshot, awaitingAdmission, conv
         {conversationId && <CapabilityActivity key={conversationId} conversationId={conversationId} />}
       </ConversationContent>
     </Conversation>
-    {away && <button className="latest-button" type="button" onClick={latest}>Latest messages <span aria-hidden="true">↓</span></button>}
+    {away && <Button variant="outline" size="sm" className="latest-button" type="button" onClick={latest}>Latest messages <span aria-hidden="true">↓</span></Button>}
   </section>;
 }

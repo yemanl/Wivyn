@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button';
 import { ConfirmationAction } from '../../components/ai-elements/confirmation';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { OwnerConfirmation } from '../../components/OwnerConfirmation';
@@ -23,12 +24,12 @@ export function TaskConfirmationRecovery({ controller, connected }: { controller
   return <section className="task-confirmation-recovery work-surface work-recovery" aria-label="Retained task confirmations" style={{ overflowWrap: 'anywhere' }} onKeyDown={guard}>
     <h2>Retained task confirmations</h2>
     <p>Only confirmed tasks are saved here. This private local file is unencrypted; supported quit/reopen recovery does not promise power-loss survival. Inspection never sends work.</p>
-    <button ref={refresh} type="button" disabled={!connected} aria-disabled={waiting} onClick={() => { if (!waiting) void controller.refresh(); }}>Refresh retained confirmations</button>
+    <Button variant="outline" size="sm" ref={refresh} type="button" disabled={!connected} aria-disabled={waiting} onClick={() => { if (!waiting) void controller.refresh(); }}>Refresh retained confirmations</Button>
     {!state.ready && <p role="status">Saved confirmation discovery is unavailable or still loading. New task reviews are blocked until custody is checked.</p>}
     {state.ready && !state.summaries.length && <p>No retained task confirmations.</p>}
     <ul aria-label="Saved task confirmation bindings">{state.summaries.map(e => <li key={e.taskId}>
       <p>Source conversation: {e.conversationId}. Task: {e.taskId}. Request: {e.requestId}.</p>
-      <button type="button" disabled={!connected || waiting} onClick={() => void controller.inspect(e)}>Inspect saved confirmation {e.taskId}</button>
+      <Button variant="outline" size="sm" type="button" disabled={!connected || waiting} onClick={() => void controller.inspect(e)}>Inspect saved confirmation {e.taskId}</Button>
     </li>)}</ul>
     {state.message && <p role={state.phase === 'unavailable' || state.phase === 'uncertain' ? 'alert' : 'status'}>{state.message}</p>}
     {input && <OwnerConfirmation approvalId={input.requestId} source="Saved task confirmation" pending={false} tone={state.phase === 'uncertain' || state.phase === 'unavailable' ? 'risk' : undefined}><section className="task-confirmation-body" aria-label="Exact saved task confirmation" tabIndex={0} style={{ maxHeight: '45vh', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>

@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button';
 import React, { useCallback, useRef, useLayoutEffect, useMemo } from 'react';
 import { sameCapability, unavailableSelections } from './repair-controller';
 import type { createRoutineRepair, RepairState, Definition } from './repair-controller';
@@ -32,6 +33,6 @@ export function RoutineCapabilities({ controller, state, disabled }: { controlle
     })}
     {unavailableSelections(state).map(choice => <CapabilityChoice key={`saved-${choice.id}-${choice.label}`} choice={choice} checked unavailable retire={retire} toggle={() => controller.toggle(choice, false)} />)}
     {!!unavailableSelections(state).length && <p role="alert">Remove unavailable saved selections before reviewing. Current Engine authority will be checked again at review and confirmation.</p>}
-    <button ref={refresh} type="button" onClick={() => { if (!disabled) void controller.refresh(); }}>Refresh routine capabilities</button>
+    <Button variant="outline" size="sm" ref={refresh} type="button" onClick={() => { if (!disabled) void controller.refresh(); }}>Refresh routine capabilities</Button>
   </fieldset>;
 }

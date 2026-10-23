@@ -1,3 +1,4 @@
+import { captureDesign } from './design-capture.js';
 import { test, expect, ANSWER } from './fixtures.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -176,6 +177,7 @@ test('committed lost-ACK Run now survives complete Electron/Engine quit; keyless
   await expect(region(page)).toContainText('Verified accepted'); await expect(region(page)).toContainText(occurrence.occurrenceId);
   expect(desktop.calls()).toBe(answeredCalls);
   await expect(region(page).getByRole('button', { name: 'Acknowledge accepted request', exact: true })).toBeEnabled();
+  await captureDesign(desktop, app, page, 'run-now-retained-accepted', detail.getByRole('button', { name: 'Acknowledge accepted request', exact: true }));
   const view = region(page).getByRole('button', { name: 'View accepted requested run', exact: true });
   await expect(view).toBeEnabled(); await view.click();
   const receipt = page.getByRole('region', { name: 'Requested routine run', exact: true });
@@ -229,6 +231,7 @@ test('captured-but-undelivered Run now forwards no Engine mutation; keyless abse
   const detail = region(page).locator('[data-run-request-detail]');
   await detail.getByRole('button', { name: 'Compare retained request', exact: true }).click(); await expect(region(page)).toContainText('Verified absent');
   expect(desktop.calls()).toBe(calls); expect(await journal(desktop)).toHaveLength(1);
+  await captureDesign(desktop, app, page, 'run-now-retained-absent', detail.getByRole('button', { name: 'Retry original request', exact: true }));
   for (const size of [[760, 560], [900, 700]] as const) {
     await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setSize(size[0], size[1]), [...size] as [number, number]);
     for (const theme of ['light', 'dark'] as const) {

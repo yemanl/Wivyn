@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { RunNowCustodyClient, RunNowComparison } from '@wivyn/contracts';
 import { createRunNowRecovery, runNowRecoverySession } from './run-now-recovery.js';
@@ -89,29 +90,29 @@ export function RunNowRecovery({ client, connected, busy, activeReceipt, onAccep
     <h2>Retained Run now requests</h2>
     <p>Retained requests remain available independently of routine pages and history membership. Inspecting one never resends it.</p>
     <p>Local capture preserves the original request across quit. Discovery and inspection do not resend it.</p>
-    <button ref={refresh} type="button" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => { if (!blocked) void controller.refresh(); }}>Refresh retained Run now requests</button>
+    <Button variant="outline" size="sm" ref={refresh} type="button" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => { if (!blocked) void controller.refresh(); }}>Refresh retained Run now requests</Button>
     {!state.ready && <p role="status">Local request discovery unavailable or pending. Do not assume there are no retained requests.</p>}
-    {state.entries.map(entry => <p key={entry.input.requestId}><button type="button" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => {
+    {state.entries.map(entry => <p key={entry.input.requestId}><Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked} onKeyDown={guard} onClick={() => {
       if (blocked) return;
       captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null);
       void controller.inspect(entry.input);
-    }}>Inspect retained Run now: {entry.input.routineId}</button> Control: {entry.input.requestId}. Captured locally: {entry.capturedAt}.</p>)}
+    }}>Inspect retained Run now: {entry.input.routineId}</Button> Control: {entry.input.requestId}. Captured locally: {entry.capturedAt}.</p>)}
     {input && state.accepted?.input.requestId === input.requestId && <p role="status">Verified accepted. Occurrence: {state.accepted.acknowledgement.occurrenceId}. Source conversation: {state.accepted.input.conversationId}. Local custody cleanup is separate from acceptance.{state.proof?.disposition !== 'accepted' ? ' Compare this exact retained request again before acknowledgement.' : ''}</p>}
     <p data-run-request-status role={state.phase === 'unavailable' || state.phase === 'uncertain' ? 'alert' : 'status'} aria-live="polite">{state.message}</p>
     {input && <div data-run-request-detail ref={detailRef}>
       <h3>Exact retained request</h3>
       <p>Source conversation: {input.conversationId}. Routine: {input.routineId}. Expected revision: {input.expectedRevision}. Control request: {input.requestId}.</p>
       <p>Captured locally: <time dateTime={state.entry!.capturedAt}>{state.entry!.capturedAt}</time>. This is not Engine acceptance or reservation time.</p>
-      <button type="button" disabled={!connected} aria-disabled={blocked || state.phase === 'uncertain'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.compare(); } }}>Compare retained request</button>
+      <Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked || state.phase === 'uncertain'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.compare(); } }}>Compare retained request</Button>
       {state.phase === 'checking' && <p role="status">Checking exact Engine custody without resending…</p>}
       {state.proof?.disposition === 'accepted' && <>
         {activeReceipt && activeReceipt !== input.requestId && <p role="status">A different run receipt is open. Choose View to make this exact retained request the current receipt; late comparisons cannot replace it automatically.</p>}
-        <button type="button" disabled={blocked} onKeyDown={guard} onClick={() => { if (!blocked && state.proof?.disposition === 'accepted') onReceipt(state.proof); }}>View accepted requested run</button>
-        <button type="button" disabled={!connected} aria-disabled={blocked || state.proof?.disposition !== 'accepted'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.acknowledge(); } }}>Acknowledge accepted request</button>
+        <Button variant="outline" size="sm" type="button" disabled={blocked} onKeyDown={guard} onClick={() => { if (!blocked && state.proof?.disposition === 'accepted') onReceipt(state.proof); }}>View accepted requested run</Button>
+        <Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked || state.proof?.disposition !== 'accepted'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.acknowledge(); } }}>Acknowledge accepted request</Button>
       </>}
       {state.proof?.disposition === 'absent' && <>
-        <button type="button" disabled={!connected} aria-disabled={blocked || state.proof?.disposition !== 'absent'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.retry(); } }}>Retry original request</button>
-        <button type="button" disabled={!connected} aria-disabled={blocked || state.proof?.disposition !== 'absent'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.release(); } }}>Release retained request</button>
+        <Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked || state.proof?.disposition !== 'absent'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.retry(); } }}>Retry original request</Button>
+        <Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={blocked || state.proof?.disposition !== 'absent'} onKeyDown={guard} onClick={() => { if (!blocked) { captureFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null); void controller.release(); } }}>Release retained request</Button>
       </>}
     </div>}
   </section>;

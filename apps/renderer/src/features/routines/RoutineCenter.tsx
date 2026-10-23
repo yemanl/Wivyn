@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button';
 import { CalendarClock, History } from 'lucide-react';
 import { WorkRow } from '../../components/WorkRow';
 import { ConfirmationAction } from '../../components/ai-elements/confirmation';
@@ -35,7 +36,7 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
     <p>Wivyn must be running. Sleep and full Quit stop execution. On return, only the latest run within 60 minutes can start. One unfinished run per plan; four tasks at most.</p>
     <p>Missing provider, disconnected tools and changed permissions can block a run. Wivyn will not connect tools or grant permissions for you.</p>
     {error && <p role="alert">{error}</p>}
-    <button type="button" disabled={!connected} aria-disabled={paging} onClick={() => { if (!paging) onReload(); }}>Refresh routines</button>
+    <Button variant="outline" size="sm" type="button" disabled={!connected} aria-disabled={paging} onClick={() => { if (!paging) onReload(); }}>Refresh routines</Button>
     <ul aria-label="Plans awaiting confirmation">{proposals.map(({ proposal: p, state }) => {
       const canConfirm = !blocked && state === 'pending' && Date.parse(now) < Date.parse(p.expiresAt);
       const expired = state === 'expired' || (state === 'pending' && Date.parse(now) >= Date.parse(p.expiresAt));
@@ -65,20 +66,20 @@ export function RoutineCenter({ routines, proposals, occurrences, busy, now, err
       <p>{scheduleText(r.schedule)}</p><p style={text}>{r.content}</p>
       <p role="status">{r.status}; revision {r.revision}. Next: {r.nextAt ?? 'No scheduled run'}.</p>
       {r.status !== 'ended' && <>
-        <button type="button" disabled={paging} onClick={() => { if (!paging) onControl(r.status === 'active' ? 'pause' : 'resume', r); }}>{r.status === 'active' ? 'Pause' : 'Resume'}</button>
-        <button type="button" disabled={paging} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={() => { if (!paging) onControl('runNow', r); }}>Run now</button>
-        <button type="button" disabled={paging} onClick={() => { if (!paging) onEdit(r); }}>Modify plan</button>
-        <button type="button" disabled={paging} onClick={() => { if (!paging) onControl('end', r); }}>End plan</button>
+        <Button variant="outline" size="sm" type="button" disabled={paging} onClick={() => { if (!paging) onControl(r.status === 'active' ? 'pause' : 'resume', r); }}>{r.status === 'active' ? 'Pause' : 'Resume'}</Button>
+        <Button variant="outline" size="sm" type="button" disabled={paging} onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }} onClick={() => { if (!paging) onControl('runNow', r); }}>Run now</Button>
+        <Button variant="outline" size="sm" type="button" disabled={paging} onClick={() => { if (!paging) onEdit(r); }}>Modify plan</Button>
+        <Button variant="outline" size="sm" type="button" disabled={paging} onClick={() => { if (!paging) onControl('end', r); }}>End plan</Button>
       </>}
       <ul aria-label={`Runs for ${r.title}`}>{occurrences.filter(o => o.routineId === r.routineId).map(o => <WorkRow key={o.occurrenceId} icon={History} data-occurrence-id={o.occurrenceId} style={text}>
         <p><time dateTime={o.scheduledAt}>{o.scheduledAt}</time>. {o.kind === 'scheduled' ? 'Scheduled' : 'Run now'}; saved revision {o.revision}.</p>
         <p>Scheduling state: {o.status}{o.reason === 'none' ? '' : ` (${reasonText[o.reason]})`}. Scheduling settlement does not establish the task outcome.</p>
-        {o.taskId ? <button type="button" data-occurrence-open={o.occurrenceId} disabled={blocked || !onOpenOccurrence}
+        {o.taskId ? <Button variant="outline" size="sm" type="button" data-occurrence-open={o.occurrenceId} disabled={blocked || !onOpenOccurrence}
           aria-label={`Open run task: ${o.scheduledAt}, ${o.kind === 'scheduled' ? 'Scheduled' : 'Run now'}, revision ${o.revision}`}
           onKeyDown={event => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault(); }}
-          onClick={() => { if (!blocked) onOpenOccurrence?.(r, o); }}>Open run task</button> : <p>No task is available for this run.</p>}
+          onClick={() => { if (!blocked) onOpenOccurrence?.(r, o); }}>Open run task</Button> : <p>No task is available for this run.</p>}
       </WorkRow>)}</ul>
     </WorkRow>)}</ol>
-    {onMore && <button type="button" disabled={paging || pageStatus !== 'ready'} onClick={() => { if (!paging && pageStatus === 'ready') onMore(); }}>Load more routines</button>}
+    {onMore && <Button variant="outline" size="sm" type="button" disabled={paging || pageStatus !== 'ready'} onClick={() => { if (!paging && pageStatus === 'ready') onMore(); }}>Load more routines</Button>}
   </section>;
 }

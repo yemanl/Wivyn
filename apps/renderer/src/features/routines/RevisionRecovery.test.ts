@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/button.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -24,7 +25,7 @@ test('current saved full public definition is inert, distinctly labelled, with e
 function buttons(node: React.ReactNode): React.ReactElement<any>[] {
   if (!React.isValidElement(node)) return [];
   const el = node as React.ReactElement<any>;
-  return [...(el.type === 'button' ? [el] : []), ...React.Children.toArray(el.props.children).flatMap(buttons)];
+  return [...(el.type === Button ? [el] : []), ...React.Children.toArray(el.props.children).flatMap(buttons)];
 }
 test('mouse/direct keyboard activation cannot inspect/adopt/cancel through busy, disconnected or unresolved guards', async () => {
   for (const mode of ['busy', 'disconnected', 'retained', 'executing'] as const) {

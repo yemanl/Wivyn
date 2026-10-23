@@ -1,3 +1,5 @@
+import { Button } from './components/ui/button';
+import { Textarea } from './components/ui/textarea';
 import { ConfirmationAction } from './components/ai-elements/confirmation';
 import { OwnerConfirmation } from './components/OwnerConfirmation';
 import { createTaskReportMemory, restoreTaskReport } from './features/tasks/report-memory';
@@ -334,32 +336,32 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
       <p>Selected task: {detailState.binding.taskId}. Source conversation: {detailState.binding.conversationId}.</p>
       {detailState.status === 'loading' && <p role="status">Reading authoritative task detail…</p>}
       {(detailState.status === 'unavailable' || (detail && detailState.status !== 'ready') || !connected) && <p role="status">Current task detail unavailable. Loaded content is last confirmed and may be stale. Refresh the exact detail before another lifecycle decision.</p>}
-      <button type="button" disabled={locked || detailState.status === 'loading'} onClick={() => void detailController.refresh()}>Refresh selected task detail</button>
+      <Button variant="outline" size="sm" type="button" disabled={locked || detailState.status === 'loading'} onClick={() => void detailController.refresh()}>Refresh selected task detail</Button>
       {detail && <TaskDetails detail={detail} busy={locked || detailState.status !== 'ready' || (!!operation && operation.status !== 'confirmed')} onCloseAttention={closeAttention} onRetry={binding => void run(() => reviewRetry(binding))} />}
     </section>}
     {operation && <section className="work-surface" aria-label="Attention closure operation" style={{ overflowWrap: 'anywhere' }}>
       <p>Closure target: {operation.input.taskId}. Source conversation: {operation.input.conversationId}. Request: {operation.input.requestId}.</p>
       <p role={operation.status === 'unknown' || operation.status === 'refused' ? 'alert' : 'status'}>{operation.message}</p>
       {['unknown', 'refused'].includes(operation.status) && <>
-        <button type="button" disabled={locked} onClick={() => void detailController.select(operation.input)}>Reconcile original attention closure</button>
-        <button type="button" disabled={locked || detailState.status !== 'ready' || detail?.task.taskId !== operation.input.taskId || !!detail?.attentionClosedAt} onClick={() => void detailController.retry()}>Retry original attention closure</button>
+        <Button variant="outline" size="sm" type="button" disabled={locked} onClick={() => void detailController.select(operation.input)}>Reconcile original attention closure</Button>
+        <Button variant="outline" size="sm" type="button" disabled={locked || detailState.status !== 'ready' || detail?.task.taskId !== operation.input.taskId || !!detail?.attentionClosedAt} onClick={() => void detailController.retry()}>Retry original attention closure</Button>
       </>}
     </section>}
     {recovery && <TaskConfirmationRecovery controller={recovery} connected={connected} />}
     <section className="work-surface" aria-label="Background tasks"><h2>Background tasks</h2>
       {target && <p>Task source conversation: {target.conversationId}. Task: {target.taskId}.</p>}
       <p>Review instructions and allowance before creating a hidden task. Current owner grants apply; file publication still needs exact approval.</p>
-      <label htmlFor={instructionsId}>Task instructions</label><textarea id={instructionsId} value={configurationState.source.retryOf ? configurationState.source.content : content} maxLength={8000} disabled={!!attempt || locked || !!configurationState.source.retryOf} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); configuration.content(e.target.value); }} />
+      <label htmlFor={instructionsId}>Task instructions</label><Textarea id={instructionsId} value={configurationState.source.retryOf ? configurationState.source.content : content} maxLength={8000} disabled={!!attempt || locked || !!configurationState.source.retryOf} onChange={e => { setContent(e.target.value); drafts.set(conversationId, e.target.value); configuration.content(e.target.value); }} />
       {!attempt && <div ref={configurationRegion}>
         {configurationState.source.retryOf && <><p>Configure a separate new attempt. Source conversation: {configurationState.source.conversationId}. Earlier task: {configurationState.source.retryOf}. Original instructions are fixed.</p>
-          <button ref={captureContinuationCancel} type="button" disabled={locked} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} onClick={() => { continuationVersion.current++; configuration.restore(ordinaryConfiguration.current, { conversationId, content, retryOf: null }); void configuration.refresh(); }}>Cancel new attempt</button></>}
+          <Button variant="outline" size="sm" ref={captureContinuationCancel} type="button" disabled={locked} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} onClick={() => { continuationVersion.current++; configuration.restore(ordinaryConfiguration.current, { conversationId, content, retryOf: null }); void configuration.refresh(); }}>Cancel new attempt</Button></>}
         <ManualTaskConfiguration refreshRef={capabilityRefresh} controller={configuration} state={configurationState} disabled={configurationDisabled} onReview={() => {
           if (locked || admissions.get(configurationState.source.conversationId) || recovery?.blocked(configurationState.source.conversationId)) return false;
           const value = configuration.review(); if (!value) return false;
           retry.current = null; setError(''); setAttempt(value); return true;
         }} />
       </div>}
-      {attempt && <button type="button" disabled>Review task</button>}
+      {attempt && <Button variant="outline" size="sm" type="button" disabled>Review task</Button>}
       {admissionBusy && <p role="status">Confirming the retained task admission…</p>}
       {attempt && <OwnerConfirmation approvalId={attempt.requestId} source="Task allowance" className="work-surface" ref={captureReviewRegion} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }} aria-label="Confirm task allowance" style={{ overflowWrap: 'anywhere' }}><h3>Confirm new task</h3><p style={{ overflowWrap: 'anywhere' }}>Source conversation: {attempt.conversationId}. New task: {attempt.taskId}. New request: {attempt.requestId}.</p><p style={{ whiteSpace: 'pre-wrap' }}>{attempt.content}</p>
         <ul className="confirmation-effects"><li data-effect="+"><p>{attempt.budget.modelRequests} model requests; {attempt.budget.toolCalls} tool executions; {attempt.budget.durationMs} milliseconds. Counters survive restart.</p>
@@ -379,7 +381,7 @@ function TaskWorkspaceView({ conversationId, reportMemory: suppliedReportMemory,
         }}>Cancel review</ConfirmationAction></div>
       </OwnerConfirmation>}
     </section>
-    {retry.current && error && <button ref={operationRetry} type="button" disabled={locked} onClick={() => void run(retry.current!)}>Retry original task operation</button>}
+    {retry.current && error && <Button variant="outline" size="sm" ref={operationRetry} type="button" disabled={locked} onClick={() => void run(retry.current!)}>Retry original task operation</Button>}
     {page.items.filter(t => t.status === 'running' || t.status === 'queued').slice(0, 4).map(t => <section key={t.taskId} aria-label="Task activity"><CapabilityActivity conversationId={conversationId} taskId={t.taskId} /></section>)}
     <PagedTaskCenter unavailableTaskIds={unavailableTaskIds} page={displayedPage} archived={archived} detail={null} busy={locked || operation?.status === 'unknown' || operation?.status === 'refused'} error={error || (!connected ? 'Could not read task history.' : '')}
       onNext={cursor => void run(() => reload(cursor))} onReload={() => void run(() => reload())}

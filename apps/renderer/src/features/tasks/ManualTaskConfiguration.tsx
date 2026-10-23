@@ -1,3 +1,5 @@
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
 import React, { useId, useRef, useState, useEffect, useCallback } from 'react';
 import { allowanceFields } from './manual-configuration';
 import type { createManualConfiguration, ManualConfigurationState } from './manual-configuration';
@@ -34,16 +36,16 @@ export function ManualTaskConfiguration({ controller, state, disabled, onReview,
         return <label key={choice.id} style={{ display: 'block' }}><input type="checkbox" checked={selected} disabled={obsolete} onChange={e => controller.toggle(choice.id, e.target.checked)} />{choice.label} <span>({choice.id})</span></label>;
       })}
       {state.selected.filter(c => !state.choices.some(v => v.id === c.id && v.label === c.label)).map(choice => <UnavailableTaskCapability key={`saved-${choice.id}`} choice={choice} refresh={refresh} onRemove={() => controller.toggle(choice.id, false)} />)}
-      <button ref={refresh} type="button" onClick={() => void controller.refresh()}>Refresh task capabilities</button>
+      <Button variant="outline" size="sm" ref={refresh} type="button" onClick={() => void controller.refresh()}>Refresh task capabilities</Button>
     </fieldset>
     <fieldset disabled={disabled} style={{ minWidth: 0 }}><legend>Execution allowance</legend>
       {allowanceFields.map(key => <div key={key}>
         <label htmlFor={`${id}-${key}`}>{labels[key]}</label>
-        <input id={`${id}-${key}`} type="text" inputMode="numeric" value={state.fields[key]} aria-invalid={!!state.errors[key]} aria-describedby={`${id}-${key}-help`} onChange={e => controller.field(key, e.target.value)} style={{ maxWidth: '100%', boxSizing: 'border-box' }} />
+        <Input id={`${id}-${key}`} type="text" inputMode="numeric" value={state.fields[key]} aria-invalid={!!state.errors[key]} aria-describedby={`${id}-${key}-help`} onChange={e => controller.field(key, e.target.value)} style={{ maxWidth: '100%', boxSizing: 'border-box' }} />
         <p id={`${id}-${key}-help`} role={state.errors[key] ? 'alert' : undefined}>{state.errors[key] ?? (key === 'modelRequests' ? 'Decimal digits only, 1–32. Default 8.' : key === 'toolCalls' ? 'Decimal digits only, 0–128. Default 16. Zero allows no tool executions.' : 'Decimal digits only, 1000–3600000 milliseconds. Default 600000. Exact milliseconds are retained.')}</p>
       </div>)}
     </fieldset>
     {state.message && <p role="alert">{state.message}</p>}
-    <button type="submit" disabled={disabled || state.status !== 'ready' || !state.source.content.trim()}>Review task</button>
+    <Button variant="outline" size="sm" type="submit" disabled={disabled || state.status !== 'ready' || !state.source.content.trim()}>Review task</Button>
   </form>;
 }

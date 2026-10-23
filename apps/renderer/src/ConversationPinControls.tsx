@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { useCallback, useRef } from 'react';
 import type { PinPresentation } from './conversation-pins';
 
@@ -26,11 +27,11 @@ export function ConversationPinControls({ pins, pinned, disabled, onSet, onRetry
   }} onKeyUp={event => {
     if ((event.key === 'Enter' || event.key === ' ') && (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) { event.preventDefault(); event.stopPropagation(); }
   }}>
-    <button ref={primary} type="button" disabled={unavailable} aria-disabled={pins.saving || !!pins.uncertain || !!pins.orderUncertain} onClick={() => {
+    <Button variant="outline" size="sm" ref={primary} type="button" disabled={unavailable} aria-disabled={pins.saving || !!pins.uncertain || !!pins.orderUncertain} onClick={() => {
       if (!unavailable && !composing.current && !pins.saving && !pins.uncertain && !pins.orderUncertain) onSet(!pinned);
-    }}>{pinned ? 'Unpin conversation' : 'Pin conversation'}</button>
-    {(pins.uncertain || pins.orderUncertain) && <button ref={retryRef} type="button" disabled={unavailable} aria-disabled={pins.saving || !pins.retryEligible} onClick={() => {
+    }}>{pinned ? 'Unpin conversation' : 'Pin conversation'}</Button>
+    {(pins.uncertain || pins.orderUncertain) && <Button variant="outline" size="sm" ref={retryRef} type="button" disabled={unavailable} aria-disabled={pins.saving || !pins.retryEligible} onClick={() => {
       if (!unavailable && !composing.current && !pins.saving && pins.retryEligible) onRetry();
-    }}>{pins.orderUncertain ? 'Retry original pin order' : 'Retry original pin change'}</button>}
+    }}>{pins.orderUncertain ? 'Retry original pin order' : 'Retry original pin change'}</Button>}
   </div>;
 }

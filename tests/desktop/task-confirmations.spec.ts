@@ -1,3 +1,4 @@
+import { captureDesign } from './design-capture.js';
 import { withholdTaskAdmissionsInMain } from './task-confirmation-transport.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -35,7 +36,7 @@ async function withholdOneAdmission(app: ElectronApplication, page: Page, maximu
 }
 
 test('mounted lost committed ACK: full Engine/Electron restart restores exact review in another selected chat, no resubmission', async ({ desktop }) => {
-  let { page } = await desktop.launch({ fault: 'task-lost-ack', execution: true, workspace: true });
+  let { app, page } = await desktop.launch({ fault: 'task-lost-ack', execution: true, workspace: true });
   await page.evaluate(() => window.wivyn.automaticMemory.setEnabled(false));
   const source = (await page.evaluate(() => window.wivyn.getConversation())).snapshot.conversationId;
   await tasks(page); await review(page, 'Saved committed confirmation 中文 <b>inert</b>');
@@ -58,7 +59,7 @@ test('mounted lost committed ACK: full Engine/Electron restart restores exact re
   await expect.poll(() => page.evaluate(v => window.wivyn.proactive.task({ conversationId: v.conversationId, taskId: v.taskId }).then(d => d.task.status), saved)).toBe('completed');
   const before = await page.evaluate(v => window.wivyn.proactive.task({ conversationId: v.conversationId, taskId: v.taskId }), saved);
   const other = await page.evaluate(async () => { const id = crypto.randomUUID(); await window.wivyn.createConversation(id); await window.wivyn.selectConversation(id); return id; });
-  await desktop.stop(); ({ page } = await desktop.launch({ keyless: true, execution: true, workspace: true }));
+  await desktop.stop(); ({ app, page } = await desktop.launch({ keyless: true, execution: true, workspace: true }));
   expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
   await tasks(page); await page.getByRole('button', { name: `Inspect saved confirmation ${saved.taskId}`, exact: true }).click();
   const region = page.getByRole('region', { name: 'Retained task confirmations', exact: true });
@@ -69,6 +70,7 @@ test('mounted lost committed ACK: full Engine/Electron restart restores exact re
   expect(await page.evaluate(v => window.wivyn.proactive.confirmations!.read(v), { conversationId: source, taskId: saved.taskId, requestId: saved.requestId })).toEqual(saved);
   expect(await page.evaluate(v => window.wivyn.proactive.task({ conversationId: v.conversationId, taskId: v.taskId }), saved)).toEqual(before);
   expect(desktop.calls()).toBe(1); expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(other);
+  await captureDesign(desktop, app, page, 'retained-task-discovery', region.getByRole('button', { name: 'Refresh retained confirmations', exact: true }));
   const savedCard = region.locator('.owner-confirmation');
   await savedCard.locator('.confirmation-source').scrollIntoViewIfNeeded();
   await expect(savedCard.locator('.confirmation-source')).toBeInViewport({ ratio: 1 });
