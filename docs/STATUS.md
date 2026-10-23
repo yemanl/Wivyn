@@ -25,7 +25,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 
 ## Desktop UI
 
-The previous renderer was deleted on 2026-10-23 and is being rebuilt ([ADR-0011](DECISIONS/0011-frontend-v2.md)). The desktop window has a title strip with traffic lights and a fixed sidebar toggle, an inset sidebar, and a main card. The sidebar has New conversation, Inbox, Memories, Pinned, Conversations, Archived, and Settings. Pins support drag and keyboard reordering, up to 32 entries, and recovery after a lost reply. Conversation menus support pinning, archiving, and restoring. The sidebar hides with ⌘B, remembers its state, and peeks over the page on hover while hidden. Engine disconnection shows one quiet line in the title strip and makes the window read-only. New conversation, selection, the transcript, the composer, Inbox, Memories and Settings work. Header editing awaits its own issue.
+The previous renderer was deleted on 2026-10-23 and is being rebuilt ([ADR-0011](DECISIONS/0011-frontend-v2.md)). The desktop window has a title strip with traffic lights and a fixed sidebar toggle, an inset sidebar, and a main card. The sidebar has New conversation, Inbox, Memories, Pinned, Conversations, Archived, and Settings. Pins support drag and keyboard reordering, up to 32 entries, and recovery after a lost reply; they are re-read every two seconds, so pins become available once the Engine finishes starting. Conversation menus support renaming in place (Enter saves, Esc cancels), pinning, archiving, and restoring. The sidebar hides with ⌘B, remembers its state, and peeks over the page on hover while hidden. Engine disconnection shows one quiet line in the title strip and makes the window read-only. New conversation, selection, the transcript, the composer, Inbox, Memories and Settings work. Header editing awaits its own issue.
 - **Foundation:** brand tokens, Motion and Sonner providers, the typed bridge accessor and a dependency guard for the [stack](design/README.md#stack-one-library-per-job).
 - **Design preview:** `apps/renderer/preview/` renders the UI in a browser with contract-validated sample data.
 - **Inbox unread badge:** polls the existing filtered Inbox read every five seconds after a reply, follows continuation pages, hides zero and displays `99+` after observing 100 unread items. Loading and failure have distinct unknown states. Opening Inbox does not mark anything read.
@@ -41,7 +41,7 @@ The previous renderer was deleted on 2026-10-23 and is being rebuilt ([ADR-0011]
 
 The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
 - `pnpm test` runs the Engine, contract, desktop-main, renderer state and lifecycle, and script tests: durable data, safety policies, IPC validation, transcript recovery, and the native-E2E guard.
-- `pnpm e2e:isolated` runs the [desktop smoke suite](E2E.md), currently the security boundary only.
+- `pnpm e2e:isolated` runs the [desktop smoke suite](E2E.md) on the new UI (WIVYN-12): the security boundary, an answer saved once that survives a full quit, a visible provider failure with no invented answer, conversation create / rename / switch with separate drafts / archive, every page and tab opening and returning with the draft kept, and a manual memory surviving a full quit.
 
 ## Limits
 

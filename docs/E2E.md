@@ -1,6 +1,6 @@
 # Desktop E2E
 
-The desktop E2E is one smoke suite, [`tests/desktop/smoke.spec.ts`](../tests/desktop/smoke.spec.ts), run against the real Electron app with Playwright. It holds only the security boundary until the Frontend v2 renderer rebuilds the journeys ([ADR-0011](DECISIONS/0011-frontend-v2.md)). The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
+The desktop E2E is one smoke suite, [`tests/desktop/smoke.spec.ts`](../tests/desktop/smoke.spec.ts), run against the real Electron app with Playwright. It holds the security boundary and the core journeys, written against the Frontend v2 renderer ([ADR-0011](DECISIONS/0011-frontend-v2.md)); the offline provider fixture only answers or fails. The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
 
 | Case | Protects |
 | --- | --- |

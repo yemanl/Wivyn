@@ -60,3 +60,17 @@ test('an older revision never replaces a newer one', async () => {
   await pins.read();
   assert.deepEqual(pins.state.confirmed, { revision: 5, conversationIds: [a] });
 });
+
+test('pins read during Engine start-up become available once a later read succeeds', async () => {
+  const e = engine({ revision: 1, conversationIds: [a] });
+  const read = e.port.read;
+  e.port.read = async () => { throw new Error('runtime_unavailable'); };
+  const pins = new PinsController(e.port, () => {});
+  await pins.read();
+  assert.equal(pins.state.available, false);
+
+  e.port.read = read;
+  await pins.read();
+  assert.equal(pins.state.available, true);
+  assert.equal(pins.state.notice, '');
+});

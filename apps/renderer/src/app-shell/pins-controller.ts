@@ -22,6 +22,7 @@ const applied = (pins: ConversationPins, write: PinWrite) => write.kind === 'set
   : !!pins.manualOrder && sameOrder(pins.conversationIds, write.input.conversationIds);
 
 const CHANGED_ELSEWHERE = '置顶已在别处改变，请按当前顺序重新排。';
+const READ_FAILED = '暂时读不到置顶状态。';
 
 /** Pin and reorder conversations: one write at a time, never a blind retry. */
 export class PinsController {
@@ -47,6 +48,7 @@ export class PinsController {
       const value = await this.port.read();
       if (sequence !== this.reads || this.state.saving) return;
       const pins = this.confirm(value);
+      if (this.state.notice === READ_FAILED) this.emit({ notice: '' });
       const unknown = this.state.unknown;
       if (!unknown) return;
       if (applied(pins, unknown)) this.emit({ unknown: null, retryable: false, notice: '' });
@@ -55,7 +57,7 @@ export class PinsController {
         this.emit({ retryable: true, notice: '没能确认置顶是否已保存，可以重试原来的操作。' });
       } else this.emit({ unknown: null, retryable: false, notice: CHANGED_ELSEWHERE });
     } catch {
-      if (sequence === this.reads && !this.state.saving) this.emit({ available: false, retryable: false, notice: '暂时读不到置顶状态。' });
+      if (sequence === this.reads && !this.state.saving) this.emit({ available: false, retryable: false, notice: READ_FAILED });
     }
   }
 

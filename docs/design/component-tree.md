@@ -52,7 +52,7 @@ Wivyn
 │     │     │  方法 listConversations、selectConversation · 参考 shadcn Sidebar group
 │     │     ├─ PinnedGroup 置顶组：拖拽或键盘排序、取消、容量上限、结果未知时重试
 │     │     │     方法 pins.read、pins.set、pins.reorder · 参考 dnd-kit Sortable
-│     │     └─ ConversationRow 对话行：标题、归档状态、置顶开关
+│     │     └─ ConversationRow 对话行：标题、归档状态、置顶开关、就地改名
 │     │           方法 pins.set · 参考 shadcn Sidebar menu item、Dropdown menu
 │     └─ SidebarFoot 底部（下）：设置入口
 │

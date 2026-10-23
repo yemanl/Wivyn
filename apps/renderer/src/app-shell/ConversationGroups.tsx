@@ -19,7 +19,7 @@ type Props = { engine: Engine; conversations: ReturnType<typeof useConversations
 export function ConversationGroups({ engine, conversations }: Props) {
   const { page, go } = useShell();
   const { state: pins, controller } = usePins();
-  const { list, select, setArchived } = conversations;
+  const { list, select, setArchived, rename } = conversations;
   const writable = engine === 'ready' || engine === 'no_model';
 
   if (list.status === 'loading') return <Group label="对话">{[0, 1, 2].map(n => <SidebarMenuItem key={n}><SidebarMenuSkeleton /></SidebarMenuItem>)}</Group>;
@@ -38,6 +38,7 @@ export function ConversationGroups({ engine, conversations }: Props) {
     moveUp: pinsWritable && index > 0 ? () => reorder(index, index - 1) : undefined,
     moveDown: pinsWritable && index >= 0 && index < shownPins.length - 1 ? () => reorder(index, index + 1) : undefined,
     setArchived: writable ? archived => void setArchived(item.conversationId, archived) : undefined,
+    rename: writable ? title => void rename(item.conversationId, title) : undefined,
   });
   const active = (item: ConversationMetadata) => page === 'conversation' && item.conversationId === list.value.selectedConversationId;
 

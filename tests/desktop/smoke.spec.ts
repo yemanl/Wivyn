@@ -1,10 +1,36 @@
-// Desktop smoke suite: the desktop security boundary. User journeys are added back as the
-// Frontend v2 renderer rebuilds them (ADR-0011); detailed behaviour belongs in Engine/contract tests.
-import { test, expect } from './fixtures.js';
+// Desktop smoke suite: the few journeys whose failure would mean the product is unsafe or broken
+// (ADR-0010). Detailed behaviour belongs in Engine/contract tests and the design preview.
+import type { Page } from '@playwright/test';
+import { test, expect, ANSWER } from './fixtures.js';
+
+const composer = (page: Page) => page.getByRole('textbox', { name: '消息', exact: true });
+const send = (page: Page) => page.getByRole('button', { name: '发送', exact: true });
+const transcript = (page: Page) => page.getByRole('region', { name: '消息阅读区' });
+const sidebar = (page: Page) => page.locator('[data-sidebar=sidebar]');
+/** Every conversation starts titled "Conversation"; the selected one is the active sidebar row. */
+const activeRow = (page: Page) => sidebar(page).locator('[data-sidebar=menu-item]').filter({ has: page.locator('[data-sidebar=menu-button][data-active=true]') });
+const rowMenu = async (page: Page, row: ReturnType<Page['locator']>, item: string) => {
+  await row.locator('[data-sidebar=menu-action]').click();
+  await page.getByRole('menuitem', { name: item }).click();
+};
+
+/** A fresh install lists one conversation and selects none until the owner opens it. */
+async function openFirst(page: Page) {
+  await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await expect(composer(page)).toBeVisible();
+}
+
+async function sendMessage(page: Page, text: string) {
+  await composer(page).fill(text);
+  await send(page).click();
+}
 
 test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denied navigation', async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true });
-  await expect(page.getByRole('status')).toContainText('No model configured');
+  await openFirst(page);
+  await expect(page.getByRole('status').filter({ hasText: '配置模型后才能发送。' })).toBeVisible();
+  await composer(page).fill('Not sent without a model.');
+  await expect(send(page)).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, origin: location.href })))
     .toEqual({ node: 'undefined', process: 'undefined', origin: 'wivyn://app/index.html' });
   expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['automaticMemory', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation']);
@@ -36,5 +62,101 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
   const untrusted = await extraWindow;
   expect(await untrusted.evaluate(async () => { try { await window.wivyn.getHealth(); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   await untrusted.close();
+  expect(desktop.calls()).toBe(0);
+});
+
+test('a sent message is answered once and survives a full quit', async ({ desktop }) => {
+  let { page } = await desktop.launch();
+  await openFirst(page);
+  await sendMessage(page, 'Synthetic desktop durability diagnostic.');
+  await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(1);
+  await expect(composer(page)).toHaveValue('');
+  await desktop.capture('conversation-answered');
+  await desktop.stop('window');
+  // The selection is saved too, so the relaunched window opens on the same conversation.
+  ({ page } = await desktop.launch({ keyless: true }));
+  await expect(transcript(page).getByRole('region', { name: '一轮对话' })).toHaveCount(1);
+  await expect(transcript(page)).toContainText('Synthetic desktop durability diagnostic.');
+  await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(1);
+  expect(desktop.calls()).toBe(1);
+});
+
+test('provider failure is shown and does not invent an answer', async ({ desktop }) => {
+  desktop.mode('fail');
+  const { page } = await desktop.launch();
+  await openFirst(page);
+  await sendMessage(page, 'Synthetic provider failure.');
+  await expect(transcript(page).getByRole('status')).toContainText('回答失败');
+  await expect(transcript(page)).toContainText('Synthetic provider failure.');
+  await expect(transcript(page)).not.toContainText(ANSWER);
+  await expect(transcript(page)).not.toContainText('PRIVATE_PROVIDER_ERROR');
+});
+
+test('conversations: create, rename, switch with separate drafts, archive', async ({ desktop }) => {
+  const { page } = await desktop.launch();
+  const title = page.getByRole('heading', { level: 1 });
+  await openFirst(page);
+  await composer(page).fill('A draft');
+  await page.getByRole('button', { name: '新对话', exact: true }).click();
+  await expect(sidebar(page).locator('[data-sidebar=menu-button]', { hasText: 'Conversation' })).toHaveCount(2);
+  await expect(composer(page)).toHaveValue('');
+
+  await rowMenu(page, activeRow(page), '重命名');
+  await page.getByRole('textbox', { name: '对话标题' }).fill('B renamed');
+  await page.getByRole('textbox', { name: '对话标题' }).press('Enter');
+  await expect(title).toHaveText('B renamed');
+  await composer(page).fill('B draft');
+
+  await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await expect(title).toHaveText('Conversation');
+  await expect(composer(page)).toHaveValue('A draft');
+  await sidebar(page).getByRole('button', { name: 'B renamed', exact: true }).click();
+  await expect(composer(page)).toHaveValue('B draft');
+
+  await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await expect(title).toHaveText('Conversation');
+  await rowMenu(page, activeRow(page), '归档');
+  await sidebar(page).getByRole('button', { name: '已归档' }).click();
+  await expect(activeRow(page)).toHaveText('Conversation');
+  await expect(page.getByRole('status').filter({ hasText: '对话已归档' })).toBeVisible();
+  await expect(composer(page)).toBeDisabled();
+  await desktop.capture('conversations-archived');
+});
+
+test('every panel opens and returns to the conversation with its draft', async ({ desktop }) => {
+  const { page } = await desktop.launch();
+  await openFirst(page);
+  await composer(page).fill('Unsent draft');
+  const panels = [
+    { link: /^收件箱/, heading: '收件箱', tabs: ['动态', '任务', 'Routines'] },
+    { link: '记忆', heading: '记忆', tabs: [] },
+    { link: '设置', heading: '设置', tabs: ['Skills', 'MCP', 'Web', '后台运行', '关于'] },
+  ];
+  for (const { link, heading, tabs } of panels) {
+    await sidebar(page).getByRole('button', { name: link }).click();
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    for (const tab of tabs) {
+      await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+      await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toHaveAttribute('aria-selected', 'true');
+      await desktop.capture(`panel-${heading}-${tab}`);
+    }
+    if (!tabs.length) await desktop.capture(`panel-${heading}`);
+    await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+    await expect(composer(page)).toHaveValue('Unsent draft');
+  }
+});
+
+test('a manual memory is saved and survives a full quit', async ({ desktop }) => {
+  const text = 'Prefers a slow travel pace. 每天最多两处景点。';
+  let { page } = await desktop.launch();
+  await sidebar(page).getByRole('button', { name: '记忆', exact: true }).click();
+  await page.getByRole('button', { name: '新记忆', exact: true }).click();
+  await page.getByLabel('记忆内容', { exact: true }).fill(text);
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByText(text).first()).toBeVisible();
+  await desktop.stop('window');
+  ({ page } = await desktop.launch({ keyless: true }));
+  await sidebar(page).getByRole('button', { name: '记忆', exact: true }).click();
+  await expect(page.getByText(text).first()).toBeVisible();
   expect(desktop.calls()).toBe(0);
 });

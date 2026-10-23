@@ -32,5 +32,12 @@ export function useConversations() {
     reload();
   }
 
-  return { list, select, startNew, setArchived };
+  // Renaming to the same title twice is harmless, so a lost reply only needs a re-read.
+  async function rename(conversationId: ConversationMetadata['conversationId'], title: string) {
+    try { await bridge().updateConversation({ action: 'rename', conversationId, title }); }
+    catch { toast.error('没能重命名这个对话，请重试。'); }
+    reload();
+  }
+
+  return { list, select, startNew, setArchived, rename };
 }

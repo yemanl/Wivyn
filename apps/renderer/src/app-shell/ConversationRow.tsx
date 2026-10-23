@@ -1,10 +1,12 @@
 import type { ConversationMetadata } from '@wivyn/contracts';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { useSortable } from '@dnd-kit/react/sortable';
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, MoreHorizontal, Pin, PinOff } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, MoreHorizontal, PenLine, Pin, PinOff } from 'lucide-react';
+import { useRef, useState } from 'react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
@@ -16,6 +18,7 @@ export type RowActions = {
   moveUp?: (() => void) | undefined;
   moveDown?: (() => void) | undefined;
   setArchived?: ((archived: boolean) => void) | undefined;
+  rename?: ((title: string) => void) | undefined;
 };
 
 type Props = { item: ConversationMetadata; active: boolean; pinned: boolean; actions: RowActions };
@@ -46,8 +49,32 @@ export function SortableConversationRow({ index, disabled, ...props }: Props & {
   );
 }
 
+const TITLE_MAX = 100;
+
 function RowBody({ item, active, pinned, actions }: Props) {
-  const { setPinned, moveUp, moveDown, setArchived } = actions;
+  const { setPinned, moveUp, moveDown, setArchived, rename } = actions;
+  const [renaming, setRenaming] = useState(false);
+  // The menu hands focus back to its trigger as it closes; skip that once so the title field keeps it.
+  const keepFocus = useRef(false);
+
+  if (renaming) {
+    const finish = (title: string | null) => {
+      setRenaming(false);
+      if (title !== null && title.trim() && title.trim() !== item.title) rename?.(title.trim());
+    };
+    return (
+      <Input autoFocus aria-label="对话标题" defaultValue={item.title} maxLength={TITLE_MAX} className="h-8 bg-background text-sm"
+        onFocus={event => event.currentTarget.select()}
+        onBlur={() => finish(null)}
+        onKeyDown={event => {
+          // Enter during IME composition picks a candidate; it must not save.
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key === 'Enter') finish(event.currentTarget.value);
+          if (event.key === 'Escape') finish(null);
+        }} />
+    );
+  }
+
   return (
     <>
       <SidebarMenuButton isActive={active} onClick={actions.open} className={cn(item.archived && 'text-subtle-foreground')}>
@@ -57,7 +84,13 @@ function RowBody({ item, active, pinned, actions }: Props) {
         <DropdownMenuTrigger asChild>
           <SidebarMenuAction showOnHover aria-label={`${item.title} 的操作`}><MoreHorizontal /></SidebarMenuAction>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="right" align="start">
+        <DropdownMenuContent side="right" align="start"
+          onCloseAutoFocus={event => { if (keepFocus.current) { keepFocus.current = false; event.preventDefault(); } }}>
+          {!item.archived && (
+            <DropdownMenuItem disabled={!rename} onSelect={() => { keepFocus.current = true; setRenaming(true); }}>
+              <PenLine /> 重命名
+            </DropdownMenuItem>
+          )}
           {!item.archived && (
             <DropdownMenuItem disabled={!setPinned} onSelect={() => setPinned?.(!pinned)}>
               {pinned ? <><PinOff /> 取消置顶</> : <><Pin /> 置顶</>}
