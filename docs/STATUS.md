@@ -3036,3 +3036,15 @@ remain. No protocol, runtime, OS or apps/web change. Working-tree full types and
 real images remain pending in the [T-14 record](evidence/t14-design-gap/README.md).
 The original earlier STATUS sections are historical per-Issue snapshots; the
 latest source-bound evidence records describe the current redesign.
+
+
+T-14 actual frozen verification at `5eac63147256093079d38eb0df19887245cb6efb` passes all ordinary gates,
+1,039 core/integration, 32 script passes/one existing Linux skip, affected 16/16 and
+COMPLETE 252/252 isolated Electron, zero failures/retries/skips. Thirty-six actual
+PNG captures cover eighteen added surface views at both desktop sizes; established
+current-source Find/receipt/review captures supplement them. Generated controls
+remain unchanged; the interaction audit preserves original attributes/callbacks
+and the production graph remains 112 external names without duplicate versions.
+The [canonical T-14 record](evidence/t14-design-gap/README.md) retains exact source,
+reports and native-image provenance owner-locally. Final docs-only delivery and
+fresh independent Review still bind acceptance; no platform certification claim.

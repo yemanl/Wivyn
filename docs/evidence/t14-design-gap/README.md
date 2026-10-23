@@ -60,3 +60,38 @@ explicitly scrolls that button into view before focus, preserving its original
 ratio-1 visibility assertion, focus owner, control order and all timeouts. Product
 focus logic is unchanged. Final affected and COMPLETE execution is repeated;
 failed evidence stays separately indexed rather than accepted or relabelled.
+
+
+## Completed source-bound host verification
+
+Product/test head `5eac63147256093079d38eb0df19887245cb6efb` is based on merged T-13 `f70d600a901a6cebd3fa0b90ef98c607a635a6b6`.
+Frozen preparation/install, docs, full types, 1,039 core/integration, 32 script
+passes/one existing Linux skip, smoke/build/bundle pass. Affected actual native
+journeys pass 16/16. COMPLETE isolated Electron passes 252/252, zero failures,
+retries or skips. Reused generated source is unchanged and the production graph
+has 112 external package names with zero duplicate versions. A parent AST audit
+compares every callback, ref, label/ARIA/value/guard attribute across all seventeen
+migrated compositions to base; those original expressions are unchanged.
+
+Thirty-six COMPLETE-run actual PNGs cover eighteen newly designed surface states
+at both requested native window sizes 900×700 and 760×560. Actual renderer PNGs
+exclude native chrome; the index preserves requested and actual dimensions, raw
+image bytes/hashes and source identities. Eighteen unscaled labelled sheets cover
+conversation rename, task configuration/frozen review at both entrypoints and
+forced media, routine definition/allowance/capability repair/revision inspection,
+requested-run receipt, retained accepted/absent Run now, task discovery/attention/
+closure refusal/new attempt, and exact Action destination. Existing current-source
+Find/receipt/review-heading captures supplement these views; their established
+filenames do not imply old source. Long pages use their original scroll owners,
+with separate views rather than cropping or pretending all fields fit one frame.
+
+The parent inspected the initial nine focused layout sheets as diagnostics, then
+all final source-bound COMPLETE sheets. Owner-local state/manual-t14-evidence.json binds raw reports,
+all source/spec/helper/generated/PNG/diff hashes, interaction audit and capture
+coverage. No demo, mounted fake-port panel or invented UI supplies these images;
+they come from existing genuine native journeys. No performance/pixel-identity
+claim. Final documentation-only delivery repeats ordinary frozen/offline gates
+and inherits this exact COMPLETE proof only for docs/ Markdown changes. Fresh
+current-head independent logical Review and ordinary SHA-bound merge remain gates
+in PR #139 and state/manual-t14-delivery.json.
+Native macOS IME/screen-reader/tray, Windows and packaging remain unverified.

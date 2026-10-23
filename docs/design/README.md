@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 pin sorting and canonical styles implemented and validated; T-14 remains pending.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 pin sorting and canonical styles implemented and validated; T-14 mounted-feature coverage implemented and validated; final independent acceptance remains a merge gate.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope
 
@@ -148,7 +148,7 @@ filtering preserves hidden slots and cancel/IME/source changes preserve authorit
 Native li semantics are distinct from the grip source and row drop target.
 Legacy style.css is deleted into canonical/domain owners, with obsolete overrides
 merged. See the [actual native validation/image record](../evidence/t13-pin-sorting/README.md).
-T-14 remains the final implemented-feature inventory and design-gap pass.
+T-14 below closes the implemented-feature inventory and remaining design gaps.
 
 
 ## Implemented feature inventory (T-14 / Issue #138)
@@ -217,6 +217,8 @@ palette, native titlebar, 54px frame header and shared reading typography.
 
 `TaskCenter.tsx` is an exported unmounted controlled view, superseded in production
 by TaskWorkspace; it is not an extra shipped route or a new screenshot claim.
+[Presentation](../../apps/renderer/src/Presentation.tsx) supplies the existing
+MotionConfig and one dark Toaster; it creates no automatic toast or extra route.
 Nonvisual controllers, transport, reducers and window-only report sessions are
 mapped through their owning screen above and retain their state authority.
 Native titlebar, OS tray/menu and notification dialogs remain platform surfaces,
@@ -225,3 +227,9 @@ are built in the product; updating the illustrative HTML demo is unnecessary.
 
 The [T-14 implementation and actual evidence record](../evidence/t14-design-gap/README.md)
 tracks screenshot coverage and exact executed gates separately from this map.
+
+
+T-14 actual source-bound isolated verification passes 16/16 affected and COMPLETE
+252/252 Electron with thirty-six new native captures over eighteen surface views.
+The canonical evidence distinguishes product/test identity, final docs-only
+inheritance, generated-source reuse and remaining physical-platform limits.
