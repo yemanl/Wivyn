@@ -83,3 +83,10 @@ public operation stop. No private fields or copied sensor event handling are use
 The grip reports aria-disabled during SDK dropping; native setup waits for that
 ready state before starting another gesture. Its original dragging/order/focus
 assertions and timeouts stay intact.
+
+
+The first COMPLETE run finished 251/252. Its sole failure was the unchanged exact
+preload-key assertion still expecting read/set, while the approved private port
+now also exposes reorder. The assertion is updated to the exact three-method
+set, retaining strict equality and every other sandbox/denied-boundary assertion.
+The bridge case and pin journeys are rerun before a fresh COMPLETE execution.
