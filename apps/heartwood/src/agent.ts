@@ -7,7 +7,7 @@ import { openVines, vineAuthoring } from './core/vines.js';
 import { createConversationPins } from './conversation-pins.js';
 import { z } from 'zod';
 import { randomUUID, createHash } from 'node:crypto';
-import { mkdir, rmdir, unlink, writeFile, realpath } from 'node:fs/promises';
+import { mkdir, rmdir, unlink, writeFile, realpath, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, defineDocFamily, Harness, defineExtension, section, hook, GenerationTask, CompactionTask, LiveDoc } from '@earendil-works/pi-durable';
@@ -99,6 +99,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     await writeFile(resolve(lock, 'owner'), `${process.pid}\n`, { mode: 0o600 });
     release = async () => { await unlink(resolve(lock, 'owner')); await rmdir(lock); };
     await prepareHome(home);
+    if (transport === 'http' && (await readdir(resolve(home, 'extensions')).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error; })).some(name => !name.startsWith('.'))) throw new PrivateTransportRequiredError();
     const modelSettings = await openModelSettings(home);
     const savedProvider = modelSettings.provider();
     if (transport === 'http' && savedProvider) throw new PrivateTransportRequiredError();
@@ -106,7 +107,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     const liveModels = createModels();
     for (const item of provider.models.getProviders()) liveModels.setProvider(item);
     const fileSkills = await createFileSkills(home);
-    const activePlugins = await openPlugins(home);
+    const activePlugins = await openPlugins(home, { connect: transport === 'private' });
     plugins = activePlugins;
     if (transport === 'http' && (activePlugins.list().some(item => item.status !== 'unconfigured') || (await fileSkills.list()).length > 0)) { await activePlugins.close(); throw new PrivateTransportRequiredError(); }
     const contextExtension = createMienExtension(home);
@@ -226,7 +227,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     const memoryExtension = transport === 'private' ? createMemoryExtension({
       list: input => memory.list(input), get: id => memory.get(id), search: input => memory.search(input),
     }) : undefined;
-    const extensions = [activePlugins.extension, fileSkills.extension, vineAuthoring(home), ...(webExtension ? [webExtension] : []), ...(mcpExtension ? [mcpExtension] : []), ...(skillsExtension ? [skillsExtension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(automatic ? [automatic.extension] : [])].map(guarded);
+    const extensions = [...(transport === 'private' ? [activePlugins.extension, fileSkills.extension, vineAuthoring(home)] : []), ...(webExtension ? [webExtension] : []), ...(mcpExtension ? [mcpExtension] : []), ...(skillsExtension ? [skillsExtension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(automatic ? [automatic.extension] : [])].map(guarded);
     const dispatchExtension = defineExtension({ name: 'wivyn.dispatch', hooks: [
       hook(GenerationTask, { beforeRequest: async (_request, api, ctx) => {
         await dispatch(api.conversationId, null, {});
@@ -344,7 +345,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       agentConfiguration = provider.model ? { model: provider.model, tools: selected.flatMap(item => item.tools ?? []), extensions: selected } : undefined;
       if (agentConfiguration) for (const entry of (await index()).conversations) await (await lookup(entry.conversationId)).conversation.configure(agentConfiguration, context);
     }
-    vines = await openVines(home, registry, configureAgents);
+    if (transport === 'private') vines = await openVines(home, registry, configureAgents);
     await configureAgents();
     // Configure every handle before the first submit enables scheduling across the session.
     const handles = [];
@@ -546,13 +547,15 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     const executions = new Set<Promise<unknown>>();
     let creationQueue = Promise.resolve();
     async function settingsSnapshot() {
+      if (transport !== 'private') throw new PrivateTransportRequiredError();
       return { model: modelSettings.status(), skills: await fileSkills.list(), vines: [...activePlugins.list(), ...vines?.list() ?? []] };
     }
     return {
       settings: {
         get: settingsSnapshot,
-        skill: fileSkills.read,
+        async skill(name: string) { if (transport !== 'private') throw new PrivateTransportRequiredError(); return fileSkills.read(name); },
         async model(input: import('@wivyn/accord').ModelInput) {
+          if (transport !== 'private') throw new PrivateTransportRequiredError();
           const next = await modelSettings.save(input);
           next.installDispatchGate?.(providerGate);
           for (const item of next.models.getProviders()) liveModels.setProvider(item);

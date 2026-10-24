@@ -23,7 +23,7 @@ export async function createFileSkills(home: string) {
     const skills = [];
     for (const entry of (await readdir(root, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!entry.isDirectory() || skills.length >= 256) continue;
-      try { const { instructions: _, ...metadata } = await read(entry.name); skills.push(metadata); } catch { /* Incomplete files can be fixed with the computer tools. */ }
+      try { const { instructions: _, ...metadata } = await read(entry.name); skills.push(metadata); } catch {}
     }
     return skills;
   }

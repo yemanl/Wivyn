@@ -1,0 +1,12 @@
+issues	decision_or_check	actual_result	evidence
+WIVYN-29 WIVYN-30 WIVYN-31 WIVYN-32 WIVYN-42	HTTP home integrations	Reject configured MCP before connections and Vines before import; omit private home extensions and watcher in HTTP; reject HTTP settings operations	apps/heartwood/src/agent.ts; apps/heartwood/src/core/plugins.ts; apps/heartwood/src/core/settings.test.ts
+WIVYN-32 WIVYN-42	Plugin startup lifecycle	Parse MCP and Web configuration before connecting clients; invalid Web launches no process	apps/heartwood/src/core/plugins.ts; invalid Web regression
+WIVYN-32 WIVYN-42	MCP catalog pagination	Follow nextCursor; collect catalog per server before publication; repeated cursor closes client and publishes no tools	apps/heartwood/src/core/plugins.ts; real subprocess paging and repeated-cursor regressions
+WIVYN-29 WIVYN-42	Loopback model URLs	Save and reopen 127.0.0.1, localhost and [::1] with ready provider	apps/heartwood/src/provider.ts; loopback persistence regression
+WIVYN-30 WIVYN-42	Comment review	Deleted one narrative catch comment; retained sourceURL directive needed for extension module debugging; no added comments or suppressions	apps/heartwood/src/core/file-skills.ts; apps/heartwood/src/core/vines.ts
+WIVYN-42	Focused settings regressions	11 passed, 0 failed	pnpm exec tsx --conditions=development --test apps/heartwood/src/core/settings.test.ts
+WIVYN-42	pnpm typecheck	Exit 0	/Users/yem/.hermes/cache/scratch/wivyn-review-fixes/typecheck.log
+WIVYN-42	pnpm test	396 application/contract tests and 23 script tests passed; 0 failed; 0 skipped	/Users/yem/.hermes/cache/scratch/wivyn-review-fixes/test.log
+WIVYN-42	pnpm build	Exit 0; Vite chunk-size warning	/Users/yem/.hermes/cache/scratch/wivyn-review-fixes/build.log
+WIVYN-42	pnpm run docs	Exit 0; 107 Markdown files and 562 local links checked	/Users/yem/.hermes/cache/scratch/wivyn-review-fixes/docs.log
+WIVYN-42	pnpm e2e:isolated	Exit 0; 8 passed (1.6m); interrupted false; container and image removed; native E2E not run	e2e-artifacts/run-PnZol1/result.json; e2e-artifacts/run-PnZol1/test-results/desktop-report.json; /Users/yem/.hermes/cache/scratch/wivyn-review-fixes/e2e.log

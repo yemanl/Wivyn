@@ -14,10 +14,16 @@ const serverSchema = z.union([
 const configSchema = z.strictObject({ mcpServers: z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/), serverSchema).default({}) });
 const text = (value: unknown) => ({ output: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
-export async function openPlugins(home: string) {
+export async function openPlugins(home: string, { connect = true }: { connect?: boolean } = {}) {
   let config = configSchema.parse({});
   try { config = configSchema.parse(JSON.parse(await readFile(join(home, 'mcp.json'), 'utf8'))); }
   catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw new Error('invalid_mcp_config'); }
+  if (!connect && Object.keys(config.mcpServers).length > 0) throw new Error('private_plugins_require_desktop');
+  let webKey: string | undefined;
+  try { webKey = z.strictObject({ apiKey: z.string().min(1) }).parse(JSON.parse(await readFile(join(home, 'web.json'), 'utf8'))).apiKey; }
+  catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw new Error('invalid_web_config'); }
+  webKey ??= process.env.WIVYN_WEB_API_KEY;
+  if (!connect && webKey) throw new Error('private_plugins_require_desktop');
   const clients = new Map<string, Client>();
   const catalog = new Map<string, { server: string; tool: Tool }>();
   const statuses: SettingsValue['vines'] = [];
@@ -29,16 +35,23 @@ export async function openPlugins(home: string) {
       const transport = 'url' in input ? new StreamableHTTPClientTransport(new URL(input.url), { requestInit: { headers: input.headers } }) : new StdioClientTransport({ command: input.command, args: input.args, env: { ...process.env, ...input.env } as Record<string, string>, ...(input.cwd ? { cwd: input.cwd } : {}), stderr: 'pipe' });
       if (transport instanceof StdioClientTransport) transport.stderr?.on('data', () => {});
       await client.connect(transport, { timeout: 10_000 });
-      const listed = await client.request({ method: 'tools/list', params: {} }, specTypeSchemas.ListToolsResult, { timeout: 10_000 });
-      for (const tool of listed.tools) catalog.set(`mcp_${name}_${tool.name}`, { server: name, tool });
+      const tools = new Map<string, Tool>();
+      const cursors = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const listed = await client.request({ method: 'tools/list', params: cursor === undefined ? {} : { cursor } }, specTypeSchemas.ListToolsResult, { timeout: 10_000 });
+        for (const tool of listed.tools) tools.set(tool.name, tool);
+        cursor = listed.nextCursor;
+        if (cursor !== undefined) {
+          if (cursors.has(cursor)) throw new Error('repeated_mcp_cursor');
+          cursors.add(cursor);
+        }
+      } while (cursor !== undefined);
+      for (const tool of tools.values()) catalog.set(`mcp_${name}_${tool.name}`, { server: name, tool });
       clients.set(name, client);
-      statuses.push({ name: `MCP ${name}`, description: `${listed.tools.length} 个工具`, status: 'connected' });
+      statuses.push({ name: `MCP ${name}`, description: `${tools.size} 个工具`, status: 'connected' });
     } catch { await client.close().catch(() => {}); statuses.push({ name: `MCP ${name}`, description: '', status: 'failed', error: '连接失败，请检查 mcp.json。' }); }
   }
-  let webKey: string | undefined;
-  try { webKey = z.strictObject({ apiKey: z.string().min(1) }).parse(JSON.parse(await readFile(join(home, 'web.json'), 'utf8'))).apiKey; }
-  catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw new Error('invalid_web_config'); }
-  webKey ??= process.env.WIVYN_WEB_API_KEY;
   statuses.push({ name: 'Web', description: 'Brave Search 与网页读取', status: webKey ? 'loaded' : 'unconfigured' });
   const webTools = webKey ? [
     defineTool({ name: 'web_search', description: 'Search the web with Brave Search.', parameters: Type.Object({ query: Type.String() }), replay: 'safe', async execute(args, _api, ctx) {

@@ -55,6 +55,8 @@ The previous renderer was deleted on 2026-10-23 and is being rebuilt ([ADR-0011]
 
 ## Verification
 
+The WIVYN-29/30/31/32/42 review fixes cover HTTP rejection before MCP spawn or Vine evaluation, isolation from later home-file additions, Web validation before MCP connections, complete paginated MCP discovery with repeated-cursor cleanup, and saving/reopening all supported loopback model hostnames. Regression tests use real Harness requests, module side-effect markers and MCP subprocesses in `core/settings.test.ts`.
+
 The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
 - `pnpm test` runs the Engine, contract, desktop-main, renderer state and lifecycle, and script tests: durable data, safety policies, IPC validation, transcript recovery, and the native-E2E guard.
 - `pnpm e2e:isolated` runs the [desktop smoke suite](E2E.md) on the new UI (WIVYN-12): the security boundary, an answer saved once that survives a full quit, a visible provider failure with no invented answer, conversation create / rename / switch with separate drafts / archive, every page and tab opening and returning with the draft kept, and a manual memory surviving a full quit.

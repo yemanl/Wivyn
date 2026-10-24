@@ -19,7 +19,7 @@ export function providerFromEnvironment(env: NodeJS.ProcessEnv = process.env): P
   let base: URL;
   try { base = new URL(env.WIVYN_MODEL_BASE_URL ?? ''); } catch { return invalid; }
   if (base.username || base.password || base.search || base.hash ||
-      (base.protocol !== 'https:' && !(base.protocol === 'http:' && base.hostname === '127.0.0.1'))) return invalid;
+      (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)))) return invalid;
   const key = env.WIVYN_MODEL_API_KEY?.trim();
   if (!key) return unconfigured;
   const provider = 'wivyn-gateway';

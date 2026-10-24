@@ -6,7 +6,7 @@ WIVYN-29, WIVYN-30, WIVYN-31, WIVYN-32 and WIVYN-42 implement the v2 settings pa
 
 Open 设置 → 模型. Enter a Provider label, OpenAI-compatible Base URL, model ID and API Key. Save writes `~/.wivyn/config.json` with mode 0600 through Heartwood and configures existing and new Pi Durable conversations immediately. A request already running finishes using the provider it captured. Subsequent automatic-memory inference also uses the saved model. Blank Key on later saves retains the saved Key. No settings reply includes the Key. `WIVYN_HOME` relocates all these files.
 
-The file contains `provider`, `baseUrl`, `modelId` and `apiKey`. HTTPS is required except loopback HTTP. The adapter currently supports the OpenAI chat-completions protocol. The Provider field labels the configured service; it does not select another wire protocol. Existing explicit `WIVYN_MODEL_*` environment configuration remains a fallback when no file exists.
+The file contains `provider`, `baseUrl`, `modelId` and `apiKey`. HTTPS is required except loopback HTTP at `127.0.0.1`, `localhost` or `[::1]`; all three can be saved and reopened. The adapter currently supports the OpenAI chat-completions protocol. The Provider field labels the configured service; it does not select another wire protocol. Existing explicit `WIVYN_MODEL_*` environment configuration remains a fallback when no file exists.
 
 ## Graft
 
@@ -51,9 +51,13 @@ The loader checks entry files every 750 ms, strips erasable TypeScript syntax wi
 
 Heartwood auto-connects stdio and streamable HTTP servers at startup. Commands run as the owner with the process environment plus explicit overrides. `tool_search` discovers matching names, descriptions and schemas and uses Pi Durable's `control.addTools` to expose deferred tools on the next request. They execute through the actual MCP client without tool grants or read-only attestations. `tool_call` also accepts an exact discovered name and arguments. Startup configuration changes require restarting Heartwood. There is no OAuth login UI or automatic reconnect in this milestone.
 
+Both MCP and Web files are validated before any MCP connection starts. Tool discovery follows every `nextCursor` page; a repeated cursor fails that server and closes its client without publishing a partial catalog.
+
 ## Boundaries and decisions
 
 Private IPC v17 adds only `settings_get`, `settings_model` and `settings_skill`. Strict schemas, exact operation/reply correlation, owning sender/top frame/app URL checks and byte limits apply at the existing boundaries. Requests allow 16,384 bytes and replies 1,000,000 bytes. Only Heartwood reads files, owns provider objects and writes SQLite. The renderer has a fixed `settings` bridge with no generic filesystem or IPC access.
+
+HTTP diagnostics reject configured MCP before spawning a process or connecting, and reject home Vines before evaluating their modules. They install no home Vine watcher, file-skill prompt or plugin tools, so files added after startup cannot enter HTTP model requests. Home settings operations require private transport. These restrictions preserve the unauthenticated diagnostic adapter's boundary.
 
 Two designs were compared. Adapting the old skill/MCP settings documents would retain switches, content identities and owner attestations in ordinary agent execution. The chosen design uses separate home-file modules and a new settings contract. This keeps frozen task APIs compatible while production v2 startup has no dependency on their grants. Named settings DTOs gather boundary rules in Accord. Model selection and extension updates use the existing Harness and registry rather than creating another runtime.
 
