@@ -18,4 +18,4 @@ Inbox, Routines, background Tasks, Run now, resident tray and notifications rema
 
 The 32,768-token gateway uses a native compaction policy with 4,096 reserved tokens, 8,192 recent tokens and a 4,096-token background lead. Composer and Harness share that policy, avoiding upstream defaults whose background threshold is negative for this context window.
 
-WIVYN-34 reserves removal of Main's single-submission pending-journal fallback and its compatibility tests for real Wivyn coding acceptance. This cleanup leaves that slice unchanged.
+Main accepts only version-2 pending journals and preserves rejected single-submission files. See the [desktop recovery contract](../../docs/CONTRACTS.md#issue-21-private-contract-evolution).

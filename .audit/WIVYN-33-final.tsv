@@ -1,0 +1,24 @@
+area	result	evidence
+scope	Direct owner-authorized WIVYN-33 completion; no WIVYN-34 coding-acceptance claim	Base 45c379d5ffb23208230d1841905ec9059cc36f49; earlier cleanup 12cae71 and preservation fixes b57f127 retained
+pending-v1	Removed bare SubmissionSchema fallback; only strict schemaVersion 2 journals accepted	apps/desktop/src/pending.ts; apps/desktop/src/pending.test.ts
+pending-durability	8 behavioral tests pass; missing file, v2 round-trip/empty, v1/corrupt/schema rejection with original bytes preserved, 64-entry/duplicate bounds, 1 MiB boundary, atomic replacement and mode 0600	/Users/yem/.hermes/cache/scratch/wivyn33-final/pending.log
+startup	Existing read error sets pendingBroken; journal access and mutations reject runtime_unavailable; original file remains untouched	apps/desktop/src/main.ts readPending startup catch, mutateJournal and pendingBroken checks
+file-actions	Service, filesystem writer, Accord Action module and ActionConfirmation UI absent; executable Action IPC symbols absent outside rejection tests	/Users/yem/.hermes/cache/scratch/wivyn33-final/scope-audit.json
+workspace	workspace-tools.ts and WIVYN_ALLOWED_WORKSPACE executable references absent; current desktop README corrected	/Users/yem/.hermes/cache/scratch/wivyn33-final/scope-audit.json
+http	server.ts, CLI main.ts, dev.mjs and real-provider-check.mjs absent; private worker transport remains	/Users/yem/.hermes/cache/scratch/wivyn33-final/scope-audit.json
+privacy	No active sticky marker; remaining privateHistory fields validate and discard obsolete engine-v2 data during native upgrades	apps/heartwood/src/mcp/settings.ts; apps/heartwood/src/inbox/store.ts; apps/heartwood/src/routines/storage.ts
+ordinary-dispatch	Registered ordinary conversations bypass dispatch accounting and compaction policy; frozen hidden task accounting remains	apps/heartwood/src/agent.ts ordinaryRegisteredConversation and dispatch; b57f127 regression tests
+retained	Frozen Inbox/Routine/Task contracts, task storage, Ask/shared confirmation and engine-v2 data-preserving native upgrades retained per ADR-0014	No changes to these implementations in this commit
+obsolete-tests	No bare-v1 acceptance assertion found in tracked current tests; new rejection test replaces the obsolete compatibility contract	Search readPending/writePending, legacy journal, single journal and desktop-pending across apps/tests/scripts
+historical-docs	Prior protocol descriptions and prior audit records retained as explicitly superseded history; current root/package README, CONTRACTS and STATUS corrected	README.md; apps/desktop/README.md; apps/heartwood/README.md; docs/CONTRACTS.md; docs/STATUS.md
+typecheck	PASS Node 22.22.3	/Users/yem/.hermes/cache/scratch/wivyn33-final/typecheck.log
+docs	PASS 107 Markdown files and 547 local links	/Users/yem/.hermes/cache/scratch/wivyn33-final/docs.log
+e2e-isolated	PASS 11 real Electron tests; runner exitCode 0, interrupted false; Docker container/image cleaned by runner	e2e-artifacts/run-ABfcCC/result.json; e2e-artifacts/run-ABfcCC/electron.log; exported test-results and playwright-report
+review	Diff checked for unnecessary comments, casts, abstractions and unrelated changes; no new production comments or suppressions	git diff --check; source diff is only fallback deletion
+default-tests	PASS 404 tests, 0 failures, 0 skipped; 383 TypeScript tests plus 21 script tests	/Users/yem/.hermes/cache/scratch/wivyn33-final/test.log
+renderer	PASS 1 test	/Users/yem/.hermes/cache/scratch/wivyn33-final/renderer.log
+build	PASS	/Users/yem/.hermes/cache/scratch/wivyn33-final/build.log
+bundle-check	PASS	/Users/yem/.hermes/cache/scratch/wivyn33-final/bundle-check.log
+smoke	PASS private Heartwood runtime, keyless admission rejection, ownership and restart persistence	/Users/yem/.hermes/cache/scratch/wivyn33-final/smoke.log
+temporary-files	Default tests use a scoped canonical OS temporary root so Graft sensitive-path checks remain enabled; logs use Hermes scratch	/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn33-final-ztjyj774; /Users/yem/.hermes/cache/scratch/wivyn33-final
+limits	No native Electron E2E, paid provider calls, private generated partial integration, push or Linear mutation; no power-loss guarantee	Owner scope; parent handles Linear updates

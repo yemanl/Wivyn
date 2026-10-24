@@ -1,5 +1,5 @@
 import { chmod, readFile, rename, writeFile } from 'node:fs/promises';
-import { SubmissionSchema, PendingJournalSchema } from '@wivyn/accord';
+import { PendingJournalSchema } from '@wivyn/accord';
 import type { Submission } from '@wivyn/accord';
 
 export async function readPending(path: string): Promise<Submission[]> {
@@ -7,8 +7,7 @@ export async function readPending(path: string): Promise<Submission[]> {
   try { data = await readFile(path); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
   if (data.byteLength > 1_048_576) throw new Error('Invalid pending journal');
   const value: unknown = JSON.parse(data.toString());
-  const legacy = SubmissionSchema.safeParse(value);
-  return legacy.success ? [legacy.data] : PendingJournalSchema.parse(value).submissions;
+  return PendingJournalSchema.parse(value).submissions;
 }
 export async function writePending(path: string, submissions: Submission[]) {
   const journal = PendingJournalSchema.parse({ schemaVersion: 2, submissions });
