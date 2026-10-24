@@ -59,3 +59,68 @@ test('draft probes use effective environment credentials only at the same endpoi
     mode = 'timeout'; await assert.rejects(probeModel({ ...input, apiKey: 'fixture-key' }, 'model_test', 20), { message: 'timeout' });
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await rm(home, { recursive: true, force: true }); }
 });
+
+test('probeModel parses multiline SSE events with LF and CRLF and enforces boundaries, rejection and limits', async () => {
+  let mode: 'lf' | 'crlf' | 'chunked' | 'single' | 'json' | 'malformed' | 'truncated' | 'no_finish' | 'empty' | 'done_only' | 'large' = 'lf';
+  const server = createServer((_request, response) => {
+    if (mode === 'large') {
+      response.setHeader('Content-Type', 'text/event-stream');
+      response.end('data: ' + 'x'.repeat(262_145));
+      return;
+    }
+    if (mode === 'json') {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'OK' } }] }));
+      return;
+    }
+    response.setHeader('Content-Type', 'text/event-stream');
+    switch (mode) {
+      case 'lf':
+        response.end('data: {"choices":\ndata: [{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+        break;
+      case 'crlf':
+        response.end('data: {"choices":\r\ndata: [{"delta":{"content":"OK"},"finish_reason":"stop"}]}\r\n\r\ndata: [DONE]\r\n\r\n');
+        break;
+      case 'chunked':
+        response.end(': ping\nevent: message\ndata: {"choices":\ndata: [{"delta":{"content":"O"}}]}\n\ndata: {"choices":\ndata: [{"delta":{"content":"K"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+        break;
+      case 'single':
+        response.end('data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+        break;
+      case 'malformed':
+        response.end('data: {"choices":\ndata: [{"delta": invalid\n\ndata: [DONE]\n\n');
+        break;
+      case 'truncated':
+        response.end('data: {"choices":\ndata: [{"delta":{"content":"OK"');
+        break;
+      case 'no_finish':
+        response.end('data: {"choices":\ndata: [{"delta":{"content":"OK"}}]}\n\n');
+        break;
+      case 'empty':
+        response.end('');
+        break;
+      case 'done_only':
+        response.end('data: [DONE]\n\n');
+        break;
+    }
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address(); if (!address || typeof address === 'string') throw new Error();
+  const input = { provider: 'fixture', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'test-model', apiKey: 'fixture-key' };
+  try {
+    mode = 'lf'; assert.deepEqual(await probeModel(input, 'model_test'), []);
+    mode = 'crlf'; assert.deepEqual(await probeModel(input, 'model_test'), []);
+    mode = 'chunked'; assert.deepEqual(await probeModel(input, 'model_test'), []);
+    mode = 'single'; assert.deepEqual(await probeModel(input, 'model_test'), []);
+    mode = 'json'; assert.deepEqual(await probeModel(input, 'model_test'), []);
+    mode = 'malformed'; await assert.rejects(probeModel(input, 'model_test'), { message: 'invalid_response' });
+    mode = 'truncated'; await assert.rejects(probeModel(input, 'model_test'), { message: 'invalid_response' });
+    mode = 'no_finish'; await assert.rejects(probeModel(input, 'model_test'), { message: 'invalid_response' });
+    mode = 'empty'; await assert.rejects(probeModel(input, 'model_test'), { message: 'invalid_response' });
+    mode = 'done_only'; await assert.rejects(probeModel(input, 'model_test'), { message: 'invalid_response' });
+    mode = 'large'; await assert.rejects(probeModel(input, 'model_test'), { message: 'invalid_response' });
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});

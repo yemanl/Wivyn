@@ -1,0 +1,17 @@
+check	result	evidence
+baseline	f7039eeda6d5fad4cdd14259fb27614b960887ca	Actual WIVYN-45 https://linear.app/yeman/issue/WIVYN-45 within WIVYN-34; independent clean clone, no remotes
+native_runner	passed	Node22.22.3 --conditions=development run.mjs --run; private run-Wef31v; original cap40 requests/15minutes unchanged; HOME preserved; provider credentials retained in closure; no configuration edits
+native_requests	28	26 completed pi.generation +2 completed pi.compaction; zero failed tasks;25 completed pi.tool; terminal outcomes decoded read-only from Rings SQLite
+native_tools	passed	11 read,4 edit,10 bash done; source/test edits, focused tests twice, git diff/check, typecheck/test/build/docs; saved answered turn1213078f-ccb9-4c31-9aaa-765ca6fa77e4 with final Wivyn message
+native_results	passed	Focused2/2; full checks report exit0; full test log has384 workspace tests+21 script tests, all passed; native final answer reported only trailing21 script tests
+native_transcript_sha256	c1ae12c314086e4c567fb95b45a992f3ae618ba84c940115ffc77be18cf59863	Private transcript.json and latest-snapshot.json; no transcript/prompt/database committed
+generated_diff_sha256	5cdbd145eb04717e82b816de7c8d64aa1248d2252d2219fbaeb8cf55e875802c	Private change.diff; four generated files; implementation and tests integrated byte-for-byte
+source_sha256	b87b6d75405049ab6dbea9f4b286d17636fb5982e7716781d0f959f805e73458	apps/heartwood/src/core/model-probe.ts equals native generated file
+test_sha256	fc06d3aa8673967e15debd3de4cc3a0c034b0ee8e42b88cd57d028088c7194bb	apps/heartwood/src/core/model-probe.test.ts equals native generated file
+review	accepted	Join data fields within LF/CRLF events; preserve finish semantics, bytes and timeout; no implementation reviewer edits; correct generated docs across-event wording to within-event and add WIVYN34 evidence; bare-CR and strict EOF dispatch outside issue scope
+independent_focused	passed	2/2; private focused-tests.log SHA256632ee85562476f72b85718cc770f284b67af84c49fe013b81b2cca9bac765512
+external_regression	passed	Original unchanged baseline rejected equivalent multiline JSON; generated clone and final main accept single/multiline while truncated fails;3 loopback requests per probe,0 paid; final-sse.log SHA25633c2077bf7ac4fc118ae8d655e3ef362736de0dcf25f72d99958e00189affe19
+final_verification	passed	Node22.22.3 pnpm typecheck,test,build,run docs,smoke,bundle-check,test:renderer; private final-checks.json records exact log paths,exit codes,SHA256s; test384+21 passed; renderer1 passed; Vite large-chunk warning retained
+isolated_desktop	passed	pnpm e2e:isolated Docker/Linux/Xvfb11/11; e2e-artifacts/run-xuPc3a; final-e2e-isolated.log SHA2564a57b37eaa411a987324ccafa00eea308461b69cb27e6f27641cecb45cdc45de; no native Electron
+acceptance	completed_locally	WIVYN34 real native coding criterion met with actual WIVYN45; generated implementation integrated and independently verified; no push; parent handles Linear
+privacy	preserved	Only sanitized evidence committed; existing .claude/ and .zcode/ untouched; no .env/configuration changes; private artifacts /Users/yem/.hermes/cache/scratch/wivyn34-current/run-Wef31v

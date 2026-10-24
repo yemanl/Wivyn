@@ -37,12 +37,22 @@ export async function probeModel(input: ModelInput, operation: 'model_discover' 
     }
     if (response.headers.get('content-type')?.includes('text/event-stream')) {
       let content = ''; let finished = false;
-      for (const line of text.split(/\r?\n/)) {
-        if (!line.startsWith('data:')) continue;
-        const data = line.slice(5).trim(); if (data === '[DONE]') { finished = true; continue; }
+      const currentData: string[] = [];
+      const flush = () => {
+        if (currentData.length === 0) return;
+        const data = currentData.join('\n').trim();
+        currentData.length = 0;
+        if (!data) return;
+        if (data === '[DONE]') { finished = true; return; }
         const value = chunk.parse(JSON.parse(data));
         for (const choice of value.choices) { content += choice.delta.content ?? ''; if (choice.finish_reason) finished = true; }
+      };
+      for (const line of text.split(/\r?\n/)) {
+        if (!line.trim()) { flush(); continue; }
+        if (!line.startsWith('data:')) continue;
+        currentData.push(line.slice(5).replace(/^ /, ''));
       }
+      flush();
       if (!content.trim() || !finished) throw new ModelProbeError('invalid_response');
     } else completion.parse(JSON.parse(text));
     return [];
