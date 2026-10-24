@@ -31,6 +31,8 @@ The model Settings smoke journey also configures an additional gateway model, se
 
 The WIVYN-44 journeys exercise effective environment-source display, blank-Key reuse, changed-endpoint disabling, model discovery and selection, a real connection test, draft nonmutation, live save/send and keyless relaunch against the local fixture.
 
+The focused `pnpm test:renderer` regression bundles the actual SettingsPage and ModelSection with React and Radix tabs. A deferred synthetic bridge checks save completion after tab unmount, stale probe success and failure, key clearing, and rereading after leaving Settings. It runs headless Chrome on macOS when installed, or Playwright Chromium elsewhere. It does not launch Electron or call a provider.
+
 ## Adding a case
 
 Add a case only for a core journey or a safety boundary, and locate elements by role and accessible name. Copy, layout and edge-case recovery belong in review or in a focused unit test next to the logic.

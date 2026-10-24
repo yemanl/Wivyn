@@ -2,7 +2,7 @@
 
 ## Smooth model configuration (WIVYN-44)
 
-Settings displays the effective file or environment configuration and credential availability. Draft-only model discovery and connection testing use bounded private v19 IPC. Blank keys reuse effective credentials only at the same normalized service endpoint. Manual model entry and saving require no successful probe. Edits and unmount discard pending results. Saving remains immediate and clears the Key field. [Configuration](FILE-CONFIGURATION.md) records limits and safe errors. Verification is recorded in `.audit/WIVYN-44.tsv`.
+Settings displays the effective file or environment configuration and credential availability. Draft-only model discovery and connection testing use bounded private v19 IPC. Blank keys reuse effective credentials only at the same normalized service endpoint. Manual model entry and saving require no successful probe. Edits and unmount discard pending probe results. Completed saves reconcile the Settings snapshot across tab unmounts. Saving remains immediate and clears the Key field. [Configuration](FILE-CONFIGURATION.md) records limits and safe errors. Verification is recorded in `.audit/WIVYN-44.tsv` and `.audit/WIVYN-44-review.tsv`.
 
 ## WIVYN-34 coding acceptance diagnosis
 

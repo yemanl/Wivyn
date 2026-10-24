@@ -38,8 +38,9 @@ export function ModelSection({ value, writable, onSaved }: { value: SettingsValu
         if (identity.current.current(token)) setMessage('连接成功，所选模型已返回有效回复。草稿尚未保存。');
       } else {
         const saved = await bridge().settings.model(input);
+        onSaved(saved);
         if (!identity.current.current(token)) return;
-        onSaved(saved); setDraft(current => ({ ...current, apiKey: '' })); setMessage('模型配置已保存并立即应用。');
+        setDraft(current => ({ ...current, apiKey: '' })); setMessage('模型配置已保存并立即应用。');
       }
     } catch (failure) { if (identity.current.current(token)) setError(errors[failure instanceof Error ? failure.message : ''] ?? '操作失败，请检查地址、模型与 API Key 后重试。'); }
     finally { identity.current.finish(token); if (identity.current.current(token)) setBusy(null); }

@@ -1,0 +1,10 @@
+check	result	evidence
+scope	WIVYN-44 P2 review fix	Successful settings.model replies update SettingsPage even after ModelSection tab unmount; draft-only probe and local UI guards remain intact
+reproduction	failed before fix	Actual React/ReactDOM/Radix SettingsPage regression expected ~/.wivyn/config.json but received environment source and old model; wivyn44review/regression-red.log
+fix	accepted	Move onSaved(saved) before draft identity check; persisted configuration outlives the draft; existing SettingsPage mount rereads after whole-page navigation
+regression	passed	pnpm test:renderer; 1 actual-component browser test; deferred save across real tab unmount; stale discover success after edit/unmount; stale test failure after edit; key clearing; whole Settings navigation
+review	completed	Deslop and comment review of scoped diff; no added application comments, suppressions, unsafe casts or dependencies; child session cannot spawn another reviewer
+verification	passed	Node 22.22.3; pnpm typecheck; pnpm test (375 TypeScript tests and 21 script tests, zero skipped); pnpm build; pnpm run docs (107 Markdown files, 547 links); pnpm smoke; pnpm bundle-check
+electron	passed	pnpm e2e:isolated; 11 passed, zero skipped; e2e-artifacts/run-ytlH3f/result.json exitCode 0; screenshots and traces in test-results and playwright-report
+logs	local	/Users/yem/.hermes/cache/scratch/wivyn44review/
+limitations	offline fixtures	No remote inference, private key/.env reads, dependency changes or native Electron; headless browser regression uses installed macOS Chrome; build reports chunk-size warning
