@@ -1,6 +1,6 @@
 # Wivyn desktop renderer
 
-WIVYN-43 adds settled-turn file summaries from durable Tendril write/edit captures. File rows open saved diffs in the conversation. Shell, Vine, binary and over-limit changes are outside capture coverage and incomplete summaries say so. See [contract](../../docs/CONTRACTS.md#per-turn-file-changes-wivyn-43).
+WIVYN-43 shows durable per-turn observed Git project deltas, including shell and Vine mutations. Non-Git conversations retain known-write intent across cancellation and recovery. File rows open historical diffs with explicit scope and skipped coverage. See [contract](../../docs/CONTRACTS.md#per-turn-file-changes-wivyn-43).
 
 The model form displays the effective source and supports draft-only model discovery and connection tests. Manual entry stays available. Edits and unmount discard pending discovery and connection-test results. Completed saves still update the Settings snapshot after switching tabs. See [configuration](../../docs/FILE-CONFIGURATION.md).
 

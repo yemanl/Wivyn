@@ -26,7 +26,7 @@ export type ToolContentType = z.infer<typeof ToolContentTypeSchema>;
 export const TranscriptItemSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('message'), role: z.enum(['owner', 'wivyn']), text: TextSchema }),
   z.strictObject({ ...base, type: z.literal('reasoning'), text: TextSchema }),
-  z.strictObject({ ...base, type: z.literal('changes'), files: z.array(z.strictObject({ path: z.string().min(1).max(4096), diff: TextSchema })).max(200).refine(files => files.reduce((total, file) => total + file.diff.length, 0) <= TRANSCRIPT_LIMITS.text), incomplete: z.boolean() }),
+  z.strictObject({ ...base, type: z.literal('changes'), files: z.array(z.strictObject({ path: z.string().min(1).max(4096), diff: TextSchema })).max(200).refine(files => files.reduce((total, file) => total + file.diff.length, 0) <= TRANSCRIPT_LIMITS.text), incomplete: z.boolean(), coverage: z.strictObject({ scope: z.enum(['project', 'tools']), skipped: z.number().int().nonnegative() }).optional() }),
   z.strictObject({
     ...base, type: z.literal('tool'), callId: z.string().min(1).max(256), name: z.string().min(1).max(256),
     arguments: z.json(), status: z.enum(['pending', 'running', 'done', 'error']),

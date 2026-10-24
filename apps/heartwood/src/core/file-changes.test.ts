@@ -65,7 +65,7 @@ test('actual Tendril mutations aggregate per turn and remain historical after ke
     };
     const first = await run();
     const firstChange = first.snapshot.items.find(item => item.type === 'changes');
-    assert.deepEqual(firstChange, { seq: 5, type: 'changes', requestId: first.requestId, live: false, incomplete: false, files: [
+    assert.deepEqual(firstChange, { seq: 5, type: 'changes', requestId: first.requestId, live: false, coverage: { scope: 'tools', skipped: 0 }, incomplete: false, files: [
       { path: join(await realpath(project), 'existing.txt'), diff: '-1 preexisting dirty\n+1 final\n...' },
       { path: join(await realpath(project), 'created.txt'), diff: '+1 created\n+2 ' },
     ] });

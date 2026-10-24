@@ -26,6 +26,7 @@ import { planAutomaticMemories } from './hiraeth/consolidator.js';
 import { createMemoryStore } from './hiraeth/store.js';
 import { createMemoryExtension } from './hiraeth/extension.js';
 import { MemoryCreateSchema } from './hiraeth/domain.js';
+import { createTurnChanges, TurnChangesDoc } from './core/turn-changes.js';
 import { tendrilEnv, tendrilExtension } from './core/tendril.js';
 import { AskError, createAsk } from './core/ask.js';
 import { createMienExtension, prepareHome, wivynHome } from './core/mien.js';
@@ -328,7 +329,23 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     const attachments = new Map<string, Awaited<ReturnType<typeof attachActivity>>>();
 
     // Context renders first; computer, ask and the other extensions follow in install order.
-    const core = [contextExtension, tendrilExtension, ask.extension];
+    const changes = createTurnChanges(harness, async id => {
+      const entry = (await index()).conversations.find(item => item.nativeId === id);
+      if (!entry) return undefined;
+      const live = await harness.snapshot(LiveDoc, id, context);
+      const input = live?.run?.inputs[0];
+      if (input === undefined) return undefined;
+      const submission = await harness.commit(async tx => {
+        for (const request of (await tx.doc(Admissions, id)).requests) {
+          const record = await tx.submissionByRequest(id, request.requestId);
+          if (record?.id === input) return record;
+        }
+        return undefined;
+      }, context);
+      return submission?.requestId ? { cwd: entry.project?.cwd ?? null, requestId: submission.requestId } : undefined;
+    });
+    registry.install(changes.extension);
+    const core = [contextExtension, tendrilExtension, ask.extension, changes.extension];
     let agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: [...core, ...extensions].flatMap(item => item.tools ?? []), extensions: [...core, ...extensions, dispatchExtension] };
     async function configureAgents() {
       const selected = [...core, ...extensions, dispatchExtension, ...vines?.extensions() ?? []];
@@ -344,7 +361,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     vines = await openVines(home, registry, configureAgents);
     await configureAgents();
     // Configure every handle before the first submit enables scheduling across the session.
-    const handles = [];
+    const handles: (typeof root)[] = [];
     for (const entry of (await index()).conversations) {
       const { conversation } = await lookup(entry.conversationId);
       if ((await ledger(conversation)).conversationId !== entry.conversationId) throw new Error('Invalid ledger mapping.');
@@ -523,6 +540,13 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     if (binding) for (const entry of (await index()).conversations) await binding.reconcile({ conversationId: entry.conversationId, nativeId: entry.nativeId });
     const unsubscribe = binding?.observe(signal);
     if (binding) signal();
+    for (const conversation of handles) await changes.reconcile(conversation.id);
+    const changesTimer = setInterval(() => {
+      if (!closing) void index().then(async registry => {
+        for (const entry of registry.conversations) await changes.reconcile(entry.nativeId as ConversationId);
+      }).catch(() => {});
+    }, 100);
+    changesTimer.unref();
     if (readiness === 'ready') {
       for (const conversation of handles) for (const request of (await ledger(conversation)).requests) {
         await conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
@@ -768,6 +792,8 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       /** Transcript v2: the full turn ledger and one page of the conversation's Rings, read from fork-aware history. */
       async snapshot(conversationId?: string, page?: TranscriptPage) {
         const { conversation } = await lookup(conversationId ?? (await ledger(root)).conversationId);
+        await changes.reconcile(conversation.id);
+        const deltas = await harness.snapshot(TurnChangesDoc, conversation.id, context);
         const stored = await ledger(conversation);
         const records = await conversation.commit(async tx => Promise.all(stored.requests.map(request => tx.submissionByRequest(conversation.id, request.requestId))), context);
         const entries: EntryRecord[] = [];
@@ -780,7 +806,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         const state = await conversation.viewState(context);
         let live: LiveState;
         try { live = structuredClone((state.value.docs['pi.live'] ?? {}) as LiveState); } finally { state.dispose(); }
-        const { turns, items } = projectTranscript({ entries, live, ledger: stored.requests, records });
+        const { turns, items } = projectTranscript({ entries, live, ledger: stored.requests, records, deltas: deltas?.turns.flatMap(turn => turn.delta ? [{ requestId: turn.requestId, ...turn.delta }] : []) ?? [] });
         const pending = turns.some(turn => turn.status === 'pending');
         return SnapshotSchema.parse({ schemaVersion: 2, conversationId: stored.conversationId, turns, ...transcriptPage(items, page),
           progress: { durable: false, observedAt: new Date().toISOString(), agent: readiness,
@@ -833,7 +859,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         return serializeConversationMutation(admit);
       },
       async close() {
-        closing ??= (async () => { await vines?.close(); await activePlugins.close(); stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await reconcileQueue; await conversationMutationQueue; await pins.drain(); await mcp?.close(); await harness.close(context); await release(); })();
+        closing ??= (async () => { clearInterval(changesTimer); await changes.drain(); await vines?.close(); await activePlugins.close(); stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await reconcileQueue; await conversationMutationQueue; await pins.drain(); await mcp?.close(); await harness.close(context); await release(); })();
         await closing;
       },
     };

@@ -1,3 +1,6 @@
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import { TurnChangesDoc, capturePathAllowed } from './turn-changes.js';
+import { relative } from 'node:path';
 import { homedir } from 'node:os';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import { createCodingTools } from '@earendil-works/pi-durable/tools';
@@ -14,6 +17,12 @@ export const tendrilExtension = {
     async execute(...[args, api, context]: Parameters<typeof tool.execute>) {
       const env = api.env;
       if (!env) return tool.execute(args, api, context);
+      const nativeAgent = await api.agent(context);
+      const cwd = nativeAgent.cwd ?? homedir();
+      const allowed = (path: string) => {
+        const local = relative(cwd, path);
+        return capturePathAllowed(local.startsWith('..') ? path.replace(/^[/\\]+/, '') : local);
+      };
       const changes: FileChangeCapture[] = [];
       const wrapped = new Proxy(env, {
         get(target, key) {
@@ -23,11 +32,21 @@ export const tendrilExtension = {
             const info = await target.fileInfo(originalPath.ok ? originalPath.value : path, ctx);
             const previous = info.ok && info.value.size <= CAPTURE_LIMIT * 4 ? await target.readTextFile(path, ctx) : null;
             const before = previous?.ok ? previous.value : !info.ok && info.error.code === 'not_found' ? null : undefined;
+            const absoluteIntent = await target.absolutePath(path, ctx);
+            await api.commit(async tx => {
+              const turn = (await tx.doc(TurnChangesDoc, api.conversationId)).turns.find(item => item.delta === null);
+              if (!turn) return;
+              if (absoluteIntent.ok && absoluteIntent.value.length <= 4096 && allowed(absoluteIntent.value) &&
+                before !== undefined && (before === null || before.length <= CAPTURE_LIMIT) && !before?.includes('\0') &&
+                typeof content === 'string' && content.length <= CAPTURE_LIMIT && !content.includes('\0') && turn.intents.length < 200) {
+                if (!turn.intents.some(item => item.path === absoluteIntent.value)) turn.intents.push({ path: absoluteIntent.value, before, after: null });
+              } else turn.uncertain = true;
+            }, BACKGROUND_CONTEXT);
             const result = await target.writeFile(...params);
             const canonical = await target.canonicalPath(path, ctx);
             const absolute = await target.absolutePath(path, ctx);
             const resolved = canonical.ok ? canonical.value : absolute.ok ? absolute.value : undefined;
-            if (result.ok && resolved && resolved.length <= 4096 && before !== undefined && typeof content === 'string' &&
+            if (result.ok && resolved && allowed(resolved) && resolved.length <= 4096 && before !== undefined && typeof content === 'string' &&
               (before === null || before.length <= CAPTURE_LIMIT) && content.length <= CAPTURE_LIMIT &&
               !before?.includes('\0') && !content.includes('\0')) changes.push({ path: resolved, before, after: content });
             return result;

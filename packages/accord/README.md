@@ -1,6 +1,6 @@
 # Shared contracts
 
-Transcript `changes` items carry bounded per-turn paths and historical diffs plus an incomplete-coverage flag. See [contract](../../docs/CONTRACTS.md#per-turn-file-changes-wivyn-43).
+Transcript `changes` items carry bounded per-turn paths and historical diffs plus an incomplete-coverage flag and optional explicit scope with skipped-version counts. See [contract](../../docs/CONTRACTS.md#per-turn-file-changes-wivyn-43).
 
 `model-probe.ts` defines strict private v19 discovery and test envelopes, fixed safe errors and correlation validation. Settings status includes the effective file, environment or absent source. See [configuration](../../docs/FILE-CONFIGURATION.md).
 

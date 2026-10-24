@@ -2,7 +2,7 @@
 
 ## Per-turn file changes (WIVYN-43)
 
-Settled conversation turns list recorded text file changes and open their historical diff in place. Tendril captures before/after text inside native write/edit execution, saved in Pi Durable tool-result details. Heartwood combines repeated operations by canonical path, omits net-zero changes and rejects discontinuous histories. Reopening uses saved results without reading today's worktree. Failed tools do not claim changes. The summary labels incomplete coverage for shell calls, failed mutations, missing legacy captures and size limits. Shell, Vine and binary changes are not tracked. Captures allow 16,384 characters per version, 200 files and 65,536 diff characters per summary. `.audit/WIVYN43.tsv` records verification.
+Settled turns list saved text diffs from a durable turn-start working-tree baseline for the selected Git project, including shell and Vine changes. Dirty and untracked before-versions are preserved. Create, delete, rename, repeated, and net-zero operations use the observed project delta. Known writes outside Git persist intent before native filesystem mutation, so cancellation and unsafe recovery retain evidence without a tool result. Unknown tools mark non-Git coverage incomplete. Finalized diffs survive keyless reopen and later filesystem changes. The UI shows project or known-tool scope and skipped version counts. See [coverage bounds and recovery limits](CONTRACTS.md#per-turn-file-changes-wivyn-43) and [storage decision](DECISIONS/0016-turn-file-evidence.md). `.audit/WIVYN43-review.tsv` records review verification.
 
 
 ## Smooth model configuration (WIVYN-44)

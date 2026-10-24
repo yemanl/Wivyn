@@ -3,6 +3,7 @@ import type { JsonValue } from '@earendil-works/chord';
 import { z } from 'zod';
 import { ASK_LIMITS, AskSchema, TRANSCRIPT_LIMITS, type ToolContentType, type TranscriptItem, type TranscriptPage, type Turn } from '@wivyn/accord';
 import { ASK_TOOL } from './core/ask.js';
+import type { TurnDelta } from './core/turn-changes.js';
 import { FileChangeCapture, fileDiff } from './core/file-changes.js';
 
 type Item = TranscriptItem extends infer T ? T extends TranscriptItem ? Omit<T, 'seq'> : never : never;
@@ -67,7 +68,8 @@ const contentText = (content: string | readonly Block[]) => typeof content === '
  * generation and running tools from `pi.live`, marked `live`. `ledger` and `records` are the admission ledger and
  * each request's submission record, in the same order.
  */
-export function projectTranscript({ entries, live, ledger, records }: {
+export function projectTranscript({ entries, live, ledger, records, deltas = [] }: {
+  deltas?: readonly (TurnDelta & { requestId: string })[];
   entries: readonly EntryRecord[];
   live: LiveState;
   ledger: readonly { requestId: string; message: string }[];
@@ -85,12 +87,18 @@ export function projectTranscript({ entries, live, ledger, records }: {
   const closeTurn = () => {
     if (!current || status.get(current) === 'pending') return;
     if (status.get(current) === 'failed') items.push({ type: 'error', requestId: current, live: false, code: 'provider_failed' });
+    const delta = deltas.find(turn => turn.requestId === current);
+    if (delta) {
+      const incomplete = delta.incomplete || (delta.scope === 'tools' && items.some(item => item.requestId === current && item.type === 'tool' && ['write', 'edit'].includes(item.name) && item.status !== 'done'));
+      if (delta.files.length || incomplete) items.push({ type: 'changes', requestId: current, live: false, files: delta.files, coverage: { scope: delta.scope, skipped: delta.skipped }, incomplete });
+      return;
+    }
     const files = new Map<string, FileChangeCapture>();
     let incomplete = false;
     const interrupted = new Set<string>();
     for (const item of items) {
       if (item.requestId !== current || item.type !== 'tool') continue;
-      if (item.name === 'bash') incomplete = true;
+      if (!['read', 'ask_owner', 'memory_read', 'memory_search', 'write', 'edit'].includes(item.name)) incomplete = true;
       if (item.name !== 'write' && item.name !== 'edit') continue;
       if (item.status !== 'done') { incomplete = true; continue; }
       const captures = capturesByCall.get(item.callId);

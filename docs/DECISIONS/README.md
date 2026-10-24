@@ -22,4 +22,5 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0013: Conversation turn cancellation](0013-turn-cancellation.md)
 - [ADR-0014: v2 architecture — Pi Durable kernel, a real computer, everything else a plugin](0014-v2-architecture.md)
 - [ADR-0015: Names from the body of a wisteria](0015-naming.md)
+- [ADR-0016: Durable turn file evidence](0016-turn-file-evidence.md)
 - [ADR-0016: ask_owner, the one place Wivyn waits for the owner](0016-ask-owner.md)
