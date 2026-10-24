@@ -131,11 +131,9 @@ export const reasoning = {
 export const errorItem = item({ type: 'error', code: 'provider_failed' });
 export const partialItem = item({ type: 'partial', text: '我先读了 `src/summary.ts`，摘要的逻辑分成三步：按段落切分、每段取第一句、拼起来以后' });
 
-// Draft: Accord's conversation metadata has no directory or branch yet (WIVYN-41).
 const at = (minutesAgo: number) => new Date(Date.parse('2026-10-23T20:00:00Z') - minutesAgo * 60_000).toISOString();
 const conversation = (n: number, title: string, minutesAgo: number, cwd: string | null) => ({
-  ...ConversationMetadataSchema.parse({ conversationId: `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title, createdAt: at(minutesAgo + 60), updatedAt: at(minutesAgo), archived: false }),
-  cwd,
+  ...ConversationMetadataSchema.parse({ conversationId: `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title, createdAt: at(minutesAgo + 60), updatedAt: at(minutesAgo), archived: false, project: cwd ? { cwd, branch: null } : null }),
 });
 export const conversations = [
   conversation(1, '摘要脚本把空行算进字数', 2, '/Users/owner/notes'),

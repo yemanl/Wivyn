@@ -1,5 +1,16 @@
 # GUI and engine transport contract
 
+## Conversation projects (WIVYN-26 and WIVYN-41)
+
+`ConversationMetadata.project` is `null | { cwd: string, branch: string | null }`. Legacy absent values parse as null. The cwd is an absolute canonical existing directory chosen by Main. Branch is current display metadata from `git symbolic-ref`, or null for non-repositories, detached HEAD, or unavailable Git.
+
+`chooseConversationProject(conversationId)` accepts exactly one public UUID in preload and Main. Main validates the owning sender, frame, URL, arity, and registry membership before opening the system directory picker. It returns null on cancel or the updated metadata. Its private v2 `update` carries `{ action: 'project', conversationId, cwd }`; renderer `updateConversation` permits only null cwd to remove the binding. No renderer filesystem API is added.
+
+Heartwood commits project metadata and native `pi.agent.cwd` atomically in the existing Harness. Missing projects run in the owner's home directory. Existing conversations remain compatible, reconfiguration preserves cwd, and project history keeps private HTTP exclusion after removal. Pi Durable resolves cwd at each tool use, so changes also affect subsequent calls in a running turn. Main resolves relative answer links against the selected conversation's cwd; tilde paths remain home-relative.
+
+The sidebar groups unpinned live conversations by the full cwd, labels each group with its basename, and puts unbound chats under 日常. Equal basenames remain separate groups with full-path titles. Pins retain ordering and archived conversations remain in 已归档.
+
+
 ## Private home settings v17
 
 `settings_get`, `settings_model` and `settings_skill` use strict request/reply envelopes with a UUID correlation. Model input accepts provider/baseUrl/modelId and an optional write-only apiKey. Model status contains only provider/baseUrl/modelId/configured. Unknown or secret fields in replies are rejected. A skill read binds the returned name to its request. Requests are bounded to 16,384 UTF-8 bytes, replies to 1,000,000 bytes. Main repeats owning sender, top frame, app URL, arity and schema validation. Preload validates expected kind and correlation before returning a typed value. Heartwood alone persists files and reconfigures Pi Durable. See [home settings](FILE-CONFIGURATION.md) for file formats and live update semantics.

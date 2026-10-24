@@ -1,5 +1,7 @@
 # Wivyn desktop renderer
 
+New project conversations and the header choose directories through Main's native picker. The header shows the saved project path and current Git branch. Live unpinned conversations group by project path with its basename as label; unbound conversations appear under 日常. Pins and archives keep their existing behavior. Header removal restores the default home cwd. See [conversation projects](../../docs/CONTRACTS.md#conversation-projects-wivyn-26-and-wivyn-41).
+
 Settings uses four tabs, 模型, Vines, Graft and 关于. The model form writes through the strict v17 bridge and clears its Key field after save. Vines displays actual extension/plugin status; Graft lists current files and reads instructions on demand. No trust, grant, revoke or fingerprint controls mount in v2. See [configuration](../../docs/FILE-CONFIGURATION.md).
 
 The React UI inside the Electron window (`wivyn://app`), rewritten from scratch in the Linear project [Frontend v2](https://linear.app/yeman/project/frontend-v2-ab0690c314a4). Why and how: [ADR-0011](../../docs/DECISIONS/0011-frontend-v2.md).
@@ -90,7 +92,7 @@ pnpm dev:desktop                             # builds, then opens the real Elect
 
 The preview accepts `?transcript=ask` (Wivyn waits on an ask card; answering finishes the turn), `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.
 
-`/preview/specimen.html` is the v2 component specimen (WIVYN-37): the whole window, then every component and its states — Message, Markdown and code, streaming text, Trace rows of each content kind, reasoning, the Composer additions, the ask card, the conversation header and the sidebar grouped by project. Transcript items and conversations are parsed by their Accord schemas; the project directory, branch, models and context usage are draft shapes until their contracts exist; the ask card uses Accord's `Ask`.
+`/preview/specimen.html` is the v2 component specimen (WIVYN-37): the whole window, then every component and its states — Message, Markdown and code, streaming text, Trace rows of each content kind, reasoning, the Composer additions, the ask card, the conversation header and the sidebar grouped by project. Transcript items and conversations are parsed by their Accord schemas; project directory and branch use the conversation metadata contract; models and context usage remain draft shapes; the ask card uses Accord's `Ask`.
 
 `/preview/confirmation.html` shows every kind of confirmation card and state: file Actions (create, hold-to-replace, about to expire, lost reply), Run now, task admission, and settled results. Answers go nowhere.
 

@@ -12,10 +12,11 @@ import type { Engine } from './EngineStatus';
 import { useShell } from './shell-store';
 import type { useConversations } from './use-conversations';
 import { usePins } from './use-pins';
+import { ProjectGroups } from './ProjectGroups';
 
 type Props = { engine: Engine; conversations: ReturnType<typeof useConversations> };
 
-/** The middle block: Pinned (owner-ordered), Conversations (newest first) and Archived (folded away). */
+/** Pins retain their manual order; project groups contain the remaining live conversations. */
 export function ConversationGroups({ engine, conversations }: Props) {
   const { page, go } = useShell();
   const { state: pins, controller } = usePins();
@@ -63,10 +64,9 @@ export function ConversationGroups({ engine, conversations }: Props) {
           )}
         </Group>
       )}
-      <Group label="对话">
-        {recent.length === 0 && <Hint>{pinned.length ? '没有其他对话。' : '还没有对话。'}</Hint>}
-        {recent.map(item => <ConversationRow key={item.conversationId} item={item} active={active(item)} pinned={false} actions={actions(item)} />)}
-      </Group>
+      {recent.length === 0 ? <Group label="对话"><Hint>{pinned.length ? '没有其他对话。' : '还没有对话。'}</Hint></Group> :
+        <ProjectGroups items={recent} activeId={page === 'conversation' ? list.value.selectedConversationId : null} actions={actions} />}
+
       {archived.length > 0 && (
         <Group label="已归档" defaultOpen={false}>
           {archived.map(item => <ConversationRow key={item.conversationId} item={item} active={active(item)} pinned={false} actions={actions(item)} />)}

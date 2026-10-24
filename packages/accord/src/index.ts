@@ -93,9 +93,11 @@ const LegacyDesktopRequestSchema = z.discriminatedUnion('operation', [
 ]);
 export const ConversationIdSchema = SubmissionSchema.shape.conversationId;
 export const ConversationTitleSchema = z.string().trim().min(1).max(100);
+export const ConversationProjectSchema = z.strictObject({ cwd: z.string().min(1).max(4096).regex(/^(?:\/|[A-Za-z]:[\\/])/).refine(value => !/[\x00-\x1f]/.test(value)), branch: z.string().min(1).max(1024).nullable() });
 export const ConversationMetadataSchema = z.strictObject({
   conversationId: ConversationIdSchema, title: ConversationTitleSchema,
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(), archived: z.boolean(),
+  project: ConversationProjectSchema.nullable().default(null),
 });
 export const ConversationListSchema = z.strictObject({ schemaVersion: z.literal(2), conversations: z.array(ConversationMetadataSchema) });
 export const DesktopSelectionSchema = z.strictObject({ schemaVersion: z.literal(1), conversationId: ConversationIdSchema });
@@ -104,6 +106,7 @@ export type ConversationMetadata = z.infer<typeof ConversationMetadataSchema>;
 export const ConversationUpdateSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('rename'), conversationId: ConversationIdSchema, title: ConversationTitleSchema }),
   z.strictObject({ action: z.literal('archive'), conversationId: ConversationIdSchema, archived: z.boolean() }),
+  z.strictObject({ action: z.literal('project'), conversationId: ConversationIdSchema, cwd: ConversationProjectSchema.shape.cwd.nullable() }),
 ]);
 export type ConversationUpdate = z.infer<typeof ConversationUpdateSchema>;
 export const DesktopRequestSchema = z.union([SettingsRequestSchema, RunNowCompareRequestSchema, OccurrenceGetRequestSchema, TaskAdmissionCompareRequestSchema, RoutineFilteredRequestSchema, InboxFilteredRequestSchema, SkillInstructionsRequestSchema, ConversationPinsRequestSchema, TurnCancelRequestSchema, AskAnswerRequestSchema, ProactiveRequestSchema, ExecutionRequestSchema, CapabilityRequestSchema, AutomaticMemoryRequestSchema, MemoryRequestSchema, LegacyDesktopRequestSchema, z.discriminatedUnion('operation', [
@@ -144,6 +147,7 @@ export interface DesktopBridge {
   selectConversation(conversationId: string): Promise<void>;
   createConversation(conversationId: string): Promise<ConversationMetadata>;
   updateConversation(input: ConversationUpdate): Promise<ConversationMetadata>;
+  chooseConversationProject(conversationId: string): Promise<ConversationMetadata | null>;
   getConversation(conversationId: string, page?: TranscriptPage): Promise<z.infer<typeof DesktopConversationSchema>>;
   submitMessage(input: Submission): Promise<z.infer<typeof DesktopSubmitResultSchema>>;
   cancelTurn(input: import('./turn-cancel.js').TurnCancelInput): Promise<import('./turn-cancel.js').TurnCancelOutcome>;

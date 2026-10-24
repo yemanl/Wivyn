@@ -120,7 +120,7 @@ const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & 
   selectConversation: async id => { selected = id; },
   updateConversation: async input => {
     const index = conversations.findIndex(item => item.conversationId === input.conversationId);
-    const entry = ConversationMetadataSchema.parse({ ...conversations[index]!, ...(input.action === 'archive' ? { archived: input.archived } : { title: input.title }) });
+    const entry = ConversationMetadataSchema.parse({ ...conversations[index]!, ...(input.action === 'archive' ? { archived: input.archived } : input.action === 'rename' ? { title: input.title } : { project: input.cwd ? { cwd: input.cwd, branch: null } : null }) });
     conversations[index] = entry;
     return entry;
   },

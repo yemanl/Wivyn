@@ -1,4 +1,4 @@
-import { Brain, Settings, SquarePen } from 'lucide-react';
+import { Brain, FolderPlus, Settings, SquarePen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
@@ -22,6 +22,14 @@ export function AppSidebar({ engine, conversations }: Props) {
       <SidebarHeader>
         <div className="flex h-8 items-center justify-between pl-2">
           <span className="text-sm font-semibold tracking-wide">Wivyn</span>
+          <div className="ml-auto flex items-center">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label="新建项目对话" disabled={!writable}
+                onClick={() => { go('conversation'); void conversations.startNew(true); }}><FolderPlus /></Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">新建项目对话</TooltipContent>
+          </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label="新对话" disabled={!writable}
@@ -31,6 +39,7 @@ export function AppSidebar({ engine, conversations }: Props) {
             </TooltipTrigger>
             <TooltipContent side="bottom">新对话</TooltipContent>
           </Tooltip>
+          </div>
         </div>
         <SidebarMenu>
           <SidebarMenuItem>

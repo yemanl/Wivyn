@@ -17,7 +17,7 @@ import { openLink, type LinkOpener } from './open-link.js';
 import { createResidentController, createNotificationAdapter } from './resident/index.js';
 import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/accord';
 import { ExecutionRequestSchema, ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/accord';
-import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification, shell, dialog } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
@@ -525,10 +525,24 @@ async function start() {
     if (pendingBroken) throw new Error('runtime_unavailable');
     return privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'create', conversationId });
   });
+  ipcMain.handle('wivyn:choose_project', async (event, ...args: unknown[]) => {
+    trusted(event, args, true);
+    const conversationId = ConversationIdSchema.parse(args[0]);
+    if (pendingBroken) throw new Error('runtime_unavailable');
+    const list = ConversationListSchema.parse(await privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'list' }));
+    const conversation = list.conversations.find(item => item.conversationId === conversationId);
+    if (!conversation) throw new Error('unknown_conversation');
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) throw new Error('runtime_unavailable');
+    const chosen = await dialog.showOpenDialog(owner, { title: '选择项目目录', properties: ['openDirectory'], ...(conversation.project ? { defaultPath: conversation.project.cwd } : {}) });
+    if (chosen.canceled || !chosen.filePaths[0]) return null;
+    return privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'update', input: { action: 'project', conversationId, cwd: chosen.filePaths[0] } });
+  });
   ipcMain.handle('wivyn:update', async (event, ...args: unknown[]) => {
     trusted(event, args, true);
     if (pendingBroken) throw new Error('runtime_unavailable');
     const input = ConversationUpdateSchema.parse(args[0]);
+    if (input.action === 'project' && input.cwd !== null) throw new Error('invalid_request');
     return privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'update', input });
   });
   ipcMain.handle('wivyn:snapshot', async (event, ...args: unknown[]) => {
@@ -581,7 +595,10 @@ async function start() {
   ipcMain.handle('wivyn:open_link', async (event, ...args: unknown[]) => {
     trusted(event, args, true);
     const request = OpenLinkRequestSchema.safeParse(args[0]);
-    return request.success ? openLink(request.data.target, linkOpener) : { ok: false, code: 'invalid_link' };
+    if (!request.success) return { ok: false, code: 'invalid_link' };
+    const list = ConversationListSchema.parse(await privateValue({ schemaVersion: 2, id: randomUUID(), operation: 'list' }));
+    const cwd = list.conversations.find(item => item.conversationId === selectedConversationId)?.project?.cwd;
+    return openLink(request.data.target, linkOpener, cwd);
   });
   ipcMain.handle('wivyn:submit', async (event, ...args: unknown[]) => {
     trusted(event, args, true);

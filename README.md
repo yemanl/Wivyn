@@ -47,7 +47,7 @@ Model access is opt-in. Edit ignored `.env`: set `WIVYN_MODEL_ENABLED=1`, an exp
 
 ## Wivyn's computer and home ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md))
 
-Every conversation has a real computer: Pi Durable's `read`, `write`, `edit` and `bash`, with no approval step. Tools start in the owner's home directory. **The agent can change or delete anything your user account can**; use git and the transcript to recover.
+Every conversation has a real computer: Pi Durable's `read`, `write`, `edit` and `bash`, with no approval step. Tools start in the conversation's selected project directory, or the owner's home directory. Use 新建项目对话 or the header's 选择项目目录 to open the system directory picker. **The agent can change or delete anything your user account can**; use git and the transcript to recover.
 
 Wivyn's identity lives in plain files in `~/.wivyn` (override with `WIVYN_HOME`): `SOUL.md` (seeded on first start; who Wivyn is) and `USER.md` (what Wivyn knows about you). Both go into every prompt, together with `AGENTS.md` or `CLAUDE.md` from the working directory. Wivyn may edit them itself. The desktop keeps its database in a fresh `engine-v2` directory; the old `engine` directory is not opened.
 

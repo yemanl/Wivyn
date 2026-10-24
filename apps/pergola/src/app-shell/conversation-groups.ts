@@ -31,12 +31,12 @@ export function movePin(pins: ConversationPins, shown: readonly string[], from: 
 }
 
 /** Conversations under their project directory, most recently active project first; those without one under 日常, last. */
-export function groupByProject<T extends ConversationMetadata & { cwd: string | null }>(items: readonly T[]) {
+export function groupByProject<T extends ConversationMetadata>(items: readonly T[]) {
   const projects = new Map<string, T[]>();
   const daily: T[] = [];
   for (const item of [...items].filter(item => !item.archived).sort(newestFirst)) {
-    if (item.cwd === null) daily.push(item);
-    else projects.set(item.cwd, [...(projects.get(item.cwd) ?? []), item]);
+    if (item.project === null) daily.push(item);
+    else projects.set(item.project.cwd, [...(projects.get(item.project.cwd) ?? []), item]);
   }
   return [
     ...[...projects].map(([cwd, list]) => ({ key: cwd, label: cwd.split('/').filter(Boolean).pop() ?? cwd, cwd, items: list })),

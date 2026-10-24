@@ -33,7 +33,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
   await expect(send(page)).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, origin: location.href })))
     .toEqual({ node: 'undefined', process: 'undefined', origin: 'wivyn://app/index.html' });
-  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['answerAsk', 'automaticMemory', 'cancelTurn', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'openLink', 'pins', 'proactive', 'selectConversation', 'settings', 'submitMessage', 'updateConversation']);
+  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['answerAsk', 'automaticMemory', 'cancelTurn', 'capabilities', 'chooseConversationProject', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'openLink', 'pins', 'proactive', 'selectConversation', 'settings', 'submitMessage', 'updateConversation']);
   expect(await app.evaluate(({ BrowserWindow }) => {
     const prefs = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
     return { nodeIntegration: prefs.nodeIntegration, contextIsolation: prefs.contextIsolation, sandbox: prefs.sandbox };
@@ -65,6 +65,31 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
   const untrusted = await extraWindow;
   expect(await untrusted.evaluate(async () => { try { await window.wivyn.getHealth(); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   await untrusted.close();
+  expect(desktop.calls()).toBe(0);
+});
+
+test('project picker cancel, grouping, native persistence and keyless restart', async ({ desktop }) => {
+  let { app, page } = await desktop.launch({ keyless: true });
+  await openFirst(page);
+  await app.evaluate(({ dialog }) => { dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] }); });
+  await page.getByRole('button', { name: '选择项目目录', exact: true }).click();
+  expect(await page.evaluate(async () => (await window.wivyn.listConversations()).conversations[0]!.project)).toBeNull();
+  const project = await app.evaluate(async ({ dialog, app }) => {
+    const cwd = app.getPath('userData');
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [cwd] });
+    return cwd;
+  });
+  await page.getByRole('button', { name: '选择项目目录', exact: true }).click();
+  await expect.poll(() => page.evaluate(async () => (await window.wivyn.listConversations()).conversations[0]!.project?.cwd)).toBe(project);
+  await expect(sidebar(page).getByRole('button', { name: 'chromium', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '移除项目目录', exact: true })).toBeVisible();
+  await desktop.capture('conversation-project');
+  await desktop.stop();
+  ({ page } = await desktop.launch({ keyless: true }));
+  await expect(page.getByRole('button', { name: '选择项目目录', exact: true })).toContainText('chromium');
+  await expect(sidebar(page).getByRole('button', { name: 'chromium', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '移除项目目录', exact: true }).click();
+  await expect(sidebar(page).getByRole('button', { name: '日常', exact: true })).toBeVisible();
   expect(desktop.calls()).toBe(0);
 });
 

@@ -6,9 +6,9 @@ import { homePath } from '@/lib/path';
 import { groupByProject } from './conversation-groups';
 import { ConversationRow, type RowActions } from './ConversationRow';
 
-type Item = ConversationMetadata & { cwd: string | null };
+type Item = ConversationMetadata;
 
-/** Draft for WIVYN-41: the conversations block grouped by project directory, the rest under 日常. */
+/** Conversations grouped by project directory, the rest under 日常. */
 export function ProjectGroups({ items, activeId, actions }: { items: readonly Item[]; activeId: string | null; actions: (item: Item) => RowActions }) {
   return groupByProject(items).map(group => (
     <Collapsible key={group.key} defaultOpen className="group/collapsible">

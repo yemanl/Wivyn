@@ -16,10 +16,11 @@ export function useConversations() {
     reload();
   }
 
-  async function startNew() {
+  async function startNew(withProject = false) {
     try {
       const entry = await create();
       await select(entry.conversationId);
+      if (withProject) await chooseProject(entry.conversationId);
     } catch {
       // The id is kept, so trying again cannot create a second conversation.
       toast.error('没能确认新对话已创建。再点一次会用同一个身份重试。');
@@ -39,5 +40,17 @@ export function useConversations() {
     reload();
   }
 
-  return { list, select, startNew, setArchived, rename };
+  async function chooseProject(conversationId: string) {
+    try { await bridge().chooseConversationProject(conversationId); }
+    catch { toast.error('没能设置项目目录，请重试。'); }
+    reload();
+  }
+
+  async function clearProject(conversationId: ConversationMetadata['conversationId']) {
+    try { await bridge().updateConversation({ action: 'project', conversationId, cwd: null }); }
+    catch { toast.error('没能移除项目目录，请重试。'); }
+    reload();
+  }
+
+  return { list, select, startNew, setArchived, rename, chooseProject, clearProject };
 }

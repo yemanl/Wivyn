@@ -7,7 +7,7 @@ import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '
 import { ConversationPinsReplySchema } from '@wivyn/accord';
 import { TurnCancelRequestSchema, validateTurnCancelReply } from '@wivyn/accord';
 import { AskAnswerRequestSchema, validateAskAnswerReply } from '@wivyn/accord';
-import { OpenLinkRequestSchema, OpenLinkReplySchema } from '@wivyn/accord';
+import { ConversationIdSchema, ConversationMetadataSchema, OpenLinkRequestSchema, OpenLinkReplySchema } from '@wivyn/accord';
 import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/accord';
 import { ExecutionReplySchema } from '@wivyn/accord';
 import { SettingsRequestSchema, validateSettingsReply } from '@wivyn/accord';
@@ -196,6 +196,15 @@ const bridge: DesktopBridge = {
   selectConversation: id => ipcRenderer.invoke('wivyn:select', id),
   createConversation: id => ipcRenderer.invoke('wivyn:create', id),
   updateConversation: input => ipcRenderer.invoke('wivyn:update', input),
+  chooseConversationProject: async (...args: [string]) => {
+    if (args.length !== 1) throw new Error('invalid_request');
+    const id = ConversationIdSchema.parse(args[0]);
+    const value: unknown = await ipcRenderer.invoke('wivyn:choose_project', id);
+    if (value === null) return null;
+    const entry = ConversationMetadataSchema.parse(value);
+    if (entry.conversationId !== id) throw new Error('runtime_unavailable');
+    return entry;
+  },
   submitMessage: input => ipcRenderer.invoke('wivyn:submit', input),
   cancelTurn: async (...args: [import('@wivyn/accord').TurnCancelInput]) => {
     if (args.length !== 1) throw new Error('invalid_input');

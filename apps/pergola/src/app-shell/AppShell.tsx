@@ -7,6 +7,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/s
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { ConversationTranscript } from '@/transcript/ConversationTranscript';
 import type { ReadingPosition } from '@/transcript/model';
+import { ConversationHeader } from './ConversationHeader';
 import { AppSidebar } from './AppSidebar';
 import { EngineIndicator, engineOf } from './EngineStatus';
 import { useShell } from './shell-store';
@@ -45,9 +46,10 @@ export function AppShell() {
       <AppSidebar engine={engine} conversations={conversations} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         {page === 'conversation' && (
-          <header className="flex h-11 shrink-0 items-center px-5">
-            <h1 className="truncate text-sm font-medium">{current?.title ?? ''}</h1>
-          </header>
+          <ConversationHeader title={current?.title ?? ''} cwd={current?.project?.cwd ?? null} branch={current?.project?.branch ?? null}
+            disabled={!current || engine !== 'ready' && engine !== 'no_model'}
+            chooseProject={current ? () => void conversations.chooseProject(current.conversationId) : undefined}
+            clearProject={current ? () => void conversations.clearProject(current.conversationId) : undefined} />
         )}
         {page === 'inbox' ? (
           <InboxPage titles={titles} conversations={list?.conversations ?? noConversations} currentConversationId={list?.selectedConversationId ?? null} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />

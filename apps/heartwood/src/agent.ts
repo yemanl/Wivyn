@@ -9,8 +9,9 @@ import { z } from 'zod';
 import { randomUUID, createHash } from 'node:crypto';
 import { mkdir, rmdir, unlink, writeFile, realpath, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { projectDirectory, projectBranch } from './core/project.js';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { createRegistry, defineDoc, defineDocFamily, Harness, defineExtension, section, hook, GenerationTask, CompactionTask, LiveDoc } from '@earendil-works/pi-durable';
+import { configure, createRegistry, defineDoc, defineDocFamily, Harness, defineExtension, section, hook, GenerationTask, CompactionTask, LiveDoc } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema, TurnCancelInputSchema, AskAnswerInputSchema } from '@wivyn/accord';
 import type { ActionDecision, ActionResume, Submission, ConversationUpdate, TurnCancelOutcome, TranscriptPage } from '@wivyn/accord';
@@ -45,6 +46,7 @@ import { ActionError, validateState as validateActions } from './actions/domain.
 import { attachActivity } from './activity/stream.js';
 
 const WebHistory = defineDoc<{ private: boolean; revoked: boolean }>({ kind: 'wivyn.web.history', version: 1, scope: 'session', initial: () => ({ private: false, revoked: false }) });
+const ProjectHistory = defineDoc<{ private: boolean }>({ kind: 'wivyn.projects.history', version: 1, scope: 'session', initial: () => ({ private: false }) });
 const SkillHistory = defineDoc<{ private: boolean }>({ kind: 'wivyn.skills.history', version: 1, scope: 'session', initial: () => ({ private: false }) });
 const context = BACKGROUND_CONTEXT;
 const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.conversationId, requests: z.array(z.strictObject({ requestId: SubmissionSchema.shape.requestId, message: SubmissionSchema.shape.message })) });
@@ -67,12 +69,12 @@ const LearningBoundary = defineDoc<{ after: number }>({
 const RegistrySchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema.extend({ nativeId: z.number().int().nonnegative() })).min(1) }).superRefine((value, ctx) => {
   for (const key of ['conversationId', 'nativeId'] as const) if (new Set(value.conversations.map(item => item[key])).size !== value.conversations.length) ctx.addIssue({ code: 'custom', message: 'Duplicate conversation identity' });
 });
-const Conversations = defineDoc<{ conversations: { conversationId: string; nativeId: number; title: string; createdAt: string; updatedAt: string; archived: boolean }[] }>({
+const Conversations = defineDoc<{ conversations: { conversationId: string; nativeId: number; title: string; createdAt: string; updatedAt: string; archived: boolean; project?: { cwd: string; branch: string | null } | null }[] }>({
   kind: 'wivyn.conversations', version: 1, scope: 'session', initial: () => ({ conversations: [] }),
 });
 function metadata(conversationId: string) {
   const now = new Date().toISOString();
-  return { conversationId, title: 'Conversation', createdAt: now, updatedAt: now, archived: false };
+  return { conversationId, title: 'Conversation', createdAt: now, updatedAt: now, archived: false, project: null };
 }
 export class AdmissionError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
@@ -289,7 +291,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     if (webHistory?.revoked) webEnabled = false;
     const mcpSettings = validateSettings(await harness.snapshot(McpSettingsDoc, context) ?? initialSettings());
     const taskHistory = (await Promise.all([hasBackgroundTaskHistory(harness), hasRoutineHistory(harness), hasInboxHistory(harness), hasDeliveryHistory(harness)])).some(Boolean);
-    const requiresPrivateTransport = webInstalled || webHistory?.private === true || execution.mcpServers.length > 0 || mcpSettings.privateHistory || mcpSettings.servers.length > 0 || taskHistory || canonicalSkills !== undefined || historicalSkills?.private === true || settings !== undefined;
+    const requiresPrivateTransport = (await harness.snapshot(ProjectHistory, context))?.private === true || webInstalled || webHistory?.private === true || execution.mcpServers.length > 0 || mcpSettings.privateHistory || mcpSettings.servers.length > 0 || taskHistory || canonicalSkills !== undefined || historicalSkills?.private === true || settings !== undefined;
     if (transport === 'http' && (requiresPrivateTransport || everMemory)) throw new PrivateTransportRequiredError();
     if (webInstalled) await harness.commit(async tx => { (await tx.doc(WebHistory)).private = true; }, context);
     if (transport === 'private') mcp = await McpService.open(execution.mcpServers, createMcpSettingsPort(harness), [process.env.WIVYN_MODEL_API_KEY ?? '', process.env.WIVYN_WEB_API_KEY ?? '']);
@@ -543,7 +545,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       }
       harness.resume();
     }
-    async function privateRequired() { return requiresPrivateTransport || await memory.hasEverStored() || (await harness.snapshot(WebHistory, context))?.private === true || mcp?.requiresPrivateTransport() === true || await hasBackgroundTaskHistory(harness) || await hasRoutineHistory(harness) || await hasInboxHistory(harness) || await hasDeliveryHistory(harness); }
+    async function privateRequired() { return requiresPrivateTransport || (await harness.snapshot(ProjectHistory, context))?.private === true || await memory.hasEverStored() || (await harness.snapshot(WebHistory, context))?.private === true || mcp?.requiresPrivateTransport() === true || await hasBackgroundTaskHistory(harness) || await hasRoutineHistory(harness) || await hasInboxHistory(harness) || await hasDeliveryHistory(harness); }
     const executions = new Set<Promise<unknown>>();
     let creationQueue = Promise.resolve();
     async function settingsSnapshot() {
@@ -741,7 +743,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       },
       readiness: () => readiness,
       async listConversations() {
-        return ConversationListSchema.parse({ schemaVersion: 2, conversations: (await index()).conversations.map(({ nativeId: _nativeId, ...entry }) => entry) });
+        return ConversationListSchema.parse({ schemaVersion: 2, conversations: await Promise.all((await index()).conversations.map(async ({ nativeId: _nativeId, ...entry }) => ({ ...entry, project: entry.project ? { cwd: entry.project.cwd, branch: await projectBranch(entry.project.cwd) } : null }))) });
       },
       async createConversation(conversationId: string = randomUUID()) {
         const id = ConversationIdSchema.parse(conversationId);
@@ -765,13 +767,20 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       },
       async updateConversation(input: ConversationUpdate) {
         const update = ConversationUpdateSchema.parse(input);
-        await lookup(update.conversationId);
+        const { conversation } = await lookup(update.conversationId);
+        const cwd = update.action === 'project' && update.cwd !== null ? await projectDirectory(update.cwd) : null;
         return harness.commit(async tx => {
           const registry = await tx.doc(Conversations);
           RegistrySchema.parse(registry);
           const entry = registry.conversations.find(item => item.conversationId === update.conversationId)!;
           if (update.action === 'rename') entry.title = ConversationTitleSchema.parse(update.title);
-          else entry.archived = update.archived;
+          else if (update.action === 'archive') entry.archived = update.archived;
+          else {
+            if (transport !== 'private') throw new PrivateTransportRequiredError();
+            entry.project = cwd ? { cwd, branch: null } : null;
+            await configure(tx, conversation.id, { cwd });
+            if (cwd) (await tx.doc(ProjectHistory)).private = true;
+          }
           entry.updatedAt = new Date().toISOString();
           const { nativeId: _nativeId, ...publicEntry } = entry;
           return ConversationMetadataSchema.parse(publicEntry);
