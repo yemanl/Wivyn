@@ -1,12 +1,19 @@
 import {
   ActivityEventSchema, DesktopConversationSchema, DesktopSubmitResultSchema, SubmissionSchema, type ConversationMetadata, type DesktopBridge, type Submission, type TranscriptItem, type TranscriptPage, type Turn,
 } from '@wivyn/accord';
+import * as sample from './specimen-data';
+
+// Output longer than one screen, to try 显示其余.
+const longLog = { ...sample.tools.bashTruncated, callId: 'call_log', truncated: false,
+  output: Array.from({ length: 60 }, (_, index) => `${(0xa1b2c3d + index * 7919).toString(16).slice(0, 7)} 第 ${60 - index} 次提交：整理阅读笔记`).join('\n') };
 
 type Stream = { conversationId: string; seq: number; generation: string };
 // The preview's own turn model; `snapshotOf` projects it into Transcript v2 the way Heartwood would.
 type Outcome = { status: 'pending' } | { status: 'answered'; answer: string } | { status: 'failed' } | { status: 'cancelled'; partial: string };
-// `ask` puts an ask_owner card in the turn, open until it has an answer.
-type PreviewTurn = { requestId: string; message: string; outcome: Outcome; ask?: { callId: string; answer: string | null } };
+// `ask` puts an ask_owner card in the turn, open until it has an answer; `work` puts reasoning and tool items before
+// the answer, as Heartwood projects them (seq and requestId are filled in by `snapshotOf`).
+type Work = TranscriptItem[];
+type PreviewTurn = { requestId: string; message: string; outcome: Outcome; ask?: { callId: string; answer: string | null }; work?: Work };
 const ASK = {
   question: '要不要顺手删掉 summary.ts 里没用到的导入？', detail: '第 3 行的 formatDate 没有被用到，删掉不影响行为。',
   options: [{ label: '删掉', description: '和这次修复放在同一个提交里' }, { label: '先不动', description: '只修字数统计' }], allowText: true,
@@ -15,8 +22,9 @@ const ASK = {
 function snapshotOf(turns: PreviewTurn[], page: TranscriptPage = {}) {
   const items: TranscriptItem[] = [];
   const seq = () => items.length;
-  for (const { requestId, message, outcome, ask } of turns) {
+  for (const { requestId, message, outcome, ask, work = [] } of turns) {
     items.push({ seq: seq(), type: 'message', role: 'owner', requestId, live: false, text: message });
+    for (const step of work) items.push({ ...step, seq: seq(), requestId });
     if (ask) items.push({ seq: seq(), type: 'ask', requestId, live: ask.answer === null, callId: ask.callId, ...ASK, status: ask.answer === null ? 'open' : 'answered', answer: ask.answer });
     if (outcome.status === 'answered') items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: false, text: outcome.answer });
     if (outcome.status === 'cancelled' && outcome.partial) items.push({ seq: seq(), type: 'partial', requestId, live: false, text: outcome.partial });
@@ -95,6 +103,17 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     // ?transcript=ask: Wivyn waits on an ask_owner card; answering it finishes the turn.
     if (scenario === 'ask') requests.push({ requestId: requestId(60), message: '摘要脚本把空行也算进字数了，帮我修一下。', ask: { callId: 'call_ask', answer: asked },
       outcome: asked === null ? { status: 'pending' } : { status: 'answered', answer: `好的，按「${asked}」处理：字数统计已经修好。` } });
+    // ?transcript=work: a finished turn with every content kind, then a command that runs for six reads, its
+    // output growing on each poll, before the turn is answered.
+    if (scenario === 'work') {
+      requests.push({ requestId: requestId(50), message: sample.ownerText, work: [sample.reasoning.done, sample.tools.readDone, sample.tools.edit, longLog, sample.tools.json, sample.tools.editError],
+        outcome: { status: 'answered', answer: '空行不再计数了，测试全部通过。' } });
+      const running = count < 7;
+      const output = Array.from({ length: Math.min(count * 6, 40) }, (_, index) => `  ✔ 第 ${index + 1} 个用例 (0.${index % 10}ms)`).join('\n');
+      requests.push({ requestId: requestId(51), message: '再把整个测试套件跑一遍。', outcome: running ? { status: 'pending' } : { status: 'answered', answer: '整个测试套件都通过了。' },
+        work: [{ type: 'reasoning', seq: 0, requestId: null, live: false, text: '先跑全部测试，看有没有别处依赖旧的计数方式。' },
+          { ...sample.tools.bashDone, callId: 'call_suite', live: running, status: running ? 'running' : 'done', arguments: { command: 'pnpm test' }, output, details: running ? null : { exitCode: 0 } }] });
+    }
     if (scenario === 'states') {
       requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', outcome: { status: 'pending' } });
       requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', outcome: { status: 'failed' } });

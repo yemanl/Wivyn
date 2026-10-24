@@ -2,8 +2,10 @@ import { ConversationActions } from '@/actions/ActionConfirmation';
 import { Conversation, ConversationContent, ConversationScrollButton } from '@/components/ui/conversation';
 import { Message, MessageContent } from '@/components/ui/message';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ActivityTrace } from './ActivityTrace';
+import { LiveActivity } from './LiveActivity';
 import { AskItem } from '@/ask/AskItem';
+import { ReasoningTrace } from '@/trace/ReasoningTrace';
+import { ToolTrace } from '@/trace/ToolTrace';
 import type { TranscriptItem } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
 import { transcriptView, type ReadingPosition, type TranscriptGroup } from './model';
@@ -20,11 +22,13 @@ function OwnerMessage({ text }: { text: string }) {
 }
 
 /**
- * Messages, asks, stopped partials and failures; reasoning and tool calls get their own trace rows (WIVYN-38). Live
- * items wait for streaming (WIVYN-28), except an ask, which is live for as long as Wivyn waits on it.
+ * Messages, asks, stopped partials and failures; reasoning and tool calls are trace rows, shown while live too, so
+ * a running command shows its output as each poll brings it. Live message text waits for streaming (WIVYN-28).
  */
 function Item({ item, conversationId, writable }: { item: TranscriptItem; conversationId: string; writable: boolean }) {
   if (item.type === 'ask') return <AskItem conversationId={conversationId} callId={item.callId} ask={item} writable={writable} />;
+  if (item.type === 'reasoning') return <ReasoningTrace text={item.text} live={item.live} />;
+  if (item.type === 'tool') return <ToolTrace item={item} />;
   if (item.live) return null;
   if (item.type === 'message') return item.role === 'owner' ? <OwnerMessage text={item.text} /> : (
     <Message from="assistant">
@@ -42,6 +46,21 @@ function Item({ item, conversationId, writable }: { item: TranscriptItem; conver
   return null;
 }
 
+const isTrace = (item: TranscriptItem) => item.type === 'reasoning' || item.type === 'tool';
+// A tool keeps its call id from pending to done, so an open row stays open when the live item is replaced.
+const keyOf = (item: TranscriptItem) => item.type === 'tool' ? item.callId : item.seq;
+
+/** Consecutive trace rows sit together as one block of work; everything else keeps the message spacing. */
+function runs(items: readonly TranscriptItem[]) {
+  const result: { trace: boolean; items: TranscriptItem[] }[] = [];
+  for (const item of items) {
+    const last = result.at(-1);
+    if (last && last.trace && isTrace(item)) last.items.push(item);
+    else result.push({ trace: isTrace(item), items: [item] });
+  }
+  return result;
+}
+
 function Group({ group, conversationId, writable }: { group: TranscriptGroup; conversationId: string; writable: boolean }) {
   const first = group.items[0];
   // A page can start mid-turn; the ledger still knows the owner's message.
@@ -51,7 +70,9 @@ function Group({ group, conversationId, writable }: { group: TranscriptGroup; co
   return (
     <section data-request-id={group.key} className="space-y-5" aria-label="一轮对话">
       {ownerMissing && <OwnerMessage text={group.message!} />}
-      {group.items.map(item => <Item key={item.seq} item={item} conversationId={conversationId} writable={writable} />)}
+      {runs(group.items).map(run => run.trace
+        ? <div key={run.items[0]!.seq} className="-mx-2 flex flex-col">{run.items.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} writable={writable} />)}</div>
+        : run.items.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} writable={writable} />))}
       {group.status === 'cancelled' && <p className="text-xs text-subtle-foreground" role="status">已停止。你的消息已保存。</p>}
       {group.status === 'failed' && !failed && <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>}
       {group.status === 'pending' && !asking && <p className="text-xs text-waiting" role="status">消息已保存，等待 Wivyn 回答。</p>}
@@ -82,7 +103,7 @@ export function ConversationTranscript({ conversationId, positions, writable }: 
             )}
             {read.value.snapshot.progress.state === 'awaiting_configuration' && <p className="text-xs text-waiting">配置模型后，Wivyn 才能继续回答。</p>}
             <ConversationActions conversationId={conversationId} writable={writable} />
-            <ActivityTrace activity={activity} />
+            <LiveActivity activity={activity} showTools={false} />
           </>
         )}
       </ConversationContent>

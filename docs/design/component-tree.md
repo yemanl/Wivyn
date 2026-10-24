@@ -12,7 +12,7 @@
 
 WIVYN-5 范围调整（2026-10-23）：owner 已取消对话内 Find。保留消息列表、可展开的工作轨迹、贴底跟随、回到最新和按对话记住阅读位置。结果阅读器的查找归 M2。
 
-WIVYN-5 使用 [AI Elements Conversation](https://elements.ai-sdk.dev/components/conversation) 及其 ScrollButton，共用一份滚动状态；[Message](https://elements.ai-sdk.dev/components/message) 用于消息布局，模型文本按可选择的纯文本渲染。工作轨迹使用 [Chain of Thought](https://elements.ai-sdk.dev/components/chain-of-thought) 和 [Tool](https://elements.ai-sdk.dev/components/tool) 的仓库内源码，折叠沿用 Radix Collapsible，只展示实际公开的工具名称与状态。动效使用现有 Motion，遵守系统减少动态效果设置。消息、工作轨迹和阅读位置恢复已接入，待 owner 视觉确认。
+WIVYN-5 使用 [AI Elements Conversation](https://elements.ai-sdk.dev/components/conversation) 及其 ScrollButton，共用一份滚动状态；[Message](https://elements.ai-sdk.dev/components/message) 用于消息布局，模型文本按可选择的纯文本渲染。工作轨迹自 WIVYN-38 起是 Trace 行（`src/trace/`，沿用 Radix Collapsible）：推理和每个工具调用各一行，正文按 Heartwood 给的内容类型渲染；Chain of Thought 和 Tool 已移除。动效使用现有 Motion，遵守系统减少动态效果设置。消息、工作轨迹和阅读位置恢复已接入，待 owner 视觉确认。
 
 WIVYN-6 范围调整（2026-10-23）：owner 决定暂不做 Composer 的停止。`window.wivyn` 没有取消对话回合的方法，发送中只显示忙碌状态；Composer 已接入：输入法保护、按对话保存草稿、回复丢失后先读快照再用同一 ID 原样重试，待 owner 视觉确认。停止在 [WIVYN-17](https://linear.app/yeman/issue/WIVYN-17/composer-stop-cancel-a-conversation-turn) 跟踪，等 Engine 支持后再接。
 

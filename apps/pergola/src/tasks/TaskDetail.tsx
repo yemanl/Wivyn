@@ -5,7 +5,7 @@ import { Quote } from '@/inbox/InboxDetail';
 import { bridge } from '@/lib/bridge';
 import { relativeTime } from '@/lib/time';
 import { useBridgeRead } from '@/lib/use-bridge-read';
-import { ActivityTrace } from '@/transcript/ActivityTrace';
+import { LiveActivity } from '@/transcript/LiveActivity';
 import type { ActivityState } from '@/transcript/activity-state';
 import { watchActivity } from '@/transcript/watch-activity';
 import { attentionAsk, firstLine, isActive, isStopped, usageText, waitsOnOwner } from './describe';
@@ -83,7 +83,7 @@ function TaskActivity({ binding }: { binding: TaskBinding }) {
     [binding.taskId, binding.conversationId],
   );
   if (!activity?.projection && activity?.phase !== 'stale') return <p className="text-xs text-subtle-foreground" role="status">正在连接任务的工作过程…</p>;
-  return <div className="flex flex-col gap-3"><ActivityTrace activity={activity} /></div>;
+  return <div className="flex flex-col gap-3"><LiveActivity activity={activity} /></div>;
 }
 
 /** The saved answer: plain selectable text, never markup. */

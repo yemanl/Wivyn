@@ -11,7 +11,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/main.tsx` | Mounts the app inside the providers |
 | `src/app/` | App composition and app-wide providers (Motion, Tooltip, Sonner) |
 | `src/app-shell/` | AppShell: title strip, inset sidebar, Engine status, page switching (UI state in Zustand) |
-| `src/transcript/` | Saved messages, live tool activity, and per-conversation reading positions |
+| `src/transcript/` | Saved messages, reasoning and tool items as Trace rows, the live activity rows, and per-conversation reading positions |
 | `src/composer/` | Per-conversation drafts and the safe send: IME guard, same-ID retry after a lost reply |
 | `src/inbox/` | The Inbox page: the feed of saved updates (groups, filters, paging, explicit read and hide) and each update's in-place detail |
 | `src/tasks/` | The Inbox Tasks tab: tasks from every conversation, in-place detail with live activity and the saved answer, stop, reminder closing, archive, new task and new attempt through the confirmation card, and the check of starts whose reply was lost |
@@ -19,7 +19,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/routines/` | The Routines tab: pending proposals, saved Routines, latest runs, pause/resume/end and Run now with same-ID retry, and the editor that proposes modifications with a frozen proposal identity, stale-capability repair and revision-conflict recovery |
 | `src/memories/` | The Memories page: automatic-memory switch, search, category groups, in-place detail with the learned source, the editor and forget; writes that survive a lost reply |
 | `src/settings/` | The Settings page: Skills, MCP, Web, background (tray and notifications) and About; writes go through one lane per section that never resends a lost reply |
-| `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json) and the folded reasoning line |
+| `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json), long bodies clamped to 24 lines, and the folded reasoning line |
 | `src/markdown/` | Markdown (Streamdown) and the shared shiki highlighter and CodeView |
 | `src/ask/` | AskCard, "Wivyn 问你" (draft until `ask_owner` lands in Accord) |
 | `src/inspector/` | Inspector, the read-only viewer for untrusted text (Skill instructions, MCP schemas) |
@@ -37,7 +37,7 @@ New code goes under a folder named for the product component it builds, followin
 
 Inbox shows the visible unread count from `proactive.inboxFiltered`, refreshed five seconds after each completed read. The reader follows every continuation cursor, including empty pages, until it reaches the end or observes 100 items. The badge shows `99+` at that limit, hides at zero, and distinguishes loading from failure. Opening Inbox only navigates and does not mark items read.
 
-The transcript reads saved messages through `getConversation`. It distinguishes an unresolved local submission from a saved request waiting for an answer. Final answers come only from saved snapshots. Activity contributes temporary text and public tool names and states, without duplicating saved answers or inventing reasoning and tool output.
+The transcript reads saved messages through `getConversation`. It distinguishes an unresolved local submission from a saved request waiting for an answer. Final answers come only from saved snapshots. Reasoning and tool items, live ones included, are Trace rows from the snapshot; the activity stream contributes only queued, retrying and reconnecting rows and temporary text, without duplicating saved answers or tool steps.
 
 One Conversation scroll context controls bottom following and **回到最新**. In-memory bookmarks preserve the reading position across conversation and page switches. Refresh failures retain the last accepted messages. There is no conversation Find.
 
@@ -78,7 +78,6 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Select, Checkbox | shadcn/ui radix-nova (`shadcn add select checkbox`) | Checkbox: `"use client"` removed |
 | Trace row | AI Elements Trace pattern, hand-written on the existing Collapsible | Content-kind bodies instead of tool-specific ones; reasoning title shimmer (prompt-kit Text shimmer) |
 | Markdown | `streamdown` | Code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); only the code copy control; Chinese labels |
-| Chain of thought, Tool | AI Elements `chain-of-thought` and `tool`, imported through shadcn with a minimal local registry | Actual public tool names and states, existing Radix Collapsible, no private reasoning or fabricated tool output |
 
 ## Commands
 
@@ -103,4 +102,4 @@ The Memories page reads `preview/memory.ts`: owner-written and learned memories 
 
 Send scenarios use `?send=lose` (the first reply is lost after Main journals it), `?send=offline` (refused before journaling, as without a model), or `?send=full` (`pending_journal_full`). `?send=stall` keeps every sent message generating for eight seconds with a committed partial: the composer's send button crossfades into 停止, stopping settles the turn as cancelled and keeps the partial, and waiting settles it answered.
 
-Transcript scenarios use `?transcript=long`, `history` (more than one page, to try 显示更早的内容), `delayed`, `updates`, `states`, `dedup`, `conflict`, `refresh-error`, `error`, or `empty`. Activity scenarios use `?activity=live`, `reconnect`, or `windowed` and can be combined with a transcript scenario. All content is synthetic. These fixtures exercise reading positions, live growth, unresolved submissions, saved pending and failed answers, and reconnects without calling a provider.
+Transcript scenarios use `?transcript=work` (a finished turn with every content kind and a long log, then a command whose output grows for six reads), `long`, `history` (more than one page, to try 显示更早的内容), `delayed`, `updates`, `states`, `dedup`, `conflict`, `refresh-error`, `error`, or `empty`. Activity scenarios use `?activity=live`, `reconnect`, or `windowed` and can be combined with a transcript scenario. All content is synthetic. These fixtures exercise reading positions, live growth, unresolved submissions, saved pending and failed answers, and reconnects without calling a provider.

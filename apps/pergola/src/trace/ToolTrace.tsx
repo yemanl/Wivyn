@@ -4,6 +4,7 @@ import { CodeView } from '@/markdown/CodeView';
 import { languageOfPath } from '@/markdown/highlighter';
 import { cn } from '@/lib/utils';
 import { commandOf, describeTool, diffLines, diffOf, exitCodeOf, offsetOf, pathOf, type ToolItem } from './describe';
+import { ShowAll, useClamp } from './clamp';
 import { TraceRow } from './TraceRow';
 
 const icons: Record<ToolContentType, LucideIcon> = {
@@ -11,6 +12,7 @@ const icons: Record<ToolContentType, LucideIcon> = {
 };
 
 const well = 'overflow-hidden rounded-lg border border-border bg-muted';
+const terminal = 'overflow-x-auto px-3 font-mono text-xs leading-5 whitespace-pre-wrap break-all';
 
 /** A tool call as one trace row; its body is chosen by the content kind Heartwood picked. */
 export function ToolTrace({ item, defaultOpen }: { item: ToolItem; defaultOpen?: boolean }) {
@@ -36,13 +38,18 @@ function Body({ item }: { item: ToolItem }) {
 
 function Terminal({ item }: { item: ToolItem }) {
   const exitCode = exitCodeOf(item);
+  const { shown, hidden, expand } = useClamp(item.output ? item.output.split('\n') : [], 'tail');
+  const output = shown.length > 0 || item.status === 'running';
   return (
     <div className={well}>
-      <pre className="max-h-72 overflow-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap break-all text-foreground">
-        <span className="text-subtle-foreground select-none">$ </span>{commandOf(item)}
-        {item.output && <>{'\n'}<span className="text-muted-foreground">{item.output}</span></>}
-        {item.status === 'running' && <span className="ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 animate-pulse bg-live motion-reduce:animate-none" aria-hidden="true" />}
-      </pre>
+      <pre className={cn(terminal, 'pt-2', !output && 'pb-2')}><span className="text-subtle-foreground select-none">$ </span>{commandOf(item)}</pre>
+      <ShowAll hidden={hidden} onClick={expand} before />
+      {output && (
+        <pre className={cn(terminal, 'pb-2 text-muted-foreground')}>
+          {shown.join('\n')}
+          {item.status === 'running' && <span className="ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 animate-pulse bg-live motion-reduce:animate-none" aria-hidden="true" />}
+        </pre>
+      )}
       {item.status !== 'running' && item.status !== 'pending' && (
         <p className={cn('border-t border-border px-3 py-1.5 text-xs', item.status === 'error' ? 'text-destructive' : 'text-success')}>
           {exitCode !== null ? `退出码 ${exitCode}` : item.status === 'error' ? '命令失败' : '已完成'}
@@ -54,13 +61,14 @@ function Terminal({ item }: { item: ToolItem }) {
 
 function Diff({ item }: { item: ToolItem }) {
   const diff = diffOf(item);
+  const { shown, hidden, expand } = useClamp(diff ? diffLines(diff) : []);
   if (!diff) return <Call item={item} />;
   return (
     <div className={well}>
       <p className="border-b border-border px-3 py-1.5 font-mono text-xs text-muted-foreground">{pathOf(item)}</p>
-      <pre className="max-h-96 overflow-auto py-1 font-mono text-xs leading-5">
+      <pre className="overflow-x-auto py-1 font-mono text-xs leading-5">
         <code className="grid min-w-max">
-          {diffLines(diff).map((line, index) => (
+          {shown.map((line, index) => (
             <span key={index} className={cn('flex pr-3', line.kind === 'add' && 'bg-success/10', line.kind === 'remove' && 'bg-destructive-soft')}>
               <span className="w-12 shrink-0 select-none pr-2 text-right text-disabled-foreground tabular-nums">{line.line ?? ''}</span>
               <span className={cn('w-4 shrink-0 select-none', line.kind === 'add' ? 'text-success' : line.kind === 'remove' ? 'text-destructive' : 'text-disabled-foreground')}>
@@ -71,17 +79,20 @@ function Diff({ item }: { item: ToolItem }) {
           ))}
         </code>
       </pre>
+      <ShowAll hidden={hidden} onClick={expand} />
     </div>
   );
 }
 
 function File({ item }: { item: ToolItem }) {
   const path = pathOf(item);
+  const { shown, hidden, expand } = useClamp(item.output.split('\n'));
   if (item.status === 'error') return <Call item={item} />;
   return (
     <div className={well}>
       <p className="border-b border-border px-3 py-1.5 font-mono text-xs text-muted-foreground">{path}</p>
-      <CodeView className="max-h-80" code={item.output} language={path ? languageOfPath(path) : null} startLine={offsetOf(item) ?? 1} />
+      <CodeView code={shown.join('\n')} language={path ? languageOfPath(path) : null} startLine={offsetOf(item) ?? 1} />
+      <ShowAll hidden={hidden} onClick={expand} />
     </div>
   );
 }
@@ -90,18 +101,22 @@ function File({ item }: { item: ToolItem }) {
 function Call({ item, json = false }: { item: ToolItem; json?: boolean }) {
   let output = item.output;
   if (json) try { output = JSON.stringify(JSON.parse(item.output), null, 2); } catch { /* shown as sent */ }
+  const args = useClamp(JSON.stringify(item.arguments, null, 2).split('\n'));
+  const result = useClamp(output ? output.split('\n') : []);
   return (
     <div className={cn(well, 'divide-y divide-border')}>
       <section aria-label="参数">
         <p className="px-3 pt-1.5 text-xs text-subtle-foreground">参数</p>
-        <CodeView code={JSON.stringify(item.arguments, null, 2)} language="json" />
+        <CodeView code={args.shown.join('\n')} language="json" />
+        <ShowAll hidden={args.hidden} onClick={args.expand} />
       </section>
-      {item.output && (
+      {output && (
         <section aria-label="结果">
           <p className={cn('px-3 pt-1.5 text-xs', item.status === 'error' ? 'text-destructive' : 'text-subtle-foreground')}>{item.status === 'error' ? '错误' : '结果'}</p>
           {json
-            ? <CodeView className="max-h-80" code={output} language="json" />
-            : <pre className="max-h-80 overflow-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-foreground">{output}</pre>}
+            ? <CodeView code={result.shown.join('\n')} language="json" />
+            : <pre className="overflow-x-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-foreground">{result.shown.join('\n')}</pre>}
+          <ShowAll hidden={result.hidden} onClick={result.expand} />
         </section>
       )}
     </div>
