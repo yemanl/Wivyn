@@ -77,7 +77,7 @@ export function ContextUsage({ used, limit, context }: { used: number; limit: nu
         {context && <>
           <p>{context.reportedTokens === null ? '服务尚未报告用量' : `服务已报告 ${context.reportedTokens.toLocaleString()} Token`}{context.estimatedTokens > 0 ? `，后续内容估算 ${context.estimatedTokens.toLocaleString()} Token` : ''}</p>
           <p>{context.compacting ? '正在压缩上下文' : context.compaction.enabled ? `距阻塞压缩阈值 ${Math.max(0, context.compaction.blockingAt - used).toLocaleString()} Token` : '自动压缩已关闭'}</p>
-          {context.compaction.enabled && context.compaction.backgroundAt !== null && <p>后台压缩阈值 {Math.max(0, context.compaction.backgroundAt).toLocaleString()} Token，有可压缩内容时触发</p>}
+          {context.compaction.enabled && context.compaction.backgroundAt !== null && <p>{used >= context.compaction.backgroundAt ? '已达到后台压缩阈值' : `后台压缩阈值 ${context.compaction.backgroundAt.toLocaleString()} Token`}，有可压缩内容时触发</p>}
         </>}
       </TooltipContent>
     </Tooltip>

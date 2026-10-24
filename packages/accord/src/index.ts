@@ -136,7 +136,6 @@ export const DesktopSubmitResultSchema = z.union([AdmissionSchema, z.strictObjec
 })]);
 export interface DesktopBridge {
   composer: import('./composer.js').ComposerBridge;
-  chooseConversationProject?(conversationId: string): Promise<ConversationMetadata | null>;
   settings: import('./settings.js').SettingsBridge;
   pins: import('./conversation-pins.js').ConversationPinsPort;
   desktopStatus(): Promise<import('./desktop-host.js').DesktopPlatform>;

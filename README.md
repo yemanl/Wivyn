@@ -27,7 +27,7 @@ xvfb-run -a pnpm e2e:desktop
 
 Only the Engine loads `.env`; use the existing opt-in provider settings below. Keyless startup opens the window and reads history with sending disabled. Desktop defaults to Electron userData/engine; set an absolute `WIVYN_DATA_DIRECTORY` to override it. Development builds local assets with the same security settings as E2E and requires restart after edits. See [host instructions](apps/desktop/README.md), [test protocol](docs/E2E.md), and evidence. Playwright Electron automation is experimental. Native renderer migration requires measurement and equivalent E2E coverage.
 
-Use the compact sidebar to create/select conversations, rename them, or archive/restore their history. A switch preserves each in-window draft and leaves Engine work running. Reopen restores the last opened conversation; ordinary unsent drafts are not saved on quit. Old root history and ambiguous submissions migrate automatically without changing UUIDs. See migration/recovery evidence.
+Use the compact sidebar to create/select conversations, rename them, or archive/restore their history. A switch preserves each in-window draft and leaves Engine work running. Startup restores the saved selection or opens the newest active conversation when none is saved. Ordinary unsent drafts are not saved on quit. Old root history and ambiguous submissions migrate automatically without changing UUIDs. See migration/recovery evidence.
 
 ## Run the Engine's HTTP diagnostic locally
 

@@ -7,7 +7,7 @@ import { initialConversationReader } from './initial-conversation';
 const older = ConversationIdSchema.parse('00000000-0000-4000-8000-000000000001');
 const newer = ConversationIdSchema.parse('00000000-0000-4000-8000-000000000002');
 function conversation(conversationId: ConversationMetadata['conversationId'], updatedAt: string, archived = false): ConversationMetadata {
-  return { conversationId, title: 'Conversation', createdAt: updatedAt, updatedAt, archived };
+  return { conversationId, title: 'Conversation', createdAt: updatedAt, updatedAt, archived, project: null };
 }
 function fixture() {
   let list: Awaited<ReturnType<DesktopBridge['listConversations']>> = {

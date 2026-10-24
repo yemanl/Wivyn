@@ -634,7 +634,7 @@ The value contains `conversationId`, configured `models` with `id`, `label`, and
 
 Context reads the active fork-aware native `conversation.context()`. `reportedTokens` is the newest applicable provider usage total after the latest head marker, or null. `estimatedTokens` sums Pi AI's message estimator after that report, or across all active messages if no report exists. `tokens` is their sum. This matches the pinned Pi Durable 1.2.0 compaction estimator, rather than lifetime spend or transcript-page size. `limit` is the actual configured runtime model window, currently the gateway adapter's conservative 32,768. Runtime defaults determine `compaction.enabled`, `blockingAt`, and nullable `backgroundAt`; `compacting` comes from `pi.live.compactions`. Threshold distance is an estimate, not a countdown guarantee. Pi also requires a compressible prefix and keeps recent content. The current default background threshold is negative for a 32k gateway window, which the UI displays as already reached. Newly rendered prompt changes can alter the next preparation's estimate.
 
-The project worker owns `chooseConversationProject(conversationId)` and persisted project metadata. Composer consumes the compatible optional `project: null | {cwd: string, branch: string | null}` field and disables its chip until the picker bridge exists. It adds no filesystem operation.
+Composer receives the required nullable `ConversationMetadata.project` and uses the Main-owned `chooseConversationProject(conversationId)` bridge. The project chip and header share the persisted directory binding. Model changes preserve cwd, and project changes preserve the selected model.
 
 ## Opening links (WIVYN-27)
 

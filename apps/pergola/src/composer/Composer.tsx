@@ -31,7 +31,7 @@ function notice(phase: SendPhase, engine: Engine, archived: boolean) {
 }
 
 /** The docked input of a conversation. Its draft and send survive switching conversations. */
-export function Composer({ conversationId, engine, archived, project }: { conversationId: string; engine: Engine; archived: boolean; project?: ConversationMetadata['project'] }) {
+export function Composer({ conversationId, engine, archived, project }: { conversationId: string; engine: Engine; archived: boolean; project: ConversationMetadata['project'] }) {
   const { draft, phase, turn, quiet, stopping } = useComposer(conversationId);
   const transcript = useTranscriptState(conversationId);
   const [controls, reloadControls, replaceControls] = useBridgeRead(wivyn => wivyn.composer.get(conversationId), { deps: [conversationId], everyMs: 2000 });
@@ -45,7 +45,7 @@ export function Composer({ conversationId, engine, archived, project }: { conver
   }
   async function chooseProject() {
     setChanging(true); setControlError('');
-    try { await bridge().chooseConversationProject?.(conversationId); }
+    try { await bridge().chooseConversationProject(conversationId); }
     catch { setControlError('项目目录未能更改，请重试。'); }
     finally { setChanging(false); }
   }
@@ -106,7 +106,7 @@ export function Composer({ conversationId, engine, archived, project }: { conver
         />
         <PromptInputFooter>
           <div className="flex min-w-0 flex-1 items-center gap-1">
-            <ProjectChip cwd={project?.cwd ?? null} onPick={() => void chooseProject()} disabled={readOnly || changing || locked || active || !bridge().chooseConversationProject} />
+            <ProjectChip cwd={project?.cwd ?? null} onPick={() => void chooseProject()} disabled={readOnly || changing || locked || active} />
             <ModelMenu models={controls.status === 'ready' ? controls.value.models : []} current={controls.status === 'ready' ? controls.value.current ?? '未配置模型' : controls.status === 'failed' ? '模型读取失败' : '读取模型…'} onChange={modelId => void changeModel(modelId)} disabled={readOnly || changing || locked || active} />
             <div className="ml-auto">
               {controls.status === 'ready' && controls.value.context && <ContextUsage used={controls.value.context.tokens} limit={controls.value.context.limit} context={controls.value.context} />}
