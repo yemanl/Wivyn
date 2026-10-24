@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, defineDoc, defineDocFamily, Harness, defineExtension, section, hook, GenerationTask, CompactionTask, LiveDoc } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema, TurnCancelInputSchema } from '@wivyn/accord';
+import { AdmissionSchema, SnapshotSchema, SubmissionSchema, ConversationMetadataSchema, ConversationIdSchema, ConversationTitleSchema, ConversationUpdateSchema, ConversationListSchema, TurnCancelInputSchema, AskAnswerInputSchema } from '@wivyn/accord';
 import type { ActionDecision, ActionResume, Submission, ConversationUpdate, TurnCancelOutcome, TranscriptPage } from '@wivyn/accord';
 import { projectTranscript, transcriptPage, turnStatus } from './transcript.js';
 import { createAutomaticMemory, createAutomaticInference } from './hiraeth/automatic.js';
@@ -18,6 +18,7 @@ import { createMemoryStore } from './hiraeth/store.js';
 import { createMemoryExtension } from './hiraeth/extension.js';
 import { MemoryCreateSchema } from './hiraeth/domain.js';
 import { tendrilEnv, tendrilExtension } from './core/tendril.js';
+import { AskError, createAsk } from './core/ask.js';
 import { createMienExtension, prepareHome, wivynHome } from './core/mien.js';
 import { providerFromEnvironment } from './provider.js';
 import type { ProviderConfiguration } from './provider.js';
@@ -248,6 +249,8 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     registry.install(dispatchExtension);
     registry.install(contextExtension);
     registry.install(tendrilExtension);
+    const ask = createAsk();
+    registry.install(ask.extension);
     for (const extension of extensions) registry.install(extension);
     const harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'rings.sqlite')), {
       models: provider.models, registry, env: tendrilEnv, onReport: () => {},
@@ -315,8 +318,8 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     let pendingTaskAttachments = 0;
     const attachments = new Map<string, Awaited<ReturnType<typeof attachActivity>>>();
 
-    // Context renders first; computer and the other extensions follow in install order.
-    const core = [contextExtension, tendrilExtension];
+    // Context renders first; computer, ask and the other extensions follow in install order.
+    const core = [contextExtension, tendrilExtension, ask.extension];
     const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: [...core, ...extensions].flatMap(item => item.tools ?? []), extensions: [...core, ...extensions, dispatchExtension] };
     // Configure every handle before the first submit enables scheduling across the session.
     const handles = [];
@@ -757,6 +760,17 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         const record = await conversation.commit(async tx => tx.submissionByRequest(conversation.id, parsed.requestId), context);
         if (turnStatus(record) === 'pending') await conversation.abort(context);
         return { requestId: parsed.requestId, outcome: { status: turnStatus(await conversation.commit(async tx => tx.submissionByRequest(conversation.id, parsed.requestId), context)) } };
+      },
+      /** Answer an open `ask_owner` call; the answer is saved before the waiting turn continues. Repeating it is safe. */
+      async answerAsk(input: { conversationId: string; callId: string; answer: string }) {
+        const parsed = AskAnswerInputSchema.parse(input);
+        if (closing || sealed) throw new AdmissionError(503, 'runtime_unavailable');
+        const { conversation } = await lookup(parsed.conversationId);
+        let wake: () => void;
+        try { wake = await conversation.commit(tx => ask.answer(tx, conversation.id, parsed.callId, parsed.answer), context); }
+        catch (error) { throw error instanceof AskError ? new AdmissionError(409, error.code) : error; }
+        wake();
+        return { callId: parsed.callId, answer: parsed.answer };
       },
       async submit(input: Submission, submissionTransport: 'private' | 'http' = transport) {
         const admit = async () => {

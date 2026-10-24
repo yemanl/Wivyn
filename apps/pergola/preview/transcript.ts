@@ -5,13 +5,19 @@ import {
 type Stream = { conversationId: string; seq: number; generation: string };
 // The preview's own turn model; `snapshotOf` projects it into Transcript v2 the way Heartwood would.
 type Outcome = { status: 'pending' } | { status: 'answered'; answer: string } | { status: 'failed' } | { status: 'cancelled'; partial: string };
-type PreviewTurn = { requestId: string; message: string; outcome: Outcome };
+// `ask` puts an ask_owner card in the turn, open until it has an answer.
+type PreviewTurn = { requestId: string; message: string; outcome: Outcome; ask?: { callId: string; answer: string | null } };
+const ASK = {
+  question: '要不要顺手删掉 summary.ts 里没用到的导入？', detail: '第 3 行的 formatDate 没有被用到，删掉不影响行为。',
+  options: [{ label: '删掉', description: '和这次修复放在同一个提交里' }, { label: '先不动', description: '只修字数统计' }], allowText: true,
+};
 
 function snapshotOf(turns: PreviewTurn[], page: TranscriptPage = {}) {
   const items: TranscriptItem[] = [];
   const seq = () => items.length;
-  for (const { requestId, message, outcome } of turns) {
+  for (const { requestId, message, outcome, ask } of turns) {
     items.push({ seq: seq(), type: 'message', role: 'owner', requestId, live: false, text: message });
+    if (ask) items.push({ seq: seq(), type: 'ask', requestId, live: ask.answer === null, callId: ask.callId, ...ASK, status: ask.answer === null ? 'open' : 'answered', answer: ask.answer });
     if (outcome.status === 'answered') items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: false, text: outcome.answer });
     if (outcome.status === 'cancelled' && outcome.partial) items.push({ seq: seq(), type: 'partial', requestId, live: false, text: outcome.partial });
     if (outcome.status === 'failed') items.push({ seq: seq(), type: 'error', requestId, live: false, code: 'provider_failed' });
@@ -47,6 +53,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
   const PARTIAL = '这一段是停止前已经生成的部分回答。停止不会撤回你已保存的消息，这部分文本会保留在转写里。';
   const STALL_MS = 8_000;
   const overrides = new Map<string, Outcome>();
+  let asked: string | null = null;
   const stalled = new Map<string, Submission>();
   const capabilities: Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'> = {
     attach: async conversationId => {
@@ -85,6 +92,9 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     if (scenario === 'error' || scenario === 'refresh-error' && count > 2) throw new Error('runtime_unavailable');
     const length = scenario === 'empty' ? 0 : scenario === 'history' ? 80 : scenario === 'long' || scenario === 'delayed' || scenario === 'refresh-error' ? 18 : scenario === 'updates' ? Math.min(40, 18 + count) : 3;
     const requests: PreviewTurn[] = Array.from({ length }, (_, index) => ({ requestId: requestId(index), message: `阅读笔记 ${index + 1}。请帮我梳理这段内容，并保留之后继续讨论的问题。`, outcome: { status: 'answered', answer: answer(index) } }));
+    // ?transcript=ask: Wivyn waits on an ask_owner card; answering it finishes the turn.
+    if (scenario === 'ask') requests.push({ requestId: requestId(60), message: '摘要脚本把空行也算进字数了，帮我修一下。', ask: { callId: 'call_ask', answer: asked },
+      outcome: asked === null ? { status: 'pending' } : { status: 'answered', answer: `好的，按「${asked}」处理：字数统计已经修好。` } });
     if (scenario === 'states') {
       requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', outcome: { status: 'pending' } });
       requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', outcome: { status: 'failed' } });
@@ -133,5 +143,12 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     if ((sent.get(input.conversationId) ?? []).some(item => item.requestId === input.requestId)) return { status: 'answered' };
     throw new Error('unknown_request');
   };
-  return { capabilities, getConversation, submitMessage, cancelTurn };
+  const answerAsk: DesktopBridge['answerAsk'] = async input => {
+    await new Promise(resolve => setTimeout(resolve, 500));
+    if (scenario !== 'ask' || input.callId !== 'call_ask') throw new Error('unknown_ask');
+    if (asked !== null && asked !== input.answer) throw new Error('answer_conflict');
+    asked = input.answer;
+    return { callId: input.callId, answer: input.answer };
+  };
+  return { capabilities, getConversation, submitMessage, cancelTurn, answerAsk };
 }

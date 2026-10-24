@@ -3,6 +3,7 @@ import { Conversation, ConversationContent, ConversationScrollButton } from '@/c
 import { Message, MessageContent } from '@/components/ui/message';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ActivityTrace } from './ActivityTrace';
+import { AskItem } from '@/ask/AskItem';
 import type { TranscriptItem } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
 import { transcriptView, type ReadingPosition, type TranscriptGroup } from './model';
@@ -18,8 +19,12 @@ function OwnerMessage({ text }: { text: string }) {
   );
 }
 
-/** Messages, stopped partials and failures; reasoning and tool calls get their own trace rows (WIVYN-38). Live items wait for streaming (WIVYN-28). */
-function Item({ item }: { item: TranscriptItem }) {
+/**
+ * Messages, asks, stopped partials and failures; reasoning and tool calls get their own trace rows (WIVYN-38). Live
+ * items wait for streaming (WIVYN-28), except an ask, which is live for as long as Wivyn waits on it.
+ */
+function Item({ item, conversationId, writable }: { item: TranscriptItem; conversationId: string; writable: boolean }) {
+  if (item.type === 'ask') return <AskItem conversationId={conversationId} callId={item.callId} ask={item} writable={writable} />;
   if (item.live) return null;
   if (item.type === 'message') return item.role === 'owner' ? <OwnerMessage text={item.text} /> : (
     <Message from="assistant">
@@ -37,18 +42,19 @@ function Item({ item }: { item: TranscriptItem }) {
   return null;
 }
 
-function Group({ group }: { group: TranscriptGroup }) {
+function Group({ group, conversationId, writable }: { group: TranscriptGroup; conversationId: string; writable: boolean }) {
   const first = group.items[0];
   // A page can start mid-turn; the ledger still knows the owner's message.
   const ownerMissing = group.message !== null && !(first?.type === 'message' && first.role === 'owner');
   const failed = group.items.some(item => item.type === 'error');
+  const asking = group.items.some(item => item.type === 'ask' && item.status === 'open');
   return (
     <section data-request-id={group.key} className="space-y-5" aria-label="一轮对话">
       {ownerMissing && <OwnerMessage text={group.message!} />}
-      {group.items.map(item => <Item key={item.seq} item={item} />)}
+      {group.items.map(item => <Item key={item.seq} item={item} conversationId={conversationId} writable={writable} />)}
       {group.status === 'cancelled' && <p className="text-xs text-subtle-foreground" role="status">已停止。你的消息已保存。</p>}
       {group.status === 'failed' && !failed && <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>}
-      {group.status === 'pending' && <p className="text-xs text-waiting" role="status">消息已保存，等待 Wivyn 回答。</p>}
+      {group.status === 'pending' && !asking && <p className="text-xs text-waiting" role="status">消息已保存，等待 Wivyn 回答。</p>}
     </section>
   );
 }
@@ -66,7 +72,7 @@ export function ConversationTranscript({ conversationId, positions, writable }: 
             {read.refreshFailed && <p className="text-xs text-waiting" role="status">暂时无法更新，已保留上次读取的内容。</p>}
             {turns.hasEarlier && <Button variant="ghost" size="sm" className="self-center" disabled={loadingEarlier} onClick={() => void loadEarlier(conversationId)}>{loadingEarlier ? '正在读取…' : '显示更早的内容'}</Button>}
             {!turns.groups.length && !turns.journal && <p className="py-16 text-center text-sm text-subtle-foreground">这个对话还没有消息。</p>}
-            {turns.groups.map(group => <Group key={group.key} group={group} />)}
+            {turns.groups.map(group => <Group key={group.key} group={group} conversationId={conversationId} writable={writable} />)}
             {turns.journal && (
               <Message from="user" data-request-id={`journal-${turns.journal.requestId}`}>
                 <div className="text-xs text-waiting">你 · 正在确认发送结果</div>

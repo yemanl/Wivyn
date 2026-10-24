@@ -87,9 +87,9 @@ pnpm --filter @wivyn/pergola exec vite      # then open /preview/index.html (?ag
 pnpm dev:desktop                             # builds, then opens the real Electron window (owner only on macOS)
 ```
 
-The preview accepts `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.
+The preview accepts `?transcript=ask` (Wivyn waits on an ask card; answering finishes the turn), `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.
 
-`/preview/specimen.html` is the v2 component specimen (WIVYN-37): the whole window, then every component and its states — Message, Markdown and code, streaming text, Trace rows of each content kind, reasoning, the Composer additions, the ask card, the conversation header and the sidebar grouped by project. Transcript items and conversations are parsed by their Accord schemas; the project directory, branch, models, context usage and `ask_owner` are draft shapes until their contracts exist.
+`/preview/specimen.html` is the v2 component specimen (WIVYN-37): the whole window, then every component and its states — Message, Markdown and code, streaming text, Trace rows of each content kind, reasoning, the Composer additions, the ask card, the conversation header and the sidebar grouped by project. Transcript items and conversations are parsed by their Accord schemas; the project directory, branch, models and context usage are draft shapes until their contracts exist; the ask card uses Accord's `Ask`.
 
 `/preview/confirmation.html` shows every kind of confirmation card and state: file Actions (create, hold-to-replace, about to expire, lost reply), Run now, task admission, and settled results. Answers go nowhere.
 

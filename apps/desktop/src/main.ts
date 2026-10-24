@@ -9,6 +9,7 @@ import { InboxFilteredRequestSchema, validateInboxFilteredReply, MAX_INBOX_FILTE
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply, MAX_SKILL_REQUEST_BYTES, MAX_SKILL_REPLY_BYTES } from '@wivyn/accord';
 import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYTES } from '@wivyn/accord';
 import { TurnCancelRequestSchema, validateTurnCancelReply, MAX_TURN_CANCEL_BYTES } from '@wivyn/accord';
+import { AskAnswerRequestSchema, validateAskAnswerReply, MAX_ASK_ANSWER_BYTES } from '@wivyn/accord';
 import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/accord';
 import { createResidentController, createNotificationAdapter } from './resident/index.js';
 import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/accord';
@@ -543,6 +544,17 @@ async function start() {
     } catch { throw new Error('invalid_request'); }
     try { return validateTurnCancelReply(await call(request), request); }
     catch { return { schemaVersion: 15, id: request.id, kind: 'error', code: 'runtime_unavailable' as const }; }
+  });
+  ipcMain.handle('wivyn:ask_answer', async (event, ...args: unknown[]) => {
+    // No journal: Heartwood saves the answer idempotently, so a lost reply is resent with the same answer.
+    let request: import('@wivyn/accord').AskAnswerRequest;
+    try {
+      trusted(event, args, true);
+      if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_ASK_ANSWER_BYTES) throw new Error();
+      request = AskAnswerRequestSchema.parse(args[0]);
+    } catch { throw new Error('invalid_request'); }
+    try { return validateAskAnswerReply(await call(request), request); }
+    catch { return { schemaVersion: 16, id: request.id, kind: 'error', code: 'runtime_unavailable' as const }; }
   });
   ipcMain.handle('wivyn:submit', async (event, ...args: unknown[]) => {
     trusted(event, args, true);

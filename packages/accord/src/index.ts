@@ -10,6 +10,8 @@ export * from './conversation-pins.js';
 import { ConversationPinsRequestSchema, ConversationPinsReplySchema } from './conversation-pins.js';
 export * from './turn-cancel.js';
 import { TurnCancelRequestSchema, TurnCancelReplySchema } from './turn-cancel.js';
+export * from './ask.js';
+import { AskAnswerRequestSchema, AskAnswerReplySchema } from './ask.js';
 export * from './web.js';
 export * from './mcp.js';
 export * from './tasks.js';
@@ -101,7 +103,7 @@ export const ConversationUpdateSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('archive'), conversationId: ConversationIdSchema, archived: z.boolean() }),
 ]);
 export type ConversationUpdate = z.infer<typeof ConversationUpdateSchema>;
-export const DesktopRequestSchema = z.union([RunNowCompareRequestSchema, OccurrenceGetRequestSchema, TaskAdmissionCompareRequestSchema, RoutineFilteredRequestSchema, InboxFilteredRequestSchema, SkillInstructionsRequestSchema, ConversationPinsRequestSchema, TurnCancelRequestSchema, ProactiveRequestSchema, ExecutionRequestSchema, CapabilityRequestSchema, AutomaticMemoryRequestSchema, MemoryRequestSchema, LegacyDesktopRequestSchema, z.discriminatedUnion('operation', [
+export const DesktopRequestSchema = z.union([RunNowCompareRequestSchema, OccurrenceGetRequestSchema, TaskAdmissionCompareRequestSchema, RoutineFilteredRequestSchema, InboxFilteredRequestSchema, SkillInstructionsRequestSchema, ConversationPinsRequestSchema, TurnCancelRequestSchema, AskAnswerRequestSchema, ProactiveRequestSchema, ExecutionRequestSchema, CapabilityRequestSchema, AutomaticMemoryRequestSchema, MemoryRequestSchema, LegacyDesktopRequestSchema, z.discriminatedUnion('operation', [
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('list') }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('create'), conversationId: ConversationIdSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('update'), input: ConversationUpdateSchema }),
@@ -114,7 +116,7 @@ const LegacyDesktopReplySchema = z.discriminatedUnion('kind', [
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('close') }),
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('error'), code: z.enum(['invalid_submission', 'unknown_conversation', 'conversation_archived', 'request_id_conflict', 'agent_not_configured', 'runtime_unavailable']) }),
 ]);
-export const DesktopReplySchema = z.union([RunNowCompareReplySchema, OccurrenceGetReplySchema, TaskAdmissionCompareReplySchema, RoutineFilteredReplySchema, InboxFilteredReplySchema, SkillInstructionsReplySchema, ConversationPinsReplySchema, TurnCancelReplySchema, ProactiveReplySchema, ExecutionReplySchema, CapabilityReplySchema, AutomaticMemoryReplySchema, MemoryReplySchema, LegacyDesktopReplySchema, z.discriminatedUnion('kind', [
+export const DesktopReplySchema = z.union([RunNowCompareReplySchema, OccurrenceGetReplySchema, TaskAdmissionCompareReplySchema, RoutineFilteredReplySchema, InboxFilteredReplySchema, SkillInstructionsReplySchema, ConversationPinsReplySchema, TurnCancelReplySchema, AskAnswerReplySchema, ProactiveReplySchema, ExecutionReplySchema, CapabilityReplySchema, AutomaticMemoryReplySchema, MemoryReplySchema, LegacyDesktopReplySchema, z.discriminatedUnion('kind', [
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), kind: z.literal('list'), value: ConversationListSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), kind: z.literal('create'), value: ConversationMetadataSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), kind: z.literal('update'), value: ConversationMetadataSchema }),
@@ -141,6 +143,7 @@ export interface DesktopBridge {
   getConversation(conversationId: string, page?: TranscriptPage): Promise<z.infer<typeof DesktopConversationSchema>>;
   submitMessage(input: Submission): Promise<z.infer<typeof DesktopSubmitResultSchema>>;
   cancelTurn(input: import('./turn-cancel.js').TurnCancelInput): Promise<import('./turn-cancel.js').TurnCancelOutcome>;
+  answerAsk(input: import('./ask.js').AskAnswerInput): Promise<{ callId: string; answer: string }>;
 }
 
 export const PendingJournalSchema = z.strictObject({ schemaVersion: z.literal(2), submissions: z.array(SubmissionSchema).max(64) }).superRefine((value, ctx) => {

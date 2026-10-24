@@ -1,8 +1,8 @@
 // Sample content for the Pergola specimen. Every transcript item and conversation is parsed by its
 // Accord schema, so the specimen shows only what Heartwood can actually send. Shapes Accord does not
-// carry yet (project directory, branch, models, context usage, ask_owner) are marked as drafts.
+// carry yet (project directory, branch, models, context usage) are marked as drafts.
 import { ConversationMetadataSchema, TranscriptItemSchema, type TranscriptItem } from '@wivyn/accord';
-import type { Ask } from '../src/ask/AskCard';
+import { AskSchema, type Ask } from '@wivyn/accord';
 import type { Model } from '../src/composer/ComposerTools';
 
 const requestId = '10000000-0000-4000-8000-000000000001';
@@ -149,15 +149,15 @@ export const models: Model[] = [
   { id: 'local-qwen', label: 'Qwen 3 32B', provider: '本机 Ollama' },
 ];
 
-// Draft: ask_owner is not in Accord yet (WIVYN-40).
+const ask = (value: Ask) => AskSchema.parse(value);
 export const asks: Record<string, Ask> = {
-  choice: {
+  choice: ask({
     question: '要不要顺手删掉 summary.ts 里没用到的导入？',
     detail: '第 3 行的 formatDate 没有被用到，删掉不影响行为。',
     options: [{ label: '删掉', description: '和这次修复放在同一个提交里' }, { label: '先不动', description: '只修字数统计' }],
-    allowText: true, status: 'open',
-  },
-  text: { question: '摘要的长度上限要改成多少？', detail: '现在是 200 字。', options: [], allowText: true, status: 'open' },
-  answered: { question: '要不要顺手删掉 summary.ts 里没用到的导入？', options: [], allowText: false, status: 'answered', answer: '删掉' },
-  cancelled: { question: '要不要顺手删掉 summary.ts 里没用到的导入？', options: [], allowText: false, status: 'cancelled' },
+    allowText: true, status: 'open', answer: null,
+  }),
+  text: ask({ question: '摘要的长度上限要改成多少？', detail: '现在是 200 字。', options: [], allowText: true, status: 'open', answer: null }),
+  answered: ask({ question: '要不要顺手删掉 summary.ts 里没用到的导入？', detail: null, options: [], allowText: true, status: 'answered', answer: '删掉' }),
+  cancelled: ask({ question: '要不要顺手删掉 summary.ts 里没用到的导入？', detail: null, options: [], allowText: true, status: 'cancelled', answer: null }),
 };

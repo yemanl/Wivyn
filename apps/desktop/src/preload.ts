@@ -6,6 +6,7 @@ import { InboxFilteredRequestSchema, validateInboxFilteredReply } from '@wivyn/a
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '@wivyn/accord';
 import { ConversationPinsReplySchema } from '@wivyn/accord';
 import { TurnCancelRequestSchema, validateTurnCancelReply } from '@wivyn/accord';
+import { AskAnswerRequestSchema, validateAskAnswerReply } from '@wivyn/accord';
 import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/accord';
 import { ExecutionReplySchema } from '@wivyn/accord';
 import { contextBridge, ipcRenderer } from 'electron';
@@ -202,6 +203,15 @@ const bridge: DesktopBridge = {
     const reply = validateTurnCancelReply(await ipcRenderer.invoke('wivyn:turn_cancel', request), request);
     if (reply.kind === 'error') throw new Error(reply.code);
     return reply.value.outcome;
+  },
+  answerAsk: async (...args: [import('@wivyn/accord').AskAnswerInput]) => {
+    if (args.length !== 1) throw new Error('invalid_input');
+    const parsed = AskAnswerRequestSchema.safeParse({ schemaVersion: 16, id: globalThis.crypto.randomUUID(), operation: 'ask_answer', input: args[0] });
+    if (!parsed.success) throw new Error('invalid_input');
+    const request = parsed.data;
+    const reply = validateAskAnswerReply(await ipcRenderer.invoke('wivyn:ask_answer', request), request);
+    if (reply.kind === 'error') throw new Error(reply.code);
+    return reply.value;
   },
 };
 contextBridge.exposeInMainWorld('wivyn', bridge);

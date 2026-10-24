@@ -248,7 +248,7 @@ function Specimen() {
             <State label="生成中（可停止）· 用量 93%" wide><Composer used={186_000} mode="stop" draft="下一条消息的草稿" /></State>
           </Section>
 
-          <Section id="ask" title="询问卡" note="确认卡的形状，现在是「Wivyn 问你」，背后是核心工具 ask_owner（契约待定）。">
+          <Section id="ask" title="询问卡" note="确认卡的形状，现在是「Wivyn 问你」，背后是核心工具 ask_owner。">
             <State label="选项，也可以自己写" wide><AskCard ask={sample.asks.choice!} /></State>
             <State label="只写文字" wide><AskCard ask={sample.asks.text!} /></State>
             <State label="已回答" wide><AskCard ask={sample.asks.answered!} /></State>

@@ -3,27 +3,20 @@ import { CheckIcon } from 'lucide-react';
 import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDescription, ConfirmationTitle } from '@/components/ui/confirmation';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import type { Ask } from '@wivyn/accord';
 
 /**
- * Draft of what `ask_owner` will carry (WIVYN-40): a question, optional choices and whether the owner
- * may answer in their own words. The contract is not in Accord yet.
+ * "Wivyn 问你": the one card through which Wivyn asks the owner something and waits for the answer (`ask_owner`).
+ * `sending` locks the card while an answer is on its way, `disabled` while Heartwood is unreachable; `notice` says
+ * why the last answer did not land.
  */
-export type Ask = {
-  question: string;
-  detail?: string;
-  options: { label: string; description?: string }[];
-  allowText: boolean;
-  status: 'open' | 'answered' | 'cancelled';
-  answer?: string;
-};
-
-/** "Wivyn 问你": the one card through which Wivyn asks the owner something and waits for the answer. */
-export function AskCard({ ask, onAnswer }: { ask: Ask; onAnswer?: (answer: string) => void }) {
+export function AskCard({ ask, onAnswer, sending = false, disabled = false, notice }: { ask: Ask; onAnswer?: (answer: string) => void; sending?: boolean; disabled?: boolean; notice?: string | undefined }) {
   const titleId = useId();
   const [choice, setChoice] = useState<string | null>(null);
   const [text, setText] = useState('');
   const open = ask.status === 'open';
-  const answer = text.trim() || choice;
+  const answer = (ask.allowText && text.trim()) || choice;
+  const locked = sending || disabled;
 
   return (
     <Confirmation open={open} aria-labelledby={titleId}>
@@ -40,7 +33,7 @@ export function AskCard({ ask, onAnswer }: { ask: Ask; onAnswer?: (answer: strin
           {ask.options.map(option => {
             const selected = choice === option.label && !text.trim();
             return (
-              <button key={option.label} type="button" role="radio" aria-checked={selected} onClick={() => { setChoice(option.label); setText(''); }}
+              <button key={option.label} type="button" role="radio" aria-checked={selected} disabled={locked} onClick={() => { setChoice(option.label); setText(''); }}
                 className={cn('flex items-start gap-2.5 rounded-lg border px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   selected ? 'border-primary bg-highlight' : 'border-input hover:bg-accent')}>
                 <span className={cn('mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border', selected ? 'border-primary bg-primary text-primary-foreground' : 'border-input')}>
@@ -56,15 +49,16 @@ export function AskCard({ ask, onAnswer }: { ask: Ask; onAnswer?: (answer: strin
         </div>
       )}
       {open && ask.allowText && (
-        <Textarea aria-label="你的回答" placeholder={ask.options.length ? '或者直接写下你的想法' : '写下你的回答'} value={text}
+        <Textarea aria-label="你的回答" placeholder={ask.options.length ? '或者直接写下你的想法' : '写下你的回答'} value={text} disabled={locked}
           onChange={event => setText(event.currentTarget.value)} className="min-h-12 text-sm" />
       )}
       {ask.status === 'answered' && (
         <p className="flex items-center gap-1.5 text-sm text-success" role="status"><CheckIcon className="size-3.5" aria-hidden="true" />你的回答：<span className="text-foreground">{ask.answer}</span></p>
       )}
       {ask.status === 'cancelled' && <p className="text-sm text-subtle-foreground" role="status">这一轮已停止，问题没有回答。</p>}
+      {open && notice && <p className="text-sm text-waiting" role="status">{notice}</p>}
       <ConfirmationActions>
-        <ConfirmationAction disabled={!answer} onClick={() => answer && onAnswer?.(answer)}>回答</ConfirmationAction>
+        <ConfirmationAction disabled={!answer || locked} onClick={() => answer && onAnswer?.(answer)}>{sending ? '正在送达…' : '回答'}</ConfirmationAction>
       </ConfirmationActions>
     </Confirmation>
   );
