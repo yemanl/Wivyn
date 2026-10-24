@@ -1,0 +1,12 @@
+issues	decision_or_check	actual_result	evidence
+WIVYN-21	Initial selection	First successful renderer list selects newest active conversation using existing selectConversation persistence; saved selections retained; empty and archived-only startup stays empty	apps/pergola/src/app-shell/initial-conversation.ts; apps/pergola/src/app-shell/use-conversations.ts
+WIVYN-21	Lifecycle regressions	8 passed; failed/aborted reads retry; later deselection/archive fallback and explicit actions do not trigger automatic selection; failed selection is not invented	apps/pergola/src/app-shell/initial-conversation.test.ts
+WIVYN-21	Startup smoke workaround	Removed openFirst and all startup sidebar clicks; require composer directly; verify desktop-selection.json and same ID after quit/relaunch	tests/desktop/smoke.spec.ts
+WIVYN-21	pnpm install --frozen-lockfile	Exit 0; lockfile unchanged	/Users/yem/.hermes/cache/scratch/wivyn-wave1/startup-install.log
+WIVYN-21	pnpm typecheck	Exit 0 after final smoke assertions	/Users/yem/.hermes/cache/scratch/wivyn-wave1/startup-typecheck.log
+WIVYN-21	pnpm test	Exit 0; 404 application/contract tests and 23 script tests passed; zero failures or skips	/Users/yem/.hermes/cache/scratch/wivyn-wave1/startup-test.log
+WIVYN-21	pnpm build	Exit 0; Vite chunk-size warning	/Users/yem/.hermes/cache/scratch/wivyn-wave1/startup-build.log
+WIVYN-21	pnpm run docs	Exit 0; 56 Markdown files and 295 local links checked	/Users/yem/.hermes/cache/scratch/wivyn-wave1/startup-docs.log
+WIVYN-21	git diff --check	Exit 0	Startup worktree
+WIVYN-21	pnpm e2e:isolated	Not run by worker; parent owns combined isolated E2E to avoid simultaneous runners; native Electron not run	Delegated task scope; parent integration verification pending
+WIVYN-21	Scope review	No AppShell, Composer, bridge contract, journal, dependency, governance or security changes; original main untouched	git diff --stat; git status

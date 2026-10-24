@@ -1,6 +1,8 @@
 // Desktop smoke suite: the few journeys whose failure would mean the product is unsafe or broken
 // (ADR-0010). Detailed behaviour belongs in Engine/contract tests and the design preview.
 import type { Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test, expect, ANSWER, PARTIAL } from './fixtures.js';
 
 const composer = (page: Page) => page.getByRole('textbox', { name: '消息', exact: true });
@@ -14,12 +16,6 @@ const rowMenu = async (page: Page, row: ReturnType<Page['locator']>, item: strin
   await page.getByRole('menuitem', { name: item }).click();
 };
 
-/** A fresh install lists one conversation and selects none until the owner opens it. */
-async function openFirst(page: Page) {
-  await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
-  await expect(composer(page)).toBeVisible();
-}
-
 async function sendMessage(page: Page, text: string) {
   await composer(page).fill(text);
   await send(page).click();
@@ -27,7 +23,7 @@ async function sendMessage(page: Page, text: string) {
 
 test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denied navigation', async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true });
-  await openFirst(page);
+  await expect(composer(page)).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: '配置模型后才能发送。' })).toBeVisible();
   await composer(page).fill('Not sent without a model.');
   await expect(send(page)).toBeDisabled();
@@ -95,7 +91,11 @@ test('project picker cancel, grouping, native persistence and keyless restart', 
 
 test('a sent message is answered once and survives a full quit', async ({ desktop }) => {
   let { page } = await desktop.launch();
-  await openFirst(page);
+  await expect(composer(page)).toBeVisible();
+  const initial = await page.evaluate(() => window.wivyn.listConversations());
+  expect(initial.selectedConversationId).not.toBeNull();
+  expect(JSON.parse(await readFile(join(desktop.directory, 'desktop-selection.json'), 'utf8')))
+    .toEqual({ schemaVersion: 1, conversationId: initial.selectedConversationId });
   await sendMessage(page, 'Synthetic desktop durability diagnostic.');
   await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(1);
   await expect(composer(page)).toHaveValue('');
@@ -103,6 +103,7 @@ test('a sent message is answered once and survives a full quit', async ({ deskto
   await desktop.stop('window');
   // The selection is saved too, so the relaunched window opens on the same conversation.
   ({ page } = await desktop.launch({ keyless: true }));
+  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(initial.selectedConversationId);
   await expect(transcript(page).getByRole('region', { name: '一轮对话' })).toHaveCount(1);
   await expect(transcript(page)).toContainText('Synthetic desktop durability diagnostic.');
   await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(1);
@@ -112,7 +113,7 @@ test('a sent message is answered once and survives a full quit', async ({ deskto
 test('provider failure is shown and does not invent an answer', async ({ desktop }) => {
   desktop.mode('fail');
   const { page } = await desktop.launch();
-  await openFirst(page);
+  await expect(composer(page)).toBeVisible();
   await sendMessage(page, 'Synthetic provider failure.');
   await expect(transcript(page).getByRole('status')).toContainText('回答失败');
   await expect(transcript(page)).toContainText('Synthetic provider failure.');
@@ -123,7 +124,7 @@ test('provider failure is shown and does not invent an answer', async ({ desktop
 test('stop cancels a working turn, keeps the saved message and the generated partial', async ({ desktop }) => {
   desktop.mode('stall');
   const { page } = await desktop.launch();
-  await openFirst(page);
+  await expect(composer(page)).toBeVisible();
   await sendMessage(page, 'Synthetic stop diagnostic.');
   const stop = page.getByRole('button', { name: '停止', exact: true });
   await expect(page.locator('[data-prompt-mode=stop]')).toBeVisible();
@@ -140,7 +141,7 @@ test('stop cancels a working turn, keeps the saved message and the generated par
 test('conversations: create, rename, switch with separate drafts, archive', async ({ desktop }) => {
   const { page } = await desktop.launch();
   const title = page.getByRole('heading', { level: 1 });
-  await openFirst(page);
+  await expect(composer(page)).toBeVisible();
   await composer(page).fill('A draft');
   await page.getByRole('button', { name: '新对话', exact: true }).click();
   await expect(sidebar(page).locator('[data-sidebar=menu-button]', { hasText: 'Conversation' })).toHaveCount(2);
@@ -170,7 +171,7 @@ test('conversations: create, rename, switch with separate drafts, archive', asyn
 
 test('every panel opens and returns to the conversation with its draft', async ({ desktop }) => {
   const { page } = await desktop.launch();
-  await openFirst(page);
+  await expect(composer(page)).toBeVisible();
   await composer(page).fill('Unsent draft');
   const panels = [
     { link: 'Hiraeth', heading: 'Hiraeth', tabs: [] },

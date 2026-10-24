@@ -4,19 +4,23 @@ import { toast } from 'sonner';
 import { bridge } from '@/lib/bridge';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { withRetryIdentity } from './retry-identity';
+import { initialConversationReader } from './initial-conversation';
 
 /** The saved conversations and which one the Engine has selected. Polls, so other windows' changes show up. */
 export function useConversations() {
-  const [list, reload] = useBridgeRead(wivyn => wivyn.listConversations(), { everyMs: 2000 });
+  const initial = useMemo(initialConversationReader, []);
+  const [list, reload] = useBridgeRead(initial.read, { everyMs: 2000 });
   const create = useMemo(() => withRetryIdentity(id => bridge().createConversation(id)), []);
 
   async function select(conversationId: string) {
+    initial.skip();
     try { await bridge().selectConversation(conversationId); }
     catch { toast.error('没能切换对话，请重试。'); }
     reload();
   }
 
   async function startNew(withProject = false) {
+    initial.skip();
     try {
       const entry = await create();
       await select(entry.conversationId);
@@ -28,6 +32,7 @@ export function useConversations() {
   }
 
   async function setArchived(conversationId: ConversationMetadata['conversationId'], archived: boolean) {
+    initial.skip();
     try { await bridge().updateConversation({ action: 'archive', conversationId, archived }); }
     catch { toast.error(archived ? '没能归档这个对话，请重试。' : '没能恢复这个对话，请重试。'); }
     reload();

@@ -7,6 +7,8 @@ The desktop E2E is one smoke suite, [`tests/desktop/smoke.spec.ts`](../tests/des
 | Project directory | Main picker cancellation and selection, native cwd persistence across keyless restart, project sidebar grouping and removal. The test replaces the OS dialog response; it does not certify native dialog rendering. |
 | Security boundary | Sandboxed renderer without Node, the exact preload bridge, strict IPC payloads, no direct Engine access, denied navigation and popups, an untrusted second window refused |
 
+Fresh-install smoke journeys require the composer to appear directly after launch, without opening a sidebar conversation. The answer-and-relaunch journey also checks that this initial selection persists through a full quit (WIVYN-21).
+
 The fixture ([`fixtures.ts`](../tests/desktop/fixtures.ts)) starts a deterministic local provider, a private data directory and the built app. `desktop.mode(...)` switches provider behaviour, and `desktop.capture(name)` saves a screenshot to the report.
 
 ## When to run

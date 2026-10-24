@@ -8,6 +8,8 @@ The React UI inside the Electron window (`wivyn://app`), rewritten from scratch 
 
 It reaches the Engine only through the preload bridge `window.wivyn`, whose types and reply validation come from `@wivyn/accord`. It never imports Electron, the Engine, Pi Durable or SQLite.
 
+On the first successful conversation-list read, a window with no saved selection selects the newest active conversation through `selectConversation`, which Main persists. Saved selections, including archived entries, remain selected. Empty or archived-only lists keep the empty state. Later polls do not repeat this startup choice, and explicit conversation actions cancel it while the first read is pending.
+
 ## Layout
 
 | Path | Role |
