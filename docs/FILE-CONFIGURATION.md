@@ -1,0 +1,60 @@
+# File-backed configuration and Vines
+
+WIVYN-29, WIVYN-30, WIVYN-31, WIVYN-32 and WIVYN-42 implement the v2 settings path from [ADR-0014](DECISIONS/0014-v2-architecture.md).
+
+## Model
+
+Open 设置 → 模型. Enter a Provider label, OpenAI-compatible Base URL, model ID and API Key. Save writes `~/.wivyn/config.json` with mode 0600 through Heartwood and configures existing and new Pi Durable conversations immediately. A request already running finishes using the provider it captured. Subsequent automatic-memory inference also uses the saved model. Blank Key on later saves retains the saved Key. No settings reply includes the Key. `WIVYN_HOME` relocates all these files.
+
+The file contains `provider`, `baseUrl`, `modelId` and `apiKey`. HTTPS is required except loopback HTTP. The adapter currently supports the OpenAI chat-completions protocol. The Provider field labels the configured service; it does not select another wire protocol. Existing explicit `WIVYN_MODEL_*` environment configuration remains a fallback when no file exists.
+
+## Graft
+
+Skills live at `~/.wivyn/skills/<name>/SKILL.md`. Valid files are available by default. The prompt includes names, descriptions and paths, and `read` loads full instructions on demand. The agent can create and edit files using its ordinary computer tools. The Graft tab lists metadata and reads instructions when a row opens. Files are scanned on each read; editing and deleting them takes effect without a settings switch or content fingerprint.
+
+```markdown
+---
+name: example
+description: Use when preparing a reproducible project report.
+---
+Read the project instructions, run its checks, and cite the resulting artifacts.
+```
+
+## Vines
+
+Write `~/.wivyn/extensions/example.ts`, `.js` or `.mjs`, or a directory with `index.ts` or `index.js`. A directory may include `manifest.json` with `name`, `description` and `entry`. Export a Pi Durable extension or an async factory returning one. The installed Pi Durable and Pi AI packages resolve from Heartwood.
+
+```typescript
+import { defineExtension, section } from '@earendil-works/pi-durable';
+export default defineExtension({
+  name: 'example',
+  sections: [section('example', () => 'Prefer reproducible results.')],
+});
+```
+
+The loader checks entry files every 750 ms, strips erasable TypeScript syntax with Node, and calls the live Pi Durable registry's `install`. The last valid extension remains installed if an edit fails; Settings reports failure. Deleting the entry uninstalls it. Use a unique name outside `wivyn.*`. Relative imports resolve from the entry directory. Entry changes trigger reload; dependency-only changes currently require touching the entry. TypeScript features requiring code transformation are unsupported.
+
+## Web and MCP
+
+`~/.wivyn/web.json` contains `{"apiKey":"<Brave Search key>"}`. Web search and fetch are available at startup whenever a Key is configured, with no enablement or revoke operation. `WIVYN_WEB_API_KEY` remains a fallback. Web fetch returns bounded source text rather than a rendered browser page.
+
+`~/.wivyn/mcp.json` contains standard named MCP servers.
+
+```json
+{
+  "mcpServers": {
+    "example": { "command": "/absolute/path/to/server", "args": [], "env": {} },
+    "remote": { "url": "https://example.com/mcp", "headers": {} }
+  }
+}
+```
+
+Heartwood auto-connects stdio and streamable HTTP servers at startup. Commands run as the owner with the process environment plus explicit overrides. `tool_search` discovers matching names, descriptions and schemas and uses Pi Durable's `control.addTools` to expose deferred tools on the next request. They execute through the actual MCP client without tool grants or read-only attestations. `tool_call` also accepts an exact discovered name and arguments. Startup configuration changes require restarting Heartwood. There is no OAuth login UI or automatic reconnect in this milestone.
+
+## Boundaries and decisions
+
+Private IPC v17 adds only `settings_get`, `settings_model` and `settings_skill`. Strict schemas, exact operation/reply correlation, owning sender/top frame/app URL checks and byte limits apply at the existing boundaries. Requests allow 16,384 bytes and replies 1,000,000 bytes. Only Heartwood reads files, owns provider objects and writes SQLite. The renderer has a fixed `settings` bridge with no generic filesystem or IPC access.
+
+Two designs were compared. Adapting the old skill/MCP settings documents would retain switches, content identities and owner attestations in ordinary agent execution. The chosen design uses separate home-file modules and a new settings contract. This keeps frozen task APIs compatible while production v2 startup has no dependency on their grants. Named settings DTOs gather boundary rules in Accord. Model selection and extension updates use the existing Harness and registry rather than creating another runtime.
+
+Runtime tests cover actual model requests before and after switching and restart, mode-0600 persistence, strict key-free replies, skill edits/deletion, TS registry replacement/failure/deletion, and a real MCP subprocess call. The isolated Electron smoke journey covers saving a model from a keyless launch, sending immediately and recovering configuration after keyless relaunch.

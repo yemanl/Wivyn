@@ -4,6 +4,10 @@
 
 Wivyn is a **desktop-first**, local-first personal AI agent. The chosen product direction is **Electron + React/TypeScript**, validated through **real Electron Playwright E2E**, with an independent **Node.js/TypeScript + Pi Durable/Pi AI + SQLite** Engine. Merged PR #61 includes private Web, opt-in trusted local MCP and bounded background Tasks alongside conversations, Memory, Skills, Actions and Activity; installer/release packaging remains deferred. The durable Engine is already merged via [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4); the existing Vite browser page remains a temporary **development-only connection diagnostic**. See [Desktop](docs/DESKTOP.md), [E2E](docs/E2E.md), and [Status](docs/STATUS.md).
 
+## Configure the model and extensions
+
+Settings now has 模型, Vines, Graft and 关于. Save a model in the app to apply it immediately and persist it privately in `~/.wivyn/config.json`. Skills are files available by default; Vines hot-load Pi Durable extensions; Web and MCP use home configuration without grants. See [file configuration](docs/FILE-CONFIGURATION.md) for formats, behavior and limits. Older setup sections below describe retained legacy adapters.
+
 ## Run the Electron desktop
 
 - Desktop window: Electron main process + local React renderer; not a website or browser tab.

@@ -21,7 +21,7 @@ Pergola can only show what Accord carries. Accord transcript v2 ([WIVYN-36](http
 | Work | Reasoning | Folded to one line, shimmer while generating | WIVYN-38 |
 | Input | Composer additions | Project chip, model menu, context usage | [WIVYN-39](https://linear.app/yeman/issue/WIVYN-39) |
 | Input | Ask card | The former confirmation shape, now "Wivyn 问你" behind the core `ask_owner` tool | [WIVYN-40](https://linear.app/yeman/issue/WIVYN-40) |
-| Settings | 模型, Vines, Graft, 关于 | No trust, grant, revoke or fingerprint UI | [WIVYN-42](https://linear.app/yeman/issue/WIVYN-42) |
+| Settings | 模型, Vines, Graft, 关于 | Implemented with live model form, plugin status and file Skill reads; [configuration](../FILE-CONFIGURATION.md) | [WIVYN-42](https://linear.app/yeman/issue/WIVYN-42) |
 | Hiraeth | Hiraeth | The sidebar entry and page formerly called 记忆; redesigned in the memory stage | WIVYN-41 |
 | Later | Turn change summary | Files changed in a turn, each opening its diff | [WIVYN-43](https://linear.app/yeman/issue/WIVYN-43) |
 

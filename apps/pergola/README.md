@@ -1,5 +1,7 @@
 # Wivyn desktop renderer
 
+Settings uses four tabs, 模型, Vines, Graft and 关于. The model form writes through the strict v17 bridge and clears its Key field after save. Vines displays actual extension/plugin status; Graft lists current files and reads instructions on demand. No trust, grant, revoke or fingerprint controls mount in v2. See [configuration](../../docs/FILE-CONFIGURATION.md).
+
 The React UI inside the Electron window (`wivyn://app`), rewritten from scratch in the Linear project [Frontend v2](https://linear.app/yeman/project/frontend-v2-ab0690c314a4). Why and how: [ADR-0011](../../docs/DECISIONS/0011-frontend-v2.md).
 
 It reaches the Engine only through the preload bridge `window.wivyn`, whose types and reply validation come from `@wivyn/accord`. It never imports Electron, the Engine, Pi Durable or SQLite.
@@ -18,7 +20,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/actions/` | File Actions confirmed in place in the conversation: the exact content or diff, approve and deny by digest, continue an approved Action that never ran |
 | `src/routines/` | The Routines tab: pending proposals, saved Routines, latest runs, pause/resume/end and Run now with same-ID retry, and the editor that proposes modifications with a frozen proposal identity, stale-capability repair and revision-conflict recovery |
 | `src/memories/` | The Memories page: automatic-memory switch, search, category groups, in-place detail with the learned source, the editor and forget; writes that survive a lost reply |
-| `src/settings/` | The Settings page: Skills, MCP, Web, background (tray and notifications) and About; writes go through one lane per section that never resends a lost reply |
+| `src/settings/` | The Settings page: 模型, Vines, Graft and 关于; model writes, plugin status and file Skill inspection use private v17 IPC |
 | `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json), long bodies clamped to 24 lines, and the folded reasoning line |
 | `src/markdown/` | Markdown (Streamdown), its links and clickable file paths (opened by Main through `openLink`), and the shared shiki highlighter and CodeView |
 | `src/ask/` | AskCard, "Wivyn 问你" (draft until `ask_owner` lands in Accord) |

@@ -9,6 +9,7 @@ import { InboxFilteredRequestSchema, validateInboxFilteredReply, MAX_INBOX_FILTE
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply, MAX_SKILL_REQUEST_BYTES, MAX_SKILL_REPLY_BYTES } from '@wivyn/accord';
 import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYTES } from '@wivyn/accord';
 import { TurnCancelRequestSchema, validateTurnCancelReply, MAX_TURN_CANCEL_BYTES } from '@wivyn/accord';
+import { SettingsRequestSchema, validateSettingsReply } from '@wivyn/accord';
 import { AskAnswerRequestSchema, validateAskAnswerReply, MAX_ASK_ANSWER_BYTES } from '@wivyn/accord';
 import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/accord';
 import { OpenLinkRequestSchema } from '@wivyn/accord';
@@ -208,6 +209,7 @@ async function start() {
     }
     let parsed;
     try {
+      if (data?.schemaVersion === 17 && Buffer.byteLength(JSON.stringify(data)) > 1_000_000) { rejectRequests(); return; }
       if ((data?.schemaVersion === 14 || data?.schemaVersion === 13 || data?.schemaVersion === 12 || data?.schemaVersion === 11 || data?.schemaVersion === 10 || data?.schemaVersion === 9 || data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 14 ? 4096 : data.schemaVersion === 13 ? MAX_OCCURRENCE_BYTES : data.schemaVersion === 12 ? 131_072 : data.schemaVersion === 11 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 10 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 9 ? MAX_SKILL_REPLY_BYTES : data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
       parsed = DesktopReplySchema.safeParse(data);
     } catch { rejectRequests(); return; }
@@ -569,6 +571,12 @@ async function start() {
     } catch { throw new Error('invalid_request'); }
     try { return validateAskAnswerReply(await call(request), request); }
     catch { return { schemaVersion: 16, id: request.id, kind: 'error', code: 'runtime_unavailable' as const }; }
+  });
+  ipcMain.handle('wivyn:settings', async (event, ...args: unknown[]) => {
+    trusted(event, args, true);
+    if (Buffer.byteLength(JSON.stringify(args[0])) > 16_384) throw new Error('invalid_request');
+    const request = SettingsRequestSchema.parse(args[0]);
+    return validateSettingsReply(await call(request), request);
   });
   ipcMain.handle('wivyn:open_link', async (event, ...args: unknown[]) => {
     trusted(event, args, true);

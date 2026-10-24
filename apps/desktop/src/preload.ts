@@ -10,6 +10,7 @@ import { AskAnswerRequestSchema, validateAskAnswerReply } from '@wivyn/accord';
 import { OpenLinkRequestSchema, OpenLinkReplySchema } from '@wivyn/accord';
 import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/accord';
 import { ExecutionReplySchema } from '@wivyn/accord';
+import { SettingsRequestSchema, validateSettingsReply } from '@wivyn/accord';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DesktopBridge } from '@wivyn/accord';
 // Main validates the owning frame; validate the v3 result again before publishing it.
@@ -204,6 +205,29 @@ const bridge: DesktopBridge = {
     const reply = validateTurnCancelReply(await ipcRenderer.invoke('wivyn:turn_cancel', request), request);
     if (reply.kind === 'error') throw new Error(reply.code);
     return reply.value.outcome;
+  },
+  settings: {
+    async get(...args: []) {
+      if (args.length) throw new Error('invalid_request');
+      const request = SettingsRequestSchema.parse({ schemaVersion: 17, id: globalThis.crypto.randomUUID(), operation: 'settings_get' });
+      const reply = validateSettingsReply(await ipcRenderer.invoke('wivyn:settings', request), request);
+      if (reply.kind !== 'settings') throw new Error('runtime_unavailable');
+      return reply.value;
+    },
+    async model(...args: [import('@wivyn/accord').ModelInput]) {
+      if (args.length !== 1) throw new Error('invalid_request');
+      const request = SettingsRequestSchema.parse({ schemaVersion: 17, id: globalThis.crypto.randomUUID(), operation: 'settings_model', input: args[0] });
+      const reply = validateSettingsReply(await ipcRenderer.invoke('wivyn:settings', request), request);
+      if (reply.kind !== 'settings') throw new Error('runtime_unavailable');
+      return reply.value;
+    },
+    async skill(...args: [string]) {
+      if (args.length !== 1) throw new Error('invalid_request');
+      const request = SettingsRequestSchema.parse({ schemaVersion: 17, id: globalThis.crypto.randomUUID(), operation: 'settings_skill', input: { name: args[0] } });
+      const reply = validateSettingsReply(await ipcRenderer.invoke('wivyn:settings', request), request);
+      if (reply.kind !== 'skill') throw new Error('runtime_unavailable');
+      return reply.value;
+    },
   },
   answerAsk: async (...args: [import('@wivyn/accord').AskAnswerInput]) => {
     if (args.length !== 1) throw new Error('invalid_input');

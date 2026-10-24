@@ -1,5 +1,11 @@
 # Implementation status
 
+## File configuration and v2 Settings
+
+WIVYN-29/30/31/32 and WIVYN-42 add live model settings persisted privately under the Wivyn home, file Skills available by default, TS/JS Vines hot replacement through the existing Pi Durable registry, and ungated Web/MCP with native deferred tool discovery. Settings has 模型, Vines, Graft and 关于, with real read/write IPC and no trust/grant/revoke/fingerprint UI. [Formats, design decisions, tests and limits](FILE-CONFIGURATION.md) describe the implemented path. The historical capability sections below do not describe ordinary v2 startup.
+
+Runtime verification exercises real HTTP model requests across change/reopen, file edits, actual TS extension installation/replacement and MCP subprocess calls. Final verification passed on Node 22.22.3 with `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm run docs` and all eight `pnpm e2e:isolated` Electron smoke tests. The isolated evidence is in ignored `e2e-artifacts/run-TL2TO3/`, including model-form screenshots and traces.
+
 What is actually implemented on this branch. Code and tests are the proof; this page summarizes them.
 Per-Issue history and evidence records are in git history before ADR-0010.
 

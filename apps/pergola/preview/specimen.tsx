@@ -1,5 +1,7 @@
 // Development-only specimen of the v2 Pergola components (WIVYN-37): every component and its states,
 // fed by contract-validated samples. Nothing here reaches Heartwood. Never imported by src/.
+import './mock-bridge';
+import { SettingsPage } from '../src/settings/SettingsPage';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Brain, Settings, SquarePen } from 'lucide-react';
@@ -183,7 +185,7 @@ function StreamingState() {
 
 const sections = [
   ['window', '整体'], ['message', 'Message'], ['markdown', 'Markdown 与 CodeBlock'], ['streaming', '流式文字'],
-  ['trace', 'Trace 行'], ['reasoning', '思考行'], ['composer', 'Composer'], ['ask', '询问卡'], ['header', '对话头部'], ['sidebar', '侧栏'],
+  ['trace', 'Trace 行'], ['reasoning', '思考行'], ['composer', 'Composer'], ['ask', '询问卡'], ['header', '对话头部'], ['sidebar', '侧栏'], ['settings', '设置'],
 ] as const;
 
 function Specimen() {
@@ -259,6 +261,12 @@ function Specimen() {
             <State label="项目 + 分支" wide><div className="rounded-xl bg-background shadow-sm"><ConversationHeader {...sample.header} /></div></State>
             <State label="项目，不是 git 仓库" wide><div className="rounded-xl bg-background shadow-sm"><ConversationHeader title="整理 10 月的照片" cwd="/Users/owner/Pictures/2026-10" branch={null} /></div></State>
             <State label="日常" wide><div className="rounded-xl bg-background shadow-sm"><ConversationHeader title="本周阅读清单" cwd={null} branch={null} /></div></State>
+          </Section>
+
+          <Section id="settings" title="设置" note="四个标签页，模型写入、Vines 状态和 Graft 文件。这里使用合约样例。">
+            <div className="flex min-h-[540px] flex-col rounded-xl border border-border bg-background">
+              <SettingsPage health={{ status: 'ready', value: { schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent: 'not_configured' } }} writable />
+            </div>
           </Section>
 
           <Section id="sidebar" title="侧栏" note="对话按项目目录分组，最近活跃的项目在前；没有目录的放在「日常」。">

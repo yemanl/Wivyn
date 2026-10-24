@@ -1,5 +1,7 @@
 # Wivyn Electron host
 
+The fixed `settings` preload object adds get/model/skill methods over one `wivyn:settings` channel. Main validates owning sender/top frame/app URL, exact arity, strict v17 schema, correlation and 16 KiB request/1 MB reply bounds. API Keys only flow toward Heartwood; strict reply schemas exclude them. See [configuration and contract](../../docs/FILE-CONFIGURATION.md).
+
 Run `pnpm dev:desktop` from the repository root. With resident mode off (the default), window close triggers graceful Engine shutdown; app Quit and SIGINT/SIGTERM always request shutdown. A working explicitly enabled tray can instead retain the Engine. It builds strict TypeScript and local React assets before opening the actual Electron window. Restart the command after source edits; no Vite HTTP service or external browser is involved. Electron 44.7.2 embeds Node 24.21.0; the development toolchain remains Node 22.22.3. The tested `utilityProcess.fork` loads the built Engine ESM and its actual Pi Durable 1.2.0/node:sqlite storage, without a system Node child.
 
 `src/main.ts` supervises the private Engine port, serves allowlisted assets at `wivyn://app/index.html`, checks IPC sender and schemas, denies external navigation/network/permissions, and keeps the renderer sandboxed. `src/preload.ts` bundles to sandbox-compatible CommonJS and exposes only `getHealth`, `listConversations`, `createConversation`, `selectConversation`, `updateConversation`, `getConversation`, and `submitMessage`, plus the memory methods below. The renderer has no provider or database access.

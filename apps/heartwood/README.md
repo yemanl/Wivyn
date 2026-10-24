@@ -1,5 +1,9 @@
 # Wivyn engine
 
+## v2 home configuration
+
+`core/model-settings.ts`, `file-skills.ts`, `vines.ts` and `plugins.ts` own the file-backed configuration path. Model changes reconfigure the live Harness; Graft reads current files; Vines replace the same registry; MCP tools are deferred through `tool_search`. These modules supersede the grant and skill-switch startup described in historical sections below. See [file formats and execution limits](../../docs/FILE-CONFIGURATION.md).
+
 The private Desktop Engine owns the Pi Durable Harness, explicit OpenAI-compatible provider, app admission document, and SQLite. `server.ts` permits unauthenticated loopback diagnostics only for never-workspace/never-memory databases; `agent.ts` translates durable state into app contracts and `transcript.ts` projects a conversation's Rings into [Transcript v2](../../docs/CONTRACTS.md#transcript-v2-wivyn-36); `provider.ts` validates engine-only environment settings. `workspace-tools.ts` registers only the three approved read tools when `WIVYN_ALLOWED_WORKSPACE` is explicitly set. No built-in CodingTools bundle is installed.
 
 Without a workspace grant, use root `pnpm dev`, or after a build run `node --env-file-if-exists=.env apps/heartwood/dist/main.js` from the repository root. See the [root README](../../README.md) for provider setup, storage ownership, stale-lock recovery, and restart reproduction. The data path defaults to the current working directory's `data/`; set `WIVYN_DATA_DIRECTORY` explicitly when invoking from another directory.

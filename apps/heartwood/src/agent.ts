@@ -1,4 +1,9 @@
+import { createModels } from '@earendil-works/pi-ai';
 import { ordinaryNativeConversation } from './tasks/native-provenance.js';
+import { openPlugins } from './core/plugins.js';
+import { openModelSettings } from './core/model-settings.js';
+import { createFileSkills } from './core/file-skills.js';
+import { openVines, vineAuthoring } from './core/vines.js';
 import { createConversationPins } from './conversation-pins.js';
 import { z } from 'zod';
 import { randomUUID, createHash } from 'node:crypto';
@@ -37,7 +42,6 @@ import { createInboxService, hasInboxHistory } from './inbox/index.js';
 import { createDeliverySource, hasDeliveryHistory } from './delivery.js';
 import { ActionsDoc } from './actions/store.js';
 import { ActionError, validateState as validateActions } from './actions/domain.js';
-import { executionFromEnvironment } from './execution-config.js';
 import { attachActivity } from './activity/stream.js';
 
 const WebHistory = defineDoc<{ private: boolean; revoked: boolean }>({ kind: 'wivyn.web.history', version: 1, scope: 'session', initial: () => ({ private: false, revoked: false }) });
@@ -78,7 +82,7 @@ export class PrivateTransportRequiredError extends Error {
   constructor() { super('Workspace and memory data and history require private Engine IPC. Use Electron; the HTTP development adapter is disabled.'); }
 }
 
-export async function openAgent({ dataDirectory = resolve('data'), home = wivynHome(), provider = providerFromEnvironment(), skillsRoot = process.env.WIVYN_SKILLS_DIRECTORY, transport = 'private', desktop, execution = executionFromEnvironment() }: {
+export async function openAgent({ dataDirectory = resolve('data'), home = wivynHome(), provider = providerFromEnvironment(), skillsRoot, transport = 'private', desktop, execution = { mcpServers: [] } }: {
   desktop?: Pick<import('./proactive-contracts/ports.js').InboxModulePorts, 'notifications' | 'resident'>;
   dataDirectory?: string; home?: string; provider?: ProviderConfiguration; skillsRoot?: string; transport?: 'private' | 'http'; execution?: { web?: WebPorts; mcpServers: readonly McpServerConfig[] };
 } = {}) {
@@ -89,10 +93,22 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
   let release = async () => { await rmdir(lock); };
   let mcp: McpService | undefined;
   let opened: Awaited<ReturnType<typeof Harness.open>> | undefined;
+  let plugins: Awaited<ReturnType<typeof openPlugins>> | undefined;
+  let vines: Awaited<ReturnType<typeof openVines>> | undefined;
   try {
     await writeFile(resolve(lock, 'owner'), `${process.pid}\n`, { mode: 0o600 });
     release = async () => { await unlink(resolve(lock, 'owner')); await rmdir(lock); };
     await prepareHome(home);
+    const modelSettings = await openModelSettings(home);
+    const savedProvider = modelSettings.provider();
+    if (transport === 'http' && savedProvider) throw new PrivateTransportRequiredError();
+    provider = savedProvider ?? provider;
+    const liveModels = createModels();
+    for (const item of provider.models.getProviders()) liveModels.setProvider(item);
+    const fileSkills = await createFileSkills(home);
+    const activePlugins = await openPlugins(home);
+    plugins = activePlugins;
+    if (transport === 'http' && (activePlugins.list().some(item => item.status !== 'unconfigured') || (await fileSkills.list()).length > 0)) { await activePlugins.close(); throw new PrivateTransportRequiredError(); }
     const contextExtension = createMienExtension(home);
     let loader: SkillsLoader | undefined;
     let canonicalSkills: string | undefined;
@@ -128,7 +144,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       return task;
     }
     const automaticSignals = new WeakSet<AbortSignal>();
-    const automaticInference = createAutomaticInference(provider);
+    let automaticInference = createAutomaticInference(provider);
     const automatic = transport === 'private' ? createAutomaticMemory({
       async registered(tx, source) {
         return RegistrySchema.parse(await tx.doc(Conversations)).conversations.some(item => item.conversationId === source.conversationId && item.nativeId === source.nativeId);
@@ -160,10 +176,11 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         const store = await tx.doc(MemoryStoreDoc);
         return !closing && policy.automaticEnabled && !policy.suppressionOverflow && policy.suppressions.length < MAX_SUPPRESSIONS && store.entries.length < 256;
       },
-      infer: automaticInference ? (input, signal) => {
+      infer: (input, signal) => {
         automaticSignals.add(signal);
+        if (!automaticInference) throw new Error('agent_not_configured');
         return automaticInference(input, signal);
-      } : undefined,
+      },
       coordinate: serializeHttpAdmission,
       async apply(tx, batch) {
         const policy = await memoryPolicyInTx(tx);
@@ -209,7 +226,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     const memoryExtension = transport === 'private' ? createMemoryExtension({
       list: input => memory.list(input), get: id => memory.get(id), search: input => memory.search(input),
     }) : undefined;
-    const extensions = [...(webExtension ? [webExtension] : []), ...(mcpExtension ? [mcpExtension] : []), ...(skillsExtension ? [skillsExtension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(routineExtension ? [routineExtension] : []), ...(automatic ? [automatic.extension] : [])].map(guarded);
+    const extensions = [activePlugins.extension, fileSkills.extension, vineAuthoring(home), ...(webExtension ? [webExtension] : []), ...(mcpExtension ? [mcpExtension] : []), ...(skillsExtension ? [skillsExtension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(automatic ? [automatic.extension] : [])].map(guarded);
     const dispatchExtension = defineExtension({ name: 'wivyn.dispatch', hooks: [
       hook(GenerationTask, { beforeRequest: async (_request, api, ctx) => {
         await dispatch(api.conversationId, null, {});
@@ -224,7 +241,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         return undefined;
       } }),
     ] });
-    provider.installDispatchGate?.(async (signal, body) => {
+    const providerGate: Parameters<NonNullable<ProviderConfiguration['installDispatchGate']>>[0] = async (signal, body) => {
       const epoch = dispatchEpoch;
       const check = () => checkDispatch(epoch, signal);
       check();
@@ -244,7 +261,8 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         kind: 'model_request', now: new Date().toISOString() });
       check();
       return { body, check };
-    });
+    };
+    provider.installDispatchGate?.(providerGate);
     const registry = createRegistry();
     registry.install(dispatchExtension);
     registry.install(contextExtension);
@@ -253,7 +271,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     registry.install(ask.extension);
     for (const extension of extensions) registry.install(extension);
     const harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'rings.sqlite')), {
-      models: provider.models, registry, env: tendrilEnv, onReport: () => {},
+      models: liveModels, registry, env: tendrilEnv, onReport: () => {},
     }, context);
     opened = harness;
     memory = createMemoryStore(harness);
@@ -320,7 +338,14 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
 
     // Context renders first; computer, ask and the other extensions follow in install order.
     const core = [contextExtension, tendrilExtension, ask.extension];
-    const agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: [...core, ...extensions].flatMap(item => item.tools ?? []), extensions: [...core, ...extensions, dispatchExtension] };
+    let agentConfiguration = provider.model === undefined ? undefined : { model: provider.model, tools: [...core, ...extensions].flatMap(item => item.tools ?? []), extensions: [...core, ...extensions, dispatchExtension] };
+    async function configureAgents() {
+      const selected = [...core, ...extensions, dispatchExtension, ...vines?.extensions() ?? []];
+      agentConfiguration = provider.model ? { model: provider.model, tools: selected.flatMap(item => item.tools ?? []), extensions: selected } : undefined;
+      if (agentConfiguration) for (const entry of (await index()).conversations) await (await lookup(entry.conversationId)).conversation.configure(agentConfiguration, context);
+    }
+    vines = await openVines(home, registry, configureAgents);
+    await configureAgents();
     // Configure every handle before the first submit enables scheduling across the session.
     const handles = [];
     for (const entry of (await index()).conversations) {
@@ -520,7 +545,26 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     async function privateRequired() { return requiresPrivateTransport || await memory.hasEverStored() || (await harness.snapshot(WebHistory, context))?.private === true || mcp?.requiresPrivateTransport() === true || await hasBackgroundTaskHistory(harness) || await hasRoutineHistory(harness) || await hasInboxHistory(harness) || await hasDeliveryHistory(harness); }
     const executions = new Set<Promise<unknown>>();
     let creationQueue = Promise.resolve();
+    async function settingsSnapshot() {
+      return { model: modelSettings.status(), skills: await fileSkills.list(), vines: [...activePlugins.list(), ...vines?.list() ?? []] };
+    }
     return {
+      settings: {
+        get: settingsSnapshot,
+        skill: fileSkills.read,
+        async model(input: import('@wivyn/accord').ModelInput) {
+          const next = await modelSettings.save(input);
+          next.installDispatchGate?.(providerGate);
+          for (const item of next.models.getProviders()) liveModels.setProvider(item);
+          provider.models = next.models;
+          provider.model = next.model;
+          provider.readiness = next.readiness;
+          readiness = next.readiness;
+          automaticInference = createAutomaticInference(provider);
+          await configureAgents();
+          return settingsSnapshot();
+        },
+      },
       pins: {
         async read() {
           if (transport !== 'private' || closing) throw new PrivateTransportRequiredError();
@@ -799,12 +843,12 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         return submissionTransport === 'http' ? serializeHttpAdmission(admit) : admit();
       },
       async close() {
-        closing ??= (async () => { stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await Promise.allSettled([...executions]); await reconcileQueue; await pins.drain(); await mcp?.close(); await harness.close(context); await release(); })();
+        closing ??= (async () => { await vines?.close(); await activePlugins.close(); stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await Promise.allSettled([...executions]); await reconcileQueue; await pins.drain(); await mcp?.close(); await harness.close(context); await release(); })();
         await closing;
       },
     };
   } catch (error) {
-    try { await mcp?.close(); } finally { await opened?.close(context); }
+    try { await vines?.close(); await plugins?.close(); await mcp?.close(); } finally { await opened?.close(context); }
     await release();
     throw error;
   }

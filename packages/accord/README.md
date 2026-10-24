@@ -1,5 +1,7 @@
 # Shared contracts
 
+`settings.ts` defines private v17 home configuration DTOs, a write-only model Key input, key-free model status, file skill metadata/instructions and Vine status. `validateSettingsReply` binds correlation and expected reply kind, and binds skill reads to the requested name. The fixed `SettingsBridge` exposes get/model/skill. See [file configuration](../../docs/FILE-CONFIGURATION.md).
+
 Strict Zod runtime schemas define health, submission, durable admission, request outcome, and conversation snapshots with explicitly ephemeral progress. TypeScript types derive from those schemas. This package contains no Pi, provider, or database implementation. See [protocol](../../docs/CONTRACTS.md) for fields, retry semantics, limits, and reconnection.
 
 `pnpm test` runs JSON roundtrip and rejection tests. `pnpm --filter @wivyn/accord build` emits JavaScript and declarations into ignored `dist/`. Development uses the `development` export condition to read source; compiled consumers use `dist/` after a root build.

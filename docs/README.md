@@ -8,6 +8,7 @@ The documentation system is deliberately small, linked, and accountable. A [Line
 | [DESKTOP](DESKTOP.md) | Electron product architecture and Pi Durable process isolation | Desktop direction or packaging decision |
 | [E2E](E2E.md) | Real Electron + Playwright local merge gates, artifacts and optional manual Actions | Every Desktop UI and test infrastructure change |
 | [ARCHITECTURE](ARCHITECTURE.md) | Boundaries and technical design | Structural change |
+| [FILE-CONFIGURATION](FILE-CONFIGURATION.md) | Model, Graft, Vines, Web and MCP home files and v17 settings | File configuration change |
 | [CONTRACTS](CONTRACTS.md) | GUI-engine protocol and deferred extensions | Transport change |
 | [P1-006-CONTRACT](P1-006-CONTRACT.md) | Frozen proactive task delivery DTOs, ports and A/B/C/D handoff | P1-006 shared contract change |
 | [SECURITY](SECURITY.md) | Trust, approvals and data handling | Any new capability/tool |

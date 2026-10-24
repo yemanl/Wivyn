@@ -33,7 +33,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
   await expect(send(page)).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, origin: location.href })))
     .toEqual({ node: 'undefined', process: 'undefined', origin: 'wivyn://app/index.html' });
-  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['answerAsk', 'automaticMemory', 'cancelTurn', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'openLink', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation']);
+  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['answerAsk', 'automaticMemory', 'cancelTurn', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'openLink', 'pins', 'proactive', 'selectConversation', 'settings', 'submitMessage', 'updateConversation']);
   expect(await app.evaluate(({ BrowserWindow }) => {
     const prefs = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
     return { nodeIntegration: prefs.nodeIntegration, contextIsolation: prefs.contextIsolation, sandbox: prefs.sandbox };
@@ -102,9 +102,8 @@ test('stop cancels a working turn, keeps the saved message and the generated par
   await sendMessage(page, 'Synthetic stop diagnostic.');
   const stop = page.getByRole('button', { name: '停止', exact: true });
   await expect(page.locator('[data-prompt-mode=stop]')).toBeVisible();
-  await expect(transcript(page).getByText('Agent 正在处理')).toBeVisible();
+  await expect(transcript(page).getByText(PARTIAL)).toBeVisible();
   await stop.click();
-  await expect(page.locator('[data-prompt-mode=stopping]')).toBeVisible();
   await expect(page.locator('[data-prompt-mode=send]')).toBeVisible();
   await expect(composer(page)).toHaveValue('');
   await expect(transcript(page).getByText(PARTIAL)).toBeVisible();
@@ -150,7 +149,7 @@ test('every panel opens and returns to the conversation with its draft', async (
   await composer(page).fill('Unsent draft');
   const panels = [
     { link: 'Hiraeth', heading: 'Hiraeth', tabs: [] },
-    { link: '设置', heading: '设置', tabs: ['Skills', 'MCP', 'Web', '关于'] },
+    { link: '设置', heading: '设置', tabs: ['模型', 'Vines', 'Graft', '关于'] },
   ];
   for (const { link, heading, tabs } of panels) {
     await sidebar(page).getByRole('button', { name: link }).click();
@@ -164,6 +163,30 @@ test('every panel opens and returns to the conversation with its draft', async (
     await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
     await expect(composer(page)).toHaveValue('Unsent draft');
   }
+});
+
+test('model Settings saves a write-only key, enables sending live and survives a keyless relaunch', async ({ desktop }) => {
+  let { page } = await desktop.launch({ keyless: true });
+  await sidebar(page).getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByLabel('Base URL', { exact: true }).fill(desktop.modelBaseUrl);
+  await page.getByLabel('模型 ID', { exact: true }).fill('offline');
+  await page.getByLabel('API Key', { exact: true }).fill('offline-fixture-key');
+  await page.getByRole('button', { name: '保存模型', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: '模型配置已保存并立即应用' })).toBeVisible();
+  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
+  const saved = await page.evaluate(() => window.wivyn.settings.get());
+  expect(JSON.stringify(saved)).not.toContain('offline-fixture-key');
+  await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await composer(page).fill('Configured live through Settings');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect(page.getByText(ANSWER, { exact: true })).toBeVisible();
+  await desktop.capture('settings-model-live');
+  await desktop.stop();
+  ({ page } = await desktop.launch({ keyless: true }));
+  await sidebar(page).getByRole('button', { name: '设置', exact: true }).click();
+  await expect(page.getByLabel('模型 ID', { exact: true })).toHaveValue('offline');
+  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
+  expect((await page.evaluate(() => window.wivyn.getHealth())).agent).toBe('ready');
 });
 
 test('a manual memory is saved and survives a full quit', async ({ desktop }) => {

@@ -1,5 +1,9 @@
 # GUI and engine transport contract
 
+## Private home settings v17
+
+`settings_get`, `settings_model` and `settings_skill` use strict request/reply envelopes with a UUID correlation. Model input accepts provider/baseUrl/modelId and an optional write-only apiKey. Model status contains only provider/baseUrl/modelId/configured. Unknown or secret fields in replies are rejected. A skill read binds the returned name to its request. Requests are bounded to 16,384 UTF-8 bytes, replies to 1,000,000 bytes. Main repeats owning sender, top frame, app URL, arity and schema validation. Preload validates expected kind and correlation before returning a typed value. Heartwood alone persists files and reconfigures Pi Durable. See [home settings](FILE-CONFIGURATION.md) for file formats and live update semantics.
+
 Status: v1 root diagnostic merged; Issue #21 extends private desktop operations with explicit v2 envelopes. [Schemas](../packages/accord/src/index.ts) are authoritative. Transport schemas are strict: legacy HTTP payloads use `schemaVersion: 1`; private desktop management and scoped snapshot envelopes use version 2 while retaining v1 health, submission, admission and snapshot data. Unknown fields and unsupported versions are rejected.
 
 ## HTTP API
