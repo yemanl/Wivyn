@@ -2,31 +2,16 @@
 // answers go nowhere. Never imported by src/ and never part of `vite build`.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ActionResultSchema, ReviewedTaskAdmissionSchema, RoutineSchema, RunNowInputSchema, type ActionResult } from '@wivyn/accord';
+import { ReviewedTaskAdmissionSchema, RoutineSchema, RunNowInputSchema } from '@wivyn/accord';
 import { Providers } from '../src/app/providers';
 import { ConfirmationCard } from '../src/confirmation/ConfirmationCard';
-import { fromActionResult, fromRunNow, fromTaskAdmission } from '../src/confirmation/adapters';
+import { fromRunNow, fromTaskAdmission } from '../src/confirmation/adapters';
 import type { ConfirmationModel } from '../src/confirmation/model';
 import '../src/theme.css';
 
 const id = () => crypto.randomUUID();
 const digest = (c: string) => c.repeat(64);
 const conversationId = id();
-
-const action = (operation: 'create_text' | 'replace_text', expiresIn: number, status: ActionResult['status'] = 'proposed', reason: ActionResult['reason'] = 'none') => {
-  const before = operation === 'replace_text' ? '# 阅读笔记\n\n- 第一章\n- 第二章\n' : null;
-  const after = '# 阅读笔记（本周）\n\n- 第一章：结构\n- 第二章：例子\n- 第三章：练习\n';
-  return ActionResultSchema.parse({
-    status, reason,
-    proposal: {
-      schemaVersion: 1, proposalId: id(), conversationId, operation, workspaceIdentity: 'preview-workspace',
-      path: operation === 'replace_text' ? 'notes/reading.md' : 'notes/summary.md', parentIdentity: 'preview-parent',
-      baseline: before === null ? null : { digest: digest('a'), identity: 'preview', version: '1', mode: 0o644 },
-      content: after, proposedDigest: digest('b'), preview: { before, after, diff: '' }, previewDigest: digest('c'),
-      createdAt: Date.now(), expiresAt: Date.now() + expiresIn, proposalDigest: digest('d'),
-    },
-  });
-};
 
 const routine = RoutineSchema.parse({
   routineId: id(), revision: 3, status: 'active', conversationId, title: '每日阅读摘要',
@@ -47,16 +32,8 @@ const answered = async () => { await wait(700); };
 const loseFirst = () => { let lost = false; return async () => { await wait(700); if (!lost) { lost = true; throw new Error('runtime_unavailable'); } }; };
 
 const samples: { label: string; model: ConfirmationModel; onAnswer: () => Promise<void> }[] = [
-  { label: '文件 Action · 新建', model: fromActionResult(action('create_text', 600_000)), onAnswer: answered },
-  { label: '文件 Action · 替换（长按）', model: fromActionResult(action('replace_text', 600_000)), onAnswer: answered },
-  { label: '即将过期', model: fromActionResult(action('create_text', 20_000)), onAnswer: answered },
-  { label: '回复丢失后原样重试', model: fromActionResult(action('create_text', 600_000)), onAnswer: loseFirst() },
   { label: 'Run now', model: fromRunNow(runNow, routine), onAnswer: answered },
   { label: '任务确认', model: fromTaskAdmission(task), onAnswer: answered },
-  { label: '已完成', model: fromActionResult(action('replace_text', 600_000, 'applied')), onAnswer: answered },
-  { label: '目标已变化', model: fromActionResult(action('replace_text', 600_000, 'stale', 'target_changed')), onAnswer: answered },
-  { label: '结果未知', model: fromActionResult(action('create_text', 600_000, 'uncertain', 'interrupted')), onAnswer: answered },
-  { label: '已拒绝', model: fromActionResult(action('create_text', 600_000, 'denied', 'user_denied')), onAnswer: answered },
 ];
 
 createRoot(document.getElementById('root')!).render(

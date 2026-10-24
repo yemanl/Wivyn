@@ -1,4 +1,3 @@
-import { ConversationActions } from '@/actions/ActionConfirmation';
 import { Conversation, ConversationContent, ConversationScrollButton } from '@/components/ui/conversation';
 import { Message, MessageContent } from '@/components/ui/message';
 import { Markdown } from '@/markdown/Markdown';
@@ -108,7 +107,6 @@ export function ConversationTranscript({ conversationId, positions, writable }: 
               </Message>
             )}
             {read.value.snapshot.progress.state === 'awaiting_configuration' && <p className="text-xs text-waiting">配置模型后，Wivyn 才能继续回答。</p>}
-            <ConversationActions conversationId={conversationId} writable={writable} />
             <LiveActivity activity={activity} stateOnly />
           </>
         )}

@@ -145,9 +145,6 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
           if (!agent) throw new Error();
           let value;
           switch (request.operation) {
-            case 'actions_list': value = await agent.capabilities.actions(request.input.conversationId); break;
-            case 'action_decide': value = await agent.capabilities.decide(request.input); break;
-            case 'action_resume': value = await agent.capabilities.resume(request.input); break;
             case 'skills_list': value = await agent.capabilities.skills(); break;
             case 'skill_set': value = await agent.capabilities.setSkill(request.input.id, request.input.enabled); break;
             case 'activity_attach': value = await agent.capabilities.attach(request.input.conversationId); break;

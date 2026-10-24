@@ -38,7 +38,6 @@ export class McpService implements McpManagementClient, McpModelPort {
     return new McpService(servers, settings, persistence, [...secrets]);
   }
   /** Read before configuring/resuming native work, including when configs are removed. */
-  requiresPrivateTransport() { return this.settings.privateHistory || this.servers.length > 0; }
   private grant(s: Server) { return this.settings.servers.find(g => g.id === s.config.id && g.identity === s.identity); }
   private server(id: string, identity?: string) {
     const s = this.servers.find(s => s.config.id === id);
@@ -88,7 +87,7 @@ export class McpService implements McpManagementClient, McpModelPort {
         if (grant) next.servers.splice(next.servers.indexOf(grant), 1);
         grant = { id: s.config.id, identity: s.identity, enabled: false, tools: [] }; next.servers.push(grant);
       }
-      grant.enabled = decision.enabled; next.privateHistory = true;
+      grant.enabled = decision.enabled;
       await this.save(next);
       if (!decision.enabled) await this.stop(s);
       return this.snapshot();
@@ -124,7 +123,7 @@ export class McpService implements McpManagementClient, McpModelPort {
       await this.stop(s);
       if (await serverIdentity(s.config) !== s.identity) return fail('identity_changed');
       // Persist privacy before spawning even if the connection subsequently fails.
-      await this.save({ ...this.settings, privateHistory: true });
+      await this.save(this.settings);
       if (this.closed) return fail('unavailable');
       const transport = new SafeStdioTransport(s.config);
       const client = new Client({ name: 'wivyn', version: '0.0.0' }, {

@@ -14,7 +14,6 @@ test('default disabled; explicit server/tool authorization, schema validation, f
     assert.equal((await f.service.snapshot()).servers[0]!.enabled, false);
     assert.deepEqual(await f.service.listTools(), { untrusted: true, tools: [] });
     await assert.rejects(f.service.connect(f.connection), /disabled/);
-    assert.equal(f.service.requiresPrivateTransport(), true);
     const call = await f.enable();
     assert.equal((await f.service.listTools() as { tools: unknown[] }).tools.length, 1);
     assert.deepEqual(await f.service.call(call), { untrusted: true, isError: false, content: [{ type: 'text', text: 'hello' }] });
@@ -42,7 +41,7 @@ test('default disabled; explicit server/tool authorization, schema validation, f
       await reopened.setServer({ ...f.connection, enabled: false });
       await assert.rejects(reopened.call(call), /disabled/);
     } finally { await reopened.close(); }
-    const removed = await McpService.open([], f.port); assert.equal(removed.requiresPrivateTransport(), true); await removed.close();
+    const removed = await McpService.open([], f.port); await removed.close();
   } finally { await f.cleanup(); }
 });
 
@@ -139,7 +138,7 @@ test('configuration validation denies shells, package launchers, eval and unrest
 });
 
 test('corrupt settings fail closed; ambiguous persistence failure latches service and stops managed child', async () => {
-  await assert.rejects(McpService.open([], { async load() { return { version: 1, privateHistory: false, servers: [{ id: 'x' }] }; }, async save() {} }), /settings_unavailable/);
+  await assert.rejects(McpService.open([], { async load() { return { version: 1, servers: [{ id: 'x' }] }; }, async save() {} }), /settings_unavailable/);
   let settings = initialSettings(); let reject = false;
   const f = await fixture({ async load() { return settings; }, async save(value) { settings = structuredClone(value); if (reject) throw new Error('PRIVATE_STORAGE_PATH'); } });
   try {

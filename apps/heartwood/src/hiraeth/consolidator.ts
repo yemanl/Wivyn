@@ -60,7 +60,7 @@ function explicitCorrection(candidate: AutoMemoryCandidate): boolean {
 /**
  * Pure advisory planner over Engine-validated candidates and a validated policy snapshot.
  * EVERY ADD/UPDATE requires A/D's native atomic gate to recheck live enablement/policy,
- * suppression, identity uniqueness, authority, target revision, capacity and everWritten,
+ * suppression, identity uniqueness, authority, target revision, and capacity,
  * using the same first-memory/HTTP coordination as manual creates. This is no authorizer.
  * Engine, not this function, proves evidence is a substring of the real completed user input.
  */

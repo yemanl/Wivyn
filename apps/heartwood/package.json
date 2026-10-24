@@ -6,7 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/main.js"
+    "start": "node dist/desktop.js"
   },
   "dependencies": {
     "@earendil-works/chord": "1.2.0",

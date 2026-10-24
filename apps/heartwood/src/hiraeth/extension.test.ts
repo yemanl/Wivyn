@@ -305,7 +305,6 @@ for (const mode of ['updated', 'deleted'] as const) test(`native replay reads ${
     harness = await f.open(); store = createMemoryStore(harness);
     harness.resume(); await harness.waitForIdle(ctx); g.check();
     assert.equal(g.requests(), 2);
-    assert.equal(await store.hasEverStored(), true);
     assert.equal((await store.get(item.id))?.revision ?? null, mode === 'deleted' ? null : 2);
   } finally { await harness.close(ctx); await g.close(); await f.close(); }
 });

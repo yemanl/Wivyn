@@ -38,7 +38,7 @@ export async function proactiveRequest(agent: Agent, request: ProactiveRequest) 
           case 'attention': { const task = await t.history.task({ taskId: item.target.taskId, conversationId: item.conversationId }); destination = task?.task ?? null; break; }
           case 'routine': destination = await r.routine(item.target.routineId); break;
           case 'routine_proposal': destination = (await r.proposal(item.target.proposalId))?.proposal ?? null; break;
-          case 'action_approval': destination = (await agent.capabilities.action(item.target.proposalId, item.conversationId)).proposal; break;
+          case 'action_approval': throw new Error('not_found');
         }
         value = destination?.conversationId === item.conversationId ? item : null; break;
       }

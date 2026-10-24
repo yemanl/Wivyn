@@ -96,7 +96,7 @@ const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & 
   execution: { ...settings.execution, ...work.execution } as DesktopBridge['execution'],
   desktopStatus: settings.desktopStatus,
   capabilities: new Proxy({
-    ...transcript.capabilities, ...settings.capabilities, ...work.capabilities,
+    ...transcript.capabilities, ...settings.capabilities,
     // Task streams live in the tasks world; conversation streams in the transcript's.
     poll: async (streamId: string) => (work.ownsStream(streamId) ? work.pollTask(streamId) : transcript.capabilities.poll(streamId)),
     detach: async (streamId: string) => (work.detachTask(streamId) ? null : transcript.capabilities.detach(streamId)),

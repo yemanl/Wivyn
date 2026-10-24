@@ -14,8 +14,8 @@ import type { RoutineProposalReadPort } from './ports.js';
 import { providerFromEnvironment } from '../provider.js';
 
 // Test-only bounded discovery seam, not A's production catalog/confirmation implementation.
-const Catalog = defineDoc<{ ids: string[]; privateHistory: boolean }>({ kind: 'preflight.proposal.catalog', scope: 'session', version: 1,
-  initial: () => ({ ids: [], privateHistory: false }) });
+const Catalog = defineDoc<{ ids: string[] }>({ kind: 'preflight.proposal.catalog', scope: 'session', version: 1,
+  initial: () => ({ ids: [] }) });
 const Proposals = defineDocFamily<{ proposal: RoutineProposal | null; disposition: 'pending' | 'confirmed' | 'superseded' }, null>({
   kind: 'preflight.proposal', scope: 'session', version: 1, family: true, initial: () => ({ proposal: null, disposition: 'pending' }) });
 
@@ -73,7 +73,7 @@ test('lost Renderer payload: discover pending identity, recover exact persisted 
         capabilities: [{ id: randomUUID(), label: 'Synthetic read' }], budget: DEFAULT_EXECUTION_BUDGET, expectedRevision: 0,
         digest: 'a'.repeat(64), expiresAt: '2026-10-16T09:15:00.000Z' });
       (await tx.doc(Proposals, original.proposalId, null)).proposal = original;
-      const catalog = await tx.doc(Catalog); catalog.ids.push(original.proposalId); catalog.privateHistory = true;
+      const catalog = await tx.doc(Catalog); catalog.ids.push(original.proposalId);
     }, context);
     await h.close(context); h = await open();
     readCommits = 0; unsubscribe = h.subscribeCommits(() => { readCommits++; });

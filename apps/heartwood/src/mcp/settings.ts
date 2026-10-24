@@ -5,16 +5,16 @@ import { McpFingerprintSchema, McpIdSchema } from '@wivyn/accord';
 import { fail } from './policy.js';
 
 export const McpSettingsSchema = z.strictObject({
-  version: z.literal(1), privateHistory: z.boolean(),
+  version: z.literal(1),
   servers: z.array(z.strictObject({ id: McpIdSchema, identity: McpFingerprintSchema, enabled: z.boolean(), tools: z.array(McpFingerprintSchema).max(32) })).max(8),
-}).refine(v => new Set(v.servers.map(s => s.id)).size === v.servers.length && v.servers.every(s => new Set(s.tools).size === s.tools.length) && (v.privateHistory || v.servers.length === 0));
+}).refine(v => new Set(v.servers.map(s => s.id)).size === v.servers.length && v.servers.every(s => new Set(s.tools).size === s.tools.length));
 export type McpSettings = z.infer<typeof McpSettingsSchema>;
 export interface McpSettingsPort {
   load(): Promise<unknown>;
   /** Must resolve only after durable commit; failures are ambiguous and latch service closed. */
   save(value: McpSettings): Promise<void>;
 }
-export const initialSettings = (): McpSettings => ({ version: 1, privateHistory: false, servers: [] });
+export const initialSettings = (): McpSettings => ({ version: 1, servers: [] });
 export function validateSettings(value: unknown): McpSettings {
   const parsed = McpSettingsSchema.safeParse(value);
   return parsed.success ? parsed.data : fail('settings_unavailable');
@@ -28,8 +28,7 @@ export function createMcpSettingsPort(harness: Harness): McpSettingsPort {
       const settings = validateSettings(value);
       await harness.commit(async tx => {
         const doc = await tx.doc(McpSettingsDoc);
-        const prior = validateSettings(doc);
-        doc.privateHistory = prior.privateHistory || settings.privateHistory;
+        validateSettings(doc);
         doc.servers = settings.servers;
       }, ctx);
     },

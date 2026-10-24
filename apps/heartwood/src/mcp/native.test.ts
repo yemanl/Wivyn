@@ -93,7 +93,6 @@ for (const interrupted of [false, true]) test(`real Pi 1.2.0 Harness/SQLite Tool
     harness = await open(false);
     const snapshot = await service!.snapshot(); assert.equal(snapshot.servers[0]!.enabled, true); assert.equal(snapshot.servers[0]!.status, 'disconnected');
     harness.resume(); await harness.waitForIdle(ctx); assert.equal(await f.count(), 1);
-    assert.equal(service!.requiresPrivateTransport(), true);
   } finally { await service?.close(); await harness.close(ctx); await g.close(); await f.cleanup(); }
 });
 

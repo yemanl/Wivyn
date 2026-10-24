@@ -179,28 +179,3 @@ test('configuration is opt-in, explicit, and fails closed', () => {
   assert.equal(providerFromEnvironment(env).readiness, 'not_configured');
   assert.equal(providerFromEnvironment({ ...env, WIVYN_MODEL_API_KEY: 'test', WIVYN_MODEL_BASE_URL: 'http://foreign.example/v1' }).readiness, 'misconfigured');
 });
-
-test('HTTP admission and polling expose app contracts over the actual durable adapter', async () => {
-  const { startEngine } = await import('./server.js');
-  const directory = await mkdtemp(join(tmpdir(), 'wivyn-http-'));
-  const gateway = await fakeGateway();
-  const agent = await openAgent({ dataDirectory: directory, provider: gateway.config() });
-  const server = await startEngine({ port: 0, agent });
-  try {
-    const address = server.address();
-    assert.ok(address && typeof address !== 'string');
-    const base = `http://127.0.0.1:${address.port}`;
-    const initial = await (await fetch(`${base}/conversation`)).json();
-    const input = { schemaVersion: 1, conversationId: initial.conversationId, requestId: randomUUID(), message: 'Synthetic HTTP diagnostic.' };
-    const post = (body: unknown) => fetch(`${base}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const response = await post(input);
-    assert.equal(response.status, 202);
-    assert.deepEqual(await response.json(), { schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
-    await settled(agent);
-    const snapshot = await (await fetch(`${base}/conversation`)).json();
-    assert.deepEqual(outcomes(SnapshotSchema.parse(snapshot))[0]?.outcome, { status: 'answered', answer: 'Deterministic answer.' });
-    assert.equal((await post({ ...input, message: 'Conflicting payload.' })).status, 409);
-    assert.equal((await post(input)).status, 202);
-    assert.equal(gateway.calls(), 1);
-  } finally { await server.shutdown(); await gateway.close(); await rm(directory, { recursive: true, force: true }); }
-});

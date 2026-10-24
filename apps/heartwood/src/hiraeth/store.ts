@@ -15,21 +15,13 @@ import { MAX_SUPPRESSIONS, isMemorySuppressed, memoryFingerprint, memoryIdentity
 
 const AutoOriginalSchema = MemoryCreateSchema.extend({ source: AutoMemorySourceSchema, identity: AutoMemoryIdentitySchema });
 const PersistedRecordSchema = MemoryRecordSchema.safeExtend({ authority: MemoryAuthoritySchema });
-const LegacyRecordSchema = MemoryCreateSchema.extend({
-  createdAt: z.iso.datetime({ precision: 3 }), updatedAt: z.iso.datetime({ precision: 3 }),
-  revision: MemoryRecordSchema.shape.revision,
-}).refine(value => value.updatedAt >= value.createdAt);
-const LegacyStateSchema = z.strictObject({
-  everWritten: z.boolean(), entries: z.array(z.strictObject({ record: LegacyRecordSchema, original: MemoryCreateSchema })).max(256),
-});
 const StateSchema = z.strictObject({
-  everWritten: z.boolean(),
   entries: z.array(z.strictObject({ record: PersistedRecordSchema, original: z.union([MemoryCreateSchema, AutoOriginalSchema]) })).max(256),
 }).superRefine((state, ctx) => {
   const identities = state.entries.map(entry => memoryIdentityKey(entry.record)).filter(key => key !== undefined);
-  if ((!state.everWritten && state.entries.length > 0) || new Set(state.entries.map(entry => entry.record.id)).size !== state.entries.length ||
+  if (new Set(state.entries.map(entry => entry.record.id)).size !== state.entries.length ||
       new Set(identities).size !== identities.length) {
-    ctx.addIssue({ code: 'custom', message: 'Invalid memory identities or privacy marker' });
+    ctx.addIssue({ code: 'custom', message: 'Invalid memory identities' });
   }
   for (const { record, original } of state.entries) {
     if (record.id !== original.id || !same(record.source, original.source) ||
@@ -48,15 +40,7 @@ type Canonical<T> = T extends (infer U)[] ? Canonical<U>[] : T extends object ? 
 type State = Canonical<z.infer<typeof StateSchema>>;
 export const MemoryStoreDoc = defineDoc<State>({
   kind: 'wivyn.memory.store', version: 2, scope: 'session',
-  initial: () => ({ everWritten: false, entries: [] }),
-  migrate(value, fromVersion) {
-    if (fromVersion !== 1) throw new MemoryStoreError('corrupt_store');
-    const legacy = LegacyStateSchema.safeParse(value);
-    if (!legacy.success || !same(legacy.data, value)) throw new MemoryStoreError('corrupt_store');
-    return validate({ ...legacy.data, entries: legacy.data.entries.map(entry => ({
-      original: entry.original, record: { ...entry.record, authority: 'user' as const },
-    })) });
-  },
+  initial: () => ({ entries: [] }),
 });
 function same(a: unknown, b: unknown): boolean { return isDeepStrictEqual(a, b); }
 function payload({ id, category, scope, text, source }: Pick<MemoryRecord, 'id' | 'category' | 'scope' | 'text' | 'source'>) { return { id, category, scope, text, source }; }
@@ -77,13 +61,12 @@ const lexical = (value: string) => value.normalize('NFKC').toLowerCase();
 const compareId = (a: MemoryRecord, b: MemoryRecord) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 /** Engine-only adapter over the existing Harness; it never opens storage or installs tools. */
-export function createMemoryStore(harness: Harness, context: Context = BACKGROUND_CONTEXT): MemoryWritePort & { hasEverStored(): Promise<boolean> } {
+export function createMemoryStore(harness: Harness, context: Context = BACKGROUND_CONTEXT): MemoryWritePort {
   const read = async () => {
     const state = await harness.snapshot(MemoryStoreDoc, context);
-    return state === undefined ? { everWritten: false, entries: [] } : validate(state);
+    return state === undefined ? { entries: [] } : validate(state);
   };
   return {
-    async hasEverStored() { return (await read()).everWritten; },
     async list(input = {}) {
       const filter = MemoryListSchema.parse(input);
       return structuredClone((await read()).entries.map(entry => entry.record).filter(record => matches(record, filter)).sort(compareId));
@@ -117,7 +100,6 @@ export function createMemoryStore(harness: Harness, context: Context = BACKGROUN
         const now = new Date().toISOString();
         const record = { ...original, authority: 'user' as const, createdAt: now, updatedAt: now, revision: 1 };
         state.entries.push({ record, original });
-        state.everWritten = true;
         return structuredClone(record);
       }, context);
     },
@@ -214,7 +196,6 @@ export async function applyAutoDecisionInTx(tx: Tx, input: AutoMemoryDecision, t
     const original = { id: randomUUID(), category: candidate.category, scope: candidate.scope, text: candidate.text, identity: candidate.identity, source };
     const record = PersistedRecordSchema.parse({ ...original, authority: 'automatic', createdAt: now, updatedAt: now, revision: 1 }) as State['entries'][number]['record'];
     state.entries.push({ record, original });
-    state.everWritten = true;
     return result('added', 'created', record);
   }
   const target = state.entries.find(entry => entry.record.id === decision.targetId);

@@ -1,5 +1,7 @@
 # Architecture
 
+WIVYN-33 removes the HTTP adapter, workspace grants, file Actions and approval wiring, sticky privacy flags and Hiraeth v1 migrations. Heartwood serves private Electron IPC only. Ordinary chat uses native tools directly; frozen background tasks retain scoped accounting and cancellation. Task/Routine/Inbox code remains frozen under ADR-0014. Main's single-submission pending-journal fallback remains reserved for WIVYN-34. Historical sections below are superseded where they describe those removed v1 paths.
+
 Status: **Pi Durable + SQLite Engine merged in [PR #4](https://github.com/Yeman-sker/Wivyn/pull/4)**. Electron Desktop and real Playwright window E2E are merged. Issue #21 adds independent durable conversations on this baseline. Installer/release packaging remains deferred. See [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md), [DESKTOP](DESKTOP.md) and [E2E](E2E.md).
 
 ## Current implementation

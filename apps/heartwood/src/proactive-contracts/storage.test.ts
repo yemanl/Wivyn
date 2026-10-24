@@ -13,7 +13,7 @@ import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite
 import { BackgroundTasksDoc, createBackgroundTaskService, hasBackgroundTaskHistory } from '../tasks/service.js';
 import { providerFromEnvironment } from '../provider.js';
 
-const Manifest = defineDoc<{ migrated: boolean; active: string[]; count: number; pages: number; privateHistory: boolean }>({ kind: 'preflight.task.manifest', scope: 'session', version: 1, initial: () => ({ migrated: false, active: [], count: 0, pages: 0, privateHistory: false }) });
+const Manifest = defineDoc<{ migrated: boolean; active: string[]; count: number; pages: number }>({ kind: 'preflight.task.manifest', scope: 'session', version: 1, initial: () => ({ migrated: false, active: [], count: 0, pages: 0 }) });
 type Legacy = NonNullable<Awaited<ReturnType<typeof legacy>>>['tasks'][number];
 const legacy = (h: Harness) => h.snapshot(BackgroundTasksDoc, context);
 const Records = defineDocFamily<{ row: Legacy | null }, null>({ kind: 'preflight.task.record', scope: 'session', version: 1, family: true, initial: () => ({ row: null }) });
@@ -35,7 +35,7 @@ async function append(tx: Tx, row: Legacy) {
   record.row = JSON.parse(JSON.stringify(row)) as Legacy;
   const page = Math.floor(m.count / 16);
   (await tx.doc(Pages, String(page), null)).ids.push(row.taskId);
-  m.count++; m.pages = page + 1; m.privateHistory = true;
+  m.count++; m.pages = page + 1;
 }
 async function migrate(h: Harness, interrupted = false) {
   const old = await legacy(h);
@@ -45,7 +45,7 @@ async function migrate(h: Harness, interrupted = false) {
     if (m.migrated) return;
     const current = await tx.doc(BackgroundTasksDoc);
     for (const row of current.tasks) await append(tx, JSON.parse(JSON.stringify(row)) as Legacy);
-    m.privateHistory = true; m.migrated = true;
+    m.migrated = true;
     if (interrupted) throw new Error('synthetic interrupted commit');
   }, context);
 }

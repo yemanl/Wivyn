@@ -1,5 +1,9 @@
 # GUI and engine transport contract
 
+## WIVYN-33 current transport
+
+Heartwood exposes only the private Electron worker port. HTTP routes, the transport option and file Action request/reply variants are removed. Capability v5 retains Skills and Activity; `actions_list`, `action_decide` and `action_resume` are rejected as unknown operations. Shared health, submission and admission envelopes remain. There are no sticky privacy markers or v1 memory migrations. Ordinary chat has no legacy dispatch policy or provider tool filtering. Frozen Task/Routine contracts and Inbox navigation target DTOs remain, but an old Action target cannot resolve an executable Action. Main's legacy single-submission journal fallback is reserved for WIVYN-34 and remains unchanged. Historical protocol sections below record earlier versions and are superseded by this section where they refer to removed behavior.
+
 ## Conversation projects (WIVYN-26 and WIVYN-41)
 
 `ConversationMetadata.project` is `null | { cwd: string, branch: string | null }`. Legacy absent values parse as null. The cwd is an absolute canonical existing directory chosen by Main. Branch is current display metadata from `git symbolic-ref`, or null for non-repositories, detached HEAD, or unavailable Git.

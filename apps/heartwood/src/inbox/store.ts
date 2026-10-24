@@ -16,11 +16,11 @@ const integer = z.number().int().nonnegative().safe();
 export const ManifestSchema = z.strictObject({
   version: z.literal(1), key: z.string().regex(/^[a-f0-9]{64}$/), count: integer,
   consumed: z.strictObject({ tasks: integer, routines: integer }),
-  settings: ResidentSettingsSchema, notified: integer, privateHistory: z.literal(true),
+  settings: ResidentSettingsSchema, notified: integer,
 }).refine(v => v.notified <= v.count);
 export const InboxManifest = defineDoc<z.infer<typeof ManifestSchema>>({ kind: 'wivyn.inbox.manifest', scope: 'session', version: 1,
   initial: () => ({ version: 1, key: randomBytes(32).toString('hex'), count: 0, consumed: { tasks: 0, routines: 0 },
-    settings: { enabled: false, notifications: false }, notified: 0, privateHistory: true }) });
+    settings: { enabled: false, notifications: false }, notified: 0 }) });
 export const RowSchema = z.strictObject({ item: InboxItemSchema, source: z.enum(['tasks', 'routines']), fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   notification: z.enum(['pending', 'claimed', 'sent', 'failed']) });
 export const InboxRows = defineDocFamily<{ row: z.infer<typeof RowSchema> | null }, null>({ kind: 'wivyn.inbox.item', scope: 'session', version: 1, family: true, initial: () => ({ row: null }) });

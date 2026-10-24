@@ -1,55 +1,29 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { request } from 'node:http';
-import { HealthSchema, SnapshotSchema, MAX_BODY_BYTES } from '@wivyn/accord';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openAgent } from '../apps/heartwood/src/agent.js';
+import { SubmissionSchema, SnapshotSchema } from '@wivyn/accord';
+import { AdmissionError, openAgent } from '../apps/heartwood/src/agent.js';
 import { providerFromEnvironment } from '../apps/heartwood/src/provider.js';
-import { startEngine } from '../apps/heartwood/src/server.js';
 
-export async function smoke() {
-  const directory = await mkdtemp(join(tmpdir(), 'wivyn-smoke-'));
-  const agent = await openAgent({ dataDirectory: directory, provider: providerFromEnvironment({}) });
-  const server = await startEngine({ port: 0, agent });
-  try {
-    const address = server.address();
-    assert.ok(address !== null && typeof address !== 'string');
-    assert.equal(address.address, '127.0.0.1');
-    const base = `http://127.0.0.1:${address.port}`;
-    const health = await fetch(`${base}/health`);
-    assert.equal(health.status, 200);
-    assert.equal(health.headers.get('Access-Control-Allow-Origin'), null);
-    assert.deepEqual(HealthSchema.parse(await health.json()), { schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent: 'not_configured' });
-    const snapshot = SnapshotSchema.parse(await (await fetch(`${base}/conversation`)).json());
-    assert.deepEqual(snapshot.turns, []);
-    const submission = { schemaVersion: 1, requestId: randomUUID(), conversationId: randomUUID(), message: 'Smoke test' };
-    const response = await fetch(`${base}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(submission) });
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { error: 'agent_not_configured' });
-    for (const origin of ['http://127.0.0.1:5173', 'https://untrusted.example', 'null']) {
-      assert.equal((await fetch(`${base}/health`, { headers: { Origin: origin } })).status, 403);
-    }
-    assert.equal((await fetch(`${base}/messages`, { method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/json' }, body: JSON.stringify(submission) })).status, 403);
-    assert.equal((await fetch(`${base}/messages`, { method: 'OPTIONS' })).status, 404);
-    assert.equal(await new Promise<number | undefined>((resolve, reject) => {
-      const req = request(`${base}/health`, { headers: { Host: `rebind.example:${address.port}` } }, res => { res.resume(); resolve(res.statusCode); });
-      req.on('error', reject); req.end();
-    }), 403);
-    for (const [body, status] of [['{', 400], ['{}', 400], ['x'.repeat(MAX_BODY_BYTES + 1), 413]] satisfies [string, number][]) {
-      assert.equal((await fetch(`${base}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, status);
-    }
-    assert.equal((await fetch(`${base}/messages`, { method: 'POST', body: '{}' })).status, 415);
-    assert.equal((await fetch(`${base}/missing`)).status, 404);
-    assert.equal((await fetch(`${base}/health`, { method: 'POST' })).status, 404);
-  } finally {
-    await server.shutdown();
-    await rm(directory, { recursive: true, force: true });
-  }
+const directory = await mkdtemp(join(tmpdir(), 'wivyn-smoke-'));
+const options = { dataDirectory: join(directory, 'data'), home: join(directory, 'home'), provider: providerFromEnvironment({}) };
+let agent = await openAgent(options);
+try {
+  assert.equal(agent.readiness(), 'not_configured');
+  const initial = SnapshotSchema.parse(await agent.snapshot());
+  assert.deepEqual(initial.turns, []);
+  await assert.rejects(agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: initial.conversationId, requestId: randomUUID(), message: 'Synthetic runtime smoke.' })), error => error instanceof AdmissionError && error.code === 'agent_not_configured');
+  await assert.rejects(openAgent(options), /locked/);
+  const created = await agent.createConversation(randomUUID());
+  await agent.close();
+  agent = await openAgent(options);
+  assert.equal((await agent.snapshot()).conversationId, initial.conversationId);
+  assert.ok((await agent.listConversations()).conversations.some(item => item.conversationId === created.conversationId));
+  assert.deepEqual(SnapshotSchema.parse(await agent.snapshot(created.conversationId)).turns, []);
+} finally {
+  await agent.close();
+  await rm(directory, { recursive: true, force: true });
 }
-
-if (process.argv[1]?.endsWith('/smoke.ts')) {
-  await smoke();
-  process.stdout.write('API smoke passed. Health, not configured agent, validation, origin rejection, Host, body limits, and loopback binding verified.\n');
-}
+process.stdout.write('Private Heartwood runtime smoke passed. Keyless startup, admission rejection, exclusive ownership and conversation restart persistence verified.\n');

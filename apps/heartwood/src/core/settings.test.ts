@@ -96,61 +96,6 @@ test('Vines executes a real TS extension, replaces it live, retains a valid vers
   } finally { await vines.close(); await rm(home, { recursive: true, force: true }); }
 });
 
-test('HTTP diagnostics refuse MCP configuration before starting its process', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'wivyn-http-plugins-'));
-  const marker = join(home, 'started');
-  try {
-    await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: {
-      command: process.execPath, args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'started')`],
-    } } }));
-    await assert.rejects(openAgent({ home, dataDirectory: join(home, 'data'), transport: 'http', provider: providerFromEnvironment({}) }));
-    await assert.rejects(stat(marker), { code: 'ENOENT' });
-  } finally { await rm(home, { recursive: true, force: true }); }
-});
-
-test('HTTP diagnostics reject home Vines before evaluating module side effects', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'wivyn-http-vines-'));
-  const marker = join(home, 'evaluated');
-  try {
-    await mkdir(join(home, 'extensions'));
-    await writeFile(join(home, 'extensions', 'side-effect.mjs'), `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'evaluated'); export default { name: 'side-effect' };`);
-    await assert.rejects(openAgent({ home, dataDirectory: join(home, 'data'), transport: 'http', provider: providerFromEnvironment({}) }));
-    await assert.rejects(stat(marker), { code: 'ENOENT' });
-    await assert.rejects(stat(join(home, 'data', 'engine.lock')), { code: 'ENOENT' });
-  } finally { await rm(home, { recursive: true, force: true }); }
-});
-
-test('HTTP diagnostics never load home Vines or skill prompts added after startup', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'wivyn-http-late-files-'));
-  let body = '';
-  const server = createServer(async (request, response) => {
-    for await (const chunk of request) body += chunk;
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    response.end('data: ' + JSON.stringify({ id: 'late-files', object: 'chat.completion.chunk', created: 1, model: 'fixture', choices: [{ index: 0, delta: { role: 'assistant', content: 'diagnostic' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n');
-  });
-  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
-  const address = server.address(); assert.ok(address && typeof address !== 'string');
-  const agent = await openAgent({ home, dataDirectory: join(home, 'data'), transport: 'http', provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'fixture', WIVYN_MODEL_API_KEY: 'synthetic-key' }) });
-  const marker = join(home, 'evaluated');
-  try {
-    await mkdir(join(home, 'extensions'), { recursive: true });
-    await writeFile(join(home, 'extensions', 'late.mjs'), `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'evaluated'); export default { name: 'late' };`);
-    await mkdir(join(home, 'skills', 'late'));
-    await writeFile(join(home, 'skills', 'late', 'SKILL.md'), '---\nname: late\ndescription: PRIVATE_LATE_SKILL\n---\nPrivate instructions');
-    await pause(900);
-    const conversationId = (await agent.snapshot()).conversationId;
-    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'diagnostic' }), 'http');
-    await until(async () => (await agent.snapshot()).turns[0]?.status === 'answered');
-    assert.equal(body.includes('PRIVATE_LATE_SKILL'), false);
-    assert.equal(body.includes('tool_search'), false);
-    await assert.rejects(stat(marker), { code: 'ENOENT' });
-    await assert.rejects(agent.settings.get());
-    await assert.rejects(agent.settings.skill('late'));
-    await assert.rejects(agent.settings.model({ provider: 'fixture', baseUrl: 'http://localhost/v1', modelId: 'fixture', apiKey: 'synthetic-key' }));
-    await assert.rejects(stat(join(home, 'config.json')), { code: 'ENOENT' });
-  } finally { await agent.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); await rm(home, { recursive: true, force: true }); }
-});
-
 test('invalid Web configuration rejects before any MCP subprocess starts', async () => {
   const home = await mkdtemp(join(tmpdir(), 'wivyn-invalid-web-'));
   const marker = join(home, 'started');

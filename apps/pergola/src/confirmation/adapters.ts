@@ -1,49 +1,14 @@
 // Engine records → the one confirmation shape. Pure functions: the card never sees raw records,
 // and each answer is built from the record itself, so a retry carries the same identity.
-import type { ActionDecision, ActionResult, DesktopBridge, ExecutionBudget, ReviewedTaskAdmission, Routine, RoutineProposalView, RunNowInput } from '@wivyn/accord';
+import type { DesktopBridge, ExecutionBudget, ReviewedTaskAdmission, Routine, RoutineProposalView, RunNowInput } from '@wivyn/accord';
 import { scheduleText } from '../routines/describe';
 import type { Answer } from './answer-guard';
 import type { ConfirmationModel, ConfirmationStatus, Effect } from './model';
 
-const lineCount = (text: string) => (text === '' ? 0 : text.replace(/\n$/, '').split('\n').length);
 
 const budgetEffect = (budget: ExecutionBudget): Effect => ({
   sign: '+',
   text: `额度：最多 ${budget.modelRequests} 次模型请求 · ${budget.toolCalls} 次工具调用 · ${Math.ceil(budget.durationMs / 60_000)} 分钟`,
-});
-
-const actionStatus = ({ status, reason }: ActionResult): ConfirmationStatus => {
-  if (status === 'proposed') return 'pending';
-  if (status === 'applied') return 'done';
-  if (status === 'stale') return reason === 'expired' ? 'expired' : 'stale';
-  return status;
-};
-
-/** A file Action. Replacing overwrites existing content, so it is irreversible and needs a hold. */
-export function fromActionResult(result: ActionResult): ConfirmationModel {
-  const { proposal } = result;
-  const replace = proposal.operation === 'replace_text';
-  const after = lineCount(proposal.preview.after);
-  return {
-    source: '文件 Action',
-    title: replace ? '替换文件内容' : '新建文件',
-    summary: proposal.path,
-    effects: replace
-      ? [{ sign: '~', text: proposal.path }, { sign: '−', text: `移除原有 ${lineCount(proposal.preview.before ?? '')} 行` }, { sign: '+', text: `写入 ${after} 行` }]
-      : [{ sign: '+', text: proposal.path }, { sign: '+', text: `写入 ${after} 行` }],
-    terms: ['只按这份预览写入；批准前文件有变化则不会执行。'],
-    expiresAt: proposal.expiresAt,
-    irreversible: replace,
-    approveLabel: replace ? '长按批准替换' : '批准',
-    denyLabel: '拒绝',
-    status: actionStatus(result),
-  };
-}
-
-/** The exact decision for this proposal: same proposal, same digest, every time. */
-export const actionDecision = ({ proposal }: ActionResult, answer: Answer): ActionDecision => ({
-  schemaVersion: 1, proposalId: proposal.proposalId, conversationId: proposal.conversationId,
-  proposalDigest: proposal.proposalDigest, decision: answer,
 });
 
 /** Run a Routine once now, outside its schedule. Denying only closes the card. */

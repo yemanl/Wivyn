@@ -12,7 +12,6 @@ import { Harness, defineDoc, createRegistry } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { SubmissionSchema } from '@wivyn/accord';
 import { openAgent, type Agent } from './agent.js';
-import { openAgent as openLegacyAgent } from './fixtures/legacy-agent.js';
 import { providerFromEnvironment } from './provider.js';
 import { readPending, writePending } from '../../desktop/src/pending.js';
 
@@ -156,54 +155,6 @@ test('native A/B answers with a withheld client ACK close twice, release storage
   }
 });
 
-test('upgrade from pre-change root SQLite + legacy journal preserves exact UUID, order, answers and pending retry idempotently', async () => {
-  const f = await fixture();
-  let legacy = await openLegacyAgent({ dataDirectory: f.directory, provider: f.provider });
-  let agent: Agent | undefined;
-  try {
-    const root = (await legacy.snapshot()).conversationId;
-    const committed = input(root, 'Legacy committed'); await legacy.submit(committed);
-    await until(async () => (await legacy.snapshot()).requests[0]?.outcome.status === 'answered');
-    const pending = input(root, 'Legacy HOLD'); await legacy.submit(pending);
-    await until(() => f.calls.length === 2);
-    const absent = input(root, 'Legacy absent admission');
-    const journal = join(f.directory, 'desktop-pending.json');
-    await writeFile(journal, JSON.stringify(absent), { mode: 0o600 });
-    const before = await legacy.snapshot(); await legacy.close();
-    for (let n = 0; n < 2; n++) {
-      agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
-      assert.equal((await agent.listConversations()).conversations[0]?.conversationId, root);
-      assert.deepEqual(await agent.pins.read(), { revision: 0, conversationIds: [] });
-      assert.deepEqual(outcomes(await agent.snapshot()), before.requests);
-      assert.deepEqual(await readPending(journal), [absent]);
-      await agent.close(); agent = undefined;
-    }
-    agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
-    await agent.pins.set({ conversationId: root, pinned: true });
-    await agent.close();
-    agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
-    assert.deepEqual(await agent.pins.read(), { revision: 1, conversationIds: [root] });
-    assert.deepEqual(outcomes(await agent.snapshot()), before.requests);
-    assert.equal(f.calls.length, 2);
-    await agent.close();
-    f.release(); agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
-    await agent.submit((await readPending(journal))[0]!); await agent.submit(absent);
-    const result = await answered(agent, root);
-    assert.deepEqual(outcomes(result).map(item => item.requestId), [committed.requestId, pending.requestId, absent.requestId]);
-    assert.deepEqual(outcomes(result)[0], before.requests[0]);
-    assert.equal(f.calls.length, 4);
-    const other = await agent.createConversation();
-    const second = input(other.conversationId, 'Other pending');
-    await writePending(journal, [absent, second]);
-    assert.deepEqual(await readPending(journal), [absent, second]);
-    if (process.platform !== 'win32') assert.equal((await stat(journal)).mode & 0o777, 0o600);
-    await assert.rejects(writePending(journal, [absent, { ...absent, requestId: randomUUID() as typeof absent.requestId }]));
-    assert.deepEqual(await readPending(journal), [absent, second]);
-    await writeFile(journal, '{broken'); await assert.rejects(readPending(journal));
-    assert.equal(await readFile(journal, 'utf8'), '{broken');
-  } finally { await agent?.close(); await legacy.close(); await f.close(); }
-});
-
 test('invalid persisted registry fails closed without replacing history or IDs', async () => {
   const f = await fixture();
   const agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
@@ -252,26 +203,4 @@ test('two independently pending native tasks recover across reopen, including ar
     assert.deepEqual(outcomes(await agent.snapshot(c)), outcomes(cs));
     assert.equal(f.calls.length, 5);
   } finally { await agent.close(); await f.close(); }
-});
-
-test('strict v1 HTTP stays root-only after native conversations are added privately', async () => {
-  const { startEngine } = await import('./server.js');
-  const f = await fixture();
-  const agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
-  const root = (await agent.snapshot()).conversationId;
-  const second = await agent.createConversation();
-  const server = await startEngine({ port: 0, agent });
-  try {
-    const address = server.address(); assert.ok(address && typeof address !== 'string');
-    const url = `http://127.0.0.1:${address.port}`;
-    const secondInput = input(second.conversationId, 'Private second conversation');
-    const post = (body: unknown) => fetch(url + '/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const rejected = await post(secondInput);
-    assert.equal(rejected.status, 404); assert.deepEqual(await rejected.json(), { error: 'unknown_conversation' });
-    assert.equal((await fetch(url + '/conversations')).status, 404);
-    assert.equal((await (await fetch(url + '/conversation')).json()).conversationId, root);
-    assert.equal((await post(input(root, 'Root diagnostic'))).status, 202);
-    await answered(agent, root);
-    assert.deepEqual(outcomes(await agent.snapshot(second.conversationId)), []);
-  } finally { await server.shutdown(); await agent.close(); await f.close(); }
 });

@@ -30,38 +30,6 @@ async function fixture(t: TestContext) {
   };
 }
 
-test('native SQLite v1 migration preserves edited records, original retries and sticky marker through restart', async t => {
-  const f = await fixture(t);
-  const original = { ...manual(), source: { kind: 'manual' as const, conversationId: randomUUID() } };
-  const untouched = manual('Use Unicode 中文');
-  const createdAt = '2026-01-01T00:00:00.000Z';
-  const record = { ...original, text: 'Edited by user', createdAt, updatedAt: '2026-01-02T00:00:00.000Z', revision: 3 };
-  const second = { ...untouched, createdAt, updatedAt: createdAt, revision: 1 };
-  const legacy = defineDoc({ kind: 'wivyn.memory.store', version: 1, scope: 'session', initial: () => ({ everWritten: true, entries: [{ original, record }, { original: untouched, record: second }] }) });
-  await f.harness.commit(async tx => { await tx.doc(legacy); }, context);
-  const rootId = (await f.harness.root(context)).id;
-  await f.reopen();
-  assert.equal((await f.harness.root(context)).id, rootId);
-  assert.deepEqual(await f.store.get(original.id), { ...record, authority: 'user' });
-  assert.deepEqual(await f.store.create(original), { ...record, authority: 'user' });
-  assert.deepEqual(await f.store.create(untouched), { ...second, authority: 'user' });
-  assert.equal((await f.store.get(original.id))?.identity, undefined);
-  assert.deepEqual((await f.harness.snapshot(MemoryStoreDoc, context))?.entries.map(row => row.original), [original, untouched]);
-  await f.reopen();
-  assert.deepEqual(await f.store.get(original.id), { ...record, authority: 'user' });
-  await f.store.remove({ id: original.id, expectedRevision: 3 });
-  await f.store.remove({ id: untouched.id, expectedRevision: 1 });
-  await f.reopen();
-  assert.equal(await f.store.hasEverStored(), true);
-  assert.deepEqual(await f.store.list(), []);
-  // A historical already-empty v1 document must retain its privacy marker too.
-  const g = await fixture(t);
-  const empty = defineDoc({ kind: 'wivyn.memory.store', version: 1, scope: 'session', initial: () => ({ everWritten: true, entries: [] }) });
-  await g.harness.commit(async tx => { await tx.doc(empty); }, context);
-  await g.reopen();
-  assert.equal(await g.store.hasEverStored(), true);
-});
-
 test('atomic auto identity dedupe, trusted provenance, revision checks, replay and user authority', async t => {
   const f = await fixture(t);
   const c = candidate(); const e = evidence();
@@ -73,7 +41,6 @@ test('atomic auto identity dedupe, trusted provenance, revision checks, replay a
   assert.equal(row.authority, 'automatic');
   assert.deepEqual(row.source, { kind: 'auto', conversationId: e.conversationId, requestId: e.requestId, evidenceHash: e.evidenceHash });
   assert.ok(MemoryRecordSchema.safeParse(row).success);
-  assert.equal(await f.store.hasEverStored(), true);
   assert.deepEqual(await f.store.search({ query: 'concise' }), [row]);
   assert.equal(MemoryCreateSchema.safeParse({ ...manual(), source: row.source }).success, false);
   assert.equal(MemoryCreateSchema.safeParse({ ...manual(), authority: 'automatic' }).success, false);
@@ -109,7 +76,6 @@ test('identity suppression survives deletion, different requests and restart; ma
   assert.ok(recreated);
   assert.equal((await f.apply({ action: 'add', candidate: c })).reason, 'suppressed');
   assert.equal((await f.policy.get()).suppressions.length, 1);
-  assert.equal(await f.store.hasEverStored(), true);
 });
 
 test('legacy manual fingerprint backstop normalizes Unicode/whitespace, preserves exact project labels', async t => {
@@ -131,7 +97,6 @@ test('toggle is durable and final-write authoritative; bounded store never evict
   await f.policy.setAutomaticEnabled(false);
   await f.reopen();
   assert.equal((await f.apply({ action: 'add', candidate: candidate() })).reason, 'disabled');
-  assert.equal(await f.store.hasEverStored(), false);
   await f.policy.setAutomaticEnabled(true);
   assert.deepEqual(await f.store.list(), [], 'enablement schedules no retrospective work');
   const rows = await Promise.all(Array.from({ length: 256 }, (_, i) => f.store.create(manual(`Manual ${i}`))));
@@ -192,7 +157,6 @@ test('malformed provenance, evidence mismatch, noop/skip and rolled-back combine
     throw new Error('receipt failed');
   }, context), /receipt failed/);
   assert.deepEqual(await f.store.list(), []);
-  assert.equal(await f.store.hasEverStored(), false);
 });
 
 test('v2 corruption rejects missing authority, changed identity, duplicate identities and invalid automatic provenance', async t => {
@@ -217,7 +181,7 @@ test('v2 corruption rejects missing authority, changed identity, duplicate ident
       await assert.rejects(f.store.list(), /corrupt_store/);
       await assert.rejects(f.apply({ action: 'add', candidate: candidate() }), /corrupt_store/);
       await f.reopen();
-      await assert.rejects(f.store.hasEverStored(), /corrupt_store/);
+      await assert.rejects(f.store.list(), /corrupt_store/);
       assert.deepEqual(await f.harness.snapshot(MemoryStoreDoc, context), before);
     });
   }
@@ -244,7 +208,6 @@ test('a full policy blocks writes before any further delete and leaves existing 
     policy.suppressions = Array.from({ length: MAX_SUPPRESSIONS }, (_, i) => ({ kind: 'identity', key: i.toString(16).padStart(64, '0') }));
   }, context);
   assert.equal((await f.apply({ action: 'add', candidate: candidate() })).reason, 'suppression_capacity');
-  assert.equal(await f.store.hasEverStored(), false);
   await assert.rejects(f.policy.setAutomaticEnabled(true), /capacity/);
 });
 

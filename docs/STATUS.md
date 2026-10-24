@@ -1,5 +1,11 @@
 # Implementation status
 
+## WIVYN-33 v1 cleanup
+
+The HTTP listener and diagnostic scripts, file Action service and approval IPC/UI, workspace grant tools, sticky privacy flags and Hiraeth v1 migration are removed. Ordinary chat uses the native tools without the old dispatch policy or provider tool filtering. Frozen background tasks retain scoped accounting, cancellation and deadlines. Inbox, Routines, Run now, tray and notifications stay frozen under ADR-0014. Shared Ask/Task/Routine confirmation components remain.
+
+Main's single-submission pending-journal fallback in `apps/desktop/src/pending.ts` and its compatibility tests are intentionally unchanged. WIVYN-34 reserves that removal for acceptance through real Wivyn coding. Frozen Inbox Action destination DTOs and task storage handling remain; no Action producer or executable approval endpoint remains. Integration verification is recorded in `.audit/WIVYN-33-integration.tsv`. CI retains `pnpm smoke`, which now checks the private Heartwood runtime. WIVYN-33 remains partial until the reserved WIVYN-34 acceptance slice is removed. Historical sections below describe prior implementations.
+
 ## Conversation projects (WIVYN-26 and WIVYN-41)
 
 New project conversations and the transcript header open a Main-owned directory picker. Heartwood canonicalizes the directory and atomically saves it with native `pi.agent.cwd`; Tendril and Mien use it immediately and after reopen. The header shows title, directory, and the current Git branch when available. Removing the project restores the home directory. Project selection and clearing reject during pending turns, serialized with admission through native submission. The header and Composer share the same turn lock. A held-provider Harness regression verifies the actual bash write stays in the original directory. Ordinary chats group by full project path with a basename label; unbound chats appear under 日常. Pins retain manual ordering and archives remain separate.

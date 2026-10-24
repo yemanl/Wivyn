@@ -34,7 +34,6 @@ test('session memory is shared by independent native conversations; keyless rest
   assert.deepEqual(await f.store.list(), []);
   assert.equal(await f.store.get(randomUUID()), null);
   assert.deepEqual(await f.store.search({ query: 'English' }), []);
-  assert.equal(await f.store.hasEverStored(), false);
   assert.equal(await f.harness.snapshot(MemoryStoreDoc, context), undefined, 'reads do not create the doc');
   const a = await f.harness.root(context);
   const b = await f.harness.createConversation({ ownership: { kind: 'ownerless' } }, context);
@@ -55,9 +54,7 @@ test('session memory is shared by independent native conversations; keyless rest
   assert.deepEqual((await f.store.get(original.id))?.source, original.source);
   assert.deepEqual(await f.store.remove({ id: original.id, expectedRevision: 1 }), { deleted: true });
   assert.deepEqual(await f.store.remove({ id: original.id, expectedRevision: 1 }), { deleted: false });
-  assert.equal(await f.store.hasEverStored(), true);
   await f.reopen();
-  assert.equal(await f.store.hasEverStored(), true);
   assert.deepEqual(await f.store.list(), []);
   assert.deepEqual(await f.store.search({ query: '中文' }), []);
   assert.equal(await f.store.get(original.id), null);
@@ -177,15 +174,15 @@ test('strict validation and Unicode boundaries reject untrusted input before per
 
 test('present corrupt data and unknown native versions fail closed and remain unchanged across restart', async t => {
   for (const value of [
-    { everWritten: false, entries: [{ record: {}, original: {} }] },
-    { everWritten: true, entries: [], extra: true },
-    { entries: [] },
+    { entries: [{ record: {}, original: {} }] },
+    { entries: [], extra: true },
+    { entries: null },
   ]) {
     await t.test(JSON.stringify(value), async t => {
       const f = await fixture(t);
-      const unsafe = defineDoc({ kind: 'wivyn.memory.store', version: 1, scope: 'session', initial: () => value });
+      const unsafe = defineDoc({ kind: 'wivyn.memory.store', version: 2, scope: 'session', initial: () => value });
       await f.harness.commit(async tx => { await tx.doc(unsafe); }, context);
-      for (const action of [() => f.store.list(), () => f.store.get(randomUUID()), () => f.store.search({ query: 'x' }), () => f.store.hasEverStored(), () => f.store.create(input()), () => f.store.update({ id: randomUUID(), expectedRevision: 1, patch: {} }), () => f.store.remove({ id: randomUUID(), expectedRevision: 1 })]) {
+      for (const action of [() => f.store.list(), () => f.store.get(randomUUID()), () => f.store.search({ query: 'x' }), () => f.store.create(input()), () => f.store.update({ id: randomUUID(), expectedRevision: 1, patch: {} }), () => f.store.remove({ id: randomUUID(), expectedRevision: 1 })]) {
         await assert.rejects(action(), code('corrupt_store'));
       }
       await f.reopen();
@@ -194,19 +191,19 @@ test('present corrupt data and unknown native versions fail closed and remain un
   }
   await t.test('newer native version', async t => {
     const f = await fixture(t);
-    const future = defineDoc({ kind: 'wivyn.memory.store', version: 3, scope: 'session', initial: () => ({ everWritten: true, entries: [] }) });
+    const future = defineDoc({ kind: 'wivyn.memory.store', version: 3, scope: 'session', initial: () => ({ entries: [] }) });
     await f.harness.commit(async tx => { await tx.doc(future); }, context);
     await f.reopen();
-    await assert.rejects(f.store.hasEverStored(), /newer version/);
+    await assert.rejects(f.store.list(), /newer version/);
     await assert.rejects(f.store.create(input()), /newer version/);
     await f.reopen();
-    assert.deepEqual(await f.harness.snapshot(future, context), { everWritten: true, entries: [] });
+    assert.deepEqual(await f.harness.snapshot(future, context), { entries: [] });
   });
 });
 
 
-test('corrupt normalized fields, duplicate IDs, false privacy marker and altered provenance are rejected', async t => {
-  for (const corruption of ['whitespace', 'duplicate', 'marker', 'source', 'revision', 'timestamp'] as const) {
+test('corrupt normalized fields, duplicate IDs, altered provenance are rejected', async t => {
+  for (const corruption of ['whitespace', 'duplicate', 'source', 'revision', 'timestamp'] as const) {
     await t.test(corruption, async t => {
       const f = await fixture(t);
       await f.store.create(input());
@@ -215,7 +212,6 @@ test('corrupt normalized fields, duplicate IDs, false privacy marker and altered
         const entry = state.entries[0]!;
         if (corruption === 'whitespace') entry.record.text = ` ${entry.record.text} `;
         if (corruption === 'duplicate') state.entries.push(entry);
-        if (corruption === 'marker') state.everWritten = false;
         if (corruption === 'source') entry.record.source = { kind: 'manual', conversationId: randomUUID() };
         if (corruption === 'revision') entry.record.revision = 0;
         if (corruption === 'timestamp') entry.record.updatedAt = 'not-a-date';
@@ -224,7 +220,7 @@ test('corrupt normalized fields, duplicate IDs, false privacy marker and altered
       await assert.rejects(f.store.list(), code('corrupt_store'));
       await assert.rejects(f.store.create(input()), code('corrupt_store'));
       await f.reopen();
-      await assert.rejects(f.store.hasEverStored(), code('corrupt_store'));
+      await assert.rejects(f.store.list(), code('corrupt_store'));
       assert.deepEqual(await f.harness.snapshot(MemoryStoreDoc, context), before);
     });
   }

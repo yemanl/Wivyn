@@ -1,0 +1,12 @@
+area	decision_or_result	evidence_or_limit
+source	Integrate 00986ba4fe5d1c792a59b9bef6d03d298e0ae2e4 onto ed1ed5efe6d765a6f80802a62b0559aca74b560c	Cherry-pick without commit; resolve agent.ts and Heartwood README overlap
+workflow	Restore .github/workflows/ci.yml exactly to integration base	Retain pnpm smoke with private Heartwood startup, keyless rejection, ownership and conversation persistence checks
+review_fixes	Keep conversation mutation queue around admission and project updates; drain on close	Existing held-provider test proves admitted bash write cannot move cwd; project clear also rejects while pending
+selection	Keep stale saved-ID startup fallback and its unit/Electron regressions unchanged	Isolated Electron startup missing-ID test passed
+reserved	Keep apps/desktop/src/pending.ts and compatibility tests unchanged	WIVYN-34 real Wivyn coding acceptance must remove singleSubmission fallback; WIVYN-33 remains partial
+frozen	Retain Task/Routine/Inbox lifecycle and scoped dispatch accounting	Full deterministic native suite passed; obsolete Action destinations cannot execute
+checks	pnpm typecheck; pnpm test; pnpm build; pnpm run docs; pnpm smoke; pnpm bundle-check	All exit 0; 357 TypeScript tests and 21 script tests passed without skips
+isolated	pnpm e2e:isolated exit 0; all 10 Electron journeys passed	Linux Docker plus Xvfb; e2e-artifacts/run-A4Btsk; no native macOS Electron E2E
+logs	/Users/yem/.hermes/cache/scratch/wivyn-cleanup-integration	Per-command logs and checks.tsv; exact committed-head rerun recorded under final-head after commit
+scope	No governance, workflow, security policy or dependency edits; no push or Linear writes	Existing untracked .claude and .zcode excluded
+limits	No real provider coding acceptance; no native OS tray/notification or power-loss certification	WIVYN-34 remains pending; deterministic fixtures establish runtime behavior only

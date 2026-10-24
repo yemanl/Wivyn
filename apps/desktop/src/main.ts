@@ -87,7 +87,6 @@ if (__WIVYN_TEST__) Object.assign(globalThis, { __wivynActivityEvidence: activit
 const testNotifications = __WIVYN_TEST__ && process.argv.includes('--test-notifications') ? [] as EventEmitter[] : undefined;
 if (__WIVYN_TEST__ && testNotifications) Object.assign(globalThis, { __wivynNotifications: testNotifications });
 let taskLostAck = __WIVYN_TEST__ && process.argv.includes('--test-task-lost-ack');
-let actionLostAck = __WIVYN_TEST__ && process.argv.includes('--test-action-lost-ack');
 const beforeAdmission = __WIVYN_TEST__ && process.argv.includes('--test-before-admission');
 const linkOpener: LinkOpener = {
   web: url => shell.openExternal(url),
@@ -338,7 +337,7 @@ async function start() {
       } catch { return { schemaVersion: 6, id, kind: 'error', code: 'runtime_unavailable' }; }
     });
   }
-  for (const operation of ['actions_list', 'action_decide', 'action_resume', 'skills_list', 'skill_set', 'activity_attach', 'activity_poll', 'activity_detach'] as const) {
+  for (const operation of ['skills_list', 'skill_set', 'activity_attach', 'activity_poll', 'activity_detach'] as const) {
     ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
       trusted(event, args, true);
       const id = randomUUID();
@@ -347,7 +346,6 @@ async function start() {
         const request = CapabilityRequestSchema.safeParse({ schemaVersion: 5, id, operation, input: args[0] });
         if (!request.success) return { schemaVersion: 5, id, kind: 'error', code: 'invalid_request' };
         const reply = CapabilityReplySchema.parse(await call(request.data));
-        if (__WIVYN_TEST__ && operation === 'action_decide' && actionLostAck) { actionLostAck = false; throw new Error(); }
         if (__WIVYN_TEST__ && activityEvidence) {
           if (reply.kind === 'activity_attach') activityEvidence.attachments++;
           if (reply.kind === 'activity_poll') {

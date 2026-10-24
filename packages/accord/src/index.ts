@@ -24,7 +24,6 @@ import { ProactiveRequestSchema, ProactiveReplySchema } from './proactive.js';
 import type { ProactiveClient } from './proactive.js';
 import { ExecutionRequestSchema, ExecutionReplySchema } from './execution.js';
 import type { ExecutionBridge } from './execution.js';
-export * from './actions.js';
 export * from './skills.js';
 export * from './activity.js';
 export * from './capabilities.js';
@@ -37,7 +36,6 @@ import { z } from 'zod';
 import { TurnSchema, TranscriptItemSchema, TranscriptPageSchema, PageInfoSchema, TRANSCRIPT_LIMITS, type TranscriptPage } from './transcript.js';
 export * from './transcript.js';
 
-export const ENGINE_URL = 'http://127.0.0.1:4318';
 export const MAX_BODY_BYTES = 16_384;
 
 export const SubmissionSchema = z.strictObject({

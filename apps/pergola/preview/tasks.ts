@@ -1,8 +1,8 @@
 // Development-only background tasks and file Actions for the preview. Every value is parsed by its
 // contract, writes change the world like the Engine would, and all text is synthetic.
 import {
-  ActionResultSchema, ActivityEventSchema, ReviewedTaskAdmissionSchema, TaskLifecycleSchema, TaskSummarySchema,
-  type ActionResult, type ConversationMetadata, type DesktopBridge, type ReviewedTaskAdmission, type TaskLifecycle, type TaskResult,
+  ActivityEventSchema, ReviewedTaskAdmissionSchema, TaskLifecycleSchema, TaskSummarySchema,
+  type ConversationMetadata, type DesktopBridge, type ReviewedTaskAdmission, type TaskLifecycle, type TaskResult,
 } from '@wivyn/accord';
 
 const id = () => crypto.randomUUID();
@@ -145,49 +145,5 @@ export function tasksPreview(params: URLSearchParams, conversations: Conversatio
   };
 
   // File Actions Wivyn proposed in the first conversation, plus one interrupted write in the third.
-  const actions = new Map<string, ActionResult[]>();
-  const action = (conversationId: string, operation: 'create_text' | 'replace_text', path: string, before: string | null, after: string, diff: string, status: ActionResult['status'] = 'proposed', reason: ActionResult['reason'] = 'none', minutesAgo = 2) => {
-    const value = ActionResultSchema.parse({
-      status, reason,
-      proposal: {
-        schemaVersion: 1, proposalId: id(), conversationId, operation, workspaceIdentity: 'preview-workspace', path, parentIdentity: 'preview-parent',
-        baseline: before === null ? null : { digest: hex('a'), identity: 'preview', version: '1', mode: 0o644 },
-        content: after, proposedDigest: hex('b'), preview: { before, after, diff }, previewDigest: hex('c'),
-        createdAt: Date.now() - minutesAgo * 60_000, expiresAt: Date.now() + (10 - minutesAgo) * 60_000, proposalDigest: hex('d'),
-      },
-    });
-    actions.set(conversationId, [...(actions.get(conversationId) ?? []), value]);
-  };
-  if (scenario !== 'empty') {
-    action(chat, 'create_text', 'notes/2026-10-reading-summary.md', null,
-      '# 本周阅读摘要\n\n## 本地优先软件\n- 同步冲突的两种处理方式\n- CRDT 例子值得细读\n\n## 桌面应用安全\n- Electron 沙箱与 preload 的取舍\n', '');
-    const before = '# 阅读笔记\n\n- 第一章\n- 第二章\n';
-    const after = '# 阅读笔记\n\n- 第一章：结构\n- 第二章：例子\n- 第三章：练习\n';
-    action(chat, 'replace_text', 'notes/reading.md', before, after,
-      '--- notes/reading.md\n+++ notes/reading.md\n@@ -1,4 +1,5 @@\n # 阅读笔记\n \n-- 第一章\n-- 第二章\n+- 第一章：结构\n+- 第二章：例子\n+- 第三章：练习\n', 'proposed', 'none', 1);
-    action(third, 'create_text', 'bench/run.sh', null, '#!/bin/sh\nnode bench/index.mjs --notes 100000\n', '', 'uncertain', 'interrupted', 12);
-    action(third, 'create_text', 'bench/README.md', null, '# 基准测试\n\n运行 `bench/run.sh`。\n', '', 'approved', 'none', 8);
-  }
-  const replace = (next: ActionResult) => {
-    const list = actions.get(next.proposal.conversationId) ?? [];
-    actions.set(next.proposal.conversationId, list.map(entry => (entry.proposal.proposalId === next.proposal.proposalId ? next : entry)));
-    return next;
-  };
-  const find = (proposalId: string, conversationId: string) => actions.get(conversationId)?.find(entry => entry.proposal.proposalId === proposalId);
-  const capabilities: Pick<DesktopBridge['capabilities'], 'actions' | 'decide' | 'resume'> = {
-    actions: async conversationId => actions.get(conversationId) ?? [],
-    decide: async ({ proposalId, conversationId, decision }) => {
-      const found = find(proposalId, conversationId);
-      if (!found) return fail('not_found');
-      if (found.status !== 'proposed') return found;
-      if (found.proposal.expiresAt <= Date.now()) return replace({ ...found, status: 'stale', reason: 'expired' });
-      return replace(decision === 'approve' ? { ...found, status: 'applied' } : { ...found, status: 'denied', reason: 'user_denied' });
-    },
-    resume: async ({ proposalId, conversationId }) => {
-      const found = find(proposalId, conversationId);
-      return found ? replace({ ...found, status: 'applied' }) : fail('not_found');
-    },
-  };
-
-  return { proactive, execution, capabilities, ownsStream: (streamId: string) => streams.has(streamId), pollTask, detachTask: (streamId: string) => streams.delete(streamId) };
+  return { proactive, execution, ownsStream: (streamId: string) => streams.has(streamId), pollTask, detachTask: (streamId: string) => streams.delete(streamId) };
 }
