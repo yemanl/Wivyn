@@ -11,10 +11,10 @@ const tools = {
 
 /**
  * Live work from an activity stream, as trace rows: queued, retrying and reconnecting states, the public tool steps
- * and the provisional answer. A conversation passes `showTools={false}`: its transcript items already carry each
- * tool with arguments and output, and the stream only knows names and states.
+ * and the provisional answer. A conversation passes `stateOnly`: its transcript items already carry each tool with
+ * arguments and output and the live answer itself, while the stream only knows tool names and a clipped text.
  */
-export function LiveActivity({ activity, showTools = true }: { activity: ActivityState | null; showTools?: boolean }) {
+export function LiveActivity({ activity, stateOnly = false }: { activity: ActivityState | null; stateOnly?: boolean }) {
   if (!activity) return null;
   const { projection } = activity;
   const stale = activity.phase === 'stale';
@@ -26,13 +26,13 @@ export function LiveActivity({ activity, showTools = true }: { activity: Activit
       {stale && reconnecting}
       {!stale && projection.status === 'queued' && <TraceRow icon={HourglassIcon} tone="waiting" title="等待 Agent" />}
       {!stale && projection.status === 'retrying' && <TraceRow icon={RotateCwIcon} tone="live" title="正在重试" />}
-      {showTools && projection.tools.length > 0 && (
+      {!stateOnly && projection.tools.length > 0 && (
         <div className="-mx-2 flex flex-col" aria-label="工具工作记录">
           {projection.tools.map(tool => <TraceRow key={tool.id} icon={WrenchIcon} tone={tools[tool.status].tone} title={tools[tool.status].title} description={tool.name} mono />)}
           {projection.windowed && <p className="px-2 py-1 text-xs text-subtle-foreground">这里只保留最近的工作记录。</p>}
         </div>
       )}
-      {projection.provisional && (
+      {!stateOnly && projection.provisional && (
         <Message from="assistant">
           <div className="text-xs text-subtle-foreground">Wivyn · 正在生成，尚未保存</div>
           <MessageContent>{projection.provisional.text}</MessageContent>

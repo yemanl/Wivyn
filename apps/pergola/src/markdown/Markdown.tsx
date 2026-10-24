@@ -23,12 +23,14 @@ const translations: Partial<StreamdownTranslations> = { copyCode: '复制代码'
 /**
  * Wivyn's words as Markdown. Streamdown sanitises raw HTML; copy lives on code blocks
  * only, never under a message. `streaming` lets an unfinished block render while the live item grows.
+ * The mode stays `streaming` for saved text too: static mode is a different element tree, so switching
+ * would remount every block (and re-highlight code) at the moment a live answer is saved.
  */
 export const Markdown = memo(function Markdown({ text, streaming = false, className }: { text: string; streaming?: boolean; className?: string }) {
   return (
     <Streamdown
       className={cn('min-w-0 text-read', className)}
-      mode={streaming ? 'streaming' : 'static'}
+      mode="streaming"
       isAnimating={streaming}
       {...streaming && { caret: 'block' as const }}
       plugins={{ code }}

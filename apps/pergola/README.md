@@ -11,7 +11,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/main.tsx` | Mounts the app inside the providers |
 | `src/app/` | App composition and app-wide providers (Motion, Tooltip, Sonner) |
 | `src/app-shell/` | AppShell: title strip, inset sidebar, Engine status, page switching (UI state in Zustand) |
-| `src/transcript/` | Saved messages, reasoning and tool items as Trace rows, the live activity rows, and per-conversation reading positions |
+| `src/transcript/` | Saved and streaming messages, reasoning and tool items as Trace rows, the live activity rows, and per-conversation reading positions |
 | `src/composer/` | Per-conversation drafts and the safe send: IME guard, same-ID retry after a lost reply |
 | `src/inbox/` | The Inbox page: the feed of saved updates (groups, filters, paging, explicit read and hide) and each update's in-place detail |
 | `src/tasks/` | The Inbox Tasks tab: tasks from every conversation, in-place detail with live activity and the saved answer, stop, reminder closing, archive, new task and new attempt through the confirmation card, and the check of starts whose reply was lost |
@@ -37,7 +37,7 @@ New code goes under a folder named for the product component it builds, followin
 
 Inbox shows the visible unread count from `proactive.inboxFiltered`, refreshed five seconds after each completed read. The reader follows every continuation cursor, including empty pages, until it reaches the end or observes 100 items. The badge shows `99+` at that limit, hides at zero, and distinguishes loading from failure. Opening Inbox only navigates and does not mark items read.
 
-The transcript reads saved messages through `getConversation`. It distinguishes an unresolved local submission from a saved request waiting for an answer. Final answers come only from saved snapshots. Reasoning and tool items, live ones included, are Trace rows from the snapshot; the activity stream contributes only queued, retrying and reconnecting rows and temporary text, without duplicating saved answers or tool steps.
+The transcript reads saved messages through `getConversation`. It distinguishes an unresolved local submission from a saved request waiting for an answer. Everything Wivyn produces comes from the snapshot: Wivyn's answers render as Markdown, a live answer streams in place and its saved version replaces it at the same seq; reasoning and tool items, live ones included, are Trace rows. While Wivyn works the snapshot is read every 250 ms, otherwise every 2 s. The activity stream contributes only queued, retrying and reconnecting rows, without duplicating answers or tool steps.
 
 One Conversation scroll context controls bottom following and **回到最新**. In-memory bookmarks preserve the reading position across conversation and page switches. Refresh failures retain the last accepted messages. There is no conversation Find.
 
@@ -68,7 +68,7 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Collapsible | shadcn/ui radix-nova (`shadcn add collapsible`) | none |
 | Dropdown menu | shadcn/ui radix-nova (`shadcn add dropdown-menu`) | none |
 | Conversation | AI Elements `conversation`, imported through shadcn with a minimal local registry | Shared `use-stick-to-bottom` context, accessible reading region, Chinese scroll button, brand tokens; download and export removed |
-| Message | AI Elements `message`, imported through shadcn with a minimal local registry | Chat bubbles (owner right, Wivyn left), selectable plain text, shared 15px reading size, no Markdown renderer or action row |
+| Message | AI Elements `message`, imported through shadcn with a minimal local registry | Chat bubbles (owner right, Wivyn left), selectable text (Wivyn's through Markdown), shared 15px reading size, no action row |
 | Input group, Input, Textarea | shadcn/ui radix-nova (`shadcn add input-group`) | Input group greys out only when its input is disabled, not when a button in it is |
 | Prompt input | AI Elements `prompt-input`, copied by hand from the registry source and trimmed | Only form, textarea, footer and submit; the IME guard also checks keyCode 229; no attachments, model select, command menu or stop (WIVYN-17) |
 | Alert | shadcn/ui radix-nova (`shadcn add alert`) | none |
@@ -77,7 +77,7 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Switch | shadcn/ui radix-nova (`shadcn add switch`) | none |
 | Select, Checkbox | shadcn/ui radix-nova (`shadcn add select checkbox`) | Checkbox: `"use client"` removed |
 | Trace row | AI Elements Trace pattern, hand-written on the existing Collapsible | Content-kind bodies instead of tool-specific ones; reasoning title shimmer (prompt-kit Text shimmer) |
-| Markdown | `streamdown` | Code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); only the code copy control; Chinese labels |
+| Markdown | `streamdown` | Always streaming mode, so a saved answer keeps the live one's elements; code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); only the code copy control; Chinese labels |
 
 ## Commands
 
@@ -100,6 +100,6 @@ Settings reads `preview/settings.ts`: enabled and disabled Skills with discovery
 
 The Memories page reads `preview/memory.ts`: owner-written and learned memories in every category. `?memory=empty` starts with none, `?memory=off` has learning off, and `?memory=lose` drops the next write reply after applying it.
 
-Send scenarios use `?send=lose` (the first reply is lost after Main journals it), `?send=offline` (refused before journaling, as without a model), or `?send=full` (`pending_journal_full`). `?send=stall` keeps every sent message generating for eight seconds with a committed partial: the composer's send button crossfades into 停止, stopping settles the turn as cancelled and keeps the partial, and waiting settles it answered.
+Every sent message streams a Markdown answer for four seconds, then reads back saved; stopping keeps what streamed as a partial. Send scenarios use `?send=lose` (the first reply is lost after Main journals it), `?send=offline` (refused before journaling, as without a model), or `?send=full` (`pending_journal_full`). `?send=stall` keeps every sent message generating for eight seconds with a committed partial: the composer's send button crossfades into 停止, stopping settles the turn as cancelled and keeps the partial, and waiting settles it answered.
 
 Transcript scenarios use `?transcript=work` (a finished turn with every content kind and a long log, then a command whose output grows for six reads), `long`, `history` (more than one page, to try 显示更早的内容), `delayed`, `updates`, `states`, `dedup`, `conflict`, `refresh-error`, `error`, or `empty`. Activity scenarios use `?activity=live`, `reconnect`, or `windowed` and can be combined with a transcript scenario. All content is synthetic. These fixtures exercise reading positions, live growth, unresolved submissions, saved pending and failed answers, and reconnects without calling a provider.

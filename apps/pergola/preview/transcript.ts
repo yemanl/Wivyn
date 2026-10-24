@@ -9,7 +9,7 @@ const longLog = { ...sample.tools.bashTruncated, callId: 'call_log', truncated: 
 
 type Stream = { conversationId: string; seq: number; generation: string };
 // The preview's own turn model; `snapshotOf` projects it into Transcript v2 the way Heartwood would.
-type Outcome = { status: 'pending' } | { status: 'answered'; answer: string } | { status: 'failed' } | { status: 'cancelled'; partial: string };
+type Outcome = { status: 'pending'; live?: string } | { status: 'answered'; answer: string } | { status: 'failed' } | { status: 'cancelled'; partial: string };
 // `ask` puts an ask_owner card in the turn, open until it has an answer; `work` puts reasoning and tool items before
 // the answer, as Heartwood projects them (seq and requestId are filled in by `snapshotOf`).
 type Work = TranscriptItem[];
@@ -26,6 +26,7 @@ function snapshotOf(turns: PreviewTurn[], page: TranscriptPage = {}) {
     items.push({ seq: seq(), type: 'message', role: 'owner', requestId, live: false, text: message });
     for (const step of work) items.push({ ...step, seq: seq(), requestId });
     if (ask) items.push({ seq: seq(), type: 'ask', requestId, live: ask.answer === null, callId: ask.callId, ...ASK, status: ask.answer === null ? 'open' : 'answered', answer: ask.answer });
+    if (outcome.status === 'pending' && outcome.live) items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: true, text: outcome.live });
     if (outcome.status === 'answered') items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: false, text: outcome.answer });
     if (outcome.status === 'cancelled' && outcome.partial) items.push({ seq: seq(), type: 'partial', requestId, live: false, text: outcome.partial });
     if (outcome.status === 'failed') items.push({ seq: seq(), type: 'error', requestId, live: false, code: 'provider_failed' });
@@ -41,7 +42,7 @@ const requestId = (index: number) => SubmissionSchema.shape.requestId.parse(`100
 const answer = (index: number) => [
   `第 ${index + 1} 条阅读笔记可以归到「方法与实践」里。先记下作者要解决的问题，再留下你自己的判断。`,
   '今天值得继续追问的是：这个方法在什么条件下成立？下一次阅读时，可以带着这个问题比较不同的答案。',
-  '示例原文 <section>保持为文本</section>，**不会变成 Markdown**。\n这些内容可以直接选择和复制。',
+  '这些内容可以**直接选择和复制**。',
 ].join('\n\n');
 
 export function transcriptPreview(params: URLSearchParams, conversations: ConversationMetadata[]) {
@@ -63,6 +64,17 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
   const overrides = new Map<string, Outcome>();
   let asked: string | null = null;
   const stalled = new Map<string, Submission>();
+  // Every other sent message streams its answer over a few seconds as a live item, then reads back saved.
+  const STREAM = [
+    '## 收到，先说结论', '', '这段笔记可以分成三部分：', '', '1. **问题**：作者想解决什么', '2. **方法**：用了哪些步骤', '3. **判断**：你自己的看法', '',
+    '整理时可以用这个模板：', '', '```ts', 'type Note = { question: string; method: string[]; verdict: string };', '```', '', '下次阅读时，带着「这个方法在什么条件下成立」去比较。',
+  ].join('\n');
+  const STREAM_MS = 4_000;
+  const sentAt = new Map<string, number>();
+  const streamed = (id: string): Outcome => {
+    const shown = Math.floor(STREAM.length * Math.min(1, (Date.now() - (sentAt.get(id) ?? 0)) / STREAM_MS));
+    return shown < STREAM.length ? { status: 'pending', live: STREAM.slice(0, shown) } : { status: 'answered', answer: STREAM };
+  };
   const capabilities: Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'> = {
     attach: async conversationId => {
       if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
@@ -118,7 +130,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', outcome: { status: 'pending' } });
       requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', outcome: { status: 'failed' } });
     }
-    requests.push(...(sent.get(id) ?? []).map((input): PreviewTurn => ({ requestId: input.requestId, message: input.message, outcome: overrides.get(input.requestId) ?? (stalled.has(input.requestId) ? { status: 'pending' as const } : { status: 'answered' as const, answer: '收到。这是预览里的示例回答。' }) })));
+    requests.push(...(sent.get(id) ?? []).map((input): PreviewTurn => ({ requestId: input.requestId, message: input.message, outcome: overrides.get(input.requestId) ?? (stalled.has(input.requestId) ? { status: 'pending' as const } : streamed(input.requestId)) })));
     const settled = requests.map(request => { const outcome = overrides.get(request.requestId); return outcome ? { ...request, outcome } : request; });
     const working = settled.some(request => request.outcome.status === 'pending');
     const pending = journal.get(id) ?? (scenario === 'states' || scenario === 'dedup' || scenario === 'conflict' ? {
@@ -141,6 +153,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     if (sendScenario === 'lose') { sendScenario = null; throw new Error('runtime_unavailable'); }
     journal.delete(input.conversationId);
     sent.set(input.conversationId, [...(sent.get(input.conversationId) ?? []), input]);
+    sentAt.set(input.requestId, Date.now());
     if (sendScenario === 'stall') {
       stalled.set(input.requestId, input);
       setTimeout(() => { if (stalled.delete(input.requestId)) overrides.set(input.requestId, { status: 'answered', answer: '收到。这是预览里的示例回答。' }); }, STALL_MS);
@@ -155,6 +168,11 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     }
     if (scenario === 'states' && input.requestId === requestId(70)) {
       overrides.set(input.requestId, { status: 'cancelled', partial: PARTIAL });
+      return { status: 'cancelled' };
+    }
+    const streaming = sentAt.has(input.requestId) && !overrides.has(input.requestId) ? streamed(input.requestId) : null;
+    if (streaming?.status === 'pending') {
+      overrides.set(input.requestId, { status: 'cancelled', partial: streaming.live ?? '' });
       return { status: 'cancelled' };
     }
     const settled = overrides.get(input.requestId);

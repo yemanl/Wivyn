@@ -1,6 +1,7 @@
 import { ConversationActions } from '@/actions/ActionConfirmation';
 import { Conversation, ConversationContent, ConversationScrollButton } from '@/components/ui/conversation';
 import { Message, MessageContent } from '@/components/ui/message';
+import { Markdown } from '@/markdown/Markdown';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LiveActivity } from './LiveActivity';
 import { AskItem } from '@/ask/AskItem';
@@ -22,26 +23,30 @@ function OwnerMessage({ text }: { text: string }) {
 }
 
 /**
- * Messages, asks, stopped partials and failures; reasoning and tool calls are trace rows, shown while live too, so
- * a running command shows its output as each poll brings it. Live message text waits for streaming (WIVYN-28).
+ * Wivyn's words, saved or still generating. A live item and the saved item that replaces it share a seq, so React
+ * keeps this element and only the streaming caret goes away: the text neither jumps nor shows twice.
+ */
+function WivynMessage({ text, live = false, note }: { text: string; live?: boolean; note?: string }) {
+  return (
+    <Message from="assistant">
+      <div className="text-xs text-subtle-foreground">Wivyn{note && ` · ${note}`}</div>
+      <MessageContent className="whitespace-normal">
+        <Markdown text={text} streaming={live} />
+      </MessageContent>
+    </Message>
+  );
+}
+
+/**
+ * Messages, asks, stopped partials and failures; reasoning and tool calls are trace rows. Live items render as each
+ * poll brings them, so an answer streams and a running command shows its output as it grows.
  */
 function Item({ item, conversationId, writable }: { item: TranscriptItem; conversationId: string; writable: boolean }) {
   if (item.type === 'ask') return <AskItem conversationId={conversationId} callId={item.callId} ask={item} writable={writable} />;
   if (item.type === 'reasoning') return <ReasoningTrace text={item.text} live={item.live} />;
   if (item.type === 'tool') return <ToolTrace item={item} />;
-  if (item.live) return null;
-  if (item.type === 'message') return item.role === 'owner' ? <OwnerMessage text={item.text} /> : (
-    <Message from="assistant">
-      <div className="text-xs text-subtle-foreground">Wivyn</div>
-      <MessageContent>{item.text}</MessageContent>
-    </Message>
-  );
-  if (item.type === 'partial') return (
-    <Message from="assistant">
-      <div className="text-xs text-subtle-foreground">Wivyn · 已停止</div>
-      <MessageContent>{item.text}</MessageContent>
-    </Message>
-  );
+  if (item.type === 'message') return item.role === 'owner' ? <OwnerMessage text={item.text} /> : <WivynMessage text={item.text} live={item.live} />;
+  if (item.type === 'partial') return <WivynMessage text={item.text} note="已停止" />;
   if (item.type === 'error') return <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>;
   return null;
 }
@@ -66,7 +71,8 @@ function Group({ group, conversationId, writable }: { group: TranscriptGroup; co
   // A page can start mid-turn; the ledger still knows the owner's message.
   const ownerMissing = group.message !== null && !(first?.type === 'message' && first.role === 'owner');
   const failed = group.items.some(item => item.type === 'error');
-  const asking = group.items.some(item => item.type === 'ask' && item.status === 'open');
+  // Once Wivyn has produced anything for this turn, its own items show the progress.
+  const started = group.items.some(item => !(item.type === 'message' && item.role === 'owner'));
   return (
     <section data-request-id={group.key} className="space-y-5" aria-label="一轮对话">
       {ownerMissing && <OwnerMessage text={group.message!} />}
@@ -75,7 +81,7 @@ function Group({ group, conversationId, writable }: { group: TranscriptGroup; co
         : run.items.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} writable={writable} />))}
       {group.status === 'cancelled' && <p className="text-xs text-subtle-foreground" role="status">已停止。你的消息已保存。</p>}
       {group.status === 'failed' && !failed && <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>}
-      {group.status === 'pending' && !asking && <p className="text-xs text-waiting" role="status">消息已保存，等待 Wivyn 回答。</p>}
+      {group.status === 'pending' && !started && <p className="text-xs text-waiting" role="status">消息已保存，等待 Wivyn 回答。</p>}
     </section>
   );
 }
@@ -103,7 +109,7 @@ export function ConversationTranscript({ conversationId, positions, writable }: 
             )}
             {read.value.snapshot.progress.state === 'awaiting_configuration' && <p className="text-xs text-waiting">配置模型后，Wivyn 才能继续回答。</p>}
             <ConversationActions conversationId={conversationId} writable={writable} />
-            <LiveActivity activity={activity} showTools={false} />
+            <LiveActivity activity={activity} stateOnly />
           </>
         )}
       </ConversationContent>

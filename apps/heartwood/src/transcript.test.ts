@@ -73,3 +73,44 @@ test('tool calls, their output and diffs read back unchanged after a restart, pa
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('a streaming answer reads back as one live item that its saved version replaces at the same seq', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-stream-'));
+  const home = join(root, 'home');
+  let finish!: () => void;
+  const finished = new Promise<void>(resolve => { finish = resolve; });
+  const server = createServer(async (request, response) => {
+    for await (const _ of request) { /* drain */ }
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    // The first half arrives, then the stream holds until the test has read the live item.
+    response.write(chunk({ role: 'assistant', content: '## 结论\n\n- 第一' }));
+    await finished;
+    response.end(chunk({ content: '点\n- 第二点' }) + chunk({}, 'stop') + 'data: [DONE]\n\n');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const provider = providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-test-key' });
+  await mkdir(home);
+  const agent = await openAgent({ dataDirectory: join(root, 'data'), home, provider });
+  try {
+    const { conversationId } = await agent.snapshot();
+    const requestId = randomUUID();
+    await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: '总结一下。' }));
+    let snapshot = await agent.snapshot();
+    for (let i = 0; i < 200 && !snapshot.items.some(item => item.live); i++) { await pause(25); snapshot = await agent.snapshot(); }
+    assert.deepEqual(snapshot.items.at(-1), { seq: 1, type: 'message', role: 'wivyn', requestId, live: true, text: '## 结论\n\n- 第一' });
+    assert.equal(snapshot.progress.state, 'working');
+
+    finish();
+    for (let i = 0; i < 200 && snapshot.turns[0]?.status !== 'answered'; i++) { await pause(25); snapshot = await agent.snapshot(); }
+    assert.deepEqual(snapshot.items.map(item => [item.seq, item.type, item.live]), [[0, 'message', false], [1, 'message', false]]);
+    assert.deepEqual(snapshot.items[1], { seq: 1, type: 'message', role: 'wivyn', requestId, live: false, text: '## 结论\n\n- 第一点\n- 第二点' });
+  } finally {
+    finish();
+    await agent.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});

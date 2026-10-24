@@ -27,13 +27,27 @@ function update(conversationId: string, patch: (previous: TranscriptState) => Tr
 /** Read-only view for consumers that must not own a second watcher (the composer's stop button). */
 export const useTranscriptState = (conversationId: string): TranscriptState => useStore(store => store.transcripts[conversationId] ?? LOADING);
 
+// Heartwood commits a live answer about every 100 ms; reading at this pace while Wivyn works makes it stream.
+const WORKING_POLL_MS = 250;
+const IDLE_POLL_MS = 2000;
+
+const stateOf = (conversationId: string) => useStore.getState().transcripts[conversationId] ?? LOADING;
+
+function working({ read, items, activity }: TranscriptState) {
+  return (read.status === 'ready' && read.value.snapshot.progress.state === 'working') || items.some(item => item.live)
+    || ['running', 'tools', 'retrying'].includes(activity?.projection?.status ?? 'idle');
+}
+
 /** Owns the snapshot poll and the activity watch for one conversation; mount exactly once per active conversation. */
 export function useTranscript(conversationId: string): TranscriptState {
   const state = useTranscriptState(conversationId);
   useEffect(() => {
     let live = true;
+    let reading = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
+      clearTimeout(timer);
+      reading = true;
       try {
         const value = await bridge().getConversation(conversationId);
         if (value.snapshot.conversationId !== conversationId) throw new Error('conversation_mismatch');
@@ -41,13 +55,19 @@ export function useTranscript(conversationId: string): TranscriptState {
       } catch {
         if (live) update(conversationId, previous => ({ ...previous, read: previous.read.status === 'ready' ? { ...previous.read, refreshFailed: true } : { status: 'failed' } }));
       } finally {
-        if (live) timer = setTimeout(() => void poll(), 2000);
+        reading = false;
+        if (live) timer = setTimeout(() => void poll(), working(stateOf(conversationId)) ? WORKING_POLL_MS : IDLE_POLL_MS);
       }
     };
+    // The activity stream notices a new turn before the idle read would; read at once so the answer streams from its start.
+    const unwatch = watchActivity(bridge().capabilities, conversationId, activity => {
+      const before = working(stateOf(conversationId));
+      update(conversationId, previous => ({ ...previous, activity }));
+      if (live && !reading && !before && working(stateOf(conversationId))) void poll();
+    });
     void poll();
-    return () => { live = false; clearTimeout(timer); };
+    return () => { live = false; clearTimeout(timer); unwatch(); };
   }, [conversationId]);
-  useEffect(() => watchActivity(bridge().capabilities, conversationId, activity => update(conversationId, previous => ({ ...previous, activity }))), [conversationId]);
   return state;
 }
 
