@@ -3,7 +3,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { defineDoc, defineDocFamily } from '@earendil-works/pi-durable';
 import type { Harness } from '@earendil-works/pi-durable';
 import { InboxItemSchema } from '@wivyn/accord';
-import type { DeliverySourcePort, PrivateCoordinator } from './proactive-contracts/ports.js';
+import type { DeliverySourcePort, PrivateCoordinator } from './proactive-ports.js';
 
 const Event = z.strictObject({ eventId: z.uuid(), sequence: z.number().int().positive().safe(), conversationId: z.uuid(), at: z.iso.datetime({ precision: 3 }), target: InboxItemSchema.shape.target, taskId: z.uuid().nullable(), routineId: z.uuid().nullable() });
 const State = z.strictObject({ through: z.number().int().nonnegative().safe(), count: z.number().int().nonnegative().safe() });

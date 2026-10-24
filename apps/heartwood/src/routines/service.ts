@@ -7,7 +7,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import type { Tx, ConversationId } from '@earendil-works/pi-durable';
 import { OccurrenceGetInputSchema, RoutineFilteredInputSchema, RoutineDefinitionSchema, RoutineDecisionSchema, RoutineControlSchema, PublicTimeSchema, RoutineSchema, OccurrenceSchema, RoutineProposalSummarySchema, TaskSummarySchema } from '@wivyn/accord';
 import type { Routine, RoutineProposal, Occurrence, ProactiveClient, ProactiveRequest } from '@wivyn/accord';
-import type { RoutineModule, RoutineModulePorts, OccurrenceAuthorityPort, OccurrenceAdmission, PermissionCeiling, DurableEvent } from '../proactive-contracts/ports.js';
+import type { RoutineModule, RoutineModulePorts, OccurrenceAuthorityPort, OccurrenceAdmission, PermissionCeiling, DurableEvent } from '../proactive-ports.js';
 import { due, next } from './calendar.js';
 import { Documents, Manifest, readManifest, manifestSchema, proposalRow, routineRow, occurrenceRow, receiptRow, eventSchema, ceilingSchema, checked, parse, fail, safeError, hash, identity, increment, read, get, put, append, page } from './storage.js';
 

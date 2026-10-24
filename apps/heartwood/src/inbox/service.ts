@@ -3,7 +3,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import type { Tx } from '@earendil-works/pi-durable';
 import { z } from 'zod';
 import { InboxFilteredInputSchema, InboxDecisionSchema, InboxItemSchema, ResidentSettingsSchema, TaskResultSchema, TaskSummarySchema, type InboxItem, type PublicPage } from '@wivyn/accord';
-import type { InboxModule, InboxModulePorts } from '../proactive-contracts/ports.js';
+import type { InboxModule, InboxModulePorts } from '../proactive-ports.js';
 import { InboxError, InboxCatalog, InboxManifest, InboxRows, ManifestSchema, catalogId, decodeCursor, decodeFilteredCursor, encodeCursor, liveRow, manifest, parse, row } from './store.js';
 
 const EventSchema = z.strictObject({ eventId: z.uuid(), sequence: z.number().int().positive().safe(), conversationId: z.uuid(),

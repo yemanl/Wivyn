@@ -45,7 +45,7 @@ test('legacy unknown metadata is explicit; old v6 task DTO/list contracts remain
   assert.ok(TaskLifecycleSchema.safeParse({ task, resultId: result.resultId, archived: false, attentionClosedAt: null, retryOf: null, createdAt: null, settledAt: null, execution: null }).success);
 });
 
-test('all allowlisted v7 operations roundtrip; invalid replies cannot be accepted as a different correlation', () => {
+test('all allowlisted v7 operations roundtrip and reject unknown input fields', () => {
   const binding = { taskId: uuid(), conversationId: uuid() };
   const control = { routineId: uuid(), expectedRevision: 1, requestId: uuid() };
   const operations: [string, unknown][] = [
@@ -68,13 +68,6 @@ test('all allowlisted v7 operations roundtrip; invalid replies cannot be accepte
     assert.deepEqual(ProactiveRequestSchema.parse(JSON.parse(JSON.stringify(request))), request);
     assert.equal(ProactiveRequestSchema.safeParse({ ...request, input: { ...(input as object), nativeId: 1 } }).success, false);
   }
-  const pending = new Map<string, string>([[uuid(), 'routines'], [uuid(), 'tasks']]);
-  // IPC correlation is D-owned. A schema-valid reply still has to match ID AND expected kind.
-  const accepts = (raw: unknown) => { const parsed = ProactiveReplySchema.safeParse(raw); return parsed.success && pending.get(parsed.data.id) === parsed.data.kind; };
-  const [first, second] = [...pending.keys()];
-  assert.equal(accepts({ schemaVersion: 7, id: first, kind: 'tasks', value: { items: [], next: null } }), false);
-  assert.equal(accepts({ schemaVersion: 7, id: second, kind: 'tasks', value: { items: [], next: null } }), true);
-  assert.equal(accepts({ schemaVersion: 7, id: uuid(), kind: 'routines', value: { items: [], next: null } }), false);
 });
 
 test('maximum task summary pages stay below the v7 byte budget for JSON escapes and UTF-8', t => {

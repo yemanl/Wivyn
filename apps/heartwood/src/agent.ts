@@ -85,7 +85,7 @@ export class AdmissionError extends Error {
 }
 
 export async function openAgent({ dataDirectory = resolve('data'), home = wivynHome(), provider = providerFromEnvironment(), skillsRoot, desktop, execution = { mcpServers: [] } }: {
-  desktop?: Pick<import('./proactive-contracts/ports.js').InboxModulePorts, 'notifications' | 'resident'>;
+  desktop?: Pick<import('./proactive-ports.js').InboxModulePorts, 'notifications' | 'resident'>;
   dataDirectory?: string; home?: string; provider?: ProviderConfiguration; skillsRoot?: string; execution?: { web?: WebPorts; mcpServers: readonly McpServerConfig[] };
 } = {}) {
   await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
@@ -400,7 +400,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         const native = await tx.conversation(entry.nativeId as ConversationId);
         return !!native && !native.owner && !native.parent && LedgerSchema.parse(await tx.doc(Admissions, native.id)).conversationId === id;
       },
-      async configuration(tx: Tx, _origin: string, ceiling: import('./proactive-contracts/ports.js').PermissionCeiling) {
+      async configuration(tx: Tx, _origin: string, ceiling: import('./proactive-ports.js').PermissionCeiling) {
         if (!agentConfiguration || !provider.installDispatchGate) return null;
         const current = await permissions(tx);
         const servers = (await mcp?.snapshot())?.servers ?? [];

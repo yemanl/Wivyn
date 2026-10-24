@@ -391,10 +391,10 @@ absolute paths or provider details. Admission/dispatch failures must not claim
 no side effect if it is uncertain. D correlates expected reply kind to operation
 and UUID; a valid but mismatched/out-of-order reply never settles another request.
 
-Engine ports are in `apps/heartwood/src/proactive-contracts/ports.ts`. They are
-compile-time handoffs, not claims of implemented services. Native storage/dispatch
-and date proofs beside them are executable and imported by default tests;
-no production entrypoint imports preflight. Factories create no timers or
+Engine ports are in `apps/heartwood/src/proactive-ports.ts`. They are
+compile-time handoffs used by the production task, routine and Inbox modules.
+Their colocated tests exercise native storage, dispatch and calendar behavior.
+The original Stage 0 preflight implementations were removed in WIVYN-46. Factories create no timers or
 progress; D explicitly reconciles and wakes after privacy and policy initialization.
 
 | Track | Owned paths / export | Inputs and outputs / synthetic seam |
@@ -402,7 +402,7 @@ progress; D explicitly reconciles and wakes after privacy and policy initializat
 | A #64 | `apps/heartwood/src/routines/**`, `apps/pergola/src/features/routines/**`, `docs/evidence/p1-006a/**`; `createRoutineService(RoutineModulePorts)` | Implements RoutineModule/RoutineProposalReadPort plus owner methods in ProactiveClient and OccurrenceAuthorityPort; calls RoutineTaskPort; deterministic clock passed to reconcile; owns routine events |
 | B #65 | `apps/heartwood/src/tasks/**`, `apps/pergola/src/features/tasks/**`, `docs/evidence/p1-006b/**`; `createTaskLifecycleService(TaskModulePorts)` | Implements TaskAdmissionPort/RoutineTaskPort, TaskHistoryPort, DispatchBudgetPort and task/result methods; TaskPolicyPort is synthetic current grant/provider; supplies task events and result reads |
 | C #66 | `apps/heartwood/src/inbox/**`, `apps/pergola/src/features/inbox/**`, `apps/desktop/src/resident/**`, `docs/evidence/p1-006c/**`; `createInboxService(InboxModulePorts)` | Implements InboxModule plus resident settings; consumes synthetic DeliverySourcePort and NotificationAdapter/ResidentAdapter; no Agent/SQL dependency in renderer/Main |
-| Stage 0 #63 | Four shared DTO files + exports, `apps/heartwood/src/proactive-contracts/**`, ADR/CONTRACT/evidence, necessary dependency pins and test discovery | Owns frozen shared files; module PRs propose changes for review, never edit contracts/lockfile or sibling code unilaterally |
+| Stage 0 #63 | Four shared DTO files + exports, `apps/heartwood/src/proactive-ports.ts`, ADR/CONTRACT/evidence, necessary dependency pins and test discovery | Owns frozen shared files; module PRs propose changes for review, never edit contracts/lockfile or sibling code unilaterally |
 | D #67 | `agent.ts`, `desktop.ts`, IPC aggregation/Main/Preload, renderer root, provider/tool entrypoints, global scripts/config, `tests/desktop/**`, STATUS/ROADMAP/security/architecture | B migration/budget first; A scheduling second; C delivery/resident third; real v7 registration, owner confirmation, result reference and complete Electron recovery tests |
 
 A/B/C require only merged Stage 0 and installed pinned dependencies; synthetic

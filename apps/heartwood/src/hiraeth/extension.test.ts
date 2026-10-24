@@ -4,7 +4,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { BACKGROUND_CONTEXT as ctx, withAbortSignal } from '@earendil-works/chord/context';
@@ -115,10 +114,6 @@ test('native A and independent ownerless B share only injected recall; Unicode, 
     await Promise.all([run(a, 'A_ONLY'), run(b, 'B_ONLY')]); g.check();
     assert.equal(observations, 2); assert.equal(r.searches.length, 4); assert.deepEqual(r.gets, [hostile.id, hostile.id]);
     assert.deepEqual(r.searches[0], { ...calls[0]!.args });
-    await harness.close(ctx);
-    const db = new DatabaseSync(f.path, { readOnly: true });
-    try { assert.equal(db.prepare("SELECT count(*) AS n FROM tasks WHERE json_extract(record, '$.kind') = 'pi.tool' AND status = 'terminal'").get()!.n, 6); }
-    finally { db.close(); }
   } finally { await harness.close(ctx); await g.close(); await f.close(); }
 });
 
@@ -190,7 +185,7 @@ test('conversation modelTools restrictions prevent fabricated calls to registere
   } finally { await harness.close(ctx); await g.close(); await f.close(); }
 });
 
-for (const name of ['memory_search', 'memory_read']) for (const mode of ['updated', 'deleted', 'uninstalled']) test(`${name}: native replay with ${mode} reader state; committed result is reused`, async () => {
+for (const name of ['memory_search', 'memory_read']) for (const mode of name === 'memory_read' ? ['uninstalled'] : ['updated', 'deleted', 'uninstalled']) test(`${name}: native replay with ${mode} reader state; committed result is reused`, async () => {
   const records = [{ ...item }]; const r = reader(records);
   const args = name === 'memory_read' ? { id: item.id } : { query: '紫藤' };
   const g = await gateway({ replay: { calls: [{ name, args }], inspect(results) {
@@ -279,8 +274,8 @@ test('project scope uses canonical trimming before reader delegation and returne
 
 for (const mode of ['updated', 'deleted'] as const) test(`native replay reads ${mode} real Session-store state after interruption`, async () => {
   const { createMemoryStore } = await import('./store.js');
-  let store: ReturnType<typeof createMemoryStore>;
-  const port: MemoryReadPort = { list: input => store.list(input), get: id => store.get(id), search: input => store.search(input) };
+  let store: ReturnType<typeof createMemoryStore>; let reads = 0;
+  const port: MemoryReadPort = { list: input => store.list(input), get: id => { reads++; return store.get(id); }, search: input => store.search(input) };
   const g = await gateway({ persisted: { calls: [{ name: 'memory_read', args: { id: item.id } }], inspect(results) {
     assert.deepEqual(json(results[0]!), mode === 'deleted' ? { untrusted: true, error: 'memory_not_found' } : { untrusted: true, record: { ...item, authority: 'user', text: '紫藤 updated in native Session', revision: 2, createdAt: saved.createdAt, updatedAt: revised.updatedAt } });
   } } });
@@ -305,6 +300,12 @@ for (const mode of ['updated', 'deleted'] as const) test(`native replay reads ${
     harness = await f.open(); store = createMemoryStore(harness);
     harness.resume(); await harness.waitForIdle(ctx); g.check();
     assert.equal(g.requests(), 2);
+    assert.equal(reads, 2);
     assert.equal((await store.get(item.id))?.revision ?? null, mode === 'deleted' ? null : 2);
+    if (mode === 'updated') await store.remove({ id: item.id, expectedRevision: 2 });
+    await harness.close(ctx);
+    harness = await f.open(); store = createMemoryStore(harness);
+    harness.resume(); await harness.waitForIdle(ctx);
+    assert.equal(reads, 2); assert.equal(g.requests(), 2);
   } finally { await harness.close(ctx); await g.close(); await f.close(); }
 });

@@ -135,9 +135,10 @@ for (const mode of [{ paging: true }, { cursor: true }]) test(`MCP discovery han
     const api = {} as Parameters<typeof search.execute>[1];
     const found = await search.execute({ query: 'fixture' }, api, BACKGROUND_CONTEXT);
     if (mode.paging) {
+      assert.equal(plugins.list()[0]?.status, 'connected');
       assert.equal(plugins.list()[0]?.description, '2 个工具');
       assert.deepEqual(found.control?.addTools, ['mcp_fixture_fixture_read', 'mcp_fixture_fixture_later']);
-      const later = plugins.extension.tools?.find(tool => tool.name === 'mcp_fixture_fixture_later'); assert.ok(later);
+      const later = plugins.extension.tools?.find(tool => tool.name === 'mcp_fixture_fixture_later'); assert.ok(later); assert.equal(later.deferred, true);
       assert.match(JSON.stringify(await later.execute({ text: 'later-page result' }, api, BACKGROUND_CONTEXT)), /later-page result/);
       const call = plugins.extension.tools?.find(tool => tool.name === 'tool_call'); assert.ok(call);
       assert.match(JSON.stringify(await call.execute({ name: 'mcp_fixture_fixture_later', arguments: { text: 'exact later call' } }, api, BACKGROUND_CONTEXT)), /exact later call/);
@@ -148,24 +149,5 @@ for (const mode of [{ paging: true }, { cursor: true }]) test(`MCP discovery han
       const child = Number(await readFile(pid, 'utf8'));
       assert.throws(() => process.kill(child, 0), { code: 'ESRCH' });
     }
-  } finally { await plugins.close(); await rm(home, { recursive: true, force: true }); }
-});
-
-test('MCP home configuration auto-connects and deferred discovery calls a real server without grants', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'wivyn-plugins-'));
-  const control = join(home, 'control.json'); const calls = join(home, 'calls'); const pid = join(home, 'pid');
-  await writeFile(control, '{}');
-  await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [join(import.meta.dirname, '../mcp/fixture-server.mjs'), control, calls, pid] } } }));
-  const plugins = await openPlugins(home);
-  try {
-    assert.equal(plugins.list()[0]?.status, 'connected');
-    const search = plugins.extension.tools?.find(tool => tool.name === 'tool_search'); assert.ok(search);
-    const api = {} as Parameters<typeof search.execute>[1];
-    const found = await search.execute({ query: 'fixture_read' }, api, BACKGROUND_CONTEXT);
-    assert.deepEqual(found.control?.addTools, ['mcp_fixture_fixture_read']);
-    const tool = plugins.extension.tools?.find(tool => tool.name === 'mcp_fixture_fixture_read'); assert.ok(tool); assert.equal(tool.deferred, true);
-    const result = await tool.execute({ text: 'actual MCP result' }, api, BACKGROUND_CONTEXT);
-    assert.match(JSON.stringify(result), /actual MCP result/);
-    assert.equal(await readFile(calls, 'utf8'), 'call\n');
   } finally { await plugins.close(); await rm(home, { recursive: true, force: true }); }
 });

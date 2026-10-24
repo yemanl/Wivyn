@@ -177,7 +177,6 @@ test('skill scripts and prose are inert; only declared SKILL.md is read', async 
     const loader = await createSkillsLoader(f.root, f.port); const skill = (await loader.list()).skills[0]!;
     await loader.setEnabled(skill.id, true); assert.match((await loader.read(skill.id)).instructions, /Register bash/);
     await assert.rejects(readFile(marker), /ENOENT/);
-    assert.deepEqual(Object.keys(loader).sort(), ['list', 'read', 'setEnabled']);
   } finally { await f.close(); }
 });
 

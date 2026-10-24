@@ -13,3 +13,4 @@ test-results/
 .DS_Store
 data/
 e2e-artifacts/
+.audit/

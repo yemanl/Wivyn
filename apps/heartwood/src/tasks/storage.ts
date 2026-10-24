@@ -6,7 +6,7 @@ import { defineDoc, defineDocFamily } from '@earendil-works/pi-durable';
 import type { Harness, Tx, ConversationId } from '@earendil-works/pi-durable';
 import { DEFAULT_EXECUTION_BUDGET, TaskLifecycleSchema, TaskResultSchema, InboxItemSchema, OccurrenceSchema } from '@wivyn/accord';
 import type { ExecutionBudget, ProactiveError } from '@wivyn/accord';
-import type { DurableEvent } from '../proactive-contracts/ports.js';
+import type { DurableEvent } from '../proactive-ports.js';
 import { BackgroundTasksDoc, BindingDoc, checked, RowSchema, publicView } from './service.js';
 import type { Row } from './service.js';
 import { taskResultSources } from './result-evidence.js';

@@ -49,6 +49,7 @@ After a crash or SIGKILL, a stale lock deliberately blocks startup. Read `data/e
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
+pnpm test:renderer
 pnpm smoke
 OPENAI_API_KEY=wivyn-bundle-secret-sentinel WIVYN_MODEL_API_KEY=wivyn-bundle-secret-sentinel VITE_API_KEY=wivyn-bundle-secret-sentinel pnpm build
 pnpm bundle-check
@@ -61,6 +62,8 @@ Default tests require no credentials. They use a local deterministic HTTP provid
 Real coding acceptance is tracked in WIVYN-34 and runs through Wivyn's own runtime. The old HTTP marker script has been removed.
 
 ## Repository layout and boundaries
+
+`tests/desktop` holds the Electron smoke journeys, `tests/isolated` holds their Docker runner, and `tests/renderer` holds the browser regression for real Settings components. `pnpm test:renderer` runs that browser regression separately from `pnpm test`. The flat `scripts/` directory contains verification and launch commands.
 
 `apps/desktop` contains Electron Main and preload; `apps/pergola` contains the desktop UI; `apps/heartwood` owns Pi Durable, provider configuration and SQLite; `packages/accord` contains strict app schemas. The GUI imports no Pi or database implementation. Heartwood exposes only the private Electron worker protocol. File Actions, workspace grants and the HTTP listener are removed.
 

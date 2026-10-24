@@ -1,6 +1,6 @@
 import { InboxFilteredRequestSchema, ProactiveErrorSchema, validateInboxFilteredReply } from '@wivyn/accord';
 import type { InboxFilteredReply } from '@wivyn/accord';
-import type { InboxModule } from './proactive-contracts/ports.js';
+import type { InboxModule } from './proactive-ports.js';
 type PrivateInboxReader = { proactive: { check(write: boolean): void; inbox(): Pick<InboxModule, 'filteredPage'> } };
 
 /** A private read projection; no admission, wake, decision or provider work. */

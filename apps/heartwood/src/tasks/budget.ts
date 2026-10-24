@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import type { ConversationId, EntryId, Harness, TaskId, Tx } from '@earendil-works/pi-durable';
-import type { DispatchBudgetPort, BudgetReservation, TaskPolicyPort, PermissionCeiling } from '../proactive-contracts/ports.js';
+import type { DispatchBudgetPort, BudgetReservation, TaskPolicyPort, PermissionCeiling } from '../proactive-ports.js';
 import type { ProactiveError } from '@wivyn/accord';
 import { TaskManifestDoc, TaskIdentities, manifest, record, lookup, verify, publish, refuse, validate } from './storage.js';
 import type { Record } from './storage.js';

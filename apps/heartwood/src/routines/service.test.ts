@@ -9,7 +9,7 @@ import { Harness, createRegistry, defineDoc } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { DEFAULT_EXECUTION_BUDGET, TaskSummarySchema } from '@wivyn/accord';
 import type { RoutineProposal, TaskSummary } from '@wivyn/accord';
-import type { OccurrenceAdmission, RoutineTaskPort } from '../proactive-contracts/ports.js';
+import type { OccurrenceAdmission, RoutineTaskPort } from '../proactive-ports.js';
 import { providerFromEnvironment } from '../provider.js';
 import { createRoutineService } from './service.js';
 import { Documents, Manifest, RoutineError, hasRoutineHistory, put } from './storage.js';

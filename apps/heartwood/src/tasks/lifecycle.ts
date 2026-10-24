@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import type { ConversationId, Tx } from '@earendil-works/pi-durable';
 import { TaskAdmissionSchema, TaskArchiveSchema, TaskAttentionSchema, TaskBindingSchema, TaskCreateSchema, TaskLifecycleSchema, TaskPageInputSchema, TaskResultSchema, ExecutionBudgetSchema, OccurrenceSchema, DEFAULT_EXECUTION_BUDGET } from '@wivyn/accord';
 import type { TaskBinding, TaskCreate, TaskPageInput, PublicPage, TaskSummary } from '@wivyn/accord';
-import type { TaskModulePorts, PermissionCeiling, RoutineTaskPort, TaskHistoryPort, DeliverySourcePort, OccurrenceAdmission } from '../proactive-contracts/ports.js';
+import type { TaskModulePorts, PermissionCeiling, RoutineTaskPort, TaskHistoryPort, DeliverySourcePort, OccurrenceAdmission } from '../proactive-ports.js';
 import { BindingDoc, RowSchema, live, nativeTasks, refreshTask, publicView, unsafeIntent } from './service.js';
 import { RecordSchema, DurableTaskEventSchema, TaskIdentities, TaskCatalog, TaskOrigins, TaskResults, TaskEvents, TaskLifecycleError, hasTaskLifecycleHistory, initialRecord, migrateTaskStorage, record, manifest, catalogId, lookup, verify, append, publish, occupied, refuse, validate } from './storage.js';
 import type { Record } from './storage.js';
