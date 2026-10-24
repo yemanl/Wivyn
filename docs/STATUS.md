@@ -4,6 +4,8 @@
 
 The HTTP listener and diagnostic scripts, file Action service and approval IPC/UI, workspace grant tools, sticky privacy flags and Hiraeth v1 migration are removed. Ordinary chat uses the native tools without the old dispatch policy or provider tool filtering. Frozen background tasks retain scoped accounting, cancellation and deadlines. Inbox, Routines, Run now, tray and notifications stay frozen under ADR-0014. Shared Ask/Task/Routine confirmation components remain.
 
+Review fixes distinguish registered user conversations from hidden ownerless task conversations for generation and compaction accounting. Native version transitions preserve existing engine-v2 Inbox, Routine, MCP, Web, memory and delivery data while dropping validated obsolete fields. Corrupt data remains rejected and unchanged; memory native v1 migration stays removed. Regression evidence and final checks are recorded in `.audit/WIVYN-33-review.tsv`.
+
 Main's single-submission pending-journal fallback in `apps/desktop/src/pending.ts` and its compatibility tests are intentionally unchanged. WIVYN-34 reserves that removal for acceptance through real Wivyn coding. Frozen Inbox Action destination DTOs and task storage handling remain; no Action producer or executable approval endpoint remains. Integration verification is recorded in `.audit/WIVYN-33-integration.tsv`. CI retains `pnpm smoke`, which now checks the private Heartwood runtime. WIVYN-33 remains partial until the reserved WIVYN-34 acceptance slice is removed. Historical sections below describe prior implementations.
 
 ## Conversation projects (WIVYN-26 and WIVYN-41)

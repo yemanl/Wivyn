@@ -18,7 +18,12 @@ export const ManifestSchema = z.strictObject({
   consumed: z.strictObject({ tasks: integer, routines: integer }),
   settings: ResidentSettingsSchema, notified: integer,
 }).refine(v => v.notified <= v.count);
-export const InboxManifest = defineDoc<z.infer<typeof ManifestSchema>>({ kind: 'wivyn.inbox.manifest', scope: 'session', version: 1,
+export const InboxManifest = defineDoc<z.infer<typeof ManifestSchema>>({ kind: 'wivyn.inbox.manifest', scope: 'session', version: 2,
+  migrate(value, version) {
+    if (version !== 1) throw new InboxError('corrupt_store');
+    const { privateHistory: obsolete, ...state } = parse(ManifestSchema.safeExtend({ privateHistory: z.literal(true).optional() }), value);
+    return state;
+  },
   initial: () => ({ version: 1, key: randomBytes(32).toString('hex'), count: 0, consumed: { tasks: 0, routines: 0 },
     settings: { enabled: false, notifications: false }, notified: 0 }) });
 export const RowSchema = z.strictObject({ item: InboxItemSchema, source: z.enum(['tasks', 'routines']), fingerprint: z.string().regex(/^[a-f0-9]{64}$/),

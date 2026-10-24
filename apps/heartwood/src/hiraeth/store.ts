@@ -39,7 +39,14 @@ const StateSchema = z.strictObject({
 type Canonical<T> = T extends (infer U)[] ? Canonical<U>[] : T extends object ? { [K in keyof T]: Canonical<Exclude<T[K], undefined>> } : T;
 type State = Canonical<z.infer<typeof StateSchema>>;
 export const MemoryStoreDoc = defineDoc<State>({
-  kind: 'wivyn.memory.store', version: 2, scope: 'session',
+  kind: 'wivyn.memory.store', version: 3, scope: 'session',
+  migrate(value, version) {
+    if (version !== 2) throw new MemoryStoreError('corrupt_store');
+    const parsed = StateSchema.safeExtend({ everWritten: z.boolean().optional() }).refine(v => v.everWritten !== false || v.entries.length === 0).safeParse(value);
+    if (!parsed.success || !same(parsed.data, value)) throw new MemoryStoreError('corrupt_store');
+    const { everWritten: obsolete, ...state } = parsed.data;
+    return validate(state);
+  },
   initial: () => ({ entries: [] }),
 });
 function same(a: unknown, b: unknown): boolean { return isDeepStrictEqual(a, b); }

@@ -9,7 +9,8 @@ database, Activity or a renderer listener.
 
 `wivyn.inbox.manifest` holds a durable random HMAC key, catalog count, per-source
 consumed-through, resident/notification desired settings, notification scan position
-and sticky privateHistory=true. `wivyn.inbox.item` family members are keyed by
+in native version 2. The version 1 transition validates and drops the obsolete
+privateHistory field. `wivyn.inbox.item` family members are keyed by
 public event UUID, also used as item UUID. They hold bounded InboxItem metadata,
 source/payload fingerprint and pending/claimed/sent/failed notification attempt.
 `wivyn.inbox.catalog` holds at most 32 append-only UUIDs per numbered page.
@@ -20,7 +21,7 @@ Each source page is validated, including ordering/through and public task/result
 bindings. One coordinated native commit appends new items, deduplicates replay
 and advances consumed-through. Failure halfway rolls back the entire page. Empty
 reads/reconcile/default-OFF settings create no documents. First item or enabled
-setting creates the manifest/sticky marker in the same commit. Read/hidden/disable
+setting creates the manifest in the same commit. Read/hidden/disable
 operations never clear history.
 
 Reconcile is explicitly called: no timer, listener or progress API in the factory.

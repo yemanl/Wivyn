@@ -6,7 +6,7 @@ Conversation project selection canonicalizes an existing directory and commits i
 
 Every ordinary conversation gets Tendril computer tools, Mien context and the home-configured extensions. Tools run directly at the selected project cwd. Ordinary chat has no legacy dispatch policy or provider tool filtering. Frozen background tasks retain their scoped tool and model accounting, deadline checks and cancellation.
 
-`openAgent` accepts no transport selection. The HTTP listener, diagnostic entrypoint, workspace grant tools, file Action service and approval IPC are removed. Web revocation and MCP settings retain operational state without sticky privacy markers. The memory store reads only its current native document version and has no v1 migration.
+`openAgent` accepts no transport selection. The HTTP listener, diagnostic entrypoint, workspace grant tools, file Action service and approval IPC are removed. Web revocation and MCP settings retain operational state without sticky privacy markers. Existing engine-v2 documents retain their contents through explicit native version transitions that validate and discard obsolete privacy fields and Action deduplication IDs. The memory store upgrades native v2 to v3 and rejects native v1.
 
 The desktop uses fresh v2 data. Only Heartwood writes SQLite. An exclusive `engine.lock` protects ownership; close stops wakes, drains operations, cancels native work and releases the lock after Harness shutdown. See the [root recovery instructions](../../README.md#storage-and-recovery).
 

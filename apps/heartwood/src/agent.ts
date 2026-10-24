@@ -45,7 +45,12 @@ import { createInboxService } from './inbox/index.js';
 import { createDeliverySource } from './delivery.js';
 import { attachActivity } from './activity/stream.js';
 
-const WebHistory = defineDoc<{ revoked: boolean }>({ kind: 'wivyn.web.history', version: 1, scope: 'session', initial: () => ({ revoked: false }) });
+const WebHistory = defineDoc<{ revoked: boolean }>({ kind: 'wivyn.web.history', version: 2, scope: 'session', initial: () => ({ revoked: false }),
+  migrate(value, version) {
+    if (version !== 1) throw new Error('corrupt_store');
+    const { private: obsolete, ...state } = z.strictObject({ private: z.boolean().optional(), revoked: z.boolean() }).parse(value);
+    return state;
+  } });
 const context = BACKGROUND_CONTEXT;
 const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.conversationId, requests: z.array(z.strictObject({ requestId: SubmissionSchema.shape.requestId, message: SubmissionSchema.shape.message })) });
 const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string }[] }>({
@@ -225,16 +230,21 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       list: input => memory.list(input), get: id => memory.get(id), search: input => memory.search(input),
     });
     const extensions = [activePlugins.extension, fileSkills.extension, vineAuthoring(home), ...(webExtension ? [webExtension] : []), ...(mcpExtension ? [mcpExtension] : []), ...(skillsExtension ? [skillsExtension] : []), ...(memoryExtension ? [memoryExtension] : []), ...(automatic ? [automatic.extension] : [])];
+    const ordinaryRegisteredConversation = async (nativeId: ConversationId) => {
+      const stored = await harness.snapshot(Conversations, context);
+      return stored !== undefined && RegistrySchema.parse(stored).conversations.some(entry => entry.nativeId === nativeId) &&
+        await ordinaryNativeConversation(harness, nativeId, context);
+    };
     const dispatchExtension = defineExtension({ name: 'wivyn.dispatch', hooks: [
       hook(GenerationTask, { beforeRequest: async (_request, api, ctx) => {
-        if (await ordinaryNativeConversation(harness, api.conversationId, context)) return undefined;
+        if (await ordinaryRegisteredConversation(api.conversationId)) return undefined;
         await dispatch(api.conversationId, null, {});
         if (!ctx.abortSignal) throw new Error('policy_denied');
         modelOrigins.set(ctx.abortSignal, { conversationId: api.conversationId, taskId: api.taskId });
         return undefined;
       } }),
       hook(CompactionTask, { beforeCompact: async (_request, api, ctx) => {
-        if (await ordinaryNativeConversation(harness, api.conversationId, context)) return undefined;
+        if (await ordinaryRegisteredConversation(api.conversationId)) return undefined;
         try { if (await dispatch(api.conversationId, null, {})) return { decline: true }; }
         catch { return { decline: true }; }
         if (ctx.abortSignal) modelOrigins.set(ctx.abortSignal, { conversationId: api.conversationId, taskId: api.taskId });

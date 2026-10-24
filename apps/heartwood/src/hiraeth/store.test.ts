@@ -191,7 +191,7 @@ test('present corrupt data and unknown native versions fail closed and remain un
   }
   await t.test('newer native version', async t => {
     const f = await fixture(t);
-    const future = defineDoc({ kind: 'wivyn.memory.store', version: 3, scope: 'session', initial: () => ({ entries: [] }) });
+    const future = defineDoc({ kind: 'wivyn.memory.store', version: 4, scope: 'session', initial: () => ({ entries: [] }) });
     await f.harness.commit(async tx => { await tx.doc(future); }, context);
     await f.reopen();
     await assert.rejects(f.store.list(), /newer version/);

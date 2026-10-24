@@ -7,7 +7,12 @@ import type { DeliverySourcePort, PrivateCoordinator } from './proactive-contrac
 
 const Event = z.strictObject({ eventId: z.uuid(), sequence: z.number().int().positive().safe(), conversationId: z.uuid(), at: z.iso.datetime({ precision: 3 }), target: InboxItemSchema.shape.target, taskId: z.uuid().nullable(), routineId: z.uuid().nullable() });
 const State = z.strictObject({ through: z.number().int().nonnegative().safe(), count: z.number().int().nonnegative().safe() });
-const Manifest = defineDoc<z.infer<typeof State>>({ kind: 'wivyn.delivery', version: 1, scope: 'session', initial: () => ({ through: 0, count: 0 }) });
+const Manifest = defineDoc<z.infer<typeof State>>({ kind: 'wivyn.delivery', version: 2, scope: 'session', initial: () => ({ through: 0, count: 0 }),
+  migrate(value, version) {
+    if (version !== 1) throw new Error('corrupt_store');
+    const { actions: obsolete, ...state } = State.extend({ actions: z.array(z.uuid()).max(128).optional() }).parse(value);
+    return state;
+  } });
 const Pages = defineDocFamily<{ items: z.infer<typeof Event>[] }, null>({ kind: 'wivyn.delivery.page', version: 1, scope: 'session', family: true, initial: () => ({ items: [] }) });
 export function createDeliverySource(harness: Harness, tasks: DeliverySourcePort, routines: Pick<DeliverySourcePort, 'events'>, coordinate: PrivateCoordinator): DeliverySourcePort {
   return {

@@ -171,6 +171,29 @@ test('cancelTurn withdraws queued inputs together with the live turn and reports
   } finally { await agent.close(); await gateway.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
+test('frozen task provider calls consume durable model budget across reopen', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wivyn-frozen-budget-'));
+  const gateway = await fakeGateway();
+  let agent = await openAgent({ dataDirectory: directory, home: join(directory, 'home'), provider: gateway.config() });
+  try {
+    const { conversationId } = await agent.snapshot();
+    const taskId = randomUUID();
+    await agent.proactive.admit({ taskId, conversationId, requestId: randomUUID(), content: 'Synthetic frozen task.', capabilities: [], budget: { modelRequests: 1, toolCalls: 1, durationMs: 10_000 }, retryOf: null });
+    let task = await agent.proactive.tasks().get({ taskId, conversationId });
+    for (let i = 0; ['queued', 'running'].includes(task.status) && i < 200; i++) {
+      await pause(25);
+      task = await agent.proactive.tasks().get({ taskId, conversationId });
+    }
+    assert.equal(gateway.calls(), 1);
+    assert.equal(task.status, 'completed');
+    assert.equal((await agent.proactive.tasks().history.task({ taskId, conversationId }))!.execution!.modelRequests, 1);
+    await agent.close();
+    agent = await openAgent({ dataDirectory: directory, home: join(directory, 'home'), provider: gateway.config() });
+    assert.equal((await agent.proactive.tasks().history.task({ taskId, conversationId }))!.execution!.modelRequests, 1);
+    assert.equal(gateway.calls(), 1);
+  } finally { await agent.close(); await gateway.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
 test('configuration is opt-in, explicit, and fails closed', () => {
   assert.equal(providerFromEnvironment({}).readiness, 'not_configured');
   assert.equal(providerFromEnvironment({ OPENAI_API_KEY: 'ambient-key' }).readiness, 'not_configured');

@@ -11,7 +11,12 @@ const integer = z.number().int().nonnegative().safe();
 const ids = z.array(z.uuid()).max(64).refine(v => new Set(v).size === v.length);
 export const ceilingSchema = z.strictObject({ tools: z.array(z.string().min(1).max(128)).max(32), identities: z.array(z.string().min(1).max(256)).max(64) }).refine(v => new Set(v.tools).size === v.tools.length && new Set(v.identities).size === v.identities.length);
 export const manifestSchema = z.strictObject({ version: z.literal(1), key: z.string().regex(/^[a-f0-9]{64}$/), active: ids, pending: ids, rotation: integer, routines: integer, proposals: integer, events: integer });
-export const Manifest = defineDoc<z.infer<typeof manifestSchema>>({ kind: 'wivyn.routines', scope: 'session', version: 1,
+export const Manifest = defineDoc<z.infer<typeof manifestSchema>>({ kind: 'wivyn.routines', scope: 'session', version: 2,
+  migrate(value, version) {
+    if (version !== 1) fail('corrupt_store');
+    const { privateHistory: obsolete, ...state } = checked(manifestSchema.safeExtend({ privateHistory: z.literal(true).optional() }), value);
+    return state;
+  },
   initial: () => ({ version: 1, key: randomBytes(32).toString('hex'), active: [], pending: [], rotation: 0, routines: 0, proposals: 0, events: 0 }) });
 export const Documents = defineDocFamily<{ json: string | null }, null>({ kind: 'wivyn.routines.record', scope: 'session', version: 1, family: true, initial: () => ({ json: null }) });
 export const proposalRow = z.strictObject({ preview: RoutineProposalSchema, ceiling: ceilingSchema, inputHash: digest, disposition: z.enum(['pending', 'superseded', 'confirmed']), result: RoutineSchema.nullable() }).refine(p => {
