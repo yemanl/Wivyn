@@ -14,4 +14,6 @@ Inbox, Routines, background Tasks, Run now, resident tray and notifications rema
 
 `pnpm test` runs the real Harness and SQLite against deterministic local provider and MCP fixtures. No real provider is required. Run `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm run docs` from the repository root. Desktop E2E runs through `pnpm e2e:isolated` at integration.
 
+The 32,768-token gateway uses a native compaction policy with 4,096 reserved tokens, 8,192 recent tokens and a 4,096-token background lead. Composer and Harness share that policy, avoiding upstream defaults whose background threshold is negative for this context window.
+
 WIVYN-34 reserves removal of Main's single-submission pending-journal fallback and its compatibility tests for real Wivyn coding acceptance. This cleanup leaves that slice unchanged.

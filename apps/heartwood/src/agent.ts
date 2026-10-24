@@ -1,5 +1,5 @@
 import { createModels } from '@earendil-works/pi-ai';
-import { contextUsage } from './composer.js';
+import { COMPACTION_POLICY, contextUsage } from './composer.js';
 import { ComposerValueSchema } from '@wivyn/accord';
 import { AgentDoc } from '@earendil-works/pi-durable';
 import { ordinaryNativeConversation } from './tasks/native-provenance.js';
@@ -274,7 +274,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     registry.install(ask.extension);
     for (const extension of extensions) registry.install(extension);
     const harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'rings.sqlite')), {
-      models: liveModels, registry, env: tendrilEnv, onReport: () => {},
+      models: liveModels, registry, env: tendrilEnv, settings: { compaction: COMPACTION_POLICY }, onReport: () => {},
     }, context);
     opened = harness;
     memory = createMemoryStore(harness);

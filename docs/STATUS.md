@@ -1,5 +1,11 @@
 # Implementation status
 
+## WIVYN-34 coding acceptance diagnosis
+
+Heartwood sizes native compaction for its configured 32,768-token gateway context. It reserves 4,096 tokens, retains 8,192 recent tokens and starts background compaction at 24,576 tokens, with blocking compaction at 28,672. Composer reports the same policy. A real-Harness local-provider regression verifies 24 below-threshold turns use exactly 24 provider requests; the previous defaults used 29. The model context window and coding acceptance request cap are unchanged.
+
+Both bounded real coding attempts exhausted 40 provider requests. The retry produced the reserved pending-journal source edit and eight passing native behavioral tests in a disposable clone, but failed before its final answer and required verification. That partial slice is not integrated. `.audit/WIVYN-34.tsv` records sanitized evidence. Test temporary directories use a scoped canonical OS temporary root because hidden `.hermes` ancestors correctly fail Graft's existing sensitive-path policy.
+
 ## WIVYN-33 v1 cleanup
 
 The HTTP listener and diagnostic scripts, file Action service and approval IPC/UI, workspace grant tools, sticky privacy flags and Hiraeth v1 migration are removed. Ordinary chat uses the native tools without the old dispatch policy or provider tool filtering. Frozen background tasks retain scoped accounting, cancellation and deadlines. Inbox, Routines, Run now, tray and notifications stay frozen under ADR-0014. Shared Ask/Task/Routine confirmation components remain.

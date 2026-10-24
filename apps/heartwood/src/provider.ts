@@ -4,6 +4,8 @@ import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completio
 import type { Models } from '@earendil-works/pi-ai/models';
 import type { AgentReadiness } from '@wivyn/accord';
 
+export const GATEWAY_CONTEXT_WINDOW = 32_768;
+
 export type ProviderConfiguration = {
   models: Models;
   readiness: AgentReadiness;
@@ -33,7 +35,7 @@ export function providerFromEnvironment(env: NodeJS.ProcessEnv = process.env): P
     id: provider, name: 'Wivyn gateway', baseUrl: base.href,
     auth: { apiKey: { name: 'Wivyn gateway key', resolve: async () => ({ auth: { apiKey: key } }) } },
     models: [...new Set([modelId, ...modelIds])].map(id => ({ id, name: id, api: 'openai-completions', provider, baseUrl: base.href,
-      reasoning: false, input: ['text'], contextWindow: 32_768, maxTokens: 4_096,
+      reasoning: false, input: ['text'], contextWindow: GATEWAY_CONTEXT_WINDOW, maxTokens: 4_096,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })),
     api: { ...api, streamSimple(model, transcript, options) {
       return api.streamSimple(model, transcript, { ...options, fetch: async (url, init) => {

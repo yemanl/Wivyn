@@ -50,8 +50,8 @@ test('conversation models reach actual requests, stay isolated and survive setti
     assert.equal((await agent.composer.get(b)).current, 'first');
     await assert.rejects(agent.composer.model(a, 'unknown'));
     await assert.rejects(agent.composer.model(randomUUID(), 'first'));
-    async function send(id: string) {
-      await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: id, requestId: randomUUID(), message: 'Check conversation model' }));
+    async function send(id: string, message = 'Check conversation model') {
+      await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: id, requestId: randomUUID(), message }));
       await until(async () => (await agent.snapshot(id)).turns.every(turn => turn.status === 'answered'));
     }
     await send(a); await send(b);
@@ -62,8 +62,8 @@ test('conversation models reach actual requests, stay isolated and survive setti
     assert.equal(usage?.reportedTokens, 130);
     assert.equal(usage.tokens, 130);
     assert.equal(usage.estimatedTokens, 0);
-    assert.equal(usage.compaction.blockingAt, 16_384);
-    assert.equal(usage.compaction.backgroundAt, -16_384);
+    assert.equal(usage.compaction.blockingAt, 28_672);
+    assert.equal(usage.compaction.backgroundAt, 24_576);
     await agent.settings.model({ ...model, apiKey: undefined });
     assert.equal((await agent.composer.get(a)).current, 'second');
     await agent.close(); agent = await openAgent(options);
@@ -85,6 +85,9 @@ test('conversation models reach actual requests, stay isolated and survive setti
     assert.equal((await agent.composer.get(a)).current, 'first');
     assert.deepEqual((await agent.composer.get(a)).models.map(item => item.id), ['first']);
     assert.equal(JSON.stringify(await agent.composer.get(a)).includes('synthetic'), false);
+    const before = calls.length;
+    for (let index = 0; index < 24; index++) await send(a, 'project context '.repeat(200));
+    assert.equal(calls.length - before, 24, 'Below-threshold turns must not spend provider requests on compaction');
   } finally {
     await agent.close(); server.closeAllConnections();
     await new Promise<void>(done => server.close(() => done()));
