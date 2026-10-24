@@ -33,7 +33,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
   await expect(send(page)).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, origin: location.href })))
     .toEqual({ node: 'undefined', process: 'undefined', origin: 'wivyn://app/index.html' });
-  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['answerAsk', 'automaticMemory', 'cancelTurn', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation']);
+  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['answerAsk', 'automaticMemory', 'cancelTurn', 'capabilities', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'openLink', 'pins', 'proactive', 'selectConversation', 'submitMessage', 'updateConversation']);
   expect(await app.evaluate(({ BrowserWindow }) => {
     const prefs = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
     return { nodeIntegration: prefs.nodeIntegration, contextIsolation: prefs.contextIsolation, sandbox: prefs.sandbox };
@@ -46,6 +46,9 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
     return Promise.all([[], ['../arbitrary'], ['a'.repeat(64), true]].map(args => read(...args).then(() => 'accepted', () => 'rejected')));
   })).toEqual(['rejected', 'rejected', 'rejected']);
   expect(await page.evaluate(() => window.open('https://example.com'))).toBeNull();
+  // Links leave the window only through Main, which refuses other schemes and files that do not exist.
+  expect(await page.evaluate(() => Promise.all(['javascript:alert(1)', 'missing-file.ts'].map(target => window.wivyn.openLink(target).then(() => 'opened', (error: Error) => error.message)))))
+    .toEqual(['invalid_link', 'file_unavailable']);
   await app.evaluate(({ BrowserWindow }) => {
     const result = { rejected: false };
     BrowserWindow.getAllWindows()[0]!.webContents.emit('will-navigate', { preventDefault() { result.rejected = true; } } as any, 'https://example.com');

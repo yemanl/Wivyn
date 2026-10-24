@@ -4,6 +4,7 @@ import {
   ConversationMetadataSchema, ConversationPinsSchema, DesktopConversationListSchema, HealthSchema, InboxFilteredInputSchema, InboxFilteredPageSchema,
   InboxItemSchema, type ConversationMetadata, type ConversationPins, type DesktopBridge,
 } from '@wivyn/accord';
+import { toast } from 'sonner';
 import { memoryPreview } from './memory';
 import { proactivePreview } from './proactive';
 import { settingsPreview } from './settings';
@@ -85,6 +86,8 @@ const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & 
   submitMessage: transcript.submitMessage,
   cancelTurn: transcript.cancelTurn,
   answerAsk: transcript.answerAsk,
+  // The browser preview has no Main; a link names what would open.
+  openLink: async target => { toast.message(`将打开：${target}`); },
   execution: { ...settings.execution, ...work.execution } as DesktopBridge['execution'],
   desktopStatus: settings.desktopStatus,
   capabilities: new Proxy({

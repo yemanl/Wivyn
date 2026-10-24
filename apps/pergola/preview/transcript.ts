@@ -67,7 +67,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
   // Every other sent message streams its answer over a few seconds as a live item, then reads back saved.
   const STREAM = [
     '## 收到，先说结论', '', '这段笔记可以分成三部分：', '', '1. **问题**：作者想解决什么', '2. **方法**：用了哪些步骤', '3. **判断**：你自己的看法', '',
-    '整理时可以用这个模板：', '', '```ts', 'type Note = { question: string; method: string[]; verdict: string };', '```', '', '下次阅读时，带着「这个方法在什么条件下成立」去比较。',
+    '整理时可以用这个模板（也存在 `notes/template.ts`）：', '', '```ts', 'type Note = { question: string; method: string[]; verdict: string };', '```', '', '下次阅读时，带着「这个方法在什么条件下成立」去比较。',
   ].join('\n');
   const STREAM_MS = 4_000;
   const sentAt = new Map<string, number>();

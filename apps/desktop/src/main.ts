@@ -11,13 +11,17 @@ import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYT
 import { TurnCancelRequestSchema, validateTurnCancelReply, MAX_TURN_CANCEL_BYTES } from '@wivyn/accord';
 import { AskAnswerRequestSchema, validateAskAnswerReply, MAX_ASK_ANSWER_BYTES } from '@wivyn/accord';
 import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/accord';
+import { OpenLinkRequestSchema } from '@wivyn/accord';
+import { openLink, type LinkOpener } from './open-link.js';
 import { createResidentController, createNotificationAdapter } from './resident/index.js';
 import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/accord';
 import { ExecutionRequestSchema, ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/accord';
-import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification, shell } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,6 +87,16 @@ if (__WIVYN_TEST__ && testNotifications) Object.assign(globalThis, { __wivynNoti
 let taskLostAck = __WIVYN_TEST__ && process.argv.includes('--test-task-lost-ack');
 let actionLostAck = __WIVYN_TEST__ && process.argv.includes('--test-action-lost-ack');
 const beforeAdmission = __WIVYN_TEST__ && process.argv.includes('--test-before-admission');
+const linkOpener: LinkOpener = {
+  web: url => shell.openExternal(url),
+  // A text editor shows a script instead of running it. Linux has no such opener, so an executable is only revealed.
+  async file(path, executable) {
+    if (process.platform === 'darwin') { await promisify(execFile)('open', ['-t', path]); return; }
+    if (executable) { shell.showItemInFolder(path); return; }
+    const error = await shell.openPath(path);
+    if (error) throw new Error(error);
+  },
+};
 const requests = new Map<string, { resolve(reply: DesktopReply): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
 function rejectRequests() {
   for (const request of requests.values()) { clearTimeout(request.timer); request.reject(new Error('runtime_unavailable')); }
@@ -555,6 +569,11 @@ async function start() {
     } catch { throw new Error('invalid_request'); }
     try { return validateAskAnswerReply(await call(request), request); }
     catch { return { schemaVersion: 16, id: request.id, kind: 'error', code: 'runtime_unavailable' as const }; }
+  });
+  ipcMain.handle('wivyn:open_link', async (event, ...args: unknown[]) => {
+    trusted(event, args, true);
+    const request = OpenLinkRequestSchema.safeParse(args[0]);
+    return request.success ? openLink(request.data.target, linkOpener) : { ok: false, code: 'invalid_link' };
   });
   ipcMain.handle('wivyn:submit', async (event, ...args: unknown[]) => {
     trusted(event, args, true);

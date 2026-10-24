@@ -11,6 +11,7 @@ import { ConversationPinsRequestSchema, ConversationPinsReplySchema } from './co
 export * from './turn-cancel.js';
 import { TurnCancelRequestSchema, TurnCancelReplySchema } from './turn-cancel.js';
 export * from './ask.js';
+export * from './open-link.js';
 import { AskAnswerRequestSchema, AskAnswerReplySchema } from './ask.js';
 export * from './web.js';
 export * from './mcp.js';
@@ -144,6 +145,8 @@ export interface DesktopBridge {
   submitMessage(input: Submission): Promise<z.infer<typeof DesktopSubmitResultSchema>>;
   cancelTurn(input: import('./turn-cancel.js').TurnCancelInput): Promise<import('./turn-cancel.js').TurnCancelOutcome>;
   answerAsk(input: import('./ask.js').AskAnswerInput): Promise<{ callId: string; answer: string }>;
+  /** Opens a link from Wivyn's answer outside the window; rejects with an `OpenLinkReply` code. */
+  openLink(target: string): Promise<void>;
 }
 
 export const PendingJournalSchema = z.strictObject({ schemaVersion: z.literal(2), submissions: z.array(SubmissionSchema).max(64) }).superRefine((value, ctx) => {

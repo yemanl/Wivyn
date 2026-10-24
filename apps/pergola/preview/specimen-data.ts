@@ -46,6 +46,13 @@ export const markdownShowcase = `## 二级标题
 - [x] 已完成的任务
 - [ ] 还没做的任务
 
+文件路径可以点击，在编辑器里打开：\`src/markdown/Markdown.tsx:12\`、\`~/.wivyn/SOUL.md\`，或者写成链接 [highlighter.ts](src/markdown/highlighter.ts)。普通的 \`npm run build\` 仍是代码。
+
+| 步骤 | 文件 | 结果 |
+| --- | --- | --- |
+| 切分 | \`src/summary.ts\` | 通过 |
+| 截断 | — | 待定 |
+
 \`\`\`bash
 pnpm --filter @wivyn/pergola test
 \`\`\`

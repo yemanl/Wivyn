@@ -7,6 +7,7 @@ import { SkillInstructionsRequestSchema, validateSkillInstructionsReply } from '
 import { ConversationPinsReplySchema } from '@wivyn/accord';
 import { TurnCancelRequestSchema, validateTurnCancelReply } from '@wivyn/accord';
 import { AskAnswerRequestSchema, validateAskAnswerReply } from '@wivyn/accord';
+import { OpenLinkRequestSchema, OpenLinkReplySchema } from '@wivyn/accord';
 import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/accord';
 import { ExecutionReplySchema } from '@wivyn/accord';
 import { contextBridge, ipcRenderer } from 'electron';
@@ -212,6 +213,13 @@ const bridge: DesktopBridge = {
     const reply = validateAskAnswerReply(await ipcRenderer.invoke('wivyn:ask_answer', request), request);
     if (reply.kind === 'error') throw new Error(reply.code);
     return reply.value;
+  },
+  openLink: async (...args: [string]) => {
+    if (args.length !== 1) throw new Error('invalid_input');
+    const request = OpenLinkRequestSchema.safeParse({ target: args[0] });
+    if (!request.success) throw new Error('invalid_link');
+    const reply = OpenLinkReplySchema.parse(await ipcRenderer.invoke('wivyn:open_link', request.data));
+    if (!reply.ok) throw new Error(reply.code);
   },
 };
 contextBridge.exposeInMainWorld('wivyn', bridge);

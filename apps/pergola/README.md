@@ -20,7 +20,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/memories/` | The Memories page: automatic-memory switch, search, category groups, in-place detail with the learned source, the editor and forget; writes that survive a lost reply |
 | `src/settings/` | The Settings page: Skills, MCP, Web, background (tray and notifications) and About; writes go through one lane per section that never resends a lost reply |
 | `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json), long bodies clamped to 24 lines, and the folded reasoning line |
-| `src/markdown/` | Markdown (Streamdown) and the shared shiki highlighter and CodeView |
+| `src/markdown/` | Markdown (Streamdown), its links and clickable file paths (opened by Main through `openLink`), and the shared shiki highlighter and CodeView |
 | `src/ask/` | AskCard, "Wivyn 问你" (draft until `ask_owner` lands in Accord) |
 | `src/inspector/` | Inspector, the read-only viewer for untrusted text (Skill instructions, MCP schemas) |
 | `src/work-row/` | WorkRow, the shared two-line row that opens in place, and RowGroup |
@@ -77,7 +77,7 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Switch | shadcn/ui radix-nova (`shadcn add switch`) | none |
 | Select, Checkbox | shadcn/ui radix-nova (`shadcn add select checkbox`) | Checkbox: `"use client"` removed |
 | Trace row | AI Elements Trace pattern, hand-written on the existing Collapsible | Content-kind bodies instead of tool-specific ones; reasoning title shimmer (prompt-kit Text shimmer) |
-| Markdown | `streamdown` | Always streaming mode, so a saved answer keeps the live one's elements; code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); only the code copy control; Chinese labels |
+| Markdown | `streamdown` | Always streaming mode, so a saved answer keeps the live one's elements; code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); only the code copy control; Chinese labels; links and file-path code spans open through Main, never in the window; harden is left out so relative paths survive (raw HTML is still sanitised) |
 
 ## Commands
 
