@@ -1,3 +1,4 @@
+import type { ComposerValue } from '@wivyn/accord';
 import { CheckIcon, ChevronDownIcon, FolderIcon } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -7,16 +8,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { homePath } from '@/lib/path';
 import { cn } from '@/lib/utils';
 
-// Drafts for WIVYN-39. The model list and context usage are not in Accord yet; these take plain props.
-
 const leaf = (path: string) => path.split('/').filter(Boolean).pop() ?? path;
 
-/** Where the conversation's tools run. No directory means 日常: the owner's home. */
-export function ProjectChip({ cwd, onPick }: { cwd: string | null; onPick?: () => void }) {
+export function ProjectChip({ cwd, onPick, disabled }: { cwd: string | null; onPick?: () => void; disabled?: boolean }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <InputGroupButton size="sm" variant="ghost" className="max-w-56 text-muted-foreground" onClick={onPick} aria-label={cwd ? `项目目录：${homePath(cwd)}` : '没有项目目录'}>
+        <InputGroupButton size="sm" variant="ghost" className="max-w-56 text-muted-foreground" onClick={onPick} disabled={disabled} aria-label={cwd ? `项目目录：${homePath(cwd)}` : '没有项目目录'}>
           <FolderIcon />
           <span className="truncate">{cwd ? leaf(cwd) : '日常'}</span>
         </InputGroupButton>
@@ -26,16 +24,15 @@ export function ProjectChip({ cwd, onPick }: { cwd: string | null; onPick?: () =
   );
 }
 
-export type Model = { id: string; label: string; provider: string };
+export type Model = ComposerValue['models'][number];
 
-/** The model the next turn uses, chosen per conversation. */
-export function ModelMenu({ models, current, onChange }: { models: Model[]; current: string; onChange?: (id: string) => void }) {
+export function ModelMenu({ models, current, onChange, disabled }: { models: Model[]; current: string; onChange?: (id: string) => void; disabled?: boolean }) {
   const selected = models.find(model => model.id === current);
   const providers = [...new Set(models.map(model => model.provider))];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <InputGroupButton size="sm" variant="ghost" className="text-muted-foreground" aria-label={`模型：${selected?.label ?? current}`}>
+        <InputGroupButton size="sm" variant="ghost" className="text-muted-foreground" disabled={disabled || models.length === 0} aria-label={`模型：${selected?.label ?? current}`}>
           <span>{selected?.label ?? current}</span>
           <ChevronDownIcon />
         </InputGroupButton>
@@ -58,14 +55,10 @@ export function ModelMenu({ models, current, onChange }: { models: Model[]; curr
   );
 }
 
-const thousands = (n: number) => n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
-
-/** How full the model's context window is (AI Elements Context): a small ring, the numbers on hover. */
-export function ContextUsage({ used, limit }: { used: number; limit: number }) {
+export function ContextUsage({ used, limit, context }: { used: number; limit: number; context?: NonNullable<ComposerValue['context']> }) {
   const share = Math.min(1, used / limit);
   const r = 6;
   const circumference = 2 * Math.PI * r;
-  // Quiet while there is room, fog when it fills, rose when the next turn may not fit.
   const tone = share >= 0.9 ? 'text-destructive' : share >= 0.7 ? 'text-waiting' : 'text-subtle-foreground';
   return (
     <Tooltip>
@@ -79,7 +72,14 @@ export function ContextUsage({ used, limit }: { used: number; limit: number }) {
           {Math.round(share * 100)}%
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top">上下文 {thousands(used)} / {thousands(limit)} Token</TooltipContent>
+      <TooltipContent side="top" className="space-y-1">
+        <p>上下文{context?.estimatedTokens ? '估算' : ''} {used.toLocaleString()} / {limit.toLocaleString()} Token</p>
+        {context && <>
+          <p>{context.reportedTokens === null ? '服务尚未报告用量' : `服务已报告 ${context.reportedTokens.toLocaleString()} Token`}{context.estimatedTokens > 0 ? `，后续内容估算 ${context.estimatedTokens.toLocaleString()} Token` : ''}</p>
+          <p>{context.compacting ? '正在压缩上下文' : context.compaction.enabled ? `距阻塞压缩阈值 ${Math.max(0, context.compaction.blockingAt - used).toLocaleString()} Token` : '自动压缩已关闭'}</p>
+          {context.compaction.enabled && context.compaction.backgroundAt !== null && <p>后台压缩阈值 {Math.max(0, context.compaction.backgroundAt).toLocaleString()} Token，有可压缩内容时触发</p>}
+        </>}
+      </TooltipContent>
     </Tooltip>
   );
 }

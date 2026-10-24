@@ -4,9 +4,9 @@ WIVYN-29, WIVYN-30, WIVYN-31, WIVYN-32 and WIVYN-42 implement the v2 settings pa
 
 ## Model
 
-Open 设置 → 模型. Enter a Provider label, OpenAI-compatible Base URL, model ID and API Key. Save writes `~/.wivyn/config.json` with mode 0600 through Heartwood and configures existing and new Pi Durable conversations immediately. A request already running finishes using the provider it captured. Subsequent automatic-memory inference also uses the saved model. Blank Key on later saves retains the saved Key. No settings reply includes the Key. `WIVYN_HOME` relocates all these files.
+Open 设置 → 模型. Enter a Provider label, OpenAI-compatible Base URL, model ID and API Key. Save writes `~/.wivyn/config.json` with mode 0600 through Heartwood and configures new Pi Durable conversations immediately. Existing conversations retain their selected model when it remains in the configured list, otherwise they use the new default. A request already running finishes using the provider it captured. Subsequent automatic-memory inference also uses the saved model. Blank Key on later saves retains the saved Key. No settings reply includes the Key. `WIVYN_HOME` relocates all these files.
 
-The file contains `provider`, `baseUrl`, `modelId` and `apiKey`. HTTPS is required except loopback HTTP at `127.0.0.1`, `localhost` or `[::1]`; all three can be saved and reopened. The adapter currently supports the OpenAI chat-completions protocol. The Provider field labels the configured service; it does not select another wire protocol. Existing explicit `WIVYN_MODEL_*` environment configuration remains a fallback when no file exists.
+The file contains `provider`, `baseUrl`, `modelId`, optional `modelIds`, and `apiKey`. `modelId` is the default. `modelIds` holds up to 63 additional model IDs served by the same gateway and Key. Settings accepts these IDs separated by commas. The Composer lists only these configured models; it does not query a remote catalog. HTTPS is required except loopback HTTP at `127.0.0.1`, `localhost` or `[::1]`; all three can be saved and reopened. The adapter currently supports the OpenAI chat-completions protocol. The Provider field labels the configured service; it does not select another wire protocol. Existing explicit `WIVYN_MODEL_*` environment configuration remains a fallback when no file exists.
 
 ## Graft
 

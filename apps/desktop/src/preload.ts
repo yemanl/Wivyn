@@ -1,3 +1,4 @@
+import { ComposerRequestSchema, validateComposerReply } from '@wivyn/accord';
 import { RunNowCustodyRequestSchema, validateRunNowCustodyReply } from '@wivyn/accord';
 import { OccurrenceGetRequestSchema, validateOccurrenceGetReply } from '@wivyn/accord';
 import { TaskCustodyRequestSchema, TaskCustodyReplySchema, validateTaskConfirmationAdmissionResult } from '@wivyn/accord';
@@ -214,6 +215,22 @@ const bridge: DesktopBridge = {
     const reply = validateTurnCancelReply(await ipcRenderer.invoke('wivyn:turn_cancel', request), request);
     if (reply.kind === 'error') throw new Error(reply.code);
     return reply.value.outcome;
+  },
+  composer: {
+    async get(...args: [string]) {
+      if (args.length !== 1) throw new Error('invalid_request');
+      const request = ComposerRequestSchema.parse({ schemaVersion: 18, id: globalThis.crypto.randomUUID(), operation: 'composer_get', input: { conversationId: args[0] } });
+      const reply = validateComposerReply(await ipcRenderer.invoke('wivyn:composer', request), request);
+      if (reply.kind === 'error') throw new Error(reply.code);
+      return reply.value;
+    },
+    async model(...args: [string, string]) {
+      if (args.length !== 2) throw new Error('invalid_request');
+      const request = ComposerRequestSchema.parse({ schemaVersion: 18, id: globalThis.crypto.randomUUID(), operation: 'composer_model', input: { conversationId: args[0], modelId: args[1] } });
+      const reply = validateComposerReply(await ipcRenderer.invoke('wivyn:composer', request), request);
+      if (reply.kind === 'error') throw new Error(reply.code);
+      return reply.value;
+    },
   },
   settings: {
     async get(...args: []) {

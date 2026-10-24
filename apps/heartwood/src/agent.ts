@@ -1,4 +1,7 @@
 import { createModels } from '@earendil-works/pi-ai';
+import { contextUsage } from './composer.js';
+import { ComposerValueSchema } from '@wivyn/accord';
+import { AgentDoc } from '@earendil-works/pi-durable';
 import { ordinaryNativeConversation } from './tasks/native-provenance.js';
 import { openPlugins } from './core/plugins.js';
 import { openModelSettings } from './core/model-settings.js';
@@ -345,7 +348,13 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     async function configureAgents() {
       const selected = [...core, ...extensions, dispatchExtension, ...vines?.extensions() ?? []];
       agentConfiguration = provider.model ? { model: provider.model, tools: selected.flatMap(item => item.tools ?? []), extensions: selected } : undefined;
-      if (agentConfiguration) for (const entry of (await index()).conversations) await (await lookup(entry.conversationId)).conversation.configure(agentConfiguration, context);
+      if (agentConfiguration) for (const entry of (await index()).conversations) {
+        const { conversation } = await lookup(entry.conversationId);
+        const saved = await harness.snapshot(AgentDoc, conversation.id, context);
+        const { model, ...configuration } = agentConfiguration;
+        const keepModel = saved?.model && liveModels.getModel(saved.model.provider, saved.model.modelId);
+        await conversation.configure(keepModel ? configuration : { ...configuration, model }, context);
+      }
     }
     if (transport === 'private') vines = await openVines(home, registry, configureAgents);
     await configureAgents();
@@ -354,7 +363,6 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     for (const entry of (await index()).conversations) {
       const { conversation } = await lookup(entry.conversationId);
       if ((await ledger(conversation)).conversationId !== entry.conversationId) throw new Error('Invalid ledger mapping.');
-      if (agentConfiguration) await conversation.configure(agentConfiguration, context);
       handles.push(conversation);
     }
     const taskExtensions = extensions.filter(e => ['wivyn.web', 'wivyn.mcp', 'wivyn.workspace', 'wivyn.actions'].includes(e.name));
@@ -552,7 +560,29 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       if (transport !== 'private') throw new PrivateTransportRequiredError();
       return { model: modelSettings.status(), skills: await fileSkills.list(), vines: [...activePlugins.list(), ...vines?.list() ?? []] };
     }
+    async function composerSnapshot(id: string) {
+      if (transport !== 'private' || closing) throw new PrivateTransportRequiredError();
+      const { conversation } = await lookup(ConversationIdSchema.parse(id));
+      const agent = await conversation.agent(context);
+      const model = agent.model && liveModels.getModel(agent.model.provider, agent.model.modelId);
+      const live = await harness.snapshot(LiveDoc, conversation.id, context);
+      return ComposerValueSchema.parse({ conversationId: id,
+        models: liveModels.getModels().map(item => ({ id: item.id, label: item.name, provider: item.provider })),
+        current: agent.model?.modelId ?? null,
+        context: model ? contextUsage(await conversation.context(context), model.contextWindow, Boolean(live?.compactions?.length)) : null });
+    }
     return {
+      composer: {
+        get: composerSnapshot,
+        async model(id: string, modelId: string) {
+          if (transport !== 'private' || closing) throw new PrivateTransportRequiredError();
+          const { conversation } = await lookup(ConversationIdSchema.parse(id));
+          const model = liveModels.getModels().find(item => item.id === modelId);
+          if (!model) throw new Error('invalid_request');
+          await conversation.configure({ model: { provider: model.provider, modelId: model.id } }, context);
+          return composerSnapshot(id);
+        },
+      },
       settings: {
         get: settingsSnapshot,
         async skill(name: string) { if (transport !== 'private') throw new PrivateTransportRequiredError(); return fileSkills.read(name); },

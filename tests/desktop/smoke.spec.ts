@@ -195,6 +195,7 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await sidebar(page).getByRole('button', { name: '设置', exact: true }).click();
   await page.getByLabel('Base URL', { exact: true }).fill(desktop.modelBaseUrl);
   await page.getByLabel('模型 ID', { exact: true }).fill('offline');
+  await page.getByLabel('其他模型 ID', { exact: true }).fill('offline-second');
   await page.getByLabel('API Key', { exact: true }).fill('offline-fixture-key');
   await page.getByRole('button', { name: '保存模型', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: '模型配置已保存并立即应用' })).toBeVisible();
@@ -205,6 +206,16 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await composer(page).fill('Configured live through Settings');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect(page.getByText(ANSWER, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '模型：offline', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: '模型：offline', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'offline-second', exact: true }).click();
+  await expect(page.getByRole('button', { name: '模型：offline-second', exact: true })).toBeVisible();
+  const conversations = await page.evaluate(() => window.wivyn.listConversations());
+  const firstId = conversations.selectedConversationId!;
+  const second = await page.evaluate(async () => window.wivyn.createConversation(crypto.randomUUID()));
+  expect((await page.evaluate(id => window.wivyn.composer.get(id), second.conversationId)).current).toBe('offline');
+  expect((await page.evaluate(id => window.wivyn.composer.get(id), firstId)).current).toBe('offline-second');
+  await expect(page.getByLabel(/上下文已用/)).toBeVisible();
   await desktop.capture('settings-model-live');
   await desktop.stop();
   ({ page } = await desktop.launch({ keyless: true }));
@@ -212,6 +223,8 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await expect(page.getByLabel('模型 ID', { exact: true })).toHaveValue('offline');
   await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
   expect((await page.evaluate(() => window.wivyn.getHealth())).agent).toBe('ready');
+  expect((await page.evaluate(id => window.wivyn.composer.get(id), firstId)).current).toBe('offline-second');
+  expect((await page.evaluate(id => window.wivyn.composer.get(id), second.conversationId)).current).toBe('offline');
 });
 
 test('a manual memory is saved and survives a full quit', async ({ desktop }) => {

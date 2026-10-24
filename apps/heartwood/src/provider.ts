@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { createModels, createProvider } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import type { Models } from '@earendil-works/pi-ai/models';
@@ -24,14 +25,16 @@ export function providerFromEnvironment(env: NodeJS.ProcessEnv = process.env): P
   if (!key) return unconfigured;
   const provider = 'wivyn-gateway';
   const modelId = env.WIVYN_MODEL_ID.trim();
+  let modelIds: string[];
+  try { modelIds = z.array(z.string().trim().min(1).max(200)).max(63).parse(JSON.parse(env.WIVYN_MODEL_IDS ?? '[]')); } catch { return invalid; }
   let dispatch: ((signal: AbortSignal | undefined, body: string) => Promise<{ body: string; check(): void }>) | undefined;
   const api = openAICompletionsApi();
   models.setProvider(createProvider({
     id: provider, name: 'Wivyn gateway', baseUrl: base.href,
     auth: { apiKey: { name: 'Wivyn gateway key', resolve: async () => ({ auth: { apiKey: key } }) } },
-    models: [{ id: modelId, name: modelId, api: 'openai-completions', provider, baseUrl: base.href,
+    models: [...new Set([modelId, ...modelIds])].map(id => ({ id, name: id, api: 'openai-completions', provider, baseUrl: base.href,
       reasoning: false, input: ['text'], contextWindow: 32_768, maxTokens: 4_096,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })),
     api: { ...api, streamSimple(model, transcript, options) {
       return api.streamSimple(model, transcript, { ...options, fetch: async (url, init) => {
         if (typeof init?.body !== 'string') throw new Error('policy_denied');

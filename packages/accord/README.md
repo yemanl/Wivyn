@@ -137,6 +137,10 @@ acknowledgement. No native handle, permission fingerprint or current capability
 definition crosses this boundary. V1-v13 retain their existing shapes. See the
 [v14 protocol](../../docs/CONTRACTS.md#private-run-now-custody-and-exact-comparison-v14-issue-119).
 
+## Composer v18 (WIVYN-39)
+
+`composer.ts` defines strict conversation-bound read and model-selection envelopes, a key-free configured-model list, native-context usage telemetry, byte limits, and the fixed `ComposerBridge`. The selected model uses the existing runtime configuration and never crosses as a provider object. See [protocol](../../docs/CONTRACTS.md#composer-v18-wivyn-39).
+
 ## Transcript v2 (WIVYN-36)
 
 `transcript.ts` defines the paged transcript that replaced the snapshot's `requests`: the `turns` ledger, ordered `items` (message, reasoning, tool, error, partial) with a `live` marker, and `page.before` for older pages. The desktop `snapshot` operation takes an optional `page`; the v1 root snapshot operation is gone. See [Transcript v2](../../docs/CONTRACTS.md#transcript-v2-wivyn-36).

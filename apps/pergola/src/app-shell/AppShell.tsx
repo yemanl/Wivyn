@@ -60,7 +60,7 @@ export function AppShell() {
         ) : current ? (
           <>
             <ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} writable={engine === 'ready' || engine === 'no_model'} />
-            <Composer key={`composer-${current.conversationId}`} conversationId={current.conversationId} engine={engine} archived={current.archived} />
+            <Composer key={`composer-${current.conversationId}`} conversationId={current.conversationId} engine={engine} archived={current.archived} project={current.project} />
           </>
         ) : (
           <div className="grid min-h-0 flex-1 place-items-center text-sm text-subtle-foreground">

@@ -16,7 +16,7 @@ It reaches the Engine only through the preload bridge `window.wivyn`, whose type
 | `src/app/` | App composition and app-wide providers (Motion, Tooltip, Sonner) |
 | `src/app-shell/` | AppShell: title strip, inset sidebar, Engine status, page switching (UI state in Zustand) |
 | `src/transcript/` | Saved and streaming messages, reasoning and tool items as Trace rows, the live activity rows, and per-conversation reading positions |
-| `src/composer/` | Per-conversation drafts and the safe send: IME guard, same-ID retry after a lost reply |
+| `src/composer/` | Per-conversation drafts, project chip, persisted model selection, native context usage, and safe send with IME guard and same-ID retry after a lost reply |
 | `src/inbox/` | The Inbox page: the feed of saved updates (groups, filters, paging, explicit read and hide) and each update's in-place detail |
 | `src/tasks/` | The Inbox Tasks tab: tasks from every conversation, in-place detail with live activity and the saved answer, stop, reminder closing, archive, new task and new attempt through the confirmation card, and the check of starts whose reply was lost |
 | `src/actions/` | File Actions confirmed in place in the conversation: the exact content or diff, approve and deny by digest, continue an approved Action that never ran |

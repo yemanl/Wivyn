@@ -1,4 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import type { ConversationMetadata } from '@wivyn/accord';
+import { bridge } from '@/lib/bridge';
+import { useBridgeRead } from '@/lib/use-bridge-read';
+import { ContextUsage, ModelMenu, ProjectChip } from './ComposerTools';
 import type { Engine } from '@/app-shell/EngineStatus';
 import { useTranscriptState } from '@/transcript/use-transcript';
 import { Button } from '@/components/ui/button';
@@ -27,9 +31,24 @@ function notice(phase: SendPhase, engine: Engine, archived: boolean) {
 }
 
 /** The docked input of a conversation. Its draft and send survive switching conversations. */
-export function Composer({ conversationId, engine, archived }: { conversationId: string; engine: Engine; archived: boolean }) {
+export function Composer({ conversationId, engine, archived, project }: { conversationId: string; engine: Engine; archived: boolean; project?: ConversationMetadata['project'] }) {
   const { draft, phase, turn, quiet, stopping } = useComposer(conversationId);
   const transcript = useTranscriptState(conversationId);
+  const [controls, reloadControls, replaceControls] = useBridgeRead(wivyn => wivyn.composer.get(conversationId), { deps: [conversationId], everyMs: 2000 });
+  const [changing, setChanging] = useState(false);
+  const [controlError, setControlError] = useState('');
+  async function changeModel(modelId: string) {
+    setChanging(true); setControlError('');
+    try { replaceControls(await bridge().composer.model(conversationId, modelId)); }
+    catch { setControlError('模型切换未确认，请刷新后核对。'); reloadControls(); }
+    finally { setChanging(false); }
+  }
+  async function chooseProject() {
+    setChanging(true); setControlError('');
+    try { await bridge().chooseConversationProject?.(conversationId); }
+    catch { setControlError('项目目录未能更改，请重试。'); }
+    finally { setChanging(false); }
+  }
 
   useEffect(() => { void composer.restore(conversationId); }, [conversationId]);
   // A lost reply is decided only by a fresh snapshot; keep reading until one arrives.
@@ -48,7 +67,7 @@ export function Composer({ conversationId, engine, archived }: { conversationId:
   const locked = isLocked(phase);
   const readOnly = archived || engine === 'offline' || engine === 'connecting';
   const tooLong = draft.trim().length > MAX_MESSAGE;
-  const canSend = !locked && !readOnly && engine === 'ready' && !!draft.trim() && !tooLong;
+  const canSend = !changing && !locked && !readOnly && engine === 'ready' && !!draft.trim() && !tooLong;
   const message = notice(phase, engine, archived);
 
   // A turn is outstanding when the snapshot still has a pending turn, the activity stream
@@ -75,6 +94,7 @@ export function Composer({ conversationId, engine, archived }: { conversationId:
           )}
         </div>
       )}
+      {controlError && <p role="alert" className="mb-2 px-1 text-xs text-destructive">{controlError}</p>}
       <PromptInput onSubmit={() => void composer.send(conversationId)} aria-label="发送消息">
         <PromptInputTextarea
           aria-label="消息"
@@ -85,9 +105,14 @@ export function Composer({ conversationId, engine, archived }: { conversationId:
           onChange={event => composer.setDraft(conversationId, event.currentTarget.value)}
         />
         <PromptInputFooter>
-          <span className={cn('text-xs tabular-nums', tooLong ? 'text-destructive' : 'text-subtle-foreground')}>
-            {draft.trim().length > MAX_MESSAGE * 0.8 ? `${draft.trim().length} / ${MAX_MESSAGE}` : 'Enter 发送，Shift + Enter 换行'}
-          </span>
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            <ProjectChip cwd={project?.cwd ?? null} onPick={() => void chooseProject()} disabled={readOnly || changing || locked || active || !bridge().chooseConversationProject} />
+            <ModelMenu models={controls.status === 'ready' ? controls.value.models : []} current={controls.status === 'ready' ? controls.value.current ?? '未配置模型' : controls.status === 'failed' ? '模型读取失败' : '读取模型…'} onChange={modelId => void changeModel(modelId)} disabled={readOnly || changing || locked || active} />
+            <div className="ml-auto">
+              {controls.status === 'ready' && controls.value.context && <ContextUsage used={controls.value.context.tokens} limit={controls.value.context.limit} context={controls.value.context} />}
+            </div>
+            {tooLong && <span className="text-xs tabular-nums text-destructive">{draft.trim().length} / {MAX_MESSAGE}</span>}
+          </div>
           <PromptInputSubmit
             mode={mode}
             disabled={!canSend}

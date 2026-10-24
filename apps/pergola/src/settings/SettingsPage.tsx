@@ -18,19 +18,20 @@ export function SettingsPage({ health, writable }: Props) {
   const [provider, setProvider] = useState('openai-compatible');
   const [baseUrl, setBaseUrl] = useState('https://api.openai.com/v1');
   const [modelId, setModelId] = useState('');
+  const [modelIds, setModelIds] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [instructions, setInstructions] = useState<{ name: string; text: string }>();
   async function reload() {
     try {
       const next = await bridge().settings.get(); setValue(next); setError('');
-      if (next.model) { setProvider(next.model.provider); setBaseUrl(next.model.baseUrl); setModelId(next.model.modelId); }
+      if (next.model) { setProvider(next.model.provider); setBaseUrl(next.model.baseUrl); setModelId(next.model.modelId); setModelIds((next.model.modelIds ?? []).join(', ')); }
     } catch { setError('设置读取失败，请重试。'); }
   }
   useEffect(() => { void reload(); }, []);
   async function save(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
-      setValue(await bridge().settings.model({ provider, baseUrl, modelId, ...(apiKey ? { apiKey } : {}) }));
+      setValue(await bridge().settings.model({ provider, baseUrl, modelId, modelIds: modelIds.split(/[,，\n]/).map(id => id.trim()).filter(Boolean), ...(apiKey ? { apiKey } : {}) }));
       setApiKey(''); setNotice('模型配置已保存并立即应用。');
     } catch { setError('模型配置保存失败，请检查地址、模型与 API Key。'); }
     finally { setBusy(false); }
@@ -57,10 +58,11 @@ export function SettingsPage({ health, writable }: Props) {
           {!value && <Button variant="outline" onClick={() => void reload()}>重新读取</Button>}
           <TabsContent value="model">
             <form onSubmit={event => void save(event)} className="max-w-lg space-y-4">
-              <p className="text-sm text-muted-foreground">配置 OpenAI 兼容服务。保存后当前与新建对话立即使用新模型。</p>
+              <p className="text-sm text-muted-foreground">配置 OpenAI 兼容服务。保存后新建对话使用默认模型。已有对话保留仍在列表中的模型。</p>
               <label className="block space-y-2 text-sm">Provider<Input value={provider} onChange={event => setProvider(event.target.value)} required maxLength={100} /></label>
               <label className="block space-y-2 text-sm">Base URL<Input type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} required /></label>
               <label className="block space-y-2 text-sm">模型 ID<Input value={modelId} onChange={event => setModelId(event.target.value)} required maxLength={200} /></label>
+              <label className="block space-y-2 text-sm">其他模型 ID<Input value={modelIds} onChange={event => setModelIds(event.target.value)} placeholder="同一服务的模型，用逗号分隔" maxLength={12_800} /></label>
               <label className="block space-y-2 text-sm">API Key<Input type="password" autoComplete="new-password" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder={value?.model?.configured ? '已保存，留空保留现有 Key' : '输入 API Key'} required={!value?.model?.configured} maxLength={4096} /></label>
               <p className="text-xs text-muted-foreground">API Key 仅写入 Heartwood，不会读回到界面。</p>
               <Button disabled={!writable || busy} type="submit">{busy ? '保存中…' : '保存模型'}</Button>

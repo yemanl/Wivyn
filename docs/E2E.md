@@ -25,6 +25,8 @@ It builds a source-only Linux image, runs the suite under Xvfb with no network a
 
 `pnpm e2e:desktop` runs the same suite natively and is meant for Linux CI. On macOS it refuses to start unless the owner sets `WIVYN_ALLOW_NATIVE_E2E=1`; agents never set it. If Docker fails, that is a blocker, not a reason to fall back to native.
 
+The model Settings smoke journey also configures an additional gateway model, selects it through the production Composer menu, checks independent defaults in another conversation, checks the context indicator, and verifies both selections after relaunch. WIVYN-39 adds these source assertions; execution is reserved for the parent integrated `pnpm e2e:isolated` run.
+
 ## Adding a case
 
 Add a case only for a core journey or a safety boundary, and locate elements by role and accessible name. Copy, layout and edge-case recovery belong in review or in a focused unit test next to the logic.

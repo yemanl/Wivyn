@@ -7,6 +7,12 @@ New project conversations and the transcript header open a Main-owned directory 
 The real-Harness test reopens keyless, executes a relative bash write after provider reopen, and checks project instructions. Unit tests cover canonical directories, current Git branches, project grouping, and relative and tilde file links. Typecheck, the full test suite, build, and docs checks pass locally. The authored Electron picker cancellation and restart journey awaits the parent integration run of `pnpm e2e:isolated`; native macOS dialogs and visual acceptance remain unverified.
 
 
+## Composer controls (WIVYN-39)
+
+The production Composer lists configured gateway models and persists its selection in each conversation's native `pi.agent`. Selections survive reopen and live extension refresh. The context ring reads the active Pi context, reports exact provider usage when available, labels newer content estimates, and shows distance to the runtime's blocking compaction threshold. It also exposes the background threshold and active compaction status. Missing telemetry never becomes a specimen value. The project chip consumes optional `project: null | {cwd, branch}` metadata and calls `chooseConversationProject(conversationId)` when the project worker supplies that Main bridge. This branch does not implement the directory picker or project persistence.
+
+Real Harness and SQLite regressions cover different actual model requests for two conversations, settings refresh, reopen, removed-model fallback, and exact provider token telemetry. Private v18 tests cover strict inputs, key exclusion, request identity, conversation binding, and selected-model binding. The desktop smoke source adds model-menu isolation and relaunch assertions. Its execution is deferred to the parent integration run. `pnpm typecheck`, all 398 application and contract tests plus 23 script tests, `pnpm build`, and `pnpm run docs` pass in the isolated Composer worktree.
+
 ## File configuration and v2 Settings
 
 WIVYN-29/30/31/32 and WIVYN-42 add live model settings persisted privately under the Wivyn home, file Skills available by default, TS/JS Vines hot replacement through the existing Pi Durable registry, and ungated Web/MCP with native deferred tool discovery. Settings has 模型, Vines, Graft and 关于, with real read/write IPC and no trust/grant/revoke/fingerprint UI. [Formats, design decisions, tests and limits](FILE-CONFIGURATION.md) describe the implemented path. The historical capability sections below do not describe ordinary v2 startup.

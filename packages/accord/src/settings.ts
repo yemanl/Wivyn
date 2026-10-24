@@ -4,6 +4,7 @@ export const ModelInputSchema = z.strictObject({
   provider: z.string().trim().min(1).max(100),
   baseUrl: z.url().max(2048).refine(value => { const url = new URL(value); return !url.username && !url.password && !url.search && !url.hash && (url.protocol === 'https:' || url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)); }),
   modelId: z.string().trim().min(1).max(200),
+  modelIds: z.array(z.string().trim().min(1).max(200)).max(63).optional(),
   apiKey: z.string().min(1).max(4096).optional(),
 });
 export type ModelInput = z.infer<typeof ModelInputSchema>;

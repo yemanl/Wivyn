@@ -10,7 +10,7 @@ export async function openModelSettings(home: string) {
   try { current = ModelInputSchema.parse(JSON.parse(await readFile(path, 'utf8'))); }
   catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw new Error('invalid_model_config'); }
   function provider(input = current) {
-    return input ? providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: input.baseUrl, WIVYN_MODEL_ID: input.modelId, WIVYN_MODEL_API_KEY: input.apiKey }) : undefined;
+    return input ? providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: input.baseUrl, WIVYN_MODEL_ID: input.modelId, WIVYN_MODEL_IDS: JSON.stringify(input.modelIds ?? []), WIVYN_MODEL_API_KEY: input.apiKey }) : undefined;
   }
   let queue = Promise.resolve();
   return {

@@ -2,6 +2,8 @@
 
 Conversation project selection canonicalizes an existing directory and commits its registry metadata and Pi Durable `pi.agent.cwd` together. Reconfiguration preserves cwd. Keyless reopen retains it; Tendril tools and Mien project instructions use the native execution environment. Branch names are read from Git on list reads and are not durable authority. Project history retains the existing private-transport requirement even after removal. See [conversation projects](../../docs/CONTRACTS.md#conversation-projects-wivyn-26-and-wivyn-41).
 
+The Composer uses each native conversation's `pi.agent.model`, preserved across startup and extension reconfiguration. Configured `modelIds` share the existing gateway and Key. Removed selections fall back to the default. `composer.ts` projects active native context using the pinned runtime's usage calculation and message estimator, with the same head-marker rule as Pi Durable 1.2.0 compaction. See [Composer contracts](../../docs/CONTRACTS.md#composer-v18-wivyn-39).
+
 ## v2 home configuration
 
 `core/model-settings.ts`, `file-skills.ts`, `vines.ts` and `plugins.ts` own the file-backed configuration path. Model changes reconfigure the live Harness; Graft reads current files; Vines replace the same registry; MCP tools are deferred through `tool_search`. These modules supersede the grant and skill-switch startup described in historical sections below. See [file formats and execution limits](../../docs/FILE-CONFIGURATION.md).
