@@ -1,6 +1,6 @@
 # Wivyn desktop renderer
 
-New project conversations and the header choose directories through Main's native picker. The header shows the saved project path and current Git branch. Live unpinned conversations group by project path with its basename as label; unbound conversations appear under 日常. Pins and archives keep their existing behavior. Header removal restores the default home cwd. See [conversation projects](../../docs/CONTRACTS.md#conversation-projects-wivyn-26-and-wivyn-41).
+New project conversations and the header choose directories through Main's native picker. The header shows the saved project path and current Git branch. Live unpinned conversations group by project path with its basename as label; unbound conversations appear under 日常. Pins and archives keep their existing behavior. Header removal restores the default home cwd. The header picker, removal button and Composer project chip stay disabled while a turn or unresolved send is outstanding. See [conversation projects](../../docs/CONTRACTS.md#conversation-projects-wivyn-26-and-wivyn-41).
 
 Settings uses four tabs, 模型, Vines, Graft and 关于. The model form writes through the strict v17 bridge and clears its Key field after save. Vines displays actual extension/plugin status; Graft lists current files and reads instructions on demand. No trust, grant, revoke or fingerprint controls mount in v2. See [configuration](../../docs/FILE-CONFIGURATION.md).
 
@@ -8,7 +8,7 @@ The React UI inside the Electron window (`wivyn://app`), rewritten from scratch 
 
 It reaches the Engine only through the preload bridge `window.wivyn`, whose types and reply validation come from `@wivyn/accord`. It never imports Electron, the Engine, Pi Durable or SQLite.
 
-On the first successful conversation-list read, a window with no saved selection selects the newest active conversation through `selectConversation`, which Main persists. Saved selections, including archived entries, remain selected. Empty or archived-only lists keep the empty state. Later polls do not repeat this startup choice, and explicit conversation actions cancel it while the first read is pending.
+On the first successful conversation-list read, a window with no registered saved selection selects the newest active conversation through `selectConversation`, which Main persists. Saved selections, including archived entries, remain selected. Empty or archived-only lists keep the empty state. Later polls do not repeat this startup choice, and explicit conversation actions cancel it while the first read is pending.
 
 ## Layout
 

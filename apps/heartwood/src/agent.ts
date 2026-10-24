@@ -149,6 +149,12 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       httpAdmissionQueue = task.then(() => {}, () => {});
       return task;
     }
+    let conversationMutationQueue = Promise.resolve();
+    function serializeConversationMutation<T>(operation: () => Promise<T>): Promise<T> {
+      const task = conversationMutationQueue.then(operation);
+      conversationMutationQueue = task.then(() => {}, () => {});
+      return task;
+    }
     const automaticSignals = new WeakSet<AbortSignal>();
     let automaticInference = createAutomaticInference(provider);
     const automatic = transport === 'private' ? createAutomaticMemory({
@@ -796,25 +802,32 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         return task;
       },
       async updateConversation(input: ConversationUpdate) {
-        const update = ConversationUpdateSchema.parse(input);
-        const { conversation } = await lookup(update.conversationId);
-        const cwd = update.action === 'project' && update.cwd !== null ? await projectDirectory(update.cwd) : null;
-        return harness.commit(async tx => {
-          const registry = await tx.doc(Conversations);
-          RegistrySchema.parse(registry);
-          const entry = registry.conversations.find(item => item.conversationId === update.conversationId)!;
-          if (update.action === 'rename') entry.title = ConversationTitleSchema.parse(update.title);
-          else if (update.action === 'archive') entry.archived = update.archived;
-          else {
-            if (transport !== 'private') throw new PrivateTransportRequiredError();
-            entry.project = cwd ? { cwd, branch: null } : null;
-            await configure(tx, conversation.id, { cwd });
-            if (cwd) (await tx.doc(ProjectHistory)).private = true;
-          }
-          entry.updatedAt = new Date().toISOString();
-          const { nativeId: _nativeId, ...publicEntry } = entry;
-          return ConversationMetadataSchema.parse(publicEntry);
-        }, context);
+        return serializeConversationMutation(async () => {
+          if (closing || sealed) throw new AdmissionError(503, 'runtime_unavailable');
+          const update = ConversationUpdateSchema.parse(input);
+          const { conversation } = await lookup(update.conversationId);
+          const cwd = update.action === 'project' && update.cwd !== null ? await projectDirectory(update.cwd) : null;
+          return harness.commit(async tx => {
+            const registry = await tx.doc(Conversations);
+            RegistrySchema.parse(registry);
+            const entry = registry.conversations.find(item => item.conversationId === update.conversationId)!;
+            if (update.action === 'rename') entry.title = ConversationTitleSchema.parse(update.title);
+            else if (update.action === 'archive') entry.archived = update.archived;
+            else {
+              if (transport !== 'private') throw new PrivateTransportRequiredError();
+              const admissions = LedgerSchema.parse(await tx.doc(Admissions, conversation.id));
+              for (const request of admissions.requests) {
+                if (turnStatus(await tx.submissionByRequest(conversation.id, request.requestId)) === 'pending') throw new AdmissionError(409, 'conversation_busy');
+              }
+              entry.project = cwd ? { cwd, branch: null } : null;
+              await configure(tx, conversation.id, { cwd });
+              if (cwd) (await tx.doc(ProjectHistory)).private = true;
+            }
+            entry.updatedAt = new Date().toISOString();
+            const { nativeId: _nativeId, ...publicEntry } = entry;
+            return ConversationMetadataSchema.parse(publicEntry);
+          }, context);
+        });
       },
       /** Transcript v2: the full turn ledger and one page of the conversation's Rings, read from fork-aware history. */
       async snapshot(conversationId?: string, page?: TranscriptPage) {
@@ -882,10 +895,10 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
           await conversation.submit({ type: 'input', content: input.message, requestId: input.requestId }, context);
           return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
         };
-        return submissionTransport === 'http' ? serializeHttpAdmission(admit) : admit();
+        return serializeConversationMutation(() => submissionTransport === 'http' ? serializeHttpAdmission(admit) : admit());
       },
       async close() {
-        closing ??= (async () => { await vines?.close(); await activePlugins.close(); stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await Promise.allSettled([...executions]); await reconcileQueue; await pins.drain(); await mcp?.close(); await harness.close(context); await release(); })();
+        closing ??= (async () => { await vines?.close(); await activePlugins.close(); stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await Promise.allSettled([...executions]); await reconcileQueue; await conversationMutationQueue; await pins.drain(); await mcp?.close(); await harness.close(context); await release(); })();
         await closing;
       },
     };

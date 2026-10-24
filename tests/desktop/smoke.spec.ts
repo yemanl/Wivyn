@@ -1,7 +1,7 @@
 // Desktop smoke suite: the few journeys whose failure would mean the product is unsafe or broken
 // (ADR-0010). Detailed behaviour belongs in Engine/contract tests and the design preview.
 import type { Page } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, ANSWER, PARTIAL } from './fixtures.js';
 
@@ -110,6 +110,19 @@ test('a sent message is answered once and survives a full quit', async ({ deskto
   expect(desktop.calls()).toBe(1);
 });
 
+test('startup replaces a saved ID missing from the Engine registry', async ({ desktop }) => {
+  let { page } = await desktop.launch({ keyless: true });
+  await expect(composer(page)).toBeVisible();
+  const initial = await page.evaluate(() => window.wivyn.listConversations());
+  await desktop.stop();
+  await writeFile(join(desktop.directory, 'desktop-selection.json'), JSON.stringify({ schemaVersion: 1, conversationId: '00000000-0000-4000-8000-000000000099' }));
+  ({ page } = await desktop.launch({ keyless: true }));
+  await expect(composer(page)).toBeVisible();
+  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(initial.selectedConversationId);
+  expect(JSON.parse(await readFile(join(desktop.directory, 'desktop-selection.json'), 'utf8')).conversationId).toBe(initial.selectedConversationId);
+  expect(desktop.calls()).toBe(0);
+});
+
 test('provider failure is shown and does not invent an answer', async ({ desktop }) => {
   desktop.mode('fail');
   const { page } = await desktop.launch();
@@ -123,17 +136,28 @@ test('provider failure is shown and does not invent an answer', async ({ desktop
 
 test('stop cancels a working turn, keeps the saved message and the generated partial', async ({ desktop }) => {
   desktop.mode('stall');
-  const { page } = await desktop.launch();
+  const { app, page } = await desktop.launch();
   await expect(composer(page)).toBeVisible();
+  await app.evaluate(({ dialog, app }) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [app.getPath('userData')] }); });
+  const picker = page.getByRole('button', { name: '选择项目目录', exact: true });
+  const remove = page.getByRole('button', { name: '移除项目目录', exact: true });
+  await expect(picker).toBeEnabled();
+  await picker.click();
+  await expect(remove).toBeEnabled();
   await sendMessage(page, 'Synthetic stop diagnostic.');
   const stop = page.getByRole('button', { name: '停止', exact: true });
   await expect(page.locator('[data-prompt-mode=stop]')).toBeVisible();
   await expect(transcript(page).getByText(PARTIAL)).toBeVisible();
+  await expect(picker).toBeDisabled();
+  await expect(remove).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^项目目录：/ })).toBeDisabled();
   await stop.click();
   await expect(page.locator('[data-prompt-mode=send]')).toBeVisible();
   await expect(composer(page)).toHaveValue('');
   await expect(transcript(page).getByText(PARTIAL)).toBeVisible();
   await expect(transcript(page).getByText('已停止。你的消息已保存。')).toBeVisible();
+  await expect(picker).toBeEnabled();
+  await expect(remove).toBeEnabled();
   await desktop.capture('turn-stopped');
   expect(desktop.calls()).toBe(1);
 });

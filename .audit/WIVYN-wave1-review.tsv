@@ -1,0 +1,10 @@
+issue	check	result	evidence
+WIVYN-26 WIVYN-41	project regression before fix	FAIL as expected: Missing expected rejection.	$TMPDIR/wivyn-wave1-review/project-red.log
+WIVYN-21	stale selection regression before fix	FAIL as expected: missing UUID retained instead of active UUID or null	$TMPDIR/wivyn-wave1-review/startup-red.log
+WIVYN-26 WIVYN-41 WIVYN-21	focused regressions after fix	PASS 13 tests; actual held-provider bash write remains in A; project changes and clearing reject; stale/archived/empty selections covered	$TMPDIR/wivyn-wave1-review/focused-green.log
+WIVYN-26 WIVYN-41 WIVYN-21 WIVYN-39	pnpm typecheck	PASS	$TMPDIR/wivyn-wave1-review/typecheck.log
+WIVYN-26 WIVYN-41 WIVYN-21 WIVYN-39	pnpm test	PASS 413 application tests and 23 script tests; zero skipped	$TMPDIR/wivyn-wave1-review/test.log
+WIVYN-26 WIVYN-41 WIVYN-21 WIVYN-39	pnpm build	PASS; existing chunk size warning	$TMPDIR/wivyn-wave1-review/build.log
+WIVYN-26 WIVYN-41 WIVYN-21 WIVYN-39	pnpm run docs	PASS 107 Markdown files and 569 local links	$TMPDIR/wivyn-wave1-review/docs.log
+WIVYN-26 WIVYN-41 WIVYN-21 WIVYN-39	pnpm e2e:isolated	Run after this commit; outcome recorded in external log and final report to preserve exact tested head	$TMPDIR/wivyn-wave1-review/e2e.log
+WIVYN-26 WIVYN-41 WIVYN-21 WIVYN-39	scope	No native Electron run, push, or Linear writes; pre-existing .claude and .zcode directories excluded	git status

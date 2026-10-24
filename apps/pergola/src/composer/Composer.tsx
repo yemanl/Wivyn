@@ -4,7 +4,7 @@ import { bridge } from '@/lib/bridge';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { ContextUsage, ModelMenu, ProjectChip } from './ComposerTools';
 import type { Engine } from '@/app-shell/EngineStatus';
-import { useTranscriptState } from '@/transcript/use-transcript';
+import { useTurnState } from './use-turn-state';
 import { Button } from '@/components/ui/button';
 import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, type PromptInputMode } from '@/components/ui/prompt-input';
 import { cn } from '@/lib/utils';
@@ -32,8 +32,8 @@ function notice(phase: SendPhase, engine: Engine, archived: boolean) {
 
 /** The docked input of a conversation. Its draft and send survive switching conversations. */
 export function Composer({ conversationId, engine, archived, project }: { conversationId: string; engine: Engine; archived: boolean; project: ConversationMetadata['project'] }) {
-  const { draft, phase, turn, quiet, stopping } = useComposer(conversationId);
-  const transcript = useTranscriptState(conversationId);
+  const { draft, phase, turn, stopping } = useComposer(conversationId);
+  const { active, pending, projectLocked } = useTurnState(conversationId);
   const [controls, reloadControls, replaceControls] = useBridgeRead(wivyn => wivyn.composer.get(conversationId), { deps: [conversationId], everyMs: 2000 });
   const [changing, setChanging] = useState(false);
   const [controlError, setControlError] = useState('');
@@ -70,17 +70,6 @@ export function Composer({ conversationId, engine, archived, project }: { conver
   const canSend = !changing && !locked && !readOnly && engine === 'ready' && !!draft.trim() && !tooLong;
   const message = notice(phase, engine, archived);
 
-  // A turn is outstanding when the snapshot still has a pending turn, the activity stream
-  // shows live work, or a just-admitted send has not been observed terminal yet.
-  const pending = transcript.read.status === 'ready'
-    ? [...transcript.read.value.snapshot.turns].reverse().find(turn => turn.status === 'pending') ?? null
-    : null;
-  const live = ['queued', 'running', 'tools', 'retrying'].includes(transcript.activity?.projection?.status ?? 'idle');
-  const observed = transcript.read.status === 'ready' && turn
-    ? transcript.read.value.snapshot.turns.find(saved => saved.requestId === turn.requestId)
-    : undefined;
-  const turnActive = turn !== undefined && (observed === undefined || observed.status === 'pending');
-  const active = !quiet && (pending !== null || live || turnActive);
   const stopRequestId = pending?.requestId ?? turn?.requestId ?? null;
   const mode: PromptInputMode = stopping ? 'stopping' : active ? 'stop' : phase.kind === 'sending' || phase.kind === 'checking' ? 'busy' : 'send';
 
@@ -106,7 +95,7 @@ export function Composer({ conversationId, engine, archived, project }: { conver
         />
         <PromptInputFooter>
           <div className="flex min-w-0 flex-1 items-center gap-1">
-            <ProjectChip cwd={project?.cwd ?? null} onPick={() => void chooseProject()} disabled={readOnly || changing || locked || active} />
+            <ProjectChip cwd={project?.cwd ?? null} onPick={() => void chooseProject()} disabled={readOnly || changing || projectLocked} />
             <ModelMenu models={controls.status === 'ready' ? controls.value.models : []} current={controls.status === 'ready' ? controls.value.current ?? '未配置模型' : controls.status === 'failed' ? '模型读取失败' : '读取模型…'} onChange={modelId => void changeModel(modelId)} disabled={readOnly || changing || locked || active} />
             <div className="ml-auto">
               {controls.status === 'ready' && controls.value.context && <ContextUsage used={controls.value.context.tokens} limit={controls.value.context.limit} context={controls.value.context} />}

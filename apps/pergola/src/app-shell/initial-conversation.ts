@@ -9,10 +9,10 @@ export function initialConversationReader() {
     signal.throwIfAborted();
     if (!initial) return list;
     initial = false;
-    if (list.selectedConversationId !== null) return list;
+    if (list.conversations.some(item => item.conversationId === list.selectedConversationId)) return list;
     const newest = list.conversations.filter(item => !item.archived)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-    if (!newest) return list;
+    if (!newest) return { ...list, selectedConversationId: null };
     await wivyn.selectConversation(newest.conversationId);
     return { ...list, selectedConversationId: newest.conversationId };
   }

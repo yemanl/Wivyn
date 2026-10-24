@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Composer } from '@/composer/Composer';
+import { useTurnState } from '@/composer/use-turn-state';
 import { InboxPage } from '@/inbox/InboxPage';
 import { MemoriesPage } from '@/memories/MemoriesPage';
 import { SettingsPage } from '@/settings/SettingsPage';
@@ -33,6 +34,7 @@ export function AppShell() {
   const list = lastList.current;
   const positions = useRef(new Map<string, ReadingPosition>());
   const current = list?.conversations.find(item => item.conversationId === list.selectedConversationId);
+  const { projectLocked } = useTurnState(current?.conversationId ?? '');
   const titles = useMemo(() => new Map(list?.conversations.map(item => [item.conversationId, item.title])), [list]);
   const openConversation = (conversationId: string) => { go('conversation'); void conversations.select(conversationId); };
 
@@ -47,7 +49,7 @@ export function AppShell() {
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         {page === 'conversation' && (
           <ConversationHeader title={current?.title ?? ''} cwd={current?.project?.cwd ?? null} branch={current?.project?.branch ?? null}
-            disabled={!current || engine !== 'ready' && engine !== 'no_model'}
+            disabled={!current || projectLocked || engine !== 'ready' && engine !== 'no_model'}
             chooseProject={current ? () => void conversations.chooseProject(current.conversationId) : undefined}
             clearProject={current ? () => void conversations.clearProject(current.conversationId) : undefined} />
         )}

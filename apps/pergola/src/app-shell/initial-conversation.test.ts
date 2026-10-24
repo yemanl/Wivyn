@@ -87,3 +87,22 @@ test('a failed selection is not invented locally or repeated on subsequent polls
   assert.equal(attempts, 1);
   assert.deepEqual(f.selected, []);
 });
+
+const missing = ConversationIdSchema.parse('00000000-0000-4000-8000-000000000099');
+
+test('a saved ID absent from the registry selects and persists the newest active conversation', async () => {
+  const f = fixture();
+  f.set({ ...f.get(), selectedConversationId: missing });
+  assert.equal((await f.read()).selectedConversationId, newer);
+  assert.deepEqual(f.selected, [newer]);
+  assert.equal(f.get().selectedConversationId, newer);
+});
+
+for (const archivedOnly of [false, true]) {
+  test(`a stale saved ID with an ${archivedOnly ? 'archived-only' : 'empty'} registry stays empty`, async () => {
+    const f = fixture();
+    f.set({ ...f.get(), selectedConversationId: missing, conversations: archivedOnly ? f.get().conversations.map(item => ({ ...item, archived: true })) : [] });
+    assert.equal((await f.read()).selectedConversationId, null);
+    assert.deepEqual(f.selected, []);
+  });
+}
