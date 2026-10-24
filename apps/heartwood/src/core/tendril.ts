@@ -1,5 +1,5 @@
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { TurnChangesDoc, capturePathAllowed } from './turn-changes.js';
+import { TurnChangesDoc, capturePathAllowed, captureGitAllowed, isGitProject } from './turn-changes.js';
 import { relative } from 'node:path';
 import { homedir } from 'node:os';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
@@ -19,24 +19,30 @@ export const tendrilExtension = {
       if (!env) return tool.execute(args, api, context);
       const nativeAgent = await api.agent(context);
       const cwd = nativeAgent.cwd ?? homedir();
-      const allowed = (path: string) => {
+      const git = await isGitProject(cwd);
+      const allowed = async (path: string) => {
         const local = relative(cwd, path);
-        return capturePathAllowed(local.startsWith('..') ? path.replace(/^[/\\]+/, '') : local);
+        return capturePathAllowed(local.startsWith('..') ? path.replace(/^[/\\]+/, '') : local) &&
+          (!git || (!local.startsWith('..') && await captureGitAllowed(cwd, path)));
       };
       const changes: FileChangeCapture[] = [];
+      let excluded = false;
       const wrapped = new Proxy(env, {
         get(target, key) {
           if (key === 'writeFile') return async (...params: Parameters<typeof env.writeFile>) => {
             const [path, content, ctx] = params;
             const originalPath = await target.canonicalPath(path, ctx);
-            const info = await target.fileInfo(originalPath.ok ? originalPath.value : path, ctx);
-            const previous = info.ok && info.value.size <= CAPTURE_LIMIT * 4 ? await target.readTextFile(path, ctx) : null;
-            const before = previous?.ok ? previous.value : !info.ok && info.error.code === 'not_found' ? null : undefined;
             const absoluteIntent = await target.absolutePath(path, ctx);
+            const eligibleBefore = absoluteIntent.ok && await allowed(absoluteIntent.value) &&
+              (!originalPath.ok || await allowed(originalPath.value));
+            if (!eligibleBefore) excluded = true;
+            const info = await target.fileInfo(originalPath.ok ? originalPath.value : path, ctx);
+            const previous = eligibleBefore && info.ok && info.value.size <= CAPTURE_LIMIT * 4 ? await target.readTextFile(path, ctx) : null;
+            const before = previous?.ok ? previous.value : !info.ok && info.error.code === 'not_found' ? null : undefined;
             await api.commit(async tx => {
               const turn = (await tx.doc(TurnChangesDoc, api.conversationId)).turns.find(item => item.delta === null);
               if (!turn) return;
-              if (absoluteIntent.ok && absoluteIntent.value.length <= 4096 && allowed(absoluteIntent.value) &&
+              if (absoluteIntent.ok && absoluteIntent.value.length <= 4096 && eligibleBefore &&
                 before !== undefined && (before === null || before.length <= CAPTURE_LIMIT) && !before?.includes('\0') &&
                 typeof content === 'string' && content.length <= CAPTURE_LIMIT && !content.includes('\0') && turn.intents.length < 200) {
                 if (!turn.intents.some(item => item.path === absoluteIntent.value)) turn.intents.push({ path: absoluteIntent.value, before, after: null });
@@ -46,7 +52,9 @@ export const tendrilExtension = {
             const canonical = await target.canonicalPath(path, ctx);
             const absolute = await target.absolutePath(path, ctx);
             const resolved = canonical.ok ? canonical.value : absolute.ok ? absolute.value : undefined;
-            if (result.ok && resolved && allowed(resolved) && resolved.length <= 4096 && before !== undefined && typeof content === 'string' &&
+            const eligibleAfter = !!resolved && await allowed(resolved);
+            if (!eligibleAfter) excluded = true;
+            if (result.ok && resolved && eligibleBefore && eligibleAfter && resolved.length <= 4096 && before !== undefined && typeof content === 'string' &&
               (before === null || before.length <= CAPTURE_LIMIT) && content.length <= CAPTURE_LIMIT &&
               !before?.includes('\0') && !content.includes('\0')) changes.push({ path: resolved, before, after: content });
             return result;
@@ -56,7 +64,9 @@ export const tendrilExtension = {
         },
       });
       const result = await tool.execute(args, { ...api, env: wrapped }, context);
-      const details = result.details && typeof result.details === 'object' && !Array.isArray(result.details) ? result.details : {};
+      const rawDetails = excluded && result.details && typeof result.details === 'object' ?
+        Object.fromEntries(Object.entries(result.details).filter(([key]) => !['diff', 'patch', 'firstChangedLine'].includes(key))) : result.details;
+      const details = rawDetails && typeof rawDetails === 'object' && !Array.isArray(rawDetails) ? rawDetails : {};
       return { ...result, details: { ...details, wivynFileChanges: changes,
         ...(tool.name === 'write' && changes[0] ? { diff: fileDiff(changes[0].before, changes[0].after) } : {}),
       } };

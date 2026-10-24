@@ -11,7 +11,22 @@ import { CAPTURE_LIMIT, fileDiff, type FileChangeCapture } from './file-changes.
 const exec = promisify(execFile);
 export const PROJECT_FILE_LIMIT = 2000;
 export const PROJECT_TEXT_LIMIT = 1_048_576;
-export type ProjectCapture = { cwd: string; files: { path: string; text: string | null }[]; skipped: number };
+export type ProjectCapture = { cwd: string; files: { path: string; text: string | null }[]; excluded?: string[]; skipped: number };
+const gitOptions = { timeout: 2000, maxBuffer: 1_048_576, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } };
+
+export async function captureGitAllowed(cwd: string, path: string): Promise<boolean> {
+  try {
+    await exec('git', ['-C', cwd, 'check-ignore', '--no-index', '--quiet', '--', path], gitOptions);
+    return false;
+  } catch (error) {
+    return !!error && typeof error === 'object' && 'code' in error && error.code === 1;
+  }
+}
+
+export async function isGitProject(cwd: string) {
+  try { await exec('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], gitOptions); return true; }
+  catch { return false; }
+}
 export type TurnDelta = { files: { path: string; diff: string }[]; incomplete: boolean; skipped: number; scope: 'project' | 'tools' };
 type TurnCapture = { requestId: string; project: ProjectCapture | null; intents: FileChangeCapture[]; uncertain: boolean; delta: TurnDelta | null };
 export const TurnChangesDoc = defineDoc<{ turns: TurnCapture[] }>({
@@ -48,40 +63,50 @@ export async function captureText(path: string, cwd?: string): Promise<string | 
 }
 
 export async function captureProject(cwd: string): Promise<ProjectCapture | null> {
-  const options = { timeout: 2000, maxBuffer: 1_048_576, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } };
+  const options = gitOptions;
   try {
     await exec('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], options);
   } catch { return null; }
   try {
     const [{ stdout }, ignored] = await Promise.all([
       exec('git', ['-C', cwd, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.'], options),
-      exec('git', ['-C', cwd, 'ls-files', '-z', '--cached', '--ignored', '--exclude-standard', '--', '.'], options),
+      exec('git', ['-C', cwd, 'ls-files', '-z', '--cached', '--others', '--ignored', '--exclude-standard', '--', '.'], options),
     ]);
-    const excluded = new Set(ignored.stdout.split('\0'));
+    const excluded = new Set(ignored.stdout.split('\0').filter(Boolean));
     const names = [...new Set(stdout.split('\0').filter(Boolean))].sort();
     const files: ProjectCapture['files'] = [];
-    let skipped = 0;
+    let skipped = excluded.size;
     let size = 0;
     for (const path of names) {
-      if (excluded.has(path) || !capturePathAllowed(path) || resolve(cwd, path).length > 4096 || files.length >= PROJECT_FILE_LIMIT) { skipped++; continue; }
+      if (excluded.has(path)) continue;
+      if (!capturePathAllowed(path) || resolve(cwd, path).length > 4096 || files.length >= PROJECT_FILE_LIMIT) { skipped++; continue; }
       const text = await captureText(resolve(cwd, path), cwd);
       if (text === undefined || size + (text?.length ?? 0) > PROJECT_TEXT_LIMIT) { skipped++; continue; }
       size += text?.length ?? 0;
       files.push({ path, text });
     }
-    return { cwd, files, skipped };
+    return { cwd, files, excluded: [...excluded].filter(path => path.length <= 4096).slice(0, PROJECT_FILE_LIMIT), skipped };
   } catch { return { cwd, files: [], skipped: 1 }; }
 }
 
-export function projectDelta(before: ProjectCapture, after: ProjectCapture): TurnDelta {
+export async function projectDelta(before: ProjectCapture, after: ProjectCapture): Promise<TurnDelta> {
   const previous = new Map(before.files.map(file => [file.path, file.text]));
   const current = new Map(after.files.map(file => [file.path, file.text]));
   const files: TurnDelta['files'] = [];
   let skipped = before.skipped + after.skipped;
   let remaining = 65_536;
   for (const path of new Set([...previous.keys(), ...current.keys()])) {
-    // A skipped version is unknown, never an empty file or a deletion.
-    if ((!previous.has(path) && before.skipped) || (!current.has(path) && after.skipped)) { skipped++; continue; }
+    if ((!previous.has(path) && before.excluded === undefined) ||
+      before.excluded?.includes(path) || after.excluded?.includes(path) ||
+      (!previous.has(path) && before.skipped > (before.excluded?.length ?? 0)) ||
+      (!current.has(path) && after.skipped > (after.excluded?.length ?? 0))) { skipped++; continue; }
+    if (!current.has(path)) {
+      if (!await captureGitAllowed(after.cwd, path)) { skipped++; continue; }
+      try { await lstat(resolve(after.cwd, path)); skipped++; continue; }
+      catch (error) {
+        if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'ENOENT') { skipped++; continue; }
+      }
+    }
     const old = previous.get(path) ?? null;
     const next = current.get(path) ?? null;
     if (old === next) continue;
@@ -110,7 +135,7 @@ export function createTurnChanges(harness: Harness, selected: (id: ConversationI
       let delta: TurnDelta;
       if (turn.project) {
         const after = await captureProject(turn.project.cwd);
-        delta = after ? projectDelta(turn.project, after) : { files: [], incomplete: true, skipped: 1, scope: 'project' };
+        delta = after ? await projectDelta(turn.project, after) : { files: [], incomplete: true, skipped: 1, scope: 'project' };
         if (turn.uncertain) delta.incomplete = true;
       } else {
         const files: TurnDelta['files'] = [];

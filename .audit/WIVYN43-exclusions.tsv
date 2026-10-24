@@ -1,0 +1,15 @@
+finding	resolution	verification	result
+P2 ignore becomes false deletion	Retain bounded ignored path identities; recheck disappeared paths with Git and lstat before deletion	Four tracked/untracked ignore/unignore snapshot probes plus two real Harness shell turns retaining actual deletion	pass
+P2 unignore becomes false addition	Baseline ignored identities omit uncertain new eligible versions; legacy baselines conservatively omit additions	Snapshot transition matrix and real Harness unignore turn	pass
+P2 native ignored content persisted	Check Git exclusion before reading capture content or saving intent and after mutation before result capture; remove excluded edit diff/patch	Four real Harness write/edit tracked/untracked fixtures; before-only sentinel absent from SQLite/WAL during held generation, after cancellation and keyless reopen	pass
+red evidence	Untracked snapshot transitions failed twice; native write/edit both failed because rings.sqlite-wal contained excluded before content	/Users/yem/.hermes/cache/scratch/wivyn43/wivyn43-exclusions/transitions-before.log and native-before.log	confirmed before fix
+focused verification	Native intent/recovery and shell/Vine coverage retained	/Users/yem/.hermes/cache/scratch/wivyn43/wivyn43-exclusions/targeted.log	19 passed
+application suite	Node 22.22.3 disposable Linux image with init, visible fixture TMPDIR, documentation copied into image	/Users/yem/.hermes/cache/scratch/wivyn43/wivyn43-exclusions/linux-final.log	404 passed, 0 failed
+runner suite	Same complete pnpm test execution	/Users/yem/.hermes/cache/scratch/wivyn43/wivyn43-exclusions/linux-final.log	20 passed, 0 failed, 1 macOS-only skipped
+typecheck	pnpm typecheck	/Users/yem/.hermes/cache/scratch/wivyn43/wivyn43-exclusions/typecheck.log	pass
+build/docs/smoke/bundle	pnpm build; pnpm run docs; pnpm smoke; pnpm bundle-check	/Users/yem/.hermes/cache/scratch/wivyn43/wivyn43-exclusions/{build,docs,smoke,bundle}.log	pass
+Electron	pnpm e2e:isolated serial final run, exit 0 and image cleanup succeeded	e2e-artifacts/run-GkHNAK; /Users/yem/.hermes/cache/scratch/wivyn43/wivyn43-exclusions/e2e-final.log	12 passed
+renderer	pnpm test:renderer	/Users/yem/.hermes/cache/scratch/wivyn43/wivyn43-exclusions/renderer.log	1 passed
+review	Focused diff inspection, no new comments/suppressions/dependencies; git diff --check	Parent performs independent review before acceptance	pass locally
+limits	Stable tree assumption; explicit read output and tool arguments remain transcript data; nonGit exact-path capture retained; excluded metadata capped at 2000 identities; truncated/legacy coverage conservatively incomplete	CONTRACTS.md	declared
+verification retries	Host suite stopped on hidden/system-temp fixture hang; no-init Linux orphan cleanup failed; E2E image omitted docs for runner test; concurrent verification delayed first E2E image cleanup	Resolved with visible TMPDIR, init, copied docs and serial final E2E	recorded

@@ -1,6 +1,6 @@
 # Heartwood
 
-WIVYN-43 shows durable per-turn observed Git project deltas, including shell and Vine mutations. Non-Git conversations retain known-write intent across cancellation and recovery. File rows open historical diffs with explicit scope and skipped coverage. See [contract](../../docs/CONTRACTS.md#per-turn-file-changes-wivyn-43).
+WIVYN-43 shows durable per-turn observed Git project deltas, including shell and Vine mutations. Non-Git conversations retain known-write intent across cancellation and recovery. Git exclusion transitions report incomplete coverage without invented changes. Native write/edit intent and result captures apply the same ignored-file exclusion, including tracked matches. File rows open historical diffs with explicit scope and skipped coverage. See [contract](../../docs/CONTRACTS.md#per-turn-file-changes-wivyn-43).
 
 Heartwood resolves effective model settings from the home file before environment configuration. Draft discovery and connection tests use bounded private v19 operations and reuse credentials only for the same normalized endpoint. See [configuration](../../docs/FILE-CONFIGURATION.md).
 

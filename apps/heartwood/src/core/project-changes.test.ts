@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -75,16 +75,130 @@ test('project capture bounds and private exclusions never become false additions
     await writeFile(join(root, 'binary.bin'), Buffer.from([0, 1, 2]));
     await writeFile(join(root, 'large.txt'), 'x'.repeat(16_385));
     const before = await captureProject(root); assert.ok(before);
-    assert.equal(before.skipped, 5);
+    assert.equal(before.skipped, 6);
     assert.deepEqual(before.files.map(file => file.path), ['normal.txt']);
     await writeFile(join(root, 'normal.txt'), 'after');
     const after = await captureProject(root); assert.ok(after);
-    const delta = projectDelta(before, after);
+    const delta = await projectDelta(before, after);
     assert.equal(delta.incomplete, true);
-    assert.equal(delta.skipped, 10);
+    assert.equal(delta.skipped, 12);
     assert.deepEqual(delta.files, [{ path: join(root, 'normal.txt'), diff: '-1 before\n+1 after' }]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('real Harness shell ignore and unignore retain the actual deletion only', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ignore-shell-'));
+  const project = join(root, 'project');
+  await mkdir(project); await exec('git', ['init', project]);
+  await writeFile(join(project, 'visible.txt'), 'unchanged');
+  await writeFile(join(project, 'deleted.txt'), 'actual deletion');
+  let calls = 0;
+  const server = createServer(async (request, response) => {
+    for await (const _ of request);
+    const round = calls++;
+    const command = round === 0 ? "printf 'visible.txt\\n' > .git/info/exclude; rm deleted.txt" : ': > .git/info/exclude';
+    const tool = round % 2 === 0;
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(chunk(tool ? { role: 'assistant', tool_calls: [{ index: 0, id: `shell${round}`, type: 'function', function: { name: 'bash', arguments: JSON.stringify({ command }) } }] } : { role: 'assistant', content: 'Done' }) + chunk({}, tool ? 'tool_calls' : 'stop') + 'data: [DONE]\n\n');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const agent = await openAgent({ dataDirectory: join(root, 'data'), home: join(root, 'home'), provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline' }) });
+  try {
+    await agent.automaticMemory.setEnabled(false);
+    const { conversationId } = await agent.snapshot();
+    await agent.updateConversation({ action: 'project', conversationId, cwd: project });
+    for (let turn = 0; turn < 2; turn++) {
+      const requestId = randomUUID();
+      await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'Change fixture exclusions' }));
+      let snapshot = await agent.snapshot();
+      for (let i = 0; i < 200 && snapshot.turns.at(-1)?.status === 'pending'; i++) { await pause(20); snapshot = await agent.snapshot(); }
+      assert.equal(snapshot.turns.at(-1)?.status, 'answered');
+      const delta = snapshot.items.find(item => item.type === 'changes' && item.requestId === requestId);
+      assert.ok(delta?.type === 'changes');
+      assert.deepEqual(delta.files, turn === 0 ? [{ path: join(project, 'deleted.txt'), diff: '-1 actual deletion' }] : []);
+      assert.equal(delta.incomplete, true);
+    }
+  } finally {
+    await agent.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+for (const tracked of [false, true]) for (const tool of ['write', 'edit']) {
+  test(`ignored native ${tool} persists no captured content during held generation or after reopen, tracked=${tracked}`, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'ignored-native-'));
+    const project = join(root, 'project'); const data = join(root, 'data');
+    await mkdir(project); await exec('git', ['init', project]);
+    const sentinel = `excluded-before-${randomUUID()}`;
+    await writeFile(join(project, '.gitignore'), 'ignored.txt\n');
+    await writeFile(join(project, 'ignored.txt'), `replace this\n${sentinel}\n`);
+    if (tracked) await exec('git', ['-C', project, 'add', '--force', 'ignored.txt']);
+    let calls = 0;
+    let reached!: () => void;
+    const held = new Promise<void>(resolve => { reached = resolve; });
+    const server = createServer(async (request, response) => {
+      for await (const _ of request);
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (calls++ > 0) { response.write(chunk({ role: 'assistant', content: 'Waiting' })); reached(); return; }
+      const args = tool === 'write' ? { path: 'ignored.txt', content: 'replacement' } :
+        { path: 'ignored.txt', edits: [{ oldText: 'replace this', newText: 'replacement' }] };
+      response.end(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'ignored', type: 'function', function: { name: tool, arguments: JSON.stringify(args) } }] }) + chunk({}, 'tool_calls') + 'data: [DONE]\n\n');
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address(); assert.ok(address && typeof address !== 'string');
+    let agent = await openAgent({ dataDirectory: data, home: join(root, 'home'), provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline' }) });
+    const assertPrivate = async () => {
+      for (const name of await readdir(data)) {
+        if (name.startsWith('rings.sqlite')) assert.equal((await readFile(join(data, name))).includes(Buffer.from(sentinel)), false, `${name} contains excluded before content`);
+      }
+      assert.equal(JSON.stringify(await agent.snapshot()).includes(sentinel), false);
+    };
+    try {
+      await agent.automaticMemory.setEnabled(false);
+      const { conversationId } = await agent.snapshot();
+      await agent.updateConversation({ action: 'project', conversationId, cwd: project });
+      const requestId = randomUUID();
+      await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'Update fixture' }));
+      await held;
+      assert.ok((await readFile(join(project, 'ignored.txt'), 'utf8')).startsWith('replacement'));
+      await assertPrivate();
+      await agent.cancelTurn({ conversationId, requestId });
+      await assertPrivate();
+      await agent.close();
+      agent = await openAgent({ dataDirectory: data, home: join(root, 'home'), provider: providerFromEnvironment({}) });
+      await assertPrivate();
+      const changes = (await agent.snapshot()).items.find(item => item.type === 'changes');
+      assert.ok(changes?.type === 'changes');
+      assert.deepEqual(changes.files, []);
+      assert.equal(changes.incomplete, true);
+    } finally {
+      await agent.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve()));
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const tracked of [false, true]) for (const ignoredBefore of [false, true]) {
+  test(`Git exclusion transitions never fabricate a change, tracked=${tracked}, ignoredBefore=${ignoredBefore}`, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'ignore-transition-'));
+    try {
+      await exec('git', ['init', root]);
+      await writeFile(join(root, 'visible.txt'), 'unchanged fixture');
+      await writeFile(join(root, 'deleted.txt'), 'actual deletion');
+      if (tracked) await exec('git', ['-C', root, 'add', '.']);
+      await writeFile(join(root, '.git/info/exclude'), ignoredBefore ? 'visible.txt\n' : '');
+      const before = await captureProject(root); assert.ok(before);
+      await writeFile(join(root, '.git/info/exclude'), ignoredBefore ? '' : 'visible.txt\n');
+      await rm(join(root, 'deleted.txt'));
+      const after = await captureProject(root); assert.ok(after);
+      const delta = await projectDelta(before, after);
+      assert.deepEqual(delta.files, [{ path: join(root, 'deleted.txt'), diff: '-1 actual deletion' }]);
+      assert.equal(delta.incomplete, true);
+      assert.equal(await readFile(join(root, 'visible.txt'), 'utf8'), 'unchanged fixture');
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+}
 
 for (const git of [false, true]) for (const recover of [false, true]) {
   test(`native filesystem write before tool settlement retains evidence, git=${git}, recovery=${recover}`, async () => {
@@ -209,9 +323,9 @@ test('project file, snapshot text and rendered diff budgets report incomplete co
     const text = await captureProject(root); assert.ok(text);
     assert.ok(text.skipped > 0);
     assert.ok(text.files.reduce((total, file) => total + (file.text?.length ?? 0), 0) <= 1_048_576);
-    const rendered = projectDelta({ cwd: root, files: [], skipped: 0 }, { cwd: root, files: Array.from({ length: 201 }, (_, i) => ({ path: `new${i}`, text: 'x' })), skipped: 0 });
+    const rendered = await projectDelta({ cwd: root, files: [], excluded: [], skipped: 0 }, { cwd: root, files: Array.from({ length: 201 }, (_, i) => ({ path: `new${i}`, text: 'x' })), skipped: 0 });
     assert.equal(rendered.files.length, 200); assert.equal(rendered.skipped, 1); assert.equal(rendered.incomplete, true);
-    const bytes = projectDelta({ cwd: root, files: [], skipped: 0 }, { cwd: root, files: Array.from({ length: 5 }, (_, i) => ({ path: `large${i}`, text: 'x'.repeat(16_384) })), skipped: 0 });
+    const bytes = await projectDelta({ cwd: root, files: [], excluded: [], skipped: 0 }, { cwd: root, files: Array.from({ length: 5 }, (_, i) => ({ path: `large${i}`, text: 'x'.repeat(16_384) })), skipped: 0 });
     assert.equal(bytes.files.length, 3); assert.equal(bytes.skipped, 2); assert.equal(bytes.incomplete, true);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
