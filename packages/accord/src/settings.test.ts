@@ -7,7 +7,7 @@ test('settings IPC binds correlation, operation and skill name and rejects secre
   const request = SettingsRequestSchema.parse({ schemaVersion: 17, id: randomUUID(), operation: 'settings_model', input: { provider: 'example', baseUrl: 'https://example.com/v1', modelId: 'example', apiKey: 'synthetic-key' } });
   assert.equal(request.operation, 'settings_model');
   if (request.operation !== 'settings_model') throw new Error('wrong request');
-  const value = { model: { provider: 'example', baseUrl: 'https://example.com/v1', modelId: 'example', configured: true }, skills: [], vines: [] };
+  const value = { modelSource: 'file', model: { provider: 'example', baseUrl: 'https://example.com/v1', modelId: 'example', configured: true }, skills: [], vines: [] };
   const reply = { schemaVersion: 17, id: request.id, kind: 'settings', value };
   assert.equal(validateSettingsReply(reply, request).kind, 'settings');
   assert.throws(() => validateSettingsReply({ ...reply, id: randomUUID() }, request));

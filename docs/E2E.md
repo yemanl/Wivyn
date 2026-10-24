@@ -29,6 +29,8 @@ It builds a source-only Linux image, runs the suite under Xvfb with no network a
 
 The model Settings smoke journey also configures an additional gateway model, selects it through the production Composer menu, checks independent defaults in another conversation, checks the context indicator, and verifies both selections after relaunch. The integrated suite exercises these assertions through `pnpm e2e:isolated`.
 
+The WIVYN-44 journeys exercise effective environment-source display, blank-Key reuse, changed-endpoint disabling, model discovery and selection, a real connection test, draft nonmutation, live save/send and keyless relaunch against the local fixture.
+
 ## Adding a case
 
 Add a case only for a core journey or a safety boundary, and locate elements by role and accessible name. Copy, layout and edge-case recovery belong in review or in a focused unit test next to the logic.

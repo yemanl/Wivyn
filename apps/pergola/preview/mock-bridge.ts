@@ -82,8 +82,10 @@ const { memory, automaticMemory } = memoryPreview(params, conversations);
 const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & { proactive: Partial<DesktopBridge['proactive']>; capabilities: Partial<DesktopBridge['capabilities']> } = {
   memory,
   settings: {
-    async get() { return { model: null, skills: [{ name: 'example', description: '示例工作流程', path: '~/.wivyn/skills/example/SKILL.md' }], vines: [{ name: 'Web', description: 'Brave Search', status: 'unconfigured' as const }, { name: '示例 Vine', description: '本地扩展', status: 'loaded' as const }] }; },
-    async model(input) { const { apiKey: _, ...model } = input; return { model: { ...model, configured: true }, skills: [], vines: [] }; },
+    async discover() { return []; },
+    async test() {},
+    async get() { return { modelSource: 'none', model: null, skills: [{ name: 'example', description: '示例工作流程', path: '~/.wivyn/skills/example/SKILL.md' }], vines: [{ name: 'Web', description: 'Brave Search', status: 'unconfigured' as const }, { name: '示例 Vine', description: '本地扩展', status: 'loaded' as const }] }; },
+    async model(input) { const { apiKey: _, ...model } = input; return { modelSource: 'file', model: { ...model, configured: true }, skills: [], vines: [] }; },
     async skill(name) { return { name, description: '示例工作流程', path: `~/.wivyn/skills/${name}/SKILL.md`, instructions: '按需读取说明，执行后检查结果。' }; },
   },
   automaticMemory,

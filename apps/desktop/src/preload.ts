@@ -11,7 +11,7 @@ import { AskAnswerRequestSchema, validateAskAnswerReply } from '@wivyn/accord';
 import { ConversationIdSchema, ConversationMetadataSchema, OpenLinkRequestSchema, OpenLinkReplySchema } from '@wivyn/accord';
 import { DesktopPlatformSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS } from '@wivyn/accord';
 import { ExecutionReplySchema } from '@wivyn/accord';
-import { SettingsRequestSchema, validateSettingsReply } from '@wivyn/accord';
+import { ModelProbeRequestSchema, validateModelProbeReply, SettingsRequestSchema, validateSettingsReply } from '@wivyn/accord';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DesktopBridge } from '@wivyn/accord';
 // Main validates the owning frame; validate the v3 result again before publishing it.
@@ -230,6 +230,19 @@ const bridge: DesktopBridge = {
     },
   },
   settings: {
+    async discover(input) {
+      const request = ModelProbeRequestSchema.parse({ schemaVersion: 19, id: globalThis.crypto.randomUUID(), operation: 'model_discover', input });
+      const reply = validateModelProbeReply(await ipcRenderer.invoke('wivyn:model-probe', request), request);
+      if (reply.kind === 'error') throw new Error(reply.code);
+      if (reply.kind !== 'model_discover') throw new Error('runtime_unavailable');
+      return reply.models;
+    },
+    async test(input) {
+      const request = ModelProbeRequestSchema.parse({ schemaVersion: 19, id: globalThis.crypto.randomUUID(), operation: 'model_test', input });
+      const reply = validateModelProbeReply(await ipcRenderer.invoke('wivyn:model-probe', request), request);
+      if (reply.kind === 'error') throw new Error(reply.code);
+      if (reply.kind !== 'model_test') throw new Error('runtime_unavailable');
+    },
     async get(...args: []) {
       if (args.length) throw new Error('invalid_request');
       const request = SettingsRequestSchema.parse({ schemaVersion: 17, id: globalThis.crypto.randomUUID(), operation: 'settings_get' });

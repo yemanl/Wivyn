@@ -1,5 +1,7 @@
 # Wivyn desktop renderer
 
+The model form displays the effective source and supports draft-only model discovery and connection tests. Manual entry stays available. Edits and unmount discard pending results. See [configuration](../../docs/FILE-CONFIGURATION.md).
+
 New project conversations and the header choose directories through Main's native picker. The header shows the saved project path and current Git branch. Live unpinned conversations group by project path with its basename as label; unbound conversations appear under 日常. Pins and archives keep their existing behavior. Header removal restores the default home cwd. The header picker, removal button and Composer project chip stay disabled while a turn or unresolved send is outstanding. See [conversation projects](../../docs/CONTRACTS.md#conversation-projects-wivyn-26-and-wivyn-41).
 
 Settings uses four tabs, 模型, Vines, Graft and 关于. The model form writes through the strict v17 bridge and clears its Key field after save. Vines displays actual extension/plugin status; Graft lists current files and reads instructions on demand. No trust, grant, revoke or fingerprint controls mount in v2. See [configuration](../../docs/FILE-CONFIGURATION.md).

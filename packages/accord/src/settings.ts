@@ -11,7 +11,7 @@ export type ModelInput = z.infer<typeof ModelInputSchema>;
 export const ModelStatusSchema = ModelInputSchema.omit({ apiKey: true }).extend({ configured: z.boolean() }).nullable();
 export const FileSkillSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), path: z.string().max(4096), instructions: z.string().max(131072).optional() });
 export const VineStatusSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), status: z.enum(['loaded', 'failed', 'connected', 'unconfigured']), error: z.string().max(500).optional() });
-export const SettingsValueSchema = z.strictObject({ model: ModelStatusSchema, skills: z.array(FileSkillSchema).max(256), vines: z.array(VineStatusSchema).max(256) });
+export const SettingsValueSchema = z.strictObject({ model: ModelStatusSchema, modelSource: z.enum(['file', 'environment', 'none']), skills: z.array(FileSkillSchema).max(256), vines: z.array(VineStatusSchema).max(256) });
 export type SettingsValue = z.infer<typeof SettingsValueSchema>;
 export const SettingsRequestSchema = z.discriminatedUnion('operation', [
   z.strictObject({ schemaVersion: z.literal(17), id: z.uuid(), operation: z.literal('settings_get') }),
@@ -31,6 +31,8 @@ export function validateSettingsReply(value: unknown, request: SettingsRequest) 
   return reply;
 }
 export interface SettingsBridge {
+  discover(input: z.infer<typeof import('./model-probe.js').ModelProbeInputSchema>): Promise<string[]>;
+  test(input: ModelInput): Promise<void>;
   get(): Promise<SettingsValue>;
   model(input: ModelInput): Promise<SettingsValue>;
   skill(name: string): Promise<z.infer<typeof FileSkillSchema>>;

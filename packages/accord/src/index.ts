@@ -1,4 +1,6 @@
 export * from './settings.js';
+export * from './model-probe.js';
+import { ModelProbeRequestSchema, ModelProbeReplySchema } from './model-probe.js';
 import { ComposerRequestSchema, ComposerReplySchema } from './composer.js';
 import { SettingsRequestSchema, SettingsReplySchema } from './settings.js';
 import { RunNowCompareRequestSchema, RunNowCompareReplySchema } from './run-now-requests.js';
@@ -108,7 +110,7 @@ export const ConversationUpdateSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('project'), conversationId: ConversationIdSchema, cwd: ConversationProjectSchema.shape.cwd.nullable() }),
 ]);
 export type ConversationUpdate = z.infer<typeof ConversationUpdateSchema>;
-export const DesktopRequestSchema = z.union([ComposerRequestSchema, SettingsRequestSchema, RunNowCompareRequestSchema, OccurrenceGetRequestSchema, TaskAdmissionCompareRequestSchema, RoutineFilteredRequestSchema, InboxFilteredRequestSchema, SkillInstructionsRequestSchema, ConversationPinsRequestSchema, TurnCancelRequestSchema, AskAnswerRequestSchema, ProactiveRequestSchema, ExecutionRequestSchema, CapabilityRequestSchema, AutomaticMemoryRequestSchema, MemoryRequestSchema, LegacyDesktopRequestSchema, z.discriminatedUnion('operation', [
+export const DesktopRequestSchema = z.union([ModelProbeRequestSchema, ComposerRequestSchema, SettingsRequestSchema, RunNowCompareRequestSchema, OccurrenceGetRequestSchema, TaskAdmissionCompareRequestSchema, RoutineFilteredRequestSchema, InboxFilteredRequestSchema, SkillInstructionsRequestSchema, ConversationPinsRequestSchema, TurnCancelRequestSchema, AskAnswerRequestSchema, ProactiveRequestSchema, ExecutionRequestSchema, CapabilityRequestSchema, AutomaticMemoryRequestSchema, MemoryRequestSchema, LegacyDesktopRequestSchema, z.discriminatedUnion('operation', [
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('list') }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('create'), conversationId: ConversationIdSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), operation: z.literal('update'), input: ConversationUpdateSchema }),
@@ -121,7 +123,7 @@ const LegacyDesktopReplySchema = z.discriminatedUnion('kind', [
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('close') }),
   z.strictObject({ schemaVersion: z.literal(1), id: z.uuid(), kind: z.literal('error'), code: z.enum(['invalid_submission', 'unknown_conversation', 'conversation_archived', 'request_id_conflict', 'agent_not_configured', 'runtime_unavailable']) }),
 ]);
-export const DesktopReplySchema = z.union([ComposerReplySchema, SettingsReplySchema, RunNowCompareReplySchema, OccurrenceGetReplySchema, TaskAdmissionCompareReplySchema, RoutineFilteredReplySchema, InboxFilteredReplySchema, SkillInstructionsReplySchema, ConversationPinsReplySchema, TurnCancelReplySchema, AskAnswerReplySchema, ProactiveReplySchema, ExecutionReplySchema, CapabilityReplySchema, AutomaticMemoryReplySchema, MemoryReplySchema, LegacyDesktopReplySchema, z.discriminatedUnion('kind', [
+export const DesktopReplySchema = z.union([ModelProbeReplySchema, ComposerReplySchema, SettingsReplySchema, RunNowCompareReplySchema, OccurrenceGetReplySchema, TaskAdmissionCompareReplySchema, RoutineFilteredReplySchema, InboxFilteredReplySchema, SkillInstructionsReplySchema, ConversationPinsReplySchema, TurnCancelReplySchema, AskAnswerReplySchema, ProactiveReplySchema, ExecutionReplySchema, CapabilityReplySchema, AutomaticMemoryReplySchema, MemoryReplySchema, LegacyDesktopReplySchema, z.discriminatedUnion('kind', [
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), kind: z.literal('list'), value: ConversationListSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), kind: z.literal('create'), value: ConversationMetadataSchema }),
   z.strictObject({ schemaVersion: z.literal(2), id: z.uuid(), kind: z.literal('update'), value: ConversationMetadataSchema }),

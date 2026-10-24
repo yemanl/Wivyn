@@ -215,6 +215,25 @@ test('every panel opens and returns to the conversation with its draft', async (
   }
 });
 
+test('model Settings displays effective environment configuration and safely reuses its key', async ({ desktop }) => {
+  const { page } = await desktop.launch();
+  await sidebar(page).getByRole('button', { name: '设置', exact: true }).click();
+  await expect(page.getByLabel('当前生效配置')).toContainText('环境变量 / .env');
+  await expect(page.getByLabel('Base URL', { exact: true })).toHaveValue(desktop.modelBaseUrl);
+  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
+  await page.getByRole('button', { name: '获取模型', exact: true }).click();
+  await expect(page.getByText('已发现 2 个模型，可选择或手动填写。')).toBeVisible();
+  await page.getByLabel('Base URL', { exact: true }).fill(`${desktop.modelBaseUrl}/other`);
+  await expect(page.getByRole('button', { name: '测试连接', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '保存模型', exact: true })).toBeDisabled();
+  await page.getByLabel('Base URL', { exact: true }).fill(desktop.modelBaseUrl);
+  await page.getByRole('button', { name: '测试连接', exact: true }).click();
+  await expect(page.getByText('连接成功，所选模型已返回有效回复。草稿尚未保存。')).toBeVisible();
+  await page.getByRole('button', { name: '保存模型', exact: true }).click();
+  await expect(page.getByLabel('当前生效配置')).toContainText('~/.wivyn/config.json');
+  await desktop.capture('settings-environment-reuse');
+});
+
 test('model Settings saves a write-only key, enables sending live and survives a keyless relaunch', async ({ desktop }) => {
   let { page } = await desktop.launch({ keyless: true });
   await sidebar(page).getByRole('button', { name: '设置', exact: true }).click();
@@ -222,11 +241,20 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await page.getByLabel('模型 ID', { exact: true }).fill('offline');
   await page.getByLabel('其他模型 ID', { exact: true }).fill('offline-second');
   await page.getByLabel('API Key', { exact: true }).fill('offline-fixture-key');
+  await page.getByRole('button', { name: '获取模型', exact: true }).click();
+  await expect(page.getByText('已发现 2 个模型，可选择或手动填写。')).toBeVisible();
+  await page.getByRole('combobox', { name: '选择发现的模型' }).click();
+  await page.getByRole('option', { name: 'offline', exact: true }).click();
+  await page.getByRole('button', { name: '测试连接', exact: true }).click();
+  await expect(page.getByText('连接成功，所选模型已返回有效回复。草稿尚未保存。')).toBeVisible();
+  expect((await page.evaluate(() => window.wivyn.settings.get())).modelSource).toBe('none');
   await page.getByRole('button', { name: '保存模型', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: '模型配置已保存并立即应用' })).toBeVisible();
   await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
   const saved = await page.evaluate(() => window.wivyn.settings.get());
   expect(JSON.stringify(saved)).not.toContain('offline-fixture-key');
+  expect(saved.modelSource).toBe('file');
+  await expect(page.getByLabel('当前生效配置')).toContainText('~/.wivyn/config.json');
   await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
   await composer(page).fill('Configured live through Settings');
   await page.getByRole('button', { name: '发送', exact: true }).click();

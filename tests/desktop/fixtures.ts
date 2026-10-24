@@ -26,6 +26,7 @@ export const test = base.extend<{ desktop: Desktop }>({
     let calls = 0;
     let mode: 'answer' | 'fail' | 'stall' = 'answer';
     const server = createServer(async (request, response) => {
+      if (request.url === '/v1/models' && request.headers.authorization === 'Bearer offline-fixture-key') { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ data: [{ id: 'offline' }, { id: 'offline-second' }] })); return; }
       if (request.url !== '/v1/chat/completions' || request.headers.authorization !== 'Bearer offline-fixture-key') { response.writeHead(400); response.end(); return; }
       calls++;
       for await (const _chunk of request);

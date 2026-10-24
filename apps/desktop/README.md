@@ -1,5 +1,7 @@
 # Wivyn Electron host
 
+Private v19 model probes use the fixed settings bridge, owning-frame checks and correlated bounded replies. Provider requests stay in Heartwood. See [configuration](../../docs/FILE-CONFIGURATION.md).
+
 WIVYN-33 removes file Action IPC operations. The shared confirmation card remains for Ask and frozen Task/Routine adapters. Main's single-submission pending-journal fallback and its compatibility tests remain reserved for WIVYN-34 real coding acceptance. Heartwood exposes only private worker IPC and accepts no HTTP transport option.
 
 `chooseConversationProject(conversationId)` opens a Main-owned `openDirectory` dialog after sender, arity, UUID, and membership validation. Cancellation returns null. Only Main forwards a selected path; renderer updates can clear a project but cannot supply a path. Relative answer links use the selected conversation's project cwd, while tilde paths use the owner's home. See [conversation projects](../../docs/CONTRACTS.md#conversation-projects-wivyn-26-and-wivyn-41).

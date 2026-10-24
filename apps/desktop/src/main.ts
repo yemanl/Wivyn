@@ -10,7 +10,7 @@ import { InboxFilteredRequestSchema, validateInboxFilteredReply, MAX_INBOX_FILTE
 import { SkillInstructionsRequestSchema, validateSkillInstructionsReply, MAX_SKILL_REQUEST_BYTES, MAX_SKILL_REPLY_BYTES } from '@wivyn/accord';
 import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYTES } from '@wivyn/accord';
 import { TurnCancelRequestSchema, validateTurnCancelReply, MAX_TURN_CANCEL_BYTES } from '@wivyn/accord';
-import { SettingsRequestSchema, validateSettingsReply } from '@wivyn/accord';
+import { ModelProbeRequestSchema, validateModelProbeReply, SettingsRequestSchema, validateSettingsReply } from '@wivyn/accord';
 import { AskAnswerRequestSchema, validateAskAnswerReply, MAX_ASK_ANSWER_BYTES } from '@wivyn/accord';
 import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/accord';
 import { OpenLinkRequestSchema } from '@wivyn/accord';
@@ -106,7 +106,7 @@ function rejectRequests() {
 function call(request: DesktopRequest): Promise<DesktopReply> {
   if (!worker || closing && request.operation !== 'close' || requests.size >= 64) return Promise.reject(new Error('runtime_unavailable'));
   return new Promise((resolveReply, reject) => {
-    const timer = setTimeout(() => { requests.delete(request.id); reject(new Error('runtime_unavailable')); }, request.operation === 'close' ? 15_000 : 5_000);
+    const timer = setTimeout(() => { requests.delete(request.id); reject(new Error('runtime_unavailable')); }, request.operation === 'close' || request.schemaVersion === 19 ? 15_000 : 5_000);
     requests.set(request.id, { resolve: resolveReply, reject, timer });
     worker!.postMessage(request);
   });
@@ -142,6 +142,7 @@ async function privateValue(request: DesktopRequest) {
   if (reply.kind === 'error') throw new Error(reply.code);
   if (reply.kind === 'close') throw new Error('runtime_unavailable');
   if (reply.kind !== request.operation) throw new Error('runtime_unavailable');
+  if (!('value' in reply)) throw new Error('runtime_unavailable');
   return reply.value;
 }
 let selectionQueue: Promise<unknown> = Promise.resolve();
@@ -209,6 +210,7 @@ async function start() {
     }
     let parsed;
     try {
+      if (data?.schemaVersion === 19 && Buffer.byteLength(JSON.stringify(data)) > 65_536) { rejectRequests(); return; }
       if (data?.schemaVersion === 18 && Buffer.byteLength(JSON.stringify(data)) > MAX_COMPOSER_REPLY_BYTES) { rejectRequests(); return; }
       if (data?.schemaVersion === 17 && Buffer.byteLength(JSON.stringify(data)) > 1_000_000) { rejectRequests(); return; }
       if ((data?.schemaVersion === 14 || data?.schemaVersion === 13 || data?.schemaVersion === 12 || data?.schemaVersion === 11 || data?.schemaVersion === 10 || data?.schemaVersion === 9 || data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 14 ? 4096 : data.schemaVersion === 13 ? MAX_OCCURRENCE_BYTES : data.schemaVersion === 12 ? 131_072 : data.schemaVersion === 11 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 10 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 9 ? MAX_SKILL_REPLY_BYTES : data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
@@ -591,6 +593,12 @@ async function start() {
     if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_COMPOSER_REQUEST_BYTES) throw new Error('invalid_request');
     const request = ComposerRequestSchema.parse(args[0]);
     return validateComposerReply(await call(request), request);
+  });
+  ipcMain.handle('wivyn:model-probe', async (event, ...args: unknown[]) => {
+    trusted(event, args, true);
+    if (Buffer.byteLength(JSON.stringify(args[0])) > 16_384) throw new Error('invalid_request');
+    const request = ModelProbeRequestSchema.parse(args[0]);
+    return validateModelProbeReply(await call(request), request);
   });
   ipcMain.handle('wivyn:settings', async (event, ...args: unknown[]) => {
     trusted(event, args, true);

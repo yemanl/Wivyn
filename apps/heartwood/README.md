@@ -1,5 +1,7 @@
 # Heartwood
 
+Heartwood resolves effective model settings from the home file before environment configuration. Draft discovery and connection tests use bounded private v19 operations and reuse credentials only for the same normalized endpoint. See [configuration](../../docs/FILE-CONFIGURATION.md).
+
 Heartwood owns one Pi Durable Harness, provider configuration and SQLite. `desktop.ts` starts the private Electron utility-process service. `agent.ts` binds the runtime; `transcript.ts` projects native Rings into the [transcript contract](../../docs/CONTRACTS.md#transcript-v2-wivyn-36).
 
 Conversation project selection canonicalizes an existing directory and commits its registry metadata and Pi Durable `pi.agent.cwd` together. Project changes and clearing reject with `conversation_busy` while any admitted input remains pending. Admission and project mutations share a short queue through native submission; the pending check and cwd update use one transaction. Reconfiguration preserves cwd. Keyless reopen retains it; Tendril tools and Mien project instructions use the native execution environment. Branch names are read from Git on list reads and are not durable authority. See [conversation projects](../../docs/CONTRACTS.md#conversation-projects-wivyn-26-and-wivyn-41).

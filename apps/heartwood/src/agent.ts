@@ -531,7 +531,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     }
     let creationQueue = Promise.resolve();
     async function settingsSnapshot() {
-      return { model: modelSettings.status(), skills: await fileSkills.list(), vines: [...activePlugins.list(), ...vines?.list() ?? []] };
+      return { model: modelSettings.status(), modelSource: modelSettings.source(), skills: await fileSkills.list(), vines: [...activePlugins.list(), ...vines?.list() ?? []] };
     }
     async function composerSnapshot(id: string) {
       if (closing) throw new Error('runtime_unavailable');
@@ -558,6 +558,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       },
       settings: {
         get: settingsSnapshot,
+        probe: modelSettings.probe,
         async skill(name: string) { return fileSkills.read(name); },
         async model(input: import('@wivyn/accord').ModelInput) {
           const next = await modelSettings.save(input);
