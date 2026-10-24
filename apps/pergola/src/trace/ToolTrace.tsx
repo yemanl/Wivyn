@@ -61,11 +61,15 @@ function Terminal({ item }: { item: ToolItem }) {
 
 function Diff({ item }: { item: ToolItem }) {
   const diff = diffOf(item);
-  const { shown, hidden, expand } = useClamp(diff ? diffLines(diff) : []);
   if (!diff) return <Call item={item} />;
+  return <TraceDiff path={pathOf(item)} diff={diff} />;
+}
+
+export function TraceDiff({ path, diff }: { path: string | null; diff: string }) {
+  const { shown, hidden, expand } = useClamp(diffLines(diff));
   return (
     <div className={well}>
-      <p className="border-b border-border px-3 py-1.5 font-mono text-xs text-muted-foreground">{pathOf(item)}</p>
+      <p className="border-b border-border px-3 py-1.5 font-mono text-xs text-muted-foreground">{path}</p>
       <pre className="overflow-x-auto py-1 font-mono text-xs leading-5">
         <code className="grid min-w-max">
           {shown.map((line, index) => (

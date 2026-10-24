@@ -1,5 +1,10 @@
 # Implementation status
 
+## Per-turn file changes (WIVYN-43)
+
+Settled conversation turns list recorded text file changes and open their historical diff in place. Tendril captures before/after text inside native write/edit execution, saved in Pi Durable tool-result details. Heartwood combines repeated operations by canonical path, omits net-zero changes and rejects discontinuous histories. Reopening uses saved results without reading today's worktree. Failed tools do not claim changes. The summary labels incomplete coverage for shell calls, failed mutations, missing legacy captures and size limits. Shell, Vine and binary changes are not tracked. Captures allow 16,384 characters per version, 200 files and 65,536 diff characters per summary. `.audit/WIVYN43.tsv` records verification.
+
+
 ## Smooth model configuration (WIVYN-44)
 
 Settings displays the effective file or environment configuration and credential availability. Draft-only model discovery and connection testing use bounded private v19 IPC. Blank keys reuse effective credentials only at the same normalized service endpoint. Manual model entry and saving require no successful probe. Edits and unmount discard pending probe results. Completed saves reconcile the Settings snapshot across tab unmounts. Saving remains immediate and clears the Key field. [Configuration](FILE-CONFIGURATION.md) records limits and safe errors. Verification is recorded in `.audit/WIVYN-44.tsv` and `.audit/WIVYN-44-review.tsv`.

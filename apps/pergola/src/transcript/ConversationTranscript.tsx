@@ -6,6 +6,7 @@ import { LiveActivity } from './LiveActivity';
 import { AskItem } from '@/ask/AskItem';
 import { ReasoningTrace } from '@/trace/ReasoningTrace';
 import { ToolTrace } from '@/trace/ToolTrace';
+import { TurnChanges } from './TurnChanges';
 import type { TranscriptItem } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
 import { transcriptView, type ReadingPosition, type TranscriptGroup } from './model';
@@ -44,6 +45,7 @@ function Item({ item, conversationId, writable }: { item: TranscriptItem; conver
   if (item.type === 'ask') return <AskItem conversationId={conversationId} callId={item.callId} ask={item} writable={writable} />;
   if (item.type === 'reasoning') return <ReasoningTrace text={item.text} live={item.live} />;
   if (item.type === 'tool') return <ToolTrace item={item} />;
+  if (item.type === 'changes') return <TurnChanges item={item} />;
   if (item.type === 'message') return item.role === 'owner' ? <OwnerMessage text={item.text} /> : <WivynMessage text={item.text} live={item.live} />;
   if (item.type === 'partial') return <WivynMessage text={item.text} note="已停止" />;
   if (item.type === 'error') return <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>;

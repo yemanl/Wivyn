@@ -3,6 +3,7 @@ import type { JsonValue } from '@earendil-works/chord';
 import { z } from 'zod';
 import { ASK_LIMITS, AskSchema, TRANSCRIPT_LIMITS, type ToolContentType, type TranscriptItem, type TranscriptPage, type Turn } from '@wivyn/accord';
 import { ASK_TOOL } from './core/ask.js';
+import { FileChangeCapture, fileDiff } from './core/file-changes.js';
 
 type Item = TranscriptItem extends infer T ? T extends TranscriptItem ? Omit<T, 'seq'> : never : never;
 type ToolItem = Extract<Item, { type: 'tool' }>;
@@ -79,8 +80,38 @@ export function projectTranscript({ entries, live, ledger, records }: {
 
   const items: Item[] = [];
   const tools = new Map<string, ToolItem>();
+  const capturesByCall = new Map<string, FileChangeCapture[]>();
   let current: string | null = null;
-  const closeTurn = () => { if (current && status.get(current) === 'failed') items.push({ type: 'error', requestId: current, live: false, code: 'provider_failed' }); };
+  const closeTurn = () => {
+    if (!current || status.get(current) === 'pending') return;
+    if (status.get(current) === 'failed') items.push({ type: 'error', requestId: current, live: false, code: 'provider_failed' });
+    const files = new Map<string, FileChangeCapture>();
+    let incomplete = false;
+    const interrupted = new Set<string>();
+    for (const item of items) {
+      if (item.requestId !== current || item.type !== 'tool') continue;
+      if (item.name === 'bash') incomplete = true;
+      if (item.name !== 'write' && item.name !== 'edit') continue;
+      if (item.status !== 'done') { incomplete = true; continue; }
+      const captures = capturesByCall.get(item.callId);
+      if (!captures?.length) { incomplete = true; continue; }
+      for (const capture of captures) {
+        const first = files.get(capture.path);
+        if (first && first.after !== capture.before) { incomplete = true; interrupted.add(capture.path); }
+        files.set(capture.path, { ...capture, before: first ? first.before : capture.before });
+      }
+    }
+    const changed: { path: string; diff: string }[] = [];
+    let remaining = TRANSCRIPT_LIMITS.text;
+    for (const file of files.values()) {
+      if (file.before === file.after || interrupted.has(file.path)) continue;
+      const diff = fileDiff(file.before, file.after);
+      if (diff.length > remaining || changed.length === 200) { incomplete = true; continue; }
+      remaining -= diff.length;
+      changed.push({ path: file.path, diff });
+    }
+    if (changed.length || incomplete) items.push({ type: 'changes', requestId: current, live: false, files: changed, incomplete });
+  };
 
   const assistant = (content: readonly Block[], aborted: boolean, isLive: boolean) => {
     for (const block of content) {
@@ -99,7 +130,12 @@ export function projectTranscript({ entries, live, ledger, records }: {
   const settleTool = (tool: ToolItem, output: string, details: JsonValue | null, state: ToolItem['status'], isLive: boolean) => {
     tool.output = clip(output);
     tool.truncated = output.length > TRANSCRIPT_LIMITS.text;
-    tool.details = details === null ? null : clipJson(details);
+    if (details && typeof details === 'object' && !Array.isArray(details)) {
+      const { wivynFileChanges, ...publicDetails } = details;
+      const captures = z.array(FileChangeCapture).safeParse(wivynFileChanges);
+      if (captures.success) capturesByCall.set(tool.callId, captures.data);
+      tool.details = clipJson(publicDetails);
+    } else tool.details = details === null ? null : clipJson(details);
     tool.status = state;
     tool.contentType = contentType(tool.name, details, output);
     tool.live = isLive;

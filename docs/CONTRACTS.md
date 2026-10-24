@@ -1,5 +1,14 @@
 # GUI and engine transport contract
 
+## Per-turn file changes (WIVYN-43)
+
+Transcript items add strict `changes` records with `seq`, `requestId`, `live`, `files: [{path, diff}]` and `incomplete`. Heartwood projects them only for settled turns, including failed and cancelled turns with earlier successful mutations. They page with the transcript and reconstruct from native Rings after restart. No renderer filesystem or database access is added.
+
+Tendril wraps the native execution environment for write/edit calls. It captures their actual successful `writeFile` operations inside the native mutation queue and stores bounded before/after text in tool-result details. Paths are canonicalized at execution time. Heartwood merges continuous captures per path, excludes net-zero edits and omits discontinuous histories. Failed tool calls contribute no files. Existing tool results without captures remain readable with incomplete coverage.
+
+Captures allow 16,384 characters per version, excluding NUL-containing text. Summary output allows at most 200 paths of 4,096 characters and 65,536 diff characters in total. Whole files exceeding the remaining budget are omitted with `incomplete: true`. Diffs replace the changed span between a common prefix/suffix; they do not promise minimal hunks. Saved snapshots and diffs stay in Heartwood-owned Pi Durable storage. Shell, Vine and binary changes are not captured; shell calls and unrecorded/failed mutations mark coverage incomplete. This is recorded tool coverage, not a global Git dirty-file list.
+
+
 ## WIVYN-33 current transport
 
 Heartwood exposes only the private Electron worker port. HTTP routes, the transport option and file Action request/reply variants are removed. Capability v5 retains Skills and Activity; `actions_list`, `action_decide` and `action_resume` are rejected as unknown operations. Shared health, submission and admission envelopes remain. There are no sticky privacy markers or v1 memory migrations. Ordinary chat has no legacy dispatch policy or provider tool filtering. Frozen Task/Routine contracts and Inbox navigation target DTOs remain, but an old Action target cannot resolve an executable Action. Main accepts only version-2 pending journals. Bare single-submission journals are rejected and preserved for manual recovery. Historical protocol sections below record earlier versions and are superseded by this section where they refer to removed behavior.

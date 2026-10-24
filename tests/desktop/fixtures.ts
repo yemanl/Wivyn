@@ -14,7 +14,7 @@ export const PARTIAL = 'Partial answer before stop.';
 export type Desktop = {
   directory: string; modelBaseUrl: string; calls: () => number;
   /** How the offline provider replies: the fixed answer, a held partial stream, or an authentication failure. */
-  mode(value: 'answer' | 'fail' | 'stall'): void;
+  mode(value: 'answer' | 'fail' | 'stall' | 'changes'): void;
   capture(name: string): Promise<void>;
   launch(options?: { keyless?: boolean }): Promise<{ app: ElectronApplication; page: Page }>;
   stop(via?: 'app' | 'window' | 'signal'): Promise<void>;
@@ -24,7 +24,8 @@ export const test = base.extend<{ desktop: Desktop }>({
     const directory = await mkdtemp(join(tmpdir(), 'wivyn-electron-'));
     const data = join(directory, 'heartwood');
     let calls = 0;
-    let mode: 'answer' | 'fail' | 'stall' = 'answer';
+    let changeCalls = 0;
+    let mode: 'answer' | 'fail' | 'stall' | 'changes' = 'answer';
     const server = createServer(async (request, response) => {
       if (request.url === '/v1/models' && request.headers.authorization === 'Bearer offline-fixture-key') { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ data: [{ id: 'offline' }, { id: 'offline-second' }] })); return; }
       if (request.url !== '/v1/chat/completions' || request.headers.authorization !== 'Bearer offline-fixture-key') { response.writeHead(400); response.end(); return; }
@@ -39,6 +40,10 @@ export const test = base.extend<{ desktop: Desktop }>({
         return;
       }
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (mode === 'changes' && changeCalls++ === 0) {
+        response.end(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'durable_write', type: 'function', function: { name: 'write', arguments: JSON.stringify({ path: join(directory, 'changed.txt'), content: 'Durable file content.\n' }) } }] }, null) + chunk({}, 'tool_calls') + 'data: [DONE]\n\n');
+        return;
+      }
       response.end(chunk({ role: 'assistant', content: ANSWER }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n');
     });
     await new Promise<void>(done => server.listen(0, '127.0.0.1', done));

@@ -1,5 +1,7 @@
 # Heartwood
 
+WIVYN-43 adds settled-turn file summaries from durable Tendril write/edit captures. File rows open saved diffs in the conversation. Shell, Vine, binary and over-limit changes are outside capture coverage and incomplete summaries say so. See [contract](../../docs/CONTRACTS.md#per-turn-file-changes-wivyn-43).
+
 Heartwood resolves effective model settings from the home file before environment configuration. Draft discovery and connection tests use bounded private v19 operations and reuse credentials only for the same normalized endpoint. See [configuration](../../docs/FILE-CONFIGURATION.md).
 
 Heartwood owns one Pi Durable Harness, provider configuration and SQLite. `desktop.ts` starts the private Electron utility-process service. `agent.ts` binds the runtime; `transcript.ts` projects native Rings into the [transcript contract](../../docs/CONTRACTS.md#transcript-v2-wivyn-36).

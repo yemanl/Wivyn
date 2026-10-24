@@ -1,0 +1,14 @@
+phase	decision_or_check	result
+ground	Native Tendril edit stores diff/patch; write has no before image; NodeExecutionEnv is constructed per tool call	Inspected pinned Pi Durable 1.2.0 source and ToolExecutionApi.env
+sketch	Compare deriving summaries only from existing results with wrapping native mutation execution	Existing results cannot reconstruct overwritten writes; capture text at actual env.writeFile inside native mutation queue
+implementation	Domain model FileChangeCapture {path,before,after}; transcript changes {files,incomplete}	Rings remain durable authority; no new database/schema/runtime/dependencies
+scope	Do not scan global Git dirt or arbitrary home files	Only write/edit target captured; shell/Vine/binary/oversized changes excluded and limitation documented
+aggregation	Merge continuous canonical-path captures per turn	Net-zero excluded; discontinuous history omitted; failed tool not attributed; pending turn has no summary
+boundary	Strip wivynFileChanges from projected tool details	Renderer receives derived bounded diffs; raw snapshots stay in Heartwood
+limits	16384 characters/version, 200 files, 65536 aggregate diff characters, 4096 path characters	Strict DTO validates file/aggregate bounds; skipped captures marked incomplete
+verification	Initial default-home full test run	8 existing agent/conversation tests did not settle; same tests pass with explicit isolated WIVYN_HOME; no test expectation weakened
+verification	Real Harness regression	Sequential repeated edit, creation, preexisting contents, unrelated exclusion, failed mutation, rollback, failed provider turn, stopped turn, pending exclusion and keyless reopen after external write
+verification	Electron first run	12/12 pass; e2e-artifacts/run-7dhbdr; actual write, open diff, full quit, keyless reopen; screenshot inspected
+review	Scope and comment review	No new dependencies, permissions, schema access or native Electron execution; kept native edit diff unchanged
+verification	Electron final tree	12/12 pass, exitCode 0, not interrupted; e2e-artifacts/run-lVzDgP including turn-changes-open.png and turn-changes-reopened.png, Playwright traces and result.json
+verification	Final Node 22.22.3 checks with isolated WIVYN_HOME	pnpm typecheck; pnpm test (386 TypeScript tests plus 21 script tests); pnpm build; pnpm run docs (107 Markdown files, 550 links); pnpm smoke; pnpm bundle-check; pnpm test:renderer (1) all pass; logs in /Users/yem/.hermes/cache/scratch/wivyn43/*-final.log

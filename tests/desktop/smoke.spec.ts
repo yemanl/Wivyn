@@ -110,6 +110,24 @@ test('a sent message is answered once and survives a full quit', async ({ deskto
   expect(desktop.calls()).toBe(1);
 });
 
+test('a real file change opens its durable diff after a full quit', async ({ desktop }) => {
+  desktop.mode('changes');
+  let { page } = await desktop.launch();
+  await sendMessage(page, 'Synthetic durable file change.');
+  const summary = () => page.getByRole('region', { name: '本轮改动', exact: true });
+  await expect(summary()).toContainText('1 个文件');
+  await summary().getByRole('button', { name: /查看 diff/ }).click();
+  await expect(summary().getByText('Durable file content.', { exact: true })).toBeVisible();
+  await desktop.capture('turn-changes-open');
+  await desktop.stop();
+  ({ page } = await desktop.launch({ keyless: true }));
+  await expect(summary()).toContainText('changed.txt');
+  await summary().getByRole('button', { name: /查看 diff/ }).click();
+  await expect(summary().getByText('Durable file content.', { exact: true })).toBeVisible();
+  expect(desktop.calls()).toBe(2);
+  await desktop.capture('turn-changes-reopened');
+});
+
 test('startup replaces a saved ID missing from the Engine registry', async ({ desktop }) => {
   let { page } = await desktop.launch({ keyless: true });
   await expect(composer(page)).toBeVisible();
