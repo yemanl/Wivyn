@@ -1,5 +1,7 @@
 # Wivyn Electron host
 
+WIVYN-47 starts with a centered 1440×900 normal window, reduced to the available primary work area with margins. Main saves normal geometry atomically with mode 0600 in `desktop-window-state.json` beside its other desktop preferences. Relaunch, hidden-window restoration, and display changes fit the saved bounds to an available work area. Maximized and fullscreen geometry does not replace normal bounds. Invalid or unwritable geometry preferences warn without blocking Heartwood. No renderer filesystem access or new bridge method is added.
+
 Private v19 model probes use the fixed settings bridge, owning-frame checks and correlated bounded replies. Provider requests stay in Heartwood. See [configuration](../../docs/FILE-CONFIGURATION.md).
 
 WIVYN-33 removes file Action IPC operations. The shared confirmation card remains for Ask and frozen Task/Routine adapters. Main accepts only version-2 pending journals; obsolete single-submission journals fail closed without changing their bytes. Heartwood exposes only private worker IPC and accepts no HTTP transport option.

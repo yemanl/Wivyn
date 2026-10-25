@@ -144,10 +144,10 @@
   /* One reading size for the agent and the owner; they differ by colour only. */
   --text-read: 15px;
   --text-read--line-height: 1.75;
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 6px);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
   /* Text shimmer for live work: a gradient that moves through the text, no glow. */
   --animate-shimmer: shimmer 2.4s linear infinite;
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
@@ -158,7 +158,7 @@
   * { border-color: var(--border); }
   html, body, #root { height: 100%; }
   body {
-    font-family: var(--font-sans); font-size: 14px; color: var(--foreground);
+    font-family: var(--font-sans); font-size: 13px; line-height: 20px; color: var(--foreground);
     background: var(--canvas); -webkit-font-smoothing: antialiased;
   }
   button:not(:disabled), summary, [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }

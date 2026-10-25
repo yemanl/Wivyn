@@ -1,0 +1,41 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ui-preview",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-c",
+        "eval \"$(fnm env)\" && fnm use 22.22.3 >/dev/null && cd /Users/yem/Developer/personal/side-projects/Wivyn && pnpm --filter @wivyn/renderer exec vite --port 5179 --strictPort"
+      ],
+      "port": 5179
+    },
+    {
+      "name": "ui-preview-alt",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-c",
+        "eval \"$(fnm env)\" && fnm use 22.22.3 >/dev/null && cd /Users/yem/Developer/personal/side-projects/Wivyn && pnpm --filter @wivyn/renderer exec vite --port 5193 --strictPort"
+      ],
+      "port": 5193
+    },
+    {
+      "name": "ui-preview-composer",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-c",
+        "eval \"$(fnm env)\" && fnm use 22.22.3 >/dev/null && cd /Users/yem/Developer/personal/side-projects/Wivyn && pnpm --filter @wivyn/renderer exec vite --port 5197 --strictPort"
+      ],
+      "port": 5197
+    },
+    {
+      "name": "pergola-preview",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-c",
+        "eval \"$(fnm env)\" && fnm use 22.22.3 >/dev/null && cd /Users/yem/Developer/personal/side-projects/Wivyn && pnpm --filter @wivyn/pergola exec vite --port 5211 --strictPort"
+      ],
+      "port": 5211
+    }
+  ]
+}

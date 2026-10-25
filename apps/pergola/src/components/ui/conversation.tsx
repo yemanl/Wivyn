@@ -13,7 +13,7 @@ export function ConversationContent({ className, ...props }: ComponentProps<type
   const { children, scrollClassName, ...contentProps } = props;
   return (
     <div ref={context.scrollRef} role="region" aria-label="消息阅读区" tabIndex={0} className={cn('size-full overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', scrollClassName)} style={{ scrollbarGutter: 'stable both-edges' }}>
-      <div ref={context.contentRef} className={cn('mx-auto flex w-full max-w-[808px] flex-col gap-9 px-6 pt-7 pb-8', className)} {...contentProps}>
+      <div ref={context.contentRef} className={cn('mx-auto flex w-full max-w-[768px] flex-col gap-9 px-6 pt-7 pb-8', className)} {...contentProps}>
         {typeof children === 'function' ? children(context) : children}
       </div>
     </div>

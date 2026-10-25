@@ -1,5 +1,5 @@
 import type { ComposerValue } from '@wivyn/accord';
-import { CheckIcon, ChevronDownIcon, FolderIcon } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon, FolderIcon, XIcon } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -10,9 +10,9 @@ import { cn } from '@/lib/utils';
 
 const leaf = (path: string) => path.split('/').filter(Boolean).pop() ?? path;
 
-export function ProjectChip({ cwd, onPick, disabled }: { cwd: string | null; onPick?: () => void; disabled?: boolean }) {
+export function ProjectChip({ cwd, onPick, onClear, disabled }: { onClear?: () => void; cwd: string | null; onPick?: () => void; disabled?: boolean }) {
   return (
-    <Tooltip>
+    <div className="flex min-w-0 items-center"><Tooltip>
       <TooltipTrigger asChild>
         <InputGroupButton size="sm" variant="ghost" className="max-w-56 text-muted-foreground" onClick={onPick} disabled={disabled} aria-label={cwd ? `项目目录：${homePath(cwd)}` : '没有项目目录'}>
           <FolderIcon />
@@ -20,7 +20,7 @@ export function ProjectChip({ cwd, onPick, disabled }: { cwd: string | null; onP
         </InputGroupButton>
       </TooltipTrigger>
       <TooltipContent side="top">{cwd ? homePath(cwd) : '在主目录中工作'}</TooltipContent>
-    </Tooltip>
+    </Tooltip>{cwd && onClear && <InputGroupButton size="icon-xs" variant="ghost" aria-label="移除项目目录" onClick={onClear} disabled={disabled}><XIcon /></InputGroupButton>}</div>
   );
 }
 

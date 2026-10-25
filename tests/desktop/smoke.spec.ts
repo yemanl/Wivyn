@@ -9,6 +9,18 @@ const composer = (page: Page) => page.getByRole('textbox', { name: '消息', exa
 const send = (page: Page) => page.getByRole('button', { name: '发送', exact: true });
 const transcript = (page: Page) => page.getByRole('region', { name: '消息阅读区' });
 const sidebar = (page: Page) => page.locator('[data-sidebar=sidebar]');
+const projectChip = (page: Page) => page.getByRole('button', { name: /^(没有项目目录|项目目录：)/ });
+async function projectAction(page: Page, name: string) {
+  if (name === '选择项目目录') await projectChip(page).click();
+  else await page.getByRole('button', { name, exact: true }).click();
+}
+async function openSettings(page: Page) {
+  await sidebar(page).getByRole('button', { name: 'Wivyn 菜单', exact: true }).click();
+  await page.getByRole('menuitem', { name: '设置', exact: true }).click();
+}
+async function returnToWorkspace(page: Page) {
+  await sidebar(page).getByRole('button', { name: '返回 Wivyn', exact: true }).click();
+}
 /** Every conversation starts titled "Conversation"; the selected one is the active sidebar row. */
 const activeRow = (page: Page) => sidebar(page).locator('[data-sidebar=menu-item]').filter({ has: page.locator('[data-sidebar=menu-button][data-active=true]') });
 const rowMenu = async (page: Page, row: ReturnType<Page['locator']>, item: string) => {
@@ -20,6 +32,99 @@ async function sendMessage(page: Page, text: string) {
   await composer(page).fill(text);
   await send(page).click();
 }
+
+test('window default fits the real workArea and normal bounds survive close, quit and offscreen restart', async ({ desktop }) => {
+  let { app, page } = await desktop.launch({ keyless: true });
+  const initial = await app.evaluate(({ BrowserWindow, screen }) => ({ bounds: BrowserWindow.getAllWindows()[0]!.getBounds(), area: screen.getPrimaryDisplay().workArea }));
+  const width = Math.min(1440, initial.area.width - 48);
+  const height = Math.min(900, initial.area.height - 48);
+  expect(initial.bounds).toEqual({ x: initial.area.x + Math.floor((initial.area.width - width) / 2), y: initial.area.y + Math.floor((initial.area.height - height) / 2), width, height });
+  const resized = { x: initial.area.x + 50, y: initial.area.y + 60, width: 1000, height: 720 };
+  await app.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0]!.setBounds(bounds), resized);
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getNormalBounds())).toEqual(resized);
+  await desktop.stop('window');
+  expect(JSON.parse(await readFile(join(desktop.directory, 'desktop-window-state.json'), 'utf8'))).toEqual({ schemaVersion: 1, bounds: resized });
+  ({ app, page } = await desktop.launch({ keyless: true }));
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())).toEqual(resized);
+  await expect(composer(page)).toBeVisible();
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getMinimumSize())).toEqual([Math.min(900, initial.area.width), Math.min(600, initial.area.height)]);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setBounds({ width: 900, height: 600 }));
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => { const { width, height } = BrowserWindow.getAllWindows()[0]!.getBounds(); return { width, height }; })).toEqual({ width: 900, height: 600 });
+  await expect(composer(page)).toBeInViewport();
+  await desktop.capture('window-minimum-900x600');
+  await desktop.stop();
+  await writeFile(join(desktop.directory, 'desktop-window-state.json'), JSON.stringify({ schemaVersion: 1, bounds: { x: 50000, y: 50000, width: 4000, height: 3000 } }));
+  ({ app } = await desktop.launch({ keyless: true }));
+  const fitted = await app.evaluate(({ BrowserWindow, screen }) => ({ bounds: BrowserWindow.getAllWindows()[0]!.getBounds(), area: screen.getPrimaryDisplay().workArea }));
+  expect(fitted.bounds.x).toBe(fitted.area.x);
+  expect(fitted.bounds.y).toBe(fitted.area.y);
+  expect(fitted.bounds.width).toBeGreaterThanOrEqual(fitted.area.width - 1);
+  expect(fitted.bounds.width).toBeLessThanOrEqual(fitted.area.width);
+  expect(fitted.bounds.height).toBeGreaterThanOrEqual(fitted.area.height - 1);
+  expect(fitted.bounds.height).toBeLessThanOrEqual(fitted.area.height);
+  expect(desktop.calls()).toBe(0);
+});
+
+test('saved undersized bounds at the workArea edge expand without going offscreen', async ({ desktop }) => {
+  let { app } = await desktop.launch({ keyless: true });
+  const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+  await desktop.stop();
+  const saved = { x: area.x + area.width - 800, y: area.y + area.height - 500, width: 800, height: 500 };
+  await writeFile(join(desktop.directory, 'desktop-window-state.json'), JSON.stringify({ schemaVersion: 1, bounds: saved }));
+  ({ app } = await desktop.launch({ keyless: true }));
+  const check = async () => {
+    const bounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds());
+    expect(bounds.width).toBeGreaterThanOrEqual(Math.min(900, area.width));
+    expect(bounds.height).toBeGreaterThanOrEqual(Math.min(600, area.height));
+    expect(bounds.x).toBeGreaterThanOrEqual(area.x);
+    expect(bounds.y).toBeGreaterThanOrEqual(area.y);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(area.x + area.width);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(area.y + area.height);
+  };
+  await check();
+  await app.evaluate(({ BrowserWindow }, saved) => {
+    const window = BrowserWindow.getAllWindows()[0]!;
+    window.setMinimumSize(0, 0);
+    window.setBounds(saved);
+  }, saved);
+  await expect(check).toPass();
+  await desktop.capture('window-small-saved-edge-restored');
+  expect(desktop.calls()).toBe(0);
+});
+
+test('real desktop layouts keep the composer visible at supported window sizes', async ({ desktop }) => {
+  const { app, page } = await desktop.launch({ keyless: true });
+  const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+  for (const [width, height] of [[1440, 900], [1280, 800], [900, 600]]) {
+    if (area.width < width! || area.height < height!) continue;
+    await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setContentSize(size.width, size.height), { width: width!, height: height! });
+    await expect.poll(() => page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual({ width, height });
+    await expect(composer(page)).toBeInViewport();
+    await desktop.capture(`real-window-${width}x${height}`);
+  }
+});
+
+test('window adapts to simulated OS display removal and workArea change events', async ({ desktop }) => {
+  const { app } = await desktop.launch({ keyless: true });
+  // Only OS display discovery/events are simulated. The Main listener and BrowserWindow are real.
+  const corrected = await app.evaluate(({ BrowserWindow, screen }) => {
+    const window = BrowserWindow.getAllWindows()[0]!;
+    const original = screen.getPrimaryDisplay();
+    const area = { x: 0, y: 0, width: 1100, height: 800 };
+    screen.getAllDisplays = () => [{ ...original, workArea: area }];
+    screen.getPrimaryDisplay = () => ({ ...original, workArea: area });
+    screen.emit('display-removed', {}, original);
+    screen.emit('display-metrics-changed', {}, original, ['workArea']);
+    return window.getBounds();
+  });
+  expect(corrected.width).toBeLessThanOrEqual(1100);
+  expect(corrected.height).toBeLessThanOrEqual(800);
+  expect(corrected.x).toBeGreaterThanOrEqual(0);
+  expect(corrected.y).toBeGreaterThanOrEqual(0);
+  expect(corrected.x + corrected.width).toBeLessThanOrEqual(1100);
+  expect(corrected.y + corrected.height).toBeLessThanOrEqual(800);
+  expect(desktop.calls()).toBe(0);
+});
 
 test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denied navigation', async ({ desktop }) => {
   const { app, page } = await desktop.launch({ keyless: true });
@@ -68,23 +173,23 @@ test('project picker cancel, grouping, native persistence and keyless restart', 
   let { app, page } = await desktop.launch({ keyless: true });
   await expect(composer(page)).toBeVisible();
   await app.evaluate(({ dialog }) => { dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] }); });
-  await page.getByRole('button', { name: '选择项目目录', exact: true }).click();
+  await projectAction(page, '选择项目目录');
   expect(await page.evaluate(async () => (await window.wivyn.listConversations()).conversations[0]!.project)).toBeNull();
   const project = await app.evaluate(async ({ dialog, app }) => {
     const cwd = app.getPath('userData');
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [cwd] });
     return cwd;
   });
-  await page.getByRole('button', { name: '选择项目目录', exact: true }).click();
+  await projectAction(page, '选择项目目录');
   await expect.poll(() => page.evaluate(async () => (await window.wivyn.listConversations()).conversations[0]!.project?.cwd)).toBe(project);
   await expect(sidebar(page).getByRole('button', { name: 'chromium', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '移除项目目录', exact: true })).toBeVisible();
+  await expect(projectChip(page)).toHaveAccessibleName(/^项目目录：/);
   await desktop.capture('conversation-project');
   await desktop.stop();
   ({ page } = await desktop.launch({ keyless: true }));
-  await expect(page.getByRole('button', { name: '选择项目目录', exact: true })).toContainText('chromium');
+  await expect(projectChip(page)).toContainText('chromium');
   await expect(sidebar(page).getByRole('button', { name: 'chromium', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '移除项目目录', exact: true }).click();
+  await projectAction(page, '移除项目目录');
   await expect(sidebar(page).getByRole('button', { name: '日常', exact: true })).toBeVisible();
   expect(desktop.calls()).toBe(0);
 });
@@ -157,17 +262,15 @@ test('stop cancels a working turn, keeps the saved message and the generated par
   const { app, page } = await desktop.launch();
   await expect(composer(page)).toBeVisible();
   await app.evaluate(({ dialog, app }) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [app.getPath('userData')] }); });
-  const picker = page.getByRole('button', { name: '选择项目目录', exact: true });
-  const remove = page.getByRole('button', { name: '移除项目目录', exact: true });
+  const picker = projectChip(page);
   await expect(picker).toBeEnabled();
-  await picker.click();
-  await expect(remove).toBeEnabled();
+  await projectAction(page, '选择项目目录');
+  await expect(picker).toHaveAccessibleName(/^项目目录：/);
   await sendMessage(page, 'Synthetic stop diagnostic.');
   const stop = page.getByRole('button', { name: '停止', exact: true });
   await expect(page.locator('[data-prompt-mode=stop]')).toBeVisible();
   await expect(transcript(page).getByText(PARTIAL)).toBeVisible();
   await expect(picker).toBeDisabled();
-  await expect(remove).toBeDisabled();
   await expect(page.getByRole('button', { name: /^项目目录：/ })).toBeDisabled();
   await stop.click();
   await expect(page.locator('[data-prompt-mode=send]')).toBeVisible();
@@ -175,7 +278,6 @@ test('stop cancels a working turn, keeps the saved message and the generated par
   await expect(transcript(page).getByText(PARTIAL)).toBeVisible();
   await expect(transcript(page).getByText('已停止。你的消息已保存。')).toBeVisible();
   await expect(picker).toBeEnabled();
-  await expect(remove).toBeEnabled();
   await desktop.capture('turn-stopped');
   expect(desktop.calls()).toBe(1);
 });
@@ -204,8 +306,9 @@ test('conversations: create, rename, switch with separate drafts, archive', asyn
   await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
   await expect(title).toHaveText('Conversation');
   await rowMenu(page, activeRow(page), '归档');
-  await sidebar(page).getByRole('button', { name: '已归档' }).click();
-  await expect(activeRow(page)).toHaveText('Conversation');
+  await openSettings(page);
+  await sidebar(page).getByRole('button', { name: '归档', exact: true }).click();
+  await page.getByRole('button', { name: '查看 Conversation', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: '对话已归档' })).toBeVisible();
   await expect(composer(page)).toBeDisabled();
   await desktop.capture('conversations-archived');
@@ -217,17 +320,20 @@ test('every panel opens and returns to the conversation with its draft', async (
   await composer(page).fill('Unsent draft');
   const panels = [
     { link: 'Hiraeth', heading: 'Hiraeth', tabs: [] },
-    { link: '设置', heading: '设置', tabs: ['模型', 'Vines', 'Graft', '关于'] },
+    { link: '设置', heading: '设置', tabs: ['模型', 'Vines', 'Graft', '归档', '关于'] },
   ];
   for (const { link, heading, tabs } of panels) {
-    await sidebar(page).getByRole('button', { name: link }).click();
+    if (link === '设置') await openSettings(page);
+    else await sidebar(page).getByRole('button', { name: link }).click();
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     for (const tab of tabs) {
-      await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
-      await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toHaveAttribute('aria-selected', 'true');
+      const category = sidebar(page).getByRole('button', { name: tab, exact: true });
+      await category.click();
+      await expect(category).toHaveAttribute('data-active', 'true');
       await desktop.capture(`panel-${heading}-${tab}`);
     }
     if (!tabs.length) await desktop.capture(`panel-${heading}`);
+    if (link === '设置') await returnToWorkspace(page);
     await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
     await expect(composer(page)).toHaveValue('Unsent draft');
   }
@@ -235,7 +341,7 @@ test('every panel opens and returns to the conversation with its draft', async (
 
 test('model Settings displays effective environment configuration and safely reuses its key', async ({ desktop }) => {
   const { page } = await desktop.launch();
-  await sidebar(page).getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page);
   await expect(page.getByLabel('当前生效配置')).toContainText('环境变量 / .env');
   await expect(page.getByLabel('Base URL', { exact: true })).toHaveValue(desktop.modelBaseUrl);
   await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
@@ -254,7 +360,7 @@ test('model Settings displays effective environment configuration and safely reu
 
 test('model Settings saves a write-only key, enables sending live and survives a keyless relaunch', async ({ desktop }) => {
   let { page } = await desktop.launch({ keyless: true });
-  await sidebar(page).getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page);
   await page.getByLabel('Base URL', { exact: true }).fill(desktop.modelBaseUrl);
   await page.getByLabel('模型 ID', { exact: true }).fill('offline');
   await page.getByLabel('其他模型 ID', { exact: true }).fill('offline-second');
@@ -273,6 +379,7 @@ test('model Settings saves a write-only key, enables sending live and survives a
   expect(JSON.stringify(saved)).not.toContain('offline-fixture-key');
   expect(saved.modelSource).toBe('file');
   await expect(page.getByLabel('当前生效配置')).toContainText('~/.wivyn/config.json');
+  await returnToWorkspace(page);
   await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
   await composer(page).fill('Configured live through Settings');
   await page.getByRole('button', { name: '发送', exact: true }).click();
@@ -290,7 +397,7 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await desktop.capture('settings-model-live');
   await desktop.stop();
   ({ page } = await desktop.launch({ keyless: true }));
-  await sidebar(page).getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page);
   await expect(page.getByLabel('模型 ID', { exact: true })).toHaveValue('offline');
   await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
   expect((await page.evaluate(() => window.wivyn.getHealth())).agent).toBe('ready');

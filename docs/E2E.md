@@ -32,7 +32,9 @@ The model Settings smoke journey also configures an additional gateway model, se
 
 The WIVYN-44 journeys exercise effective environment-source display, blank-Key reuse, changed-endpoint disabling, model discovery and selection, a real connection test, draft nonmutation, live save/send and keyless relaunch against the local fixture.
 
-The focused `pnpm test:renderer` regression bundles the actual SettingsPage and ModelSection with React and Radix tabs. A deferred synthetic bridge checks save completion after tab unmount, stale probe success and failure, key clearing, and rereading after leaving Settings. It runs headless Chrome on macOS when installed, or Playwright Chromium elsewhere. It does not launch Electron or call a provider.
+The focused `pnpm test:renderer` regressions bundle the actual SettingsPage, ModelSection, and AppShell. A deferred synthetic bridge checks save completion while hidden, stale probe success and failure, key clearing, draft retention, independent settings navigation, archive restoration, IME handling, composer identity, reading position, animation reversal, and unavailable/error states. The tests run headless Chrome on macOS when installed, or Playwright Chromium elsewhere. They do not launch Electron or call a provider.
+
+WIVYN-47 adds real BrowserWindow default/workArea, close/relaunch geometry, offscreen recovery, and explicitly simulated OS display-change cases. The standard isolated display is 1280×900. A separate temporary 1920×1080 Xvfb run captures 1440×900, 1280×800, and 900×600 content areas; both final runs pass all 16 desktop cases, including expansion of saved undersized bounds without leaving the work area. Those runs do not certify native macOS window decoration or physical monitor hotplug. The implementation preserves the same direct Composer project picker and removal controls while moving archives into Settings.
 
 ## Adding a case
 

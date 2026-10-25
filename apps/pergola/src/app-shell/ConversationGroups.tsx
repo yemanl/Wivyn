@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuSkeleton } from '@/components/ui/sidebar';
 import { groupConversations, movePin } from './conversation-groups';
-import { ConversationRow, SortableConversationRow, type RowActions } from './ConversationRow';
+import { SortableConversationRow, type RowActions } from './ConversationRow';
 import type { Engine } from './EngineStatus';
 import { useShell } from './shell-store';
 import type { useConversations } from './use-conversations';
@@ -26,7 +26,7 @@ export function ConversationGroups({ engine, conversations }: Props) {
   if (list.status === 'loading') return <Group label="对话">{[0, 1, 2].map(n => <SidebarMenuItem key={n}><SidebarMenuSkeleton /></SidebarMenuItem>)}</Group>;
   if (list.status === 'failed') return <Group label="对话"><Hint>暂时读不到对话列表。</Hint></Group>;
 
-  const { pinned, recent, archived } = groupConversations(list.value.conversations, pins.confirmed);
+  const { pinned, recent } = groupConversations(list.value.conversations, pins.confirmed);
   const shownPins = pinned.map(item => item.conversationId);
   const pinsWritable = writable && pins.available && !pins.saving && !pins.unknown;
   const reorder = (from: number, to: number) => {
@@ -67,11 +67,7 @@ export function ConversationGroups({ engine, conversations }: Props) {
       {recent.length === 0 ? <Group label="对话"><Hint>{pinned.length ? '没有其他对话。' : '还没有对话。'}</Hint></Group> :
         <ProjectGroups items={recent} activeId={page === 'conversation' ? list.value.selectedConversationId : null} actions={actions} />}
 
-      {archived.length > 0 && (
-        <Group label="已归档" defaultOpen={false}>
-          {archived.map(item => <ConversationRow key={item.conversationId} item={item} active={active(item)} pinned={false} actions={actions(item)} />)}
-        </Group>
-      )}
+
     </>
   );
 }

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Composer } from '@/composer/Composer';
-import { useTurnState } from '@/composer/use-turn-state';
+import { useTranscriptState } from '@/transcript/use-transcript';
+import { useComposer } from '@/composer/use-composer';
+import { ArchiveSection } from '@/settings/ArchiveSection';
 import { InboxPage } from '@/inbox/InboxPage';
 import { MemoriesPage } from '@/memories/MemoriesPage';
 import { SettingsPage } from '@/settings/SettingsPage';
@@ -22,7 +24,7 @@ const noConversations: never[] = [];
  * that never moves; under it sit the sidebar and the main card. A hidden sidebar peeks on hover.
  */
 export function AppShell() {
-  const { page, go, sidebarOpen, setSidebarOpen } = useShell();
+  const { page, mode, go, sidebarOpen, setSidebarOpen } = useShell();
   const [health] = useBridgeRead(wivyn => wivyn.getHealth(), { everyMs: 2000 });
   const [graceOver, setGraceOver] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setGraceOver(true), STARTUP_GRACE_MS); return () => clearTimeout(timer); }, []);
@@ -34,7 +36,9 @@ export function AppShell() {
   const list = lastList.current;
   const positions = useRef(new Map<string, ReadingPosition>());
   const current = list?.conversations.find(item => item.conversationId === list.selectedConversationId);
-  const { projectLocked } = useTurnState(current?.conversationId ?? '');
+  const transcript = useTranscriptState(current?.conversationId ?? '');
+  const { phase, turn } = useComposer(current?.conversationId ?? '');
+  const hasContent = transcript.read.status === 'failed' || transcript.items.length > 0 || (transcript.read.status === 'ready' && (transcript.read.value.snapshot.turns.length > 0 || transcript.read.value.pending !== null)) || Boolean(turn) || ['sending', 'checking', 'unresolved'].includes(phase.kind);
   const titles = useMemo(() => new Map(list?.conversations.map(item => [item.conversationId, item.title])), [list]);
   const openConversation = (conversationId: string) => { go('conversation'); void conversations.select(conversationId); };
 
@@ -47,28 +51,26 @@ export function AppShell() {
       </div>
       <AppSidebar engine={engine} conversations={conversations} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
-        {page === 'conversation' && (
-          <ConversationHeader title={current?.title ?? ''} cwd={current?.project?.cwd ?? null} branch={current?.project?.branch ?? null}
-            disabled={!current || projectLocked || engine !== 'ready' && engine !== 'no_model'}
-            chooseProject={current ? () => void conversations.chooseProject(current.conversationId) : undefined}
-            clearProject={current ? () => void conversations.clearProject(current.conversationId) : undefined} />
-        )}
-        {page === 'inbox' ? (
-          <InboxPage titles={titles} conversations={list?.conversations ?? noConversations} currentConversationId={list?.selectedConversationId ?? null} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
-        ) : page === 'memories' ? (
-          <MemoriesPage titles={titles} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
-        ) : page === 'settings' ? (
-          <SettingsPage health={health} writable={engine === 'ready' || engine === 'no_model'} />
-        ) : current ? (
-          <>
-            <ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} writable={engine === 'ready' || engine === 'no_model'} />
-            <Composer key={`composer-${current.conversationId}`} conversationId={current.conversationId} engine={engine} archived={current.archived} project={current.project} />
-          </>
-        ) : (
-          <div className="grid min-h-0 flex-1 place-items-center text-sm text-subtle-foreground">
-            选一个对话，或新建一个。
-          </div>
-        )}
+        <div inert={mode.kind === 'settings'} className={`flex min-h-0 flex-1 flex-col ${mode.kind === 'settings' ? 'invisible' : ''}`}>
+          {page === 'conversation' && <ConversationHeader title={current?.title || '新对话'} cwd={current?.project?.cwd ?? null} branch={current?.project?.branch ?? null} />}
+          {page === 'inbox' ? (
+            <InboxPage titles={titles} conversations={list?.conversations ?? noConversations} currentConversationId={list?.selectedConversationId ?? null} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
+          ) : page === 'memories' ? (
+            <MemoriesPage titles={titles} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
+          ) : current ? (
+            <div className="flex min-h-0 flex-1 flex-col" data-conversation-layout={hasContent ? 'docked' : 'empty'}>
+              <div className={hasContent ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}><ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} writable={engine === 'ready' || engine === 'no_model'} /></div>
+              <div className={hasContent ? '' : 'flex flex-1 items-center pb-[12%]'}><Composer key={`composer-${current.conversationId}`} conversationId={current.conversationId} engine={engine} archived={current.archived} project={current.project} /></div>
+            </div>
+          ) : (
+            <div className="grid min-h-0 flex-1 place-items-center text-sm text-subtle-foreground">
+              选一个对话，或新建一个。
+            </div>
+          )}
+        </div>
+        <div hidden={mode.kind !== 'settings'} className="absolute inset-0 flex min-h-0 flex-col hidden:hidden">
+          <SettingsPage health={health} writable={engine === 'ready' || engine === 'no_model'} active={mode.kind === 'settings'} section={mode.kind === 'settings' ? mode.section : 'model'} archive={<ArchiveSection conversations={conversations} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />} />
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

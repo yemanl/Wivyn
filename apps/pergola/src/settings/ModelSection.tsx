@@ -7,7 +7,7 @@ import { bridge } from '@/lib/bridge';
 import { createDraftIdentity, sameModelEndpoint } from './model-draft';
 
 const errors: Record<string, string> = { auth: '认证失败，请检查 API Key。', model: '模型不可用，请检查模型 ID。', url: '服务地址无效，请使用 HTTPS 或本机 HTTP 地址。', network: '连接失败，请检查网络与服务地址后重试。', timeout: '连接超时，请重试。', unsupported: '服务不支持模型发现，请手动填写模型 ID。', invalid_response: '服务返回了无效响应，请检查 Chat Completions 兼容性。', key_required: '服务地址已改变或尚无凭据，请输入 API Key。', runtime_unavailable: '服务暂不可用，请重试。' };
-export function ModelSection({ value, writable, onSaved }: { value: SettingsValue; writable: boolean; onSaved(value: SettingsValue): void }) {
+export function ModelSection({ value, writable, onSaved, active = true }: { active?: boolean; value: SettingsValue; writable: boolean; onSaved(value: SettingsValue): void }) {
   const [draft, setDraft] = useState(() => ({ provider: value.model?.provider ?? 'openai-compatible', baseUrl: value.model?.baseUrl ?? 'https://api.openai.com/v1', modelId: value.model?.modelId ?? '', modelIds: value.model?.modelIds?.join(', ') ?? '', apiKey: '' }));
   const identity = useRef(createDraftIdentity());
   const [busy, setBusy] = useState<'save' | 'discover' | 'test' | null>(null);
@@ -15,6 +15,9 @@ export function ModelSection({ value, writable, onSaved }: { value: SettingsValu
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   useEffect(() => { const current = createDraftIdentity(); identity.current = current; return () => current.dispose(); }, []);
+  useEffect(() => {
+    if (!active) { identity.current.invalidate(); setBusy(current => current === 'save' ? current : null); setModels([]); setMessage(''); setError(''); }
+  }, [active]);
   const reusable = Boolean(value.model?.configured && sameModelEndpoint(draft.baseUrl, value.model.baseUrl));
   const input = { ...draft, modelIds: [...new Set(draft.modelIds.split(/[,，\n]/).map(id => id.trim()).filter(Boolean))], ...(draft.apiKey ? {} : { apiKey: undefined }) };
   const valid = ModelInputSchema.safeParse(input).success && Boolean(draft.apiKey || reusable);
@@ -39,13 +42,13 @@ export function ModelSection({ value, writable, onSaved }: { value: SettingsValu
       } else {
         const saved = await bridge().settings.model(input);
         onSaved(saved);
-        if (!identity.current.current(token)) return;
-        setDraft(current => ({ ...current, apiKey: '' })); setMessage('模型配置已保存并立即应用。');
+        setDraft(current => ({ ...current, apiKey: '' })); setBusy(null);
+        if (identity.current.current(token)) setMessage('模型配置已保存并立即应用。');
       }
     } catch (failure) { if (identity.current.current(token)) setError(errors[failure instanceof Error ? failure.message : ''] ?? '操作失败，请检查地址、模型与 API Key 后重试。'); }
-    finally { identity.current.finish(token); if (identity.current.current(token)) setBusy(null); }
+    finally { identity.current.finish(token); if (action === 'save' || identity.current.current(token)) setBusy(null); }
   }
-  return <form onSubmit={event => { event.preventDefault(); void run('save'); }} className="max-w-lg space-y-4">
+  return <form onSubmit={event => { event.preventDefault(); void run('save'); }} className="space-y-4">
     <div className="space-y-1 rounded-md bg-muted p-3 text-sm" aria-label="当前生效配置">
       <p>当前生效来源：{{ file: '~/.wivyn/config.json', environment: '环境变量 / .env', none: '尚未配置' }[value.modelSource]}</p>
       {value.model && <p className="break-all text-muted-foreground">{value.model.baseUrl} · {value.model.modelId}</p>}

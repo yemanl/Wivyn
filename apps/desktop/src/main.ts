@@ -18,7 +18,8 @@ import { openLink, type LinkOpener } from './open-link.js';
 import { createResidentController, createNotificationAdapter } from './resident/index.js';
 import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/accord';
 import { ExecutionRequestSchema, ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/accord';
-import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification, shell, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification, shell, dialog, screen } from 'electron';
+import { DesktopWindowState } from './window-bounds.js';
 import type { IpcMainInvokeEvent } from 'electron';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
@@ -44,6 +45,8 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { resident?.open(); });
 protocol.registerSchemesAsPrivileged([{ scheme: 'wivyn', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window: BrowserWindow;
+let windowState: DesktopWindowState;
+let windowBounds: ReturnType<DesktopWindowState['bind']>;
 let worker: Electron.UtilityProcess | undefined;
 let exited: Promise<void> = Promise.resolve();
 let closing = false;
@@ -55,13 +58,14 @@ let platform: import('@wivyn/accord').DesktopPlatform = { resident: 'disabled', 
 const windowCloseListeners = new Set<(event: { preventDefault(): void }) => void>();
 function showWindow() {
   if (!window || window.isDestroyed()) { createWindow(); void window.loadURL(APP_URL); }
-  window.show(); window.focus();
+  windowBounds.fit(); window.show(); window.focus();
 }
 function createWindow() {
-  window = new BrowserWindow({ title: 'Wivyn', width: 900, height: 700,
+  window = new BrowserWindow({ title: 'Wivyn', ...windowState.fit(screen),
     // macOS: no native title bar; the traffic lights sit inside the sidebar card.
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 20, y: 20 } } : {}),
     webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: DESKTOP_PARTITION } });
+  windowBounds = windowState.bind(window, screen);
   window.on('close', event => { for (const listener of windowCloseListeners) listener(event); });
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   window.webContents.session.setPermissionCheckHandler(() => false);
@@ -151,6 +155,7 @@ async function start() {
   // v2 starts from fresh data (ADR-0014); the old `engine` directory is left untouched.
   const directory = resolve(process.env.WIVYN_DATA_DIRECTORY ?? resolve(app.getPath('userData'), 'engine-v2'));
   await mkdir(directory, { recursive: true, mode: 0o700 });
+  windowState = new DesktopWindowState(directory, () => { process.stderr.write('Window preferences unavailable. Using in-memory bounds.\n'); });
   pendingPath = resolve(directory, 'desktop-pending.json');
   selectionPath = resolve(directory, 'desktop-selection.json');
   try {
@@ -267,7 +272,7 @@ async function start() {
       const callback = (event?: { preventDefault(): void }) => listener(event ?? { preventDefault() {} });
       powerMonitor.on('shutdown', callback); return () => { powerMonitor.off('shutdown', callback); };
     },
-    showWindow, hideWindow() { window.hide(); }, quitApp() { app.quit(); },
+    showWindow, hideWindow() { windowBounds.flush(); window.hide(); }, quitApp() { app.quit(); },
     createTray(actions) {
       if (__WIVYN_TEST__ && process.argv.includes('--test-resident-tray')) return { dispose() {} };
       // A nonempty image and a working native menu are required before retaining a hidden window.
@@ -287,6 +292,7 @@ async function start() {
     suspendEngine() { worker?.postMessage({ channel: 'desktop-lifecycle', suspended: true }); },
     wakeEngine() { worker?.postMessage({ channel: 'desktop-lifecycle', suspended: false }); },
     async shutdownEngine() {
+      windowBounds.flush();
       closing = true; taskCustody.seal(); runNowCustody.seal();
       worker?.postMessage({ channel: 'desktop-lifecycle', suspended: true });
       await Promise.all([...submissionQueues.values(), selectionQueue]); await journalQueue; await taskCustody.drain(); await runNowCustody.drain();

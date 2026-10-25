@@ -265,7 +265,7 @@ function Specimen() {
 
           <Section id="settings" title="设置" note="四个标签页，模型写入、Vines 状态和 Graft 文件。这里使用合约样例。">
             <div className="flex min-h-[540px] flex-col rounded-xl border border-border bg-background">
-              <SettingsPage health={{ status: 'ready', value: { schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent: 'not_configured' } }} writable />
+              <SettingsPage section="model" health={{ status: 'ready', value: { schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent: 'not_configured' } }} writable />
             </div>
           </Section>
 

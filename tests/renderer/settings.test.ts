@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
 
-test('real Settings tabs reconcile a completed save and discard stale draft probes', async () => {
+test('real Settings sections reconcile a completed save and discard stale draft probes', async () => {
   const bundle = await build({
     stdin: { contents: `
-      import React from 'react';
+      import React, { useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { SettingsPage } from './SettingsPage';
       const initial = { modelSource: 'environment', model: { provider: 'fixture', baseUrl: 'http://127.0.0.1:1/v1', modelId: 'old', configured: true }, skills: [], vines: [] };
@@ -29,7 +29,14 @@ test('real Settings tabs reconcile a completed save and discard stale draft prob
         test: () => defer('test'),
       } };
       const root = createRoot(document.getElementById('root'));
-      window.fixture.mount = () => root.render(<SettingsPage health={{ status: 'loading' }} writable />);
+      function Host() {
+        const [section, setSection] = useState('model');
+        const [active, setActive] = useState(true);
+        window.fixture.hide = () => setActive(false);
+        window.fixture.show = () => setActive(true);
+        return <><nav>{['model', 'vines', 'graft'].map((id, i) => <button key={id} onClick={() => setSection(id)}>{['模型', 'Vines', 'Graft'][i]}</button>)}</nav><div hidden={!active}><SettingsPage active={active} section={section} health={{ status: 'loading' }} writable /></div></>;
+      }
+      window.fixture.mount = () => root.render(<Host />);
       window.fixture.leave = () => root.render(<p>Conversation</p>);
       window.fixture.mount();
     `, resolveDir: fileURLToPath(new URL('../../apps/pergola/src/settings', import.meta.url)), sourcefile: 'settings-regression.tsx', loader: 'tsx' },
@@ -62,11 +69,11 @@ test('real Settings tabs reconcile a completed save and discard stale draft prob
     await key.fill('synthetic-write-only-key');
     await page.getByRole('button', { name: '保存模型', exact: true }).click();
     await pending('save');
-    await page.getByRole('tab', { name: 'Vines', exact: true }).click();
-    await expect(model).toHaveCount(0);
+    await page.getByRole('button', { name: 'Vines', exact: true }).click();
+    await expect(model).not.toBeVisible();
     await invoke('complete', 'save');
     await expect.poll(async () => (await invoke('saved')).model.modelId).toBe('saved-across-tabs');
-    await page.getByRole('tab', { name: '模型', exact: true }).click();
+    await page.getByRole('button', { name: '模型', exact: true }).click();
     await expect(effective).toContainText('~/.wivyn/config.json');
     await expect(model).toHaveValue('saved-across-tabs');
     await expect(key).toHaveValue('');
@@ -89,13 +96,22 @@ test('real Settings tabs reconcile a completed save and discard stale draft prob
 
     await page.getByRole('button', { name: '获取模型', exact: true }).click();
     await pending('discover');
-    await page.getByRole('tab', { name: 'Graft', exact: true }).click();
-    await expect(model).toHaveCount(0);
-    await page.getByRole('tab', { name: '模型', exact: true }).click();
+    await page.getByRole('button', { name: 'Graft', exact: true }).click();
+    await expect(model).not.toBeVisible();
+    await page.getByRole('button', { name: '模型', exact: true }).click();
     await invoke('complete', 'discover', ['unmounted-model']);
     await flush();
     await expect(page.getByRole('combobox')).toHaveCount(0);
-    await expect(model).toHaveValue('saved-across-tabs');
+    await expect(model).toHaveValue('latest-draft');
+
+    await page.getByRole('button', { name: '获取模型', exact: true }).click();
+    await pending('discover');
+    await invoke('hide');
+    await expect(model).not.toBeVisible();
+    await invoke('complete', 'discover', ['hidden-model']);
+    await invoke('show');
+    await expect(page.getByRole('combobox')).toHaveCount(0);
+    await expect(model).toHaveValue('latest-draft');
 
     await model.fill('saved-in-place');
     await key.fill('another-synthetic-key');
@@ -106,11 +122,22 @@ test('real Settings tabs reconcile a completed save and discard stale draft prob
     await expect(key).toHaveValue('');
     await expect(effective).toContainText('saved-in-place');
 
+    await model.fill('saved-while-hidden');
+    await key.fill('hidden-synthetic-key');
+    await page.getByRole('button', { name: '保存模型', exact: true }).click();
+    await pending('save');
+    await invoke('hide');
+    await invoke('complete', 'save');
+    await expect.poll(async () => (await invoke('saved')).model.modelId).toBe('saved-while-hidden');
+    await invoke('show');
+    await expect(key).toHaveValue('');
+    await expect(effective).toContainText('saved-while-hidden');
+
     await model.fill('saved-outside-settings');
     await page.getByRole('button', { name: '保存模型', exact: true }).click();
     await pending('save');
     await invoke('leave');
-    await expect(model).toHaveCount(0);
+    await expect(model).not.toBeVisible();
     await invoke('complete', 'save');
     await expect.poll(async () => (await invoke('saved')).model.modelId).toBe('saved-outside-settings');
     await invoke('mount');
