@@ -64,7 +64,7 @@ export const test = base.extend<{ desktop: Desktop }>({
         if (active) throw new Error('Stop the previous desktop before launching');
         const env: Record<string, string> = {};
         for (const name of ['PATH', 'HOME', 'TMPDIR', 'DISPLAY', 'XAUTHORITY', 'LANG', 'SystemRoot']) if (process.env[name]) env[name] = process.env[name]!;
-        Object.assign(env, { WIVYN_HOME: join(directory, 'home'), WIVYN_DATA_DIRECTORY: data, WIVYN_MODEL_ENABLED: keyless ? '0' : '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-fixture-key' });
+        Object.assign(env, { WIVYN_HOME: join(directory, 'home'), WIVYN_DATA_DIRECTORY: data, WIVYN_MODEL_ENABLED: keyless ? '0' : '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-fixture-key', WIVYN_AUTO_TITLE: '0' });
         const started = performance.now();
         const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, 'apps/desktop/dist/main.js'), `--user-data-dir=${join(directory, 'chromium')}`], cwd: directory, env, timeout: 20_000 });
         let page: Page;

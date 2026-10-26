@@ -7,7 +7,6 @@ import { createRoot } from 'react-dom/client';
 import { Brain, Settings, SquarePen } from 'lucide-react';
 import type { TranscriptItem } from '@wivyn/accord';
 import { Providers } from '../src/app/providers';
-import { ConversationHeader } from '../src/app-shell/ConversationHeader';
 import { ProjectGroups } from '../src/app-shell/ProjectGroups';
 import { AskCard } from '../src/ask/AskCard';
 import { Button } from '../src/components/ui/button';
@@ -110,7 +109,7 @@ function SpecimenSidebar() {
   );
 }
 
-/** The whole window at once: sidebar, header, one working turn and the composer. */
+/** The whole window at once: sidebar, one working turn and the composer. */
 function Window() {
   const [run, setRun] = useState(0);
   const stream = useStream(sample.streamingText, run);
@@ -120,7 +119,6 @@ function Window() {
         <SpecimenSidebar />
       </SidebarProvider>
       <main className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-background shadow-sm">
-        <ConversationHeader {...sample.header} />
         <div className="min-h-0 flex-1 overflow-y-auto" style={{ scrollbarGutter: 'stable both-edges' }}>
           <div className="mx-auto flex w-full max-w-[808px] flex-col gap-9 px-6 pt-7 pb-8">
             <section className="flex flex-col gap-5">
@@ -185,7 +183,7 @@ function StreamingState() {
 
 const sections = [
   ['window', '整体'], ['message', 'Message'], ['markdown', 'Markdown 与 CodeBlock'], ['streaming', '流式文字'],
-  ['trace', 'Trace 行'], ['reasoning', '思考行'], ['composer', 'Composer'], ['ask', '询问卡'], ['header', '对话头部'], ['sidebar', '侧栏'], ['settings', '设置'],
+  ['trace', 'Trace 行'], ['reasoning', '思考行'], ['composer', 'Composer'], ['ask', '询问卡'], ['sidebar', '侧栏'], ['settings', '设置'],
 ] as const;
 
 function Specimen() {
@@ -255,12 +253,6 @@ function Specimen() {
             <State label="只写文字" wide><AskCard ask={sample.asks.text!} /></State>
             <State label="已回答" wide><AskCard ask={sample.asks.answered!} /></State>
             <State label="这一轮已停止" wide><AskCard ask={sample.asks.cancelled!} /></State>
-          </Section>
-
-          <Section id="header" title="对话头部" note="标题、工作目录；在 git 仓库里时显示当前分支。">
-            <State label="项目 + 分支" wide><div className="rounded-xl bg-background shadow-sm"><ConversationHeader {...sample.header} /></div></State>
-            <State label="项目，不是 git 仓库" wide><div className="rounded-xl bg-background shadow-sm"><ConversationHeader title="整理 10 月的照片" cwd="/Users/owner/Pictures/2026-10" branch={null} /></div></State>
-            <State label="日常" wide><div className="rounded-xl bg-background shadow-sm"><ConversationHeader title="本周阅读清单" cwd={null} branch={null} /></div></State>
           </Section>
 
           <Section id="settings" title="设置" note="四个标签页，模型写入、Vines 状态和 Graft 文件。这里使用合约样例。">

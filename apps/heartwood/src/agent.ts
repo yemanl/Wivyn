@@ -28,6 +28,7 @@ import { createMemoryExtension } from './hiraeth/extension.js';
 import { MemoryCreateSchema } from './hiraeth/domain.js';
 import { createTurnChanges, TurnChangesDoc } from './core/turn-changes.js';
 import { tendrilEnv, tendrilExtension } from './core/tendril.js';
+import { createTitleInference, DEFAULT_TITLE } from './conversation-title.js';
 import { AskError, createAsk } from './core/ask.js';
 import { createMienExtension, prepareHome, wivynHome } from './core/mien.js';
 import { providerFromEnvironment } from './provider.js';
@@ -78,15 +79,17 @@ const Conversations = defineDoc<{ conversations: { conversationId: string; nativ
 });
 function metadata(conversationId: string) {
   const now = new Date().toISOString();
-  return { conversationId, title: 'Conversation', createdAt: now, updatedAt: now, archived: false, project: null };
+  return { conversationId, title: DEFAULT_TITLE, createdAt: now, updatedAt: now, archived: false, project: null };
 }
 export class AdmissionError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
 
-export async function openAgent({ dataDirectory = resolve('data'), home = wivynHome(), provider = providerFromEnvironment(), skillsRoot, desktop, execution = { mcpServers: [] } }: {
+export async function openAgent({ dataDirectory = resolve('data'), home = wivynHome(), provider = providerFromEnvironment(), skillsRoot, desktop, execution = { mcpServers: [] }, autoTitle = false }: {
   desktop?: Pick<import('./proactive-ports.js').InboxModulePorts, 'notifications' | 'resident'>;
   dataDirectory?: string; home?: string; provider?: ProviderConfiguration; skillsRoot?: string; execution?: { web?: WebPorts; mcpServers: readonly McpServerConfig[] };
+  /** Name a new conversation from its first message with one extra model call (WIVYN-51). The desktop turns it on. */
+  autoTitle?: boolean;
 } = {}) {
   await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
   const lock = resolve(dataDirectory, 'engine.lock');
@@ -149,6 +152,24 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     }
     const automaticSignals = new WeakSet<AbortSignal>();
     let automaticInference = createAutomaticInference(provider);
+    let titleInference = autoTitle ? createTitleInference(provider) : undefined;
+    const naming = new Set<AbortController>();
+    /** Best effort and off the admission path: a failed or late name leaves the default, and an owner's rename always wins. */
+    function nameConversation(conversationId: string, message: string) {
+      const infer = titleInference;
+      if (!infer || closing) return;
+      const controller = new AbortController();
+      naming.add(controller);
+      void infer(message, controller.signal).then(title => title === undefined ? undefined : serializeConversationMutation(() => {
+        if (closing || controller.signal.aborted) return Promise.resolve();
+        return harness.commit(async tx => {
+          const registry = await tx.doc(Conversations);
+          RegistrySchema.parse(registry);
+          const entry = registry.conversations.find(item => item.conversationId === conversationId);
+          if (entry?.title === DEFAULT_TITLE) entry.title = ConversationTitleSchema.parse(title);
+        }, context);
+      })).catch(() => {}).finally(() => naming.delete(controller));
+    }
     const automatic = createAutomaticMemory({
       async registered(tx, source) {
         return RegistrySchema.parse(await tx.doc(Conversations)).conversations.some(item => item.conversationId === source.conversationId && item.nativeId === source.nativeId);
@@ -593,6 +614,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
           provider.readiness = next.readiness;
           readiness = next.readiness;
           automaticInference = createAutomaticInference(provider);
+          if (autoTitle) titleInference = createTitleInference(provider);
           await configureAgents();
           return settingsSnapshot();
         },
@@ -838,6 +860,7 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
           if (closing || sealed || readiness !== 'ready') throw new AdmissionError(503, readiness === 'unavailable' ? 'runtime_unavailable' : 'agent_not_configured');
           input = SubmissionSchema.parse(input);
           const { conversation } = await lookup(input.conversationId);
+          let first = false;
           await conversation.commit(async tx => {
             const doc = await tx.doc(Admissions, conversation.id);
             LedgerSchema.parse(doc);
@@ -848,18 +871,20 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
             if (existing && existing.message !== input.message) throw new AdmissionError(409, 'request_id_conflict');
             if (!existing) {
               if (entry.archived) throw new AdmissionError(409, 'conversation_archived');
+              first = doc.requests.length === 0 && entry.title === DEFAULT_TITLE;
               doc.requests.push({ requestId: input.requestId, message: input.message });
               (await tx.doc(RequestOrigin, conversation.id, input.requestId, null)).origin = (await tx.doc(ResultReferenceDoc, conversation.id, input.requestId, null)).resultId ? 'reference' : 'private';
               entry.updatedAt = new Date().toISOString();
             }
           }, context);
           await conversation.submit({ type: 'input', content: input.message, requestId: input.requestId }, context);
+          if (first) nameConversation(input.conversationId, input.message);
           return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
         };
         return serializeConversationMutation(admit);
       },
       async close() {
-        closing ??= (async () => { clearInterval(changesTimer); await changes.drain(); await vines?.close(); await activePlugins.close(); stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await reconcileQueue; await conversationMutationQueue; await pins.drain(); await mcp?.close(); await harness.close(context); await release(); })();
+        closing ??= (async () => { for (const controller of naming) controller.abort(); clearInterval(changesTimer); await changes.drain(); await vines?.close(); await activePlugins.close(); stopped = true; sealed = true; clearInterval(proactiveTimer); tasks?.dispose(); await proactiveQueue; unsubscribe?.(); for (const attachment of attachments.values()) await attachment.close(); attachments.clear(); await reconcileQueue; await conversationMutationQueue; await pins.drain(); await mcp?.close(); await harness.close(context); await release(); })();
         await closing;
       },
     };

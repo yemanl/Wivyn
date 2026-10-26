@@ -41,7 +41,7 @@ test('workspace survives settings, archive restores project and pin, composer do
     for (const [width, height] of [[1440, 900], [1280, 800]]) {
       await page.setViewportSize({ width: width!, height: height! });
       const bounds = await page.locator('main').boundingBox();
-      assert.deepEqual(bounds, { x: 240, y: 40, width: width! - 248, height: height! - 68 });
+      assert.deepEqual(bounds, { x: 240, y: 44, width: width! - 248, height: height! - 72 });
       const composer = await page.getByRole('form', { name: '发送消息' }).boundingBox();
       assert.equal(composer?.width, 720);
       assert.equal(composer!.x + composer!.width / 2, bounds!.x + bounds!.width / 2);
@@ -50,7 +50,7 @@ test('workspace survives settings, archive restores project and pin, composer do
     await page.setViewportSize({ width: 900, height: 600 });
     await expect(input).toBeInViewport();
     const minimumForm = await page.getByRole('form', { name: '发送消息' }).boundingBox();
-    assert.ok(minimumForm && minimumForm.x >= 240 && minimumForm.x + minimumForm.width <= 892 && minimumForm.y >= 40 && minimumForm.y + minimumForm.height <= 572);
+    assert.ok(minimumForm && minimumForm.x >= 240 && minimumForm.x + minimumForm.width <= 892 && minimumForm.y >= 44 && minimumForm.y + minimumForm.height <= 572);
     await capture('after-empty-900x600');
     await enterSettings();
     await expect(page.getByLabel('模型 ID', { exact: true })).toBeVisible();
@@ -58,7 +58,8 @@ test('workspace survives settings, archive restores project and pin, composer do
     await page.getByRole('button', { name: '返回 Wivyn', exact: true }).click();
     await page.setViewportSize({ width: 1440, height: 900 });
     await enterSettings();
-    await expect(page.getByRole('tab')).toHaveCount(0);
+    // Settings categories are a list, not tabs; the conversation tabs in the title strip sit outside the card.
+    await expect(page.locator('[data-slot=sidebar-inset]').getByRole('tab')).toHaveCount(0);
     await page.getByLabel('模型 ID', { exact: true }).fill('unsaved-model');
     await page.getByRole('button', { name: 'Vines', exact: true }).click();
     await page.getByRole('button', { name: '模型', exact: true }).click();

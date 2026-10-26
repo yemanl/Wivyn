@@ -70,6 +70,11 @@
   --vine-lit-1: #C4B4F0; --vine-lit-2: #A891E8; --vine-lit-3: #8A6CDC; --vine-lit-4: #6E4ECB; --vine-lit-5: #5636B6;
   --vine-lit-6: #41229C; --vine-lit-7: #2E1380; --vine-lit-8: #C9C1DD; --vine-lit-9: #A79CC2;
   --vine-light: rgb(138 104 236 / 0.24);
+  /* Appearance (WIVYN-52): how strongly the light shows (0–1), and how much paper veils the art while reading. */
+  --vine-glow: 1;
+  --paper-veil: 72%;
+  /* The four lights the owner can choose, as swatches; each one's lit palette follows :root below. */
+  --light-wisteria: #8A6CDC; --light-moon: #7792D8; --light-dawn: #DC7097; --light-dusk: #D69A4E;
 
   --background: var(--paper);
   --foreground: var(--ink);
@@ -130,6 +135,23 @@
   --radius: 10px;
 }
 
+/* The other lights (WIVYN-52): the same seven steps from glint to shadow, and leaves warmed or cooled to match. */
+:root[data-light="moon"] {
+  --vine-lit-1: #B8C8F0; --vine-lit-2: #98AEE6; --vine-lit-3: #7792D8; --vine-lit-4: #5A76C6; --vine-lit-5: #4260AE;
+  --vine-lit-6: #2E4A92; --vine-lit-7: #1F3474; --vine-lit-8: #C3CAD8; --vine-lit-9: #9FA9BE;
+  --vine-light: rgb(110 140 230 / 0.22);
+}
+:root[data-light="dawn"] {
+  --vine-lit-1: #F0B8CB; --vine-lit-2: #E896B2; --vine-lit-3: #DC7097; --vine-lit-4: #C94E7E; --vine-lit-5: #B0386A;
+  --vine-lit-6: #8F2556; --vine-lit-7: #6E1844; --vine-lit-8: #D6C6CD; --vine-lit-9: #B4A0AA;
+  --vine-light: rgb(236 120 160 / 0.22);
+}
+:root[data-light="dusk"] {
+  --vine-lit-1: #F0D09E; --vine-lit-2: #E6B676; --vine-lit-3: #D69A4E; --vine-lit-4: #C07E32; --vine-lit-5: #A26422;
+  --vine-lit-6: #834C17; --vine-lit-7: #62360E; --vine-lit-8: #D3CBB9; --vine-lit-9: #B0A58D;
+  --vine-light: rgb(236 170 90 / 0.24);
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-background: var(--background);
@@ -171,6 +193,9 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-surface: var(--surface);
   --color-tint: var(--tint);
+  /* Tabs behind the front one: a step lighter than the strip, a little more under the pointer. */
+  --color-tab: color-mix(in oklab, var(--surface) 52%, var(--canvas));
+  --color-tab-hover: color-mix(in oklab, var(--surface) 78%, var(--canvas));
   --color-line-soft: var(--line-soft);
   --color-petal: var(--petal);
   --color-rose-ink: var(--rose-ink);
@@ -189,17 +214,21 @@
   --radius-3xl: 24px;
   --shadow-card: 0 10px 30px rgb(60 40 120 / 0.07);
   --shadow-pop: 0 20px 50px rgb(60 40 120 / 0.14);
+  /* A tab in front, after Linear's (WIVYN-53): a hairline, a tight contact shadow and a short soft one under it. */
+  --shadow-tab: 0 0 0 .5px rgb(60 40 120 / 0.09), 0 1px 1px rgb(60 40 120 / 0.08), 0 2px 5px -1px rgb(60 40 120 / 0.07);
   /* Motion: .12s feedback, .24s open and switch, .36s entrances; loops ease in and out. */
   --ease-soft: cubic-bezier(.22, 1, .36, 1);
   --animate-rise: rise .36s var(--ease-soft) both;
   @keyframes rise { from { opacity: 0; transform: translateY(5px); } }
   --animate-draw: draw .36s var(--ease-soft) both;
   @keyframes draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
-  /* The backdrop's purple light drifts across and back, slowly. */
+  /* The backdrop's purple light drifts across and back, slowly. Transform only, so the compositor moves it and the
+     page never lays out or repaints for it: the window (58% wide) travels 42% of the art, i.e. 42/58 of itself,
+     while the lit art inside slides the other way by the same distance so it stays put. */
   --animate-beam: beam 22s ease-in-out infinite alternate;
-  @keyframes beam { from { mask-position: 0% 50%; } to { mask-position: 100% 50%; } }
-  --animate-beam-tint: beam-tint 22s ease-in-out infinite alternate;
-  @keyframes beam-tint { from { left: 0%; } to { left: 42%; } }
+  @keyframes beam { from { transform: translateX(0); } to { transform: translateX(72.414%); } }
+  --animate-beam-hold: beam-hold 22s ease-in-out infinite alternate;
+  @keyframes beam-hold { from { transform: translateX(0); } to { transform: translateX(-42%); } }
   /* Icon hover motion in the manner of animate-ui, on Lucide icons; triggered by group-hover. */
   --animate-icon-wiggle: icon-wiggle .5s var(--ease-soft);
   @keyframes icon-wiggle { 30% { transform: rotate(-14deg); } 62% { transform: rotate(8deg); } }

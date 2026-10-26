@@ -20,8 +20,9 @@ import { PanelLeftIcon } from "lucide-react"
 const SIDEBAR_WIDTH = "240px"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
-// The window's title strip, sized to the macOS traffic lights (apps/desktop: trafficLightPosition y 20).
-const TITLEBAR_HEIGHT = "40px"
+// The window's title strip. The 14px macOS traffic lights sit at y 15 (apps/desktop trafficLightPosition), so their
+// centre is 22px down, the strip's middle, the same line as the sidebar toggle and the tabs (WIVYN-50).
+const TITLEBAR_HEIGHT = "44px"
 // Grace period so the pointer can travel from the trigger to the peeking sidebar.
 const PEEK_CLOSE_DELAY_MS = 200
 

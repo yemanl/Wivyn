@@ -62,8 +62,8 @@ function showWindow() {
 }
 function createWindow() {
   window = new BrowserWindow({ title: 'Wivyn', ...windowState.fit(screen),
-    // macOS: no native title bar; the traffic lights sit inside the sidebar card.
-    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 20, y: 20 } } : {}),
+    // macOS: no native title bar. The 14px lights are centred in the renderer's 44px title strip, on the line of its toggle and tabs.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 20, y: 15 } } : {}),
     webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: DESKTOP_PARTITION } });
   windowBounds = windowState.bind(window, screen);
   window.on('close', event => { for (const listener of windowCloseListeners) listener(event); });
@@ -655,8 +655,9 @@ async function start() {
     });
   });
   app.on('window-all-closed', () => { if (resident.status().availability !== 'tray') void resident.quit(); });
-  process.once('SIGINT', () => { void resident.quit(); });
-  process.once('SIGTERM', () => { void resident.quit(); });
+  // Every signal asks for the same graceful quit, so the Engine releases its data lock: a second Ctrl+C rejoins the
+  // shutdown already under way instead of killing it, and closing the terminal (SIGHUP) quits rather than orphaning a window.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => { void resident.quit(); });
 
   await window.loadURL(APP_URL);
 }

@@ -4,7 +4,7 @@ WIVYN-43 shows durable per-turn observed Git project deltas, including shell and
 
 The model form displays the effective source and supports draft-only model discovery and connection tests. Manual entry stays available. Edits and unmount discard pending discovery and connection-test results. Completed saves still update the Settings snapshot after switching tabs. See [configuration](../../docs/FILE-CONFIGURATION.md).
 
-New project conversations and the Composer project chip choose directories through Main's native picker. The header displays the saved project path and current Git branch without directory controls. Live unpinned conversations group by project path with its basename as label; unbound conversations appear under 日常. Removing a project through Composer restores the default home cwd. Project selection and removal stay disabled while a turn or unresolved send is outstanding. Archives are viewed and restored from Settings. See [conversation projects](../../docs/CONTRACTS.md#conversation-projects-wivyn-26-and-wivyn-41).
+New project conversations and the Composer project chip choose directories through Main's native picker. A conversation's tab tooltip shows the saved project path and current Git branch. Live unpinned conversations group by project path with its basename as label; unbound conversations appear under 日常. Removing a project through Composer restores the default home cwd. Project selection and removal stay disabled while a turn or unresolved send is outstanding. Archives are viewed and restored from Settings. See [conversation projects](../../docs/CONTRACTS.md#conversation-projects-wivyn-26-and-wivyn-41).
 
 Settings replaces both navigation and content with vertical 模型, Vines, Graft, 归档, and 关于 sections. 返回 Wivyn restores the previous working page. A stable hidden host retains form drafts and in-flight saves, while hidden model probes are invalidated. Successful saves clear the Key field. Vines displays actual extension/plugin status; Graft lists current files and reads instructions on demand. Archives retain their original project and pin identity when restored. No trust, grant, revoke or fingerprint controls mount in v2. See [configuration](../../docs/FILE-CONFIGURATION.md).
 
@@ -20,7 +20,7 @@ On the first successful conversation-list read, a window with no registered save
 | --- | --- |
 | `src/main.tsx` | Mounts the app inside the providers |
 | `src/app/` | App composition and app-wide providers (Motion, Tooltip, Sonner) |
-| `src/app-shell/` | AppShell: title strip, inset sidebar, Engine status, page switching (UI state in Zustand) |
+| `src/app-shell/` | AppShell: title strip with sidebar toggle and conversation tabs, inset sidebar, Engine status, page switching (UI state and open tabs in Zustand) |
 | `src/transcript/` | Saved and streaming messages, reasoning and tool items as Trace rows, the live activity rows, and per-conversation reading positions |
 | `src/composer/` | Per-conversation drafts, project chip, persisted model selection, native context usage, and safe send with IME guard and same-ID retry after a lost reply |
 | `src/inbox/` | The Inbox page: the feed of saved updates (groups, filters, paging, explicit read and hide) and each update's in-place detail |
@@ -31,7 +31,7 @@ On the first successful conversation-list read, a window with no registered save
 | `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json), long bodies clamped to 24 lines, and the folded reasoning line |
 | `src/markdown/` | Markdown (Streamdown), its links and clickable file paths (opened by Main through `openLink`), and the shared shiki highlighter and CodeView |
 | `src/dango/` | 小藤团子, the mascot that leads each of Wivyn's turns (eight moods, two sizes), the bud progress glyph, and the one shared animation clock ([BRAND](../../docs/BRAND.md#小藤团子-and-the-runtime-wivyn-48-owner-approved-2026-10-25)) |
-| `src/backdrop/` | 月下紫藤 by day: the photo-ASCII wisteria behind the start page, painted once onto canvas, with its slow purple light; the glyph data loads on demand |
+| `src/backdrop/` | 月下紫藤 by day: the photo-ASCII wisteria covering the conversation area, painted onto canvas once per settled size, with its slow purple light and a still pool of light; the glyph data loads on demand |
 | `src/ask/` | AskCard, "Wivyn 问你" (draft until `ask_owner` lands in Accord) |
 | `src/inspector/` | Inspector, the read-only viewer for untrusted text (Skill instructions, MCP schemas) |
 | `src/work-row/` | WorkRow, the shared two-line row that opens in place, and RowGroup |
@@ -75,7 +75,7 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 
 | Component | Source | Changed for Wivyn |
 | --- | --- | --- |
-| Sidebar, Button, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels; sits under a 52px title strip; Linear-style peek while hidden (hover the trigger or the left edge) |
+| Sidebar, Button, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels; sits under a 44px title strip; Linear-style peek while hidden (hover the trigger or the left edge) |
 | Collapsible | shadcn/ui radix-nova (`shadcn add collapsible`) | none |
 | Popover | shadcn/ui radix-nova (`shadcn add popover`) | 20px corners, white surface, the pop shadow; holds the context grid (WIVYN-48) |
 | Dropdown menu | shadcn/ui radix-nova (`shadcn add dropdown-menu`) | none |
@@ -100,7 +100,7 @@ pnpm dev:desktop                             # builds, then opens the real Elect
 
 The preview accepts `?transcript=ask` (Wivyn waits on an ask card; answering finishes the turn), `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.
 
-`/preview/specimen.html` is the v2 component specimen (WIVYN-37): the whole window, then every component and its states — Message, Markdown and code, streaming text, Trace rows of each content kind, reasoning, the Composer additions, the ask card, the conversation header and the sidebar grouped by project. Transcript items and conversations are parsed by their Accord schemas; project directory and branch use the conversation metadata contract; models and context usage remain draft shapes; the ask card uses Accord's `Ask`.
+`/preview/specimen.html` is the v2 component specimen (WIVYN-37): the whole window, then every component and its states — Message, Markdown and code, streaming text, Trace rows of each content kind, reasoning, the Composer additions, the ask card and the sidebar grouped by project. Transcript items and conversations are parsed by their Accord schemas; project directory and branch use the conversation metadata contract; models and context usage remain draft shapes; the ask card uses Accord's `Ask`.
 
 `/preview/confirmation.html` shows every kind of confirmation card and state: Run now and task admission. Answers go nowhere.
 

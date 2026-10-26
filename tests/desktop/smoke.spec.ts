@@ -284,7 +284,8 @@ test('stop cancels a working turn, keeps the saved message and the generated par
 
 test('conversations: create, rename, switch with separate drafts, archive', async ({ desktop }) => {
   const { page } = await desktop.launch();
-  const title = page.getByRole('heading', { level: 1 });
+  // The open conversation's title is its tab's name (WIVYN-51).
+  const title = page.getByRole('tab', { selected: true });
   await expect(composer(page)).toBeVisible();
   await composer(page).fill('A draft');
   await page.getByRole('button', { name: '新对话', exact: true }).click();
@@ -320,7 +321,7 @@ test('every panel opens and returns to the conversation with its draft', async (
   await composer(page).fill('Unsent draft');
   const panels = [
     { link: 'Hiraeth', heading: 'Hiraeth', tabs: [] },
-    { link: '设置', heading: '设置', tabs: ['模型', 'Vines', 'Graft', '归档', '关于'] },
+    { link: '设置', heading: '设置', tabs: ['模型', '外观', 'Vines', 'Graft', '归档', '关于'] },
   ];
   for (const { link, heading, tabs } of panels) {
     if (link === '设置') await openSettings(page);

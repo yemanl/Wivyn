@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, Brain, ChevronDown, FolderPlus, Info, Plug, Settings, Sprout, SquarePen, SlidersHorizontal } from 'lucide-react';
+import { Archive, ArrowLeft, Brain, ChevronDown, FolderPlus, Info, Palette, Plug, Settings, Sprout, SquarePen, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
@@ -12,6 +12,7 @@ import type { useConversations } from './use-conversations';
 
 const sections = [
   { id: 'model', label: '模型', icon: SlidersHorizontal },
+  { id: 'appearance', label: '外观', icon: Palette },
   { id: 'vines', label: 'Vines', icon: Plug },
   { id: 'graft', label: 'Graft', icon: Sprout },
   { id: 'archive', label: '归档', icon: Archive },

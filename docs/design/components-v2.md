@@ -11,7 +11,7 @@ Pergola can only show what Accord carries. Accord transcript v2 ([WIVYN-36](http
 | Group | Component | Notes | Issue |
 | --- | --- | --- | --- |
 | Shell | Title strip, sidebar, main card | As built; conversations grouped by project directory, the rest under 日常 | [WIVYN-41](https://linear.app/yeman/issue/WIVYN-41) |
-| Shell | Conversation header | Title, working directory, git branch when there is one | WIVYN-41 |
+| Shell | Tab strip | Open conversations in the title strip, named by their titles; project path and branch in the tooltip; replaces the conversation header | [WIVYN-51](https://linear.app/yeman/issue/WIVYN-51) |
 | Conversation | Message | Owner and Wivyn, existing bubble rules | — |
 | Conversation | Markdown | `streamdown`; file paths open in the editor through Main | [WIVYN-27](https://linear.app/yeman/issue/WIVYN-27) |
 | Conversation | CodeBlock | `shiki`, languages loaded on demand; copy lives on the block only | WIVYN-27 |

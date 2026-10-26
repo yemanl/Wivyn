@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 export type WorkspacePage = 'conversation' | 'inbox' | 'memories';
-export type SettingsSection = 'model' | 'vines' | 'graft' | 'archive' | 'about';
+export type SettingsSection = 'model' | 'appearance' | 'vines' | 'graft' | 'archive' | 'about';
 export type ShellMode = { kind: 'workspace' } | { kind: 'settings'; section: SettingsSection; returnPage: WorkspacePage };
 type ShellState = {
   page: WorkspacePage;

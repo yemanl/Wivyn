@@ -26,7 +26,7 @@ The owner selected [`docs/design/wisteria-elements.html`](design/wisteria-elemen
 
 ## 小藤团子 and the runtime (WIVYN-48, owner-approved 2026-10-25)
 
-The deep-branding phase began with WIVYN-48. The owner lifted the earlier constraints for it and approved a brand pair. The **cute** half is 小藤团子: a round dango with a wisteria sprig on top, drawn in monospace characters with a kaomoji face (`src/dango/`). The **noble** half is a full-photo ASCII wisteria backdrop (`src/backdrop/`). It has night and day versions; the app shows the day version behind the start page, a faint ink draft that a slow purple light turns deep violet. The night version and its gold specks stay on the design canvas, since the product is light only.
+The deep-branding phase began with WIVYN-48. The owner lifted the earlier constraints for it and approved a brand pair. The **cute** half is 小藤团子: a round dango with a wisteria sprig on top, drawn in monospace characters with a kaomoji face (`src/dango/`). The **noble** half is a full-photo ASCII wisteria backdrop (`src/backdrop/`). It has night and day versions; the app shows the day version edge to edge behind every conversation, a faint ink draft that a slow purple light and a still pool of light turn deep violet; under a transcript it steps back behind a paper veil. The night version and its gold specks stay on the design canvas, since the product is light only.
 
 The dango comes in two sizes. M (five rows) leads each of Wivyn's turns and naps on the composer of a new conversation. S (two rows) sits beside the wordmark and on the sidebar row of the open conversation while Wivyn works. Each of eight moods is acted through the sprig and the face:
 

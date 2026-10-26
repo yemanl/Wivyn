@@ -5,6 +5,7 @@ import { bridge } from '@/lib/bridge';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { withRetryIdentity } from './retry-identity';
 import { initialConversationReader } from './initial-conversation';
+import { useTabs } from './tabs-store';
 
 /** The saved conversations and which one the Engine has selected. Polls, so other windows' changes show up. */
 export function useConversations() {
@@ -12,8 +13,10 @@ export function useConversations() {
   const [list, reload] = useBridgeRead(initial.read, { everyMs: 2000 });
   const create = useMemo(() => withRetryIdentity(id => bridge().createConversation(id)), []);
 
-  async function select(conversationId: string) {
+  /** Opens a conversation in the active tab, or in a new tab beside it. */
+  async function select(conversationId: string, newTab = false) {
     initial.skip();
+    useTabs.getState().show(conversationId, list.status === 'ready' ? list.value.selectedConversationId : null, newTab);
     try { await bridge().selectConversation(conversationId); }
     catch { toast.error('没能切换对话，请重试。'); }
     reload();
@@ -23,7 +26,7 @@ export function useConversations() {
     initial.skip();
     try {
       const entry = await create();
-      await select(entry.conversationId);
+      await select(entry.conversationId, true);
       if (withProject) await chooseProject(entry.conversationId);
     } catch {
       // The id is kept, so trying again cannot create a second conversation.

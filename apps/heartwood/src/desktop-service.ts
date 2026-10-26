@@ -65,7 +65,8 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
   });
   let configurationFailure = false;
   let agent: Awaited<ReturnType<typeof openAgent>> | undefined;
-  try { agent = await openAgent({ ...(process.env.WIVYN_DATA_DIRECTORY ? { dataDirectory: process.env.WIVYN_DATA_DIRECTORY } : {}), ...options, desktop: {
+  // New conversations name themselves from their first message; the E2E fixture turns this off to keep stable titles.
+  try { agent = await openAgent({ ...(process.env.WIVYN_DATA_DIRECTORY ? { dataDirectory: process.env.WIVYN_DATA_DIRECTORY } : {}), autoTitle: process.env.WIVYN_AUTO_TITLE !== '0', ...options, desktop: {
     notifications: { async notify(input) { return await hostCall('notify', input) ? 'sent' : 'unavailable'; } },
     resident: { async apply(input) { if (!await hostCall('settings', input)) throw new Error('runtime_unavailable'); }, async quit() {} },
   } }); } catch (error) { configurationFailure = error instanceof ExecutionConfigurationError; /* Fail closed. */ }
@@ -240,6 +241,10 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
     }
     else queue = queue.then(run);
   });
+  // Ctrl+C or closing a terminal signals the whole process group. Main answers with a graceful close request; dying
+  // here first would leave engine.lock behind and block the next start.
+  process.on('SIGINT', () => {});
+  process.on('SIGHUP', () => {});
   process.on('SIGTERM', () => { void queue.then(async () => { await Promise.allSettled([...memoryOperations]); await agent?.close(); process.exit(0); }); });
 
 }

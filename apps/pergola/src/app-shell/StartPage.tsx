@@ -1,13 +1,25 @@
 import type { ConversationMetadata } from '@wivyn/accord';
 import { WisteriaBackdrop } from '@/backdrop/WisteriaBackdrop';
 import { Dango } from '@/dango/Dango';
+import { cn } from '@/lib/utils';
 
-/** The start page's art: the wisteria fades into the paper before it reaches the composer. */
-export function StartBackdrop() {
+// How much paper lies over the art follows the owner's 纸色 (WIVYN-52, --paper-veil, 72% by default). The start page's
+// veil keeps its old shape, 8% → 30% → 50% at the default, scaled in proportion.
+const veil = (share: number) => `color-mix(in oklab, var(--paper) calc(var(--paper-veil) * ${share}), transparent)`;
+const START_VEIL = `linear-gradient(180deg, ${veil(8 / 72)} 0%, ${veil(30 / 72)} 55%, ${veil(50 / 72)} 100%)`;
+const READING_VEIL = veil(1);
+
+/**
+ * The wisteria behind a conversation, edge to edge (WIVYN-49). On the start page it is in full view; once there is a
+ * transcript to read it steps back under a veil of paper, still there but never competing with the words. The same
+ * instance stays mounted across the change, so nothing is repainted.
+ */
+export function ConversationBackdrop({ quiet }: { quiet: boolean }) {
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 overflow-hidden">
-      <WisteriaBackdrop className="w-full" />
-      <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_0%,color-mix(in_oklab,var(--paper)_25%,transparent)_30%,color-mix(in_oklab,var(--paper)_92%,transparent)_56%,var(--paper)_66%)]" />
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <WisteriaBackdrop className="absolute inset-0" />
+      <div className={cn('absolute inset-0 transition-opacity duration-500 ease-soft motion-reduce:transition-none', quiet ? 'opacity-0' : 'opacity-100')} style={{ background: START_VEIL }} />
+      <div className={cn('absolute inset-0 transition-opacity duration-500 ease-soft motion-reduce:transition-none', quiet ? 'opacity-100' : 'opacity-0')} style={{ background: READING_VEIL }} />
     </div>
   );
 }

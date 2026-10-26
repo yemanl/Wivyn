@@ -1,7 +1,7 @@
 import type { ConversationMetadata } from '@wivyn/accord';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { useSortable } from '@dnd-kit/react/sortable';
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, MoreHorizontal, PenLine, Pin, PinOff } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, MoreHorizontal, PenLine, Pin, PinOff, SquareArrowOutUpRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -13,7 +13,8 @@ import { cn } from '@/lib/utils';
 import { useConversationMood } from '@/transcript/use-mood';
 
 export type RowActions = {
-  open: () => void;
+  /** In the active tab, or in a new tab beside it (⌘-click, middle-click or the menu). */
+  open: (newTab?: boolean) => void;
   /** Absent when pins cannot change right now (unread, saving, or an unknown outcome). */
   setPinned?: ((pinned: boolean) => void) | undefined;
   /** Keyboard-friendly reorder for pinned rows; absent at the ends of the list. */
@@ -79,7 +80,9 @@ function RowBody({ item, active, pinned, actions }: Props) {
 
   return (
     <>
-      <SidebarMenuButton isActive={active} onClick={actions.open} className={cn(item.archived && 'text-subtle-foreground')}>
+      <SidebarMenuButton isActive={active} className={cn(item.archived && 'text-subtle-foreground')}
+        onClick={event => actions.open(event.metaKey || event.ctrlKey)}
+        onAuxClick={event => { if (event.button === 1) actions.open(true); }}>
         {active && <LiveMark conversationId={item.conversationId} />}
         <span>{item.title}</span>
       </SidebarMenuButton>
@@ -89,6 +92,11 @@ function RowBody({ item, active, pinned, actions }: Props) {
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="start"
           onCloseAutoFocus={event => { if (keepFocus.current) { keepFocus.current = false; event.preventDefault(); } }}>
+          {!item.archived && (
+            <DropdownMenuItem onSelect={() => actions.open(true)}>
+              <SquareArrowOutUpRight /> 在新标签页打开
+            </DropdownMenuItem>
+          )}
           {!item.archived && (
             <DropdownMenuItem disabled={!rename} onSelect={() => { keepFocus.current = true; setRenaming(true); }}>
               <PenLine /> 重命名

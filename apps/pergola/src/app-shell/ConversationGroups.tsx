@@ -34,7 +34,7 @@ export function ConversationGroups({ engine, conversations }: Props) {
   };
 
   const actions = (item: ConversationMetadata, index = -1): RowActions => ({
-    open: () => { go('conversation'); void select(item.conversationId); },
+    open: newTab => { go('conversation'); void select(item.conversationId, newTab); },
     setPinned: pinsWritable ? pinned => void controller.set({ conversationId: item.conversationId, pinned }) : undefined,
     moveUp: pinsWritable && index > 0 ? () => reorder(index, index - 1) : undefined,
     moveDown: pinsWritable && index >= 0 && index < shownPins.length - 1 ? () => reorder(index, index + 1) : undefined,

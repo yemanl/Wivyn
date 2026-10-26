@@ -7,6 +7,7 @@ import { ModelSection } from './ModelSection';
 import type { BridgeRead } from '@/lib/use-bridge-read';
 import { bridge } from '@/lib/bridge';
 import { AboutSection } from './AboutSection';
+import { AppearanceSection } from './AppearanceSection';
 
 type Props = { health: BridgeRead<Health>; writable: boolean; section: SettingsSection; active?: boolean; archive?: ReactNode };
 
@@ -37,6 +38,7 @@ export function SettingsPage({ health, writable, section, active = true, archive
             <h2 className="mb-6 text-xl font-medium">模型配置</h2>
             {value && <ModelSection value={value} writable={writable} onSaved={setValue} active={active && section === 'model'} />}
           </section>
+          <section hidden={section !== 'appearance'}><AppearanceSection active={active && section === 'appearance'} /></section>
           <section hidden={section !== 'vines'} className="space-y-4"><h2 className="text-xl font-medium">Vines</h2>
             <p className="text-sm text-muted-foreground">Vines 扩展位于 ~/.wivyn/extensions，修改后自动加载。Web 使用 web.json 中的 API Key。MCP 从 mcp.json 自动连接。</p>
             <Button variant="outline" onClick={() => void reload()}>刷新 Vines</Button>
