@@ -16,38 +16,64 @@
 @custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
 @custom-variant data-vertical (&:where([data-orientation="vertical"]));
 
-/* 藤雾 (Wisteria Mist): light only, the owner's chosen palette (2026-10-23). Colour only;
- * component design and layout come later and must use these tokens. Names follow
- * docs/design/README.md#tokens. Every text pair used for reading is at least 4.5:1. */
+/* 藤雾 (Wisteria Mist): light only, the owner's chosen palette (2026-10-23), retuned with the WIVYN-48
+ * runtime design (2026-10-25). Names follow docs/design/README.md#tokens. Every text pair used for
+ * reading is at least 4.5:1. */
 :root {
   color-scheme: light;
   /* Everything sits in a faint wisteria grey, so no colour jumps out. */
-  --canvas: #F1EFF6;
+  --canvas: #F3F1F8;
   --paper: #FBFAFD;
-  --well: #F4F2F9;
-  --hover: #E9E6F0;
-  --select: #E2DEEC;
+  --surface: #FFFFFF;
+  --well: #F6F4FA;
+  --tint: #F3F0FA;
+  --hover: #F1EEF7;
+  --select: #E4DFEE;
   /* Ink is violet-black, never pure black. */
-  --ink: #261F36;
-  --ink-2: #5D5570;
-  --ink-3: #6E6684;
-  --ink-4: #A9A2B9;
-  --line: #E7E3EF;
-  --line-2: #D9D3E5;
-  --wisteria: #6956B0;
+  --ink: #221B33;
+  --ink-2: #5F5873;
+  --ink-3: #6A6380;
+  --ink-4: #A39DB5;
+  --line: #E4DFEE;
+  --line-2: #DCD5EC;
+  --line-soft: #F0EDF5;
+  --wisteria: #6852B4;
   --wisteria-hover: #5D4AA4;
-  --wisteria-pressed: #523F98;
-  --wisteria-soft: #ECE8F7;
+  --wisteria-pressed: #4B3B8E;
+  --wisteria-soft: #EEEAF8;
   --wisteria-ink: #4B3B8E;
+  --petal: #9E8ED5;
   /* Fog blue: waiting, time and other "not yet" states, as if seen through mist. */
-  --fog: #5E6894;
-  --moss: #3A7868;
-  --rose: #AE3F57;
+  --fog: #6A7299;
+  --moss: #3F6B4D;
+  --rose: #B5475F;
   --rose-soft: #F8ECEF;
+  /* Why something did not work: rose, deep enough to read as text. */
+  --rose-ink: #8C3A4E;
+
+  /* 小藤团子, the mascot (docs/BRAND.md): an illustration palette, used only by the dango. */
+  --dango-body: #5B45A8;
+  --dango-fill: #EFEAFB;
+  --dango-floret: #8A77CA;
+  --dango-bloom: #6851B3;
+  --dango-stem: #6F8F62;
+  --dango-blush: #E58BA3;
+  --dango-wilt: #B5AFC4;
+  --dango-wilt-stem: #A9B3A2;
+  --dango-snip: #D9667F;
+  --dango-glint: #B7A6F2;
+
+  /* 月下紫藤 by day (WIVYN-48): the backdrop's faint ink draft, and the same strokes in deep violet where
+   * the slow purple light falls. Tones 1–7 are wisteria from shadow to bloom, 8–9 leaves. */
+  --vine-pale-1: #ECE7F6; --vine-pale-2: #E1D9F2; --vine-pale-3: #D2C6EC; --vine-pale-4: #C1B2E4; --vine-pale-5: #AE9CDB;
+  --vine-pale-6: #9B87D1; --vine-pale-7: #8A74C8; --vine-pale-8: #E6E2EE; --vine-pale-9: #D8D2E3;
+  --vine-lit-1: #C4B4F0; --vine-lit-2: #A891E8; --vine-lit-3: #8A6CDC; --vine-lit-4: #6E4ECB; --vine-lit-5: #5636B6;
+  --vine-lit-6: #41229C; --vine-lit-7: #2E1380; --vine-lit-8: #C9C1DD; --vine-lit-9: #A79CC2;
+  --vine-light: rgb(138 104 236 / 0.24);
 
   --background: var(--paper);
   --foreground: var(--ink);
-  --card: var(--paper);
+  --card: var(--surface);
   --card-foreground: var(--ink);
   --popover: var(--paper);
   --popover-foreground: var(--ink);
@@ -98,7 +124,10 @@
   --shiki-token-changed: var(--fog);
 
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
-  --radius: 8px;
+  /* System fonts only: the window loads nothing remote. */
+  --font-serif: "Songti SC", "STSong", serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --radius: 10px;
 }
 
 @theme inline {
@@ -140,16 +169,58 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-surface: var(--surface);
+  --color-tint: var(--tint);
+  --color-line-soft: var(--line-soft);
+  --color-petal: var(--petal);
+  --color-rose-ink: var(--rose-ink);
   --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
   /* One reading size for the agent and the owner; they differ by colour only. */
   --text-read: 15px;
   --text-read--line-height: 1.75;
-  --radius-sm: 4px;
+  /* 6 inline code and navigation · 10 controls · 12 rows and the page · 16 cards · 24 the composer. */
+  --radius-sm: 6px;
   --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-lg: 10px;
   --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+  --shadow-card: 0 10px 30px rgb(60 40 120 / 0.07);
+  --shadow-pop: 0 20px 50px rgb(60 40 120 / 0.14);
+  /* Motion: .12s feedback, .24s open and switch, .36s entrances; loops ease in and out. */
+  --ease-soft: cubic-bezier(.22, 1, .36, 1);
+  --animate-rise: rise .36s var(--ease-soft) both;
+  @keyframes rise { from { opacity: 0; transform: translateY(5px); } }
+  --animate-draw: draw .36s var(--ease-soft) both;
+  @keyframes draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+  /* The backdrop's purple light drifts across and back, slowly. */
+  --animate-beam: beam 22s ease-in-out infinite alternate;
+  @keyframes beam { from { mask-position: 0% 50%; } to { mask-position: 100% 50%; } }
+  --animate-beam-tint: beam-tint 22s ease-in-out infinite alternate;
+  @keyframes beam-tint { from { left: 0%; } to { left: 42%; } }
+  /* Icon hover motion in the manner of animate-ui, on Lucide icons; triggered by group-hover. */
+  --animate-icon-wiggle: icon-wiggle .5s var(--ease-soft);
+  @keyframes icon-wiggle { 30% { transform: rotate(-14deg); } 62% { transform: rotate(8deg); } }
+  --animate-icon-beat: icon-beat .5s var(--ease-soft);
+  @keyframes icon-beat { 35% { transform: scale(1.2); } 70% { transform: scale(.94); } }
+  --animate-icon-slide: icon-slide .4s var(--ease-soft);
+  @keyframes icon-slide { 40% { transform: translateX(-2.5px); } }
+  --animate-icon-nudge: icon-nudge .4s var(--ease-soft);
+  @keyframes icon-nudge { 40% { transform: translateX(2.5px); } }
+  --animate-icon-back: icon-back .6s var(--ease-soft);
+  @keyframes icon-back { to { transform: rotate(-360deg); } }
+  --animate-icon-lift: icon-lift .4s var(--ease-soft);
+  @keyframes icon-lift { 40% { transform: translateY(-2.5px); } }
+  --animate-icon-up: icon-up .4s var(--ease-soft);
+  @keyframes icon-up { 40% { transform: translateY(-3px); } }
+  --animate-icon-down: icon-down .4s var(--ease-soft);
+  @keyframes icon-down { 40% { transform: translateY(2.5px); } }
+  --animate-icon-search: icon-search .45s var(--ease-soft);
+  @keyframes icon-search { 40% { transform: rotate(-12deg) scale(1.12); } }
   /* Text shimmer for live work: a gradient that moves through the text, no glow. */
-  --animate-shimmer: shimmer 2.4s linear infinite;
+  --animate-shimmer: shimmer 1.9s linear infinite;
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 }
 

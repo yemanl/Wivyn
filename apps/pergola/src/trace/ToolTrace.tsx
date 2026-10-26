@@ -5,26 +5,32 @@ import { languageOfPath } from '@/markdown/highlighter';
 import { cn } from '@/lib/utils';
 import { commandOf, describeTool, diffLines, diffOf, exitCodeOf, offsetOf, pathOf, type ToolItem } from './describe';
 import { ShowAll, useClamp } from './clamp';
-import { TraceRow } from './TraceRow';
+import { TraceRow, type IconMotion, type TraceTone } from './TraceRow';
 
-const icons: Record<ToolContentType, LucideIcon> = {
-  terminal: SquareTerminalIcon, diff: FilePenLineIcon, file: FileTextIcon, text: WrenchIcon, json: WrenchIcon,
+export const toolIcons: Record<ToolContentType, { icon: LucideIcon; motion: IconMotion }> = {
+  terminal: { icon: SquareTerminalIcon, motion: 'slide' }, diff: { icon: FilePenLineIcon, motion: 'wiggle' }, file: { icon: FileTextIcon, motion: 'lift' },
+  text: { icon: WrenchIcon, motion: 'wiggle' }, json: { icon: WrenchIcon, motion: 'wiggle' },
 };
 
-const well = 'overflow-hidden rounded-lg border border-border bg-muted';
+export const toolTone = (status: ToolItem['status']): TraceTone => status === 'running' ? 'live' : status === 'pending' ? 'waiting' : status === 'error' ? 'error' : 'done';
+
+const well = 'overflow-hidden rounded-xl border border-line-soft bg-well';
 const terminal = 'overflow-x-auto px-3 font-mono text-xs leading-5 whitespace-pre-wrap break-all';
 
 /** A tool call as one trace row; its body is chosen by the content kind Heartwood picked. */
 export function ToolTrace({ item, defaultOpen }: { item: ToolItem; defaultOpen?: boolean }) {
   const { title, description, mono, meta } = describeTool(item);
-  const tone = item.status === 'running' ? 'live' : item.status === 'pending' ? 'waiting' : item.status === 'error' ? 'error' : 'quiet';
+  const { icon, motion } = toolIcons[item.contentType];
   return (
-    <TraceRow icon={icons[item.contentType]} tone={tone} title={title} description={description} mono={mono} meta={meta} defaultOpen={defaultOpen}>
+    <TraceRow icon={icon} motion={motion} tone={toolTone(item.status)} note={item.status === 'error' ? reasonOf(item) : null} title={title} description={description} mono={mono} meta={meta} defaultOpen={defaultOpen}>
       <Body item={item} />
       {item.truncated && <p className="pt-1.5 text-xs text-subtle-foreground">输出太长，这里只保留了一部分。</p>}
     </TraceRow>
   );
 }
+
+/** The first line of a failed call's output, which is where tools put their error. */
+const reasonOf = (item: ToolItem) => item.output.split('\n').map(line => line.trim()).find(Boolean) ?? null;
 
 function Body({ item }: { item: ToolItem }) {
   switch (item.contentType) {
@@ -47,11 +53,11 @@ function Terminal({ item }: { item: ToolItem }) {
       {output && (
         <pre className={cn(terminal, 'pb-2 text-muted-foreground')}>
           {shown.join('\n')}
-          {item.status === 'running' && <span className="ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 animate-pulse bg-live motion-reduce:animate-none" aria-hidden="true" />}
+          {item.status === 'running' && <span className="ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 animate-pulse bg-petal motion-reduce:animate-none" aria-hidden="true" />}
         </pre>
       )}
       {item.status !== 'running' && item.status !== 'pending' && (
-        <p className={cn('border-t border-border px-3 py-1.5 text-xs', item.status === 'error' ? 'text-destructive' : 'text-success')}>
+        <p className={cn('border-t border-line-soft px-3 py-1.5 text-xs', item.status === 'error' ? 'text-destructive' : 'text-success')}>
           {exitCode !== null ? `退出码 ${exitCode}` : item.status === 'error' ? '命令失败' : '已完成'}
         </p>
       )}
@@ -69,7 +75,7 @@ export function TraceDiff({ path, diff }: { path: string | null; diff: string })
   const { shown, hidden, expand } = useClamp(diffLines(diff));
   return (
     <div className={well}>
-      <p className="border-b border-border px-3 py-1.5 font-mono text-xs text-muted-foreground">{path}</p>
+      <p className="border-b border-line-soft px-3 py-1.5 font-mono text-xs text-muted-foreground">{path}</p>
       <pre className="overflow-x-auto py-1 font-mono text-xs leading-5">
         <code className="grid min-w-max">
           {shown.map((line, index) => (
@@ -94,7 +100,7 @@ function File({ item }: { item: ToolItem }) {
   if (item.status === 'error') return <Call item={item} />;
   return (
     <div className={well}>
-      <p className="border-b border-border px-3 py-1.5 font-mono text-xs text-muted-foreground">{path}</p>
+      <p className="border-b border-line-soft px-3 py-1.5 font-mono text-xs text-muted-foreground">{path}</p>
       <CodeView code={shown.join('\n')} language={path ? languageOfPath(path) : null} startLine={offsetOf(item) ?? 1} />
       <ShowAll hidden={hidden} onClick={expand} />
     </div>
@@ -108,7 +114,7 @@ function Call({ item, json = false }: { item: ToolItem; json?: boolean }) {
   const args = useClamp(JSON.stringify(item.arguments, null, 2).split('\n'));
   const result = useClamp(output ? output.split('\n') : []);
   return (
-    <div className={cn(well, 'divide-y divide-border')}>
+    <div className={cn(well, 'divide-y divide-line-soft')}>
       <section aria-label="参数">
         <p className="px-3 pt-1.5 text-xs text-subtle-foreground">参数</p>
         <CodeView code={args.shown.join('\n')} language="json" />

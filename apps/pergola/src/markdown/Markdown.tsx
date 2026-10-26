@@ -1,5 +1,5 @@
-import { memo } from 'react';
-import { defaultRehypePlugins, Streamdown, type CodeHighlighterPlugin, type Components, type StreamdownTranslations } from 'streamdown';
+import { memo, type ComponentProps } from 'react';
+import { defaultRehypePlugins, Streamdown, type CodeHighlighterPlugin, type Components, type ExtraProps, type StreamdownTranslations } from 'streamdown';
 import { cn } from '@/lib/utils';
 import { languageOf, tokens, tokensNow } from './highlighter';
 import { InlineCode, Link } from './links';
@@ -19,7 +19,18 @@ const code: CodeHighlighterPlugin = {
   },
 };
 
-const components: Components = { a: Link, inlineCode: InlineCode };
+// Headings in a reply are section labels, not titles: the same quiet 13px whatever the level (WIVYN-48),
+// so an answer never shouts. They stay real headings for screen readers.
+const label = 'mt-3 mb-1 text-[13px] leading-5 font-semibold tracking-[.04em] text-muted-foreground first:mt-0';
+const heading = (Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') =>
+  function Heading({ className, node: _node, ...props }: ComponentProps<'h1'> & ExtraProps) { return <Tag className={cn(label, className)} {...props} />; };
+
+const components: Components = {
+  a: Link, inlineCode: InlineCode,
+  h1: heading('h1'), h2: heading('h2'), h3: heading('h3'), h4: heading('h4'), h5: heading('h5'), h6: heading('h6'),
+  ul: ({ className, node: _node, ...props }) => <ul className={cn('list-outside list-disc pl-5 whitespace-normal marker:text-petal', className)} {...props} />,
+  ol: ({ className, node: _node, ...props }) => <ol className={cn('list-outside list-decimal pl-5 whitespace-normal marker:text-subtle-foreground', className)} {...props} />,
+};
 // Harden marks relative links such as `src/a.ts` as blocked. Links are gated by `Link` and again by Main, and the
 // window loads nothing outside wivyn://app, so raw HTML is still sanitised but harden has nothing left to guard.
 const rehypePlugins = [defaultRehypePlugins.raw!, defaultRehypePlugins.sanitize!];

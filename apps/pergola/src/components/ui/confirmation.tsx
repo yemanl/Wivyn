@@ -19,7 +19,7 @@ export function Confirmation({ className, open, ...props }: ConfirmationProps) {
   return (
     <OpenContext.Provider value={open}>
       {/* A card the owner reads at their pace, not an interruption: group, not alert. */}
-      <Alert role="group" className={cn('flex flex-col gap-3 rounded-xl border-input p-4', className)} {...props} />
+      <Alert role="group" className={cn('flex flex-col gap-3 rounded-2xl border-line-2 bg-surface p-4 shadow-card', className)} {...props} />
     </OpenContext.Provider>
   );
 }
@@ -42,5 +42,5 @@ export function ConfirmationActions({ className, ...props }: ComponentProps<'div
 }
 
 export const ConfirmationAction = ({ className, ...props }: ComponentProps<typeof Button>) => (
-  <Button className={cn('h-8 px-3 text-sm', className)} type="button" {...props} />
+  <Button className={cn('h-[34px] px-3.5 text-sm', className)} type="button" {...props} />
 );

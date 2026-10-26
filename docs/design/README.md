@@ -7,7 +7,7 @@ Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conv
 - **Chinese UI.** Every label, button, status, placeholder and message is Simplified Chinese (owner decision, 2026-10-23). Keep technical terms as they are: Wivyn, Agent, MCP, Skill, Web, Token, model names and file paths, and Wivyn's part names from the [glossary](../GLOSSARY.md) (Heartwood, Hiraeth, Vines, Graft …).
 - **Light theme only** (owner decision, 2026-10-23; replaces the earlier dark-only rule). Do not build a dark theme or a theme switcher.
 - **Desktop Electron only.** No mobile or tablet layouts. Do not add breakpoints below the desktop minimum window.
-- **Library-first, branding later.** Build the product from mature component libraries. Deep branding is a later, separate phase: the crest, the raceme and bud glyphs, and bespoke motion. Until then, use the text wordmark and Lucide icons as placeholders.
+- **Library-first, then branding.** Build the product from mature component libraries. Deep branding began with WIVYN-48 (2026-10-25): the 小藤团子 mascot, the bud progress glyph and bespoke motion ([BRAND](../BRAND.md#小藤团子-and-the-runtime-wivyn-48-owner-approved-2026-10-25)).
 
 ## How to build: libraries first, the demo as visual reference
 
@@ -69,29 +69,33 @@ Light theme only. The system font only (SF Pro / PingFang SC), no remote fonts. 
 
 | Token | Value | Role |
 | --- | --- | --- |
-| canvas | `#F1EFF6` | Window and sidebar background |
-| paper | `#FBFAFD` | Main area, cards, popovers |
-| well | `#F4F2F9` | Inset areas inside a card |
-| hover / select | `#E9E6F0` / `#E2DEEC` | Hover fill / selected row |
-| ink | `#261F36` | Primary text, Wivyn's words |
-| ink-2 | `#5D5570` | Secondary text, the owner's words |
-| ink-3 / ink-4 | `#6E6684` / `#A9A2B9` | Labels and placeholders / disabled |
-| line / line-2 | `#E7E3EF` / `#D9D3E5` | Hairlines / input and card borders |
-| wisteria | `#6956B0` (hover `#5D4AA4`, pressed `#523F98`) | The one primary action per view, live work, focus ring |
-| wisteria-soft / wisteria-ink | `#ECE8F7` / `#4B3B8E` | Highlight fill and the text on it; links |
-| fog | `#5E6894` | Waiting, time, "waiting for you" |
-| moss | `#3A7868` | Done, settled checks |
-| rose / rose-soft | `#AE3F57` / `#F8ECEF` | Errors, risk, unknown outcome / their fill |
+| canvas | `#F3F1F8` | Window and sidebar background |
+| paper / surface | `#FBFAFD` / `#FFFFFF` | Main area / cards, the composer, popovers |
+| well / tint | `#F6F4FA` / `#F3F0FA` | Inset areas inside a card / code chips and icon tiles |
+| hover / select | `#F1EEF7` / `#E4DFEE` | Hover fill / selected row |
+| ink | `#221B33` | Primary text, Wivyn's words |
+| ink-2 | `#5F5873` | Secondary text |
+| ink-3 / ink-4 | `#6A6380` / `#A39DB5` | Labels and placeholders / disabled |
+| line / line-2 / line-soft | `#E4DFEE` / `#DCD5EC` / `#F0EDF5` | Card borders / emphasised borders / dividers inside a card |
+| wisteria | `#6852B4` (hover `#5D4AA4`, pressed `#4B3B8E`) | The one primary action per view, live work, focus ring |
+| wisteria-soft / wisteria-ink | `#EEEAF8` / `#4B3B8E` | The owner's bubble and highlight fill / the text on it; links |
+| petal | `#9E8ED5` | List markers, the shimmer's light, the context ring |
+| fog | `#6A7299` | Waiting, time, "waiting for you" |
+| moss | `#3F6B4D` | Done, ✓ |
+| rose / rose-soft | `#B5475F` / `#F8ECEF` | Errors, ×, risk, unknown outcome / their fill |
+| dango-* | see `theme.css` | The mascot's illustration palette; nothing else uses it |
+
+Radii are 6 (inline code, navigation), 10 (controls), 12 (rows, the page), 16 (cards) and 24 (the composer). Durations are .12s for feedback, .24s for opening and switching and .36s for entrances, eased `cubic-bezier(.22,1,.36,1)`; loops ease in and out. Two shadows: card `0 10px 30px rgb(60 40 120 / .07)` and pop `0 20px 50px rgb(60 40 120 / .14)`. Lucide icons get an animate-ui-style hover motion (`animate-icon-*`), off under reduced motion. Fonts stay system fonts: Songti SC for the wordmark, SF Mono for code and the dango.
 
 Map these onto the shadcn theme variables (`--background`, `--card`, `--primary`, `--muted`, `--border`, `--ring`, `--destructive` and so on) instead of inventing a parallel set. The agent and the user share one reading size (15px, line-height 1.75). They are told apart by colour only.
 
 ## Banned (墨紫 rules, kept by the owner)
 
 - Gold, amber or "lamp" warmth in any form.
-- Photos, illustrations, textures, noise overlays and decorative backdrops.
+- Photos, illustrations, textures, noise overlays and decorative backdrops, except the owner-approved WIVYN-48 brand pair (the 小藤团子 mascot and the ASCII wisteria backdrop).
 - Glow: blurred halos, radial light, rim glow and pulsing shadows. A border beam, if used, is a thin 1px line with no halo.
 - Glass: `backdrop-filter` blur. Surfaces are opaque.
-- Pills (fully rounded buttons) and coloured left-edge stripes. (Chat bubbles were lifted by the owner on 2026-10-23 for the transcript: the owner on the right in wisteria-soft, Wivyn on the left in the well colour.)
+- Pills (fully rounded buttons) and coloured left-edge stripes. (Chat bubbles were lifted by the owner on 2026-10-23 for the transcript. Since WIVYN-48 only the owner's message is a bubble, on the right in wisteria-soft; Wivyn's words are plain text led by the dango.)
 - Message action rows and feedback widgets (copy, thumbs, regenerate under every message).
 
 ## Preserved behaviour

@@ -12,6 +12,7 @@ import { ConversationTranscript } from '@/transcript/ConversationTranscript';
 import type { ReadingPosition } from '@/transcript/model';
 import { ConversationHeader } from './ConversationHeader';
 import { AppSidebar } from './AppSidebar';
+import { StartBackdrop, StartContinue, StartHeading } from './StartPage';
 import { EngineIndicator, engineOf } from './EngineStatus';
 import { useShell } from './shell-store';
 import { useConversations } from './use-conversations';
@@ -60,7 +61,13 @@ export function AppShell() {
           ) : current ? (
             <div className="flex min-h-0 flex-1 flex-col" data-conversation-layout={hasContent ? 'docked' : 'empty'}>
               <div className={hasContent ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}><ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} writable={engine === 'ready' || engine === 'no_model'} /></div>
-              <div className={hasContent ? '' : 'flex flex-1 items-center pb-[12%]'}><Composer key={`composer-${current.conversationId}`} conversationId={current.conversationId} engine={engine} archived={current.archived} project={current.project} /></div>
+              {/* The same Composer instance docks after the first send: the start page's art and words are siblings, never its parents. */}
+              <div className={hasContent ? '' : 'relative flex flex-1 flex-col items-center justify-center overflow-hidden pb-[8%]'}>
+                {!hasContent && <StartBackdrop />}
+                {!hasContent && <StartHeading />}
+                <Composer key={`composer-${current.conversationId}`} conversationId={current.conversationId} engine={engine} archived={current.archived} project={current.project} />
+                {!hasContent && <StartContinue conversations={list?.conversations ?? noConversations} currentId={current.conversationId} open={openConversation} />}
+              </div>
             </div>
           ) : (
             <div className="grid min-h-0 flex-1 place-items-center text-sm text-subtle-foreground">

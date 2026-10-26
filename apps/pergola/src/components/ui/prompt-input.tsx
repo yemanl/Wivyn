@@ -1,5 +1,6 @@
 import { useRef, type ComponentProps, type KeyboardEvent } from 'react';
-import { ArrowUpIcon, LoaderCircleIcon, SquareIcon } from 'lucide-react';
+import { ArrowUpIcon, SquareIcon } from 'lucide-react';
+import { Bud } from '@/dango/Dango';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
 import { sendsOnEnter } from '@/composer/keys';
 import { cn } from '@/lib/utils';
@@ -13,7 +14,7 @@ export type PromptInputMode = 'send' | 'busy' | 'stop' | 'stopping';
 export function PromptInput({ className, children, onSubmit, ...props }: Omit<ComponentProps<'form'>, 'onSubmit'> & { onSubmit: () => void }) {
   return (
     <form className={cn('w-full', className)} onSubmit={event => { event.preventDefault(); onSubmit(); }} {...props}>
-      <InputGroup className="overflow-hidden rounded-xl bg-card">{children}</InputGroup>
+      <InputGroup className="rounded-3xl border-border bg-card shadow-card has-[[data-slot=input-group-control]:focus-visible]:border-line-2 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/10">{children}</InputGroup>
     </form>
   );
 }
@@ -30,7 +31,7 @@ export function PromptInputTextarea({ className, onKeyDown, ...props }: Componen
   };
   return (
     <InputGroupTextarea
-      className={cn('field-sizing-content max-h-48 min-h-16 px-3.5 pt-3 text-read', className)}
+      className={cn('field-sizing-content max-h-48 min-h-16 px-[18px] pt-3.5 text-read leading-[1.6] placeholder:text-disabled-foreground', className)}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={handleKeyDown}
@@ -40,19 +41,20 @@ export function PromptInputTextarea({ className, onKeyDown, ...props }: Componen
 }
 
 export function PromptInputFooter({ className, ...props }: Omit<ComponentProps<typeof InputGroupAddon>, 'align'>) {
-  return <InputGroupAddon align="block-end" className={cn('justify-between gap-2 px-3 pb-2.5', className)} {...props} />;
+  return <InputGroupAddon align="block-end" className={cn('justify-between gap-2 px-3 pb-2.5 pl-3.5', className)} {...props} />;
 }
 
 export function PromptInputSubmit({ mode = 'send', onStop, className, ...props }: ComponentProps<typeof InputGroupButton> & { mode?: PromptInputMode | undefined; onStop?: (() => void) | undefined }) {
   const stopped = mode === 'stop' || mode === 'stopping';
-  const fade = 'transition-[opacity,transform] duration-200 ease-out';
+  const fade = 'transition-[opacity,transform,background-color] duration-240 ease-soft';
+  const shape = 'size-9 rounded-xl [&_svg:not([class*=size-])]:size-[18px]';
   return (
     <span data-prompt-mode={mode} className={cn('relative ml-auto inline-flex', className)}>
-      <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={mode === 'busy' ? '正在发送' : '发送'} aria-busy={mode === 'busy'} tabIndex={stopped ? -1 : undefined} className={cn(fade, stopped && 'pointer-events-none scale-[.88] opacity-0')} {...props}>
-        {mode === 'busy' ? <LoaderCircleIcon className="animate-spin" /> : <ArrowUpIcon />}
+      <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={mode === 'busy' ? '正在发送' : '发送'} aria-busy={mode === 'busy'} tabIndex={stopped ? -1 : undefined} className={cn(shape, fade, stopped && 'pointer-events-none scale-[.88] opacity-0')} {...props}>
+        {mode === 'busy' ? <Bud className="text-primary-foreground" /> : <ArrowUpIcon strokeWidth={2.2} className="group-hover/button:animate-icon-up motion-reduce:animate-none" />}
       </InputGroupButton>
-      <InputGroupButton type="button" variant="default" size="icon-sm" aria-label="停止" aria-busy={mode === 'stopping'} onClick={onStop} disabled={mode === 'stopping'} className={cn('absolute inset-0', fade, stopped ? 'opacity-100' : 'pointer-events-none scale-[.88] opacity-0')}>
-        {mode === 'stopping' ? <LoaderCircleIcon className="animate-spin" /> : <SquareIcon className="size-3 fill-current" />}
+      <InputGroupButton type="button" variant="default" size="icon-sm" aria-label="停止" aria-busy={mode === 'stopping'} onClick={onStop} disabled={mode === 'stopping'} className={cn('absolute inset-0 bg-primary-pressed hover:bg-primary-pressed/90', shape, fade, stopped ? 'opacity-100' : 'pointer-events-none scale-[.88] opacity-0')}>
+        {mode === 'stopping' ? <Bud className="text-primary-foreground" /> : <SquareIcon className="size-[11px] fill-current" />}
       </InputGroupButton>
     </span>
   );

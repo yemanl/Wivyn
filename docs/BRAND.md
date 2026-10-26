@@ -24,12 +24,24 @@ This is a **design language**, not a mandate to use flower icons for every contr
 
 The owner selected [`docs/design/wisteria-elements.html`](design/wisteria-elements.html) as the visual reference for the full desktop UI/UX redesign (desktop only; its dark colours are superseded by the light tokens in the baseline). The product is built library-first from shadcn/ui, AI Elements, prompt-kit and Cult UI; deep branding comes in a later phase. The reference is cleaned to the 墨紫 banned list: no gold, glow, noise, photos, glass, bubbles or pills. Tokens, banned elements and the required component stack are in the [redesign baseline](design/README.md). It supersedes the temporary MonoCode-inspired shell from [Issue #18](https://github.com/Yeman-sker/Wivyn/issues/18) ([historical scope](DESIGN-PREVIEW.md), captures). Keep Wivyn's name, the native Electron titlebar, visible keyboard focus and accurate local-history/provider disclosure. Add no fictitious panels.
 
-## Motion states (proposed)
+## 小藤团子 and the runtime (WIVYN-48, owner-approved 2026-10-25)
 
-- Idle: nearly still, no gratuitous GPU work.
-- Thinking: subtle, bounded petal/leaf motion.
-- Acting: clear tool activity and progress; function over animation.
-- Completed: restrained bloom/repose, not a distracting celebration.
+The deep-branding phase began with WIVYN-48. The owner lifted the earlier constraints for it and approved a brand pair. The **cute** half is 小藤团子: a round dango with a wisteria sprig on top, drawn in monospace characters with a kaomoji face (`src/dango/`). The **noble** half is a full-photo ASCII wisteria backdrop (`src/backdrop/`). It has night and day versions; the app shows the day version behind the start page, a faint ink draft that a slow purple light turns deep violet. The night version and its gold specks stay on the design canvas, since the product is light only.
+
+The dango comes in two sizes. M (five rows) leads each of Wivyn's turns and naps on the composer of a new conversation. S (two rows) sits beside the wordmark and on the sidebar row of the open conversation while Wivyn works. Each of eight moods is acted through the sprig and the face:
+
+| Mood | Shown when | Acting |
+| --- | --- | --- |
+| queued | not started yet, or a new conversation | asleep in bud, a little hop, `z` |
+| thinking | between steps, live reasoning | the sprig sways, it looks around, bubbles rise |
+| acting | a tool runs | the sprig is tugged, `>ω<` |
+| drafting | the answer streams | florets open `·→o→O`, then `^ω^` |
+| waiting | an open ask or confirmation | head tilts at a `?` |
+| settled | answered | full bloom, `^ω^`, a rare glint |
+| stopped | cancelled | the top floret is snipped off |
+| failed | failed | the sprig wilts grey, `T_T` |
+
+The dango only carries feeling. Results are always stated in words or with ✓ and ×. A step in progress shows a bud that cycles `· o O o` instead of a spinner. Only the newest turn moves; history holds still. One shared timer drives every glyph, and reduced motion keeps each on its still frame.
 
 Respect `prefers-reduced-motion`; do not make animations prerequisites for understanding task state. Prefer CSS transforms/opacity over layout-triggering animation.
 

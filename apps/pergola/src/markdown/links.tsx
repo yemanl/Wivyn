@@ -23,7 +23,7 @@ export function Link({ href, children, className, node: _node, ...props }: Compo
 export function InlineCode({ children, className, node: _node, ...props }: ComponentProps<'code'> & ExtraProps) {
   const path = typeof children === 'string' && codePath(children) ? children : null;
   const code = (
-    <code {...props} data-streamdown="inline-code" className={cn('rounded bg-muted px-1.5 py-0.5 font-mono text-sm', path && 'underline decoration-dotted underline-offset-4 group-hover:decoration-solid', className)}>
+    <code {...props} data-streamdown="inline-code" className={cn('rounded-sm bg-tint px-1.5 py-px font-mono text-[13px] text-highlight-foreground', path && 'underline decoration-dotted underline-offset-4 group-hover:decoration-solid', className)}>
       {children}
     </code>
   );

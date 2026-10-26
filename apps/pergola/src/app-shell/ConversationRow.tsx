@@ -8,7 +8,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { Dango } from '@/dango/Dango';
 import { cn } from '@/lib/utils';
+import { useConversationMood } from '@/transcript/use-mood';
 
 export type RowActions = {
   open: () => void;
@@ -78,6 +80,7 @@ function RowBody({ item, active, pinned, actions }: Props) {
   return (
     <>
       <SidebarMenuButton isActive={active} onClick={actions.open} className={cn(item.archived && 'text-subtle-foreground')}>
+        {active && <LiveMark conversationId={item.conversationId} />}
         <span>{item.title}</span>
       </SidebarMenuButton>
       <DropdownMenu>
@@ -108,4 +111,10 @@ function RowBody({ item, active, pinned, actions }: Props) {
       </DropdownMenu>
     </>
   );
+}
+
+/** While Wivyn works in the open conversation, its row carries the small dango doing the same thing. */
+function LiveMark({ conversationId }: { conversationId: string }) {
+  const { mood, live } = useConversationMood(conversationId);
+  return live ? <Dango size="s" mood={mood} className="-my-1" /> : null;
 }

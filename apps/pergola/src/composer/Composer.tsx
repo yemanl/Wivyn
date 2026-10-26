@@ -10,8 +10,13 @@ import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea,
 import { cn } from '@/lib/utils';
 import { isLocked, MAX_MESSAGE, type NotSent, type SendPhase } from './send-controller';
 import { composer, useComposer } from './use-composer';
+import { Dango } from '@/dango/Dango';
+import { useTranscriptState } from '@/transcript/use-transcript';
 
 const CHECK_AGAIN_MS = 2000;
+// A new conversation's placeholder turns over slowly (Cult UI staggered placeholder); a docked one stays put.
+const HINTS = ['交给 Wivyn…', '整理一下这周读过的东西', '帮我看看这个项目哪里可以更好', '想到什么，就写下来'];
+const HINT_MS = 4000;
 
 const notSent: Record<NotSent, string> = {
   agent_not_configured: '模型还没配置，消息没有发送。草稿已保留。',
@@ -34,6 +39,15 @@ function notice(phase: SendPhase, engine: Engine, archived: boolean) {
 export function Composer({ conversationId, engine, archived, project }: { conversationId: ConversationMetadata['conversationId']; engine: Engine; archived: boolean; project: ConversationMetadata['project'] }) {
   const { draft, phase, turn, stopping } = useComposer(conversationId);
   const { active, pending, projectLocked } = useTurnState(conversationId);
+  const transcript = useTranscriptState(conversationId);
+  // A new conversation has no turn to lead with the dango yet, so it naps on the composer's edge until the first send.
+  const fresh = transcript.read.status === 'ready' && transcript.read.value.snapshot.turns.length === 0 && transcript.items.length === 0 && !active && phase.kind === 'idle';
+  const [hint, setHint] = useState(0);
+  useEffect(() => {
+    if (!fresh || draft || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => setHint(index => (index + 1) % HINTS.length), HINT_MS);
+    return () => clearInterval(timer);
+  }, [fresh, draft]);
   const [controls, reloadControls, replaceControls] = useBridgeRead(wivyn => wivyn.composer.get(conversationId), { deps: [conversationId], everyMs: 2000 });
   const [changing, setChanging] = useState(false);
   const [controlError, setControlError] = useState('');
@@ -82,7 +96,7 @@ export function Composer({ conversationId, engine, archived, project }: { conver
   const mode: PromptInputMode = stopping ? 'stopping' : active ? 'stop' : phase.kind === 'sending' || phase.kind === 'checking' ? 'busy' : 'send';
 
   return (
-    <div className="mx-auto w-full max-w-[768px] shrink-0 px-6 pb-5">
+    <div className="relative mx-auto w-full max-w-[768px] shrink-0 px-6 pb-5">
       {message && (
         <div role="status" className={cn('mb-2 flex items-center gap-3 px-1 text-xs', message.tone === 'destructive' ? 'text-destructive' : message.tone === 'waiting' ? 'text-waiting' : 'text-subtle-foreground')}>
           <p className="min-w-0 flex-1">{message.text}</p>
@@ -92,10 +106,12 @@ export function Composer({ conversationId, engine, archived, project }: { conver
         </div>
       )}
       {controlError && <p role="alert" className="mb-2 px-1 text-xs text-destructive">{controlError}</p>}
-      <PromptInput onSubmit={() => void composer.send(conversationId)} aria-label="发送消息">
+      <PromptInput onSubmit={() => void composer.send(conversationId)} aria-label="发送消息" className="relative">
+        {fresh && <Dango mood="queued" className="absolute -top-[31px] left-[26px] z-10" />}
+        {fresh && !draft && <span key={hint} aria-hidden="true" className="pointer-events-none absolute top-3.5 left-[18px] z-10 animate-rise text-read leading-[1.6] text-disabled-foreground motion-reduce:animate-none">{HINTS[hint]}</span>}
         <PromptInputTextarea
           aria-label="消息"
-          placeholder="给 Wivyn 发消息"
+          placeholder={fresh ? undefined : HINTS[0]}
           value={draft}
           readOnly={locked}
           disabled={readOnly && !locked}

@@ -6,6 +6,12 @@ import { LiveActivity } from './LiveActivity';
 import { AskItem } from '@/ask/AskItem';
 import { ReasoningTrace } from '@/trace/ReasoningTrace';
 import { ToolTrace } from '@/trace/ToolTrace';
+import { TraceGroup } from '@/trace/TraceGroup';
+import { diffLines, diffOf, pathOf } from '@/trace/describe';
+import { Shimmer } from '@/trace/TraceRow';
+import { Dango } from '@/dango/Dango';
+import type { ActivityState } from './activity-state';
+import { isLiveMood, moodOf, moodWords } from './mood';
 import { TurnChanges } from './TurnChanges';
 import type { TranscriptItem } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
@@ -16,7 +22,7 @@ import { loadEarlier, useTranscript } from './use-transcript';
 function OwnerMessage({ text }: { text: string }) {
   return (
     <Message from="user">
-      <div className="text-xs text-subtle-foreground">你 · 已保存</div>
+      <span className="sr-only">你</span>
       <MessageContent>{text}</MessageContent>
     </Message>
   );
@@ -29,10 +35,10 @@ function OwnerMessage({ text }: { text: string }) {
 function WivynMessage({ text, live = false, note }: { text: string; live?: boolean; note?: string }) {
   return (
     <Message from="assistant">
-      <div className="text-xs text-subtle-foreground">Wivyn{note && ` · ${note}`}</div>
       <MessageContent className="whitespace-normal">
         <Markdown text={text} streaming={live} />
       </MessageContent>
+      {note && <p className="text-xs text-subtle-foreground">{note}</p>}
     </Message>
   );
 }
@@ -52,6 +58,7 @@ function Item({ item, conversationId, writable }: { item: TranscriptItem; conver
   return null;
 }
 
+type ToolItem = Extract<TranscriptItem, { type: 'tool' }>;
 const isTrace = (item: TranscriptItem) => item.type === 'reasoning' || item.type === 'tool';
 // A tool keeps its call id from pending to done, so an open row stays open when the live item is replaced.
 const keyOf = (item: TranscriptItem) => item.type === 'tool' ? item.callId : item.seq;
@@ -67,19 +74,77 @@ function runs(items: readonly TranscriptItem[]) {
   return result;
 }
 
-function Group({ group, conversationId, writable }: { group: TranscriptGroup; conversationId: string; writable: boolean }) {
+/** Within a block of work, two or more tool calls in a row fold into one card; reasoning stays a row of its own. */
+function Work({ items }: { items: TranscriptItem[] }) {
+  const parts: (TranscriptItem | ToolItem[])[] = [];
+  for (const item of items) {
+    const last = parts.at(-1);
+    if (item.type === 'tool' && Array.isArray(last)) last.push(item);
+    else parts.push(item.type === 'tool' ? [item] : item);
+  }
+  return (
+    <div className="-mx-2.5 flex flex-col gap-1">
+      {parts.map(part => !Array.isArray(part)
+        ? part.type === 'reasoning' && <ReasoningTrace key={part.seq} text={part.text} live={part.live} />
+        : part.length === 1 ? <ToolTrace key={part[0]!.callId} item={part[0]!} /> : <div key={part[0]!.callId} className="mx-2.5"><TraceGroup tools={part} /></div>)}
+    </div>
+  );
+}
+
+/** One quiet line once a turn with tool work is answered: how much was done, in counts the transcript holds. */
+function TurnSummary({ items }: { items: TranscriptItem[] }) {
+  const tools = items.filter((item): item is ToolItem => item.type === 'tool');
+  const changes = items.find(item => item.type === 'changes');
+  const edits = tools.filter(tool => tool.contentType === 'diff' && diffOf(tool));
+  const files = changes ? changes.files.length : new Set(edits.map(tool => pathOf(tool) ?? tool.callId)).size;
+  const lines = edits.flatMap(tool => diffLines(diffOf(tool)!));
+  const failed = tools.filter(tool => tool.status === 'error').length;
+  // A single call already reads as one row; the summary earns its place once there is more to count.
+  if (tools.length < 2 && files === 0) return null;
+  return (
+    <div className="flex items-center gap-2.5 text-[13px] text-muted-foreground">
+      <span className="grid w-6 place-items-center"><Dango size="s" mood="settled" playing={false} /></span>
+      <span>{tools.length} 个工具{files > 0 && ` · ${files} 个文件`}{failed > 0 && ` · ${failed} 个没成`}</span>
+      {lines.length > 0 && <span className="font-mono text-xs"><span className="text-success">+{lines.filter(line => line.kind === 'add').length}</span> <span className="text-destructive">−{lines.filter(line => line.kind === 'remove').length}</span></span>}
+    </div>
+  );
+}
+
+const isOwner = (item: TranscriptItem) => item.type === 'message' && item.role === 'owner';
+
+/** The dango that leads Wivyn's part of a turn. Only the newest turn moves; history holds still. */
+function TurnMark({ group, newest, queued }: { group: TranscriptGroup; newest: boolean; queued: boolean }) {
+  const mood = moodOf(group, queued);
+  const word = newest ? moodWords[mood] : undefined;
+  return (
+    <div className="flex min-h-10 items-center gap-2.5">
+      <span className="-ml-1.5 grid size-10 shrink-0 place-items-center"><Dango mood={mood} playing={newest && (isLiveMood(mood) || mood === 'settled')} /></span>
+      <span className="sr-only">Wivyn</span>
+      {word && <span className="text-sm"><Shimmer>{word}</Shimmer></span>}
+    </div>
+  );
+}
+
+function Group({ group, conversationId, writable, newest, activity }: { group: TranscriptGroup; conversationId: string; writable: boolean; newest: boolean; activity: ActivityState | null }) {
   const first = group.items[0];
   // A page can start mid-turn; the ledger still knows the owner's message.
   const ownerMissing = group.message !== null && !(first?.type === 'message' && first.role === 'owner');
   const failed = group.items.some(item => item.type === 'error');
   // Once Wivyn has produced anything for this turn, its own items show the progress.
-  const started = group.items.some(item => !(item.type === 'message' && item.role === 'owner'));
+  const started = group.items.some(item => !isOwner(item));
+  const lead = group.items.findIndex(item => !isOwner(item));
+  const owners = lead === -1 ? group.items : group.items.slice(0, lead);
+  const rest = lead === -1 ? [] : group.items.slice(lead);
+  const queued = newest && activity?.projection?.status === 'queued';
   return (
-    <section data-request-id={group.key} className="space-y-5" aria-label="一轮对话">
+    <section data-request-id={group.key} className="flex flex-col gap-3" aria-label="一轮对话">
       {ownerMissing && <OwnerMessage text={group.message!} />}
-      {runs(group.items).map(run => run.trace
-        ? <div key={run.items[0]!.seq} className="-mx-2 flex flex-col">{run.items.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} writable={writable} />)}</div>
+      {owners.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} writable={writable} />)}
+      {(started || group.status !== null) && <div className="mt-1.5"><TurnMark group={group} newest={newest} queued={queued} /></div>}
+      {runs(rest).map(run => run.trace
+        ? <Work key={run.items[0]!.seq} items={run.items} />
         : run.items.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} writable={writable} />))}
+      {group.status === 'answered' && <TurnSummary items={rest} />}
       {group.status === 'cancelled' && <p className="text-xs text-subtle-foreground" role="status">已停止。你的消息已保存。</p>}
       {group.status === 'failed' && !failed && <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>}
       {group.status === 'pending' && !started && <p className="text-xs text-waiting" role="status">消息已保存，等待 Wivyn 回答。</p>}
@@ -100,10 +165,10 @@ export function ConversationTranscript({ conversationId, positions, writable }: 
             {read.refreshFailed && <p className="text-xs text-waiting" role="status">暂时无法更新，已保留上次读取的内容。</p>}
             {turns.hasEarlier && <Button variant="ghost" size="sm" className="self-center" disabled={loadingEarlier} onClick={() => void loadEarlier(conversationId)}>{loadingEarlier ? '正在读取…' : '显示更早的内容'}</Button>}
             {!turns.groups.length && !turns.journal && <p className="py-16 text-center text-sm text-subtle-foreground">这个对话还没有消息。</p>}
-            {turns.groups.map(group => <Group key={group.key} group={group} conversationId={conversationId} writable={writable} />)}
+            {turns.groups.map((group, index) => <Group key={group.key} group={group} conversationId={conversationId} writable={writable} newest={index === turns.groups.length - 1 && !turns.journal} activity={activity} />)}
             {turns.journal && (
               <Message from="user" data-request-id={`journal-${turns.journal.requestId}`}>
-                <div className="text-xs text-waiting">你 · 正在确认发送结果</div>
+                <div className="text-xs text-waiting">正在确认发送结果</div>
                 <MessageContent>{turns.journal.message}</MessageContent>
                 <p className="text-xs text-waiting">{turns.journalConflict ? '发送记录与已保存内容不一致。这里保留了原始输入。' : '输入已保留在本机，尚未确认是否已由 Heartwood 保存。'}</p>
               </Message>

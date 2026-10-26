@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { ConversationGroups } from './ConversationGroups';
+import { Dango } from '@/dango/Dango';
+import { useConversationMood } from '@/transcript/use-mood';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Engine } from './EngineStatus';
 import { useShell, type SettingsSection } from './shell-store';
@@ -37,16 +39,22 @@ export function AppSidebar({ engine, conversations }: Props) {
         <SidebarHeader>
           <div className="flex h-8 items-center gap-1">
             <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" aria-label="Wivyn 菜单" className="mr-auto gap-1 px-2 font-medium">Wivyn<ChevronDown className="size-3" /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" aria-label="Wivyn 菜单" className="mr-auto gap-2 px-2 font-serif text-[15px] font-semibold"><Brand conversationId={conversations.list.status === 'ready' ? conversations.list.value.selectedConversationId : null} />Wivyn<ChevronDown className="size-3 group-hover/button:animate-icon-down motion-reduce:animate-none" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="start"><DropdownMenuItem onSelect={openSettings}><Settings />设置</DropdownMenuItem></DropdownMenuContent>
             </DropdownMenu>
-            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新建项目对话" disabled={!writable} onClick={() => { go('conversation'); void conversations.startNew(true); }}><FolderPlus /></Button></TooltipTrigger><TooltipContent side="bottom">新建项目对话</TooltipContent></Tooltip>
-            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新对话" disabled={!writable} onClick={() => { go('conversation'); void conversations.startNew(); }}><SquarePen /></Button></TooltipTrigger><TooltipContent side="bottom">新对话</TooltipContent></Tooltip>
+            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新建项目对话" disabled={!writable} onClick={() => { go('conversation'); void conversations.startNew(true); }}><FolderPlus className="group-hover/button:animate-icon-lift motion-reduce:animate-none" /></Button></TooltipTrigger><TooltipContent side="bottom">新建项目对话</TooltipContent></Tooltip>
+            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新对话" disabled={!writable} onClick={() => { go('conversation'); void conversations.startNew(); }}><SquarePen className="group-hover/button:animate-icon-wiggle motion-reduce:animate-none" /></Button></TooltipTrigger><TooltipContent side="bottom">新对话</TooltipContent></Tooltip>
           </div>
-          <SidebarMenu><SidebarMenuItem><SidebarMenuButton isActive={page === 'memories'} onClick={() => go('memories')}><Brain /><span>Hiraeth</span></SidebarMenuButton></SidebarMenuItem></SidebarMenu>
+          <SidebarMenu><SidebarMenuItem><SidebarMenuButton isActive={page === 'memories'} onClick={() => go('memories')}><Brain className="group-hover/menu-button:animate-icon-beat motion-reduce:animate-none" /><span>Hiraeth</span></SidebarMenuButton></SidebarMenuItem></SidebarMenu>
         </SidebarHeader>
         <SidebarContent className="pt-16"><ConversationGroups engine={engine} conversations={conversations} /></SidebarContent>
       </>}
     </Sidebar>
   );
+}
+
+/** The wordmark's small dango: thinking while Wivyn works in the open conversation, otherwise content. */
+function Brand({ conversationId }: { conversationId: string | null }) {
+  const { live } = useConversationMood(conversationId ?? '');
+  return <Dango size="s" mood={live ? 'thinking' : 'settled'} playing={live} />;
 }

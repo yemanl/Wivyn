@@ -34,11 +34,9 @@ export function AskCard({ ask, onAnswer, sending = false, disabled = false, noti
             const selected = choice === option.label && !text.trim();
             return (
               <button key={option.label} type="button" role="radio" aria-checked={selected} disabled={locked} onClick={() => { setChoice(option.label); setText(''); }}
-                className={cn('flex items-start gap-2.5 rounded-lg border px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                className={cn('flex items-start gap-2.5 rounded-xl border px-3 py-2 text-left text-sm outline-none transition-colors duration-120 focus-visible:ring-2 focus-visible:ring-ring',
                   selected ? 'border-primary bg-highlight' : 'border-input hover:bg-accent')}>
-                <span className={cn('mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border', selected ? 'border-primary bg-primary text-primary-foreground' : 'border-input')}>
-                  {selected && <CheckIcon className="size-3" aria-hidden="true" />}
-                </span>
+                <span aria-hidden="true" className={cn('w-4 shrink-0 text-center', selected ? 'text-primary' : 'text-disabled-foreground')}>{selected ? '●' : '○'}</span>
                 <span className="flex min-w-0 flex-col">
                   <span className="text-foreground">{option.label}</span>
                   {option.description && <span className="text-xs text-subtle-foreground">{option.description}</span>}
@@ -49,8 +47,8 @@ export function AskCard({ ask, onAnswer, sending = false, disabled = false, noti
         </div>
       )}
       {open && ask.allowText && (
-        <Textarea aria-label="你的回答" placeholder={ask.options.length ? '或者直接写下你的想法' : '写下你的回答'} value={text} disabled={locked}
-          onChange={event => setText(event.currentTarget.value)} className="min-h-12 text-sm" />
+        <Textarea aria-label="你的回答" placeholder={ask.options.length ? '其他，直接写下来…' : '写下你的回答'} value={text} disabled={locked}
+          onChange={event => setText(event.currentTarget.value)} className={cn('min-h-12 rounded-xl text-sm', ask.options.length > 0 && 'border-dashed')} />
       )}
       {ask.status === 'answered' && (
         <p className="flex items-center gap-1.5 text-sm text-success" role="status"><CheckIcon className="size-3.5" aria-hidden="true" />你的回答：<span className="text-foreground">{ask.answer}</span></p>

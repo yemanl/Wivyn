@@ -30,6 +30,8 @@ On the first successful conversation-list read, a window with no registered save
 | `src/settings/` | The Settings page: 模型, Vines, Graft and 关于; model writes, plugin status and file Skill inspection use private v17 IPC |
 | `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json), long bodies clamped to 24 lines, and the folded reasoning line |
 | `src/markdown/` | Markdown (Streamdown), its links and clickable file paths (opened by Main through `openLink`), and the shared shiki highlighter and CodeView |
+| `src/dango/` | 小藤团子, the mascot that leads each of Wivyn's turns (eight moods, two sizes), the bud progress glyph, and the one shared animation clock ([BRAND](../../docs/BRAND.md#小藤团子-and-the-runtime-wivyn-48-owner-approved-2026-10-25)) |
+| `src/backdrop/` | 月下紫藤 by day: the photo-ASCII wisteria behind the start page, painted once onto canvas, with its slow purple light; the glyph data loads on demand |
 | `src/ask/` | AskCard, "Wivyn 问你" (draft until `ask_owner` lands in Accord) |
 | `src/inspector/` | Inspector, the read-only viewer for untrusted text (Skill instructions, MCP schemas) |
 | `src/work-row/` | WorkRow, the shared two-line row that opens in place, and RowGroup |
@@ -75,18 +77,19 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | --- | --- | --- |
 | Sidebar, Button, Separator, Skeleton, Tooltip | shadcn/ui radix-nova (`shadcn add sidebar`) | Sidebar: no mobile sheet, no `md:` breakpoints (desktop only), no cookie (the caller owns the open state), Chinese labels; sits under a 52px title strip; Linear-style peek while hidden (hover the trigger or the left edge) |
 | Collapsible | shadcn/ui radix-nova (`shadcn add collapsible`) | none |
+| Popover | shadcn/ui radix-nova (`shadcn add popover`) | 20px corners, white surface, the pop shadow; holds the context grid (WIVYN-48) |
 | Dropdown menu | shadcn/ui radix-nova (`shadcn add dropdown-menu`) | none |
 | Conversation | AI Elements `conversation`, imported through shadcn with a minimal local registry | Shared `use-stick-to-bottom` context, accessible reading region, Chinese scroll button, brand tokens; download and export removed |
-| Message | AI Elements `message`, imported through shadcn with a minimal local registry | Chat bubbles (owner right, Wivyn left), selectable text (Wivyn's through Markdown), shared 15px reading size, no action row |
+| Message | AI Elements `message`, imported through shadcn with a minimal local registry | Only the owner's message is a bubble (right); Wivyn's words are plain selectable Markdown led by the dango (WIVYN-48); shared 15px reading size, no action row |
 | Input group, Input, Textarea | shadcn/ui radix-nova (`shadcn add input-group`) | Input group greys out only when its input is disabled, not when a button in it is |
-| Prompt input | AI Elements `prompt-input`, copied by hand from the registry source and trimmed | Only form, textarea, footer and submit; the IME guard also checks keyCode 229; no attachments, model select, command menu or stop (WIVYN-17) |
+| Prompt input | AI Elements `prompt-input`, copied by hand from the registry source and trimmed | Only form, textarea, footer and submit; the IME guard also checks keyCode 229; no attachments, model select, command menu or stop (WIVYN-17); 24px card with a soft shadow, the bud as its busy mark (WIVYN-48) |
 | Alert | shadcn/ui radix-nova (`shadcn add alert`) | none |
 | Confirmation | AI Elements `confirmation`, copied by hand from the registry source and trimmed | Follows Wivyn's confirmation status instead of the AI SDK tool state (no `ai` dependency); `group` role instead of `alert`; accepted/rejected parts replaced by the card's status line |
 | Tabs, Toggle group | shadcn/ui radix-nova (`shadcn add tabs toggle-group`) | none |
 | Switch | shadcn/ui radix-nova (`shadcn add switch`) | none |
 | Select, Checkbox | shadcn/ui radix-nova (`shadcn add select checkbox`) | Checkbox: `"use client"` removed |
-| Trace row | AI Elements Trace pattern, hand-written on the existing Collapsible | Content-kind bodies instead of tool-specific ones; reasoning title shimmer (prompt-kit Text shimmer) |
-| Markdown | `streamdown` | Always streaming mode, so a saved answer keeps the live one's elements; code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); only the code copy control; Chinese labels; links and file-path code spans open through Main, never in the window; harden is left out so relative paths survive (raw HTML is still sanitised) |
+| Trace row | AI Elements Trace pattern, hand-written on the existing Collapsible | Content-kind bodies instead of tool-specific ones; live titles shimmer (prompt-kit Text shimmer); a bud while a step works, ✓ or × once done; two or more tool calls in a row fold into one card that stays open while any works (WIVYN-48) |
+| Markdown | `streamdown` | Always streaming mode, so a saved answer keeps the live one's elements; code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); only the code copy control; Chinese labels; links and file-path code spans open through Main, never in the window; harden is left out so relative paths survive (raw HTML is still sanitised); headings render as quiet 13px section labels at every level (WIVYN-48) |
 
 ## Commands
 

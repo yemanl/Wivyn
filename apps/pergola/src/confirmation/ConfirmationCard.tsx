@@ -3,6 +3,8 @@ import { CheckIcon, CircleAlertIcon, ClockIcon, LoaderIcon, MinusIcon, XIcon } f
 import {
   Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDescription, ConfirmationRequest, ConfirmationTitle,
 } from '@/components/ui/confirmation';
+import { Dango } from '@/dango/Dango';
+import type { Mood } from '@/dango/sprite';
 import { cn } from '@/lib/utils';
 import { AnswerGuard, HOLD_MS, type Answer } from './answer-guard';
 import { statusText, type ConfirmationModel, type Effect } from './model';
@@ -39,6 +41,10 @@ function useAnswerGuard(model: ConfirmationModel, onAnswer: (answer: Answer) => 
   return guard;
 }
 
+// The dango only mirrors the status line beside it: waiting for the owner, at work, or how it ended.
+const moods = { waiting: 'acting', live: 'acting', success: 'settled', quiet: 'stopped', risk: 'failed' } as const satisfies Record<keyof typeof tones, Mood>;
+const moodOf = (status: ConfirmationModel['status'] | 'expired'): Mood => status === 'pending' ? 'waiting' : moods[statusText[status].tone];
+
 const remaining = (ms: number) => {
   const s = Math.ceil(ms / 1_000);
   return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒后过期` : `${s} 秒后过期`;
@@ -68,12 +74,15 @@ export function ConfirmationCard({ model, onAnswer, preview }: { model: Confirma
         <span className="rounded-md bg-highlight px-1.5 py-0.5 font-medium text-highlight-foreground">{model.source}</span>
         {open && model.expiresAt !== null && <span className="text-waiting">{remaining(model.expiresAt - now)}</span>}
       </div>
-      <div className="flex flex-col gap-1">
-        <ConfirmationTitle id={titleId}>{model.title}</ConfirmationTitle>
-        <ConfirmationDescription className="max-h-40 overflow-y-auto break-words whitespace-pre-wrap select-text">{model.summary}</ConfirmationDescription>
+      <div className="flex items-start gap-3">
+        <span className="grid h-11 w-13 shrink-0 place-items-center rounded-xl bg-tint"><Dango mood={moodOf(status)} playing={status === 'pending' || status === 'executing'} /></span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <ConfirmationTitle id={titleId}>{model.title}</ConfirmationTitle>
+          <ConfirmationDescription className="max-h-40 overflow-y-auto break-words whitespace-pre-wrap select-text">{model.summary}</ConfirmationDescription>
+        </div>
       </div>
       {model.effects.length > 0 && (
-        <ul aria-label="影响" className="flex flex-col gap-1 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+        <ul aria-label="影响" className="flex flex-col gap-1 rounded-xl bg-well px-3.5 py-2.5 text-[13px] leading-[1.8] text-foreground">
           {model.effects.map((effect, i) => (
             <li key={i} className="flex min-w-0 gap-2">
               <span className={cn('w-3 shrink-0 text-center font-mono', signColor[effect.sign])} aria-hidden="true">{effect.sign}</span>

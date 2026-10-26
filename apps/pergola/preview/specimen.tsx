@@ -73,14 +73,14 @@ function Composer({ cwd = sample.header.cwd, used = 76_000, mode = 'send', draft
   const [text, setText] = useState(draft);
   return (
     <PromptInput onSubmit={() => setText('')} aria-label="发送消息">
-      <PromptInputTextarea aria-label="消息" placeholder="给 Wivyn 发消息" value={text} onChange={event => setText(event.currentTarget.value)} />
+      <PromptInputTextarea aria-label="消息" placeholder="交给 Wivyn…" value={text} onChange={event => setText(event.currentTarget.value)} />
       <PromptInputFooter>
         <div className="flex min-w-0 items-center gap-0.5">
           <ProjectChip cwd={cwd} />
           <ModelMenu models={sample.models} current={model} onChange={setModel} />
         </div>
         <div className="ml-auto flex items-center gap-1">
-          <ContextUsage used={used} limit={200_000} />
+          <ContextUsage used={used} limit={200_000} context={{ tokens: used, reportedTokens: Math.round(used * 0.85), estimatedTokens: used - Math.round(used * 0.85), limit: 200_000, compaction: { enabled: true, blockingAt: 160_000, backgroundAt: 120_000 }, compacting: false }} />
           <PromptInputSubmit mode={mode} disabled={mode === 'send' && !text.trim()} onStop={() => {}} />
         </div>
       </PromptInputFooter>
