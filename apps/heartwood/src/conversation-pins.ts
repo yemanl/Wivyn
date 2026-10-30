@@ -6,7 +6,7 @@ import type { ConversationPins, ConversationPinSet, ConversationPinsReorder } fr
 
 type StoredPins = { revision: number; conversationIds: string[]; manualOrder?: true };
 
-export const ConversationPinsDoc = defineDoc<StoredPins>({
+export const ConversationPinsDoc = defineDoc<StoredPins>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.conversation-pins', version: 1, scope: 'session',
   initial: () => ({ revision: 0, conversationIds: [] }),
 });

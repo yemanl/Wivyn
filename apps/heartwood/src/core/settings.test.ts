@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createRegistry } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { SubmissionSchema, SettingsReplySchema } from '@wivyn/accord';
+import { SubmissionSchema, SettingsReplySchema, type ModelInput } from '@wivyn/accord';
 import { openAgent } from '../agent.js';
 import { providerFromEnvironment } from '../provider.js';
 import { createFileSkills } from './file-skills.js';
@@ -17,7 +17,7 @@ import { openPlugins } from './plugins.js';
 
 async function until(check: () => Promise<boolean>) { for (let i = 0; i < 300; i++) { if (await check()) return; await pause(20); } assert.fail('Timed out'); }
 
-test('model settings persist privately and change the live Harness model without environment configuration', async () => {
+test('model settings persist multi-provider configurations privately, isolate credentials and change the live Harness model', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-model-settings-'));
   const home = join(directory, 'home');
   const calls: { model: string; authorization: string | undefined }[] = [];
@@ -32,10 +32,20 @@ test('model settings persist privately and change the live Harness model without
   const address = server.address(); assert.ok(address && typeof address !== 'string');
   let agent = await openAgent({ home, dataDirectory: join(directory, 'data'), provider: providerFromEnvironment({}) });
   try {
-    const model = { provider: 'local', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'first', apiKey: 'synthetic-write-only-key' };
-    const result = await agent.settings.model(model);
-    assert.equal(JSON.stringify(result).includes(model.apiKey), false);
-    assert.equal('apiKey' in result.model!, false);
+    const keyA = 'synthetic-write-only-key-a';
+    const keyB = 'synthetic-write-only-key-b';
+    const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+    const input: ModelInput = {
+      providers: [
+        { id: 'local-a', name: 'Local A', baseUrl, enabled: true, apiKey: keyA, models: [{ id: 'first', contextWindow: 64_000, maxTokens: 8_192, reasoning: false }] },
+        { id: 'local-b', name: 'Local B', baseUrl, enabled: true, apiKey: keyB, models: [{ id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true }] },
+      ],
+      defaultModel: { provider: 'local-a', modelId: 'first' },
+      compaction: { enabled: true, thresholdPercent: 85 },
+    };
+    const result = await agent.settings.model(input);
+    assert.equal(JSON.stringify(result).includes(keyA), false);
+    assert.equal(JSON.stringify(result).includes(keyB), false);
     assert.equal((await stat(join(home, 'config.json'))).mode & 0o777, 0o600);
     const id = (await agent.snapshot()).conversationId;
     async function send(message: string) {
@@ -43,17 +53,28 @@ test('model settings persist privately and change the live Harness model without
       await until(async () => (await agent.snapshot(id)).turns.every(turn => turn.status === 'answered'));
     }
     await send('first');
-    await agent.settings.model({ ...model, modelId: 'second', apiKey: undefined });
+    await agent.settings.model({
+      ...input,
+      providers: input.providers.map(p => ({ ...p, apiKey: undefined })),
+      defaultModel: { provider: 'local-b', modelId: 'second' },
+    });
+    await agent.composer.model(id, 'second', 'local-b');
     await send('second');
     assert.deepEqual(calls.map(call => call.model), ['first', 'second']);
-    assert.ok(calls.every(call => call.authorization === `Bearer ${model.apiKey}`));
+    assert.deepEqual(calls.map(call => call.authorization), [`Bearer ${keyA}`, `Bearer ${keyB}`]);
+    await assert.rejects(agent.settings.model({
+      ...input,
+      providers: [{ ...input.providers[0]!, baseUrl: `http://127.0.0.1:${address.port}/v2`, apiKey: undefined }],
+      defaultModel: { provider: 'local-a', modelId: 'first' },
+    }));
     await agent.close();
     agent = await openAgent({ home, dataDirectory: join(directory, 'data'), provider: providerFromEnvironment({}) });
     assert.equal(agent.readiness(), 'ready');
-    assert.equal((await agent.settings.get()).model?.modelId, 'second');
+    assert.equal((await agent.settings.get()).model?.defaultModel.modelId, 'second');
     await send('reopened');
     assert.equal(calls.at(-1)?.model, 'second');
-    assert.equal(SettingsReplySchema.safeParse({ schemaVersion: 17, id: randomUUID(), kind: 'settings', value: { ...result, model } }).success, false);
+    assert.equal(calls.at(-1)?.authorization, `Bearer ${keyB}`);
+    assert.equal(SettingsReplySchema.safeParse({ schemaVersion: 17, id: randomUUID(), kind: 'settings', value: { ...result, model: { ...result.model!, providers: input.providers } } }).success, false);
   } finally { await agent.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -112,13 +133,18 @@ test('model settings save and reopen every supported loopback HTTP hostname', as
   let agent = await openAgent({ home, dataDirectory: join(home, 'data'), provider: providerFromEnvironment({}) });
   try {
     for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
-      const input = { provider: 'local', baseUrl: `http://${host}:1234/v1`, modelId: 'fixture', apiKey: 'synthetic-key' };
-      assert.equal((await agent.settings.model(input)).model?.baseUrl, input.baseUrl);
+      const baseUrl = `http://${host}:1234/v1`;
+      const input: ModelInput = {
+        providers: [{ id: 'local', name: 'Local', baseUrl, enabled: true, apiKey: 'synthetic-key', models: [{ id: 'fixture', contextWindow: 32_768, maxTokens: 4_096, reasoning: false }] }],
+        defaultModel: { provider: 'local', modelId: 'fixture' },
+        compaction: { enabled: true, thresholdPercent: 85 },
+      };
+      assert.equal((await agent.settings.model(input)).model?.providers[0]?.baseUrl, baseUrl);
       assert.equal(agent.readiness(), 'ready');
       await agent.close();
       agent = await openAgent({ home, dataDirectory: join(home, 'data'), provider: providerFromEnvironment({}) });
       assert.equal(agent.readiness(), 'ready');
-      assert.equal((await agent.settings.get()).model?.baseUrl, input.baseUrl);
+      assert.equal((await agent.settings.get()).model?.providers[0]?.baseUrl, baseUrl);
     }
   } finally { await agent.close(); await rm(home, { recursive: true, force: true }); }
 });

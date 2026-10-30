@@ -87,7 +87,7 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
       if (request.schemaVersion === 18) {
         try {
           if (!agent) throw new Error();
-          const value = request.operation === 'composer_model' ? await agent.composer.model(request.input.conversationId, request.input.modelId) : await agent.composer.get(request.input.conversationId);
+          const value = request.operation === 'composer_model' ? await agent.composer.model(request.input.conversationId, request.input.modelId, request.input.provider) : await agent.composer.get(request.input.conversationId);
           port.postMessage(validateComposerReply({ schemaVersion: 18, id: request.id, kind: 'composer', value }, request));
         } catch { port.postMessage({ schemaVersion: 18, id: request.id, kind: 'error', code: 'runtime_unavailable' }); }
         return;

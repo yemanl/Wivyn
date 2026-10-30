@@ -27,8 +27,8 @@ export function ProjectChip({ cwd, onPick, onClear, disabled }: { onClear?: () =
 
 export type Model = ComposerValue['models'][number];
 
-export function ModelMenu({ models, current, onChange, disabled }: { models: Model[]; current: string; onChange?: (id: string) => void; disabled?: boolean }) {
-  const selected = models.find(model => model.id === current);
+export function ModelMenu({ models, current, currentProvider, onChange, disabled }: { models: Model[]; current: string; currentProvider?: string | null | undefined; onChange?: (id: string, provider?: string) => void; disabled?: boolean }) {
+  const selected = models.find(model => model.id === current && (!currentProvider || model.provider === currentProvider)) ?? models.find(model => model.id === current);
   const providers = [...new Set(models.map(model => model.provider))];
   return (
     <DropdownMenu>
@@ -39,18 +39,26 @@ export function ModelMenu({ models, current, onChange, disabled }: { models: Mod
         </InputGroupButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="min-w-56">
-        {providers.map((provider, index) => (
-          <div key={provider}>
-            {index > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-xs text-subtle-foreground">{provider}</DropdownMenuLabel>
-            {models.filter(model => model.provider === provider).map(model => (
-              <DropdownMenuItem key={model.id} onSelect={() => onChange?.(model.id)}>
-                <span className="flex-1">{model.label}</span>
-                {model.id === current && <CheckIcon className="text-primary" aria-hidden="true" />}
-              </DropdownMenuItem>
-            ))}
-          </div>
-        ))}
+        {providers.map((provider, index) => {
+          const group = models.filter(model => model.provider === provider);
+          const groupLabel = group[0]?.providerName ?? provider;
+          return (
+            <div key={provider}>
+              {index > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuLabel className="text-xs text-subtle-foreground">{groupLabel}</DropdownMenuLabel>
+              {group.map(model => {
+                const isSelected = model.id === current && (!currentProvider || model.provider === currentProvider);
+                return (
+                  <DropdownMenuItem key={`${model.provider}/${model.id}`} onSelect={() => onChange?.(model.id, model.provider)}>
+                    <span className="flex-1">{model.label}</span>
+                    {model.contextWindow && <span className="font-mono text-[11px] text-subtle-foreground">{compact(model.contextWindow)}</span>}
+                    {isSelected && <CheckIcon className="text-primary" aria-hidden="true" />}
+                  </DropdownMenuItem>
+                );
+              })}
+            </div>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

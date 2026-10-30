@@ -17,8 +17,8 @@ const RegistrySchema = z.strictObject({ tasks: z.array(RowSchema).max(TASK_LIMIT
   for (const r of s.tasks) if ((r.status === 'completed') !== (r.answer !== null)) ctx.addIssue({ code: 'custom', message: 'invalid finality' });
 });
 /** Engine-only. Presence is sticky private history, even with zero runnable tasks. */
-export const BackgroundTasksDoc = defineDoc<{ tasks: Row[] }>({ kind: 'wivyn.tasks', version: 1, scope: 'session', initial: () => ({ tasks: [] }) });
-export const BindingDoc = defineDoc<{ binding: TaskCreate | null }>({ kind: 'wivyn.task.binding', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ binding: null }) });
+export const BackgroundTasksDoc = defineDoc<{ tasks: Row[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.tasks', version: 1, scope: 'session', initial: () => ({ tasks: [] }) });
+export const BindingDoc = defineDoc<{ binding: TaskCreate | null }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.task.binding', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ binding: null }) });
 /** Read before HTTP listening or ANY native progress. Corruption fails closed; absence alone is public. */
 export async function hasBackgroundTaskHistory(harness: Harness): Promise<boolean> {
   const value = await harness.snapshot(BackgroundTasksDoc, context);

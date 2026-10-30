@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -64,7 +64,7 @@ test('real Harness shell delta starts at dirty worktree, includes untracked, del
 });
 
 test('project capture bounds and private exclusions never become false additions or deletions', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'capture-bounds-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'capture-bounds-')));
   try {
     await exec('git', ['init', root]);
     await writeFile(join(root, 'normal.txt'), 'before');
@@ -87,7 +87,7 @@ test('project capture bounds and private exclusions never become false additions
 });
 
 test('real Harness shell ignore and unignore retain the actual deletion only', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'ignore-shell-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'ignore-shell-')));
   const project = join(root, 'project');
   await mkdir(project); await exec('git', ['init', project]);
   await writeFile(join(project, 'visible.txt'), 'unchanged');
@@ -181,7 +181,7 @@ for (const tracked of [false, true]) for (const tool of ['write', 'edit']) {
 
 for (const tracked of [false, true]) for (const ignoredBefore of [false, true]) {
   test(`Git exclusion transitions never fabricate a change, tracked=${tracked}, ignoredBefore=${ignoredBefore}`, async () => {
-    const root = await mkdtemp(join(tmpdir(), 'ignore-transition-'));
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'ignore-transition-')));
     try {
       await exec('git', ['init', root]);
       await writeFile(join(root, 'visible.txt'), 'unchanged fixture');
@@ -202,7 +202,7 @@ for (const tracked of [false, true]) for (const ignoredBefore of [false, true]) 
 
 for (const git of [false, true]) for (const recover of [false, true]) {
   test(`native filesystem write before tool settlement retains evidence, git=${git}, recovery=${recover}`, async () => {
-    const root = await mkdtemp(join(tmpdir(), 'write-window-'));
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'write-window-')));
     const project = join(root, 'project'); const home = join(root, 'home');
     await mkdir(project);
     if (git) await exec('git', ['init', project]);

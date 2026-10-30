@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "pnpm -r typecheck && tsc --noEmit -p tests/desktop/tsconfig.json && tsc --noEmit -p tests/renderer/tsconfig.json",
-    "test": "tsx --conditions=development --test 'packages/accord/src/**/*.test.ts' 'apps/heartwood/src/**/*.test.ts' 'apps/desktop/src/**/*.test.ts' 'apps/pergola/src/**/*.test.ts' && node --test 'scripts/*.test.mjs'",
+    "test": "node scripts/test-isolated.mjs && node --test 'scripts/*.test.mjs'",
     "test:renderer": "tsx --conditions=development --test tests/renderer/*.test.ts",
     "smoke": "pnpm exec tsx --conditions=development scripts/smoke.ts",
     "build": "pnpm -r build",

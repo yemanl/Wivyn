@@ -27,7 +27,7 @@ const PolicySchema = z.strictObject({
 }).refine(value => new Set(value.suppressions.map(item => `${item.kind}:${item.key}`)).size === value.suppressions.length)
   .refine(value => !value.suppressionOverflow || !value.automaticEnabled);
 export type MemoryPolicy = z.infer<typeof PolicySchema>;
-export const MemoryPolicyDoc = defineDoc<MemoryPolicy>({
+export const MemoryPolicyDoc = defineDoc<MemoryPolicy>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.memory.policy', version: 1, scope: 'session',
   initial: () => ({ automaticEnabled: true, suppressionOverflow: false, suppressions: [] }),
 });

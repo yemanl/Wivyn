@@ -6,7 +6,7 @@ import { ASK_LIMITS } from '@wivyn/accord';
 export const ASK_TOOL = 'ask_owner';
 
 /** The answer, saved before the waiting call is woken, so a restart finds it instead of asking again. */
-const AskAnswerDoc = defineDocFamily<{ answer: string | null }, null>({
+const AskAnswerDoc = defineDocFamily<{ answer: string | null }, null>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.ask', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', family: true,
   initial: () => ({ answer: null }),
 });

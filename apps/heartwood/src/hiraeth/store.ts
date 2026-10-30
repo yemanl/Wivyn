@@ -38,7 +38,7 @@ const StateSchema = z.strictObject({
 // Native documents contain JSON values; optional properties are absent, never undefined.
 type Canonical<T> = T extends (infer U)[] ? Canonical<U>[] : T extends object ? { [K in keyof T]: Canonical<Exclude<T[K], undefined>> } : T;
 type State = Canonical<z.infer<typeof StateSchema>>;
-export const MemoryStoreDoc = defineDoc<State>({
+export const MemoryStoreDoc = defineDoc<State>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.memory.store', version: 3, scope: 'session',
   migrate(value, version) {
     if (version !== 2) throw new MemoryStoreError('corrupt_store');

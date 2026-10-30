@@ -19,7 +19,7 @@ export function validateSettings(value: unknown): SkillSettings {
   const parsed = SettingsSchema.safeParse(value);
   return parsed.success ? parsed.data : fail('settings_unavailable');
 }
-export const SkillSettingsDoc = defineDoc<SkillSettings>({
+export const SkillSettingsDoc = defineDoc<SkillSettings>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.skills.settings', version: 1, scope: 'session',
   initial: () => ({ schemaVersion: 1, enabled: [] }),
 });

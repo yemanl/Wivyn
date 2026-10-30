@@ -132,7 +132,7 @@ test('policy corrupt/unsupported documents fail closed without repair or data lo
     [2, { automaticEnabled: true, suppressionOverflow: false, suppressions: [] }],
   ] as const) {
     const f = await fixture(t);
-    const unsafe = defineDoc({ kind: 'wivyn.memory.policy', version, scope: 'session', initial: () => JSON.parse(JSON.stringify(value)) as JsonObject });
+    const unsafe = defineDoc({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.memory.policy', version, scope: 'session', initial: () => JSON.parse(JSON.stringify(value)) as JsonObject });
     await f.harness.commit(async tx => { await tx.doc(unsafe); }, context);
     const row = await f.store.create(manual());
     await assert.rejects(f.apply({ action: 'add', candidate: candidate() }));

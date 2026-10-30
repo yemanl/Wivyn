@@ -256,7 +256,7 @@ test('deadline denial is durable; revocation and backward clock recovery forbid 
   } finally { second.service.dispose(); await second.harness.close(context); await g.close(); }
 });
 
-const SyntheticAuthority = defineDoc<{ binds: number; taskId: string | null }>({ kind: 'synthetic.b.authority', version: 1, scope: 'session', initial: () => ({ binds: 0, taskId: null }) });
+const SyntheticAuthority = defineDoc<{ binds: number; taskId: string | null }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'synthetic.b.authority', version: 1, scope: 'session', initial: () => ({ binds: 0, taskId: null }) });
 for (const status of ['reserved', 'blocked'] as const) test(`A-shaped ${status}/null admission binds atomically, recovers ACK and rejects immutable conflicts`, async () => {
   const f = await fixture(); const opened = await f.open(); let harness = opened.harness; opened.service.dispose(); let revoked = false; let rejectBind = true;
   const makeService = () => createTaskLifecycleService({ harness, coordinate: async op => op(), policy: { registered: f.registered, configuration: async (_tx, _origin, ceiling) => revoked ? null : ({ agent: { model: f.provider.model!, tools: [], extensions: [], cwd: null }, ceiling }) },

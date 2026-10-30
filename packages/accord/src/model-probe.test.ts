@@ -8,5 +8,5 @@ test('model probes enforce strict input, correlation, operation and bounded repl
   const reply = { schemaVersion: 19, id: request.id, kind: 'model_discover', models: ['first'] };
   assert.equal(validateModelProbeReply(reply, request).kind, 'model_discover');
   for (const invalid of [{ ...reply, id: randomUUID() }, { ...reply, apiKey: 'secret' }, { ...reply, models: Array(257).fill('first') }, { schemaVersion: 19, id: request.id, kind: 'model_test' }]) assert.throws(() => validateModelProbeReply(invalid, request));
-  for (const invalid of [{ ...request, operation: 'fetch' }, { ...request, extra: true }, { ...request, input: { ...request.input, baseUrl: 'https://user:password@example.com/v1' } }]) assert.equal(ModelProbeRequestSchema.safeParse(invalid).success, false);
+  for (const invalid of [{ ...request, operation: 'fetch' }, { ...request, extra: true }, { ...request, operation: 'model_test' }, { ...request, input: { ...request.input, baseUrl: 'https://user:password@example.com/v1' } }]) assert.equal(ModelProbeRequestSchema.safeParse(invalid).success, false);
 });

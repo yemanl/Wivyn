@@ -51,9 +51,9 @@ export function Composer({ conversationId, engine, archived, project }: { conver
   const [controls, reloadControls, replaceControls] = useBridgeRead(wivyn => wivyn.composer.get(conversationId), { deps: [conversationId], everyMs: 2000 });
   const [changing, setChanging] = useState(false);
   const [controlError, setControlError] = useState('');
-  async function changeModel(modelId: string) {
+  async function changeModel(modelId: string, provider?: string) {
     setChanging(true); setControlError('');
-    try { replaceControls(await bridge().composer.model(conversationId, modelId)); }
+    try { replaceControls(await bridge().composer.model(conversationId, modelId, provider)); }
     catch { setControlError('模型切换未确认，请刷新后核对。'); reloadControls(); }
     finally { setChanging(false); }
   }
@@ -120,7 +120,7 @@ export function Composer({ conversationId, engine, archived, project }: { conver
         <PromptInputFooter>
           <div className="flex min-w-0 flex-1 items-center gap-1">
             <ProjectChip cwd={project?.cwd ?? null} onPick={() => void chooseProject()} onClear={() => void clearProject()} disabled={readOnly || changing || projectLocked} />
-            <ModelMenu models={controls.status === 'ready' ? controls.value.models : []} current={controls.status === 'ready' ? controls.value.current ?? '未配置模型' : controls.status === 'failed' ? '模型读取失败' : '读取模型…'} onChange={modelId => void changeModel(modelId)} disabled={readOnly || changing || locked || active} />
+            <ModelMenu models={controls.status === 'ready' ? controls.value.models : []} current={controls.status === 'ready' ? controls.value.current ?? '未配置模型' : controls.status === 'failed' ? '模型读取失败' : '读取模型…'} currentProvider={controls.status === 'ready' ? controls.value.currentProvider : undefined} onChange={(modelId, provider) => void changeModel(modelId, provider)} disabled={readOnly || changing || locked || active} />
             <div className="ml-auto">
               {controls.status === 'ready' && controls.value.context && <ContextUsage used={controls.value.context.tokens} limit={controls.value.context.limit} context={controls.value.context} />}
             </div>

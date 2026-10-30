@@ -19,7 +19,7 @@ export function validateSettings(value: unknown): McpSettings {
   const parsed = McpSettingsSchema.safeParse(value);
   return parsed.success ? parsed.data : fail('settings_unavailable');
 }
-export const McpSettingsDoc = defineDoc<McpSettings>({ kind: 'wivyn.mcp.settings', version: 2, scope: 'session', initial: initialSettings,
+export const McpSettingsDoc = defineDoc<McpSettings>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.mcp.settings', version: 2, scope: 'session', initial: initialSettings,
   migrate(value, version) {
     if (version !== 1) fail('settings_unavailable');
     const parsed = McpSettingsSchema.safeExtend({ privateHistory: z.boolean().optional() }).refine(v => v.privateHistory !== false || v.servers.length === 0).safeParse(value);

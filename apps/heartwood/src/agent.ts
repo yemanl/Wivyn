@@ -1,5 +1,5 @@
 import { createModels } from '@earendil-works/pi-ai';
-import { COMPACTION_POLICY, contextUsage } from './composer.js';
+import { compactionSettingsFor, contextUsage } from './composer.js';
 import { ComposerValueSchema } from '@wivyn/accord';
 import { AgentDoc } from '@earendil-works/pi-durable';
 import { ordinaryNativeConversation } from './tasks/native-provenance.js';
@@ -47,7 +47,7 @@ import { createInboxService } from './inbox/index.js';
 import { createDeliverySource } from './delivery.js';
 import { attachActivity } from './activity/stream.js';
 
-const WebHistory = defineDoc<{ revoked: boolean }>({ kind: 'wivyn.web.history', version: 2, scope: 'session', initial: () => ({ revoked: false }),
+const WebHistory = defineDoc<{ revoked: boolean }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.web.history', version: 2, scope: 'session', initial: () => ({ revoked: false }),
   migrate(value, version) {
     if (version !== 1) throw new Error('corrupt_store');
     const { private: obsolete, ...state } = z.strictObject({ private: z.boolean().optional(), revoked: z.boolean() }).parse(value);
@@ -55,26 +55,26 @@ const WebHistory = defineDoc<{ revoked: boolean }>({ kind: 'wivyn.web.history', 
   } });
 const context = BACKGROUND_CONTEXT;
 const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.conversationId, requests: z.array(z.strictObject({ requestId: SubmissionSchema.shape.requestId, message: SubmissionSchema.shape.message })) });
-const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string }[] }>({
+const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
   initial: () => ({ conversationId: randomUUID(), requests: [] }),
 });
 // Result references cannot become automatic-memory evidence.
-const RequestOrigin = defineDocFamily<{ origin: 'private' | 'unknown' | 'reference' }, null>({
+const RequestOrigin = defineDocFamily<{ origin: 'private' | 'unknown' | 'reference' }, null>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.request-origin', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', family: true,
   initial: () => ({ origin: 'unknown' }),
 });
-const ResultReferenceDoc = defineDocFamily<{ resultId: string | null }, null>({
+const ResultReferenceDoc = defineDocFamily<{ resultId: string | null }, null>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.result-reference', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', family: true,
   initial: () => ({ resultId: null }),
 });
-const LearningBoundary = defineDoc<{ after: number }>({
+const LearningBoundary = defineDoc<{ after: number }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.memory.learning-boundary', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ after: 0 }),
 });
 const RegistrySchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema.extend({ nativeId: z.number().int().nonnegative() })).min(1) }).superRefine((value, ctx) => {
   for (const key of ['conversationId', 'nativeId'] as const) if (new Set(value.conversations.map(item => item[key])).size !== value.conversations.length) ctx.addIssue({ code: 'custom', message: 'Duplicate conversation identity' });
 });
-const Conversations = defineDoc<{ conversations: { conversationId: string; nativeId: number; title: string; createdAt: string; updatedAt: string; archived: boolean; project?: { cwd: string; branch: string | null } | null }[] }>({
+const Conversations = defineDoc<{ conversations: { conversationId: string; nativeId: number; title: string; createdAt: string; updatedAt: string; archived: boolean; project?: { cwd: string; branch: string | null } | null }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.conversations', version: 1, scope: 'session', initial: () => ({ conversations: [] }),
 });
 function metadata(conversationId: string) {
@@ -296,7 +296,9 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
     registry.install(ask.extension);
     for (const extension of extensions) registry.install(extension);
     const harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'rings.sqlite')), {
-      models: liveModels, registry, env: tendrilEnv, settings: { compaction: COMPACTION_POLICY }, onReport: () => {},
+      models: liveModels, registry, env: tendrilEnv,
+      settings: () => ({ compaction: compactionSettingsFor(liveModels, provider.compaction) }),
+      onReport: () => {},
     }, context);
     opened = harness;
     memory = createMemoryStore(harness);
@@ -585,17 +587,24 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
       const model = agent.model && liveModels.getModel(agent.model.provider, agent.model.modelId);
       const live = await harness.snapshot(LiveDoc, conversation.id, context);
       return ComposerValueSchema.parse({ conversationId: id,
-        models: liveModels.getModels().map(item => ({ id: item.id, label: item.name, provider: item.provider })),
+        models: liveModels.getModels().map(item => ({
+          id: item.id,
+          label: item.name,
+          provider: item.provider,
+          providerName: liveModels.getProvider(item.provider)?.name ?? item.provider,
+          contextWindow: item.contextWindow,
+        })),
         current: agent.model?.modelId ?? null,
-        context: model ? contextUsage(await conversation.context(context), model.contextWindow, Boolean(live?.compactions?.length)) : null });
+        currentProvider: agent.model?.provider ?? null,
+        context: model ? contextUsage(await conversation.context(context), model.contextWindow, Boolean(live?.compactions?.length), provider.compaction) : null });
     }
     return {
       composer: {
         get: composerSnapshot,
-        async model(id: string, modelId: string) {
+        async model(id: string, modelId: string, providerId?: string) {
           if (closing) throw new Error('runtime_unavailable');
           const { conversation } = await lookup(ConversationIdSchema.parse(id));
-          const model = liveModels.getModels().find(item => item.id === modelId);
+          const model = providerId ? liveModels.getModel(providerId, modelId) : liveModels.getModels().find(item => item.id === modelId);
           if (!model) throw new Error('invalid_request');
           await conversation.configure({ model: { provider: model.provider, modelId: model.id } }, context);
           return composerSnapshot(id);
@@ -608,9 +617,11 @@ export async function openAgent({ dataDirectory = resolve('data'), home = wivynH
         async model(input: import('@wivyn/accord').ModelInput) {
           const next = await modelSettings.save(input);
           next.installDispatchGate?.(providerGate);
+          liveModels.clearProviders();
           for (const item of next.models.getProviders()) liveModels.setProvider(item);
           provider.models = next.models;
           provider.model = next.model;
+          provider.compaction = next.compaction;
           provider.readiness = next.readiness;
           readiness = next.readiness;
           automaticInference = createAutomaticInference(provider);

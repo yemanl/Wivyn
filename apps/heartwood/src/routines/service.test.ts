@@ -13,7 +13,7 @@ import type { OccurrenceAdmission, RoutineTaskPort } from '../proactive-ports.js
 import { providerFromEnvironment } from '../provider.js';
 import { createRoutineService } from './service.js';
 import { Documents, Manifest, RoutineError, hasRoutineHistory, put } from './storage.js';
-const Tasks = defineDoc<{ rows: { occurrenceId: string; hash: string; summary: TaskSummary; nativeId: number }[] }>({ kind: 'test.routines.tasks', scope: 'session', version: 1, initial: () => ({ rows: [] }) });
+const Tasks = defineDoc<{ rows: { occurrenceId: string; hash: string; summary: TaskSummary; nativeId: number }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'test.routines.tasks', scope: 'session', version: 1, initial: () => ({ rows: [] }) });
 async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), 'wivyn-routines-'));
   const open = async () => Harness.open(await openNodeSqliteStorage(join(dir, 'db.sqlite')), { registry: createRegistry(), models: providerFromEnvironment({}).models, onReport() {} }, context);

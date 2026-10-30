@@ -364,7 +364,8 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await openSettings(page);
   await page.getByLabel('Base URL', { exact: true }).fill(desktop.modelBaseUrl);
   await page.getByLabel('模型 ID', { exact: true }).fill('offline');
-  await page.getByLabel('其他模型 ID', { exact: true }).fill('offline-second');
+  await page.getByLabel('添加其他模型 ID', { exact: true }).fill('offline-second');
+  await page.getByRole('button', { name: '添加模型', exact: true }).click();
   await page.getByLabel('API Key', { exact: true }).fill('offline-fixture-key');
   await page.getByRole('button', { name: '获取模型', exact: true }).click();
   await expect(page.getByText('已发现 2 个模型，可选择或手动填写。')).toBeVisible();
@@ -387,7 +388,7 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await expect(page.getByText(ANSWER, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '模型：offline', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: '模型：offline', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'offline-second', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^offline-second/ }).click();
   await expect(page.getByRole('button', { name: '模型：offline-second', exact: true })).toBeVisible();
   const conversations = await page.evaluate(() => window.wivyn.listConversations());
   const firstId = conversations.selectedConversationId!;

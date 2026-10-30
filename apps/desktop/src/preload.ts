@@ -221,9 +221,9 @@ const bridge: DesktopBridge = {
       if (reply.kind === 'error') throw new Error(reply.code);
       return reply.value;
     },
-    async model(...args: [string, string]) {
-      if (args.length !== 2) throw new Error('invalid_request');
-      const request = ComposerRequestSchema.parse({ schemaVersion: 18, id: globalThis.crypto.randomUUID(), operation: 'composer_model', input: { conversationId: args[0], modelId: args[1] } });
+    async model(...args: [string, string, string?]) {
+      if (args.length < 2 || args.length > 3) throw new Error('invalid_request');
+      const request = ComposerRequestSchema.parse({ schemaVersion: 18, id: globalThis.crypto.randomUUID(), operation: 'composer_model', input: { conversationId: args[0], modelId: args[1], ...(args[2] ? { provider: args[2] } : {}) } });
       const reply = validateComposerReply(await ipcRenderer.invoke('wivyn:composer', request), request);
       if (reply.kind === 'error') throw new Error(reply.code);
       return reply.value;

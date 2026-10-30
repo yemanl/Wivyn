@@ -25,17 +25,17 @@ type Checkpoint = z.infer<typeof checkpointSchema>;
 type Result = { status: 'applied' | 'skipped'; count: number };
 type Runtime = TaskRuntime<Job, Checkpoint, Result, object>;
 const receiptSchema = z.strictObject({ taskId: integer.nullable(), status: z.enum(['reserved', 'applied', 'skipped']) });
-export const AutomaticReceipt = defineDocFamily<z.infer<typeof receiptSchema>, null>({
+export const AutomaticReceipt = defineDocFamily<z.infer<typeof receiptSchema>, null>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.memory.extract.receipt', version: 1, scope: 'session', family: true,
   initial: () => ({ taskId: null, status: 'reserved' }),
 });
 const cursorSchema = z.strictObject({ conversationId: z.uuid(), after: integer, answerOffset: integer, initialized: z.boolean() });
-export const AutomaticCursor = defineDocFamily<z.infer<typeof cursorSchema>, string>({
+export const AutomaticCursor = defineDocFamily<z.infer<typeof cursorSchema>, string>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.memory.extract.cursor', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', family: true,
   initial: conversationId => ({ conversationId, after: 0, answerOffset: 0, initialized: false }),
 });
 const capacitySchema = z.strictObject({ active: integer.max(AUTOMATIC_LIMITS.active) });
-const Capacity = defineDoc<z.infer<typeof capacitySchema>>({ kind: 'wivyn.memory.extract.capacity', version: 1, scope: 'session', initial: () => ({ active: 0 }) });
+const Capacity = defineDoc<z.infer<typeof capacitySchema>>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.memory.extract.capacity', version: 1, scope: 'session', initial: () => ({ active: 0 }) });
 const receiptKey = (job: Pick<Job, 'conversationId' | 'requestId'>) => `${job.conversationId}/${job.requestId}`;
 function checked<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.parse(value);
@@ -140,7 +140,7 @@ export function createAutomaticMemory(ports: AutomaticPorts) {
         const job = checked(jobSchema, current.input);
         const state = checked(checkpointSchema, current.state.checkpoint);
         if (state.phase !== 'extract') throw new Error('invalid_automatic_phase');
-        if (state.retryAt > runtime.now()) await runtime.sleep(state.retryAt, context);
+        if (state.retryAt > runtime.now()) { await runtime.sleepUntil(state.retryAt, state, context); return; }
         let raw: string | undefined;
         let dispatched = false;
         try {

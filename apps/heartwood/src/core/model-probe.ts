@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ModelInput, ModelProbeCode } from '@wivyn/accord';
+import type { ModelProbeCode, ModelProbeInput } from '@wivyn/accord';
 
 export class ModelProbeError extends Error {
   constructor(readonly code: ModelProbeCode) { super(code); }
@@ -8,12 +8,13 @@ const modelList = z.object({ data: z.array(z.object({ id: z.string().trim().min(
 const completion = z.object({ choices: z.array(z.object({ message: z.object({ role: z.literal('assistant'), content: z.string().trim().min(1) }) })).min(1) });
 const chunk = z.object({ choices: z.array(z.object({ delta: z.object({ content: z.string().optional() }), finish_reason: z.string().nullable().optional() })) });
 
-export async function probeModel(input: ModelInput, operation: 'model_discover' | 'model_test', timeout = 10_000): Promise<string[]> {
+export async function probeModel(input: ModelProbeInput & { apiKey: string }, operation: 'model_discover' | 'model_test', timeout = 10_000): Promise<string[]> {
   const signal = AbortSignal.timeout(timeout);
   try {
-    const response = await fetch(`${input.baseUrl.replace(/\/+$/, '')}/${operation === 'model_discover' ? 'models' : 'chat/completions'}`, {
+    const url = input.baseUrl.replace(/\/+$/, '') + '/' + (operation === 'model_discover' ? 'models' : 'chat/completions');
+    const response = await fetch(url, {
       method: operation === 'model_discover' ? 'GET' : 'POST', redirect: 'error', signal,
-      headers: { Authorization: `Bearer ${input.apiKey}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + input.apiKey, 'Content-Type': 'application/json' },
       ...(operation === 'model_test' ? { body: JSON.stringify({ model: input.modelId, messages: [{ role: 'user', content: 'Reply OK.' }], max_tokens: 16, stream: false }) } : {}),
     });
     if (!response.ok) {

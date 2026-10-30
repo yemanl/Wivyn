@@ -1,5 +1,9 @@
 # Implementation status
 
+## Multi-provider model configuration and dynamic compaction (WIVYN-54)
+
+Settings → 模型 supports managing up to 16 OpenAI-compatible providers (`providers[]`, `defaultModel: { provider, modelId }`, `compaction: { enabled, thresholdPercent }`), each with isolated write-only API Keys (`0600` in `~/.wivyn/config.json`) and up to 64 models with per-model `contextWindow` (4K–4M, presets 32K/64K/128K/200K/256K/1M), `maxTokens` (presets 4K/8K/16K/32K/64K), and `reasoning` capability. Discovery lists checkboxes and one-click default selection alongside custom model addition and per-model connection tests. Pi Durable / Pi AI / Chord are upgraded to `1.4.0`; Heartwood registers all enabled providers into `liveModels` and configures `settings.compaction.modelOverrides` keyed by `provider/modelId` via `compactionPolicyFor(contextWindow, compaction)`. Switching models in the Composer (grouped by provider display name) immediately updates the context ring and 200-cell character grid with that model's `limit`, `blockingAt`, and `backgroundAt` thresholds.
+
 ## Linear-style tabs and appearance settings (WIVYN-53, WIVYN-52)
 
 Tabs follow Linear's proportions: solid 26px plates, 216px wide and shrinking to 96px, 6px corners and 8px apart. The tab in front is white with a hairline contact shadow (`--shadow-tab`); the others sit a step lighter than the strip (`bg-tab`). Each tab leads with the working dango or a quiet bubble. Settings has a new 外观 section with a live miniature of the conversation backdrop (start page or reading). The owner picks the light's colour (紫藤, 月光, 晨曦, 暮金; palettes in `theme.css` by `data-light`), its strength, whether it drifts and whether the corner pool shows, and how much paper veils the wisteria while reading (the start page veil scales with it). The look is a renderer preference in local storage (`wivyn.appearance`), applied to the document root before React renders, so a new light repaints the lit art once in its own palette; strength and paper are CSS variables and never repaint. Rendered in the browser preview at 1440×900; not yet checked in the native window.
@@ -67,7 +71,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 
 | Capability | State | Evidence |
 | --- | --- | --- |
-| Pinned runtime and tooling | Pi Durable / Pi AI / Chord 1.2.0; Node 22.22.3; pnpm 10.6.0 | Frozen lockfile, installed declarations/source, offline integration tests |
+| Pinned runtime and tooling | Pi Durable / Pi AI / Chord 1.4.0; Node 22.22.3; pnpm 10.6.0 | Frozen lockfile, installed declarations/source, offline integration tests |
 | Electron desktop | Electron 44.7.2 / Playwright 1.64.1; Engine utilityProcess with Node 24.21.0 | Actual window tests, process cleanup, [E2E](E2E.md) |
 | Durable conversations | Merged PR #22: create, select, rename, archive/restore real ownerless native conversations | Migration, isolation and recovery evidence |
 | Existing-data upgrade | Preserves root public UUID, admissions v1, ordered requests, committed answers and pending work; registry bootstrap is idempotent | Historical `59cff6d` adapter generates real SQLite upgrade fixture; repeated keyless reopen |

@@ -29,7 +29,7 @@ export async function isGitProject(cwd: string) {
 }
 export type TurnDelta = { files: { path: string; diff: string }[]; incomplete: boolean; skipped: number; scope: 'project' | 'tools' };
 type TurnCapture = { requestId: string; project: ProjectCapture | null; intents: FileChangeCapture[]; uncertain: boolean; delta: TurnDelta | null };
-export const TurnChangesDoc = defineDoc<{ turns: TurnCapture[] }>({
+export const TurnChangesDoc = defineDoc<{ turns: TurnCapture[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.turn-changes', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ turns: [] }),
 });
 
@@ -65,6 +65,7 @@ export async function captureText(path: string, cwd?: string): Promise<string | 
 export async function captureProject(cwd: string): Promise<ProjectCapture | null> {
   const options = gitOptions;
   try {
+    cwd = await realpath(cwd);
     await exec('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], options);
   } catch { return null; }
   try {

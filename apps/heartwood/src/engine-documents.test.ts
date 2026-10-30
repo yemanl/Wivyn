@@ -33,7 +33,7 @@ for (const entry of cases) test(`prior engine-v2 ${entry.kind} reopens and commi
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-document-upgrade-'));
   const open = async () => Harness.open(await openNodeSqliteStorage(join(directory, 'rings.sqlite')), { registry: createRegistry(), models: createModels() }, context);
   let harness = await open();
-  const prior = defineDoc({ kind: entry.kind, version: entry.version, scope: 'session', initial: () => JSON.parse(JSON.stringify(entry.value)) });
+  const prior = defineDoc({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: entry.kind, version: entry.version, scope: 'session', initial: () => JSON.parse(JSON.stringify(entry.value)) });
   const expected = Object.fromEntries(Object.entries(entry.value).filter(([key]) => key !== entry.obsolete));
   try {
     await harness.commit(async tx => { await tx.doc(prior); }, context);
@@ -50,7 +50,7 @@ for (const entry of cases) for (const corruption of ['unknown field', 'malformed
   const open = async () => Harness.open(await openNodeSqliteStorage(join(directory, 'rings.sqlite')), { registry: createRegistry(), models: createModels() }, context);
   let harness = await open();
   const value = corruption === 'unknown field' ? { ...entry.value, unexpected: true } : { ...entry.value, [entry.obsolete]: 'invalid' };
-  const prior = defineDoc({ kind: entry.kind, version: entry.version, scope: 'session', initial: () => JSON.parse(JSON.stringify(value)) });
+  const prior = defineDoc({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: entry.kind, version: entry.version, scope: 'session', initial: () => JSON.parse(JSON.stringify(value)) });
   try {
     await harness.commit(async tx => { await tx.doc(prior); }, context);
     await harness.close(context); harness = await open();
@@ -65,11 +65,11 @@ test('prior engine-v2 web history and delivery journal reopen through production
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-agent-upgrade-'));
   const home = join(directory, 'home');
   const harness = await Harness.open(await openNodeSqliteStorage(join(directory, 'rings.sqlite')), { registry: createRegistry(), models: createModels() }, context);
-  const web = defineDoc({ kind: 'wivyn.web.history', version: 1, scope: 'session', initial: () => ({ private: true, revoked: true }) });
+  const web = defineDoc({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.web.history', version: 1, scope: 'session', initial: () => ({ private: true, revoked: true }) });
   const proposalId = randomUUID();
   const event = { eventId: randomUUID(), sequence: 1, conversationId: randomUUID(), at, target: { kind: 'action_approval' as const, proposalId }, taskId: null, routineId: null };
-  const delivery = defineDoc({ kind: 'wivyn.delivery', version: 1, scope: 'session', initial: () => ({ through: 4, count: 1, actions: [proposalId] }) });
-  const pages = defineDocFamily({ kind: 'wivyn.delivery.page', version: 1, scope: 'session', family: true, initial: () => ({ items: [event] }) });
+  const delivery = defineDoc({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.delivery', version: 1, scope: 'session', initial: () => ({ through: 4, count: 1, actions: [proposalId] }) });
+  const pages = defineDocFamily({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.delivery.page', version: 1, scope: 'session', family: true, initial: () => ({ items: [event] }) });
   await harness.commit(async tx => { await tx.doc(web); await tx.doc(delivery); await tx.doc(pages, '0', null); }, context);
   await harness.close(context);
   const reopened = await Harness.open(await openNodeSqliteStorage(join(directory, 'rings.sqlite')), { registry: createRegistry(), models: createModels() }, context);

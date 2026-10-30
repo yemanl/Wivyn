@@ -160,7 +160,7 @@ test('invalid persisted registry fails closed without replacing history or IDs',
   const agent = await openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) });
   const root = (await agent.snapshot()).conversationId;
   await agent.close();
-  const token = defineDoc<{ conversations: [] }>({ kind: 'wivyn.conversations', version: 1, scope: 'session', initial: () => ({ conversations: [] }) });
+  const token = defineDoc<{ conversations: [] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.conversations', version: 1, scope: 'session', initial: () => ({ conversations: [] }) });
   const harness = await Harness.open(await openNodeSqliteStorage(join(f.directory, 'rings.sqlite')), { models: providerFromEnvironment({}).models, registry: createRegistry() }, BACKGROUND_CONTEXT);
   await harness.commit(async tx => { (await tx.doc(token)).conversations = []; }, BACKGROUND_CONTEXT);
   await harness.close(BACKGROUND_CONTEXT);
@@ -168,7 +168,7 @@ test('invalid persisted registry fails closed without replacing history or IDs',
     await assert.rejects(openAgent({ dataDirectory: f.directory, provider: providerFromEnvironment({}) }));
     const reopened = await Harness.open(await openNodeSqliteStorage(join(f.directory, 'rings.sqlite')), { models: providerFromEnvironment({}).models, registry: createRegistry() }, BACKGROUND_CONTEXT);
     assert.deepEqual(await reopened.snapshot(token, BACKGROUND_CONTEXT), { conversations: [] });
-    const ledger = defineDoc<{ conversationId: string }>({ kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ conversationId: '' }) });
+    const ledger = defineDoc<{ conversationId: string }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ conversationId: '' }) });
     assert.equal((await reopened.snapshot(ledger, (await reopened.root(BACKGROUND_CONTEXT)).id, BACKGROUND_CONTEXT))?.conversationId, root);
     await reopened.close(BACKGROUND_CONTEXT);
   } finally { await f.close(); }

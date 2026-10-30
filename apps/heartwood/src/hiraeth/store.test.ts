@@ -180,7 +180,7 @@ test('present corrupt data and unknown native versions fail closed and remain un
   ]) {
     await t.test(JSON.stringify(value), async t => {
       const f = await fixture(t);
-      const unsafe = defineDoc({ kind: 'wivyn.memory.store', version: 2, scope: 'session', initial: () => value });
+      const unsafe = defineDoc({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.memory.store', version: 2, scope: 'session', initial: () => value });
       await f.harness.commit(async tx => { await tx.doc(unsafe); }, context);
       for (const action of [() => f.store.list(), () => f.store.get(randomUUID()), () => f.store.search({ query: 'x' }), () => f.store.create(input()), () => f.store.update({ id: randomUUID(), expectedRevision: 1, patch: {} }), () => f.store.remove({ id: randomUUID(), expectedRevision: 1 })]) {
         await assert.rejects(action(), code('corrupt_store'));
@@ -191,7 +191,7 @@ test('present corrupt data and unknown native versions fail closed and remain un
   }
   await t.test('newer native version', async t => {
     const f = await fixture(t);
-    const future = defineDoc({ kind: 'wivyn.memory.store', version: 4, scope: 'session', initial: () => ({ entries: [] }) });
+    const future = defineDoc({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100, kind: 'wivyn.memory.store', version: 4, scope: 'session', initial: () => ({ entries: [] }) });
     await f.harness.commit(async tx => { await tx.doc(future); }, context);
     await f.reopen();
     await assert.rejects(f.store.list(), /newer version/);

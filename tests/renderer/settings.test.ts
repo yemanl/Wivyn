@@ -12,7 +12,17 @@ test('real Settings sections reconcile a completed save and discard stale draft 
       import React, { useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { SettingsPage } from './SettingsPage';
-      const initial = { modelSource: 'environment', model: { provider: 'fixture', baseUrl: 'http://127.0.0.1:1/v1', modelId: 'old', configured: true }, skills: [], vines: [] };
+      const initial = {
+        modelSource: 'environment',
+        model: {
+          providers: [{ id: 'fixture', name: 'fixture', baseUrl: 'http://127.0.0.1:1/v1', enabled: true, configured: true, models: [{ id: 'old', contextWindow: 32_768, maxTokens: 4_096, reasoning: false }] }],
+          defaultModel: { provider: 'fixture', modelId: 'old' },
+          compaction: { enabled: true, thresholdPercent: 85 },
+          configured: true,
+        },
+        skills: [],
+        vines: [],
+      };
       let value = initial;
       const pending = {};
       window.fixture = {
@@ -24,7 +34,20 @@ test('real Settings sections reconcile a completed save and discard stale draft 
       const defer = action => new Promise((resolve, reject) => { pending[action] = { resolve, reject }; });
       window.wivyn = { settings: {
         get: async () => structuredClone(value),
-        model: async input => { await defer('save'); const { apiKey, ...model } = input; value = { ...value, modelSource: 'file', model: { ...model, configured: true } }; return structuredClone(value); },
+        model: async input => {
+          await defer('save');
+          value = {
+            ...value,
+            modelSource: 'file',
+            model: {
+              providers: input.providers.map(({ apiKey, ...p }) => ({ ...p, configured: true })),
+              defaultModel: input.defaultModel,
+              compaction: input.compaction,
+              configured: true,
+            },
+          };
+          return structuredClone(value);
+        },
         discover: () => defer('discover'),
         test: () => defer('test'),
       } };
@@ -72,7 +95,7 @@ test('real Settings sections reconcile a completed save and discard stale draft 
     await page.getByRole('button', { name: 'Vines', exact: true }).click();
     await expect(model).not.toBeVisible();
     await invoke('complete', 'save');
-    await expect.poll(async () => (await invoke('saved')).model.modelId).toBe('saved-across-tabs');
+    await expect.poll(async () => (await invoke('saved')).model.defaultModel.modelId).toBe('saved-across-tabs');
     await page.getByRole('button', { name: '模型', exact: true }).click();
     await expect(effective).toContainText('~/.wivyn/config.json');
     await expect(model).toHaveValue('saved-across-tabs');
@@ -128,7 +151,7 @@ test('real Settings sections reconcile a completed save and discard stale draft 
     await pending('save');
     await invoke('hide');
     await invoke('complete', 'save');
-    await expect.poll(async () => (await invoke('saved')).model.modelId).toBe('saved-while-hidden');
+    await expect.poll(async () => (await invoke('saved')).model.defaultModel.modelId).toBe('saved-while-hidden');
     await invoke('show');
     await expect(key).toHaveValue('');
     await expect(effective).toContainText('saved-while-hidden');
@@ -139,7 +162,7 @@ test('real Settings sections reconcile a completed save and discard stale draft 
     await invoke('leave');
     await expect(model).not.toBeVisible();
     await invoke('complete', 'save');
-    await expect.poll(async () => (await invoke('saved')).model.modelId).toBe('saved-outside-settings');
+    await expect.poll(async () => (await invoke('saved')).model.defaultModel.modelId).toBe('saved-outside-settings');
     await invoke('mount');
     await expect(model).toHaveValue('saved-outside-settings');
     await expect(key).toHaveValue('');
