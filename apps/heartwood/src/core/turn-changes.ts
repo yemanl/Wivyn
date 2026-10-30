@@ -174,7 +174,7 @@ export function createTurnChanges(harness: Harness, selected: (id: ConversationI
         return undefined;
       }) }),
       hook(ToolTask, { beforeTool: async (call, api) => {
-        if (!['read', 'ask_owner', 'memory_read', 'memory_search'].includes(call.name)) {
+        if (!['read', 'ask_owner', 'memory_read', 'memory_search', 'diagram_check'].includes(call.name)) {
           await harness.commit(async tx => {
             const turn = (await tx.doc(TurnChangesDoc, api.conversationId)).turns.find(item => item.delta === null);
             if (turn && !turn.project && !['write', 'edit'].includes(call.name)) turn.uncertain = true;

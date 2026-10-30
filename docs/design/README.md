@@ -37,7 +37,7 @@ Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conv
 | Drag and drop | `dnd-kit` | Conversation pin reordering |
 | Client state | Zustand | UI state only; Engine data stays in the existing hooks and IPC |
 | Toasts | Sonner | Drop its `next-themes` peer; there is one theme |
-| Markdown and code | Streamdown, shiki | Wivyn's answers as Markdown; code and file views highlighted by shiki's JavaScript engine with a CSS-variables theme from the tokens (granted 2026-10-23) |
+| Markdown and code | Streamdown, shiki, pele | Wivyn's answers as Markdown; code and file views highlighted by shiki's JavaScript engine with a CSS-variables theme from the tokens (granted 2026-10-23); ```mermaid blocks rendered as themed inline SVG by pele with links and images off (granted 2026-10-28, WIVYN-55) |
 
 `apps/pergola` enforces this table through [`apps/pergola/stack.json`](../../apps/pergola/stack.json); see [ADR-0011](../DECISIONS/0011-frontend-v2.md).
 

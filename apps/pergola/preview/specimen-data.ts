@@ -67,6 +67,12 @@ def summary(notes: list[str]) -> str:
 没有标注语言的代码块保持纯文本。
 \`\`\`
 
+\`\`\`mermaid
+flowchart LR
+  A[Pergola] -->|Accord IPC| B[Heartwood]
+  B --> C[(Rings SQLite)]
+\`\`\`
+
 原文里的 <section>HTML</section> 会被清理成安全的内容。`;
 
 export const streamingText = `我先读了 \`src/summary.ts\`，摘要的逻辑分成三步：

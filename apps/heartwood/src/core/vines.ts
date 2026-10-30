@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, access }  from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile, access } from 'node:fs/promises';
 import { join, dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
@@ -63,6 +63,25 @@ export async function openVines(home: string, registry: Registry, changed: () =>
   const timer = setInterval(() => { void sync().catch(() => {}); }, 750);
   timer.unref();
   return { sync, list: () => statuses, extensions: () => [...loaded.values()].map(value => value.extension), async close() { closed = true; clearInterval(timer); await queue; } };
+}
+
+const PELE_MANIFEST = "{\n  \"name\": \"Pele\",\n  \"description\": \"Mermaid 图表绘图指导与 diagram_check 语法预检\",\n  \"entry\": \"index.ts\"\n}\n";
+const PELE_VINE = "import { Type } from '@earendil-works/pi-ai';\nimport { defineExtension, defineTool, section } from '@earendil-works/pi-durable';\nimport { detectType, parse, PeleError } from 'pele';\n\nconst LIMITS = { limit: 50_000, maxEdges: 5_000 };\n\nconst guidance = `Replies can include \\`\\`\\`mermaid code blocks; Pergola renders them inline as themed SVG diagrams with Pele.\nUse a diagram when structure, flow, state transitions, sequences or entity relationships are clearer visually than in prose.\nPrefer standard Mermaid types (flowchart, sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram, gantt, mindmap, timeline, kanban, architecture-beta).\nKeep labels concise, avoid raw HTML tags or external images, and call diagram_check before sending complex diagrams so syntax errors are fixed first.`;\n\nexport default defineExtension({\n  name: 'pele',\n  sections: [section('pele', () => guidance)],\n  tools: [\n    defineTool({\n      name: 'diagram_check',\n      description: 'Validate Mermaid diagram syntax with Pele before including it in a reply or file.',\n      parameters: Type.Object({ source: Type.String() }),\n      replay: 'safe',\n      async execute({ source }) {\n        try {\n          const parsed = parse(source, LIMITS);\n          return {\n            output: [{\n              type: 'text',\n              text: JSON.stringify({ ok: true, type: detectType(source) ?? parsed.type, mermaidType: parsed.mermaidType }),\n            }],\n          };\n        } catch (error) {\n          if (error instanceof PeleError) {\n            return {\n              isError: true,\n              output: [{\n                type: 'text',\n                text: JSON.stringify({\n                  ok: false,\n                  code: error.code,\n                  type: error.type,\n                  mermaidType: error.mermaidType,\n                  line: error.line,\n                  column: error.column,\n                  snippet: error.snippet,\n                  message: error.message,\n                }),\n              }],\n            };\n          }\n          throw error;\n        }\n      },\n    }),\n  ],\n});\n";
+
+async function writeOnce(path: string, content: string) {
+  await writeFile(path, content, { flag: 'wx' }).catch(error => {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  });
+}
+
+/** Seed the default Pele Vine in `~/.wivyn/extensions/pele/` without overwriting owner edits. */
+export async function seedDefaultVines(home: string) {
+  const dir = join(home, 'extensions', 'pele');
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await Promise.all([
+    writeOnce(join(dir, 'manifest.json'), PELE_MANIFEST),
+    writeOnce(join(dir, 'index.ts'), PELE_VINE),
+  ]);
 }
 
 export function vineAuthoring(home: string) {

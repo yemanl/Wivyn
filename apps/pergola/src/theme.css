@@ -128,6 +128,33 @@
   --shiki-token-deleted: var(--rose);
   --shiki-token-changed: var(--fog);
 
+  /* Diagram colours for pele's CSS-variable theme (WIVYN-55): the same palette, never a new hue. Series 1–8
+   * walk wisteria, fog, moss and rose; no amber or gold. The SVG's own variable aliases live in its root's
+   * inline style, which the CSP strips, so MermaidBlock moves them into the CSSOM at insertion (MermaidBlock.tsx). */
+  --pele-bg: var(--surface);
+  --pele-fg: var(--ink);
+  --pele-fg-on-light: var(--ink);
+  --pele-fg-on-dark: #FFFFFF;
+  --pele-muted: var(--ink-2);
+  --pele-line: var(--ink-2);
+  --pele-surface: var(--well);
+  --pele-surface-alt: var(--tint);
+  --pele-border: var(--line-2);
+  --pele-accent: var(--wisteria);
+  --pele-critical: var(--rose);
+  --pele-error: var(--rose-ink);
+  --pele-series-1: var(--wisteria);
+  --pele-series-2: var(--fog);
+  --pele-series-3: var(--moss);
+  --pele-series-4: var(--rose);
+  --pele-series-5: var(--wisteria-ink);
+  --pele-series-6: var(--ink-2);
+  --pele-series-7: var(--petal);
+  --pele-series-8: var(--rose-ink);
+  --pele-font: var(--font-sans);
+  --pele-font-mono: var(--font-mono);
+  --pele-radius: 6px;
+
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
   /* System fonts only: the window loads nothing remote. */
   --font-serif: "Songti SC", "STSong", serif;

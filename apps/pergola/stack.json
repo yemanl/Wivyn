@@ -4,7 +4,7 @@
     { "job": "Runtime", "library": "React", "packages": ["react", "react-dom", "@types/react", "@types/react-dom", "@wivyn/accord"] },
     { "job": "Base components", "library": "shadcn/ui Nova (Radix)", "packages": ["radix-ui", "class-variance-authority", "cn", "cmdk"] },
     { "job": "Agent components", "library": "AI Elements, prompt-kit, Cult UI", "packages": ["use-stick-to-bottom", "@radix-ui/react-use-controllable-state", "ai", "nanoid"] },
-    { "job": "Markdown and code", "library": "Streamdown, shiki", "packages": ["streamdown", "shiki"] },
+    { "job": "Markdown and code", "library": "Streamdown, shiki, pele", "packages": ["streamdown", "shiki", "pele"] },
     { "job": "Styling", "library": "Tailwind CSS v4", "packages": ["tailwindcss", "@tailwindcss/vite"] },
     { "job": "Icons", "library": "Lucide", "packages": ["lucide-react"] },
     { "job": "Motion", "library": "Motion", "packages": ["motion"] },

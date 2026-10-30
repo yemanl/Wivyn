@@ -62,7 +62,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     assert.equal(outcomes(await agent.snapshot(a.conversationId))[0]?.outcome.status, 'pending');
     assert.deepEqual(outcomes(bs)[0]?.outcome, { status: 'answered', answer: 'Answer: B independent' });
     assert.deepEqual(outcomes(cs)[0]?.outcome, { status: 'answered', answer: 'Answer: C isolated' });
-    for (const call of f.calls) { assert.equal(call.messages.filter(item => item.role === 'user').length, 1); assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), ['ask_owner', 'bash', 'edit', 'memory_read', 'memory_search', 'read', 'tool_call', 'tool_search', 'write']); }
+    for (const call of f.calls) { assert.equal(call.messages.filter(item => item.role === 'user').length, 1); assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), ['ask_owner', 'bash', 'diagram_check', 'edit', 'memory_read', 'memory_search', 'read', 'tool_call', 'tool_search', 'write']); }
     await assert.rejects(agent.submit({ ...bi, message: 'changed' }), /request_id_conflict/);
     await assert.rejects(agent.snapshot(randomUUID()), /unknown_conversation/);
     await assert.rejects(agent.submit(input(randomUUID(), 'Unknown')), /unknown_conversation/);

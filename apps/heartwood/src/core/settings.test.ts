@@ -13,6 +13,7 @@ import { openAgent } from '../agent.js';
 import { providerFromEnvironment } from '../provider.js';
 import { createFileSkills } from './file-skills.js';
 import { openVines } from './vines.js';
+import { prepareHome } from './mien.js';
 import { openPlugins } from './plugins.js';
 
 async function until(check: () => Promise<boolean>) { for (let i = 0; i < 300; i++) { if (await check()) return; await pause(20); } assert.fail('Timed out'); }
@@ -115,6 +116,46 @@ test('Vines executes a real TS extension, replaces it live, retains a valid vers
     await rm(path); await vines.sync();
     assert.equal(registry.snapshot().installed().some(item => item.name === 'example'), false); assert.equal(changes, 3);
   } finally { await vines.close(); await rm(home, { recursive: true, force: true }); }
+});
+
+test('prepareHome seeds the default Pele Vine once and diagram_check validates Mermaid syntax', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'wivyn-pele-vine-'));
+  const registry = createRegistry();
+  try {
+    await prepareHome(home);
+    const vines = await openVines(home, registry, async () => {});
+    try {
+      const status = vines.list().find(item => item.name === 'Pele');
+      assert.equal(status?.status, 'loaded');
+      const extension = registry.snapshot().installed().find(item => item.name === 'pele');
+      assert.ok(extension);
+      const rendered = await extension.sections?.[0]?.render({} as Parameters<NonNullable<typeof extension.sections>[number]['render']>[0], BACKGROUND_CONTEXT);
+      assert.match(rendered ?? '', /diagram_check/);
+      const tool = extension.tools?.find(item => item.name === 'diagram_check');
+      assert.ok(tool);
+      const api = {} as Parameters<typeof tool.execute>[1];
+      const valid = await tool.execute({ source: 'flowchart LR\n  A[Pergola] --> B[Heartwood]' }, api, BACKGROUND_CONTEXT);
+      assert.equal(valid.isError, undefined);
+      assert.deepEqual(JSON.parse((valid.output?.[0] as { text: string }).text), { ok: true, type: 'flowchart', mermaidType: 'flowchart-v2' });
+      const invalid = await tool.execute({ source: 'flowchart LR\n  A -->' }, api, BACKGROUND_CONTEXT);
+      assert.equal(invalid.isError, true);
+      const error = JSON.parse((invalid.output?.[0] as { text: string }).text);
+      assert.equal(error.ok, false);
+      assert.equal(error.code, 'syntax');
+      assert.equal(typeof error.line, 'number');
+      assert.equal(typeof error.column, 'number');
+      assert.equal(typeof error.snippet, 'string');
+    } finally {
+      await vines.close();
+    }
+    const indexPath = join(home, 'extensions', 'pele', 'index.ts');
+    const custom = (await readFile(indexPath, 'utf8')) + '\n// owner customization\n';
+    await writeFile(indexPath, custom);
+    await prepareHome(home);
+    assert.equal(await readFile(indexPath, 'utf8'), custom);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 test('invalid Web configuration rejects before any MCP subprocess starts', async () => {

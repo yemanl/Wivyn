@@ -89,7 +89,7 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Switch | shadcn/ui radix-nova (`shadcn add switch`) | none |
 | Select, Checkbox | shadcn/ui radix-nova (`shadcn add select checkbox`) | Checkbox: `"use client"` removed |
 | Trace row | AI Elements Trace pattern, hand-written on the existing Collapsible | Content-kind bodies instead of tool-specific ones; live titles shimmer (prompt-kit Text shimmer); a bud while a step works, ✓ or × once done; two or more tool calls in a row fold into one card that stays open while any works (WIVYN-48) |
-| Markdown | `streamdown` | Always streaming mode, so a saved answer keeps the live one's elements; code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); only the code copy control; Chinese labels; links and file-path code spans open through Main, never in the window; harden is left out so relative paths survive (raw HTML is still sanitised); headings render as quiet 13px section labels at every level (WIVYN-48) |
+| Markdown | `streamdown`, `pele` | Always streaming mode, so a saved answer keeps the live one's elements; code highlighting through our own shiki plugin (CSS-variables theme, JavaScript engine, no WASM); `mermaid` blocks rendered as themed inline SVG by `MermaidBlock` (`pele`, links and images off, inline styles moved to CSSOM for CSP); only the code copy control; Chinese labels; links and file-path code spans open through Main, never in the window; harden is left out so relative paths survive (raw HTML is still sanitised); headings render as quiet 13px section labels at every level (WIVYN-48, WIVYN-55) |
 
 ## Commands
 

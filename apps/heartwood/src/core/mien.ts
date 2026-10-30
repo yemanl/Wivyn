@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import { defineExtension, section } from '@earendil-works/pi-durable';
+import { seedDefaultVines } from './vines.js';
 
 /** Each injected file is cut here, so one runaway file cannot crowd out the conversation. */
 const FILE_LIMIT = 20_000;
@@ -19,12 +20,13 @@ export function wivynHome(env: NodeJS.ProcessEnv = process.env) {
   return env.WIVYN_HOME ?? join(homedir(), '.wivyn');
 }
 
-/** Create the home and seed `SOUL.md` once; an existing file is never overwritten. */
+/** Create the home and seed `SOUL.md` and the default Vines once; existing files are never overwritten. */
 export async function prepareHome(home: string) {
   await mkdir(home, { recursive: true, mode: 0o700 });
   await writeFile(join(home, 'SOUL.md'), DEFAULT_SOUL, { flag: 'wx' }).catch(error => {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
   });
+  await seedDefaultVines(home);
 }
 
 async function readOptional(path: string) {

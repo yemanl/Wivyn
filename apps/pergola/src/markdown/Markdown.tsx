@@ -3,6 +3,7 @@ import { defaultRehypePlugins, Streamdown, type CodeHighlighterPlugin, type Comp
 import { cn } from '@/lib/utils';
 import { languageOf, tokens, tokensNow } from './highlighter';
 import { InlineCode, Link } from './links';
+import { MermaidBlock } from './MermaidBlock';
 
 // Streamdown asks for tokens synchronously and takes a callback for the async load.
 const code: CodeHighlighterPlugin = {
@@ -42,6 +43,7 @@ const translations: Partial<StreamdownTranslations> = { copyCode: '复制代码'
  * only, never under a message. Links and file paths open through Main (`links.tsx`). `streaming` lets an unfinished block render while the live item grows.
  * The mode stays `streaming` for saved text too: static mode is a different element tree, so switching
  * would remount every block (and re-highlight code) at the moment a live answer is saved.
+ * ```mermaid blocks go to MermaidBlock (pele) instead of Streamdown's own mermaid support, which stays off.
  */
 export const Markdown = memo(function Markdown({ text, streaming = false, className }: { text: string; streaming?: boolean; className?: string }) {
   return (
@@ -50,7 +52,7 @@ export const Markdown = memo(function Markdown({ text, streaming = false, classN
       mode="streaming"
       isAnimating={streaming}
       {...streaming && { caret: 'block' as const }}
-      plugins={{ code }}
+      plugins={{ code, renderers: [{ language: 'mermaid', component: MermaidBlock }] }}
       components={components}
       rehypePlugins={rehypePlugins}
       controls={{ code: { copy: true, download: false }, table: false, mermaid: false, image: false }}

@@ -36,7 +36,7 @@ export default defineExtension({
 });
 ```
 
-The loader checks entry files every 750 ms, strips erasable TypeScript syntax with Node, and calls the live Pi Durable registry's `install`. The last valid extension remains installed if an edit fails; Settings reports failure. Deleting the entry uninstalls it. Use a unique name outside `wivyn.*`. Relative imports resolve from the entry directory. Entry changes trigger reload; dependency-only changes currently require touching the entry. TypeScript features requiring code transformation are unsupported.
+The loader checks entry files every 750 ms, strips erasable TypeScript syntax with Node, and calls the live Pi Durable registry's `install`. The last valid extension remains installed if an edit fails; Settings reports failure. Deleting the entry uninstalls it. Use a unique name outside `wivyn.*`. Relative imports resolve from the entry directory. Entry changes trigger reload; dependency-only changes currently require touching the entry. TypeScript features requiring code transformation are unsupported. `prepareHome` seeds `~/.wivyn/extensions/pele/` (`manifest.json` and `index.ts`, never overwriting existing files) with Mermaid diagram guidance and the `diagram_check` syntax validation tool (`pele@1.12.0`).
 
 ## Web and MCP
 
