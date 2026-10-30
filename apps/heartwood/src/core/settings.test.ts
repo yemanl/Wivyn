@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { mkdtemp, mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -14,6 +15,7 @@ import { providerFromEnvironment } from '../provider.js';
 import { createFileSkills } from './file-skills.js';
 import { openVines } from './vines.js';
 import { prepareHome } from './mien.js';
+import { startDesktop } from '../desktop-service.js';
 import { openPlugins } from './plugins.js';
 
 async function until(check: () => Promise<boolean>) { for (let i = 0; i < 300; i++) { if (await check()) return; await pause(20); } assert.fail('Timed out'); }
@@ -155,6 +157,47 @@ test('prepareHome seeds the default Pele Vine once and diagram_check validates M
     assert.equal(await readFile(indexPath, 'utf8'), custom);
   } finally {
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('startDesktop queues early health, list and pin requests sent before openAgent finishes starting', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-desktop-startup-'));
+  const home = join(root, 'home');
+  const dataDirectory = join(root, 'data');
+  const replies: Record<string, unknown>[] = [];
+  const healthId = randomUUID();
+  const listId = randomUUID();
+  const pinsId = randomUUID();
+  const closeId = randomUUID();
+  const port = Object.assign(new EventEmitter(), {
+    postMessage(message: Record<string, unknown>) {
+      replies.push(message);
+      if (message.channel === 'desktop-host' && message.kind === 'settings') {
+        // Send renderer startup requests while openAgent is still blocked on the host settings reply.
+        port.emit('message', { data: { schemaVersion: 1, id: healthId, operation: 'health' } });
+        port.emit('message', { data: { schemaVersion: 2, id: listId, operation: 'list' } });
+        port.emit('message', { data: { schemaVersion: 8, id: pinsId, operation: 'pins_read', input: {} } });
+        setImmediate(() => port.emit('message', { data: { channel: 'desktop-host-reply', id: message.id, ok: true } }));
+      }
+    },
+  });
+  const proc = process as unknown as { parentPort: typeof port | undefined };
+  const previousPort = proc.parentPort;
+  const previousExit = process.exit;
+  proc.parentPort = port;
+  process.exit = (() => {}) as never;
+  try {
+    await startDesktop({ home, dataDirectory, provider: providerFromEnvironment({}) });
+    await until(async () => [healthId, listId, pinsId].every(id => replies.some(item => item.id === id)));
+    assert.equal(replies.find(item => item.id === healthId)?.kind, 'health');
+    assert.equal(replies.find(item => item.id === listId)?.kind, 'list');
+    assert.equal(replies.find(item => item.id === pinsId)?.kind, 'pins_read');
+    port.emit('message', { data: { schemaVersion: 1, id: closeId, operation: 'close' } });
+    await until(async () => replies.some(item => item.id === closeId && item.kind === 'close'));
+  } finally {
+    process.exit = previousExit;
+    proc.parentPort = previousPort;
+    await rm(root, { recursive: true, force: true });
   }
 });
 

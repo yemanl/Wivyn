@@ -52,29 +52,38 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
       (port.postMessage as (reply: unknown) => void)(request);
     });
   }
-  port.on('message', event => {
-    const parsed = DesktopHostReplySchema.safeParse(event.data);
-    if (parsed.success) {
-      const waiting = hostReplies.get(parsed.data.id);
-      if (waiting) { clearTimeout(waiting.timer); hostReplies.delete(parsed.data.id); waiting.resolve(parsed.data.ok); }
-    }
-    const lifecycle = DesktopLifecycleSchema.safeParse(event.data);
-    if (lifecycle.success && agent) {
-      if (lifecycle.data.suspended) agent.proactive.seal(); else void agent.proactive.resume().catch(() => {});
-    }
-  });
   let configurationFailure = false;
+  let suspended = false;
   let agent: Awaited<ReturnType<typeof openAgent>> | undefined;
-  // New conversations name themselves from their first message; the E2E fixture turns this off to keep stable titles.
-  try { agent = await openAgent({ ...(process.env.WIVYN_DATA_DIRECTORY ? { dataDirectory: process.env.WIVYN_DATA_DIRECTORY } : {}), autoTitle: process.env.WIVYN_AUTO_TITLE !== '0', ...options, desktop: {
-    notifications: { async notify(input) { return await hostCall('notify', input) ? 'sent' : 'unavailable'; } },
-    resident: { async apply(input) { if (!await hostCall('settings', input)) throw new Error('runtime_unavailable'); }, async quit() {} },
-  } }); } catch (error) { configurationFailure = error instanceof ExecutionConfigurationError; /* Fail closed. */ }
   let queue = Promise.resolve();
   const orderRunNow = createRunNowArrivalOrder();
   let confirmationQueue = Promise.resolve();
   const memoryOperations = new Set<Promise<void>>();
+  // Attach the request listener before openAgent starts: attaching any listener on Electron's parentPort puts the port
+  // into flowing mode, so registering the request handler after await openAgent would drop early health/list calls.
+  const startup = (async () => {
+    // New conversations name themselves from their first message; the E2E fixture turns this off to keep stable titles.
+    try {
+      agent = await openAgent({ ...(process.env.WIVYN_DATA_DIRECTORY ? { dataDirectory: process.env.WIVYN_DATA_DIRECTORY } : {}), autoTitle: process.env.WIVYN_AUTO_TITLE !== '0', ...options, desktop: {
+        notifications: { async notify(input) { return await hostCall('notify', input) ? 'sent' : 'unavailable'; } },
+        resident: { async apply(input) { if (!await hostCall('settings', input)) throw new Error('runtime_unavailable'); }, async quit() {} },
+      } });
+      if (suspended) agent.proactive.seal();
+    } catch (error) { configurationFailure = error instanceof ExecutionConfigurationError; /* Fail closed. */ }
+  })();
   port.on('message', event => {
+    const parsedHost = DesktopHostReplySchema.safeParse(event.data);
+    if (parsedHost.success) {
+      const waiting = hostReplies.get(parsedHost.data.id);
+      if (waiting) { clearTimeout(waiting.timer); hostReplies.delete(parsedHost.data.id); waiting.resolve(parsedHost.data.ok); }
+      return;
+    }
+    const lifecycle = DesktopLifecycleSchema.safeParse(event.data);
+    if (lifecycle.success) {
+      suspended = lifecycle.data.suspended;
+      if (agent) { if (suspended) agent.proactive.seal(); else void agent.proactive.resume().catch(() => {}); }
+      return;
+    }
     let parsed;
     try {
       if (Buffer.byteLength(JSON.stringify(event.data)) > ((event.data as { schemaVersion?: number })?.schemaVersion === 19 ? 16_384 : (event.data as { schemaVersion?: number })?.schemaVersion === 18 ? MAX_COMPOSER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 17 ? 16_384 : (event.data as { schemaVersion?: number })?.schemaVersion === 16 ? MAX_ASK_ANSWER_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 15 ? MAX_TURN_CANCEL_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 14 ? MAX_RUN_NOW_COMPARE_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 13 ? MAX_OCCURRENCE_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 12 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 11 ? MAX_ROUTINE_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 10 ? MAX_INBOX_FILTER_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 9 ? MAX_SKILL_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 8 ? MAX_PIN_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 7 ? MAX_PROACTIVE_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 6 ? MAX_EXECUTION_REQUEST_BYTES : (event.data as { schemaVersion?: number })?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REQUEST_BYTES)) return;
@@ -82,8 +91,9 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
     } catch { return; }
     if (!parsed.success) return;
     const request = parsed.data;
-    if (request.operation === 'close') agent?.proactive.seal();
+    if (request.operation === 'close') { suspended = true; agent?.proactive.seal(); }
     const run = async () => {
+      await startup;
       if (request.schemaVersion === 18) {
         try {
           if (!agent) throw new Error();
@@ -245,6 +255,6 @@ export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}
   // here first would leave engine.lock behind and block the next start.
   process.on('SIGINT', () => {});
   process.on('SIGHUP', () => {});
-  process.on('SIGTERM', () => { void queue.then(async () => { await Promise.allSettled([...memoryOperations]); await agent?.close(); process.exit(0); }); });
-
+  process.on('SIGTERM', () => { void startup.then(() => queue).then(async () => { await Promise.allSettled([...memoryOperations]); await agent?.close(); process.exit(0); }); });
+  await startup;
 }

@@ -15,6 +15,7 @@ export async function openVines(home: string, registry: Registry, changed: () =>
   const loaded = new Map<string, { digest: string; extension: Extension }>();
   let statuses: SettingsValue['vines'] = [];
   let closed = false;
+  let ready = false;
   let queue = Promise.resolve();
   async function refresh() {
     const seen = new Set<string>();
@@ -56,10 +57,11 @@ export async function openVines(home: string, registry: Registry, changed: () =>
     }
     for (const [name, value] of loaded) if (!seen.has(name)) { registry.uninstall(value.extension); loaded.delete(name); modified = true; }
     statuses = next;
-    if (modified) await changed();
+    if (modified && ready) await changed();
   }
   function sync() { const operation = queue.then(() => closed ? undefined : refresh()); queue = operation.catch(() => {}); return operation; }
   await sync();
+  ready = true;
   const timer = setInterval(() => { void sync().catch(() => {}); }, 750);
   timer.unref();
   return { sync, list: () => statuses, extensions: () => [...loaded.values()].map(value => value.extension), async close() { closed = true; clearInterval(timer); await queue; } };
