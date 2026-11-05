@@ -2,18 +2,16 @@
 
 **Status: planning, not implementation evidence.** Product owner selected **Electron + React + Playwright E2E** as the desktop-first development strategy on 2026-10-14. Pi Durable/Node TypeScript/SQLite remain the Agent core. Track live tasks in [Linear](https://linear.app/yeman).
 
-## Proposed: v3 — a super agent (WIVYN-56, awaiting owner confirmation)
+## Current: v3 — memory first, then the coding loop (WIVYN-56)
 
-M4 is accepted. The [v3 plan](https://linear.app/yeman/document/v3-调研与开发计划-f4625e1ab3f4) compares OpenClaw, Hermes Agent, Grok Bot, Codex and Claude Code. They share the v2 shape (one long-lived process, a real computer, file context, Skills, plugins); Wivyn's gaps are three layers of features, not architecture. Proposed order, each accepted by one real journey:
+M4 is accepted. The [v3 plan](https://linear.app/yeman/document/v3-调研与开发计划-f4625e1ab3f4) compares OpenClaw, Hermes Agent, Grok Bot, Codex and Claude Code. They share the v2 shape (one long-lived process, a real computer, file context, Skills, plugins); Wivyn's gaps are features, not architecture. The owner set the next stage on 2026-11-05: memory and the coding loop, memory first, because only built memory lets the two reinforce each other. Issues live in Linear milestones *M5* and *M6*.
 
-1. **M5 coding loop**: todo/plan tool, sub-agents, rewind on the WIVYN-43 turn baseline, review-and-commit panel, background processes and a terminal pane, `@file`/image/slash input, a coding eval baseline from past Wivyn issues.
-2. **M6 Hiraeth 2**: memory as files (`MEMORY.md`, daily notes, `USER.md`) replacing the v1 SQLite store, FTS5 `memory_search`/`session_search`, flush before compaction, Vesper consolidation that also drafts Skills, a file-backed Memories view.
-3. **M7 proactive**: a new ADR replacing the frozen Inbox/Routines with a cron Vine, `HEARTBEAT.md`, resident mode and notifications.
-4. **M8 reach**: a Telegram channel Vine, MCP connector presets with OAuth, a browser Vine.
+1. **M5 Hiraeth 2** (WIVYN-57–66): a coding eval baseline from past Wivyn issues first; ADR-0017 memory as files (`MEMORY.md`, daily notes, project memory, `USER.md`) replacing the v1 SQLite store; FTS5 `memory_search`/`session_search`; flush before compaction; Vesper consolidation that also drafts Skills; a file-backed Hiraeth view. Acceptance: a week of real use, and memory on is no worse than the baseline on the coding eval.
+2. **M6 coding loop** (WIVYN-67–74): todos, sub-agents, rewind on the WIVYN-43 turn baseline, plan-first turns, a review-and-commit panel, background processes, `@file`/image/slash input. Acceptance: Wivyn ships a real multi-file Wivyn issue with them, and the coding eval improves on M5.
 
-Invariants are unchanged: Pi Durable only, no permission layer, files as the source of truth. New dependencies are requested per issue.
+Later, unscheduled: proactive work (a new ADR replacing the frozen Inbox/Routines with a cron Vine, `HEARTBEAT.md`, resident mode) and reach (a Telegram channel Vine, MCP connector presets, a browser Vine). Invariants are unchanged: Pi Durable only, no permission layer, files as the source of truth.
 
-## Current: M4 v2 kernel — Wivyn can do real work
+## Done: M4 v2 kernel — Wivyn can do real work
 
 Direction set by [ADR-0014](DECISIONS/0014-v2-architecture.md); issues live in Linear milestone *M4 v2 内核：能干活*. Acceptance: Wivyn completes a real coding issue end to end in a real repository.
 
@@ -23,7 +21,7 @@ Direction set by [ADR-0014](DECISIONS/0014-v2-architecture.md); issues live in L
 4. Transcript Markdown and tool-call display; streamed answers.
 5. `evolve` (agent-written extensions, hot reload), Skills as files, Web and MCP as plugins, removal of superseded modules.
 
-**Next stage (superseded by the v3 proposal above): memory** as the core of a personal agent — daily experience from conversations and coding sessions, consolidated into knowledge of the owner, brought into every turn, correctable by the owner.
+**Next stage (now M5 above): memory** as the core of a personal agent — daily experience from conversations and coding sessions, consolidated into knowledge of the owner, brought into every turn, correctable by the owner.
 
 Inbox, Routines, background tasks, Run now and resident mode are frozen. Everything below is history.
 
