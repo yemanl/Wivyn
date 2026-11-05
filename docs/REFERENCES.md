@@ -27,3 +27,13 @@ Pi Durable, Pi AI, and Chord are pinned to 1.2.0. Installed declarations/source 
 ## Installed API review for Issue #19
 
 Verified the installed pinned 1.2.0 package rather than assuming upstream main compatibility: `@earendil-works/pi-durable/README.md` tool/extension/environment sections, `dist/harness/types.d.ts`, `registry.js`, `tool.js` (ToolTask v2 checkpoint, replay and unavailable-tool branches), `generation.js` (prepared request cutoff/context reuse), and `dist/storage/sqlite/migrations.js` / `storage.js` (task and transcript JSON records). Pi AI exports `Type` for schemas. Chord's context exposes `abortSignal`. Real HTTP, SQLite and subprocess fixtures verify these observations; see Issue #19 evidence.
+
+## v3 survey (WIVYN-56, 2026-11-05)
+
+| Resource | Why |
+| --- | --- |
+| [OpenClaw memory](https://docs.openclaw.ai/concepts/memory) | File memory, flush before compaction, dreaming consolidation |
+| [Hermes Agent docs](https://hermes-agent.nousresearch.com/docs) | Learning loop: self-written Skills, FTS5 session recall, sub-agents |
+| [Grok Bot breakdown](https://www.vellum.ai/blog/official-grok-bot-breakdown) | Cloud computer, connectors, routines; memory not inspectable |
+| [Codex app](https://developers.openai.com/codex/app) | Worktrees, automations, review and commit flow |
+| [Claude Code hooks and subagents](https://dev.to/vibehackers/claude-code-hooks-subagents-power-features-the-complete-guide-2026-c71) | Plan mode, todos, sub-agents, hooks, checkpoints (secondary source) |
