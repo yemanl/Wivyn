@@ -1,7 +1,7 @@
 // Desktop smoke suite: the few journeys whose failure would mean the product is unsafe or broken
 // (ADR-0010). Detailed behaviour belongs in Engine/contract tests and the design preview.
 import type { Page } from '@playwright/test';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, call, value, ANSWER, PARTIAL } from './fixtures.js';
 import type { AgentReadiness, ComposerValue, ConversationList, ConversationMetadata, ModelSettings } from '@wivyn/accord';
@@ -329,6 +329,26 @@ test('every Settings section opens and returns to the conversation with its draf
   await returnToWorkspace(page);
   await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
   await expect(composer(page)).toHaveValue('Unsent draft');
+});
+
+test('a Vine written into the home loads live, runs its method from Settings, and unloads when deleted', async ({ desktop }) => {
+  const { page } = await desktop.launch();
+  await expect(composer(page)).toBeVisible();
+  const file = join(desktop.home, 'extensions', 'greeter.ts');
+  await writeFile(file, `import { defineVine, method, z } from '@wivyn/vine';
+export default defineVine({ name: 'greeter', description: 'Says hello.', methods: { hello: method(z.strictObject({}), z.string(), async () => 'hello from greeter') } });
+`);
+  await openSettings(page);
+  await sidebar(page).getByRole('button', { name: 'Vines', exact: true }).click();
+  const row = page.getByRole('button', { name: /^greeter/ });
+  const refresh = page.getByRole('button', { name: '刷新 Vines', exact: true });
+  await expect.poll(async () => { await refresh.click(); return row.count(); }).toBe(1);
+  await row.click();
+  await page.getByRole('button', { name: '运行 greeter.hello', exact: true }).click();
+  await expect(page.getByText('"hello from greeter"')).toBeVisible();
+  await desktop.capture('settings-vines-user');
+  await rm(file);
+  await expect.poll(async () => { await refresh.click(); return row.count(); }).toBe(0);
 });
 
 test('model Settings displays effective environment configuration and safely reuses its key', async ({ desktop }) => {

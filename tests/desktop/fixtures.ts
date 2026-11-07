@@ -13,6 +13,8 @@ export const ANSWER = 'Deterministic Pi Durable answer.';
 export const PARTIAL = 'Partial answer before stop.';
 export type Desktop = {
   directory: string; modelBaseUrl: string; calls: () => number;
+  /** The Wivyn home Heartwood runs with; Vines go in its `extensions`. */
+  home: string;
   /** How the offline provider replies: the fixed answer, a held partial stream, or an authentication failure. */
   mode(value: 'answer' | 'fail' | 'stall' | 'changes'): void;
   capture(name: string): Promise<void>;
@@ -52,7 +54,7 @@ export const test = base.extend<{ desktop: Desktop }>({
     let active: { app: ElectronApplication; page: Page; index: number } | undefined;
     let index = 0;
     const desktop: Desktop = {
-      directory: data, modelBaseUrl: `http://127.0.0.1:${address.port}/v1`, calls: () => calls, mode: value => { mode = value; },
+      directory: data, home: join(directory, 'home'), modelBaseUrl: `http://127.0.0.1:${address.port}/v1`, calls: () => calls, mode: value => { mode = value; },
       async capture(name) {
         if (!active) throw new Error('A real Electron window is required');
         const path = info.outputPath(`${name}.png`);

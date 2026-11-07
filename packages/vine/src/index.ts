@@ -3,6 +3,15 @@ import type { Models } from '@earendil-works/pi-ai/models';
 import type { MethodTable } from '@wivyn/accord';
 
 /**
+ * `@wivyn/vine`: everything a Vine is written with, built-in or in `~/.wivyn/extensions` (ADR-0017). Trellis resolves
+ * this import for user Vines to the same module the built-in Vines use. The guide is docs/VINES.md.
+ */
+export { defineTool, hook, section } from '@earendil-works/pi-durable';
+export { Type } from '@earendil-works/pi-ai';
+export { z } from 'zod';
+export { method, VineError } from '@wivyn/accord';
+
+/**
  * What a tool may do to files. `files`: it writes only through the conversation's environment, so writes can be
  * observed. `none`: it never changes files. `unknown`, the default: anything, so turn changes stay conservative.
  */
@@ -51,9 +60,12 @@ export type Vine = Omit<Extension<VineTool>, 'wraps'> & {
 };
 export type VineFactory = (context: VineContext) => Vine | Promise<Vine>;
 
-/** Identity that types a Vine module's default export. */
-export function defineVine(factory: VineFactory): VineFactory {
-  return factory;
+/** Identity that types a Vine module's default export: a Vine, or a function of the context that returns one. */
+// The factory overload comes first: a function has a `name` too, so it would also match a plain Vine.
+export function defineVine(factory: VineFactory): VineFactory;
+export function defineVine(vine: Vine): Vine;
+export function defineVine(vine: Vine | VineFactory): Vine | VineFactory {
+  return vine;
 }
 
 export const effectOf = (tool: VineTool | undefined): Effect => tool?.effect ?? 'unknown';

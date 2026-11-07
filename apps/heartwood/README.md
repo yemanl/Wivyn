@@ -6,7 +6,7 @@ Heartwood is Trellis plus the built-in Vines ([ADR-0017](../../docs/DECISIONS/00
 
 `trellis/trellis.ts` is the only host. It locks the data directory (`trellis/lock.ts`), defines every built-in Vine, loads the user Vines from `~/.wivyn/extensions` (`trellis/user-vines.ts`), installs them all into one Pi Durable registry and opens one Harness over `rings.sqlite`. The Harness takes its models and execution environment from the one Vine that provides each, and its settings from all of them. Then Trellis starts the Vines in order. It routes each `call(vine, method, input)` to the Vine's method table, forwards each Vine's events, and stops the Vines in reverse order on close. Trellis knows no feature.
 
-A Vine (`trellis/vine.ts`) is a Pi Durable extension plus `methods`, an `api` for other Vines, `provides`, `start` and `stop`. Its factory receives a `VineContext`: `home`, `harness()`, `use(name)` for another Vine's api, `emit(event, payload)` and `tool(name)`. A tool may declare its `effect` (`none`, `files`, otherwise unknown) and its `content` kind. A Vine can wrap every installed tool with one effect, so the changes Vine observes any `files` tool without knowing who wrote it.
+A Vine (`@wivyn/vine`, in `packages/vine`; guide in [VINES](../../docs/VINES.md)) is a Pi Durable extension plus `methods`, an `api` for other Vines, `provides`, `start` and `stop`. Its factory receives a `VineContext`: `home`, `harness()`, `use(name)` for another Vine's api, `emit(event, payload)` and `tool(name)`. A tool may declare its `effect` (`none`, `files`, otherwise unknown) and its `content` kind. A Vine can wrap every installed tool with one effect, so the changes Vine observes any `files` tool without knowing who wrote it.
 
 ## Built-in Vines (`vines/`)
 
@@ -17,7 +17,7 @@ In install order:
 - **ask**: `ask_owner`, answered durably by the owner ([ADR-0016](../../docs/DECISIONS/0016-ask-owner.md)).
 - **mcp**: MCP servers from `mcp.json` with deferred tool discovery.
 - **graft**: file Skills from `~/.wivyn/skills`.
-- **burgeon**: seeds the Pele and Web Vines once and tells the model how to write a Vine.
+- **burgeon**: seeds every Vine in `seeds/` (Pele and Web, real typed files) once and tells the model how to write a Vine, pointing it at the guide.
 - **changes**: durable per-turn Git project deltas and known-write intent for `files` tools (WIVYN-43).
 - **models**: the model configuration from `~/.wivyn/config.json` or the environment, readiness, discovery, tests and the composer. Provides the models and the compaction settings.
 - **pins**: pinned conversations.

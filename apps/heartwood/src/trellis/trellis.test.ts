@@ -9,7 +9,7 @@ import { defineTool } from '@earendil-works/pi-durable';
 import { Type } from '@earendil-works/pi-ai';
 import { errorCode, method, type VineEvent } from '@wivyn/accord';
 import { openTrellis } from './trellis.js';
-import { defineVine, type VineContext, type VineTool } from './vine.js';
+import { defineVine, type VineContext, type VineTool } from '@wivyn/vine';
 
 async function workspace() {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-trellis-'));

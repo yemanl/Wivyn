@@ -14,6 +14,7 @@ COPY --chown=node:node apps/desktop/package.json apps/desktop/
 COPY --chown=node:node apps/heartwood/package.json apps/heartwood/
 COPY --chown=node:node apps/pergola/package.json apps/pergola/
 COPY --chown=node:node packages/accord/package.json packages/accord/
+COPY --chown=node:node packages/vine/package.json packages/vine/
 USER node
 ENV CI=1 WIVYN_E2E_SANDBOX=1
 RUN pnpm install --frozen-lockfile && ELECTRON_GET_USE_PROXY=1 pnpm exec install-electron

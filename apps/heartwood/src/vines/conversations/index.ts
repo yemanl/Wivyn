@@ -1,7 +1,7 @@
 import { AgentDoc, configure, type Conversation, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, VineError, type ConversationUpdate, type Submission, type TranscriptPage } from '@wivyn/accord';
-import { defineVine } from '../../trellis/vine.js';
+import { defineVine } from '@wivyn/vine';
 import type { ChangesApi } from '../changes/index.js';
 import type { ModelsApi } from '../models/index.js';
 import { projectBranch, projectDirectory } from './project.js';

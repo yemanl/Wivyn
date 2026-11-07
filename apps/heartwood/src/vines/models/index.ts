@@ -1,7 +1,7 @@
 import { LiveDoc } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { ComposerValueSchema, models, serve, VineError, type AgentReadiness, type ModelProbeInput } from '@wivyn/accord';
-import { defineVine, type VineFactory } from '../../trellis/vine.js';
+import { defineVine, type VineFactory } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
 import { openConfigFile, type ProviderConfiguration } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';

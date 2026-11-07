@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { section } from '@earendil-works/pi-durable';
 import { FileSkillSchema, graft, serve, VineError, type FileSkill } from '@wivyn/accord';
-import { defineVine } from '../../trellis/vine.js';
+import { defineVine } from '@wivyn/vine';
 import { parseMetadata } from './metadata.js';
 
 const SKILL_BYTES = 131_072;

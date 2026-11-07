@@ -1,4 +1,4 @@
-import type { VineFactory } from '../trellis/vine.js';
+import type { VineFactory } from '@wivyn/vine';
 import activity from './activity/index.js';
 import ask from './ask/index.js';
 import burgeon from './burgeon/index.js';

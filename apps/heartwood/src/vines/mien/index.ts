@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import { section } from '@earendil-works/pi-durable';
-import { defineVine } from '../../trellis/vine.js';
+import { defineVine } from '@wivyn/vine';
 
 /** Each injected file is cut here, so one runaway file cannot crowd out the conversation. */
 const FILE_LIMIT = 20_000;

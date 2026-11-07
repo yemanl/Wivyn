@@ -6,7 +6,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { Type } from '@earendil-works/pi-ai';
 import { defineTool, section } from '@earendil-works/pi-durable';
 import { mcp, serve, VineError, type McpServer } from '@wivyn/accord';
-import { defineVine, type VineTool } from '../../trellis/vine.js';
+import { defineVine, type VineTool } from '@wivyn/vine';
 
 const serverSchema = z.union([
   z.strictObject({ command: z.string().min(1), args: z.array(z.string()).default([]), env: z.record(z.string(), z.string()).default({}), cwd: z.string().optional() }),

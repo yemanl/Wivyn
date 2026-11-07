@@ -1,4 +1,4 @@
-import { defineVine } from '../../trellis/vine.js';
+import { defineVine } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
 import type { ModelsApi, ProviderConfiguration } from '../models/index.js';
 

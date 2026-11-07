@@ -7,7 +7,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { invoke, serve, trellis as trellisContract, VineError, VineNameSchema, type Call, type VineEvent, type VineStatus } from '@wivyn/accord';
 import { lockDataDirectory } from './lock.js';
 import { importUserVine, scanUserVines, type UserVineSource } from './user-vines.js';
-import { effectOf, type Provides, type Vine, type VineContext, type VineFactory, type VineTool } from './vine.js';
+import { effectOf, type Provides, type Vine, type VineContext, type VineFactory, type VineTool } from '@wivyn/vine';
 
 
 /** What a Vine adds, by name: the window lists it, and offers to run a method that takes no input. */

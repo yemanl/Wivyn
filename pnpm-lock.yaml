@@ -65,6 +65,9 @@ importers:
       '@wivyn/accord':
         specifier: workspace:*
         version: link:../../packages/accord
+      '@wivyn/vine':
+        specifier: workspace:*
+        version: link:../../packages/vine
       pele:
         specifier: 1.12.0
         version: 1.12.0
@@ -138,6 +141,21 @@ importers:
 
   packages/accord:
     dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/vine:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: 1.4.0
+        version: 1.4.0(@aws-sdk/credential-provider-node@3.972.86)(@smithy/signature-v4@5.7.4)(undici@7.30.0)(ws@8.22.0)(zod@4.6.7)
+      '@earendil-works/pi-durable':
+        specifier: 1.4.0
+        version: 1.4.0(@aws-sdk/credential-provider-node@3.972.86)(@smithy/signature-v4@5.7.4)(undici@7.30.0)(ws@8.22.0)(zod@4.6.7)
+      '@wivyn/accord':
+        specifier: workspace:*
+        version: link:../accord
       zod:
         specifier: 4.6.7
         version: 4.6.7

@@ -1,7 +1,7 @@
 import type { EntryRecord, EntryId, LiveState, SubmissionRecord } from '@earendil-works/pi-durable';
 import type { JsonValue } from '@earendil-works/chord';
 import { TRANSCRIPT_LIMITS, type ToolContentType, type TranscriptItem, type TranscriptPage, type Turn } from '@wivyn/accord';
-import { effectOf, type VineTool } from '../../trellis/vine.js';
+import { effectOf, type VineTool } from '@wivyn/vine';
 import type { TurnDelta } from '../changes/index.js';
 
 type Item = TranscriptItem extends infer T ? T extends TranscriptItem ? Omit<T, 'seq'> : never : never;

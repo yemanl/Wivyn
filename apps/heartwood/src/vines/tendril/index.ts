@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import { createCodingTools } from '@earendil-works/pi-durable/tools';
-import { defineVine, type Effect, type ToolContent, type VineTool } from '../../trellis/vine.js';
+import { defineVine, type Effect, type ToolContent, type VineTool } from '@wivyn/vine';
 
 /** What each coding tool does to files and how its output reads. `bash` can do anything. */
 const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {

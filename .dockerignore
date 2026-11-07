@@ -16,6 +16,9 @@
 !apps/*/src/**/*.ts
 !apps/*/src/**/*.tsx
 !apps/*/src/**/*.css
+!apps/*/seeds/
+!apps/*/seeds/**/
+!apps/*/seeds/**/*.ts
 !packages/
 !packages/*/
 !packages/*/package.json

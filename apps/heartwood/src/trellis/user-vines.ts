@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 import { createHash } from 'node:crypto';
-import type { Vine, VineFactory } from './vine.js';
+import type { Vine, VineFactory } from '@wivyn/vine';
 
 /** One entry of `~/.wivyn/extensions`: a `.ts`/`.js`/`.mjs` file, or a folder with `index.ts` or `index.js`. */
 export type UserVineSource = { readonly key: string; readonly path: string; readonly directory: string; readonly digest: string; readonly source: string };

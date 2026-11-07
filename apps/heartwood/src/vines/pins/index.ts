@@ -1,7 +1,7 @@
 import { defineDoc, type Tx } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { ConversationPinsSchema, MAX_CONVERSATION_PINS, pins, serve, VineError } from '@wivyn/accord';
-import { defineVine } from '../../trellis/vine.js';
+import { defineVine } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
 
 type StoredPins = { revision: number; conversationIds: string[]; manualOrder?: true };

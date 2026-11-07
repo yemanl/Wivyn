@@ -3,7 +3,7 @@ import { relative } from 'node:path';
 import { AgentDoc, defineDoc, GenerationTask, hook, LiveDoc, ToolTask, type ConversationId } from '@earendil-works/pi-durable';
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { defineVine, effectOf, type VineTool } from '../../trellis/vine.js';
+import { defineVine, effectOf, type VineTool } from '@wivyn/vine';
 import { CAPTURE_LIMIT, captureGitAllowed, capturePathAllowed, captureProject, captureText, fileDiff, isGitProject, projectDelta, type FileChange, type ProjectCapture, type TurnDelta } from './capture.js';
 
 export type { TurnDelta } from './capture.js';
