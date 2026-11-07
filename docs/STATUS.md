@@ -1,5 +1,9 @@
 # Implementation status
 
+## Memory decision (WIVYN-58)
+
+[ADR-0018](DECISIONS/0018-hiraeth-memory.md) is accepted. Memory is files in the home (`USER.md`, `MEMORY.md`, project memory, daily notes, `VESPER.md`). Two built-in Vines keep it: `hiraeth` (prompt sections, an FTS5 trigram index in its own directory, search tools, the page) and `vesper` (notes before compaction, daily consolidation, Skill drafts). Nothing is built yet; WIVYN-81 and WIVYN-59–64 implement it.
+
 ## Coding evaluation (WIVYN-57)
 
 `pnpm eval` runs ten coding tasks taken from finished issues ([EVALS](EVALS.md#coding-evaluation-wivyn-57)). Each task removes that issue's implementation and hides its tests at a pinned commit. Wivyn works in a history-free export, through the real Trellis and a real model, and then the hidden tests decide. A loopback proxy counts model requests and tokens. A dry run against a local fake model covers the whole path.

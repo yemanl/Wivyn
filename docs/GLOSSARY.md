@@ -10,14 +10,14 @@ Wivyn's parts are named after the body of an old wisteria, not its flowers: stil
 | **Rings** | 年轮 | The durable log: every commit is a ring | `rings.sqlite` |
 | **Tendril** | 卷须 | The real computer: `read`, `write`, `edit`, `bash` | built-in Vine `tendril` |
 | **Mien** | 风仪 | Context assembly: how Wivyn carries itself in each moment (identity, owner, project, environment) | built-in Vine `mien` |
-| **Hiraeth** | 思念 | Memory, rebuilt as a Vine in M5 | planned (WIVYN-57–66) |
+| **Hiraeth** | 思念 | Memory: `USER.md`, `MEMORY.md`, project memory and daily notes in the home, in every prompt and searchable ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)) | built-in Vine `hiraeth` (M5, WIVYN-59–64) |
 | **Graft** | 嫁接 | Skills as files in `~/.wivyn/skills`, grafted onto the vine | built-in Vine `graft` |
 | **Burgeon** | 萌 | Vines Wivyn writes for itself in `~/.wivyn/extensions`, hot-reloaded ([VINES](VINES.md)) | built-in Vine `burgeon`, `apps/heartwood/seeds` |
 | **Trellis** | 藤架 | The plugin host: loads Vines, opens the Harness, dispatches methods and events ([ADR-0017](DECISIONS/0017-trellis.md)) | `apps/heartwood/src/trellis/` |
 | **Vine** | 藤 | A plugin: a Pi Durable extension plus methods, events, an api and a lifecycle, written with `defineVine` from `@wivyn/vine` | `packages/vine`, `apps/heartwood/src/vines/`, `~/.wivyn/extensions` |
 | **Pergola** | 花廊 | The desktop interface, where the owner sits with Wivyn | `apps/pergola`, `@wivyn/pergola` |
 | **Accord** | 契 | The protocol between Pergola and Heartwood | `packages/accord`, `@wivyn/accord` |
-| **Vesper** | 暮省 | Reflection after turns and at day's end: the learning loop | planned (memory stage) |
+| **Vesper** | 暮省 | Reflection: notes before compaction, the daily consolidation into curated memory, Skill drafts ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)) | built-in Vine `vesper` (M5, WIVYN-61–63) |
 | **Pruning** | 修剪 | Testing, evaluation and simplification | — |
 
 ## Rules
