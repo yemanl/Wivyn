@@ -76,9 +76,12 @@ export function inferModelCapabilities(modelId: string): Pick<ConfiguredModel, '
 }
 
 export const FileSkillSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), path: z.string().max(4096), instructions: z.string().max(131072).optional() });
-export const VineStatusSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), status: z.enum(['loaded', 'failed', 'connected', 'unconfigured']), error: z.string().max(500).optional() });
+/** One Vine Trellis knows: built in, or loaded from `~/.wivyn/extensions`. A failed user Vine is not installed. */
+export const VineStatusSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), source: z.enum(['built-in', 'user']), status: z.enum(['loaded', 'failed']), error: z.string().max(500).optional() });
+export const McpServerSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), status: z.enum(['connected', 'failed']), error: z.string().max(500).optional() });
 /** The model half of Settings; Skills come from Graft and Vines from Trellis. */
 export const ModelSettingsSchema = z.strictObject({ model: ModelStatusSchema, modelSource: z.enum(['file', 'environment', 'none']) });
 export type ModelSettings = z.infer<typeof ModelSettingsSchema>;
 export type FileSkill = z.infer<typeof FileSkillSchema>;
 export type VineStatus = z.infer<typeof VineStatusSchema>;
+export type McpServer = z.infer<typeof McpServerSchema>;

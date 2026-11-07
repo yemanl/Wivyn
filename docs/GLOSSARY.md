@@ -8,8 +8,8 @@ Wivyn's parts are named after the body of an old wisteria, not its flowers: stil
 | --- | --- | --- | --- |
 | **Heartwood** | 心材 | The long-lived core process that owns the Harness and the database (formerly "Engine") | `apps/heartwood`, `@wivyn/heartwood` |
 | **Rings** | 年轮 | The durable log: every commit is a ring | `rings.sqlite` |
-| **Tendril** | 卷须 | The real computer: `read`, `write`, `edit`, `bash` | `core/tendril.ts`, `wivyn.tendril` |
-| **Mien** | 风仪 | Context assembly: how Wivyn carries itself in each moment (identity, owner, project, environment) | `core/mien.ts`, `wivyn.mien` |
+| **Tendril** | 卷须 | The real computer: `read`, `write`, `edit`, `bash` | built-in Vine `tendril` |
+| **Mien** | 风仪 | Context assembly: how Wivyn carries itself in each moment (identity, owner, project, environment) | built-in Vine `mien` |
 | **Hiraeth** | 思念 | Memory, rebuilt as a Vine in M5 | planned (WIVYN-57–66) |
 | **Graft** | 嫁接 | Skills as files in `~/.wivyn/skills`, grafted onto the vine | built-in Vine `graft` |
 | **Burgeon** | 萌 | Vines Wivyn writes for itself in `~/.wivyn/extensions`, hot-reloaded | `@wivyn/vine` (WIVYN-80) |

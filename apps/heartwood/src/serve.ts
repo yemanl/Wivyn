@@ -1,43 +1,47 @@
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { VineError, type Call } from '@wivyn/accord';
-import { openAgent, type Agent } from './agent.js';
-import { builtIns } from './built-ins.js';
 import { serveChannel, type ParentPort } from './trellis/channel.js';
-import { createHost } from './trellis/host.js';
+import { openTrellis, type Trellis, type TrellisOptions } from './trellis/trellis.js';
+import { builtInVines } from './vines/index.js';
 
-/** Heartwood in Electron's utility process: open the agent and serve the Vines over the private parent port. */
-export async function startDesktop(options: Parameters<typeof openAgent>[0] = {}, port = (process as unknown as { parentPort?: ParentPort }).parentPort) {
+type Options = Partial<Pick<TrellisOptions, 'home' | 'dataDirectory' | 'vines'>> & { port?: ParentPort | undefined };
+
+/**
+ * Heartwood in Electron's utility process: list the built-in Vines, open Trellis, and serve it over the private parent
+ * port. By default the environment chooses the home (`WIVYN_HOME`), the data directory (`WIVYN_DATA_DIRECTORY`) and
+ * whether new conversations name themselves (`WIVYN_AUTO_TITLE=0` turns it off).
+ */
+export async function startDesktop(options: Options = {}) {
+  if (existsSync('.env')) process.loadEnvFile('.env');
+  const {
+    port = (process as unknown as { parentPort?: ParentPort }).parentPort,
+    home = process.env.WIVYN_HOME ?? join(homedir(), '.wivyn'),
+    dataDirectory = resolve(process.env.WIVYN_DATA_DIRECTORY ?? 'data'),
+    vines = builtInVines({ title: process.env.WIVYN_AUTO_TITLE !== '0' }),
+  } = options;
   // Never fall back to an HTTP adapter: the private port is the only way in.
   if (!port) throw new Error('Private desktop parent port required.');
-  if (existsSync('.env')) process.loadEnvFile('.env');
-  let agent: Agent | undefined;
-  let host: ReturnType<typeof createHost> | undefined;
-  // The channel listens before the agent opens: attaching a listener puts Electron's port into flowing mode, so a
-  // listener attached after `await openAgent` would drop the window's first calls. Those calls wait for startup.
+  let trellis: Trellis | undefined;
+  // The channel listens before Trellis opens: attaching a listener puts Electron's port into flowing mode, so a
+  // listener attached after `await openTrellis` would drop the window's first calls. Those calls wait for startup.
   const startup = (async () => {
     try {
-      agent = await openAgent({
-        ...(process.env.WIVYN_DATA_DIRECTORY ? { dataDirectory: process.env.WIVYN_DATA_DIRECTORY } : {}),
-        // New conversations name themselves from their first message; the E2E fixture turns this off for stable titles.
-        autoTitle: process.env.WIVYN_AUTO_TITLE !== '0',
-        onChanged: conversationId => channel.emit({ vine: 'conversations', event: 'changed', payload: { conversationId } }),
-        ...options,
-      });
-      host = createHost(builtIns(agent));
+      trellis = await openTrellis({ home, dataDirectory, vines, onEvent: event => channel.emit(event) });
     } catch { /* Fail closed: every call answers runtime_unavailable. */ }
   })();
   const dispatch = async (call: Call) => {
     await startup;
-    if (!host) throw new VineError('runtime_unavailable');
-    return host.call(call);
+    if (!trellis) throw new VineError('runtime_unavailable');
+    return trellis.call(call);
   };
-  const channel = serveChannel(port, dispatch, async () => { await startup; await agent?.close(); });
+  const channel = serveChannel(port, dispatch, async () => { await startup; await trellis?.close(); });
   void channel.closed.then(() => process.exit(0));
   // Ctrl+C or closing a terminal signals the whole process group. Main answers with a graceful close; dying here first
   // would leave engine.lock behind and block the next start.
   process.on('SIGINT', () => {});
   process.on('SIGHUP', () => {});
-  process.on('SIGTERM', () => { void startup.then(async () => { await agent?.close(); process.exit(0); }); });
+  process.on('SIGTERM', () => { void startup.then(async () => { await trellis?.close(); process.exit(0); }); });
   await startup;
 }
-

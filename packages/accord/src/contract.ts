@@ -54,20 +54,36 @@ export function errorCode(error: unknown, fallback = 'vine_failed'): string {
 }
 
 export type Handlers<C extends Contract> = { [K in keyof C['methods']]: (input: z.output<C['methods'][K]['input']>) => Promise<z.input<C['methods'][K]['output']>> };
-/** The serving half of a contract: one entry point that validates input before the handler and output after it. */
+
+/** One served method: its schemas and the handler that runs between them. */
+export type Method = { readonly input: z.ZodType; readonly output: z.ZodType; handle(input: never): Promise<unknown> };
+export type MethodTable = Readonly<Record<string, Method>>;
+
+/** A method of a Vine without a shared contract: input is parsed before `handle`, its result after. */
+export function method<I extends z.ZodType, O extends z.ZodType>(input: I, output: O, handle: (input: z.output<I>) => Promise<z.input<O>>): Method {
+  return { input, output, handle };
+}
+
+/** The method table for a shared contract; every method must have a handler. */
+export function serve<C extends Contract>(contract: C, handlers: Handlers<C>): MethodTable {
+  return Object.fromEntries(Object.entries(contract.methods).map(([name, spec]) => [name, { ...spec, handle: handlers[name]! as Method['handle'] }]));
+}
+
+/** Run one method: `unknown_method`, `invalid_input` and `invalid_output` are the table's own failures. */
+export async function invoke(methods: MethodTable, name: string, input: unknown): Promise<unknown> {
+  const target = Object.hasOwn(methods, name) ? methods[name]! : undefined;
+  if (!target) throw new VineError('unknown_method');
+  const parsed = target.input.safeParse(input);
+  if (!parsed.success) throw new VineError('invalid_input');
+  const output = target.output.safeParse(await (target.handle as (input: unknown) => Promise<unknown>)(parsed.data));
+  if (!output.success) throw new VineError('invalid_output');
+  return output.data;
+}
+
+/** The serving half of a contract outside Heartwood, such as Main's `desktop` Vine or a preview. */
 export type Implementation = { readonly name: string; call(method: string, input: unknown): Promise<unknown> };
 
 export function implement<C extends Contract>(contract: C, handlers: Handlers<C>): Implementation {
-  return {
-    name: contract.name,
-    async call(method, input) {
-      const spec = Object.hasOwn(contract.methods, method) ? contract.methods[method]! : undefined;
-      if (!spec) throw new VineError('unknown_method');
-      const parsed = spec.input.safeParse(input);
-      if (!parsed.success) throw new VineError('invalid_input');
-      const output = spec.output.safeParse(await (handlers as Record<string, (input: unknown) => Promise<unknown>>)[method]!(parsed.data));
-      if (!output.success) throw new VineError('invalid_output');
-      return output.data;
-    },
-  };
+  const methods = serve(contract, handlers);
+  return { name: contract.name, call: (name, input) => invoke(methods, name, input) };
 }

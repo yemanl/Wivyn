@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, call, value, ANSWER, PARTIAL } from './fixtures.js';
-import type { ComposerValue, ConversationList, ConversationMetadata, Health, ModelSettings } from '@wivyn/accord';
+import type { AgentReadiness, ComposerValue, ConversationList, ConversationMetadata, ModelSettings } from '@wivyn/accord';
 
 const composer = (page: Page) => page.getByRole('textbox', { name: '消息', exact: true });
 const send = (page: Page) => page.getByRole('button', { name: '发送', exact: true });
@@ -178,7 +178,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
     await extra.loadURL('wivyn://app/index.html');
   });
   const untrusted = await extraWindow;
-  expect(await untrusted.evaluate(async () => { try { await window.wivyn.call('trellis', 'health', {}); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
+  expect(await untrusted.evaluate(async () => { try { await window.wivyn.call('trellis', 'vines', {}); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   await untrusted.close();
   expect(desktop.calls()).toBe(0);
 });
@@ -393,7 +393,7 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await openSettings(page);
   await expect(page.getByLabel('模型 ID', { exact: true })).toHaveValue('offline');
   await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
-  expect((await value<Health>(page, 'trellis', 'health')).agent).toBe('ready');
+  expect(await value<AgentReadiness>(page, 'models', 'readiness')).toBe('ready');
   expect(await current(firstId)).toBe('offline-second');
   expect(await current(second.conversationId)).toBe('offline');
 });

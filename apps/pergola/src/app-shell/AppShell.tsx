@@ -25,10 +25,10 @@ const noConversations: never[] = [];
  */
 export function AppShell() {
   const { page, mode, go, sidebarOpen, setSidebarOpen } = useShell();
-  const [health] = useBridgeRead(() => vines.trellis.health({}), { everyMs: 2000 });
+  const [readiness] = useBridgeRead(() => vines.models.readiness({}), { everyMs: 2000 });
   const [graceOver, setGraceOver] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setGraceOver(true), STARTUP_GRACE_MS); return () => clearTimeout(timer); }, []);
-  const engine = engineOf(health, graceOver || health.status === 'ready');
+  const engine = engineOf(readiness, graceOver || readiness.status === 'ready');
   const conversations = useConversations();
 
   const lastList = useRef(conversations.list.status === 'ready' ? conversations.list.value : null);
@@ -77,7 +77,7 @@ export function AppShell() {
           )}
         </div>
         <div hidden={mode.kind !== 'settings'} className="absolute inset-0 flex min-h-0 flex-col hidden:hidden">
-          <SettingsPage health={health} writable={engine === 'ready' || engine === 'no_model'} active={mode.kind === 'settings'} section={mode.kind === 'settings' ? mode.section : 'model'} archive={<ArchiveSection conversations={conversations} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />} />
+          <SettingsPage readiness={readiness} writable={engine === 'ready' || engine === 'no_model'} active={mode.kind === 'settings'} section={mode.kind === 'settings' ? mode.section : 'model'} archive={<ArchiveSection conversations={conversations} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />} />
         </div>
       </SidebarInset>
     </SidebarProvider>

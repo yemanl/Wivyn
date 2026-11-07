@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { VineError, WIRE_LIMITS, type Reply, type WorkerMessage } from '@wivyn/accord';
 import { startDesktop } from '../serve.js';
-import { providerFromEnvironment } from '../provider.js';
+import { builtInVines } from '../vines/index.js';
 import { serveChannel, type ParentPort } from './channel.js';
 
 function fakePort() {
@@ -69,20 +69,20 @@ test('close waits for running calls, then refuses new ones and confirms', async 
   assert.equal(wire.sent.some(message => message.kind === 'event'), false, 'no events after close starts');
 });
 
-test('Heartwood answers calls sent before the agent opens and announces conversation changes', async () => {
+test('Heartwood answers calls sent before Trellis opens and announces conversation changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-desktop-startup-'));
   const wire = fakePort();
   const exit = process.exit;
   process.exit = (() => {}) as never;
   try {
-    const started = startDesktop({ home: join(root, 'home'), dataDirectory: join(root, 'data'), provider: providerFromEnvironment({}) }, wire.port);
-    // The listener is attached synchronously while openAgent is still opening the database.
-    const early = [wire.call('trellis', 'health'), wire.call('conversations', 'list'), wire.call('pins', 'read')];
+    const started = startDesktop({ port: wire.port, home: join(root, 'home'), dataDirectory: join(root, 'data'), vines: builtInVines({ env: {}, title: false }) });
+    // The listener is attached synchronously while Trellis is still opening the database.
+    const early = [wire.call('models', 'readiness'), wire.call('conversations', 'list'), wire.call('pins', 'read')];
     assert.equal(wire.sent.length, 0);
     await started;
-    const [health, list, pins] = await Promise.all(early.map(id => wire.reply(id)));
-    assert.ok(health?.ok && list?.ok && pins?.ok);
-    assert.equal((health.value as { agent: string }).agent, 'not_configured');
+    const [readiness, list, pins] = await Promise.all(early.map(id => wire.reply(id)));
+    assert.ok(readiness?.ok && list?.ok && pins?.ok);
+    assert.equal(readiness.value, 'not_configured');
     assert.equal((list.value as { selectedConversationId: unknown }).selectedConversationId, null);
     const codes = await Promise.all([wire.call('nobody', 'list'), wire.call('conversations', 'drop'), wire.call('conversations', 'create', { conversationId: 'x' })].map(async id => { const reply = await wire.reply(id); return reply.ok ? 'ok' : reply.code; }));
     assert.deepEqual(codes, ['unknown_vine', 'unknown_method', 'invalid_input']);

@@ -1,19 +1,32 @@
 # Heartwood
 
-Heartwood owns one Pi Durable Harness, the provider configuration and SQLite. `desktop.ts` is the utility-process entry; `serve.ts` opens the agent and serves the built-in Vines over the private parent port (`trellis/channel.ts`, `trellis/host.ts`, `built-ins.ts`); `agent.ts` binds the runtime; `transcript.ts` projects native Rings into the [transcript contract](../../docs/CONTRACTS.md#transcript-v2-wivyn-36).
+Heartwood is Trellis plus the built-in Vines ([ADR-0017](../../docs/DECISIONS/0017-trellis.md)). `desktop.ts` is the utility-process entry. `serve.ts` lists the built-in Vines, opens Trellis and serves it over the private parent port (`trellis/channel.ts`).
 
-## What every conversation gets
+## Trellis
 
-- **Tendril** (`core/tendril.ts`): Pi Durable `read`/`write`/`edit`/`bash`, ungated, starting in the saved project directory or the home directory.
-- **Mien** (`core/mien.ts`): the system prompt from `~/.wivyn/SOUL.md`, `USER.md`, the project's `AGENTS.md`/`CLAUDE.md` and the environment.
-- **Ask** (`core/ask.ts`): `ask_owner`, answered durably by the owner ([ADR-0016](../../docs/DECISIONS/0016-ask-owner.md)).
-- **Turn changes** (`core/turn-changes.ts`, `core/file-changes.ts`): durable per-turn Git project deltas and known-write intent (WIVYN-43).
-- **Home extensions**: hot-reloaded TS/JS Vines from `~/.wivyn/extensions` (`core/vines.ts`), MCP servers from `mcp.json` with deferred tool discovery (`core/plugins.ts`), and file Skills from `~/.wivyn/skills` (`core/file-skills.ts`). `prepareHome` seeds the Web and Pele Vines.
+`trellis/trellis.ts` is the only host. It locks the data directory (`trellis/lock.ts`), defines every built-in Vine, loads the user Vines from `~/.wivyn/extensions` (`trellis/user-vines.ts`), installs them all into one Pi Durable registry and opens one Harness over `rings.sqlite`. The Harness takes its models and execution environment from the one Vine that provides each, and its settings from all of them. Then Trellis starts the Vines in order. It routes each `call(vine, method, input)` to the Vine's method table, forwards each Vine's events, and stops the Vines in reverse order on close. Trellis knows no feature.
 
-Every conversation is reconfigured with the current extension selection at startup and whenever a Vine changes.
+A Vine (`trellis/vine.ts`) is a Pi Durable extension plus `methods`, an `api` for other Vines, `provides`, `start` and `stop`. Its factory receives a `VineContext`: `home`, `harness()`, `use(name)` for another Vine's api, `emit(event, payload)` and `tool(name)`. A tool may declare its `effect` (`none`, `files`, otherwise unknown) and its `content` kind. A Vine can wrap every installed tool with one effect, so the changes Vine observes any `files` tool without knowing who wrote it.
+
+## Built-in Vines (`vines/`)
+
+In install order:
+
+- **mien**: the system prompt from `~/.wivyn/SOUL.md` (seeded), `USER.md`, the project's `AGENTS.md`/`CLAUDE.md` and the environment.
+- **tendril**: Pi Durable `read`/`write`/`edit`/`bash`, ungated, in the saved project directory or the home directory. Provides the execution environment.
+- **ask**: `ask_owner`, answered durably by the owner ([ADR-0016](../../docs/DECISIONS/0016-ask-owner.md)).
+- **mcp**: MCP servers from `mcp.json` with deferred tool discovery.
+- **graft**: file Skills from `~/.wivyn/skills`.
+- **burgeon**: seeds the Pele and Web Vines once and tells the model how to write a Vine.
+- **changes**: durable per-turn Git project deltas and known-write intent for `files` tools (WIVYN-43).
+- **models**: the model configuration from `~/.wivyn/config.json` or the environment, readiness, discovery, tests and the composer. Provides the models and the compaction settings.
+- **pins**: pinned conversations.
+- **title**: names a new conversation from its first message (off with `WIVYN_AUTO_TITLE=0`).
+- **activity**: the live tool activity stream.
+- **conversations**: the registry, admissions, the transcript snapshot, submit and cancel. It starts last because it resumes the saved work.
 
 ## Lifecycle
 
-Only Heartwood writes SQLite. An exclusive `engine.lock` protects ownership; close stops wakes, drains operations, cancels native work and releases the lock after Harness shutdown. Project selection canonicalizes an existing directory and commits it with native `pi.agent.cwd`; it is refused while any admitted input is pending. Model settings resolve from the home file before the environment ([configuration](../../docs/FILE-CONFIGURATION.md)). The 32,768-token gateway uses a native compaction policy with 4,096 reserved tokens, 8,192 recent tokens and a 4,096-token background lead.
+Only Heartwood writes SQLite. An exclusive `engine.lock` protects ownership. Close waits for running calls, stops the Vines, closes the Harness and then releases the lock. Project selection canonicalizes an existing directory and commits it with native `pi.agent.cwd`; it is refused while any admitted input is pending. Model settings resolve from the home file before the environment ([configuration](../../docs/FILE-CONFIGURATION.md)). The 32,768-token gateway uses a native compaction policy with 4,096 reserved tokens, 8,192 recent tokens and a 4,096-token background lead.
 
-`pnpm test` runs the real Harness and SQLite against deterministic local provider and MCP fixtures; no real provider is required.
+`pnpm test` runs the real Harness and SQLite against deterministic local provider and MCP fixtures; no real provider is required. Tests sit beside the Vine they cover and open Heartwood through `fixtures/heartwood.ts`, which calls Trellis with the same typed clients Pergola uses.

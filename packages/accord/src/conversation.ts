@@ -9,16 +9,8 @@ export const SubmissionSchema = z.strictObject({
 });
 export type Submission = z.infer<typeof SubmissionSchema>;
 
-export const HealthSchema = z.strictObject({
-  schemaVersion: z.literal(1),
-  service: z.literal('wivyn-engine'),
-  status: z.literal('ok'),
-  runtime: z.literal('pi-durable'),
-  agent: z.enum(['ready', 'not_configured', 'misconfigured', 'unavailable']),
-});
-export type Health = z.infer<typeof HealthSchema>;
-
-export const AgentReadinessSchema = HealthSchema.shape.agent;
+/** Whether a conversation can run: a usable default model is configured and Heartwood is open. */
+export const AgentReadinessSchema = z.enum(['ready', 'not_configured', 'misconfigured', 'unavailable']);
 export type AgentReadiness = z.infer<typeof AgentReadinessSchema>;
 export const AdmissionSchema = z.strictObject({
   schemaVersion: z.literal(1),

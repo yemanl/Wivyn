@@ -15,18 +15,20 @@ Main checks only the envelope: the sender is the main frame of the one app windo
 
 Channel failures: `invalid_call` (bad envelope, in Main), `call_too_large`, `unknown_vine`, `unknown_method`, `invalid_input`, `invalid_output`, `reply_too_large`, `vine_failed` (an unexpected exception), `runtime_unavailable` (Heartwood not running, closing or too slow). Each method adds its own codes below.
 
-A built-in Vine's methods and events are declared once in `packages/accord/src/vines/<name>.ts` with `defineContract`. Heartwood and Main serve a contract with `implement(contract, handlers)`; Pergola calls it with `createClient(contract, bridge)`, which validates the input before sending and the reply before returning it.
+A built-in Vine's methods and events are declared once in `packages/accord/src/vines/<name>.ts` with `defineContract`. A Heartwood Vine serves its contract as a method table with `serve(contract, handlers)`, and Main serves the `desktop` Vine with `implement(contract, handlers)`; Trellis checks every call against the named Vine's table (`unknown_vine`, `unknown_method`, `invalid_input`, `invalid_output`). Pergola calls a contract with `createClient(contract, bridge)`, which validates the input before sending and the reply before returning it. A user Vine may serve methods too, each a `method(input, output, handle)` with its own zod schemas.
+
+`models.readiness({})` answers `ready`, `not_configured`, `misconfigured` or `unavailable` (the Harness has closed); Pergola polls it to tell a missing model from a lost Heartwood. `trellis.vines({})` lists every Vine as `{ name, description, source: 'built-in' | 'user', status: 'loaded' | 'failed', error? }`. A failed user Vine is listed by its file name; a loaded one whose newer version failed keeps running and reports `failed` with the reason. `mcp.list({})` lists the servers as `{ name, description, status: 'connected' | 'failed', error? }`.
 
 | Vine | Served by | Methods | Events |
 | --- | --- | --- | --- |
 | `conversations` | Heartwood | `list`, `select`, `create`, `update`, `snapshot`, `submit`, `cancel` | `changed` |
-| `models` | Heartwood | `settings`, `save`, `discover`, `test`, `composer`, `choose` | |
+| `models` | Heartwood | `readiness`, `settings`, `save`, `discover`, `test`, `composer`, `choose` | |
 | `pins` | Heartwood | `read`, `set`, `reorder` | |
 | `activity` | Heartwood | `attach`, `poll`, `detach` | |
 | `ask` | Heartwood | `answer` | |
 | `graft` | Heartwood | `list`, `read` | |
 | `mcp` | Heartwood | `list` | |
-| `trellis` | Heartwood | `health`, `vines` | |
+| `trellis` | Heartwood | `vines` | |
 | `desktop` | Main | `chooseDirectory`, `openLink` | |
 
 ## Conversations

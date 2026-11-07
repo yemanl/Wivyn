@@ -26,17 +26,30 @@ Read the project instructions, run its checks, and cite the resulting artifacts.
 
 ## Vines
 
-Write `~/.wivyn/extensions/example.ts`, `.js` or `.mjs`, or a directory with `index.ts` or `index.js`. A directory may include `manifest.json` with `name`, `description` and `entry`. Export a Pi Durable extension or an async factory returning one. The installed Pi Durable and Pi AI packages resolve from Heartwood.
+Write `~/.wivyn/extensions/example.ts`, `.js` or `.mjs`, or a folder with `index.ts` (otherwise `index.js`). There is no manifest. The default export is a Vine, or a function that receives the Vine context and returns one (it may be async). A Vine is a Pi Durable extension (`tools`, `sections`, `hooks`, `wraps`, `tasks`) plus `description`, `methods`, `api`, `start` and `stop`. The installed Pi Durable, Pi AI and zod packages resolve from Heartwood.
 
 ```typescript
-import { defineExtension, section } from '@earendil-works/pi-durable';
-export default defineExtension({
+import { defineTool, section } from '@earendil-works/pi-durable';
+import { Type } from '@earendil-works/pi-ai';
+import { z } from 'zod';
+
+export default (ctx) => ({
   name: 'example',
+  description: 'Prefers reproducible results.',
   sections: [section('example', () => 'Prefer reproducible results.')],
+  tools: [{ ...defineTool({ name: 'example_now', description: 'The current time.', parameters: Type.Object({}), execute: async () => ({ output: [{ type: 'text', text: new Date().toISOString() }] }) }), effect: 'none' }],
+  methods: { now: { input: z.strictObject({}), output: z.string(), handle: async () => new Date().toISOString() } },
 });
 ```
 
-The loader checks entry files every 750 ms, strips erasable TypeScript syntax with Node, and calls the live Pi Durable registry's `install`. The last valid extension remains installed if an edit fails; Settings reports failure. Deleting the entry uninstalls it. Use a unique name outside `wivyn.*`. Relative imports resolve from the entry directory. Entry changes trigger reload; dependency-only changes currently require touching the entry. TypeScript features requiring code transformation are unsupported. `prepareHome` seeds `~/.wivyn/extensions/pele/` (`manifest.json` and `index.ts`, never overwriting existing files) with Mermaid diagram guidance and the `diagram_check` syntax validation tool (`pele@1.12.0`), and `~/.wivyn/extensions/web/` with `web_fetch` and `web_search`.
+- **Name.** Lowercase letters, digits and dashes, starting with a letter, at most 40 characters, and different from every other Vine, built-in or not.
+- **Effect.** Give every tool an `effect`: `none` if it never changes files, `files` if it writes only through the environment it is given, otherwise `unknown` (the default). A turn that ran an `unknown` tool outside a Git project reports its file changes as incomplete.
+- **Context.** `home`, `directory` (the Vine's own file or folder), `harness()` once Heartwood has opened it, `use(name)` for another Vine's `api` from `start` on, `emit(event, payload)` to the window, and `tool(name)` for any installed tool with its metadata.
+- **Methods** are `{ input, output, handle }` with zod schemas and can be called through the channel like a built-in Vine's.
+
+Heartwood checks the extensions every 750 ms, strips erasable TypeScript syntax with Node and replaces a changed Vine while it runs: it stops the old version and starts the new one. If the new version fails to load, the old one keeps running and Settings reports the failure. Deleting the file unloads the Vine. Relative imports resolve from the Vine's folder; only the entry file is watched, so a change to an imported file needs the entry touched. TypeScript features that need code transformation are unsupported.
+
+The burgeon Vine seeds `~/.wivyn/extensions/pele/index.ts` (Mermaid diagram guidance and the `diagram_check` syntax check, `pele@1.12.0`) and `~/.wivyn/extensions/web/index.ts` (`web_fetch` and `web_search`) once and never overwrites them. Pele and Web files seeded before WIVYN-78 export a plain extension whose tools declare no effect; delete the folder to get the current version on the next start.
 
 ## Web and MCP
 

@@ -1,7 +1,7 @@
 // Development-only stand-in for the preload bridge, so the UI can be designed in a plain browser.
 // Never imported by src/ and never part of `vite build`. Every sample value is parsed by its contract.
 import {
-  ConversationListSchema, ConversationMetadataSchema, ConversationPinsSchema, HealthSchema, implement, VineError,
+  AgentReadinessSchema, ConversationListSchema, ConversationMetadataSchema, ConversationPinsSchema, implement, VineError,
   activity, ask, conversations as conversationsContract, desktop, graft, mcp, models, pins as pinsContract, trellis,
   type ConversationMetadata, type ConversationPins, type Implementation, type WivynBridge,
 } from '@wivyn/accord';
@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { transcriptPreview } from './transcript';
 
 const params = new URLSearchParams(location.search);
-const agent = params.get('agent') ?? 'ready';
+const agent = AgentReadinessSchema.parse(params.get('agent') ?? 'ready');
 const engineDown = params.get('engine') === 'down';
 
 const sample = (title: string, minutesAgo: number, archived = false) => ConversationMetadataSchema.parse({
@@ -35,6 +35,10 @@ const pinReply = () => {
 const transcript = transcriptPreview(params, conversations);
 const vines: Implementation[] = [
   implement(models, {
+    async readiness() {
+      if (engineDown) throw new VineError('runtime_unavailable');
+      return agent;
+    },
     async settings() { return { modelSource: 'none' as const, model: null }; },
     async save(input) { return { modelSource: 'file' as const, model: { providers: input.providers.map(({ apiKey: _, ...p }) => ({ ...p, configured: true })), defaultModel: input.defaultModel, compaction: input.compaction, configured: true } }; },
     async discover() { return []; },
@@ -48,11 +52,7 @@ const vines: Implementation[] = [
   }),
   implement(mcp, { async list() { return []; } }),
   implement(trellis, {
-    async health() {
-      if (engineDown) throw new VineError('runtime_unavailable');
-      return HealthSchema.parse({ schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent });
-    },
-    async vines() { return [{ name: 'Pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', status: 'loaded' as const }, { name: 'Web', description: '网页读取与搜索（web_fetch 开箱即用，web_search 读取 ~/.wivyn/web.json）', status: 'loaded' as const }]; },
+    async vines() { return [{ name: 'pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', source: 'user' as const, status: 'loaded' as const }, { name: 'web', description: '网页读取与搜索（web_fetch 开箱即用，web_search 读取 ~/.wivyn/web.json）', source: 'user' as const, status: 'loaded' as const }]; },
   }),
   // The browser preview has no Main; a link names what would open.
   implement(desktop, {

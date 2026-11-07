@@ -1,13 +1,13 @@
-import type { Health } from '@wivyn/accord';
+import type { AgentReadiness } from '@wivyn/accord';
 import type { BridgeRead } from '@/lib/use-bridge-read';
 
 export type Engine = 'connecting' | 'offline' | 'no_model' | 'ready';
 
 /** The Engine starts after the window, so early failures read as "connecting" until it has answered once or the start-up grace is over. */
-export function engineOf(health: BridgeRead<Health>, startupOver: boolean): Engine {
-  if (health.status === 'loading') return 'connecting';
-  if (health.status === 'failed') return startupOver ? 'offline' : 'connecting';
-  return health.value.agent === 'ready' ? 'ready' : 'no_model';
+export function engineOf(readiness: BridgeRead<AgentReadiness>, startupOver: boolean): Engine {
+  if (readiness.status === 'loading') return 'connecting';
+  if (readiness.status === 'failed') return startupOver ? 'offline' : 'connecting';
+  return readiness.value === 'ready' ? 'ready' : 'no_model';
 }
 
 /**

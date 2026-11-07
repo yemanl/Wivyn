@@ -4,6 +4,8 @@ import { z } from 'zod';
  * `ask_owner` (WIVYN-40): the one place where Wivyn stops and waits for the owner. Wivyn asks a question with
  * up to four choices; the owner answers once, and the answer returns to Wivyn as the tool's result.
  */
+/** The tool's name; the transcript reads its calls as ask cards. */
+export const ASK_TOOL = 'ask_owner';
 export const ASK_LIMITS = { question: 2_000, detail: 4_000, label: 200, description: 400, answer: 4_000, options: 4 } as const;
 
 export const AskOptionSchema = z.strictObject({

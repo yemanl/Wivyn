@@ -10,7 +10,7 @@
 Wivyn
 │
 ├─ AppShell 外壳：44px 标题条（红绿灯、侧栏开关、对话标签）+ 内嵌侧栏 + 主卡片　src/app-shell/
-│  ├─ EngineStatus 引擎状态：断开时整窗只读　方法 trellis.health
+│  ├─ EngineStatus 引擎状态：断开时整窗只读　方法 models.readiness
 │  ├─ TabStrip 对话标签：打开、切换、关闭
 │  └─ AppSidebar 侧栏
 │     ├─ 品牌菜单（小藤团子 + 设置）、新对话、新项目对话　方法 conversations.create、desktop.chooseDirectory、conversations.update
@@ -31,7 +31,7 @@ Wivyn
 │        方法 conversations.submit、conversations.cancel、models.composer、models.choose
 │
 ├─ SettingsPage 设置：模型 / 外观 / Vines / Graft / 归档 / 关于　src/settings/
-│     方法 models.settings、models.save、models.discover、models.test、graft.list、graft.read、mcp.list、trellis.vines、trellis.health
+│     方法 models.settings、models.save、models.discover、models.test、graft.list、graft.read、mcp.list、trellis.vines、models.readiness
 │
 └─ Shared 共享
    ├─ 小藤团子 Dango：每轮的吉祥物与情绪　src/dango/

@@ -1,4 +1,4 @@
-import type { FileSkill, Health, ModelSettings, VineStatus } from '@wivyn/accord';
+import type { AgentReadiness, FileSkill, McpServer, ModelSettings, VineStatus } from '@wivyn/accord';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { SettingsSection } from '@/app-shell/shell-store';
@@ -9,19 +9,19 @@ import { vines } from '@/lib/bridge';
 import { AboutSection } from './AboutSection';
 import { AppearanceSection } from './AppearanceSection';
 
-type Props = { health: BridgeRead<Health>; writable: boolean; section: SettingsSection; active?: boolean; archive?: ReactNode };
+type Props = { readiness: BridgeRead<AgentReadiness>; writable: boolean; section: SettingsSection; active?: boolean; archive?: ReactNode };
 
-export function SettingsPage({ health, writable, section, active = true, archive }: Props) {
+export function SettingsPage({ readiness, writable, section, active = true, archive }: Props) {
   const [model, setModel] = useState<ModelSettings>();
   const [skills, setSkills] = useState<FileSkill[]>([]);
-  const [extensions, setExtensions] = useState<VineStatus[]>([]);
+  const [extensions, setExtensions] = useState<(VineStatus | McpServer)[]>([]);
   const [error, setError] = useState('');
   const [instructions, setInstructions] = useState<{ name: string; text: string }>();
   async function reload() {
     try {
       const [nextModel, nextSkills, servers, loaded] = await Promise.all([vines.models.settings({}), vines.graft.list({}), vines.mcp.list({}), vines.trellis.vines({})]);
-      setModel(nextModel); setSkills(nextSkills); setExtensions([...servers, ...loaded]); setError('');
-
+      // The built-in Vines are Wivyn itself; this list shows what the owner added.
+      setModel(nextModel); setSkills(nextSkills); setExtensions([...servers, ...loaded.filter(vine => vine.source === 'user')]); setError('');
     } catch { setError('设置读取失败，请重试。'); }
   }
   useEffect(() => { if (active) void reload(); }, [active]);
@@ -45,7 +45,7 @@ export function SettingsPage({ health, writable, section, active = true, archive
           <section hidden={section !== 'vines'} className="space-y-4"><h2 className="text-xl font-medium">Vines</h2>
             <p className="text-sm text-muted-foreground">Vines 扩展位于 ~/.wivyn/extensions，修改后自动加载。默认预置 Web（web_fetch 开箱即用，web_search 按需读取 ~/.wivyn/web.json）与 Pele。MCP 从 mcp.json 自动连接。</p>
             <Button variant="outline" onClick={() => void reload()}>刷新 Vines</Button>
-            {extensions.map((vine, index) => <div key={`${vine.name}-${index}`} className="border-b py-3"><div className="flex justify-between text-sm"><span>{vine.name}</span><span className="text-muted-foreground">{{ loaded: '已加载', connected: '已连接', failed: '失败', unconfigured: '未配置' }[vine.status]}</span></div><p className="text-sm text-muted-foreground">{vine.description}</p>{vine.error && <p className="text-sm text-destructive">{vine.error}</p>}</div>)}
+            {extensions.map((vine, index) => <div key={`${vine.name}-${index}`} className="border-b py-3"><div className="flex justify-between text-sm"><span>{vine.name}</span><span className="text-muted-foreground">{{ loaded: '已加载', connected: '已连接', failed: '失败' }[vine.status]}</span></div><p className="text-sm text-muted-foreground">{vine.description}</p>{vine.error && <p className="text-sm text-destructive">{vine.error}</p>}</div>)}
             {model && extensions.length === 0 && <p className="text-sm text-muted-foreground">尚无 Vines。可以请 Agent 创建扩展。</p>}
           </section>
           <section hidden={section !== 'graft'} className="space-y-4"><h2 className="text-xl font-medium">Graft</h2>
@@ -55,7 +55,7 @@ export function SettingsPage({ health, writable, section, active = true, archive
             {model && skills.length === 0 && <p className="text-sm text-muted-foreground">尚无 Skills。可以请 Agent 记录一个可复用的工作流程。</p>}
           </section>
           <section hidden={section !== 'archive'}>{archive}</section>
-          <section hidden={section !== 'about'}><AboutSection health={health} /></section>
+          <section hidden={section !== 'about'}><AboutSection readiness={readiness} /></section>
         </div>
       </div>
     </div>

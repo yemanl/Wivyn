@@ -16,7 +16,7 @@ Accord holds the zod schemas that every boundary validates: Pergola ↔ preload 
 
 | Module | Contract |
 | --- | --- |
-| `conversation.ts` | Health, submission, admission, conversation metadata, list and updates, the snapshot |
+| `conversation.ts` | Agent readiness, submission, admission, conversation metadata, list and updates, the snapshot |
 | `transcript.ts` | Transcript v2: the turn ledger plus paged items (messages, reasoning, tools with a Heartwood-chosen content type, ask, changes, errors) |
 | `activity.ts` | Live activity events and bounded projections; tool names are any well-formed identifier |
 | `conversation-pins.ts` | Pins: desired-state set and revision-bound reorder |
