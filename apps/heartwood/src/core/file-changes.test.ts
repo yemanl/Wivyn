@@ -52,7 +52,6 @@ test('actual Tendril mutations aggregate per turn and remain historical after ke
   const provider = providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-test-key' });
   let agent = await openAgent({ dataDirectory: join(root, 'data'), home, provider });
   try {
-    await agent.automaticMemory.setEnabled(false);
     const { conversationId } = await agent.snapshot();
     await agent.updateConversation({ action: 'project', conversationId, cwd: project });
     const run = async (expected = 'answered') => {

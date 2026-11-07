@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { AssistantEntry, ToolResultEntry, type Conversation, type ConversationView, type LiveState } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord';
-import { ACTIVITY_LIMITS, ActivityProjectionSchema, type ActivityProjection, type ActivityTool } from '@wivyn/accord';
+import { ACTIVITY_LIMITS, ActivityProjectionSchema, ActivityToolNameSchema, type ActivityProjection, type ActivityTool } from '@wivyn/accord';
 
-const safeNames = new Set(['read_text_file', 'list_directory', 'search_text', 'memory_search', 'memory_read', 'skills_list', 'skills_read', 'web_search', 'web_fetch', 'mcp_list_tools', 'mcp_call', 'propose_text_action']);
 const opaque = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32);
-const name = (value: string): ActivityTool['name'] => safeNames.has(value) ? value as ActivityTool['name'] : 'tool';
+// Any Vine may register a tool, so the stream shows every well-formed name and masks the rest.
+const name = (value: string): ActivityTool['name'] => ActivityToolNameSchema.safeParse(value).success ? value : 'tool';
 
 /** Defense in depth for visible answer text; never run this over reasoning, tool output or diagnostics. */
 export function publicText(value: string, secrets: readonly string[] = []) {

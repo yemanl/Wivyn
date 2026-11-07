@@ -93,7 +93,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       stream.seq += 1;
       const live = activityScenario === 'live' || activityScenario === 'reconnect';
       const toolCount = live ? Math.min(3, Math.ceil(stream.seq / 4)) : 3;
-      const tools = ['skills_list', 'read_text_file', 'search_text'].slice(0, toolCount).map((name, index) => ({ id: String(index + 1).padStart(32, '0'), name, status: live && index === toolCount - 1 ? 'running' : 'completed' }));
+      const tools = ['read', 'bash', 'web_fetch'].slice(0, toolCount).map((name, index) => ({ id: String(index + 1).padStart(32, '0'), name, status: live && index === toolCount - 1 ? 'running' : 'completed' }));
       const projection = {
         status: live ? 'tools' : 'idle', tools, requests: [], windowed: activityScenario === 'windowed',
         provisional: live ? { text: Array.from({ length: Math.min(12, Math.ceil(stream.seq / 4)) }, (_, index) => `正在整理第 ${index + 1} 个要点。这里是临时生成的内容，保存完成前仍可能变化。`).join('\n\n'), truncated: false } : null,

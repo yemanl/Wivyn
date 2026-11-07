@@ -64,27 +64,3 @@ test('journal capacity and pre-admission rejection are strict and truthful', () 
   assert.deepEqual(DesktopSubmitResultSchema.parse(rejection), rejection);
   for (const invalid of [{ ...rejection, persisted: true }, { ...rejection, admission: 'unknown' }, { ...rejection, code: 'filesystem_error' }, { ...rejection, detail: 'private' }]) assert.equal(DesktopSubmitResultSchema.safeParse(invalid).success, false);
 });
-
-test('private memory v3 schemas bound operations, manual provenance and safe replies without changing v1/v2', async () => {
-  const { MemoryRequestSchema, MemoryReplySchema } = await import('./index.js');
-  const id = '12345678-1234-4234-8234-123456789abc';
-  const request = { schemaVersion: 3, id, operation: 'memory_create', input: { id, category: 'decision', scope: { kind: 'project', projectKey: ' Wivyn ' }, text: ' Wivyn ', source: { kind: 'manual' } } };
-  assert.equal(MemoryRequestSchema.parse(request).operation, 'memory_create');
-  assert.equal(DesktopRequestSchema.parse(request).schemaVersion, 3);
-  for (const bad of [{ ...request, schemaVersion: 2 }, { ...request, extra: true }, { ...request, operation: 'memory_save' }, { ...request, input: { ...request.input, source: { kind: 'model' } } }, { ...request, input: { ...request.input, text: 'x'.repeat(1201) } }]) assert.equal(MemoryRequestSchema.safeParse(bad).success, false);
-  assert.equal(MemoryReplySchema.safeParse({ schemaVersion: 3, id, kind: 'error', code: 'SQLITE_ERROR' }).success, false);
-  assert.equal(MemoryReplySchema.safeParse({ schemaVersion: 3, id, kind: 'memory_search', value: Array(11).fill({}) }).success, false);
-});
-
-test('private automatic-learning v4 is strict, bounded policy-only and preserves older envelopes', async () => {
-  const { AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema } = await import('./memory.js');
-  const id = '12345678-1234-4234-8234-123456789abc';
-  const request = { schemaVersion: 4, id, operation: 'automatic_set', input: { enabled: false } };
-  assert.deepEqual(DesktopRequestSchema.parse(request), request);
-  for (const input of [{ enabled: 'false' }, { enabled: false, source: { kind: 'auto' } }, { enabled: true, taskId: 1 }, { automaticEnabled: false }, {}]) assert.equal(AutomaticMemoryRequestSchema.safeParse({ ...request, input }).success, false);
-  assert.equal(AutomaticMemoryRequestSchema.safeParse({ ...request, schemaVersion: 3 }).success, false);
-  assert.equal(AutomaticMemoryRequestSchema.safeParse({ ...request, operation: 'memory_save' }).success, false);
-  const reply = { schemaVersion: 4, id, kind: 'automatic_status', value: { enabled: true, available: false, blocked: false } };
-  assert.deepEqual(AutomaticMemoryReplySchema.parse(reply), reply);
-  assert.equal(AutomaticMemoryReplySchema.safeParse({ ...reply, value: { ...reply.value, evidenceHash: 'invented' } }).success, false);
-});

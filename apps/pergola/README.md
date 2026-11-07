@@ -23,30 +23,20 @@ On the first successful conversation-list read, a window with no registered save
 | `src/app-shell/` | AppShell: title strip with sidebar toggle and conversation tabs, inset sidebar, Engine status, page switching (UI state and open tabs in Zustand) |
 | `src/transcript/` | Saved and streaming messages, reasoning and tool items as Trace rows, the live activity rows, and per-conversation reading positions |
 | `src/composer/` | Per-conversation drafts, project chip, persisted model selection, native context usage, and safe send with IME guard and same-ID retry after a lost reply |
-| `src/inbox/` | The Inbox page: the feed of saved updates (groups, filters, paging, explicit read and hide) and each update's in-place detail |
-| `src/tasks/` | The Inbox Tasks tab: tasks from every conversation, in-place detail with live activity and the saved answer, stop, reminder closing, archive, new task and new attempt through the confirmation card, and the check of starts whose reply was lost |
-| `src/routines/` | The Routines tab: pending proposals, saved Routines, latest runs, pause/resume/end and Run now with same-ID retry, and the editor that proposes modifications with a frozen proposal identity, stale-capability repair and revision-conflict recovery |
-| `src/memories/` | The Memories page: automatic-memory switch, search, category groups, in-place detail with the learned source, the editor and forget; writes that survive a lost reply |
 | `src/settings/` | The Settings page: 模型, Vines, Graft and 关于; model writes, plugin status and file Skill inspection use private v17 IPC |
 | `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json), long bodies clamped to 24 lines, and the folded reasoning line |
 | `src/markdown/` | Markdown (Streamdown), its links and clickable file paths (opened by Main through `openLink`), and the shared shiki highlighter and CodeView |
 | `src/dango/` | 小藤团子, the mascot that leads each of Wivyn's turns (eight moods, two sizes), the bud progress glyph, and the one shared animation clock ([BRAND](../../docs/BRAND.md#小藤团子-and-the-runtime-wivyn-48-owner-approved-2026-10-25)) |
 | `src/backdrop/` | 月下紫藤 by day: the photo-ASCII wisteria covering the conversation area, painted onto canvas once per settled size, with its slow purple light and a still pool of light; the glyph data loads on demand |
-| `src/ask/` | AskCard, "Wivyn 问你" (draft until `ask_owner` lands in Accord) |
-| `src/inspector/` | Inspector, the read-only viewer for untrusted text (Skill instructions, MCP schemas) |
-| `src/work-row/` | WorkRow, the shared two-line row that opens in place, and RowGroup |
-| `src/confirmation/` | The one confirmation card, its answer guard (owner-only answers, hold for irreversible effects, same-answer retry) and the adapters from Engine records |
+| `src/ask/` | AskCard, "Wivyn 问你": the question, options and free answer for `ask_owner` |
 | `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
 | `src/lib/use-bridge-read.ts` | Reads Engine data through the bridge; loading, ready and failed states |
-| `src/lib/allowance.tsx` | The execution-allowance limits and inline fields shared by the task and Routine forms |
 | `src/components/ui/` | shadcn/ui and registry components, copied in and edited to the brand |
 | `src/theme.css` | The one theme file: brand tokens as shadcn theme variables |
 | `stack.json` | The allowed packages, one library per job |
 | `preview/` | Development-only browser preview with contract-validated sample data |
 
 New code goes under a folder named for the product component it builds, following the [product component tree](../../docs/design/component-tree.md).
-
-Inbox shows the visible unread count from `proactive.inboxFiltered`, refreshed five seconds after each completed read. The reader follows every continuation cursor, including empty pages, until it reaches the end or observes 100 items. The badge shows `99+` at that limit, hides at zero, and distinguishes loading from failure. Opening Inbox only navigates and does not mark items read.
 
 The transcript reads saved messages through `getConversation`. It distinguishes an unresolved local submission from a saved request waiting for an answer. Everything Wivyn produces comes from the snapshot: Wivyn's answers render as Markdown, a live answer streams in place and its saved version replaces it at the same seq; reasoning and tool items, live ones included, are Trace rows. While Wivyn works the snapshot is read every 250 ms, otherwise every 2 s. The activity stream contributes only queued, retrying and reconnecting rows, without duplicating answers or tool steps.
 
@@ -85,7 +75,6 @@ Then check what it pulled in against `stack.json`, edit the source to the brand,
 | Prompt input | AI Elements `prompt-input`, copied by hand from the registry source and trimmed | Only form, textarea, footer and submit; the IME guard also checks keyCode 229; no attachments, model select, command menu or stop (WIVYN-17); 24px card with a soft shadow, the bud as its busy mark (WIVYN-48) |
 | Alert | shadcn/ui radix-nova (`shadcn add alert`) | none |
 | Confirmation | AI Elements `confirmation`, copied by hand from the registry source and trimmed | Follows Wivyn's confirmation status instead of the AI SDK tool state (no `ai` dependency); `group` role instead of `alert`; accepted/rejected parts replaced by the card's status line |
-| Tabs, Toggle group | shadcn/ui radix-nova (`shadcn add tabs toggle-group`) | none |
 | Switch | shadcn/ui radix-nova (`shadcn add switch`) | none |
 | Select, Checkbox | shadcn/ui radix-nova (`shadcn add select checkbox`) | Checkbox: `"use client"` removed |
 | Trace row | AI Elements Trace pattern, hand-written on the existing Collapsible | Content-kind bodies instead of tool-specific ones; live titles shimmer (prompt-kit Text shimmer); a bud while a step works, ✓ or × once done; two or more tool calls in a row fold into one card that stays open while any works (WIVYN-48) |
@@ -98,19 +87,9 @@ pnpm --filter @wivyn/pergola exec vite      # then open /preview/index.html (?ag
 pnpm dev:desktop                             # builds, then opens the real Electron window (owner only on macOS)
 ```
 
-The preview accepts `?transcript=ask` (Wivyn waits on an ask card; answering finishes the turn), `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unread scenarios use `?unread=0`, `?unread=100`, `?unread=error`, `?unread=loading`, or `?unread=updates`. The default has three unread items after an empty continuation page. The updates scenario alternates between three and five on successive reads. Unmocked bridge methods reject.
+The preview accepts `?transcript=ask` (Wivyn waits on an ask card; answering finishes the turn), `?engine=down`, `?agent=not_configured`, `?conversations=0`, and `?pins=lose`. Unmocked bridge methods reject.
 
 `/preview/specimen.html` is the v2 component specimen (WIVYN-37): the whole window, then every component and its states — Message, Markdown and code, streaming text, Trace rows of each content kind, reasoning, the Composer additions, the ask card and the sidebar grouped by project. Transcript items and conversations are parsed by their Accord schemas; project directory and branch use the conversation metadata contract; models and context usage remain draft shapes; the ask card uses Accord's `Ask`.
-
-`/preview/confirmation.html` shows every kind of confirmation card and state: Run now and task admission. Answers go nowhere.
-
-The Inbox and Routines tab read a small stateful world (`preview/proactive.ts`): a pending proposal, a stopped task, results, and active, paused and ended Routines. `?inbox=empty` starts with nothing; `?inbox=lose` drops the next confirm or Routine control reply after applying it. Run now scenarios use `?runnow=lose` (the first capture reply is lost after Main's custody saved the request, and resending with the same request id is accepted), `?runnow=full` (the capture is refused before anything is saved), or `?runnow=retained` (starts with one kept request in 待核对的立即运行). A reserved run now occurrence admits on the second 刷新运行状态 read, so 打开对应任务 can be tried.
-
-Tasks read `preview/tasks.ts`: a running, a queued, a failed and an archived task across conversations, a task that needs the owner. `?tasks=lose` loses the next start's reply after the task started, `?tasks=retained` starts with an unsettled confirmation that never reached the Engine, `?tasks=full` refuses a start before saving it, and `?tasks=empty` has no tasks.
-
-Settings reads `preview/settings.ts`: enabled and disabled Skills with discovery errors, a connected, a failed and an untrusted MCP server, Web off, and the tray on. `?settings=empty` has nothing configured and Web needing a restart; `?settings=replaced` changes an enabled Skill's file after the first read; `?settings=lose` drops the next write reply after applying it.
-
-The Memories page reads `preview/memory.ts`: owner-written and learned memories in every category. `?memory=empty` starts with none, `?memory=off` has learning off, and `?memory=lose` drops the next write reply after applying it.
 
 Every sent message streams a Markdown answer for four seconds, then reads back saved; stopping keeps what streamed as a partial. Send scenarios use `?send=lose` (the first reply is lost after Main journals it), `?send=offline` (refused before journaling, as without a model), or `?send=full` (`pending_journal_full`). `?send=stall` keeps every sent message generating for eight seconds with a committed partial: the composer's send button crossfades into 停止, stopping settles the turn as cancelled and keeps the partial, and waiting settles it answered.
 

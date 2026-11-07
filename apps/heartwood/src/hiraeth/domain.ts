@@ -1,4 +1,0 @@
-export * from '@wivyn/accord';
-export class MemoryStoreError extends Error {
-  constructor(readonly code: 'conflict' | 'not_found' | 'capacity' | 'corrupt_store') { super(code); }
-}

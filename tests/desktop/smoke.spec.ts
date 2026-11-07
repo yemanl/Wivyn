@@ -134,7 +134,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
   await expect(send(page)).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, origin: location.href })))
     .toEqual({ node: 'undefined', process: 'undefined', origin: 'wivyn://app/index.html' });
-  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['answerAsk', 'automaticMemory', 'cancelTurn', 'capabilities', 'chooseConversationProject', 'composer', 'createConversation', 'desktopStatus', 'execution', 'getConversation', 'getHealth', 'listConversations', 'memory', 'openLink', 'pins', 'proactive', 'selectConversation', 'settings', 'submitMessage', 'updateConversation']);
+  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['answerAsk', 'cancelTurn', 'capabilities', 'chooseConversationProject', 'composer', 'createConversation', 'getConversation', 'getHealth', 'listConversations', 'openLink', 'pins', 'selectConversation', 'settings', 'submitMessage', 'updateConversation']);
   expect(await app.evaluate(({ BrowserWindow }) => {
     const prefs = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
     return { nodeIntegration: prefs.nodeIntegration, contextIsolation: prefs.contextIsolation, sandbox: prefs.sandbox };
@@ -143,7 +143,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
   expect(await page.evaluate(async () => { try { await fetch('http://127.0.0.1:4318/health'); return true; } catch { return false; } })).toBe(false);
   expect(await page.evaluate(async () => { try { await window.wivyn.submitMessage({ unexpected: true } as any); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   expect(await page.evaluate(async () => {
-    const read = window.wivyn.capabilities.readSkill as unknown as (...args: unknown[]) => Promise<unknown>;
+    const read = window.wivyn.settings.skill as unknown as (...args: unknown[]) => Promise<unknown>;
     return Promise.all([[], ['../arbitrary'], ['a'.repeat(64), true]].map(args => read(...args).then(() => 'accepted', () => 'rejected')));
   })).toEqual(['rejected', 'rejected', 'rejected']);
   expect(await page.evaluate(() => window.open('https://example.com'))).toBeNull();
@@ -315,29 +315,21 @@ test('conversations: create, rename, switch with separate drafts, archive', asyn
   await desktop.capture('conversations-archived');
 });
 
-test('every panel opens and returns to the conversation with its draft', async ({ desktop }) => {
+test('every Settings section opens and returns to the conversation with its draft', async ({ desktop }) => {
   const { page } = await desktop.launch();
   await expect(composer(page)).toBeVisible();
   await composer(page).fill('Unsent draft');
-  const panels = [
-    { link: 'Hiraeth', heading: 'Hiraeth', tabs: [] },
-    { link: '设置', heading: '设置', tabs: ['模型', '外观', 'Vines', 'Graft', '归档', '关于'] },
-  ];
-  for (const { link, heading, tabs } of panels) {
-    if (link === '设置') await openSettings(page);
-    else await sidebar(page).getByRole('button', { name: link }).click();
-    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-    for (const tab of tabs) {
-      const category = sidebar(page).getByRole('button', { name: tab, exact: true });
-      await category.click();
-      await expect(category).toHaveAttribute('data-active', 'true');
-      await desktop.capture(`panel-${heading}-${tab}`);
-    }
-    if (!tabs.length) await desktop.capture(`panel-${heading}`);
-    if (link === '设置') await returnToWorkspace(page);
-    await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
-    await expect(composer(page)).toHaveValue('Unsent draft');
+  await openSettings(page);
+  await expect(page.getByRole('heading', { level: 1, name: '设置' })).toBeVisible();
+  for (const tab of ['模型', '外观', 'Vines', 'Graft', '归档', '关于']) {
+    const category = sidebar(page).getByRole('button', { name: tab, exact: true });
+    await category.click();
+    await expect(category).toHaveAttribute('data-active', 'true');
+    await desktop.capture(`panel-设置-${tab}`);
   }
+  await returnToWorkspace(page);
+  await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await expect(composer(page)).toHaveValue('Unsent draft');
 });
 
 test('model Settings displays effective environment configuration and safely reuses its key', async ({ desktop }) => {
@@ -405,19 +397,4 @@ test('model Settings saves a write-only key, enables sending live and survives a
   expect((await page.evaluate(() => window.wivyn.getHealth())).agent).toBe('ready');
   expect((await page.evaluate(id => window.wivyn.composer.get(id), firstId)).current).toBe('offline-second');
   expect((await page.evaluate(id => window.wivyn.composer.get(id), second.conversationId)).current).toBe('offline');
-});
-
-test('a manual memory is saved and survives a full quit', async ({ desktop }) => {
-  const text = 'Prefers a slow travel pace. 每天最多两处景点。';
-  let { page } = await desktop.launch();
-  await sidebar(page).getByRole('button', { name: 'Hiraeth', exact: true }).click();
-  await page.getByRole('button', { name: '新记忆', exact: true }).click();
-  await page.getByLabel('记忆内容', { exact: true }).fill(text);
-  await page.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(page.getByText(text).first()).toBeVisible();
-  await desktop.stop('window');
-  ({ page } = await desktop.launch({ keyless: true }));
-  await sidebar(page).getByRole('button', { name: 'Hiraeth', exact: true }).click();
-  await expect(page.getByText(text).first()).toBeVisible();
-  expect(desktop.calls()).toBe(0);
 });

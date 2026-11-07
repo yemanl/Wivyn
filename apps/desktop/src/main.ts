@@ -1,48 +1,33 @@
 import { ComposerRequestSchema, validateComposerReply, MAX_COMPOSER_REQUEST_BYTES, MAX_COMPOSER_REPLY_BYTES } from '@wivyn/accord';
-import { RunNowCompareRequestSchema, validateRunNowCompareReply, RunNowCustodyRequestSchema, RunNowCustodyReplySchema, RunNowCustodyErrorSchema, MAX_RUN_NOW_CUSTODY_BYTES } from '@wivyn/accord';
-import { createRunNowCustody, RunNowPreflightError } from './run-now-requests.js';
-import { OccurrenceGetRequestSchema, validateOccurrenceGetReply, MAX_OCCURRENCE_BYTES } from '@wivyn/accord';
-import { TaskAdmissionCompareRequestSchema, validateTaskAdmissionCompareReply, TaskCustodyRequestSchema, TaskCustodyReplySchema, TaskCustodyErrorSchema, ProactiveErrorSchema } from '@wivyn/accord';
-import { captureTaskConfirmation } from './task-confirmation-admission.js';
-import { createTaskCustody } from './task-confirmations.js';
-import { RoutineFilteredRequestSchema, validateRoutineFilteredReply, MAX_ROUTINE_FILTER_REQUEST_BYTES } from '@wivyn/accord';
-import { InboxFilteredRequestSchema, validateInboxFilteredReply, MAX_INBOX_FILTER_REQUEST_BYTES } from '@wivyn/accord';
-import { SkillInstructionsRequestSchema, validateSkillInstructionsReply, MAX_SKILL_REQUEST_BYTES, MAX_SKILL_REPLY_BYTES } from '@wivyn/accord';
 import { ConversationPinsRequestSchema, ConversationPinsReplySchema, MAX_PIN_BYTES } from '@wivyn/accord';
 import { TurnCancelRequestSchema, validateTurnCancelReply, MAX_TURN_CANCEL_BYTES } from '@wivyn/accord';
 import { ModelProbeRequestSchema, validateModelProbeReply, SettingsRequestSchema, validateSettingsReply } from '@wivyn/accord';
 import { AskAnswerRequestSchema, validateAskAnswerReply, MAX_ASK_ANSWER_BYTES } from '@wivyn/accord';
-import { DesktopHostRequestSchema, DesktopPlatformSchema } from '@wivyn/accord';
 import { OpenLinkRequestSchema } from '@wivyn/accord';
-import { openLink, type LinkOpener } from './open-link.js';
-import { createResidentController, createNotificationAdapter } from './resident/index.js';
-import { ProactiveRequestSchema, ProactiveReplySchema, PROACTIVE_REPLY_KINDS, MAX_PROACTIVE_REQUEST_BYTES, MAX_PROACTIVE_REPLY_BYTES } from '@wivyn/accord';
-import { ExecutionRequestSchema, ExecutionReplySchema, MAX_EXECUTION_REQUEST_BYTES, MAX_EXECUTION_REPLY_BYTES } from '@wivyn/accord';
-import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, powerMonitor, Tray, Menu, nativeImage, Notification, shell, dialog, screen } from 'electron';
-import { DesktopWindowState } from './window-bounds.js';
+import { CapabilityRequestSchema, CapabilityReplySchema, MAX_CAPABILITY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema, TranscriptPageSchema } from '@wivyn/accord';
+import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/accord';
+import { app, BrowserWindow, ipcMain, protocol, session, utilityProcess, shell, dialog, screen } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
-import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdir, readFile, rename, writeFile, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CapabilityRequestSchema, CapabilityReplySchema, MAX_CAPABILITY_BYTES, MemoryRequestSchema, MemoryReplySchema, AutomaticMemoryRequestSchema, AutomaticMemoryReplySchema, MAX_MEMORY_REQUEST_BYTES, MAX_MEMORY_REPLY_BYTES, DesktopReplySchema, SubmissionSchema, MAX_BODY_BYTES, ConversationIdSchema, ConversationUpdateSchema, ConversationListSchema, DesktopSelectionSchema, TranscriptPageSchema } from '@wivyn/accord';
+import { openLink, type LinkOpener } from './open-link.js';
 import { readPending, writePending } from './pending.js';
-import type { DesktopRequest, DesktopReply, Submission } from '@wivyn/accord';
+import { DesktopWindowState } from './window-bounds.js';
 
-declare const __WIVYN_TEST__: boolean;
 const APP_URL = 'wivyn://app/index.html';
 const DESKTOP_PARTITION = 'persist:wivyn-desktop';
 const here = dirname(fileURLToPath(import.meta.url));
 const rendererRoot = resolve(here, '../../pergola/dist');
-const workerPath = resolve(here, __WIVYN_TEST__ && process.argv.includes('--test-execution') ? '../../heartwood/dist/desktop-e2e.js' : '../../heartwood/dist/desktop.js');
+const workerPath = resolve(here, '../../heartwood/dist/desktop.js');
 const workerEnv = { ...process.env };
 // Provider settings are forwarded only to the worker.
-for (const name of Object.keys(process.env)) if ((name === 'WIVYN_SKILLS_DIRECTORY' || name.startsWith('WIVYN_WEB_') || name === 'WIVYN_MCP_SERVERS') || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
+for (const name of Object.keys(process.env)) if (name.startsWith('WIVYN_WEB_') || name.startsWith('WIVYN_MODEL_') || name.endsWith('API_KEY')) delete process.env[name];
 if (!app.requestSingleInstanceLock()) app.exit(0);
-app.on('second-instance', () => { resident?.open(); });
+app.on('second-instance', () => { if (window && !window.isDestroyed()) { window.show(); window.focus(); } });
 protocol.registerSchemesAsPrivileged([{ scheme: 'wivyn', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window: BrowserWindow;
 let windowState: DesktopWindowState;
@@ -50,23 +35,14 @@ let windowBounds: ReturnType<DesktopWindowState['bind']>;
 let worker: Electron.UtilityProcess | undefined;
 let exited: Promise<void> = Promise.resolve();
 let closing = false;
-let runNowCustody: Awaited<ReturnType<typeof createRunNowCustody>>;
-let taskCustody: Awaited<ReturnType<typeof createTaskCustody>>;
-let resident: ReturnType<typeof createResidentController>;
-let notifications: ReturnType<typeof createNotificationAdapter>;
-let platform: import('@wivyn/accord').DesktopPlatform = { resident: 'disabled', notification: 'disabled', navigation: null };
-const windowCloseListeners = new Set<(event: { preventDefault(): void }) => void>();
-function showWindow() {
-  if (!window || window.isDestroyed()) { createWindow(); void window.loadURL(APP_URL); }
-  windowBounds.fit(); window.show(); window.focus();
-}
+let quitting: Promise<void> | undefined;
 function createWindow() {
   window = new BrowserWindow({ title: 'Wivyn', ...windowState.fit(screen),
     // macOS: no native title bar. The 14px lights are centred in the renderer's 44px title strip, on the line of its toggle and tabs.
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 20, y: 15 } } : {}),
     webPreferences: { preload: resolve(here, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, partition: DESKTOP_PARTITION } });
   windowBounds = windowState.bind(window, screen);
-  window.on('close', event => { for (const listener of windowCloseListeners) listener(event); });
+  window.on('close', event => { if (quitting) return; event.preventDefault(); void quit(); });
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   window.webContents.session.setPermissionCheckHandler(() => false);
   window.webContents.session.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith('wivyn://app/') }));
@@ -82,16 +58,6 @@ let selectionPath: string;
 let selectedConversationId: string | null = null;
 let pendingBroken = false;
 let selectionWarning: 'selection_unavailable' | null = null;
-let blockedConversation: string | undefined;
-let dropAck = __WIVYN_TEST__ && process.argv.includes('--test-lost-ack');
-let memoryFault = __WIVYN_TEST__ && (process.argv.includes('--test-memory-lost-ack') ? 'lost' : process.argv.includes('--test-memory-uncertain') ? 'before' : '');
-let activityGap = __WIVYN_TEST__ && process.argv.includes('--test-activity-gap');
-const activityEvidence = __WIVYN_TEST__ ? { attachments: 0, gapDropped: false, events: [] as import('@wivyn/accord').ActivityEvent[] } : undefined;
-if (__WIVYN_TEST__) Object.assign(globalThis, { __wivynActivityEvidence: activityEvidence });
-const testNotifications = __WIVYN_TEST__ && process.argv.includes('--test-notifications') ? [] as EventEmitter[] : undefined;
-if (__WIVYN_TEST__ && testNotifications) Object.assign(globalThis, { __wivynNotifications: testNotifications });
-let taskLostAck = __WIVYN_TEST__ && process.argv.includes('--test-task-lost-ack');
-const beforeAdmission = __WIVYN_TEST__ && process.argv.includes('--test-before-admission');
 const linkOpener: LinkOpener = {
   web: url => shell.openExternal(url),
   // A text editor shows a script instead of running it. Linux has no such opener, so an executable is only revealed.
@@ -151,6 +117,22 @@ async function privateValue(request: DesktopRequest) {
 }
 let selectionQueue: Promise<unknown> = Promise.resolve();
 
+/** Close the window and Heartwood in order, so Heartwood releases its data lock before the app exits. */
+function quit(): Promise<void> {
+  quitting ??= (async () => {
+    windowBounds?.flush();
+    closing = true;
+    await Promise.all([...submissionQueues.values(), selectionQueue]); await journalQueue;
+    if (worker) {
+      const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'close' }).catch(() => undefined);
+      if (reply?.kind !== 'close') worker?.kill();
+    }
+    await exited;
+    app.exit(0);
+  })();
+  return quitting;
+}
+
 async function start() {
   // v2 starts from fresh data (ADR-0014); the old `engine` directory is left untouched.
   const directory = resolve(process.env.WIVYN_DATA_DIRECTORY ?? resolve(app.getPath('userData'), 'engine-v2'));
@@ -165,71 +147,19 @@ async function start() {
   } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') selectionWarning = 'selection_unavailable'; }
   try { pending = await readPending(pendingPath); }
   catch { pendingBroken = true; }
-  taskCustody = await createTaskCustody(resolve(directory, 'desktop-task-confirmations.json'), {
-    async compare(input) {
-      const request = TaskAdmissionCompareRequestSchema.parse({ schemaVersion: 12, id: randomUUID(), operation: 'task_admission_compare', input });
-      const reply = validateTaskAdmissionCompareReply(await call(request), request);
-      if (reply.kind === 'error') throw new Error(reply.code); return reply.value;
-    },
-    async forward(input) {
-      const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id: randomUUID(), operation: 'task_admit', input });
-      const reply = ProactiveReplySchema.parse(await call(request));
-      if (reply.id !== request.id || Buffer.byteLength(JSON.stringify(reply)) > MAX_PROACTIVE_REPLY_BYTES) throw new Error('runtime_unavailable');
-      if (reply.kind === 'error') throw new Error(reply.code);
-      if (reply.kind !== 'task_summary' || reply.value.taskId !== input.taskId || reply.value.conversationId !== input.conversationId || reply.value.requestId !== input.requestId) throw new Error('runtime_unavailable');
-      if (__WIVYN_TEST__ && taskLostAck) { taskLostAck = false; throw new Error('runtime_unavailable'); }
-      return reply.value;
-    },
-  });
-  runNowCustody = await createRunNowCustody(resolve(directory, 'desktop-run-now-requests.json'), {
-    async compare(input) {
-      const request = RunNowCompareRequestSchema.parse({ schemaVersion: 14, id: randomUUID(), operation: 'run_now_compare', input });
-      const reply = validateRunNowCompareReply(await call(request), request);
-      if (reply.kind === 'error') throw new Error(reply.code); return reply.value;
-    },
-    async forward(input) {
-      const { conversationId: _source, ...control } = input;
-      const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id: randomUUID(), operation: 'routine_run_now', input: control });
-      const reply = ProactiveReplySchema.parse(await call(request));
-      if (reply.id !== request.id) throw new Error('runtime_unavailable');
-      if (reply.kind === 'error') throw new Error(reply.code);
-      if (reply.kind !== 'occurrence' || reply.value.routineId !== input.routineId || reply.value.revision !== input.expectedRevision || reply.value.kind !== 'run_now') throw new Error('runtime_unavailable');
-      return reply.value;
-    },
-  });
   worker = utilityProcess.fork(workerPath, [], { env: { ...workerEnv, WIVYN_DATA_DIRECTORY: directory }, stdio: 'ignore', serviceName: 'Wivyn Heartwood' });
   exited = new Promise(resolveExit => worker!.once('exit', () => { worker = undefined; rejectRequests(); resolveExit(); }));
   worker.on('message', data => {
-    const hostRequest = DesktopHostRequestSchema.safeParse(data);
-    if (hostRequest.success) {
-      const request = hostRequest.data;
-      void (async () => {
-        let ok = false;
-        try {
-          if (request.kind === 'settings') { await resident.apply(request.input); notifications.setEnabled(request.input.notifications); ok = true; }
-          else ok = await notifications.notify(request.input) === 'sent';
-        } catch { /* The owner sees platform degradation; no private diagnostics cross this channel. */ }
-        worker?.postMessage({ channel: 'desktop-host-reply', id: request.id, ok });
-      })();
-      return;
-    }
     let parsed;
     try {
-      if (data?.schemaVersion === 19 && Buffer.byteLength(JSON.stringify(data)) > 65_536) { rejectRequests(); return; }
-      if (data?.schemaVersion === 18 && Buffer.byteLength(JSON.stringify(data)) > MAX_COMPOSER_REPLY_BYTES) { rejectRequests(); return; }
-      if (data?.schemaVersion === 17 && Buffer.byteLength(JSON.stringify(data)) > 1_000_000) { rejectRequests(); return; }
-      if ((data?.schemaVersion === 14 || data?.schemaVersion === 13 || data?.schemaVersion === 12 || data?.schemaVersion === 11 || data?.schemaVersion === 10 || data?.schemaVersion === 9 || data?.schemaVersion === 8 || data?.schemaVersion === 7 || data?.schemaVersion === 6 || data?.schemaVersion === 3 || data?.schemaVersion === 5) && Buffer.byteLength(JSON.stringify(data)) > (data.schemaVersion === 14 ? 4096 : data.schemaVersion === 13 ? MAX_OCCURRENCE_BYTES : data.schemaVersion === 12 ? 131_072 : data.schemaVersion === 11 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 10 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 9 ? MAX_SKILL_REPLY_BYTES : data.schemaVersion === 8 ? MAX_PIN_BYTES : data.schemaVersion === 7 ? MAX_PROACTIVE_REPLY_BYTES : data.schemaVersion === 6 ? MAX_EXECUTION_REPLY_BYTES : data.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : MAX_MEMORY_REPLY_BYTES)) { rejectRequests(); return; }
+      const limit = data?.schemaVersion === 19 ? 65_536 : data?.schemaVersion === 18 ? MAX_COMPOSER_REPLY_BYTES : data?.schemaVersion === 17 ? 1_000_000 : data?.schemaVersion === 8 ? MAX_PIN_BYTES : data?.schemaVersion === 5 ? MAX_CAPABILITY_BYTES : undefined;
+      if (limit !== undefined && Buffer.byteLength(JSON.stringify(data)) > limit) { rejectRequests(); return; }
       parsed = DesktopReplySchema.safeParse(data);
     } catch { rejectRequests(); return; }
     if (!parsed.success) { rejectRequests(); return; }
     const reply = parsed.data;
     const request = requests.get(reply.id);
     if (!request) return;
-    if (__WIVYN_TEST__ && dropAck && reply.kind === 'submit') {
-      dropAck = false;
-      blockedConversation = reply.value.conversationId; // Test artifact only: keep admission ambiguous until full relaunch.
-      return;
-    }
     clearTimeout(request.timer); requests.delete(reply.id); request.resolve(reply);
   });
 
@@ -244,251 +174,18 @@ async function start() {
     } catch { return new Response('', { status: 404 }); }
   });
   createWindow();
-  notifications = createNotificationAdapter({
-    capability: () => testNotifications || Notification.isSupported() ? 'available' : 'unsupported',
-    create: options => {
-      if (__WIVYN_TEST__ && testNotifications) {
-        const notification = Object.assign(new EventEmitter(), { show() {}, close() {} });
-        testNotifications.push(notification);
-        testNotifications.splice(0, Math.max(0, testNotifications.length - 32));
-        return notification;
-      }
-      return new Notification(options);
-    },
-    async resolve(itemId) {
-      const reply = ProactiveReplySchema.parse(await call({ schemaVersion: 7, id: randomUUID(), operation: 'inbox_get', input: { itemId } }));
-      return reply.kind === 'inbox_item' ? reply.value : null;
-    },
-    navigate(item) { platform.navigation = item.itemId; showWindow(); },
-    status(value) { platform.notification = value; },
-  });
-  resident = createResidentController({
-    onClose(listener) { windowCloseListeners.add(listener); return () => { windowCloseListeners.delete(listener); }; },
-    onBeforeQuit(listener) { app.on('before-quit', listener); return () => { app.off('before-quit', listener); }; },
-    onActivate(listener) { app.on('activate', listener); return () => { app.off('activate', listener); }; },
-    onSuspend(listener) { powerMonitor.on('suspend', listener); return () => { powerMonitor.off('suspend', listener); }; },
-    onResume(listener) { powerMonitor.on('resume', listener); return () => { powerMonitor.off('resume', listener); }; },
-    onShutdown(listener) {
-      const callback = (event?: { preventDefault(): void }) => listener(event ?? { preventDefault() {} });
-      powerMonitor.on('shutdown', callback); return () => { powerMonitor.off('shutdown', callback); };
-    },
-    showWindow, hideWindow() { windowBounds.flush(); window.hide(); }, quitApp() { app.quit(); },
-    createTray(actions) {
-      if (__WIVYN_TEST__ && process.argv.includes('--test-resident-tray')) return { dispose() {} };
-      // A nonempty image and a working native menu are required before retaining a hidden window.
-      const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR4nGNQVlZmoARTpJnqBvyHYkKaUNQNcwP+4zCUPgbgYhNlACFbiTIAX+BRFAsYakiNQrxeIAtTbAAAgi6lxJZQ60QAAAAASUVORK5CYII=');
-      if (icon.isEmpty()) return null;
-      const tray = new Tray(icon.resize({ width: 16, height: 16 }));
-      tray.setToolTip('Wivyn');
-      tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Wivyn', click: actions.open }, { label: 'Quit Wivyn', click: actions.quit }]));
-      tray.on('click', actions.open);
-      const bounds = tray.getBounds();
-      if (bounds.width <= 0 || bounds.height <= 0) { tray.destroy(); return null; }
-      const timer = setInterval(() => { try { if (tray.isDestroyed() || tray.getBounds().width <= 0) actions.unavailable(); } catch { actions.unavailable(); } }, 5000);
-      timer.unref();
-      return { dispose() { clearInterval(timer); if (!tray.isDestroyed()) tray.destroy(); } };
-    },
-    status(value) { platform.resident = value.availability; },
-    suspendEngine() { worker?.postMessage({ channel: 'desktop-lifecycle', suspended: true }); },
-    wakeEngine() { worker?.postMessage({ channel: 'desktop-lifecycle', suspended: false }); },
-    async shutdownEngine() {
-      windowBounds.flush();
-      closing = true; taskCustody.seal(); runNowCustody.seal();
-      worker?.postMessage({ channel: 'desktop-lifecycle', suspended: true });
-      await Promise.all([...submissionQueues.values(), selectionQueue]); await journalQueue; await taskCustody.drain(); await runNowCustody.drain();
-      if (worker) {
-        const reply = await call({ schemaVersion: 1, id: randomUUID(), operation: 'close' });
-        if (reply.kind !== 'close') throw new Error('runtime_unavailable');
-      }
-      await exited; notifications.dispose();
-    },
-  });
-  ipcMain.handle('wivyn:desktop_status', (event, ...args: unknown[]) => { trusted(event, args); return DesktopPlatformSchema.parse(platform); });
-  for (const operation of ['memory_list', 'memory_get', 'memory_search', 'memory_create', 'memory_update', 'memory_delete'] as const) {
+  for (const operation of ['activity_attach', 'activity_poll', 'activity_detach'] as const) {
     ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
       trusted(event, args, true);
       const id = randomUUID();
       try {
-        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_MEMORY_REQUEST_BYTES) throw new Error();
-        const request = MemoryRequestSchema.safeParse({ schemaVersion: 3, id, operation, input: args[0] });
-        if (!request.success) return { schemaVersion: 3, id, kind: 'error', code: 'invalid_request' };
-        if (__WIVYN_TEST__ && operation === 'memory_create' && memoryFault === 'before') { memoryFault = ''; throw new Error(); }
-        const reply = MemoryReplySchema.parse(await call(request.data));
-        if (__WIVYN_TEST__ && operation === 'memory_create' && memoryFault === 'lost') { memoryFault = ''; throw new Error(); }
-        return reply;
-      } catch { return { schemaVersion: 3, id, kind: 'error', code: 'runtime_unavailable' }; }
-    });
-  }
-  for (const operation of ['automatic_status', 'automatic_set'] as const) {
-    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
-      trusted(event, args, true);
-      const id = randomUUID();
-      try {
-        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_MEMORY_REQUEST_BYTES) throw new Error();
-        const request = AutomaticMemoryRequestSchema.safeParse({ schemaVersion: 4, id, operation, input: args[0] });
-        if (!request.success) return { schemaVersion: 4, id, kind: 'error', code: 'invalid_request' };
-        return AutomaticMemoryReplySchema.parse(await call(request.data));
-      } catch { return { schemaVersion: 4, id, kind: 'error', code: 'runtime_unavailable' }; }
-    });
-  }
-  for (const operation of ['web_status', 'web_revoke', 'web_set', 'mcp_snapshot', 'mcp_server', 'mcp_tool', 'mcp_connect', 'mcp_disconnect', 'task_create', 'task_list', 'task_get', 'task_cancel', 'task_attach'] as const) {
-    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
-      trusted(event, args, true);
-      const id = randomUUID();
-      try {
-        if (Buffer.byteLength(JSON.stringify(args[0])) > (operation.startsWith('mcp_') ? 8_192 : MAX_EXECUTION_REQUEST_BYTES)) throw new Error();
-        const request = ExecutionRequestSchema.safeParse({ schemaVersion: 6, id, operation, input: args[0] });
-        if (!request.success) return { schemaVersion: 6, id, kind: 'error', code: 'invalid_request' };
-        const reply = ExecutionReplySchema.parse(await call(request.data));
-        if (Buffer.byteLength(JSON.stringify(reply)) > (operation.startsWith('mcp_') ? 48_000 : MAX_EXECUTION_REPLY_BYTES)) throw new Error();
-        return reply;
-      } catch { return { schemaVersion: 6, id, kind: 'error', code: 'runtime_unavailable' }; }
-    });
-  }
-  for (const operation of ['skills_list', 'skill_set', 'activity_attach', 'activity_poll', 'activity_detach'] as const) {
-    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
-      trusted(event, args, true);
-      const id = randomUUID();
-      try {
-        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_MEMORY_REQUEST_BYTES) throw new Error();
+        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_BODY_BYTES) throw new Error();
         const request = CapabilityRequestSchema.safeParse({ schemaVersion: 5, id, operation, input: args[0] });
         if (!request.success) return { schemaVersion: 5, id, kind: 'error', code: 'invalid_request' };
-        const reply = CapabilityReplySchema.parse(await call(request.data));
-        if (__WIVYN_TEST__ && activityEvidence) {
-          if (reply.kind === 'activity_attach') activityEvidence.attachments++;
-          if (reply.kind === 'activity_poll') {
-            activityEvidence.events.push(...reply.value); activityEvidence.events.splice(0, Math.max(0, activityEvidence.events.length - 64));
-            if (activityGap && reply.value.some(event => event.kind === 'update')) {
-              activityGap = false; activityEvidence.gapDropped = true;
-              reply.value = reply.value.filter((event, index, all) => index !== all.findIndex(item => item.kind === 'update'));
-            }
-          }
-        }
-        return reply;
+        return CapabilityReplySchema.parse(await call(request.data));
       } catch { return { schemaVersion: 5, id, kind: 'error', code: 'capability_unavailable' }; }
     });
   }
-  ipcMain.handle('wivyn:run_now_request', async (event, ...args: unknown[]) => {
-    trusted(event, args, true);
-    if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_RUN_NOW_CUSTODY_BYTES) throw new Error('invalid_input');
-    const request = RunNowCustodyRequestSchema.parse(args[0]);
-    try {
-      let value: unknown = null;
-      switch (request.operation) {
-        case 'capture':
-          try { value = await runNowCustody.capture(request.input); }
-          catch (error) { if (!(error instanceof RunNowPreflightError)) throw error; value = { input: request.input, code: 'run_now_full', admission: 'not_attempted', persisted: false }; }
-          break;
-        case 'summaries': value = await runNowCustody.summaries(); break;
-        case 'read': value = await runNowCustody.read(request.input); break;
-        case 'reconcile': value = await runNowCustody.reconcile(request.input); break;
-        case 'retry': value = await runNowCustody.retry(request.input); break;
-        case 'acknowledge': await runNowCustody.acknowledge(request.input); break;
-        case 'release': await runNowCustody.release(request.input); break;
-        case 'legacy_ack': await runNowCustody.legacyAck(request.input); break;
-      }
-      return RunNowCustodyReplySchema.parse({ schemaVersion: 14, id: request.id, kind: request.operation, value });
-    } catch (error) {
-      const code = RunNowCustodyErrorSchema.safeParse(error instanceof Error ? error.message : '');
-      return RunNowCustodyReplySchema.parse({ schemaVersion: 14, id: request.id, kind: 'error', code: code.success ? code.data : 'run_now_unavailable' });
-    }
-  });
-  ipcMain.handle('wivyn:task_confirmation', async (event, ...args: unknown[]) => {
-    trusted(event, args, true);
-    if (Buffer.byteLength(JSON.stringify(args[0])) > 131_072) throw new Error('invalid_input');
-    const request = TaskCustodyRequestSchema.parse(args[0]);
-    try {
-      let value: unknown = null;
-      switch (request.operation) {
-        case 'confirm': value = await captureTaskConfirmation(request.input, input => taskCustody.confirm(input)); break;
-        case 'summaries': value = await taskCustody.summaries(); break;
-        case 'read': value = await taskCustody.read(request.input); break;
-        case 'reconcile': value = await taskCustody.reconcile(request.input); break;
-        case 'retry': await taskCustody.retry(request.input); break;
-        case 'acknowledge': await taskCustody.acknowledge(request.input); break;
-        case 'release': await taskCustody.release(request.input); break;
-      }
-      return TaskCustodyReplySchema.parse({ schemaVersion: 12, id: request.id, kind: request.operation, value });
-    } catch (error) {
-      const code = TaskCustodyErrorSchema.safeParse(error instanceof Error ? error.message : '');
-      return { schemaVersion: 12, id: request.id, kind: 'error', code: code.success ? code.data : 'confirmation_unavailable' };
-    }
-  });
-  for (const operation of Object.keys(PROACTIVE_REPLY_KINDS) as import('@wivyn/accord').ProactiveRequest['operation'][]) {
-    ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
-      const id = randomUUID();
-      try {
-        trusted(event, args, true);
-        if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_PROACTIVE_REQUEST_BYTES) throw new Error('invalid_input');
-        const request = ProactiveRequestSchema.parse({ schemaVersion: 7, id, operation, input: args[0] });
-        const reply = request.operation === 'routine_run_now'
-          ? await (async () => {
-            // The immutable source lookup happens inside per-routine custody
-            // ordering, so a comparison/release cannot overtake an older forward.
-            const resolved = await runNowCustody.legacyCapture({ ...request.input, conversationId: '00000000-0000-4000-8000-000000000000' }, async () => {
-              const source = await call(ProactiveRequestSchema.parse({ schemaVersion: 7, id: randomUUID(), operation: 'routine_get', input: { routineId: request.input.routineId } }));
-              if (source.kind !== 'routine') throw new Error('runtime_unavailable');
-              return source.value.conversationId;
-            });
-            const acknowledgement = resolved.acknowledgement;
-            const proof = await runNowCustody.reconcile(resolved.input);
-            if (proof.disposition !== 'accepted' || proof.acknowledgement.occurrenceId !== acknowledgement.occurrenceId) throw new Error('runtime_unavailable');
-            // Custody remains until the receiver acknowledges this exact tuple, so a
-            // reply lost after commit is still recoverable across restart.
-            return ProactiveReplySchema.parse({ schemaVersion: 7, id, kind: 'occurrence', value: acknowledgement });
-          })()
-          : request.operation === 'task_admit'
-          ? ProactiveReplySchema.parse({ schemaVersion: 7, id, kind: 'task_summary', value: await taskCustody.confirm(request.input) })
-          : ProactiveReplySchema.parse(await call(request));
-        if (reply.id !== id || reply.kind !== 'error' && reply.kind !== PROACTIVE_REPLY_KINDS[operation] || Buffer.byteLength(JSON.stringify(reply)) > MAX_PROACTIVE_REPLY_BYTES) throw new Error('runtime_unavailable');
-        return reply;
-       } catch (error) {
-        const code = ProactiveErrorSchema.safeParse(error instanceof Error ? error.message : '');
-        return { schemaVersion: 7, id, kind: 'error', code: code.success ? code.data : 'runtime_unavailable' };
-      }
-    });
-  }
-  ipcMain.handle('wivyn:occurrence_get', async (event, ...args: unknown[]) => {
-    let request: import('@wivyn/accord').OccurrenceGetRequest;
-    try {
-      trusted(event, args, true);
-      if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_OCCURRENCE_BYTES) throw new Error();
-      request = OccurrenceGetRequestSchema.parse(args[0]);
-    } catch { throw new Error('invalid_input'); }
-    try { return validateOccurrenceGetReply(await call(request), request); }
-    catch { return { schemaVersion: 13, id: request.id, kind: 'error', code: 'runtime_unavailable' }; }
-  });
-  ipcMain.handle('wivyn:routine_page_filtered', async (event, ...args: unknown[]) => {
-    let request: import('@wivyn/accord').RoutineFilteredRequest;
-    try {
-      trusted(event, args, true);
-      if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_ROUTINE_FILTER_REQUEST_BYTES) throw new Error();
-      request = RoutineFilteredRequestSchema.parse(args[0]);
-    } catch { throw new Error('invalid_input'); }
-    try { return validateRoutineFilteredReply(await call(request), request); }
-    catch { return { schemaVersion: 11, id: request.id, kind: 'error', code: 'runtime_unavailable' }; }
-  });
-  ipcMain.handle('wivyn:inbox_page_filtered', async (event, ...args: unknown[]) => {
-    let request: import('@wivyn/accord').InboxFilteredRequest;
-    try {
-      trusted(event, args, true);
-      if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_INBOX_FILTER_REQUEST_BYTES) throw new Error();
-      request = InboxFilteredRequestSchema.parse(args[0]);
-    } catch { throw new Error('invalid_input'); }
-    try { return validateInboxFilteredReply(await call(request), request); }
-    catch { return { schemaVersion: 10, id: request.id, kind: 'error', code: 'runtime_unavailable' }; }
-  });
-  ipcMain.handle('wivyn:skill_instructions_get', async (event, ...args: unknown[]) => {
-    // Preload supplies a complete, correlation-bound v9 envelope.
-    let request: import('@wivyn/accord').SkillInstructionsRequest;
-    try {
-      trusted(event, args, true);
-      if (Buffer.byteLength(JSON.stringify(args[0])) > MAX_SKILL_REQUEST_BYTES) throw new Error();
-      request = SkillInstructionsRequestSchema.parse(args[0]);
-    } catch { throw new Error('invalid_request'); }
-    try { return validateSkillInstructionsReply(await call(request), request); }
-    catch { return { schemaVersion: 9, id: request.id, kind: 'error', code: 'runtime_unavailable' }; }
-  });
   for (const operation of ['pins_read', 'pins_set', 'pins_reorder'] as const) {
     ipcMain.handle(`wivyn:${operation}`, async (event, ...args: unknown[]) => {
       trusted(event, args, true);
@@ -557,7 +254,7 @@ async function start() {
     trusted(event, args, 2);
     const conversationId = ConversationIdSchema.parse(args[0]);
     const page = TranscriptPageSchema.parse(args[1]);
-    if (pendingBroken || (__WIVYN_TEST__ && blockedConversation === conversationId)) throw new Error('runtime_unavailable');
+    if (pendingBroken) throw new Error('runtime_unavailable');
     const reply = await call({ schemaVersion: 2, id: randomUUID(), operation: 'snapshot', conversationId, page });
     if (reply.kind === 'error') throw new Error(reply.code);
     if (reply.kind !== 'snapshot') throw new Error('runtime_unavailable');
@@ -649,15 +346,14 @@ async function start() {
         return true;
       });
       if (!saved) return { schemaVersion: 1, code: 'pending_journal_full', admission: 'not_attempted', persisted: false };
-
-      if (__WIVYN_TEST__ && beforeAdmission) throw new Error('runtime_unavailable');
       return privateValue({ schemaVersion: 1, id: randomUUID(), operation: 'submit', input });
     });
   });
-  app.on('window-all-closed', () => { if (resident.status().availability !== 'tray') void resident.quit(); });
+  app.on('window-all-closed', () => { void quit(); });
+  app.on('before-quit', event => { if (!quitting) { event.preventDefault(); void quit(); } });
   // Every signal asks for the same graceful quit, so the Engine releases its data lock: a second Ctrl+C rejoins the
   // shutdown already under way instead of killing it, and closing the terminal (SIGHUP) quits rather than orphaning a window.
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => { void resident.quit(); });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => { void quit(); });
 
   await window.loadURL(APP_URL);
 }

@@ -160,11 +160,6 @@ test('workspace survives settings, archive restores project and pin, composer do
     await enterSettings();
     await page.getByRole('button', { name: '返回 Wivyn', exact: true }).click();
     await expect.poll(() => reading.evaluate(node => node.scrollTop)).toBe(readingTop);
-    await page.getByRole('button', { name: 'Hiraeth', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Hiraeth', exact: true })).toBeVisible();
-    await enterSettings();
-    await page.getByRole('button', { name: '返回 Wivyn', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Hiraeth', exact: true })).toBeVisible();
     for (const [scenario, message] of [['transcript=empty&agent=not_configured', '配置模型后才能发送。'], ['transcript=empty&engine=down', 'Heartwood 未连接，暂时不能发送。'], ['transcript=error', '暂时无法读取对话，正在重试。']]) {
       await page.goto(`http://127.0.0.1:${address.port}/preview/index.html?${scenario}`);
       await expect(page.getByText(message!, { exact: true })).toBeVisible();

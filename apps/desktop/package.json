@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "node build.mjs",
-    "build:e2e": "node build.mjs --e2e"
+    "build": "node build.mjs"
   },
   "dependencies": {
     "@wivyn/accord": "workspace:*",

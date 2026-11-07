@@ -62,7 +62,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     assert.equal(outcomes(await agent.snapshot(a.conversationId))[0]?.outcome.status, 'pending');
     assert.deepEqual(outcomes(bs)[0]?.outcome, { status: 'answered', answer: 'Answer: B independent' });
     assert.deepEqual(outcomes(cs)[0]?.outcome, { status: 'answered', answer: 'Answer: C isolated' });
-    for (const call of f.calls) { assert.equal(call.messages.filter(item => item.role === 'user').length, 1); assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), ['ask_owner', 'bash', 'diagram_check', 'edit', 'memory_read', 'memory_search', 'read', 'tool_call', 'tool_search', 'web_fetch', 'web_search', 'write']); }
+    for (const call of f.calls) { assert.equal(call.messages.filter(item => item.role === 'user').length, 1); assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), ['ask_owner', 'bash', 'diagram_check', 'edit', 'read', 'tool_call', 'tool_search', 'web_fetch', 'web_search', 'write']); }
     await assert.rejects(agent.submit({ ...bi, message: 'changed' }), /request_id_conflict/);
     await assert.rejects(agent.snapshot(randomUUID()), /unknown_conversation/);
     await assert.rejects(agent.submit(input(randomUUID(), 'Unknown')), /unknown_conversation/);
@@ -129,17 +129,14 @@ test('native A/B answers with a withheld client ACK close twice, release storage
     const chatCalls = () => f.calls.filter(call => call.messages.some(message => message.role === 'user' && [ai.message, bi.message].includes(message.content)));
     assert.equal(chatCalls().length, 2);
     // Exercise the first full shutdown while A's client still lacks its reply.
-    agent.proactive.seal();
     await agent.close();
     await assert.rejects(stat(join(f.directory, 'engine.lock')), { code: 'ENOENT' });
     assert.equal(ackSettled, false);
     releaseAck(); await withheld;
-    // Default automatic memory remains enabled. Configured reopen, exact reads
-    // and the second shutdown must not replay either committed chat request.
+    // Configured reopen, exact reads and the second shutdown must not replay either committed chat request.
     agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
     for (const [index, id] of [a, b].entries()) assert.deepEqual(outcomes(await agent.snapshot(id)), outcomes(saved[index]!));
     assert.deepEqual(await readPending(journal), [ai]);
-    agent.proactive.seal();
     await agent.close();
     await assert.rejects(stat(join(f.directory, 'engine.lock')), { code: 'ENOENT' });
     assert.equal(chatCalls().length, 2);

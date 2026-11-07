@@ -68,7 +68,6 @@ test('conversation models reach actual requests, stay isolated and survive setti
       compaction: { enabled: true, thresholdPercent: 85 },
     };
     await agent.settings.model(model);
-    await agent.automaticMemory.setEnabled(false);
     const a = (await agent.snapshot()).conversationId;
     const b = (await agent.createConversation()).conversationId;
     const initial = await agent.composer.get(a);

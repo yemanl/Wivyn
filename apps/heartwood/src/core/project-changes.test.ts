@@ -39,7 +39,6 @@ test('real Harness shell delta starts at dirty worktree, includes untracked, del
   const address = server.address(); assert.ok(address && typeof address !== 'string');
   let agent = await openAgent({ dataDirectory: join(root, 'data'), home, provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline' }) });
   try {
-    await agent.automaticMemory.setEnabled(false);
     const { conversationId } = await agent.snapshot();
     await agent.updateConversation({ action: 'project', conversationId, cwd: project });
     await agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Run shell' }));
@@ -105,7 +104,6 @@ test('real Harness shell ignore and unignore retain the actual deletion only', a
   const address = server.address(); assert.ok(address && typeof address !== 'string');
   const agent = await openAgent({ dataDirectory: join(root, 'data'), home: join(root, 'home'), provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline' }) });
   try {
-    await agent.automaticMemory.setEnabled(false);
     const { conversationId } = await agent.snapshot();
     await agent.updateConversation({ action: 'project', conversationId, cwd: project });
     for (let turn = 0; turn < 2; turn++) {
@@ -155,7 +153,6 @@ for (const tracked of [false, true]) for (const tool of ['write', 'edit']) {
       assert.equal(JSON.stringify(await agent.snapshot()).includes(sentinel), false);
     };
     try {
-      await agent.automaticMemory.setEnabled(false);
       const { conversationId } = await agent.snapshot();
       await agent.updateConversation({ action: 'project', conversationId, cwd: project });
       const requestId = randomUUID();
@@ -234,7 +231,6 @@ for (const git of [false, true]) for (const recover of [false, true]) {
     const provider = providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline' });
     let agent = await openAgent({ dataDirectory: join(root, 'data'), home, provider });
     try {
-      await agent.automaticMemory.setEnabled(false);
       const { conversationId } = await agent.snapshot();
       await agent.updateConversation({ action: 'project', conversationId, cwd: project });
       const requestId = randomUUID();
@@ -291,7 +287,6 @@ for (const git of [false, true]) {
     const address = server.address(); assert.ok(address && typeof address !== 'string');
     const agent = await openAgent({ dataDirectory: join(root, 'data'), home, provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline' }) });
     try {
-      await agent.automaticMemory.setEnabled(false);
       assert.equal((await agent.settings.get()).vines.find(vine => vine.name === 'mutator.mjs')?.status, 'loaded');
       const { conversationId } = await agent.snapshot();
       await agent.updateConversation({ action: 'project', conversationId, cwd: project });

@@ -2,14 +2,18 @@
 
 **Status: planning, not implementation evidence.** Product owner selected **Electron + React + Playwright E2E** as the desktop-first development strategy on 2026-10-14. Pi Durable/Node TypeScript/SQLite remain the Agent core. Track live tasks in [Linear](https://linear.app/yeman).
 
-## Current: v3 — memory first, then the coding loop (WIVYN-56)
+## Current: M4.5 Trellis — everything is a plugin
+
+On 2026-11-07 the owner paused M5 because every new UI-facing feature needed bespoke wiring in six places and the codebase carried frozen v1 subsystems. M4.5 (WIVYN-75–80) deletes the legacy code (done in WIVYN-75), records the plugin host in an ADR, routes Vine RPC through one generic channel, turns Heartwood into Trellis plus Vines, lets Vines contribute Pergola views and settings, and documents writing a Vine. M5 and M6 then build memory and the coding loop as Vines.
+
+## Next: v3 — memory first, then the coding loop (WIVYN-56)
 
 M4 is accepted. The [v3 plan](https://linear.app/yeman/document/v3-调研与开发计划-f4625e1ab3f4) compares OpenClaw, Hermes Agent, Grok Bot, Codex and Claude Code. They share the v2 shape (one long-lived process, a real computer, file context, Skills, plugins); Wivyn's gaps are features, not architecture. The owner set the next stage on 2026-11-05: memory and the coding loop, memory first, because only built memory lets the two reinforce each other. Issues live in Linear milestones *M5* and *M6*.
 
-1. **M5 Hiraeth 2** (WIVYN-57–66): a coding eval baseline from past Wivyn issues first; ADR-0017 memory as files (`MEMORY.md`, daily notes, project memory, `USER.md`) replacing the v1 SQLite store; FTS5 `memory_search`/`session_search`; flush before compaction; Vesper consolidation that also drafts Skills; a file-backed Hiraeth view. Acceptance: a week of real use, and memory on is no worse than the baseline on the coding eval.
+1. **M5 Hiraeth 2** (WIVYN-57–66): a coding eval baseline from past Wivyn issues first; ADR-0018 memory as files (`MEMORY.md`, daily notes, project memory, `USER.md`) replacing the v1 SQLite store; FTS5 `memory_search`/`session_search`; flush before compaction; Vesper consolidation that also drafts Skills; a file-backed Hiraeth view. Acceptance: a week of real use, and memory on is no worse than the baseline on the coding eval.
 2. **M6 coding loop** (WIVYN-67–74): todos, sub-agents, rewind on the WIVYN-43 turn baseline, plan-first turns, a review-and-commit panel, background processes, `@file`/image/slash input. Acceptance: Wivyn ships a real multi-file Wivyn issue with them, and the coding eval improves on M5.
 
-Later, unscheduled: proactive work (a new ADR replacing the frozen Inbox/Routines with a cron Vine, `HEARTBEAT.md`, resident mode) and reach (a Telegram channel Vine, MCP connector presets, a browser Vine). Invariants are unchanged: Pi Durable only, no permission layer, files as the source of truth.
+Later, unscheduled: proactive work (a new ADR for a cron Vine, `HEARTBEAT.md`, resident mode; the old Inbox and Routines were deleted in WIVYN-75) and reach (a Telegram channel Vine, MCP connector presets, a browser Vine). Invariants are unchanged: Pi Durable only, no permission layer, files as the source of truth.
 
 ## Done: M4 v2 kernel — Wivyn can do real work
 
@@ -23,7 +27,7 @@ Direction set by [ADR-0014](DECISIONS/0014-v2-architecture.md); issues live in L
 
 **Next stage (now M5 above): memory** as the core of a personal agent — daily experience from conversations and coding sessions, consolidated into knowledge of the owner, brought into every turn, correctable by the owner.
 
-Inbox, Routines, background tasks, Run now and resident mode are frozen. Everything below is history.
+Inbox, Routines, background tasks, Run now and resident mode were frozen in M4 and deleted in WIVYN-75. Everything below is history.
 
 ## Completed foundation
 
@@ -52,16 +56,13 @@ Inbox, Routines, background tasks, Run now and resident mode are frozen. Everyth
 
 See [STATUS](STATUS.md) for implemented capabilities and [WORKFLOW](WORKFLOW.md) for how Codex PRs are reviewed.
 
-
 ## P1-002 and P1-003
 
 The multi-conversation baseline is merged PR #22. Memory modules #28 (Session store), #30 (native read-only extension) and #29 (standalone UI) are merged prerequisites. Issue #27 integrates them through private v3 IPC and the existing Electron shell, with real native cross-conversation recall/restart/edit/delete and sticky HTTP privacy tests. See [actual integration status](STATUS.md) and evidence. Issue #27 is merged via PR #31; parent #23 is closed.
 
 P1-003 follows frozen mode B in [Issue #32](https://github.com/Yeman-sker/Wivyn/issues/32): default-on disclosed, switchable automatic persistence without per-memory approval. Reviewed modules #38/#39/#37 are merged; Issue #36 connects them to Engine/Desktop and real Electron acceptance. Model writes, embeddings/vector search, cloud sync, personality, writable workspace tools and framework replacements are outside P1-002D. Deletion is active recall removal, not forensic erasure.
 
-
 P1-003D preserves Pi Durable background Tasks and the existing Session store, private transport, authority and suppression; see integration evidence. Integration is merged via PR #40; umbrella #32 is closed. Indexed large-history admission lookup, receipt/history retention, richer evidence/correction grammar and semantic evaluation require follow-up scope; none justifies adding vectors, a second runtime/database, full-history ingestion or automatic releases in this integration.
-
 
 ## P1-004 capability integration (merged PR #51)
 
@@ -69,26 +70,9 @@ Reviewed prerequisites Skills #48 (`407fa3e`), Activity #49 (`0c9a267`) and Acti
 
 Follow-ups require separate Issues: safe retention/archival beyond 128 action records and 32 enabled Skill identities, broader supported Skill metadata/resources, OS-enforced filesystem race protection, historical activity storage/replay if needed, pagination/large-history measurement, Windows, packaged/signing release and native macOS accessibility/IME certification. No Gateway, Cron, marketplace, shell, computer control, autonomous Skill authoring, delegation or personality scope is added.
 
-
 ## P1-005 execution expansion
 
 Reviewed Stage 0 #59, Web #57, MCP #60 and Tasks #58 are merged. Merged PR #61 (Issue #56) integrates their production Engine/private Electron paths; integration evidence records delivery and checks. Parent #52 is closed; no self-merge/release.
 
 Deferred work remains separately scoped: remote/OAuth MCP, broader write-capable servers, OS sandbox/process isolation, task retention beyond 64 lifetime records/four active slots, explicit cost/token budgets, automated attention resolution, always-on Gateway/Cron/Heartbeat, browser/computer use, shell, delegation, full UI redesign, installer/signing and native platform certification. The current task ceiling supports up to 64 permission identities; larger MCP allowlists require a separate task selection/retention design rather than silently expanding authority.
 
-
-## P1-006 proactive task delivery (#62)
-
-Sequence: Stage 0 #63 owner-reviewed merge, then A #64 / B #65 / C #66 parallel,
-then D #67 sequential integration and owner acceptance. The
-[contract](P1-006-CONTRACT.md) freezes file ownership and synthetic ports;
-[ADR-0007](DECISIONS/0007-proactive-task-delivery.md) records native storage and
-real-dispatch decisions. Stage 0 proves feasibility only. B migration/budgets must
-land before D enables A scheduling and C delivery/resident mode. No timer/UI or
-next-stage work is activated by #63. Historical evidence keeps its original
-review-branch context; current status follows merged PR records.
-
-
-## P1-006 proactive integration gate
-
-Stage 0/A/B/C are merged in `012434c`; #67 integrates the existing modules and adds actual Electron acceptance. The review branch wires legacy upgrade, physical dispatch allowances, exact plan proposals/time reconciliation, persistent Inbox, private v7, explicit result follow-up and default-off resident/notifications. Evidence records delivered behavior and limits. This work does not close/reopen #62, merge, release, deploy or add login startup. GitHub #62 was independently closed during integration; STATUS records the actor/time, while D owner acceptance remains pending. Native macOS tray/permission/power validation, packaging/signing, power-loss/forensic retention and real-model quality remain separate follow-ups.

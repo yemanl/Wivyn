@@ -12,7 +12,7 @@ import { neighbourOf, useTabs } from './tabs-store';
 type Props = {
   conversations: readonly ConversationMetadata[];
   selectedId: string | null;
-  /** False while another page (Hiraeth, settings) is in front: the tabs stay, none of them looks current. */
+  /** False while another page (settings) is in front: the tabs stay, none of them looks current. */
   current: boolean;
   open: (conversationId: string) => void;
   startNew: () => void;

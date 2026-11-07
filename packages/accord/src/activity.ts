@@ -4,9 +4,10 @@ export const ACTIVITY_LIMITS = { text: 8192, requests: 16, tools: 32, bufferedEv
 const uuid = z.uuid();
 const counter = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const text = z.object({ text: z.string().max(ACTIVITY_LIMITS.text), truncated: z.boolean() }).strict();
+export const ActivityToolNameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 export const ActivityToolSchema = z.object({
   id: z.string().regex(/^[a-f0-9]{32}$/),
-  name: z.enum(['read_text_file', 'list_directory', 'search_text', 'memory_search', 'memory_read', 'skills_list', 'skills_read', 'web_search', 'web_fetch', 'mcp_list_tools', 'mcp_call', 'propose_text_action', 'tool']),
+  name: ActivityToolNameSchema,
   status: z.enum(['pending', 'running', 'completed', 'failed', 'unavailable']),
 }).strict();
 export const ActivityRequestSchema = z.discriminatedUnion('status', [

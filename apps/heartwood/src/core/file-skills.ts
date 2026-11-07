@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineExtension, section } from '@earendil-works/pi-durable';
 import { FileSkillSchema } from '@wivyn/accord';
-import { parseMetadata } from '../graft/metadata.js';
+import { parseMetadata } from './skill-metadata.js';
 
 export async function createFileSkills(home: string) {
   const root = join(home, 'skills');

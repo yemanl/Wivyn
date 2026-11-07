@@ -1,13 +1,11 @@
-import { SkillNameSchema } from '@wivyn/accord';
-import type { SkillErrorCode } from '@wivyn/accord';
+/** Agent Skills names: a conservative ASCII subset; the directory name and the metadata name must match. */
+const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const HEADER_BYTES = 8192;
 
-export const SKILL_LIMITS = { entries: 128, skills: 32, errors: 16, headerBytes: 8192, fileBytes: 16384, metadataBytes: 24000, outputBytes: 65536, milliseconds: 2000 } as const;
-export class SkillError extends Error {
-  constructor(readonly code: SkillErrorCode) { super(code); }
+export class SkillMetadataError extends Error {
+  constructor(readonly code: 'invalid_metadata' | 'unsupported_metadata') { super(code); }
 }
-export function fail(code: SkillErrorCode): never { throw new SkillError(code); }
-export function errorCode(error: unknown): SkillErrorCode { return error instanceof SkillError ? error.code : 'skill_unavailable'; }
-export const safeName = (name: string) => SkillNameSchema.safeParse(name).success && !/(?:credential|secret|token|password|id-rsa|id-ed25519)/i.test(name);
+function fail(code: SkillMetadataError['code']): never { throw new SkillMetadataError(code); }
 
 function scalar(raw: string): string {
   if (!raw || /[\t\x00-\x1f\x7f]/.test(raw)) return fail('invalid_metadata');
@@ -26,7 +24,7 @@ function scalar(raw: string): string {
 
 /** A conservative YAML subset, never an executable frontmatter interpreter. */
 export function parseMetadata(header: string) {
-  if (Buffer.byteLength(header) > SKILL_LIMITS.headerBytes || !header.startsWith('---\n') || !header.endsWith('\n---\n')) return fail('invalid_metadata');
+  if (Buffer.byteLength(header) > HEADER_BYTES || !header.startsWith('---\n') || !header.endsWith('\n---\n')) return fail('invalid_metadata');
   const lines = header.slice(4, -5).split('\n');
   const fields: Record<string, string> = Object.create(null) as Record<string, string>;
   for (let i = 0; i < lines.length; i++) {
@@ -49,7 +47,7 @@ export function parseMetadata(header: string) {
     } else fields[key] = scalar(raw);
   }
   const { name, description, compatibility } = fields;
-  if (!name || !SkillNameSchema.safeParse(name).success || !description?.trim() || [...description].length > 1024 || description.length > 1024 ||
+  if (!name || name.length > 64 || !SKILL_NAME.test(name) || !description?.trim() || [...description].length > 1024 || description.length > 1024 ||
     /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(Object.values(fields).join('')) ||
     (compatibility !== undefined && (!compatibility.trim() || compatibility.length > 500))) return fail('invalid_metadata');
   return { name, description };

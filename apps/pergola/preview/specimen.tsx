@@ -4,7 +4,7 @@ import './mock-bridge';
 import { SettingsPage } from '../src/settings/SettingsPage';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Brain, Settings, SquarePen } from 'lucide-react';
+import { Settings, SquarePen } from 'lucide-react';
 import type { TranscriptItem } from '@wivyn/accord';
 import { Providers } from '../src/app/providers';
 import { ProjectGroups } from '../src/app-shell/ProjectGroups';
@@ -95,9 +95,6 @@ function SpecimenSidebar() {
           <span className="text-sm font-semibold tracking-wide">Wivyn</span>
           <Button variant="ghost" size="icon-sm" aria-label="新对话"><SquarePen /></Button>
         </div>
-        <SidebarMenu>
-          <SidebarMenuItem><SidebarMenuButton><Brain /><span>Hiraeth</span></SidebarMenuButton></SidebarMenuItem>
-        </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
         <ProjectGroups items={sample.conversations} activeId={sample.conversations[0]!.conversationId} actions={noActions} />

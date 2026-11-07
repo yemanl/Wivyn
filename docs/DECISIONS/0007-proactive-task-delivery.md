@@ -1,7 +1,8 @@
 # ADR-0007: Proactive task delivery contracts and preflight
 
-Status: **proposed for owner review in #63**. This freezes the A/B/C handoff upon merge;
-production activation requires #67. Refs #62. Base: merged PR #61, `c4bb671`.
+Status: **superseded**. ADR-0014 froze proactive delivery on 2026-10-23 and WIVYN-75 deleted its code on 2026-11-07. Proactive work will return as a Vine under a new ADR. The text below is kept as history.
+
+Original status: proposed for owner review in #63. Refs #62. Base: merged PR #61, `c4bb671`.
 
 ## Context
 
@@ -37,7 +38,7 @@ an inclusive 60 minutes, and persist a monotone processed watermark. Scheduling
 is an Engine wake coordinator calling the existing Task admission, never a second
 Agent scheduler, daemon or unbounded queue.
 
-The [frozen contract](../P1-006-CONTRACT.md) defines public v7 DTOs, Engine-only
+The frozen contract (deleted in WIVYN-75; see git history) defined public v7 DTOs, Engine-only
 ports, exact owner confirmation/ceiling semantics, pagination, legacy protocol
 behavior and A/B/C/D ownership. Read-only pending-proposal discovery and exact
 proposal lookup survive lost Renderer payloads without writing, extending expiry

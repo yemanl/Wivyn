@@ -3,8 +3,6 @@ import { Composer } from '@/composer/Composer';
 import { useTranscriptState } from '@/transcript/use-transcript';
 import { useComposer } from '@/composer/use-composer';
 import { ArchiveSection } from '@/settings/ArchiveSection';
-import { InboxPage } from '@/inbox/InboxPage';
-import { MemoriesPage } from '@/memories/MemoriesPage';
 import { SettingsPage } from '@/settings/SettingsPage';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useBridgeRead } from '@/lib/use-bridge-read';
@@ -59,11 +57,7 @@ export function AppShell() {
       <AppSidebar engine={engine} conversations={conversations} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <div inert={mode.kind === 'settings'} className={`flex min-h-0 flex-1 flex-col ${mode.kind === 'settings' ? 'invisible' : ''}`}>
-          {page === 'inbox' ? (
-            <InboxPage titles={titles} conversations={list?.conversations ?? noConversations} currentConversationId={list?.selectedConversationId ?? null} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
-          ) : page === 'memories' ? (
-            <MemoriesPage titles={titles} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />
-          ) : current ? (
+          {current ? (
             <div className="relative flex min-h-0 flex-1 flex-col" data-conversation-layout={hasContent ? 'docked' : 'empty'}>
               {/* The wisteria stays behind the whole conversation (WIVYN-49), quieter once there is something to read. */}
               <ConversationBackdrop quiet={hasContent} />

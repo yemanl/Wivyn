@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { SkillDiscoverySchema, SkillIdSchema, type SkillInstructions } from './skills.js';
 import { ActivityEventSchema, ACTIVITY_LIMITS } from './activity.js';
 
 export const MAX_CAPABILITY_BYTES = 16_000_000;
@@ -7,15 +6,11 @@ const envelope = { schemaVersion: z.literal(5), id: z.uuid() };
 const conversation = z.strictObject({ conversationId: z.uuid() });
 const attachment = z.strictObject({ streamId: z.uuid() });
 export const CapabilityRequestSchema = z.discriminatedUnion('operation', [
-  z.strictObject({ ...envelope, operation: z.literal('skills_list'), input: z.strictObject({}) }),
-  z.strictObject({ ...envelope, operation: z.literal('skill_set'), input: z.strictObject({ id: SkillIdSchema, enabled: z.boolean() }) }),
   z.strictObject({ ...envelope, operation: z.literal('activity_attach'), input: conversation }),
   z.strictObject({ ...envelope, operation: z.literal('activity_poll'), input: attachment }),
   z.strictObject({ ...envelope, operation: z.literal('activity_detach'), input: attachment }),
 ]);
 export const CapabilityReplySchema = z.discriminatedUnion('kind', [
-  z.strictObject({ ...envelope, kind: z.literal('skills_list'), value: SkillDiscoverySchema }),
-  z.strictObject({ ...envelope, kind: z.literal('skill_set'), value: SkillDiscoverySchema }),
   z.strictObject({ ...envelope, kind: z.literal('activity_attach'), value: z.strictObject({ streamId: z.uuid() }) }),
   z.strictObject({ ...envelope, kind: z.literal('activity_poll'), value: z.array(ActivityEventSchema).max(ACTIVITY_LIMITS.bufferedEvents) }),
   z.strictObject({ ...envelope, kind: z.literal('activity_detach'), value: z.null() }),
@@ -24,9 +19,6 @@ export const CapabilityReplySchema = z.discriminatedUnion('kind', [
 export type CapabilityRequest = z.infer<typeof CapabilityRequestSchema>;
 export type CapabilityReply = z.infer<typeof CapabilityReplySchema>;
 export interface CapabilityBridge {
-  readSkill(id: string): Promise<SkillInstructions>;
-  skills(): Promise<z.infer<typeof SkillDiscoverySchema>>;
-  setSkill(id: string, enabled: boolean): Promise<z.infer<typeof SkillDiscoverySchema>>;
   attach(conversationId: string): Promise<{ streamId: string }>;
   poll(streamId: string): Promise<z.infer<typeof ActivityEventSchema>[]>;
   detach(streamId: string): Promise<null>;

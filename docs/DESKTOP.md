@@ -20,16 +20,16 @@ Electron's built-in `utilityProcess.fork` is the **preferred worker candidate** 
 
 ## Product boundaries
 
-- No external web site is required to open or use the application. The renderer is local, not a hosted multi-user website. HTTP loopback in the existing Engine can remain for dev/tests until desktop IPC parity and authentication decisions are proven.
+- No external web site is required to open or use the application. The renderer is local, not a hosted multi-user website.
 - The renderer **must not** have Node integration or direct system, SQLite, provider credential, Pi Durable, shell or arbitrary filesystem access.
 - Model output and transcript text are **untrusted**; render as text or sanitized Markdown only; never inject untrusted HTML or execute code.
 - Main process validates both IPC origin/sender and the exact input schema. Only narrow operations such as `getHealth`, `getConversation`, `submitMessage`, `shutdown` may cross the bridge. No raw `ipcRenderer`, `send(channel,...)` or generic RPC is exposed.
-- No renderer network route directly into local unauthenticated Engine/private SQLite. Prefer main-mediated authenticated message port/child boundary. The existing loopback HTTP service is a **development adapter**, not proof of an authenticated desktop IPC architecture.
+- No renderer network route into Heartwood or SQLite: every call goes through Main and the private worker port.
 - Use Electron `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, restrictive CSP, local-only content, disabled unauthorized navigation/popups, and deny permissions by default. Restrict browser-window creation and `shell.openExternal` to validated origins.
 - Desktop main supervises exactly one Engine process per data directory, handles graceful close and startup failure. SIGKILL may leave a stale owner lock; never delete a lock without verified ownership.
 - A model reply is **committed** only when observed in a durable snapshot. A successful submit/admission ACK is *not* the same as an assistant answer.
 - On ambiguous send/IPC failure, preserve the original request ID and normalized text, reconcile against a real snapshot before retrying with **the same** ID. Never silently create a duplicate turn.
-- Issue #21 adds genuine independent durable conversations and a compact sidebar on the temporary shell. P1-004D later adds real activity and approvals below; Issue #27 connects manual memory below. See [current status](STATUS.md).
+- See [current status](STATUS.md) for what the window does today.
 
 ## Agent-driven development contract
 
@@ -61,29 +61,8 @@ Opening an old data directory preserves the root UUID/ledger and bootstraps its 
 
 If selection preferences are corrupt/unreadable, a visible warning accompanies the deterministic fallback. Navigation remains usable in-memory and the original preference file is preserved for owner repair. A full pending journal rejects new conversation submissions explicitly and keeps an editable unsaved draft; reconcile retained requests to free capacity. See [storage failure behavior](CONTRACTS.md#pr-22-review-fixes-concurrency-and-storage-failures).
 
+## Skills, Vines and live activity
 
-## Manual memory management (P1-002D)
+Skills are `~/.wivyn/skills/<name>/SKILL.md` files, available by default; Settings → Graft lists them and shows their instructions on request. Vines are TS/JS extensions in `~/.wivyn/extensions`, reloaded on change; Settings → Vines lists their status. See [file configuration](FILE-CONFIGURATION.md).
 
-Open **Memories** in the context bar, then **New memory**. Choose one of four categories and global or project scope; project labels trim but stay case-sensitive. Save is a deliberate private operation and works with no configured model. The panel supports list/search/filter, provenance/times/revision, edit, confirmed active deletion and explicit conflict/latest-version recovery. Text renders as plain React text, never HTML or executable Markdown. **Back** restores focus to the entry button.
-
-Switching conversations while the panel is idle remounts it with the verified selected UUID; the client remains stable for the mounted lifetime. Busy or unresolved writes disable sidebar navigation. Uncertain replies retain original in-window request identity for status checks/same-request retry; leaving/quitting can lose local drafts, as disclosed by the panel. Existing keyboard/IME guards, media styles and compact shell sizes remain. No design overhaul or new provider configuration exists.
-
-The model can search/read relevant saved memory across genuine independent native conversations, with or without an authorized workspace. Retrieval may transmit selected records to the configured provider; no whole-store injection occurs. Automatic capture now follows the separate private background path below. Active deletion persists across restart but cannot erase historical transcripts/SQLite/WAL/backups/provider data. Any ever-memory database remains private-IPC-only forever under this phase's policy. See [contracts](CONTRACTS.md), [security](SECURITY.md), and verification.
-
-
-## Automatic memory (P1-003D)
-
-The existing Memory Manager includes a compact accessible **Automatic Memory: ON / OFF** switch, default ON. It explains that completed conversations can be analyzed using the configured model service, potentially making an additional provider request. OFF persists and blocks new automatic calls/writes; calls already sent cannot be undone. ON resumes only future eligible completions. No per-memory approval queue or model settings UI exists.
-
-Automatic entries appear without clicking Save. Source shows automatic/manual, public conversation/request and Engine evidence hash; Maintained by distinguishes automation from user maintenance. Editing an automatic entry preserves source and changes authority to user, including category/scope edits. Delete suppresses its automatic identity across restart; explicit manual New memory/Save remains allowed. Use Search / reload to refresh an already-open panel after background changes. Manual CRUD and the policy switch remain usable keyless, while missing model configuration is disclosed.
-
-Private v4 status/toggle IPC extends the existing narrow preload; renderer sandbox, CSP, sender/frame checks and Engine-only SQLite/provider access remain. The actual Electron suite exercises held extraction after a visible answer, independent recall, native task/SQLite records, full restarts, bilingual corrections, user editing, deletion replay and toggle behavior. See evidence. Conservative grammar may miss facts or reject correction wording. OS IME/screen-reader certification, Windows, packaging and secure erasure remain outside this change.
-
-
-## Skills, file approvals and live activity (P1-004D)
-
-Set `WIVYN_SKILLS_DIRECTORY` to an explicit absolute stable local directory outside Engine data and outside the authorized workspace, before starting Electron. Place immediate `<skill-name>/SKILL.md` children there using the [supported subset](../apps/heartwood/src/graft/README.md). Open **Skills & actions** to inspect discovery and enable individual Skills. Enablement persists, defaults OFF and changes identity on file replacement. Provider disclosure is visible; instructions never grant permissions or execute scripts. Keyless startup supports discovery/settings/review without model work.
-
-With `WIVYN_ALLOWED_WORKSPACE` configured, the real Agent can propose bounded text creation/full replacement. Open **Skills & actions** in that proposal's conversation; inspect exact before/after, full diff, workspace identity and expiry. Choose **Deny** or **Approve exact change**. Approval records consent; executing means durable intent exists; only applied confirms the durable application result. An unknown IPC reply refreshes Engine state. Uncertain means inspect the target manually, with no automatic retry. Switching conversations scopes displayed proposals; no write permission follows from read access or a Skill.
-
-The existing transcript now includes **Agent activity** with provisional generation explicitly marked non-final and safe tool running/completed statuses. Final answers remain in the original committed transcript. Reload, switching, sequence gaps and restart reattach to native state; no historical token replay is promised. Observer changes never cancel work. The panel uses native controls, text escaping, keyboard focus/back restoration and existing light/dark/forced-color styles; no layout redesign. See verification.
+The transcript shows live activity while Wivyn works: queued, retrying and reconnecting rows plus the tools that are running. Final answers come only from the committed transcript. Reload, switching, sequence gaps and restart reattach to native state; observer changes never cancel work.

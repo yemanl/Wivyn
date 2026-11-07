@@ -10,7 +10,6 @@ The documentation system is deliberately small, linked, and accountable. A [Line
 | [ARCHITECTURE](ARCHITECTURE.md) | Boundaries and technical design | Structural change |
 | [FILE-CONFIGURATION](FILE-CONFIGURATION.md) | Model, Graft, Vines, Web and MCP home files and v17 settings | File configuration change |
 | [CONTRACTS](CONTRACTS.md) | GUI-engine protocol and deferred extensions | Transport change |
-| [P1-006-CONTRACT](P1-006-CONTRACT.md) | Frozen proactive task delivery DTOs, ports and A/B/C/D handoff | P1-006 shared contract change |
 | [SECURITY](SECURITY.md) | Trust, approvals and data handling | Any new capability/tool |
 | [EVALS](EVALS.md) | Baselines and hill-climbing | Any quality/perf optimization |
 | [DESIGN BASELINE](design/README.md) | Owner-selected redesign reference, tokens, banned elements, component stack | Visual direction or UI dependency change |
@@ -48,5 +47,3 @@ See [controlled local automation](AUTONOMOUS-DEVELOPMENT.md) for the approved se
 - **Claude:** turns requests into Linear issues, implements them on `main`, tests, documents, pushes and updates Linear.
 
 See [WORKFLOW](WORKFLOW.md) for the exact contract.
-
-P1-006D production integration on the review branch is mapped in [STATUS](STATUS.md#p1-006d-production-integration-67-owner-review-pending) and connected/Electron evidence. Stage 0 and standalone module evidence remains historical; integration acceptance awaits owner review. The independently changed #62 state is recorded in STATUS.

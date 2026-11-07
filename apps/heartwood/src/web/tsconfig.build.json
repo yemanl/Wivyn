@@ -1,9 +1,0 @@
-{
-  "extends": "../../../../tsconfig.base.json",
-  "compilerOptions": {
-    "rootDir": "../../../..",
-    "outDir": "../../../../dist/web-module",
-    "declaration": true
-  },
-  "include": ["extension.ts"]
-}

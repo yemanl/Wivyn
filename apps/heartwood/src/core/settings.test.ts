@@ -169,25 +169,20 @@ test('startDesktop queues early health, list and pin requests sent before openAg
   const listId = randomUUID();
   const pinsId = randomUUID();
   const closeId = randomUUID();
-  const port = Object.assign(new EventEmitter(), {
-    postMessage(message: Record<string, unknown>) {
-      replies.push(message);
-      if (message.channel === 'desktop-host' && message.kind === 'settings') {
-        // Send renderer startup requests while openAgent is still blocked on the host settings reply.
-        port.emit('message', { data: { schemaVersion: 1, id: healthId, operation: 'health' } });
-        port.emit('message', { data: { schemaVersion: 2, id: listId, operation: 'list' } });
-        port.emit('message', { data: { schemaVersion: 8, id: pinsId, operation: 'pins_read', input: {} } });
-        setImmediate(() => port.emit('message', { data: { channel: 'desktop-host-reply', id: message.id, ok: true } }));
-      }
-    },
-  });
+  const port = Object.assign(new EventEmitter(), { postMessage(message: Record<string, unknown>) { replies.push(message); } });
   const proc = process as unknown as { parentPort: typeof port | undefined };
   const previousPort = proc.parentPort;
   const previousExit = process.exit;
   proc.parentPort = port;
   process.exit = (() => {}) as never;
   try {
-    await startDesktop({ home, dataDirectory, provider: providerFromEnvironment({}) });
+    const started = startDesktop({ home, dataDirectory, provider: providerFromEnvironment({}) });
+    // The listener is attached synchronously while openAgent is still opening the database.
+    port.emit('message', { data: { schemaVersion: 1, id: healthId, operation: 'health' } });
+    port.emit('message', { data: { schemaVersion: 2, id: listId, operation: 'list' } });
+    port.emit('message', { data: { schemaVersion: 8, id: pinsId, operation: 'pins_read', input: {} } });
+    assert.equal(replies.length, 0);
+    await started;
     await until(async () => [healthId, listId, pinsId].every(id => replies.some(item => item.id === id)));
     assert.equal(replies.find(item => item.id === healthId)?.kind, 'health');
     assert.equal(replies.find(item => item.id === listId)?.kind, 'list');
@@ -307,7 +302,7 @@ for (const mode of [{ paging: true }, { cursor: true }]) test(`MCP discovery han
   const home = await mkdtemp(join(tmpdir(), 'wivyn-paged-mcp-'));
   const control = join(home, 'control.json'); const calls = join(home, 'calls'); const pid = join(home, 'pid');
   await writeFile(control, JSON.stringify(mode));
-  await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [join(import.meta.dirname, '../mcp/fixture-server.mjs'), control, calls, pid] } } }));
+  await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [join(import.meta.dirname, '../fixtures/mcp-server.mjs'), control, calls, pid] } } }));
   const plugins = await openPlugins(home);
   try {
     assert.equal(await readFile(calls + '.list', 'utf8'), 'list\nlist\n');

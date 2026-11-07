@@ -70,4 +70,4 @@ Real coding acceptance is tracked in WIVYN-34 and runs through Wivyn's own runti
 Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. Linear issues define scope. Changes require tests and an owner-reviewed PR; no automatic merge or deployment.
 
 
-Inbox, Routines, background Tasks, Run now, resident tray and notifications remain frozen under [ADR-0014](docs/DECISIONS/0014-v2-architecture.md). Their adapters and data contracts remain available for future plugin work.
+Inbox, Routines, background Tasks, Run now, resident tray, notifications and the v1 memory store were deleted in WIVYN-75. Memory and proactive work return as Vines.

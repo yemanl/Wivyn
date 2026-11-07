@@ -126,7 +126,7 @@ export const tools = {
   }),
   pending: tool({ name: 'bash', contentType: 'terminal', status: 'pending', arguments: { command: 'git status --short' } }),
   text: tool({ name: 'web_search', contentType: 'text', arguments: { query: 'Node.js \\s 全角空格', limit: 3 }, output: '1. MDN：\\s 匹配包括 U+3000 在内的 Unicode 空白字符。\n2. ECMAScript 规范 22.2.2.9：WhiteSpace 与 LineTerminator。\n3. Stack Overflow：JavaScript 正则与全角空格。' }),
-  json: tool({ name: 'memory_search', contentType: 'json', arguments: { query: '摘要 字数' }, output: JSON.stringify({ results: [{ id: 'm_12', text: '摘要控制在 200 字以内', score: 0.82 }, { id: 'm_31', text: '笔记仓库在 ~/notes', score: 0.64 }] }) }),
+  json: tool({ name: 'web_search', contentType: 'json', arguments: { query: '摘要 字数' }, output: JSON.stringify({ results: [{ id: 'm_12', text: '摘要控制在 200 字以内', score: 0.82 }, { id: 'm_31', text: '笔记仓库在 ~/notes', score: 0.64 }] }) }),
   jsonError: tool({ name: 'calendar_list', contentType: 'json', status: 'error', arguments: { from: '2026-10-24', to: '2026-10-31' }, output: JSON.stringify({ error: 'calendar_unavailable', message: '日历 Vine 没有连接' }) }),
 };
 

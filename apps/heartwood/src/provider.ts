@@ -11,7 +11,6 @@ export type ProviderConfiguration = {
   readiness: AgentReadiness;
   model: { provider: string; modelId: string } | undefined;
   compaction?: CompactionPreference | undefined;
-  installDispatchGate?: (gate: (signal: AbortSignal | undefined, body: string) => Promise<{ body: string; check(): void }>) => void;
 };
 
 export function createProviderConfiguration(input: ModelInput): ProviderConfiguration {
@@ -23,19 +22,12 @@ export function createProviderConfiguration(input: ModelInput): ProviderConfigur
     return { models, readiness: 'misconfigured', model: undefined, compaction: input.compaction };
   }
   if (!defaultProvider.apiKey?.trim()) return unconfigured;
-  let dispatch: ((signal: AbortSignal | undefined, body: string) => Promise<{ body: string; check(): void }>) | undefined;
   const baseApi = openAICompletionsApi();
+  // A provider redirect must never carry the key to another host.
   const api = {
     ...baseApi,
     streamSimple(model: Parameters<typeof baseApi.streamSimple>[0], transcript: Parameters<typeof baseApi.streamSimple>[1], options?: Parameters<typeof baseApi.streamSimple>[2]) {
-      return baseApi.streamSimple(model, transcript, { ...options, fetch: async (url, init) => {
-        if (typeof init?.body !== 'string') throw new Error('policy_denied');
-        const guarded = dispatch ? await dispatch(options?.signal, init.body) : undefined;
-        guarded?.check();
-        const body = guarded?.body ?? init.body;
-        if (options?.signal?.aborted) throw new Error('policy_denied');
-        return fetch(url, { ...init, body, redirect: 'error' });
-      } });
+      return baseApi.streamSimple(model, transcript, { ...options, fetch: (url, init) => fetch(url, { ...init, redirect: 'error' }) });
     },
   };
   for (const item of enabled) {
@@ -67,7 +59,6 @@ export function createProviderConfiguration(input: ModelInput): ProviderConfigur
     readiness: 'ready',
     model: { provider: input.defaultModel.provider, modelId: input.defaultModel.modelId },
     compaction: input.compaction,
-    installDispatchGate(gate) { dispatch = gate; },
   };
 }
 

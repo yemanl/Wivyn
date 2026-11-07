@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, Brain, ChevronDown, FolderPlus, Info, Palette, Plug, Settings, Sprout, SquarePen, SlidersHorizontal } from 'lucide-react';
+import { Archive, ArrowLeft, ChevronDown, FolderPlus, Info, Palette, Plug, Settings, Sprout, SquarePen, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
@@ -22,7 +22,7 @@ const sections = [
 type Props = { engine: Engine; conversations: ReturnType<typeof useConversations> };
 
 export function AppSidebar({ engine, conversations }: Props) {
-  const { page, go, mode, openSettings, settingsSection, returnToWorkspace } = useShell();
+  const { go, mode, openSettings, settingsSection, returnToWorkspace } = useShell();
   const writable = engine === 'ready' || engine === 'no_model';
   return (
     <Sidebar variant="inset">
@@ -46,7 +46,6 @@ export function AppSidebar({ engine, conversations }: Props) {
             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新建项目对话" disabled={!writable} onClick={() => { go('conversation'); void conversations.startNew(true); }}><FolderPlus className="group-hover/button:animate-icon-lift motion-reduce:animate-none" /></Button></TooltipTrigger><TooltipContent side="bottom">新建项目对话</TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新对话" disabled={!writable} onClick={() => { go('conversation'); void conversations.startNew(); }}><SquarePen className="group-hover/button:animate-icon-wiggle motion-reduce:animate-none" /></Button></TooltipTrigger><TooltipContent side="bottom">新对话</TooltipContent></Tooltip>
           </div>
-          <SidebarMenu><SidebarMenuItem><SidebarMenuButton isActive={page === 'memories'} onClick={() => go('memories')}><Brain className="group-hover/menu-button:animate-icon-beat motion-reduce:animate-none" /><span>Hiraeth</span></SidebarMenuButton></SidebarMenuItem></SidebarMenu>
         </SidebarHeader>
         <SidebarContent className="pt-16"><ConversationGroups engine={engine} conversations={conversations} /></SidebarContent>
       </>}
