@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { AskSchema } from './ask.js';
 
 /**
  * Transcript v2 (WIVYN-36): Heartwood's ordered projection of a conversation's Rings. Every item is
@@ -32,8 +31,6 @@ export const TranscriptItemSchema = z.discriminatedUnion('type', [
     arguments: z.json(), status: z.enum(['pending', 'running', 'done', 'error']),
     output: TextSchema, truncated: z.boolean(), details: z.json().nullable(), contentType: ToolContentTypeSchema,
   }),
-  /** An `ask_owner` call: Wivyn waits on it while `open`; the owner answers it with `ask_answer`. */
-  z.strictObject({ ...base, type: z.literal('ask'), callId: z.string().min(1).max(256), ...AskSchema.shape }),
   z.strictObject({ ...base, type: z.literal('error'), code: z.literal('provider_failed') }),
   /** Text the runtime had committed before the owner stopped the turn. */
   z.strictObject({ ...base, type: z.literal('partial'), text: TextSchema }),

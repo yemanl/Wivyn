@@ -1,16 +1,17 @@
 import type { Mood } from '@/dango/sprite';
+import { toolView } from '@/vines/registry';
 import type { TranscriptGroup } from './model';
 
 /**
  * How Wivyn feels about one turn, for the dango beside its words. It follows the saved turn status first, then
- * the newest thing Wivyn is doing: an open ask waits, a live answer drafts, a running tool acts.
+ * the newest thing Wivyn is doing: a tool waiting on the owner waits, a live answer drafts, a running tool acts.
  */
 export function moodOf(group: TranscriptGroup, queued = false): Mood {
   const { status, items } = group;
   if (status === 'failed' || items.some(item => item.type === 'error')) return 'failed';
   if (status === 'cancelled' || items.some(item => item.type === 'partial')) return 'stopped';
   if (status === 'answered') return 'settled';
-  if (items.some(item => item.type === 'ask' && item.status === 'open')) return 'waiting';
+  if (items.some(item => item.type === 'tool' && toolView(item.name)?.waiting?.(item, status))) return 'waiting';
   const work = items.filter(item => !(item.type === 'message' && item.role === 'owner'));
   const last = work.at(-1);
   if (!last) return status === 'pending' && !queued ? 'thinking' : 'queued';

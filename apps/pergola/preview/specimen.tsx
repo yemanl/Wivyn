@@ -8,7 +8,9 @@ import { Settings, SquarePen } from 'lucide-react';
 import type { TranscriptItem } from '@wivyn/accord';
 import { Providers } from '../src/app/providers';
 import { ProjectGroups } from '../src/app-shell/ProjectGroups';
-import { AskCard } from '../src/ask/AskCard';
+import { AskCard } from '../src/vines/ask/AskCard';
+import { useConversations } from '../src/app-shell/use-conversations';
+import { WorkspaceProvider } from '../src/app-shell/workspace';
 import { Button } from '../src/components/ui/button';
 import { Message, MessageContent } from '../src/components/ui/message';
 import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, type PromptInputMode } from '../src/components/ui/prompt-input';
@@ -21,6 +23,16 @@ import * as sample from './specimen-data';
 import './specimen.css';
 
 const noActions = () => ({ open: () => {} });
+
+/** Settings as the shell shows it, with a model that is not configured yet. */
+function SettingsSpecimen() {
+  const conversations = useConversations();
+  return (
+    <WorkspaceProvider value={{ readiness: { status: 'ready', value: 'not_configured' }, writable: true, conversations, openConversation: () => {} }}>
+      <SettingsPage section="model" />
+    </WorkspaceProvider>
+  );
+}
 
 function OwnerMessage({ text }: { text: string }) {
   return (
@@ -252,9 +264,9 @@ function Specimen() {
             <State label="这一轮已停止" wide><AskCard ask={sample.asks.cancelled!} /></State>
           </Section>
 
-          <Section id="settings" title="设置" note="四个标签页，模型写入、Vines 状态和 Graft 文件。这里使用合约样例。">
+          <Section id="settings" title="设置" note="模型分区；其余分区由各 Vine 注册，在完整预览里切换。这里使用合约样例。">
             <div className="flex min-h-[540px] flex-col rounded-xl border border-border bg-background">
-              <SettingsPage section="model" readiness={{ status: 'ready', value: 'not_configured' }} writable />
+              <SettingsSpecimen />
             </div>
           </Section>
 

@@ -76,8 +76,18 @@ export function inferModelCapabilities(modelId: string): Pick<ConfiguredModel, '
 }
 
 export const FileSkillSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), path: z.string().max(4096), instructions: z.string().max(131072).optional() });
-/** One Vine Trellis knows: built in, or loaded from `~/.wivyn/extensions`. A failed user Vine is not installed. */
-export const VineStatusSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), source: z.enum(['built-in', 'user']), status: z.enum(['loaded', 'failed']), error: z.string().max(500).optional() });
+const PartNameSchema = z.string().min(1).max(256);
+/**
+ * One Vine Trellis knows: built in, or loaded from `~/.wivyn/extensions`, with what it adds. A failed user Vine is not
+ * installed and adds nothing. A method that takes `{}` is `bare`: the window can run it without asking for input.
+ */
+export const VineStatusSchema = z.strictObject({
+  name: z.string().max(200), description: z.string().max(2000), source: z.enum(['built-in', 'user']), status: z.enum(['loaded', 'failed']), error: z.string().max(500).optional(),
+  tools: z.array(z.strictObject({ name: PartNameSchema, effect: z.enum(['none', 'files', 'unknown']) })).max(512),
+  sections: z.array(PartNameSchema).max(128),
+  hooks: z.array(PartNameSchema).max(128),
+  methods: z.array(z.strictObject({ name: PartNameSchema, bare: z.boolean() })).max(128),
+});
 export const McpServerSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), status: z.enum(['connected', 'failed']), error: z.string().max(500).optional() });
 /** The model half of Settings; Skills come from Graft and Vines from Trellis. */
 export const ModelSettingsSchema = z.strictObject({ model: ModelStatusSchema, modelSource: z.enum(['file', 'environment', 'none']) });

@@ -3,7 +3,7 @@ import { CheckIcon } from 'lucide-react';
 import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDescription, ConfirmationTitle } from '@/components/ui/confirmation';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import type { Ask } from '@wivyn/accord';
+import type { Ask } from './ask';
 
 /**
  * "Wivyn 问你": the one card through which Wivyn asks the owner something and waits for the answer (`ask_owner`).

@@ -24,13 +24,13 @@ Wivyn
 │  │  │  方法 conversations.snapshot
 │  │  ├─ Message 消息：owner 的气泡；Wivyn 的 Markdown（链接和文件路径经 openLink 打开）　src/markdown/
 │  │  ├─ TraceRow 工作轨迹：按内容类型（terminal、diff、file、text、json）展开，不按工具名　src/trace/
-│  │  ├─ AskCard Wivyn 问你　方法 ask.answer　src/ask/
+│  │  ├─ AskCard Wivyn 问你：ask Vine 为 ask_owner 注册的工具视图　方法 ask.answer　src/vines/ask/
 │  │  ├─ TurnChanges 本轮改动：每个文件打开它的 diff
 │  │  └─ LiveActivity 实时过程：排队、重试、重连、正在运行的工具　方法 activity.attach / poll / detach
 │  └─ Composer 输入框：草稿、输入法保护、同 ID 重试、停止、项目、模型、上下文用量
 │        方法 conversations.submit、conversations.cancel、models.composer、models.choose
 │
-├─ SettingsPage 设置：模型 / 外观 / Vines / Graft / 归档 / 关于　src/settings/
+├─ SettingsPage 设置：各 Vine 注册的分区（模型 / 外观 / Vines / MCP / Graft / 归档 / 关于）　src/settings/、src/vines/
 │     方法 models.settings、models.save、models.discover、models.test、graft.list、graft.read、mcp.list、trellis.vines、models.readiness
 │
 └─ Shared 共享

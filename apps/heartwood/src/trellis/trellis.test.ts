@@ -29,7 +29,7 @@ test('a user Vine is replaced live, keeps running when its new version fails to 
     const code = (answer: string) => `import { section } from '@earendil-works/pi-durable';\nconst answer: string = '${answer}';\nexport default { name: 'example', description: 'Example', sections: [section('example', () => answer)] };`;
     await writeFile(path, code('one')); await host.syncUserVines();
     assert.equal(await renderSection(host, 'example'), 'one');
-    assert.deepEqual(host.vines().find(vine => vine.name === 'example'), { name: 'example', description: 'Example', source: 'user', status: 'loaded' });
+    assert.deepEqual(host.vines().find(vine => vine.name === 'example'), { name: 'example', description: 'Example', source: 'user', status: 'loaded', tools: [], sections: ['example'], hooks: [], methods: [] });
     await writeFile(path, code('two')); await host.syncUserVines();
     assert.equal(await renderSection(host, 'example'), 'two');
     await writeFile(path, 'export default { invalid syntax'); await host.syncUserVines();
@@ -75,6 +75,9 @@ export default (ctx: any) => ({
     await host.syncUserVines();
     assert.deepEqual(events.splice(0), [{ vine: 'reader', event: 'started', payload: { home: true } }]);
     assert.equal(await host.call({ vine: 'reader', method: 'read', input: {} }), 1);
+    const reader = host.vines().find(vine => vine.name === 'reader');
+    assert.deepEqual([reader?.tools, reader?.methods], [[{ name: 'scribble', effect: 'files' }], [{ name: 'read', bare: true }]]);
+    assert.deepEqual(host.vines().find(vine => vine.name === 'store')?.methods, [{ name: 'set', bare: false }]);
     assert.equal(await host.call({ vine: 'store', method: 'set', input: { value: 7 } }), null);
     assert.deepEqual(events.splice(0), [{ vine: 'store', event: 'changed', payload: { value: 7 } }]);
     assert.equal(await host.call({ vine: 'reader', method: 'read', input: {} }), 7);

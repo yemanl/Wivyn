@@ -4,7 +4,6 @@ import { Markdown } from '@/markdown/Markdown';
 import { LinkBase } from '@/markdown/links';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LiveActivity } from './LiveActivity';
-import { AskItem } from '@/ask/AskItem';
 import { ReasoningTrace } from '@/trace/ReasoningTrace';
 import { ToolTrace } from '@/trace/ToolTrace';
 import { TraceGroup } from '@/trace/TraceGroup';
@@ -15,6 +14,8 @@ import type { ActivityState } from './activity-state';
 import { isLiveMood, moodOf, moodWords } from './mood';
 import { TurnChanges } from './TurnChanges';
 import type { TranscriptItem } from '@wivyn/accord';
+import { toolView } from '@/vines/registry';
+import type { TurnStatus } from '@/vines/types';
 import { Button } from '@/components/ui/button';
 import { transcriptView, type ReadingPosition, type TranscriptGroup } from './model';
 import { TranscriptReadingPosition } from './ReadingPosition';
@@ -45,13 +46,15 @@ function WivynMessage({ text, live = false, note }: { text: string; live?: boole
 }
 
 /**
- * Messages, asks, stopped partials and failures; reasoning and tool calls are trace rows. Live items render as each
- * poll brings them, so an answer streams and a running command shows its output as it grows.
+ * Messages, stopped partials, failures and tools a Vine shows its own way; reasoning and other tool calls are trace
+ * rows. Live items render as each poll brings them, so an answer streams and a running command shows its output as it grows.
  */
-function Item({ item, conversationId, writable }: { item: TranscriptItem; conversationId: string; writable: boolean }) {
-  if (item.type === 'ask') return <AskItem conversationId={conversationId} callId={item.callId} ask={item} writable={writable} />;
+function Item({ item, conversationId, turn, writable }: { item: TranscriptItem; conversationId: string; turn: TurnStatus; writable: boolean }) {
   if (item.type === 'reasoning') return <ReasoningTrace text={item.text} live={item.live} />;
-  if (item.type === 'tool') return <ToolTrace item={item} />;
+  if (item.type === 'tool') {
+    const view = toolView(item.name);
+    return view ? <view.Call item={item} conversationId={conversationId} turn={turn} writable={writable} /> : <ToolTrace item={item} />;
+  }
   if (item.type === 'changes') return <TurnChanges item={item} />;
   if (item.type === 'message') return item.role === 'owner' ? <OwnerMessage text={item.text} /> : <WivynMessage text={item.text} live={item.live} />;
   if (item.type === 'partial') return <WivynMessage text={item.text} note="已停止" />;
@@ -60,7 +63,7 @@ function Item({ item, conversationId, writable }: { item: TranscriptItem; conver
 }
 
 type ToolItem = Extract<TranscriptItem, { type: 'tool' }>;
-const isTrace = (item: TranscriptItem) => item.type === 'reasoning' || item.type === 'tool';
+const isTrace = (item: TranscriptItem) => item.type === 'reasoning' || (item.type === 'tool' && !toolView(item.name));
 // A tool keeps its call id from pending to done, so an open row stays open when the live item is replaced.
 const keyOf = (item: TranscriptItem) => item.type === 'tool' ? item.callId : item.seq;
 
@@ -94,7 +97,7 @@ function Work({ items }: { items: TranscriptItem[] }) {
 
 /** One quiet line once a turn with tool work is answered: how much was done, in counts the transcript holds. */
 function TurnSummary({ items }: { items: TranscriptItem[] }) {
-  const tools = items.filter((item): item is ToolItem => item.type === 'tool');
+  const tools = items.filter((item): item is ToolItem => item.type === 'tool' && !toolView(item.name));
   const changes = items.find(item => item.type === 'changes');
   const edits = tools.filter(tool => tool.contentType === 'diff' && diffOf(tool));
   const files = changes ? changes.files.length : new Set(edits.map(tool => pathOf(tool) ?? tool.callId)).size;
@@ -140,11 +143,11 @@ function Group({ group, conversationId, writable, newest, activity }: { group: T
   return (
     <section data-request-id={group.key} className="flex flex-col gap-3" aria-label="一轮对话">
       {ownerMissing && <OwnerMessage text={group.message!} />}
-      {owners.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} writable={writable} />)}
+      {owners.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} turn={group.status} writable={writable} />)}
       {(started || group.status !== null) && <div className="mt-1.5"><TurnMark group={group} newest={newest} queued={queued} /></div>}
       {runs(rest).map(run => run.trace
         ? <Work key={run.items[0]!.seq} items={run.items} />
-        : run.items.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} writable={writable} />))}
+        : run.items.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} turn={group.status} writable={writable} />))}
       {group.status === 'answered' && <TurnSummary items={rest} />}
       {group.status === 'cancelled' && <p className="text-xs text-subtle-foreground" role="status">已停止。你的消息已保存。</p>}
       {group.status === 'failed' && !failed && <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>}

@@ -17,7 +17,8 @@ test('Burgeon seeds the Pele Vine once and diagram_check validates Mermaid synta
   try {
     const host = await open(root);
     try {
-      assert.deepEqual(host.vines().find(item => item.name === 'pele'), { name: 'pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', source: 'user', status: 'loaded' });
+      assert.deepEqual(host.vines().find(item => item.name === 'pele'), { name: 'pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', source: 'user', status: 'loaded',
+        tools: [{ name: 'diagram_check', effect: 'none' }], sections: ['pele'], hooks: [], methods: [] });
       const extension = host.extension('pele');
       assert.ok(extension);
       const rendered = await extension.sections?.[0]?.render({} as Parameters<NonNullable<typeof extension.sections>[number]['render']>[0], BACKGROUND_CONTEXT);

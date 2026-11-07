@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { SettingRow } from './SettingRow';
+import { SettingRow } from '@/settings/SettingRow';
+import type { SettingsSectionProps } from '../types';
 
 const tintNames: Record<LightTint, { name: string; line: string }> = {
   wisteria: { name: '紫藤', line: '本来的紫光，花在光里转为深紫' },
@@ -19,7 +20,8 @@ const tintNames: Record<LightTint, { name: string; line: string }> = {
  * 外观 (WIVYN-52): the light over the wisteria and the paper over the light. Every change shows at once in the preview
  * above, the same backdrop the conversation uses; the look stays in this window's storage.
  */
-export function AppearanceSection({ active }: { active: boolean }) {
+export function AppearanceSection({ active: open, selected }: SettingsSectionProps) {
+  const active = open && selected;
   const look = useAppearance();
   const changed = (Object.keys(defaultAppearance) as (keyof typeof defaultAppearance)[]).some(key => look[key] !== defaultAppearance[key]);
   return (

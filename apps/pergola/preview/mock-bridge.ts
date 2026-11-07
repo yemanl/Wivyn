@@ -52,7 +52,15 @@ const vines: Implementation[] = [
   }),
   implement(mcp, { async list() { return []; } }),
   implement(trellis, {
-    async vines() { return [{ name: 'pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', source: 'user' as const, status: 'loaded' as const }, { name: 'web', description: '网页读取与搜索（web_fetch 开箱即用，web_search 读取 ~/.wivyn/web.json）', source: 'user' as const, status: 'loaded' as const }]; },
+    async vines() {
+      const none = { tools: [], sections: [], hooks: [], methods: [] };
+      return [
+        { name: 'pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', source: 'user' as const, status: 'loaded' as const, ...none, tools: [{ name: 'diagram_check', effect: 'none' as const }], sections: ['pele'] },
+        { name: 'web', description: '网页读取与搜索（web_fetch 开箱即用，web_search 读取 ~/.wivyn/web.json）', source: 'user' as const, status: 'loaded' as const, ...none, tools: [{ name: 'web_fetch', effect: 'none' as const }, { name: 'web_search', effect: 'none' as const }] },
+        { name: 'notes', description: '', source: 'user' as const, status: 'failed' as const, error: '新版本没有加载成功，仍在运行上一版。', ...none, methods: [{ name: 'count', bare: true }] },
+        { name: 'tendril', description: 'read、write、edit、bash', source: 'built-in' as const, status: 'loaded' as const, ...none, tools: [{ name: 'read', effect: 'none' as const }, { name: 'write', effect: 'files' as const }, { name: 'edit', effect: 'files' as const }, { name: 'bash', effect: 'unknown' as const }] },
+      ];
+    },
   }),
   // The browser preview has no Main; a link names what would open.
   implement(desktop, {

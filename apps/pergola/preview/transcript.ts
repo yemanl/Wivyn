@@ -2,7 +2,7 @@ import {
   activity, ActivityEventSchema, AdmissionSchema, ask, conversations as conversationsContract, SnapshotSchema, SubmissionSchema,
   type ConversationMetadata, type Handlers, type Submission, type TranscriptItem, type TranscriptPage, type Turn,
 } from '@wivyn/accord';
-import { VineError } from '@wivyn/accord';
+import { ASK_TOOL, VineError } from '@wivyn/accord';
 import * as sample from './specimen-data';
 
 // Output longer than one screen, to try 显示其余.
@@ -27,7 +27,10 @@ function snapshotOf(turns: PreviewTurn[], page: TranscriptPage = {}) {
   for (const { requestId, message, outcome, ask, work = [] } of turns) {
     items.push({ seq: seq(), type: 'message', role: 'owner', requestId, live: false, text: message });
     for (const step of work) items.push({ ...step, seq: seq(), requestId });
-    if (ask) items.push({ seq: seq(), type: 'ask', requestId, live: ask.answer === null, callId: ask.callId, ...ASK, status: ask.answer === null ? 'open' : 'answered', answer: ask.answer });
+    // An ask is an ordinary ask_owner tool call; Pergola's ask Vine shows it as a card.
+    if (ask) items.push({ seq: seq(), type: 'tool', requestId, live: ask.answer === null, callId: ask.callId, name: ASK_TOOL, arguments: ASK,
+      status: ask.answer === null ? 'running' : 'done', output: ask.answer === null ? '' : `The owner answered: ${ask.answer}`, truncated: false,
+      details: ask.answer === null ? null : { answer: ask.answer }, contentType: 'text' });
     if (outcome.status === 'pending' && outcome.live) items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: true, text: outcome.live });
     if (outcome.status === 'answered') items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: false, text: outcome.answer });
     if (outcome.status === 'cancelled' && outcome.partial) items.push({ seq: seq(), type: 'partial', requestId, live: false, text: outcome.partial });

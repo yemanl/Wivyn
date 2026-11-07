@@ -12,6 +12,8 @@ test('real Settings sections reconcile a completed save and discard stale draft 
       import React, { useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { SettingsPage } from './SettingsPage';
+      import { WorkspaceProvider } from '../app-shell/workspace';
+      const workspace = { readiness: { status: 'loading' }, writable: true, conversations: { list: { status: 'loading' }, setArchived: async () => {} }, openConversation: () => {} };
       const initial = {
         modelSource: 'environment',
         model: {
@@ -63,7 +65,7 @@ test('real Settings sections reconcile a completed save and discard stale draft 
         const [active, setActive] = useState(true);
         window.fixture.hide = () => setActive(false);
         window.fixture.show = () => setActive(true);
-        return <><nav>{['model', 'vines', 'graft'].map((id, i) => <button key={id} onClick={() => setSection(id)}>{['模型', 'Vines', 'Graft'][i]}</button>)}</nav><div hidden={!active}><SettingsPage active={active} section={section} readiness={{ status: 'loading' }} writable /></div></>;
+        return <><nav>{['model', 'vines', 'graft'].map((id, i) => <button key={id} onClick={() => setSection(id)}>{['模型', 'Vines', 'Graft'][i]}</button>)}</nav><div hidden={!active}><WorkspaceProvider value={workspace}><SettingsPage active={active} section={section} /></WorkspaceProvider></div></>;
       }
       window.fixture.mount = () => root.render(<Host />);
       window.fixture.leave = () => root.render(<p>Conversation</p>);

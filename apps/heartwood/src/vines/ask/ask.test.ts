@@ -20,8 +20,11 @@ async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
   for (let i = 0; i < 400; i++) { const value = await read(); if (done(value)) return value; await pause(25); }
   throw new Error(`timed out: ${JSON.stringify(await read()).slice(0, 2000)}`);
 }
+type ToolItem = Extract<TranscriptItem, { type: 'tool' }>;
+/** The ask call as the transcript carries it: an ordinary tool item, shown as a card by Pergola's ask Vine. */
 const askOf = async (heartwood: TestHeartwood, conversationId: string, callId: string) =>
-  (await heartwood.conversations.snapshot({ conversationId })).items.find((item): item is Extract<TranscriptItem, { type: 'ask' }> => item.type === 'ask' && item.callId === callId);
+  (await heartwood.conversations.snapshot({ conversationId })).items.find((item): item is ToolItem => item.type === 'tool' && item.callId === callId);
+const waiting = (call: ToolItem | undefined) => call !== undefined && (call.status === 'pending' || call.status === 'running');
 
 test('ask_owner waits across a restart, takes one answer, and returns it to Wivyn as the tool result', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-ask-'));
@@ -45,16 +48,16 @@ test('ask_owner waits across a restart, takes one answer, and returns it to Wivy
     const conversationId = await heartwood.root();
     const requestId = randomUUID();
     await heartwood.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'Fix the word count.' }));
-    const asked = await until(() => askOf(heartwood, conversationId, 'call_1'), ask => ask?.status === 'open');
-    assert.deepEqual({ ...asked, seq: 0 }, { seq: 0, type: 'ask', requestId, live: true, callId: 'call_1', question: 'Delete the unused import?', detail: null,
-      options: [{ label: 'Delete', description: null }, { label: 'Keep', description: 'Only fix the count' }], allowText: false, status: 'open', answer: null });
+    const asked = await until(() => askOf(heartwood, conversationId, 'call_1'), waiting);
+    assert.deepEqual([asked?.name, asked?.requestId, asked?.live, asked?.arguments], ['ask_owner', requestId, true,
+      { question: 'Delete the unused import?', options: [{ label: 'Delete' }, { label: 'Keep', description: 'Only fix the count' }], allowText: false }]);
     await assert.rejects(heartwood.ask.answer({ conversationId, callId: 'call_1', answer: 'Something else' }), rejects('invalid_answer'));
     await assert.rejects(heartwood.ask.answer({ conversationId, callId: 'call_missing', answer: 'Delete' }), rejects('unknown_ask'));
 
     // The unanswered ask survives a restart: the call waits again instead of failing.
     await heartwood.close();
     heartwood = await open();
-    assert.equal((await askOf(heartwood, conversationId, 'call_1'))?.status, 'open');
+    assert.ok(waiting(await askOf(heartwood, conversationId, 'call_1')));
     const reply = await until(() => heartwood.ask.answer({ conversationId, callId: 'call_1', answer: 'Delete' }).catch(error => { if (rejects('unknown_ask')(error)) return null; throw error; }), value => value !== null);
     assert.deepEqual(reply, { callId: 'call_1', answer: 'Delete' });
     // Idempotent: the same answer again is fine, a different one conflicts.
@@ -62,17 +65,19 @@ test('ask_owner waits across a restart, takes one answer, and returns it to Wivy
     await assert.rejects(heartwood.ask.answer({ conversationId, callId: 'call_1', answer: 'Keep' }), rejects('answer_conflict'));
 
     const answered = await until(() => heartwood.conversations.snapshot({ conversationId }), snapshot => snapshot.turns[0]?.status === 'answered');
-    assert.deepEqual(answered.items.map(item => item.type), ['message', 'ask', 'message']);
-    assert.deepEqual([answered.items[1]?.type === 'ask' && answered.items[1].status, answered.items[1]?.type === 'ask' && answered.items[1].answer], ['answered', 'Delete']);
+    assert.deepEqual(answered.items.map(item => item.type), ['message', 'tool', 'message']);
+    const call = answered.items[1] as ToolItem;
+    assert.deepEqual([call.status, call.details], ['done', { answer: 'Delete' }]);
     assert.match(JSON.stringify(bodies[1]!.messages.filter(message => message.role === 'tool')), /The owner answered: Delete/);
     assert.equal(bodies.length, 2);
 
     // Stopping the turn closes an open ask unanswered.
     const second = { conversationId, requestId: randomUUID() };
     await heartwood.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, ...second, message: 'And the summary limit?' }));
-    await until(() => askOf(heartwood, conversationId, 'call_3'), ask => ask?.status === 'open');
+    await until(() => askOf(heartwood, conversationId, 'call_3'), waiting);
     await heartwood.conversations.cancel(second);
-    assert.equal((await until(() => askOf(heartwood, conversationId, 'call_3'), ask => ask?.status !== 'open'))?.status, 'cancelled');
+    const stopped = await until(() => heartwood.conversations.snapshot({ conversationId }), snapshot => snapshot.turns[1]?.status === 'cancelled');
+    assert.notDeepEqual((stopped.items.find(item => item.type === 'tool' && item.callId === 'call_3') as ToolItem | undefined)?.details, { answer: 'Delete' }, 'stopped unanswered');
     await assert.rejects(heartwood.ask.answer({ conversationId, callId: 'call_3', answer: 'Delete' }), rejects('unknown_ask'));
   } finally {
     await heartwood.close();

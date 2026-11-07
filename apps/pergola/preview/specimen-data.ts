@@ -2,7 +2,7 @@
 // Accord schema, so the specimen shows only what Heartwood can actually send. Shapes Accord does not
 // carry yet (project directory, branch, models, context usage) are marked as drafts.
 import { ConversationMetadataSchema, TranscriptItemSchema, type TranscriptItem } from '@wivyn/accord';
-import { AskSchema, type Ask } from '@wivyn/accord';
+import type { Ask } from '../src/vines/ask/ask';
 import type { Model } from '../src/composer/ComposerTools';
 
 const requestId = '10000000-0000-4000-8000-000000000001';
@@ -160,7 +160,7 @@ export const models: Model[] = [
   { id: 'local-qwen', label: 'Qwen 3 32B', provider: '本机 Ollama' },
 ];
 
-const ask = (value: Ask) => AskSchema.parse(value);
+const ask = (value: Ask) => value;
 export const asks: Record<string, Ask> = {
   choice: ask({
     question: '要不要顺手删掉 summary.ts 里没用到的导入？',

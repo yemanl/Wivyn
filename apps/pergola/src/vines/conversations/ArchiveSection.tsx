@@ -1,10 +1,10 @@
 import { Button } from '@/components/ui/button';
 import { homePath } from '@/lib/path';
-import type { useConversations } from '@/app-shell/use-conversations';
+import { useWorkspace } from '@/app-shell/workspace';
 
-type Props = { conversations: ReturnType<typeof useConversations>; writable: boolean; openConversation(id: string): void };
-
-export function ArchiveSection({ conversations, writable, openConversation }: Props) {
+/** Archived conversations, to look at or restore. */
+export function ArchiveSection() {
+  const { conversations, writable, openConversation } = useWorkspace();
   const { list, setArchived } = conversations;
   const archived = list.status === 'ready' ? list.value.conversations.filter(item => item.archived) : [];
   return <div className="space-y-6">

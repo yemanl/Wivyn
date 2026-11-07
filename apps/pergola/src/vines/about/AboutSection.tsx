@@ -1,12 +1,12 @@
-import type { AgentReadiness } from '@wivyn/accord';
 import { Box, Cpu, Database, KeyRound, Sparkles } from 'lucide-react';
-import type { BridgeRead } from '@/lib/use-bridge-read';
-import { agentReadiness } from './describe';
-import { Dot } from './parts';
-import { SettingRow } from './SettingRow';
+import { useWorkspace } from '@/app-shell/workspace';
+import { agentReadiness } from '@/settings/describe';
+import { Dot } from '@/settings/parts';
+import { SettingRow } from '@/settings/SettingRow';
 
 /** What runs underneath and where data lives, in one line each. */
-export function AboutSection({ readiness }: { readiness: BridgeRead<AgentReadiness> }) {
+export function AboutSection() {
+  const { readiness } = useWorkspace();
   const answered = readiness.status === 'ready' ? readiness.value : null;
   const agent = answered ? agentReadiness[answered] : null;
   return (

@@ -9,6 +9,16 @@ import { lockDataDirectory } from './lock.js';
 import { importUserVine, scanUserVines, type UserVineSource } from './user-vines.js';
 import { effectOf, type Provides, type Vine, type VineContext, type VineFactory, type VineTool } from './vine.js';
 
+
+/** What a Vine adds, by name: the window lists it, and offers to run a method that takes no input. */
+function partsOf(vine: Vine): Pick<VineStatus, 'tools' | 'sections' | 'hooks' | 'methods'> {
+  return {
+    tools: (vine.tools ?? []).map(tool => ({ name: tool.name, effect: effectOf(tool) })),
+    sections: (vine.sections ?? []).map(section => section.key),
+    hooks: (vine.hooks ?? []).flatMap(hook => Object.keys(hook.handlers).map(handler => `${hook.task}.${handler}`)),
+    methods: Object.entries(vine.methods ?? {}).map(([name, method]) => ({ name, bare: method.input.safeParse({}).success })),
+  };
+}
 export type TrellisOptions = {
   /** The Wivyn home; user Vines load from its `extensions` folder. */
   readonly home: string;
@@ -167,11 +177,12 @@ export async function openTrellis({ home, dataDirectory, vines: factories, userV
   }
 
   function statuses(): VineStatus[] {
-    const listed = [...loaded.values()].map(({ vine, source, key }): VineStatus => failures.has(key)
-      ? { name: vine.name, description: vine.description ?? '', source, status: 'failed', error: '新版本没有加载成功，仍在运行上一版。' }
-      : { name: vine.name, description: vine.description ?? '', source, status: 'loaded' });
+    const listed = [...loaded.values()].map(({ vine, source, key }): VineStatus => ({
+      name: vine.name, description: vine.description ?? '', source, ...partsOf(vine),
+      ...failures.has(key) ? { status: 'failed', error: '新版本没有加载成功，仍在运行上一版。' } : { status: 'loaded' },
+    }));
     const failed = [...failures.keys()].filter(key => ![...loaded.values()].some(item => item.key === key)).map((key): VineStatus =>
-      ({ name: key, description: '', source: 'user', status: 'failed', error: 'Vine 没有加载：检查默认导出、名称（小写，不与已有 Vine 重名）和 start。' }));
+      ({ name: key, description: '', source: 'user', status: 'failed', error: 'Vine 没有加载：检查默认导出、名称（小写，不与已有 Vine 重名）和 start。', tools: [], sections: [], hooks: [], methods: [] }));
     return [...listed, ...failed];
   }
 

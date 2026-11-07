@@ -4,27 +4,19 @@ import { z } from 'zod';
  * `ask_owner` (WIVYN-40): the one place where Wivyn stops and waits for the owner. Wivyn asks a question with
  * up to four choices; the owner answers once, and the answer returns to Wivyn as the tool's result.
  */
-/** The tool's name; the transcript reads its calls as ask cards. */
+/** The tool's name. Its calls reach the transcript as ordinary tool items; Pergola's ask Vine shows them as cards. */
 export const ASK_TOOL = 'ask_owner';
 export const ASK_LIMITS = { question: 2_000, detail: 4_000, label: 200, description: 400, answer: 4_000, options: 4 } as const;
 
-export const AskOptionSchema = z.strictObject({
-  label: z.string().trim().min(1).max(ASK_LIMITS.label),
-  description: z.string().max(ASK_LIMITS.description).nullable(),
-});
-export type AskOption = z.infer<typeof AskOptionSchema>;
-
-/** What the transcript shows of one ask; Heartwood projects it from the `ask_owner` call and its result. */
-export const AskSchema = z.strictObject({
+/** The `ask_owner` call's arguments as Wivyn writes them. Pergola's ask Vine reads its card from them. */
+export const AskArgumentsSchema = z.object({
   question: z.string().min(1).max(ASK_LIMITS.question),
-  detail: z.string().max(ASK_LIMITS.detail).nullable(),
-  options: z.array(AskOptionSchema).max(ASK_LIMITS.options),
+  detail: z.string().max(ASK_LIMITS.detail).optional(),
+  options: z.array(z.object({ label: z.string().trim().min(1).max(ASK_LIMITS.label), description: z.string().max(ASK_LIMITS.description).optional() })).min(2).max(ASK_LIMITS.options).optional(),
   /** False only with options: then the answer must be one of their labels. */
-  allowText: z.boolean(),
-  status: z.enum(['open', 'answered', 'cancelled']),
-  answer: z.string().max(ASK_LIMITS.answer).nullable(),
+  allowText: z.boolean().optional(),
 });
-export type Ask = z.infer<typeof AskSchema>;
+export type AskArguments = z.infer<typeof AskArgumentsSchema>;
 
 export const AskAnswerTextSchema = z.string().trim().min(1).max(ASK_LIMITS.answer);
 export const AskAnswerInputSchema = z.strictObject({ conversationId: z.uuid(), callId: z.string().min(1).max(256), answer: AskAnswerTextSchema });

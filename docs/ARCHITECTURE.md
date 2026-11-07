@@ -27,7 +27,7 @@ Main forks Heartwood, serves the renderer from `wivyn://app/` and carries one ch
 
 ## Pergola
 
-Pergola imports no Electron, Pi Durable or SQLite code. It calls each Vine through a typed client (`lib/bridge.ts`) that validates input and replies with the Vine's contract, keeps UI state (tabs, drafts, reading positions, appearance) locally and renders tool items by content kind, never by tool name, so a new Vine's tool needs no UI change. See [apps/pergola](../apps/pergola/README.md).
+Pergola imports no Electron, Pi Durable or SQLite code. It calls each Vine through a typed client (`lib/bridge.ts`) that validates input and replies with the Vine's contract, and keeps UI state (tabs, drafts, reading positions, appearance) locally. A Vine's part in the window lives in `src/vines/<name>/` and is listed in `src/vines/registry.ts`: views for its tools by tool name (the ask card is one) and its Settings sections. The shell, Settings and the transcript read the registry and name no Vine. A tool without a view is a trace row chosen by its content kind, so a new Vine's tool needs no UI change. See [apps/pergola](../apps/pergola/README.md).
 
 ## Accord
 
@@ -39,4 +39,4 @@ Polling reconnects: the renderer re-reads the snapshot and never infers completi
 
 ## Trellis (being built)
 
-[ADR-0017](DECISIONS/0017-trellis.md) makes every feature, built-in or from `~/.wivyn/extensions`, a Vine. M4.5 builds it. Done: the one `call`/`on` channel (WIVYN-77) and Heartwood as Trellis plus built-in Vines (WIVYN-78). Adding a method means editing its contract and the Vine that serves it, never Main, preload or Trellis; a user Vine can serve methods and events too. Still to come: Pergola's Vine registry (WIVYN-79) and the authoring package (WIVYN-80). This page is rewritten as each step lands.
+[ADR-0017](DECISIONS/0017-trellis.md) makes every feature, built-in or from `~/.wivyn/extensions`, a Vine. M4.5 builds it. Done: the one `call`/`on` channel (WIVYN-77), Heartwood as Trellis plus built-in Vines (WIVYN-78) and Pergola's Vine registry (WIVYN-79). Adding a method means editing its contract and the Vine that serves it, never Main, preload or Trellis; a user Vine can serve methods and events too. Adding a window part means one folder under `apps/pergola/src/vines/` and one line in its registry. Still to come: the authoring package (WIVYN-80). This page is rewritten as each step lands.

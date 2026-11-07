@@ -1,7 +1,6 @@
 import type { EntryRecord, EntryId, LiveState, SubmissionRecord } from '@earendil-works/pi-durable';
 import type { JsonValue } from '@earendil-works/chord';
-import { z } from 'zod';
-import { ASK_LIMITS, ASK_TOOL, AskSchema, TRANSCRIPT_LIMITS, type ToolContentType, type TranscriptItem, type TranscriptPage, type Turn } from '@wivyn/accord';
+import { TRANSCRIPT_LIMITS, type ToolContentType, type TranscriptItem, type TranscriptPage, type Turn } from '@wivyn/accord';
 import { effectOf, type VineTool } from '../../trellis/vine.js';
 import type { TurnDelta } from '../changes/index.js';
 
@@ -36,27 +35,6 @@ export function contentType(tool: VineTool | undefined, details: JsonValue | nul
     if (parsed && typeof parsed === 'object') return 'json';
   } catch { /* plain text */ }
   return 'text';
-}
-
-const AskArguments = z.object({
-  question: AskSchema.shape.question,
-  detail: z.string().max(ASK_LIMITS.detail).optional(),
-  options: z.array(z.object({ label: z.string().trim().min(1), description: z.string().optional() })).min(2).max(4).optional(),
-  allowText: z.boolean().optional(),
-});
-
-/**
- * An `ask_owner` call reads as an ask card: open while its turn waits on it, answered by its result, and cancelled
- * when it failed or its turn settled without an answer (stopped).
- */
-function asAsk(tool: ToolItem, turn: Turn['status'] | undefined): Item {
-  const args = AskArguments.safeParse(tool.arguments);
-  if (tool.name !== ASK_TOOL || !args.success) return tool;
-  const options = (args.data.options ?? []).map(option => ({ label: option.label.trim(), description: option.description ?? null }));
-  const answer = tool.status === 'done' && tool.details && typeof tool.details === 'object' && !Array.isArray(tool.details) && typeof tool.details.answer === 'string' ? tool.details.answer : null;
-  const ask = AskSchema.safeParse({ question: args.data.question, detail: args.data.detail ?? null, options, allowText: options.length === 0 || args.data.allowText !== false,
-    status: answer !== null ? 'answered' : tool.status === 'error' || tool.status === 'done' || (turn !== undefined && turn !== 'pending') ? 'cancelled' : 'open', answer });
-  return ask.success ? { type: 'ask', requestId: tool.requestId, live: tool.live, callId: tool.callId, ...ask.data } : tool;
 }
 
 const contentText = (content: string | readonly Block[]) => typeof content === 'string'
@@ -148,7 +126,7 @@ export function projectTranscript({ entries, live, ledger, records, deltas, tool
     if (!tool || slot.entry !== undefined || slot.status === 'done') continue;
     settleTool(tool, slot.output ?? '', (slot.details ?? null) as JsonValue | null, slot.status, true);
   }
-  return { turns, items: items.map((item, seq) => ({ ...(item.type === 'tool' ? asAsk(item, item.requestId === null ? undefined : status.get(item.requestId)) : item), seq }) as TranscriptItem) };
+  return { turns, items: items.map((item, seq) => ({ ...item, seq }) as TranscriptItem) };
 }
 
 /** The newest `limit` items before the `before` cursor, and the cursor for the page older than that. */

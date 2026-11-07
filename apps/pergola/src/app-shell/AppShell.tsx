@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Composer } from '@/composer/Composer';
 import { useTranscriptState } from '@/transcript/use-transcript';
 import { useComposer } from '@/composer/use-composer';
-import { ArchiveSection } from '@/settings/ArchiveSection';
 import { SettingsPage } from '@/settings/SettingsPage';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { vines } from '@/lib/bridge';
@@ -13,6 +12,7 @@ import { AppSidebar } from './AppSidebar';
 import { ConversationBackdrop, StartContinue, StartHeading } from './StartPage';
 import { EngineIndicator, engineOf } from './EngineStatus';
 import { useShell } from './shell-store';
+import { WorkspaceProvider } from './workspace';
 import { useConversations } from './use-conversations';
 import { TabStrip } from './TabStrip';
 
@@ -44,6 +44,7 @@ export function AppShell() {
   const writable = engine === 'ready' || engine === 'no_model';
 
   return (
+    <WorkspaceProvider value={{ readiness, writable, conversations, openConversation }}>
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="h-svh">
       {/* Traffic lights, toggle and tabs share one centre line (apps/desktop trafficLightPosition); pl-[82px] leaves the
           same gap after the green light as between the lights. With the sidebar open, the tabs line up with the card. */}
@@ -62,7 +63,7 @@ export function AppShell() {
             <div className="relative flex min-h-0 flex-1 flex-col" data-conversation-layout={hasContent ? 'docked' : 'empty'}>
               {/* The wisteria stays behind the whole conversation (WIVYN-49), quieter once there is something to read. */}
               <ConversationBackdrop quiet={hasContent} />
-              <div className={hasContent ? 'relative flex min-h-0 flex-1 flex-col' : 'hidden'}><ConversationTranscript key={current.conversationId} conversationId={current.conversationId} cwd={current.project?.cwd ?? null} positions={positions.current} writable={engine === 'ready' || engine === 'no_model'} /></div>
+              <div className={hasContent ? 'relative flex min-h-0 flex-1 flex-col' : 'hidden'}><ConversationTranscript key={current.conversationId} conversationId={current.conversationId} cwd={current.project?.cwd ?? null} positions={positions.current} writable={writable} /></div>
               {/* The same Composer instance docks after the first send: the start page's art and words are siblings, never its parents. */}
               <div className={hasContent ? 'relative' : 'relative flex flex-1 flex-col items-center justify-center pb-[8%]'}>
                 {!hasContent && <StartHeading />}
@@ -77,9 +78,10 @@ export function AppShell() {
           )}
         </div>
         <div hidden={mode.kind !== 'settings'} className="absolute inset-0 flex min-h-0 flex-col hidden:hidden">
-          <SettingsPage readiness={readiness} writable={engine === 'ready' || engine === 'no_model'} active={mode.kind === 'settings'} section={mode.kind === 'settings' ? mode.section : 'model'} archive={<ArchiveSection conversations={conversations} writable={engine === 'ready' || engine === 'no_model'} openConversation={openConversation} />} />
+          <SettingsPage active={mode.kind === 'settings'} section={mode.kind === 'settings' ? mode.section : ''} />
         </div>
       </SidebarInset>
     </SidebarProvider>
+    </WorkspaceProvider>
   );
 }

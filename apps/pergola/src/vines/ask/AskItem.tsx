@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Ask } from '@wivyn/accord';
+import type { Ask } from './ask';
 import { vines } from '@/lib/bridge';
 import { AskCard } from './AskCard';
 

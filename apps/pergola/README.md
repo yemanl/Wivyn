@@ -23,12 +23,12 @@ On the first successful conversation-list read, a window with no registered save
 | `src/app-shell/` | AppShell: title strip with sidebar toggle and conversation tabs, inset sidebar, Engine status, page switching (UI state and open tabs in Zustand) |
 | `src/transcript/` | Saved and streaming messages, reasoning and tool items as Trace rows, the live activity rows, and per-conversation reading positions |
 | `src/composer/` | Per-conversation drafts, project chip, persisted model selection, native context usage, and safe send with IME guard and same-ID retry after a lost reply |
-| `src/settings/` | The Settings page: 模型, Vines, Graft and 关于; model writes, plugin status and file Skill inspection use private v17 IPC |
+| `src/vines/` | Each Vine's part in the window, one folder per Vine, collected in `registry.ts`: tool views by tool name (`ask`: the "Wivyn 问你" card for `ask_owner`) and Settings sections (`models` 模型, `appearance` 外观, `trellis` Vines, `mcp` MCP, `graft` Graft, `conversations` 归档, `about` 关于) |
+| `src/settings/` | The Settings page, which shows the registered sections, and the rows and dots they share |
 | `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json), long bodies clamped to 24 lines, and the folded reasoning line |
 | `src/markdown/` | Markdown (Streamdown), its links and clickable file paths (opened by Main through `openLink`), and the shared shiki highlighter and CodeView |
 | `src/dango/` | 小藤团子, the mascot that leads each of Wivyn's turns (eight moods, two sizes), the bud progress glyph, and the one shared animation clock ([BRAND](../../docs/BRAND.md#小藤团子-and-the-runtime-wivyn-48-owner-approved-2026-10-25)) |
 | `src/backdrop/` | 月下紫藤 by day: the photo-ASCII wisteria covering the conversation area, painted onto canvas once per settled size, with its slow purple light and a still pool of light; the glyph data loads on demand |
-| `src/ask/` | AskCard, "Wivyn 问你": the question, options and free answer for `ask_owner` |
 | `src/lib/bridge.ts` | The typed `window.wivyn` accessor; the only place that touches the bridge global |
 | `src/lib/use-bridge-read.ts` | Reads Engine data through the bridge; loading, ready and failed states |
 | `src/components/ui/` | shadcn/ui and registry components, copied in and edited to the brand |

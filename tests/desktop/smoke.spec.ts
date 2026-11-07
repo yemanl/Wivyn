@@ -320,7 +320,7 @@ test('every Settings section opens and returns to the conversation with its draf
   await composer(page).fill('Unsent draft');
   await openSettings(page);
   await expect(page.getByRole('heading', { level: 1, name: '设置' })).toBeVisible();
-  for (const tab of ['模型', '外观', 'Vines', 'Graft', '归档', '关于']) {
+  for (const tab of ['模型', '外观', 'Vines', 'MCP', 'Graft', '归档', '关于']) {
     const category = sidebar(page).getByRole('button', { name: tab, exact: true });
     await category.click();
     await expect(category).toHaveAttribute('data-active', 'true');
