@@ -1,0 +1,8 @@
+{
+  "issue": "WIVYN-51",
+  "start": "24c1daf",
+  "tests": [
+    "apps/pergola/src/app-shell/tabs-store.test.ts"
+  ],
+  "prompt": "对话有标签页（WIVYN-51）。请实现 `apps/pergola/src/app-shell/tabs-store.ts` 里 zustand store 的 `show`、`close`、`reconcile`，以及 `neighbourOf`，行为以文件里的注释为准：\n- `show(id, from, newTab)`：已打开的标签只获得焦点，`ids` 不变；否则，`from` 为 null 或不在 `ids` 里时追加到末尾；`newTab` 为 true 时插在 `from` 的右边；否则替换 `from` 所在的标签；\n- `close(id)`：移除这个标签；\n- `reconcile(live, selected)`：去掉不在 `live` 里的标签；`selected` 在 `live` 里却没有标签时，把它追加到末尾；结果和原来一样时不要更新状态；\n- `neighbourOf(ids, id)`：关闭 `id` 后要落到的标签：右边的邻居，没有就左边的，都没有就是 null。\n并为它写测试。"
+}

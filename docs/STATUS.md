@@ -1,5 +1,11 @@
 # Implementation status
 
+## Coding evaluation (WIVYN-57)
+
+`pnpm eval` runs ten coding tasks taken from finished issues ([EVALS](EVALS.md#coding-evaluation-wivyn-57)). Each task removes that issue's implementation and hides its tests at a pinned commit. Wivyn works in a history-free export, through the real Trellis and a real model, and then the hidden tests decide. A loopback proxy counts model requests and tokens. A dry run against a local fake model covers the whole path.
+
+Not done: the first real-model baseline, because no model was available to the agent. Turning Vines off for a run comes with WIVYN-81.
+
 ## Writing Vines (WIVYN-80)
 
 `@wivyn/vine` (`packages/vine`) holds the Vine types, `defineVine` and the helpers an author needs (`defineTool`, `section`, `hook`, `Type`, `z`, `method`, `VineError`). The built-in Vines import it, and Trellis resolves a user Vine's import to the same module. The Pele and Web seeds are real files in `apps/heartwood/seeds/` that import `@wivyn/vine` and are typechecked; the typecheck found and fixed a latent type error in Web's search results. Burgeon seeds every folder there and points the model at the guide, [VINES](VINES.md). A Heartwood test proves a user Vine written with `@wivyn/vine` adds a tool to real model turns, serves a method and an event, and leaves the next request when deleted; a desktop E2E writes one into the home, runs its method from Settings → Vines and sees it unload.
@@ -109,6 +115,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Trellis (WIVYN-78) | Heartwood is Trellis plus built-in Vines; user Vines serve methods, events, api and lifecycle; effect-based tool wraps; `models.readiness` replaces `trellis.health` | Trellis tests (hot reload, keep-on-failure, methods, api, events, wraps, admission, lock, close), every Vine's tests through the typed clients, isolated desktop E2E |
 | Pergola Vine registry (WIVYN-79) | Tool views by tool name and Settings sections per Vine; the ask card is the ask Vine's view; Settings gains MCP and a detailed Vines list | Renderer Settings regression, Pergola typecheck and build, isolated desktop E2E over every Settings section |
 | Writing Vines (WIVYN-80) | `@wivyn/vine` for built-in and user Vines; seeds as typed files; the VINES guide | User Vine test through real turns, method, event and unload; desktop E2E running a user Vine's method from Settings |
+| Coding evaluation (WIVYN-57) | `pnpm eval`: ten tasks from finished issues, hidden tests, request and token counting from outside | Every patch checked (original passes, patched fails); fake-model dry run; real baseline not run |
 | Selection / drafts | Heartwood saves the selected UUID (`wivyn.selection`); the first successful list selects the newest active conversation when no registered selection is saved (WIVYN-21); registered saved selections and later user actions are preserved; empty/archived-only lists stay empty; in-window drafts and scroll positions belong to each conversation; a lost send reply is decided by the snapshot and resent only unchanged | Initial-selection lifecycle tests; smoke startup checks require the composer without a sidebar click; ordinary drafts are not saved on quit |
 | Tendril 卷须 (v2 core) | Every conversation has Pi Durable `read`/`write`/`edit`/`bash`, ungated, starting in the saved project directory or the home directory ([ADR-0014](DECISIONS/0014-v2-architecture.md)); the read-only workspace tools are no longer installed | Real-Harness bash call writes a file (`vines/tendril/tendril.test.ts`) |
 | Mien 风仪 (v2 core) | Prompt assembled from `~/.wivyn/SOUL.md` (seeded), `USER.md`, the working directory's `AGENTS.md`/`CLAUDE.md` and the environment; desktop data starts fresh in `engine-v2` | Same test checks identity files in the system prompt |

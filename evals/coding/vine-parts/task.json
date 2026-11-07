@@ -1,0 +1,10 @@
+{
+  "issue": "WIVYN-79",
+  "start": "24c1daf",
+  "tests": [
+    "apps/heartwood/src/trellis/trellis.test.ts",
+    "apps/heartwood/src/trellis/user-vine.test.ts",
+    "apps/heartwood/src/vines/burgeon/seeds.test.ts"
+  ],
+  "prompt": "设置 → Vines 要列出每个 Vine 添加了什么（WIVYN-79）。`VineStatus`（`packages/accord/src/settings.ts`）已经有 `tools`、`sections`、`hooks`、`methods` 字段。请实现 `apps/heartwood/src/trellis/trellis.ts` 里的 `partsOf(vine)`：\n- tools：每个工具的 `{ name, effect }`，effect 用 `@wivyn/vine` 的 `effectOf` 取得；\n- sections：每个提示段的 `key`；\n- hooks：每个钩子里的每个处理函数，写成 `${hook.task}.${处理函数名}`；\n- methods：每个方法的 `{ name, bare }`，`bare` 表示这个方法的输入 schema 接受 `{}`（这样设置页可以不带参数直接运行它）。\n没有某类部件时给空数组。并为它写测试。"
+}

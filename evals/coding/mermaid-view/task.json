@@ -1,0 +1,8 @@
+{
+  "issue": "WIVYN-55",
+  "start": "24c1daf",
+  "tests": [
+    "apps/pergola/src/markdown/mermaid-view.test.ts"
+  ],
+  "prompt": "回答里的 mermaid 代码块要渲染成图（WIVYN-55）。请实现 `apps/pergola/src/markdown/mermaid-view.ts` 的 `nextView` 和 `diagnosticOf`：\n- `nextView({ source, isIncomplete, lastGood })`：用 `pele` 的 `parse(source, PARSE_LIMITS)` 检查。能解析就返回 `{ kind: 'diagram', source }`。解析抛出 `PeleError` 时：还在流式输出（`isIncomplete`）就继续显示上一个能解析的图 `{ kind: 'diagram', source: lastGood }`，没有的话返回 `{ kind: 'draft', source }`；流式输出已结束则返回 `{ kind: 'error', source, diagnostic: diagnosticOf(error) }`。其他错误照常抛出；\n- `diagnosticOf(error)`：第一行是 `error.code`，`line` 或 `column` 大于 0 时后面接 `，第 {line} 行第 {column} 列`；有 `message` 时下一行是 message，有 `snippet` 时再下一行是 snippet，各行用换行连接。\n并为它写测试。"
+}

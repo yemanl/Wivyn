@@ -1,0 +1,8 @@
+{
+  "issue": "WIVYN-45",
+  "start": "24c1daf",
+  "tests": [
+    "apps/heartwood/src/vines/models/probe.test.ts"
+  ],
+  "prompt": "Bug（WIVYN-45）：设置里的“测试连接”把合法的流式响应判成了 `invalid_response`。有些服务商把一个 SSE 事件的 JSON 拆成多行 `data:` 发送，例如：\n\n```\ndata: {\"choices\":\ndata: [{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n```\n\n请修好 `apps/heartwood/src/vines/models/probe.ts` 的 SSE 解析，按 SSE 规范处理：一个事件以空行结束，同一事件的多个 `data:` 行用换行连接（去掉冒号后的一个空格）；同时支持 LF 和 CRLF；忽略注释行（以 `:` 开头）和 `event:` 等其他字段。原有的规则不变：内容为空、既没有 `finish_reason` 也没有 `[DONE]`、JSON 不合法或被截断时，仍然是 `invalid_response`。并补上覆盖这些情况的测试。"
+}

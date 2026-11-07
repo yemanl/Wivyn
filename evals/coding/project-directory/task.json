@@ -1,0 +1,8 @@
+{
+  "issue": "WIVYN-26",
+  "start": "24c1daf",
+  "tests": [
+    "apps/heartwood/src/vines/conversations/project.test.ts"
+  ],
+  "prompt": "会话可以绑定一个项目目录（WIVYN-26）。请实现 `apps/heartwood/src/vines/conversations/project.ts`：\n- `projectDirectory(path)`：path 必须是绝对路径、存在、并且是目录，返回它的规范路径（解析符号链接）。任何一条不满足都抛 `new VineError('invalid_project')`（从 `@wivyn/accord` 导入）；\n- `projectBranch(cwd)`：返回 cwd 所在 Git 仓库的当前分支名，cwd 可以是仓库里的子目录；不在仓库里或 HEAD 处于分离状态时返回 null。读分支不能留下 Git 锁（设 `GIT_OPTIONAL_LOCKS=0`），而且要有超时，不能卡住。\n并为它写测试。"
+}

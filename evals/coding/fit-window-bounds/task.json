@@ -1,0 +1,8 @@
+{
+  "issue": "WIVYN-47",
+  "start": "24c1daf",
+  "tests": [
+    "apps/desktop/src/window-bounds.test.ts"
+  ],
+  "prompt": "窗口要记住大小和位置，而且总是落在当前的屏幕里（WIVYN-47）。请实现 `apps/desktop/src/window-bounds.ts` 的 `fitWindowBounds(saved, areas, primary)`，最小尺寸用同一文件里的 `minimumWindowSize(area)`：\n- 没有保存的尺寸：在主屏工作区里居中，宽 = min(1440, max(最小宽, 主屏宽 − 48))，高 = min(900, max(最小高, 主屏高 − 48))；居中时 x、y 向下取整；\n- 有保存的尺寸：选与它重叠面积最大的工作区，都不重叠时用主屏工作区。先把宽高放大到不小于那块工作区的最小尺寸，再缩到不超过工作区本身，最后把位置挪进工作区，不出界。\n并为它写测试。"
+}

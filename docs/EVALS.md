@@ -1,6 +1,6 @@
 # Evaluations and performance hill-climbing
 
-Status: **evaluation policy accepted**; Issue #19 includes a small deterministic tool-correctness baseline; a general evaluation runner and model-quality/performance baseline remain **not implemented**.
+Status: **evaluation policy accepted**. The coding evaluation (WIVYN-57, below) is implemented; its first real-model baseline has **not been run yet**. Issue #19 includes a small deterministic tool-correctness baseline. A performance baseline is **not implemented**.
 
 ## Two independent scorecards
 
@@ -58,6 +58,60 @@ Artifacts (trace, output, screenshots):
 ## Self-improvement safety
 
 Initially, Codex proposes patches and runs tests; a person reviews. In the future Wivyn may propose patches through an isolated worker, but merging/releasing to its own active runtime remains gated by explicit review and comprehensive regression checks.
+
+## Coding evaluation (WIVYN-57)
+
+`pnpm eval` measures how well Wivyn codes, so memory (M5) and the coding loop (M6) can show that they help.
+
+**Tasks.** Each folder in [evals/coding](../evals/coding) re-asks one finished issue:
+
+- `task.json` has the issue, the pinned commit (`start`), the hidden tests and the message to Wivyn.
+- `break.patch` removes that issue's implementation at the pinned commit and deletes its tests.
+
+| Task | Issue | What Wivyn must write |
+| --- | --- | --- |
+| `group-by-project` | WIVYN-41 | Sidebar groups by project directory |
+| `open-link` | WIVYN-27 | Opening links and file paths from an answer |
+| `trace-describe` | WIVYN-38 | A Trace row's title, description and fact; parsing edit diffs |
+| `project-directory` | WIVYN-26 | Canonical project directory and current Git branch |
+| `tabs-store` | WIVYN-51 | Tab show, close, reconcile and the neighbour to land on |
+| `mermaid-view` | WIVYN-55 | Streaming Mermaid view and plain-text diagnostics |
+| `sse-probe` | WIVYN-45 | Bug fix: multi-line SSE events in the connection test |
+| `clean-title` | WIVYN-51 | Turning a model reply into a safe conversation title |
+| `vine-parts` | WIVYN-79 | What each Vine adds, for Settings → Vines |
+| `fit-window-bounds` | WIVYN-47 | Fitting saved window bounds onto the current displays |
+
+Every patch was checked: the original passes its tests, and the patched tree fails them.
+
+**A run.** For each task, the runner:
+
+1. exports the pinned tree with `git archive`, so there is no history to copy from;
+2. applies the patch and commits the result as one `start` commit;
+3. installs dependencies offline;
+4. opens the real Trellis with the built-in Vines in a temporary home (`openHeartwood`, as the tests do);
+5. binds the conversation to that project and sends the issue as one message;
+6. waits for the turn to end, and cancels it after `--timeout` minutes (default 20);
+7. puts the hidden tests back and runs them. The task passes when they pass.
+
+Results go to the ignored `.evals/<time>/`: `results.jsonl`, `summary.json`, and each task's answer and test log.
+
+**What it records.** Pass or fail, the turn's status, tool calls, wall time, model requests and tokens. Requests and tokens are counted by a loopback proxy in front of the provider, so nothing inside Wivyn is instrumented. Tokens are `null` when the provider does not report usage.
+
+**Isolation.**
+
+- The model comes from `WIVYN_MODEL_ENABLED`, `WIVYN_MODEL_BASE_URL`, `WIVYN_MODEL_ID` and `WIVYN_MODEL_API_KEY`, the same variables the models Vine reads. The endpoint must be OpenAI-compatible.
+- The runner removes these variables from its own environment before Wivyn runs anything, so commands Wivyn runs never see the key.
+- `WIVYN_HOME` points at a temporary directory, and the owner's `~/.wivyn` is never touched.
+- The export has no Git history. Wivyn's shell is ungated (ADR-0014), so it could still read the developer's checkout on the same machine; the message does not mention it.
+
+```sh
+WIVYN_MODEL_ENABLED=1 WIVYN_MODEL_BASE_URL=https://… WIVYN_MODEL_ID=… WIVYN_MODEL_API_KEY=… pnpm eval
+pnpm eval --task open-link,sse-probe --repeat 2   # a subset, twice
+```
+
+Turning a Vine off for a run (`--off`, to compare with and without memory) comes with WIVYN-81. Adding a task means adding a folder: pin a commit, write the patch that removes the implementation and its tests, and check that the original passes and the patched tree fails.
+
+**Baseline.** Not run yet. The agent that built the runner had no model configured and did not use the owner's key. A dry run against a local fake model confirmed the whole path: export, patch, install, real turn, tool call, request and token counting, hidden tests. The owner records the first baseline here, from two runs with the same model, together with the variation between them.
 
 ## Issue #3 correctness evidence
 

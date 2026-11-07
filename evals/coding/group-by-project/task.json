@@ -1,0 +1,8 @@
+{
+  "issue": "WIVYN-41",
+  "start": "24c1daf",
+  "tests": [
+    "apps/pergola/src/app-shell/conversation-groups.test.ts"
+  ],
+  "prompt": "侧栏要按项目分组显示对话（WIVYN-41）。请实现 `apps/pergola/src/app-shell/conversation-groups.ts` 里的 `groupByProject`：\n- 已归档的对话不出现；\n- 有项目的对话按项目目录（`project.cwd` 的全路径）分组，同名但路径不同的目录是不同的组。每组的 `key` 和 `cwd` 都是这个全路径，`label` 是路径的最后一段；\n- 没有项目的对话放进一组 `{ key: 'daily', label: '日常', cwd: null }`，排在最后；没有这类对话时不出现这一组；\n- 组内对话按 `updatedAt` 从新到旧；项目组按组里最近活跃的对话从新到旧排列。\n并为它写测试。"
+}

@@ -1,0 +1,53 @@
+diff --git a/apps/pergola/src/app-shell/conversation-groups.test.ts b/apps/pergola/src/app-shell/conversation-groups.test.ts
+deleted file mode 100644
+index 01002c4..0000000
+--- a/apps/pergola/src/app-shell/conversation-groups.test.ts
++++ /dev/null
+@@ -1,25 +0,0 @@
+-import assert from 'node:assert/strict';
+-import test from 'node:test';
+-import { groupByProject, groupConversations, movePin } from './conversation-groups';
+-import { ConversationMetadataSchema } from '@wivyn/accord';
+-
+-test('project groups separate equal basenames, preserve recency and keep pins and archives independent', () => {
+-  const chat = (n: number, cwd: string | null, archived = false) => ConversationMetadataSchema.parse({
+-    conversationId: `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title: String(n),
+-    createdAt: '2026-10-23T00:00:00Z', updatedAt: `2026-10-23T00:00:0${n}Z`, archived,
+-    project: cwd ? { cwd, branch: null } : null,
+-  });
+-  const chats = [chat(1, '/a/project'), chat(2, '/b/project'), chat(3, null), chat(4, '/a/project'), chat(5, '/a/project', true)];
+-  const groups = groupConversations(chats, { revision: 1, conversationIds: [chats[0]!.conversationId] });
+-  assert.deepEqual(groups.pinned.map(c => c.title), ['1']);
+-  assert.deepEqual(groups.archived.map(c => c.title), ['5']);
+-  assert.deepEqual(groupByProject(groups.recent).map(g => [g.key, g.label, g.items.map(c => c.title)]), [
+-    ['/a/project', 'project', ['4']], ['/b/project', 'project', ['2']], ['daily', '日常', ['3']],
+-  ]);
+-  assert.equal(groupByProject(chats)[0]?.items.length, 2);
+-});
+-
+-test('moving a shown pin keeps hidden (archived) pins in their slots', () => {
+-  const pins = { revision: 1, manualOrder: true as const, conversationIds: ['a', 'x', 'b', 'c'] };
+-  assert.deepEqual(movePin(pins, ['a', 'b', 'c'], 2, 0), ['c', 'x', 'a', 'b']);
+-});
+diff --git a/apps/pergola/src/app-shell/conversation-groups.ts b/apps/pergola/src/app-shell/conversation-groups.ts
+index 34da778..e39dafd 100644
+--- a/apps/pergola/src/app-shell/conversation-groups.ts
++++ b/apps/pergola/src/app-shell/conversation-groups.ts
+@@ -31,15 +31,6 @@ export function movePin(pins: ConversationPins, shown: readonly string[], from:
+ }
+ 
+ /** Conversations under their project directory, most recently active project first; those without one under 日常, last. */
+-export function groupByProject<T extends ConversationMetadata>(items: readonly T[]) {
+-  const projects = new Map<string, T[]>();
+-  const daily: T[] = [];
+-  for (const item of [...items].filter(item => !item.archived).sort(newestFirst)) {
+-    if (item.project === null) daily.push(item);
+-    else projects.set(item.project.cwd, [...(projects.get(item.project.cwd) ?? []), item]);
+-  }
+-  return [
+-    ...[...projects].map(([cwd, list]) => ({ key: cwd, label: cwd.split('/').filter(Boolean).pop() ?? cwd, cwd, items: list })),
+-    ...(daily.length ? [{ key: 'daily', label: '日常', cwd: null, items: daily }] : []),
+-  ];
++export function groupByProject<T extends ConversationMetadata>(items: readonly T[]): { key: string; label: string; cwd: string | null; items: T[] }[] {
++  throw new Error('not implemented');
+ }

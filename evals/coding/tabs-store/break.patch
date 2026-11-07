@@ -1,0 +1,71 @@
+diff --git a/apps/pergola/src/app-shell/tabs-store.test.ts b/apps/pergola/src/app-shell/tabs-store.test.ts
+deleted file mode 100644
+index 26617a3..0000000
+--- a/apps/pergola/src/app-shell/tabs-store.test.ts
++++ /dev/null
+@@ -1,28 +0,0 @@
+-import assert from 'node:assert/strict';
+-import test from 'node:test';
+-import { neighbourOf, useTabs } from './tabs-store';
+-
+-const ids = () => useTabs.getState().ids;
+-
+-test('a conversation takes over the active tab, opens beside it on request, and an open one is only focused', () => {
+-  const { show } = useTabs.getState();
+-  useTabs.setState({ ids: [] });
+-  show('a', null, false);
+-  show('b', 'a', false);
+-  assert.deepEqual(ids(), ['b']);
+-  show('c', 'b', true);
+-  show('d', 'b', true);
+-  assert.deepEqual(ids(), ['b', 'd', 'c']);
+-  show('c', 'd', false);
+-  assert.deepEqual(ids(), ['b', 'd', 'c']);
+-});
+-
+-test('tabs of archived or missing conversations close, the selected one always has a tab, and closing lands on a neighbour', () => {
+-  useTabs.setState({ ids: ['a', 'b', 'c'] });
+-  useTabs.getState().reconcile(new Set(['a', 'c', 'e']), 'e');
+-  assert.deepEqual(ids(), ['a', 'c', 'e']);
+-  assert.equal(neighbourOf(ids(), 'c'), 'e');
+-  assert.equal(neighbourOf(ids(), 'e'), 'c');
+-  useTabs.getState().close('c');
+-  assert.deepEqual(ids(), ['a', 'e']);
+-});
+diff --git a/apps/pergola/src/app-shell/tabs-store.ts b/apps/pergola/src/app-shell/tabs-store.ts
+index df076c0..8d0fd19 100644
+--- a/apps/pergola/src/app-shell/tabs-store.ts
++++ b/apps/pergola/src/app-shell/tabs-store.ts
+@@ -15,26 +15,16 @@ type TabsState = {
+ };
+ 
+ export const useTabs = create<TabsState>()(persist(
+-  set => ({
++  () => ({
+     ids: [],
+-    show: (id, from, newTab) => set(({ ids }) => {
+-      if (ids.includes(id)) return {};
+-      const at = from === null ? -1 : ids.indexOf(from);
+-      if (at === -1) return { ids: [...ids, id] };
+-      return { ids: newTab ? [...ids.slice(0, at + 1), id, ...ids.slice(at + 1)] : ids.map(item => item === from ? id : item) };
+-    }),
+-    close: id => set(({ ids }) => ({ ids: ids.filter(item => item !== id) })),
+-    reconcile: (live, selected) => set(({ ids }) => {
+-      const kept = ids.filter(id => live.has(id));
+-      if (selected !== null && live.has(selected) && !kept.includes(selected)) kept.push(selected);
+-      return kept.length === ids.length && kept.every((id, index) => id === ids[index]) ? {} : { ids: kept };
+-    }),
++    show: () => { throw new Error('not implemented'); },
++    close: () => { throw new Error('not implemented'); },
++    reconcile: () => { throw new Error('not implemented'); },
+   }),
+   { name: 'wivyn.tabs', partialize: state => ({ ids: state.ids }) },
+ ));
+ 
+ /** The tab to land on when `id` closes: its right neighbour, else its left. */
+-export function neighbourOf(ids: readonly string[], id: string) {
+-  const at = ids.indexOf(id);
+-  return ids[at + 1] ?? ids[at - 1] ?? null;
++export function neighbourOf(ids: readonly string[], id: string): string | null {
++  throw new Error('not implemented');
+ }

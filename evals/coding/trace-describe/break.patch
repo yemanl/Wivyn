@@ -1,0 +1,87 @@
+diff --git a/apps/pergola/src/trace/describe.test.ts b/apps/pergola/src/trace/describe.test.ts
+deleted file mode 100644
+index 0285e99..0000000
+--- a/apps/pergola/src/trace/describe.test.ts
++++ /dev/null
+@@ -1,28 +0,0 @@
+-import assert from 'node:assert/strict';
+-import test from 'node:test';
+-import { describeTool, diffLines, type ToolItem } from './describe';
+-
+-const tool = (raw: Partial<ToolItem> & Pick<ToolItem, 'name' | 'contentType'>): ToolItem => ({
+-  seq: 0, type: 'tool', requestId: null, live: false, callId: 'call_1', arguments: {}, status: 'done', output: '', truncated: false, details: null, ...raw,
+-});
+-
+-// The diff body reads Pi Durable's edit `details.diff` directly; a format drift would silently mis-colour lines.
+-test('Pi Durable edit diffs parse into signed, numbered lines and gaps', () => {
+-  const diff = [' 9 const a = 1;', '-10   return text.split(/\\n/).length;', '+10   return words.length;', '+11', '   ...'].join('\n');
+-  assert.deepEqual(diffLines(diff), [
+-    { kind: 'context', line: 9, text: 'const a = 1;' },
+-    { kind: 'remove', line: 10, text: '  return text.split(/\\n/).length;' },
+-    { kind: 'add', line: 10, text: '  return words.length;' },
+-    { kind: 'add', line: 11, text: '' },
+-    { kind: 'gap', line: null, text: '...' },
+-  ]);
+-  assert.equal(describeTool(tool({ name: 'edit', contentType: 'diff', arguments: { path: 'a.ts' }, details: { diff } })).meta, '+2 −1');
+-});
+-
+-// A new Vine's tool must read correctly with no UI change: the row follows the content kind Heartwood chose.
+-test('an unknown tool reads by its content kind, in the right tense', () => {
+-  const running = describeTool(tool({ name: 'calendar_list', contentType: 'json', status: 'running', arguments: { from: '2026-10-24', limit: 5, all: true } }));
+-  assert.deepEqual(running, { title: '正在调用 calendar_list', description: '2026-10-24 · 5', mono: false, meta: null });
+-  assert.equal(describeTool(tool({ name: 'sh', contentType: 'terminal', arguments: { command: 'ls\npwd' }, details: { exitCode: 1 } })).description, 'ls');
+-  assert.equal(describeTool(tool({ name: 'cat', contentType: 'file', status: 'error', arguments: { path: 'x.md' } })).title, '读取失败');
+-});
+diff --git a/apps/pergola/src/trace/describe.ts b/apps/pergola/src/trace/describe.ts
+index 0954af0..d8e4a93 100644
+--- a/apps/pergola/src/trace/describe.ts
++++ b/apps/pergola/src/trace/describe.ts
+@@ -22,45 +22,14 @@ const verbs: Record<ToolContentType, Record<Status, string>> = {
+ export type DiffLine = { kind: 'add' | 'remove' | 'context' | 'gap'; line: number | null; text: string };
+ 
+ export function diffLines(diff: string): DiffLine[] {
+-  return diff.split('\n').filter(Boolean).map(raw => {
+-    const match = /^([+\- ])\s*(\d+) (.*)$/.exec(raw) ?? /^([+\- ])\s*(\d+)$/.exec(raw);
+-    if (!match) return { kind: 'gap', line: null, text: raw.trim() };
+-    const kind = match[1] === '+' ? 'add' : match[1] === '-' ? 'remove' : 'context';
+-    return { kind, line: Number(match[2]), text: match[3] ?? '' };
+-  });
++  throw new Error('not implemented');
+ }
+ 
+ /** The row's tense-correct title, its quiet description and a short trailing fact. */
+-export function describeTool(item: ToolItem) {
+-  const verb = verbs[item.contentType][item.status];
+-  const path = text(item.arguments, 'path');
+-  const diff = text(item.details, 'diff');
+-  const exitCode = count(item.details, 'exitCode');
+-  switch (item.contentType) {
+-    case 'terminal':
+-      return { title: verb, description: (text(item.arguments, 'command') ?? '').split('\n')[0] ?? '', mono: true,
+-        meta: exitCode !== null && item.status !== 'running' ? `退出码 ${exitCode}` : null };
+-    case 'diff': {
+-      const lines = diff ? diffLines(diff) : [];
+-      const added = lines.filter(line => line.kind === 'add').length;
+-      const removed = lines.filter(line => line.kind === 'remove').length;
+-      return { title: verb, description: path ?? item.name, mono: true, meta: lines.length ? `+${added} −${removed}` : null };
+-    }
+-    case 'file': {
+-      const offset = count(item.arguments, 'offset') ?? 1;
+-      const shown = item.output ? item.output.split('\n').length : 0;
+-      return { title: verb, description: path ?? item.name, mono: true, meta: shown ? `第 ${offset}–${offset + shown - 1} 行` : null };
+-    }
+-    default:
+-      return { title: `${verb} ${item.name}`, description: summary(item.arguments), mono: false, meta: null };
+-  }
++export function describeTool(item: ToolItem): { title: string; description: string; mono: boolean; meta: string | null } {
++  throw new Error('not implemented');
+ }
+ 
+-/** A one-line glance at a call's arguments: the first few string or number values. */
+-function summary(value: Json) {
+-  if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+-  return Object.values(value).filter(inner => typeof inner === 'string' || typeof inner === 'number').slice(0, 3).join(' · ');
+-}
+ 
+ export const exitCodeOf = (item: ToolItem) => count(item.details, 'exitCode');
+ export const diffOf = (item: ToolItem) => text(item.details, 'diff');

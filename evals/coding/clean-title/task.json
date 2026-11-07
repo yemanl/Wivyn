@@ -1,0 +1,8 @@
+{
+  "issue": "WIVYN-51",
+  "start": "24c1daf",
+  "tests": [
+    "apps/heartwood/src/vines/title/title.test.ts"
+  ],
+  "prompt": "新会话会根据第一条消息自动起标题，但模型的回复不能原样当标题（WIVYN-51）。请实现 `apps/heartwood/src/vines/title/index.ts` 里的 `cleanTitle(text)`：\n- 只取第一个非空行；\n- 去掉开头的 Markdown 标题符号 `#`，以及 `Title:`、`标题：` 这样的前缀（不分大小写，中英文冒号都算，可能叠加出现）；\n- 去掉 `*`、`_` 和反引号；去掉首尾的各种引号（\" ' “ ” ‘ ’ 「 」 『 』 《 》）；去掉控制字符；连续空白合并成一个空格；\n- 去掉结尾的空白和标点（. 。 , ， ; ； : ： ! ！ ? ？ 、）；\n- 什么都不剩时返回 undefined；超过 `TITLE_LIMITS.outputChars` 个字符（按 Unicode 码点算）时截断，再去掉首尾空白。\n并为它写测试。"
+}

@@ -1,0 +1,8 @@
+{
+  "issue": "WIVYN-27",
+  "start": "24c1daf",
+  "tests": [
+    "apps/desktop/src/open-link.test.ts"
+  ],
+  "prompt": "Wivyn 回答里的链接和文件路径要能点开（WIVYN-27）。请实现 `apps/desktop/src/open-link.ts` 里的 `openLink(target, opener, cwd, home)`：\n- 用 `@wivyn/accord` 的 `linkTarget` 解析目标；解析不出来时抛 `new VineError('invalid_link')`（`VineError` 也来自 `@wivyn/accord`）；\n- 网页链接调用 `opener.web(url)`；\n- 文件链接：相对路径按 `cwd` 解析，`~` 或 `~/` 开头的按 `home` 解析。目标必须是已存在的普通文件，否则抛 `VineError('file_unavailable')`。然后调用 `opener.file(path, executable)`，`executable` 表示文件有任意一个可执行位；\n- `opener` 本身失败时抛 `VineError('open_failed')`。\n并为它写测试。"
+}

@@ -1,0 +1,8 @@
+{
+  "issue": "WIVYN-38",
+  "start": "24c1daf",
+  "tests": [
+    "apps/pergola/src/trace/describe.test.ts"
+  ],
+  "prompt": "Trace 里每个工具调用显示为一行（WIVYN-38）。请实现 `apps/pergola/src/trace/describe.ts` 里的 `diffLines` 和 `describeTool`。\n\n`diffLines(diff)` 解析 Pi Durable edit 工具的 `details.diff`。每行依次是：符号（`+`、`-` 或空格）、可能带前导空格的行号、一个空格、正文；没有正文的行只有符号和行号。`+` 是 add，`-` 是 remove，空格是 context。匹配不上的行（如 `...`）是 `{ kind: 'gap', line: null, text: 去掉首尾空白的原行 }`。空行跳过。\n\n`describeTool(item)` 返回 `{ title, description, mono, meta }`，`title` 来自文件里已有的 `verbs[item.contentType][item.status]`：\n- terminal：description 是 `arguments.command` 的第一行，mono 为 true；`details.exitCode` 是数字且状态不是 running 时，meta 为 `退出码 N`，否则为 null；\n- diff：description 是 `arguments.path`（没有则用工具名），mono 为 true；有 diff 行时 meta 为 `+新增行数 −删除行数`（中间的减号是 U+2212），否则为 null；\n- file：description 同 diff，mono 为 true；有输出时 meta 为 `第 a–b 行`（中间是 en dash），a 是 `arguments.offset`（默认 1），b 是 a 加输出行数减一；没有输出时为 null；\n- 其他：title 是“动词 + 空格 + 工具名”，description 是参数对象里前三个字符串或数字值，用 ` · ` 连接，mono 为 false，meta 为 null。\n并为它写测试。"
+}

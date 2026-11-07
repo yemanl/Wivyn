@@ -1,0 +1,71 @@
+diff --git a/apps/pergola/src/markdown/mermaid-view.test.ts b/apps/pergola/src/markdown/mermaid-view.test.ts
+deleted file mode 100644
+index 3cc4e0c..0000000
+--- a/apps/pergola/src/markdown/mermaid-view.test.ts
++++ /dev/null
+@@ -1,28 +0,0 @@
+-import assert from 'node:assert/strict';
+-import test from 'node:test';
+-import { nextView } from './mermaid-view';
+-
+-test('streaming holds the last valid frame or shows a draft, and settled syntax errors report line and column as plain text', () => {
+-  const draft = nextView({ source: 'flowchart TD\n  A -->', isIncomplete: true, lastGood: null });
+-  assert.deepEqual(draft, { kind: 'draft', source: 'flowchart TD\n  A -->' });
+-
+-  const first = 'flowchart TD\n  A[Pergola] --> B[Heartwood]';
+-  assert.deepEqual(nextView({ source: first, isIncomplete: true, lastGood: null }), { kind: 'diagram', source: first });
+-
+-  const held = nextView({ source: `${first}\n  B -->`, isIncomplete: true, lastGood: first });
+-  assert.deepEqual(held, { kind: 'diagram', source: first });
+-
+-  for (const sample of [
+-    'sequenceDiagram\n  Pergola->>Heartwood: submit\n  Heartwood-->>Pergola: snapshot',
+-    'stateDiagram-v2\n  [*] --> Idle\n  Idle --> Working: submit',
+-    'erDiagram\n  CONVERSATION ||--o{ TURN : owns',
+-    'gantt\n  title Milestone\n  dateFormat YYYY-MM-DD\n  Task :a1, 2026-10-28, 2d',
+-  ]) {
+-    assert.equal(nextView({ source: sample, isIncomplete: false, lastGood: null }).kind, 'diagram');
+-  }
+-
+-  const broken = 'flowchart TD\n  A -->';
+-  const failed = nextView({ source: broken, isIncomplete: false, lastGood: first });
+-  assert.equal(failed.kind, 'error');
+-  assert.match(failed.diagnostic, /^syntax，第 \d+ 行第 \d+ 列/m);
+-});
+diff --git a/apps/pergola/src/markdown/mermaid-view.ts b/apps/pergola/src/markdown/mermaid-view.ts
+index d49192c..7820005 100644
+--- a/apps/pergola/src/markdown/mermaid-view.ts
++++ b/apps/pergola/src/markdown/mermaid-view.ts
+@@ -1,4 +1,4 @@
+-import { parse, PeleError } from 'pele';
++import type { PeleError } from 'pele';
+ 
+ /** The limits Heartwood's `diagram_check` tool also enforces, so the renderer and the agent agree on what a diagram is. */
+ export const PARSE_LIMITS = { limit: 50_000, maxEdges: 5_000 };
+@@ -11,11 +11,7 @@ export type DiagramView =
+ 
+ /** A Pele error as plain text: the code, the line and column when known, the reason, and the offending source line. */
+ export function diagnosticOf(error: PeleError): string {
+-  const place = error.line > 0 || error.column > 0 ? `，第 ${error.line} 行第 ${error.column} 列` : '';
+-  const lines = [`${error.code}${place}`];
+-  if (error.message) lines.push(error.message);
+-  if (error.snippet) lines.push(error.snippet);
+-  return lines.join('\n');
++  throw new Error('not implemented');
+ }
+ 
+ /**
+@@ -24,12 +20,5 @@ export function diagnosticOf(error: PeleError): string {
+  * still fails becomes a plain-text diagnosis. Parsing is synchronous and sub-millisecond, so this runs per frame.
+  */
+ export function nextView({ source, isIncomplete, lastGood }: { source: string; isIncomplete: boolean; lastGood: string | null }): DiagramView {
+-  try {
+-    parse(source, PARSE_LIMITS);
+-    return { kind: 'diagram', source };
+-  } catch (error) {
+-    if (!(error instanceof PeleError)) throw error;
+-    if (isIncomplete) return lastGood !== null ? { kind: 'diagram', source: lastGood } : { kind: 'draft', source };
+-    return { kind: 'error', source, diagnostic: diagnosticOf(error) };
+-  }
++  throw new Error('not implemented');
+ }
