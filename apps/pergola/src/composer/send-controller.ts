@@ -1,20 +1,21 @@
-import type { DesktopBridge, Submission } from '@wivyn/accord';
+import type { Submission } from '@wivyn/accord';
+import type { Vines } from '@/lib/bridge';
 
 export const MAX_MESSAGE = 4000;
 /** Send decisions need only the turn ledger, not transcript items. */
 const TURNS_ONLY = { limit: 0 };
 
-export type SendPort = Pick<DesktopBridge, 'submitMessage' | 'getConversation' | 'cancelTurn'>;
+export type SendPort = Pick<Vines['conversations'], 'submit' | 'snapshot' | 'cancel'>;
 
 /** Why a message was confirmed not saved. The draft stays editable and the next send draws a new ID. */
-export type NotSent = 'agent_not_configured' | 'conversation_archived' | 'journal_full' | 'other';
+export type NotSent = 'agent_not_configured' | 'conversation_archived' | 'other';
 
 export type SendPhase =
   | { kind: 'idle' }
   | { kind: 'sending'; submission: Submission }
   /** The reply was lost. Waiting for a snapshot read that started after it, before deciding anything. */
-  | { kind: 'checking'; submission: Submission; reason: NotSent }
-  /** Main still holds the submission in its journal: only the identical request may be sent again. */
+  | { kind: 'checking'; submission: Submission }
+  /** Not saved as far as a snapshot shows, but it may still arrive: only the identical request may be sent again. */
   | { kind: 'unresolved'; submission: Submission }
   | { kind: 'not_sent'; reason: NotSent };
 
@@ -30,21 +31,17 @@ export type ComposerState = {
 };
 
 const IDLE: ComposerState = { draft: '', phase: { kind: 'idle' } };
-const CODES = ['agent_not_configured', 'conversation_archived'] as const;
+/** Heartwood refused before saving anything. Every other failure leaves it unknown whether the message got in. */
+const REFUSED: Record<string, NotSent> = { agent_not_configured: 'agent_not_configured', conversation_archived: 'conversation_archived', unknown_conversation: 'other', request_id_conflict: 'other', invalid_input: 'other' };
+const refusal = (error: unknown) => error instanceof Error && Object.hasOwn(REFUSED, error.message) ? REFUSED[error.message] : undefined;
 
-/** Electron wraps IPC errors ("Error invoking remote method …: Error: code"), so look for the code inside. */
-function notSentReason(error: unknown): NotSent {
-  const message = error instanceof Error ? error.message : '';
-  return CODES.find(code => message.includes(code)) ?? 'other';
-}
-
-/** The draft is locked while a submission is in flight or unresolved: Main rejects any other payload for that conversation. */
+/** The draft is locked while a submission is in flight or unresolved: it may be resent only as it was. */
 export const isLocked = (phase: SendPhase) => phase.kind === 'sending' || phase.kind === 'checking' || phase.kind === 'unresolved';
 
 /**
- * Per-conversation drafts and the send of each. A lost reply never leads to a blind resend:
- * a fresh snapshot decides whether the message was saved, is still journaled (retry with the
- * same request ID and text), or never got in (draft kept, new ID next time).
+ * Per-conversation drafts and the send of each. A lost reply never leads to a resend with a new ID: a fresh snapshot
+ * decides whether the message was saved. If not, the owner may resend it unchanged; Heartwood admits a request ID at
+ * most once, so a resend of a message that did get in meanwhile converges instead of duplicating it.
  */
 export class SendController {
   private states = new Map<string, ComposerState>();
@@ -82,12 +79,12 @@ export class SendController {
     const id = submission.conversationId;
     this.set(id, { phase: { kind: 'sending', submission } });
     try {
-      const result = await this.port.submitMessage(submission);
-      // Main refused before writing anything: nothing was saved or journaled.
-      if ('code' in result) return this.set(id, { phase: { kind: 'not_sent', reason: 'journal_full' } });
+      await this.port.submit(submission);
       this.set(id, { draft: '', phase: { kind: 'idle' }, turn: submission, quiet: undefined });
     } catch (error) {
-      this.set(id, { phase: { kind: 'checking', submission, reason: notSentReason(error) } });
+      const reason = refusal(error);
+      if (reason) return this.set(id, { phase: { kind: 'not_sent', reason } });
+      this.set(id, { phase: { kind: 'checking', submission } });
       await this.check(id);
     }
   }
@@ -101,7 +98,7 @@ export class SendController {
     if (this.get(id).stopping) return;
     this.set(id, { stopping: { requestId, verify: false } });
     try {
-      const outcome = await this.port.cancelTurn({ conversationId: id, requestId });
+      const { outcome } = await this.port.cancel({ conversationId: id, requestId });
       if (this.get(id).stopping?.requestId !== requestId) return;
       // The engine resolves the cancel only once nothing is outstanding; pending means keep checking.
       if (outcome.status === 'pending') this.set(id, { stopping: { requestId, verify: true } });
@@ -115,10 +112,10 @@ export class SendController {
   async checkStop(id: string) {
     const stopping = this.get(id).stopping;
     if (!stopping?.verify) return;
-    let read;
-    try { read = await this.port.getConversation(id, TURNS_ONLY); } catch { return; }
+    let snapshot;
+    try { snapshot = await this.port.snapshot({ conversationId: id, page: TURNS_ONLY }); } catch { return; }
     if (this.get(id).stopping !== stopping) return;
-    const turn = read.snapshot.turns.find(item => item.requestId === stopping.requestId);
+    const turn = snapshot.turns.find(item => item.requestId === stopping.requestId);
     if (turn && turn.status !== 'pending') this.set(id, { stopping: undefined, turn: undefined, quiet: true });
   }
 
@@ -126,25 +123,13 @@ export class SendController {
   async check(id: string) {
     const phase = this.get(id).phase;
     if (phase.kind !== 'checking') return;
-    const { submission, reason } = phase;
-    let read;
-    try { read = await this.port.getConversation(id, TURNS_ONLY); } catch { return; }
+    const { submission } = phase;
+    let snapshot;
+    try { snapshot = await this.port.snapshot({ conversationId: id, page: TURNS_ONLY }); } catch { return; }
     if (this.get(id).phase !== phase) return;
-    const saved = read.snapshot.turns.find(turn => turn.requestId === submission.requestId);
+    const saved = snapshot.turns.find(turn => turn.requestId === submission.requestId);
     // Confirmed saved means the engine holds it as a live turn: the stop button targets it.
     if (saved?.message === submission.message) this.set(id, { draft: '', phase: { kind: 'idle' }, turn: submission, quiet: undefined });
-    else if (read.pending?.requestId === submission.requestId) this.set(id, { phase: { kind: 'unresolved', submission } });
-    else this.set(id, { phase: { kind: 'not_sent', reason } });
-  }
-
-  /** After a relaunch, Main's journal may still hold a submission for this conversation: bring it back as an unresolved draft. */
-  async restore(id: string) {
-    if (this.get(id).phase.kind !== 'idle') return;
-    let read;
-    try { read = await this.port.getConversation(id, TURNS_ONLY); } catch { return; }
-    const pending = read.pending;
-    if (!pending || pending.conversationId !== id || this.get(id).phase.kind !== 'idle') return;
-    if (read.snapshot.turns.some(turn => turn.requestId === pending.requestId)) return;
-    this.set(id, { draft: pending.message, phase: { kind: 'unresolved', submission: pending } });
+    else this.set(id, { phase: { kind: 'unresolved', submission } });
   }
 }

@@ -1,7 +1,7 @@
 import { Type } from '@earendil-works/pi-ai';
 import { defineDocFamily, defineExtension, defineTool } from '@earendil-works/pi-durable';
 import type { ConversationId, Tx } from '@earendil-works/pi-durable';
-import { ASK_LIMITS } from '@wivyn/accord';
+import { ASK_LIMITS, VineError } from '@wivyn/accord';
 
 export const ASK_TOOL = 'ask_owner';
 
@@ -21,8 +21,8 @@ const parameters = Type.Object({
   allowText: Type.Optional(Type.Boolean({ description: 'Whether the owner may answer in their own words (default true).' })),
 });
 
-export class AskError extends Error {
-  constructor(readonly code: 'unknown_ask' | 'answer_conflict' | 'invalid_answer') { super(code); }
+export class AskError extends VineError {
+  constructor(override readonly code: 'unknown_ask' | 'answer_conflict' | 'invalid_answer') { super(code); }
 }
 
 type Waiting = { labels: string[] | null; resolve(answer: string): void };

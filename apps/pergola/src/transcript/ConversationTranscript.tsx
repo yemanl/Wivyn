@@ -1,6 +1,7 @@
 import { Conversation, ConversationContent, ConversationScrollButton } from '@/components/ui/conversation';
 import { Message, MessageContent } from '@/components/ui/message';
 import { Markdown } from '@/markdown/Markdown';
+import { LinkBase } from '@/markdown/links';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LiveActivity } from './LiveActivity';
 import { AskItem } from '@/ask/AskItem';
@@ -152,10 +153,11 @@ function Group({ group, conversationId, writable, newest, activity }: { group: T
   );
 }
 
-export function ConversationTranscript({ conversationId, positions, writable }: { conversationId: string; positions: Map<string, ReadingPosition>; writable: boolean }) {
+export function ConversationTranscript({ conversationId, cwd, positions, writable }: { conversationId: string; cwd: string | null; positions: Map<string, ReadingPosition>; writable: boolean }) {
   const { read, activity, items, loadingEarlier } = useTranscript(conversationId);
   const turns = read.status === 'ready' ? transcriptView(read.value, items) : null;
   return (
+    <LinkBase.Provider value={cwd}>
     <Conversation aria-label="对话内容">
       <ConversationContent>
         {read.status === 'loading' && <div className="space-y-4" role="status" aria-label="正在读取对话"><Skeleton className="h-3 w-24" /><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-1/2" /></div>}
@@ -164,16 +166,9 @@ export function ConversationTranscript({ conversationId, positions, writable }: 
           <>
             {read.refreshFailed && <p className="text-xs text-waiting" role="status">暂时无法更新，已保留上次读取的内容。</p>}
             {turns.hasEarlier && <Button variant="ghost" size="sm" className="self-center" disabled={loadingEarlier} onClick={() => void loadEarlier(conversationId)}>{loadingEarlier ? '正在读取…' : '显示更早的内容'}</Button>}
-            {!turns.groups.length && !turns.journal && <p className="py-16 text-center text-sm text-subtle-foreground">这个对话还没有消息。</p>}
-            {turns.groups.map((group, index) => <Group key={group.key} group={group} conversationId={conversationId} writable={writable} newest={index === turns.groups.length - 1 && !turns.journal} activity={activity} />)}
-            {turns.journal && (
-              <Message from="user" data-request-id={`journal-${turns.journal.requestId}`}>
-                <div className="text-xs text-waiting">正在确认发送结果</div>
-                <MessageContent>{turns.journal.message}</MessageContent>
-                <p className="text-xs text-waiting">{turns.journalConflict ? '发送记录与已保存内容不一致。这里保留了原始输入。' : '输入已保留在本机，尚未确认是否已由 Heartwood 保存。'}</p>
-              </Message>
-            )}
-            {read.value.snapshot.progress.state === 'awaiting_configuration' && <p className="text-xs text-waiting">配置模型后，Wivyn 才能继续回答。</p>}
+            {!turns.groups.length && <p className="py-16 text-center text-sm text-subtle-foreground">这个对话还没有消息。</p>}
+            {turns.groups.map((group, index) => <Group key={group.key} group={group} conversationId={conversationId} writable={writable} newest={index === turns.groups.length - 1} activity={activity} />)}
+            {read.value.progress.state === 'awaiting_configuration' && <p className="text-xs text-waiting">配置模型后，Wivyn 才能继续回答。</p>}
             <LiveActivity activity={activity} stateOnly />
           </>
         )}
@@ -181,5 +176,6 @@ export function ConversationTranscript({ conversationId, positions, writable }: 
       <TranscriptReadingPosition ready={read.status === 'ready'} conversationId={conversationId} positions={positions} />
       {read.status === 'ready' && <ConversationScrollButton />}
     </Conversation>
+    </LinkBase.Provider>
   );
 }

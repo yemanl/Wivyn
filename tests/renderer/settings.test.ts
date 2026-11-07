@@ -32,9 +32,10 @@ test('real Settings sections reconcile a completed save and discard stale draft 
         saved: () => value,
       };
       const defer = action => new Promise((resolve, reject) => { pending[action] = { resolve, reject }; });
-      window.wivyn = { settings: {
-        get: async () => structuredClone(value),
-        model: async input => {
+      const handlers = {
+        models: {
+          settings: async () => structuredClone({ model: value.model, modelSource: value.modelSource }),
+          save: async input => {
           await defer('save');
           value = {
             ...value,
@@ -46,11 +47,16 @@ test('real Settings sections reconcile a completed save and discard stale draft 
               configured: true,
             },
           };
-          return structuredClone(value);
+            return structuredClone({ model: value.model, modelSource: value.modelSource });
+          },
+          discover: () => defer('discover'),
+          test: () => defer('test').then(() => null),
         },
-        discover: () => defer('discover'),
-        test: () => defer('test'),
-      } };
+        graft: { list: async () => value.skills },
+        mcp: { list: async () => [] },
+        trellis: { vines: async () => value.vines },
+      };
+      window.wivyn = { call: async (vine, method, input) => handlers[vine][method](input), on: () => () => {} };
       const root = createRoot(document.getElementById('root'));
       function Host() {
         const [section, setSection] = useState('model');

@@ -1,0 +1,29 @@
+import { z } from 'zod';
+import { defineContract } from '../contract.js';
+import { AdmissionSchema, ConversationIdSchema, ConversationListSchema, ConversationMetadataSchema, ConversationUpdateSchema, SnapshotSchema, SubmissionSchema } from '../conversation.js';
+import { TranscriptPageSchema } from '../transcript.js';
+import { TurnCancelInputSchema, TurnCancelOutcomeSchema } from '../turn-cancel.js';
+
+const conversation = z.strictObject({ conversationId: ConversationIdSchema });
+
+/**
+ * Conversations: the registry, admission, the transcript and the owner's selection. Admission is idempotent by
+ * request ID, so a submit whose reply was lost is resent unchanged. Errors: `unknown_conversation`,
+ * `request_id_conflict`, `conversation_archived`, `conversation_busy`, `agent_not_configured`, `unknown_request`.
+ */
+export const conversations = defineContract({
+  name: 'conversations',
+  methods: {
+    list: { input: z.strictObject({}), output: ConversationListSchema },
+    select: { input: conversation, output: z.null() },
+    create: { input: conversation, output: ConversationMetadataSchema },
+    update: { input: ConversationUpdateSchema, output: ConversationMetadataSchema },
+    snapshot: { input: conversation.extend({ page: TranscriptPageSchema.optional() }), output: SnapshotSchema },
+    submit: { input: SubmissionSchema, output: AdmissionSchema },
+    cancel: { input: TurnCancelInputSchema, output: z.strictObject({ requestId: z.uuid(), outcome: TurnCancelOutcomeSchema }) },
+  },
+  events: {
+    /** The list changed: created, renamed, archived, a new turn, a new title. */
+    changed: conversation,
+  },
+});

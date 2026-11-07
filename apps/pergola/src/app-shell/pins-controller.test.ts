@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ConversationPins, ConversationPinsPort } from '@wivyn/accord';
-import { PinsController } from './pins-controller';
+import type { ConversationPins } from '@wivyn/accord';
+import { PinsController, type PinsPort } from './pins-controller';
 
 const a = '00000000-0000-4000-8000-00000000000a';
 const b = '00000000-0000-4000-8000-00000000000b';
@@ -12,7 +12,7 @@ function engine(start: ConversationPins) {
   let pins = start;
   const sent: unknown[] = [];
   let loseReply = false;
-  const port: ConversationPinsPort = {
+  const port: PinsPort = {
     read: async () => pins,
     set: async input => { sent.push(input); if (loseReply) { loseReply = false; throw new Error('runtime_unavailable'); } return pins; },
     reorder: async input => { sent.push(input); if (loseReply) { loseReply = false; throw new Error('runtime_unavailable'); } return pins; },

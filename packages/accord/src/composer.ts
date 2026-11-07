@@ -21,27 +21,3 @@ export const ComposerValueSchema = z.strictObject({
   context: ComposerContextSchema.nullable(),
 });
 export type ComposerValue = z.infer<typeof ComposerValueSchema>;
-export const ComposerRequestSchema = z.discriminatedUnion('operation', [
-  z.strictObject({ schemaVersion: z.literal(18), id: z.uuid(), operation: z.literal('composer_get'), input: z.strictObject({ conversationId: z.uuid() }) }),
-  z.strictObject({ schemaVersion: z.literal(18), id: z.uuid(), operation: z.literal('composer_model'), input: z.strictObject({ conversationId: z.uuid(), provider: z.string().min(1).max(100).optional(), modelId: z.string().min(1).max(200) }) }),
-]);
-export type ComposerRequest = z.infer<typeof ComposerRequestSchema>;
-export const ComposerReplySchema = z.discriminatedUnion('kind', [
-  z.strictObject({ schemaVersion: z.literal(18), id: z.uuid(), kind: z.literal('composer'), value: ComposerValueSchema }),
-  z.strictObject({ schemaVersion: z.literal(18), id: z.uuid(), kind: z.literal('error'), code: z.enum(['invalid_request', 'runtime_unavailable']) }),
-]);
-export const MAX_COMPOSER_REQUEST_BYTES = 4096;
-export const MAX_COMPOSER_REPLY_BYTES = 65_536;
-export function validateComposerReply(value: unknown, request: ComposerRequest) {
-  if (new TextEncoder().encode(JSON.stringify(value)).length > MAX_COMPOSER_REPLY_BYTES) throw new Error('runtime_unavailable');
-  const reply = ComposerReplySchema.parse(value);
-  if (reply.id !== request.id || reply.kind === 'composer' && (
-    reply.value.conversationId !== request.input.conversationId ||
-    request.operation === 'composer_model' && (reply.value.current !== request.input.modelId || request.input.provider !== undefined && reply.value.currentProvider !== request.input.provider)
-  )) throw new Error('runtime_unavailable');
-  return reply;
-}
-export interface ComposerBridge {
-  get(conversationId: string): Promise<ComposerValue>;
-  model(conversationId: string, modelId: string, provider?: string): Promise<ComposerValue>;
-}

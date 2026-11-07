@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { ActivityEventSchema, type ActivityEvent, type DesktopBridge } from '@wivyn/accord';
+import { ActivityEventSchema, type ActivityEvent } from '@wivyn/accord';
+import type { Vines } from '@/lib/bridge';
 import { watchActivity } from './watch-activity';
 import type { ActivityState } from './activity-state';
 
 const conversationId = '00000000-0000-4000-8000-000000000001';
 const streamId = '00000000-0000-4000-8000-000000000002';
 const generation = '00000000-0000-4000-8000-000000000003';
-type Port = Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'>;
+type Port = Pick<Vines['activity'], 'attach' | 'poll' | 'detach'>;
 function deferred<T>() {
   let resolve: (value: T) => void = () => {};
   const promise = new Promise<T>(accept => { resolve = accept; });
@@ -21,7 +22,7 @@ test('an attachment resolving after navigation is immediately detached and never
   const detached: string[] = [];
   const published: ActivityState[] = [];
   let polls = 0;
-  const port: Port = { attach: () => attached.promise, poll: async () => { polls++; return []; }, detach: async id => { detached.push(id); return null; } };
+  const port: Port = { attach: () => attached.promise, poll: async () => { polls++; return []; }, detach: async ({ streamId: id }) => { detached.push(id); return null; } };
   const stop = watchActivity(port, conversationId, state => published.push(state));
   stop();
   attached.resolve({ streamId });
@@ -37,7 +38,7 @@ test('navigation during a pending poll detaches once and discards the late reply
   const detached: string[] = [];
   const published: ActivityState[] = [];
   let polls = 0;
-  const port: Port = { attach: async () => ({ streamId }), poll: () => { polls++; return reply.promise; }, detach: async id => { detached.push(id); return null; } };
+  const port: Port = { attach: async () => ({ streamId }), poll: () => { polls++; return reply.promise; }, detach: async ({ streamId: id }) => { detached.push(id); return null; } };
   const stop = watchActivity(port, conversationId, state => published.push(state));
   await setImmediate();
   stop();
@@ -57,7 +58,7 @@ test('a sequence gap clears provisional content, detaches and reconnects after t
   const published: ActivityState[] = [];
   let attaches = 0;
   let polls = 0;
-  const port: Port = { attach: async () => { attaches++; return { streamId }; }, poll: async () => [event(++polls === 1 ? 1 : 3)], detach: async id => { detached.push(id); return null; } };
+  const port: Port = { attach: async () => { attaches++; return { streamId }; }, poll: async () => [event(++polls === 1 ? 1 : 3)], detach: async ({ streamId: id }) => { detached.push(id); return null; } };
   const stop = watchActivity(port, conversationId, state => published.push(state));
   await setImmediate();
   t.mock.timers.tick(250);

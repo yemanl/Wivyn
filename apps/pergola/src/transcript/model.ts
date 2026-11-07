@@ -1,13 +1,9 @@
-import type { DesktopBridge, Submission, TranscriptItem, Turn } from '@wivyn/accord';
-
-export type ConversationRead = Awaited<ReturnType<DesktopBridge['getConversation']>>;
+import type { Snapshot, TranscriptItem, Turn } from '@wivyn/accord';
 
 /** One owner turn and what followed it. A turn not yet placed in the Rings has only its saved message. */
 export type TranscriptGroup = { key: string; requestId: string | null; status: Turn['status'] | null; message: string | null; items: TranscriptItem[] };
 export type TranscriptView = {
   groups: TranscriptGroup[];
-  journal: Submission | null;
-  journalConflict: boolean;
   /** Older items exist that have not been read yet. */
   hasEarlier: boolean;
 };
@@ -24,7 +20,7 @@ export function mergeItems(known: readonly TranscriptItem[], page: readonly Tran
   return [...bySeq.values()].sort((left, right) => left.seq - right.seq);
 }
 
-export function transcriptView({ snapshot, pending }: ConversationRead, items: readonly TranscriptItem[]): TranscriptView {
+export function transcriptView(snapshot: Snapshot, items: readonly TranscriptItem[]): TranscriptView {
   const status = new Map(snapshot.turns.map(turn => [turn.requestId, turn]));
   const groups: TranscriptGroup[] = [];
   for (const item of items) {
@@ -41,10 +37,7 @@ export function transcriptView({ snapshot, pending }: ConversationRead, items: r
   for (const turn of snapshot.turns.slice(lastPlaced + 1)) {
     groups.push({ key: turn.requestId, requestId: turn.requestId, status: turn.status, message: turn.message, items: [] });
   }
-  const hasEarlier = (items[0]?.seq ?? 0) > 0;
-  if (!pending || pending.conversationId !== snapshot.conversationId) return { groups, journal: null, journalConflict: false, hasEarlier };
-  const saved = snapshot.turns.find(turn => turn.requestId === pending.requestId);
-  return { groups, journal: saved?.message === pending.message ? null : pending, journalConflict: Boolean(saved && saved.message !== pending.message), hasEarlier };
+  return { groups, hasEarlier: (items[0]?.seq ?? 0) > 0 };
 }
 
 export type ReadingPosition = { kind: 'latest' } | { kind: 'reading'; top: number; anchor: string | null; offset: number };

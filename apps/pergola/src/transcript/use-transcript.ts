@@ -1,15 +1,15 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { bridge } from '@/lib/bridge';
-import type { TranscriptItem } from '@wivyn/accord';
-import { mergeItems, type ConversationRead } from './model';
+import { vines } from '@/lib/bridge';
+import type { Snapshot, TranscriptItem } from '@wivyn/accord';
+import { mergeItems } from './model';
 import type { ActivityState } from './activity-state';
 import { watchActivity } from './watch-activity';
 
 type TranscriptRead =
   | { status: 'loading' }
   | { status: 'failed' }
-  | { status: 'ready'; value: ConversationRead; refreshFailed: boolean };
+  | { status: 'ready'; value: Snapshot; refreshFailed: boolean };
 
 type TranscriptState = { read: TranscriptRead; activity: ActivityState | null; items: TranscriptItem[]; loadingEarlier: boolean };
 
@@ -34,7 +34,7 @@ const IDLE_POLL_MS = 2000;
 const stateOf = (conversationId: string) => useStore.getState().transcripts[conversationId] ?? LOADING;
 
 function working({ read, items, activity }: TranscriptState) {
-  return (read.status === 'ready' && read.value.snapshot.progress.state === 'working') || items.some(item => item.live)
+  return (read.status === 'ready' && read.value.progress.state === 'working') || items.some(item => item.live)
     || ['running', 'tools', 'retrying'].includes(activity?.projection?.status ?? 'idle');
 }
 
@@ -49,9 +49,9 @@ export function useTranscript(conversationId: string): TranscriptState {
       clearTimeout(timer);
       reading = true;
       try {
-        const value = await bridge().getConversation(conversationId);
-        if (value.snapshot.conversationId !== conversationId) throw new Error('conversation_mismatch');
-        if (live) update(conversationId, previous => ({ ...previous, read: { status: 'ready', value, refreshFailed: false }, items: mergeItems(previous.items, value.snapshot.items, true) }));
+        const value = await vines.conversations.snapshot({ conversationId });
+        if (value.conversationId !== conversationId) throw new Error('conversation_mismatch');
+        if (live) update(conversationId, previous => ({ ...previous, read: { status: 'ready', value, refreshFailed: false }, items: mergeItems(previous.items, value.items, true) }));
       } catch {
         if (live) update(conversationId, previous => ({ ...previous, read: previous.read.status === 'ready' ? { ...previous.read, refreshFailed: true } : { status: 'failed' } }));
       } finally {
@@ -60,7 +60,7 @@ export function useTranscript(conversationId: string): TranscriptState {
       }
     };
     // The activity stream notices a new turn before the idle read would; read at once so the answer streams from its start.
-    const unwatch = watchActivity(bridge().capabilities, conversationId, activity => {
+    const unwatch = watchActivity(vines.activity, conversationId, activity => {
       const before = working(stateOf(conversationId));
       update(conversationId, previous => ({ ...previous, activity }));
       if (live && !reading && !before && working(stateOf(conversationId))) void poll();
@@ -78,7 +78,7 @@ export async function loadEarlier(conversationId: string) {
   if (!state || state.loadingEarlier || !before) return;
   update(conversationId, previous => ({ ...previous, loadingEarlier: true }));
   try {
-    const { snapshot } = await bridge().getConversation(conversationId, { before });
+    const snapshot = await vines.conversations.snapshot({ conversationId, page: { before } });
     update(conversationId, previous => ({ ...previous, items: mergeItems(previous.items, snapshot.items, false) }));
   } catch { /* the button stays; the owner can try again */ } finally {
     update(conversationId, previous => ({ ...previous, loadingEarlier: false }));

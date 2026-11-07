@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ConversationMetadata, DesktopBridge } from '@wivyn/accord';
+import type { ConversationList, ConversationMetadata } from '@wivyn/accord';
 import { ConversationIdSchema } from '@wivyn/accord';
 import { initialConversationReader } from './initial-conversation';
 
@@ -10,14 +10,14 @@ function conversation(conversationId: ConversationMetadata['conversationId'], up
   return { conversationId, title: 'Conversation', createdAt: updatedAt, updatedAt, archived, project: null };
 }
 function fixture() {
-  let list: Awaited<ReturnType<DesktopBridge['listConversations']>> = {
-    schemaVersion: 2, selectedConversationId: null, selectionWarning: null,
+  let list: ConversationList = {
+    selectedConversationId: null,
     conversations: [conversation(older, '2026-01-01T00:00:00Z'), conversation(newer, '2026-02-01T00:00:00Z')],
   };
   const selected: string[] = [];
   const port = {
-    async listConversations() { return list; },
-    async selectConversation(id: ConversationMetadata['conversationId']) { selected.push(id); list = { ...list, selectedConversationId: id }; },
+    async list() { return list; },
+    async select({ conversationId: id }: { conversationId: string }) { selected.push(id); list = { ...list, selectedConversationId: id as ConversationMetadata['conversationId'] }; return null; },
   };
   const reader = initialConversationReader();
   return { port, selected, reader, read: () => reader.read(port, new AbortController().signal), set: (next: typeof list) => { list = next; }, get: () => list };
@@ -63,7 +63,7 @@ test('later deselection and archive fallback do not trigger another startup sele
 
 test('a failed or aborted read leaves startup selection available for a successful retry', async () => {
   const f = fixture();
-  await assert.rejects(f.reader.read({ ...f.port, async listConversations() { throw new Error('offline'); } }, new AbortController().signal));
+  await assert.rejects(f.reader.read({ ...f.port, async list() { throw new Error('offline'); } }, new AbortController().signal));
   const aborted = new AbortController();
   aborted.abort();
   await assert.rejects(f.reader.read(f.port, aborted.signal));
@@ -82,7 +82,7 @@ test('an explicit user action during the first list prevents automatic selection
 test('a failed selection is not invented locally or repeated on subsequent polls', async () => {
   const f = fixture();
   let attempts = 0;
-  await assert.rejects(f.reader.read({ ...f.port, async selectConversation() { attempts++; throw new Error('disk unavailable'); } }, new AbortController().signal));
+  await assert.rejects(f.reader.read({ ...f.port, async select() { attempts++; throw new Error('disk unavailable'); } }, new AbortController().signal));
   assert.equal((await f.read()).selectedConversationId, null);
   assert.equal(attempts, 1);
   assert.deepEqual(f.selected, []);

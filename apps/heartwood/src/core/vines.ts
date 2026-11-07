@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { defineExtension, section, type Extension, type Registry } from '@earendil-works/pi-durable';
-import type { SettingsValue } from '@wivyn/accord';
+import type { VineStatus } from '@wivyn/accord';
 
 const manifestSchema = z.strictObject({ name: z.string().min(1).max(200), description: z.string().max(2000).default(''), entry: z.string().default('index.ts') });
 
@@ -13,13 +13,13 @@ export async function openVines(home: string, registry: Registry, changed: () =>
   const root = join(home, 'extensions');
   await mkdir(root, { recursive: true, mode: 0o700 });
   const loaded = new Map<string, { digest: string; extension: Extension }>();
-  let statuses: SettingsValue['vines'] = [];
+  let statuses: VineStatus[] = [];
   let closed = false;
   let ready = false;
   let queue = Promise.resolve();
   async function refresh() {
     const seen = new Set<string>();
-    const next: SettingsValue['vines'] = [];
+    const next: VineStatus[] = [];
     let modified = false;
     for (const entry of (await readdir(root, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
       if (entry.name.startsWith('.')) continue;

@@ -21,12 +21,12 @@ test('workspace survives settings, archive restores project and pin, composer do
     await expect(page.getByRole('textbox', { name: '消息', exact: true })).toBeVisible();
     const selected = await page.evaluate(async () => {
       const world = Reflect.get(window, 'wivyn');
-      const list = await world.listConversations();
+      const list = await world.call('conversations', 'list', {});
       const id = list.selectedConversationId;
-      await world.updateConversation({ action: 'project', conversationId: id, cwd: '/fixture/Wivyn' });
-      await world.pins.set({ conversationId: id, pinned: true });
-      world.chooseConversationProject = async (conversationId: string) => world.updateConversation({ action: 'project', conversationId, cwd: '/fixture/Selected' });
-      world.composer = { get: async () => ({ models: [], current: null, context: null }) };
+      await world.call('conversations', 'update', { action: 'project', conversationId: id, cwd: '/fixture/Wivyn' });
+      await world.call('pins', 'set', { conversationId: id, pinned: true });
+      // The directory dialog picks a fixed directory.
+      Reflect.set(window, 'wivyn', { ...world, call: (vine: string, method: string, input: unknown) => vine === 'desktop' && method === 'chooseDirectory' ? Promise.resolve('/fixture/Selected') : world.call(vine, method, input) });
       return { id, title: list.conversations.find((item: { conversationId: string }) => item.conversationId === id).title };
     });
     const input = page.getByRole('textbox', { name: '消息', exact: true });
@@ -73,7 +73,7 @@ test('workspace survives settings, archive restores project and pin, composer do
     assert.equal(await input.evaluate(node => node === Reflect.get(window, 'originalInput')), true);
     await enterSettings();
     await expect(page.getByLabel('模型 ID', { exact: true })).toHaveValue('unsaved-model');
-    await page.evaluate(async id => { await Reflect.get(window, 'wivyn').updateConversation({ action: 'archive', conversationId: id, archived: true }); }, selected.id);
+    await page.evaluate(async id => { await Reflect.get(window, 'wivyn').call('conversations', 'update', { action: 'archive', conversationId: id, archived: true }); }, selected.id);
     await page.getByRole('button', { name: '归档', exact: true }).click();
     await expect(page.getByRole('button', { name: `查看 ${selected.title}`, exact: true })).toBeVisible();
     await capture('after-archive-1440');
@@ -89,7 +89,7 @@ test('workspace survives settings, archive restores project and pin, composer do
     await expect(page.getByRole('button', { name: `恢复 ${selected.title}`, exact: true })).toHaveCount(0);
     const restored = await page.evaluate(async id => {
       const world = Reflect.get(window, 'wivyn');
-      return { item: (await world.listConversations()).conversations.find((item: { conversationId: string }) => item.conversationId === id), pins: await world.pins.read() };
+      return { item: (await world.call('conversations', 'list', {})).conversations.find((item: { conversationId: string }) => item.conversationId === id), pins: await world.call('pins', 'read', {}) };
     }, selected.id);
     assert.equal(restored.item.archived, false);
     assert.equal(restored.item.project.cwd, '/fixture/Wivyn');
@@ -98,10 +98,10 @@ test('workspace survives settings, archive restores project and pin, composer do
     await expect(input).toBeEnabled();
     await page.getByRole('button', { name: '移除项目目录', exact: true }).click();
     await expect(page.getByRole('button', { name: '移除项目目录', exact: true })).toHaveCount(0);
-    assert.equal(await page.evaluate(async id => (await Reflect.get(window, 'wivyn').listConversations()).conversations.find((item: { conversationId: string }) => item.conversationId === id).project, selected.id), null);
+    assert.equal(await page.evaluate(async id => (await Reflect.get(window, 'wivyn').call('conversations', 'list', {})).conversations.find((item: { conversationId: string }) => item.conversationId === id).project, selected.id), null);
     await page.getByRole('button', { name: '没有项目目录', exact: true }).click();
     await expect(page.getByRole('button', { name: '项目目录：/fixture/Selected', exact: true })).toBeVisible();
-    assert.equal(await page.evaluate(async id => (await Reflect.get(window, 'wivyn').listConversations()).conversations.find((item: { conversationId: string }) => item.conversationId === id).project.cwd, selected.id), '/fixture/Selected');
+    assert.equal(await page.evaluate(async id => (await Reflect.get(window, 'wivyn').call('conversations', 'list', {})).conversations.find((item: { conversationId: string }) => item.conversationId === id).project.cwd, selected.id), '/fixture/Selected');
     await input.dispatchEvent('compositionstart');
     await input.press('Enter');
     await expect(page.locator('[data-conversation-layout]')).toHaveAttribute('data-conversation-layout', 'empty');

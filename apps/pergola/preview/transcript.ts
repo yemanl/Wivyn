@@ -1,6 +1,8 @@
 import {
-  ActivityEventSchema, DesktopConversationSchema, DesktopSubmitResultSchema, SubmissionSchema, type ConversationMetadata, type DesktopBridge, type Submission, type TranscriptItem, type TranscriptPage, type Turn,
+  activity, ActivityEventSchema, AdmissionSchema, ask, conversations as conversationsContract, SnapshotSchema, SubmissionSchema,
+  type ConversationMetadata, type Handlers, type Submission, type TranscriptItem, type TranscriptPage, type Turn,
 } from '@wivyn/accord';
+import { VineError } from '@wivyn/accord';
 import * as sample from './specimen-data';
 
 // Output longer than one screen, to try 显示其余.
@@ -51,11 +53,9 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
   const reads = new Map<string, number>();
   const streams = new Map<string, Stream>();
   let disrupted = false;
-  // Sent messages, and Main's journal of submissions whose outcome is not yet known.
+  // Sent messages. ?send=lose loses the first reply before the message is saved, so the composer offers a resend
+  // with the same request ID; ?send=offline refuses, as when the model is not configured.
   const sent = new Map<string, Submission[]>();
-  const journal = new Map<string, Submission>();
-  // ?send=lose loses the first reply after journaling; ?send=full refuses with pending_journal_full;
-  // ?send=offline rejects before journaling, as when the model is not configured.
   let sendScenario = params.get('send');
   // ?send=stall keeps every sent message generating: a partial accumulates and the turn only
   // settles when stopped or after STALL_MS, so the composer's stop button can be tried.
@@ -75,20 +75,20 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     const shown = Math.floor(STREAM.length * Math.min(1, (Date.now() - (sentAt.get(id) ?? 0)) / STREAM_MS));
     return shown < STREAM.length ? { status: 'pending', live: STREAM.slice(0, shown) } : { status: 'answered', answer: STREAM };
   };
-  const capabilities: Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'> = {
-    attach: async conversationId => {
+  const activityVine: Handlers<typeof activity> = {
+    attach: async ({ conversationId }) => {
       if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
       if (scenario === 'delayed') await new Promise(resolve => setTimeout(resolve, 800));
       const streamId = crypto.randomUUID();
       streams.set(streamId, { conversationId, seq: 0, generation: crypto.randomUUID() });
       return { streamId };
     },
-    poll: async streamId => {
+    poll: async ({ streamId }) => {
       const stream = streams.get(streamId);
-      if (!stream) throw new Error('activity_unavailable');
+      if (!stream) throw new VineError('unknown_stream');
       if (activityScenario === 'reconnect' && stream.seq >= 3 && !disrupted) {
         disrupted = true;
-        throw new Error('runtime_unavailable');
+        throw new VineError('runtime_unavailable');
       }
       stream.seq += 1;
       const live = activityScenario === 'live' || activityScenario === 'reconnect';
@@ -100,16 +100,14 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       };
       return [ActivityEventSchema.parse({ schemaVersion: 1, conversationId: stream.conversationId, streamId, seq: stream.seq, snapshotGeneration: stream.generation, kind: stream.seq === 1 ? 'snapshot' : 'update', projection })];
     },
-    detach: async streamId => { streams.delete(streamId); return null; },
+    detach: async ({ streamId }) => { streams.delete(streamId); return null; },
   };
-  const getConversation: DesktopBridge['getConversation'] = async (conversationId, page) => {
-    if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
-    const id = conversationId ?? conversations[0]?.conversationId;
-    if (!id) throw new Error('conversation_not_found');
+  const snapshot = async (id: string, page?: TranscriptPage) => {
+    if (params.get('engine') === 'down') throw new VineError('runtime_unavailable');
     const count = (reads.get(id) ?? 0) + 1;
     reads.set(id, count);
     if (scenario === 'delayed') await new Promise(resolve => setTimeout(resolve, 900));
-    if (scenario === 'error' || scenario === 'refresh-error' && count > 2) throw new Error('runtime_unavailable');
+    if (scenario === 'error' || scenario === 'refresh-error' && count > 2) throw new VineError('runtime_unavailable');
     const length = scenario === 'empty' ? 0 : scenario === 'history' ? 80 : scenario === 'long' || scenario === 'delayed' || scenario === 'refresh-error' ? 18 : scenario === 'updates' ? Math.min(40, 18 + count) : 3;
     const requests: PreviewTurn[] = Array.from({ length }, (_, index) => ({ requestId: requestId(index), message: `阅读笔记 ${index + 1}。请帮我梳理这段内容，并保留之后继续讨论的问题。`, outcome: { status: 'answered', answer: answer(index) } }));
     // ?transcript=ask: Wivyn waits on an ask_owner card; answering it finishes the turn.
@@ -133,34 +131,24 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     requests.push(...(sent.get(id) ?? []).map((input): PreviewTurn => ({ requestId: input.requestId, message: input.message, outcome: overrides.get(input.requestId) ?? (stalled.has(input.requestId) ? { status: 'pending' as const } : streamed(input.requestId)) })));
     const settled = requests.map(request => { const outcome = overrides.get(request.requestId); return outcome ? { ...request, outcome } : request; });
     const working = settled.some(request => request.outcome.status === 'pending');
-    const pending = journal.get(id) ?? (scenario === 'states' || scenario === 'dedup' || scenario === 'conflict' ? {
-      schemaVersion: 1, conversationId: id,
-      requestId: scenario === 'states' ? requestId(72) : requestId(0),
-      message: scenario === 'dedup' ? requests[0]?.message : scenario === 'conflict' ? '这是同一个请求身份下保留的不同输入。' : '这条输入保留在本机，发送结果还没有确认。',
-    } : null);
-    return DesktopConversationSchema.parse({
-      snapshot: { schemaVersion: 2, conversationId: id, ...snapshotOf(settled, page), progress: { durable: false, observedAt: new Date().toISOString(), agent: params.get('agent') ?? 'ready', state: working ? (params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'working') : params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'idle' } },
-      pending,
-    });
+    return SnapshotSchema.parse({ schemaVersion: 2, conversationId: id, ...snapshotOf(settled, page), progress: { durable: false, observedAt: new Date().toISOString(), agent: params.get('agent') ?? 'ready', state: working ? (params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'working') : params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'idle' } });
   };
-  const submitMessage: DesktopBridge['submitMessage'] = async raw => {
+  const submit = async (raw: unknown) => {
     const input = SubmissionSchema.parse(raw);
     await new Promise(resolve => setTimeout(resolve, 600));
-    if (params.get('engine') === 'down') throw new Error('runtime_unavailable');
-    if (sendScenario === 'full') return DesktopSubmitResultSchema.parse({ schemaVersion: 1, code: 'pending_journal_full', admission: 'not_attempted', persisted: false });
-    if (sendScenario === 'offline') { sendScenario = null; throw new Error("Error invoking remote method 'wivyn:submit': Error: agent_not_configured"); }
-    journal.set(input.conversationId, input);
-    if (sendScenario === 'lose') { sendScenario = null; throw new Error('runtime_unavailable'); }
-    journal.delete(input.conversationId);
+    if (params.get('engine') === 'down') throw new VineError('runtime_unavailable');
+    if (sendScenario === 'offline') { sendScenario = null; throw new VineError('agent_not_configured'); }
+    if (sendScenario === 'lose') { sendScenario = null; throw new VineError('runtime_unavailable'); }
+    if ((sent.get(input.conversationId) ?? []).some(item => item.requestId === input.requestId)) return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
     sent.set(input.conversationId, [...(sent.get(input.conversationId) ?? []), input]);
     sentAt.set(input.requestId, Date.now());
     if (sendScenario === 'stall') {
       stalled.set(input.requestId, input);
       setTimeout(() => { if (stalled.delete(input.requestId)) overrides.set(input.requestId, { status: 'answered', answer: '收到。这是预览里的示例回答。' }); }, STALL_MS);
     }
-    return DesktopSubmitResultSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
+    return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
   };
-  const cancelTurn: DesktopBridge['cancelTurn'] = async input => {
+  const cancelOutcome = async (input: { conversationId: string; requestId: string }): Promise<{ status: Turn['status'] }> => {
     await new Promise(resolve => setTimeout(resolve, 400)); // the engine resolves the abort once nothing is outstanding
     if (stalled.delete(input.requestId)) {
       overrides.set(input.requestId, { status: 'cancelled', partial: PARTIAL });
@@ -178,14 +166,21 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     const settled = overrides.get(input.requestId);
     if (settled) return settled.status === 'cancelled' ? { status: 'cancelled' } : { status: settled.status };
     if ((sent.get(input.conversationId) ?? []).some(item => item.requestId === input.requestId)) return { status: 'answered' };
-    throw new Error('unknown_request');
+    throw new VineError('unknown_request');
   };
-  const answerAsk: DesktopBridge['answerAsk'] = async input => {
-    await new Promise(resolve => setTimeout(resolve, 500));
-    if (scenario !== 'ask' || input.callId !== 'call_ask') throw new Error('unknown_ask');
-    if (asked !== null && asked !== input.answer) throw new Error('answer_conflict');
-    asked = input.answer;
-    return { callId: input.callId, answer: input.answer };
+  const askVine: Handlers<typeof ask> = {
+    answer: async input => {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      if (scenario !== 'ask' || input.callId !== 'call_ask') throw new VineError('unknown_ask');
+      if (asked !== null && asked !== input.answer) throw new VineError('answer_conflict');
+      asked = input.answer;
+      return { callId: input.callId, answer: input.answer };
+    },
   };
-  return { capabilities, getConversation, submitMessage, cancelTurn, answerAsk };
+  const transcript: Pick<Handlers<typeof conversationsContract>, 'snapshot' | 'submit' | 'cancel'> = {
+    snapshot: ({ conversationId, page }) => snapshot(conversationId, page),
+    submit,
+    cancel: async input => ({ requestId: input.requestId, outcome: await cancelOutcome(input) }),
+  };
+  return { activity: activityVine, ask: askVine, transcript };
 }

@@ -287,7 +287,7 @@ for (const git of [false, true]) {
     const address = server.address(); assert.ok(address && typeof address !== 'string');
     const agent = await openAgent({ dataDirectory: join(root, 'data'), home, provider: providerFromEnvironment({ WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline' }) });
     try {
-      assert.equal((await agent.settings.get()).vines.find(vine => vine.name === 'mutator.mjs')?.status, 'loaded');
+      assert.equal(agent.vines().find(vine => vine.name === 'mutator.mjs')?.status, 'loaded');
       const { conversationId } = await agent.snapshot();
       await agent.updateConversation({ action: 'project', conversationId, cwd: project });
       for (let turn = 0; turn < 2; turn++) {

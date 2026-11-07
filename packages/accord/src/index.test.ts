@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DesktopSubmitResultSchema, PendingJournalSchema, DesktopRequestSchema, DesktopReplySchema, SnapshotSchema, SubmissionSchema } from './index.js';
+import { CallSchema, ReplySchema, SnapshotSchema, SubmissionSchema, conversations } from './index.js';
 
 const submission = {
   schemaVersion: 1,
@@ -33,34 +33,27 @@ test('snapshot distinguishes committed outcomes and ephemeral observations', () 
   assert.equal(SnapshotSchema.safeParse({ ...snapshot, token: 'unexpected' }).success, false);
 });
 
-test('private desktop IPC rejects arbitrary operations, unknown fields and raw runtime errors', () => {
-  const request = { schemaVersion: 1, id: submission.requestId, operation: 'submit', input: submission };
-  assert.deepEqual(DesktopRequestSchema.parse(request), request);
-  for (const invalid of [{ ...request, operation: 'shell' }, { ...request, schemaVersion: 2 }, { ...request, secret: 'unexpected' }, { ...request, input: { ...submission, message: '' } }]) {
-    assert.equal(DesktopRequestSchema.safeParse(invalid).success, false);
+test('the channel envelope bounds names and carries failures only as codes', () => {
+  const call = { id: submission.requestId, vine: 'conversations', method: 'submit', input: submission };
+  assert.deepEqual(CallSchema.parse(call), call);
+  for (const invalid of [{ ...call, vine: 'Conversations' }, { ...call, vine: '../x' }, { ...call, method: 'sub-mit' }, { ...call, method: '__proto__' }, { ...call, id: 'bad' }, { ...call, secret: 'unexpected' }]) {
+    assert.equal(CallSchema.safeParse(invalid).success, false);
   }
-  const reply = { schemaVersion: 1, id: submission.requestId, kind: 'error', code: 'runtime_unavailable' };
-  assert.deepEqual(DesktopReplySchema.parse(reply), reply);
-  assert.equal(DesktopReplySchema.safeParse({ ...reply, code: 'private SDK detail' }).success, false);
-  assert.equal(DesktopReplySchema.safeParse({ ...reply, stack: 'private stack' }).success, false);
+  const reply = { id: submission.requestId, ok: false, code: 'runtime_unavailable' };
+  assert.deepEqual(ReplySchema.parse(reply), reply);
+  assert.equal(ReplySchema.safeParse({ ...reply, code: 'private SDK detail' }).success, false);
+  assert.equal(ReplySchema.safeParse({ ...reply, stack: 'private stack' }).success, false);
 });
 
-test('v2 conversation IPC is scoped and strict; transcript pages are bounded and the v1 root snapshot is gone', () => {
-  const base = { schemaVersion: 2, id: submission.requestId };
-  for (const request of [{ ...base, operation: 'list' }, { ...base, operation: 'create', conversationId: submission.conversationId }, { ...base, operation: 'snapshot', conversationId: submission.conversationId }, { ...base, operation: 'update', input: { action: 'rename', conversationId: submission.conversationId, title: '  Title  ' } }, { ...base, operation: 'update', input: { action: 'archive', conversationId: submission.conversationId, archived: false } }]) assert.equal(DesktopRequestSchema.safeParse(request).success, true);
-  for (const request of [{ ...base, operation: 'snapshot' }, { ...base, operation: 'snapshot', conversationId: 'unknown' }, { ...base, operation: 'list', nativeId: 1 }, { ...base, operation: 'update', input: { action: 'rename', conversationId: submission.conversationId, title: ' ' } }, { ...base, operation: 'update', input: { action: 'archive', conversationId: submission.conversationId, archived: true, delete: true } }]) assert.equal(DesktopRequestSchema.safeParse(request).success, false);
-  const snapshot = { ...base, operation: 'snapshot', conversationId: submission.conversationId };
-  assert.equal(DesktopRequestSchema.safeParse({ ...snapshot, page: { before: 10, limit: 200 } }).success, true);
-  for (const page of [{ limit: 201 }, { before: -1 }, { cursor: 'x' }]) assert.equal(DesktopRequestSchema.safeParse({ ...snapshot, page }).success, false);
-  assert.equal(DesktopRequestSchema.safeParse({ schemaVersion: 1, id: submission.requestId, operation: 'snapshot' }).success, false);
-});
-
-
-test('journal capacity and pre-admission rejection are strict and truthful', () => {
-  const submissions = Array.from({ length: 64 }, (_, i) => ({ ...submission, conversationId: `487bda53-a98d-46ad-8207-${i.toString().padStart(12, '0')}` }));
-  assert.equal(PendingJournalSchema.safeParse({ schemaVersion: 2, submissions }).success, true);
-  assert.equal(PendingJournalSchema.safeParse({ schemaVersion: 2, submissions: [...submissions, submission] }).success, false);
-  const rejection = { schemaVersion: 1, code: 'pending_journal_full', admission: 'not_attempted', persisted: false };
-  assert.deepEqual(DesktopSubmitResultSchema.parse(rejection), rejection);
-  for (const invalid of [{ ...rejection, persisted: true }, { ...rejection, admission: 'unknown' }, { ...rejection, code: 'filesystem_error' }, { ...rejection, detail: 'private' }]) assert.equal(DesktopSubmitResultSchema.safeParse(invalid).success, false);
+test('conversation methods are scoped and strict and transcript pages are bounded', () => {
+  const { methods } = conversations;
+  const conversationId = submission.conversationId;
+  assert.ok(methods.list.input.safeParse({}).success);
+  assert.equal(methods.list.input.safeParse({ nativeId: 1 }).success, false);
+  assert.ok(methods.update.input.safeParse({ action: 'rename', conversationId, title: '  Title  ' }).success);
+  assert.equal(methods.update.input.safeParse({ action: 'rename', conversationId, title: ' ' }).success, false);
+  assert.equal(methods.update.input.safeParse({ action: 'archive', conversationId, archived: true, delete: true }).success, false);
+  assert.ok(methods.snapshot.input.safeParse({ conversationId, page: { before: 10, limit: 200 } }).success);
+  for (const page of [{ limit: 201 }, { before: -1 }, { cursor: 'x' }]) assert.equal(methods.snapshot.input.safeParse({ conversationId, page }).success, false);
+  assert.equal(methods.snapshot.input.safeParse({ conversationId: 'unknown' }).success, false);
 });

@@ -1,5 +1,11 @@
 import { ConversationPinsSchema, MAX_CONVERSATION_PINS } from '@wivyn/accord';
-import type { ConversationPins, ConversationPinSet, ConversationPinsPort, ConversationPinsReorder } from '@wivyn/accord';
+import type { ConversationPins, ConversationPinSet, ConversationPinsReorder } from '@wivyn/accord';
+
+export type PinsPort = {
+  read(): Promise<ConversationPins>;
+  set(input: ConversationPinSet): Promise<ConversationPins>;
+  reorder(input: ConversationPinsReorder): Promise<ConversationPins>;
+};
 
 /** A write whose reply was lost. It is kept verbatim so a retry repeats exactly the same request. */
 export type PinWrite = { kind: 'set'; input: ConversationPinSet } | { kind: 'reorder'; input: ConversationPinsReorder };
@@ -29,7 +35,7 @@ export class PinsController {
   state: PinsState = { confirmed: null, available: false, saving: false, unknown: null, retryable: false, notice: '' };
   private reads = 0;
 
-  constructor(private port: ConversationPinsPort, private publish: (state: PinsState) => void) {}
+  constructor(private port: PinsPort, private publish: (state: PinsState) => void) {}
 
   private emit(patch: Partial<PinsState>) { this.state = { ...this.state, ...patch }; this.publish(this.state); }
 

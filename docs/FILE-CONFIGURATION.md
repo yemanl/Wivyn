@@ -59,7 +59,7 @@ Tool discovery follows every `nextCursor` page; a repeated cursor fails that ser
 
 ## Boundaries and decisions
 
-Private IPC v17 adds only `settings_get`, `settings_model` and `settings_skill`. Strict schemas, exact operation/reply correlation, owning sender/top frame/app URL checks and byte limits apply at the existing boundaries. Requests allow 16,384 bytes and replies 1,000,000 bytes. Only Heartwood reads files, owns provider objects and writes SQLite. The renderer has a fixed `settings` bridge with no generic filesystem or IPC access.
+Settings use the `models`, `graft`, `mcp` and `trellis` Vines over the one channel ([contracts](CONTRACTS.md#the-channel-adr-0017-wivyn-77)). Only Heartwood reads files, owns provider objects and writes SQLite. The renderer has no filesystem access.
 
 HTTP diagnostics reject configured MCP before spawning a process or connecting, and reject home Vines before evaluating their modules. They install no home Vine watcher, file-skill prompt or plugin tools, so files added after startup cannot enter HTTP model requests. Home settings operations require private transport. These restrictions preserve the unauthenticated diagnostic adapter's boundary.
 

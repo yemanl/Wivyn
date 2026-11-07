@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import type { ModelProbeCode, ModelProbeInput } from '@wivyn/accord';
+import { VineError, type ModelProbeCode, type ModelProbeInput } from '@wivyn/accord';
 
-export class ModelProbeError extends Error {
-  constructor(readonly code: ModelProbeCode) { super(code); }
+export class ModelProbeError extends VineError {
+  constructor(override readonly code: ModelProbeCode) { super(code); }
 }
 const modelList = z.object({ data: z.array(z.object({ id: z.string().trim().min(1).max(200) })).max(4096) });
 const completion = z.object({ choices: z.array(z.object({ message: z.object({ role: z.literal('assistant'), content: z.string().trim().min(1) }) })).min(1) });

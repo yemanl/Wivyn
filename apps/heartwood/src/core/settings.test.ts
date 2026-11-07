@@ -3,19 +3,17 @@ import { test } from 'node:test';
 import { mkdtemp, mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createRegistry } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { SubmissionSchema, SettingsReplySchema, type ModelInput } from '@wivyn/accord';
+import { models, SubmissionSchema, type ModelInput } from '@wivyn/accord';
 import { openAgent } from '../agent.js';
 import { providerFromEnvironment } from '../provider.js';
 import { createFileSkills } from './file-skills.js';
 import { openVines } from './vines.js';
 import { prepareHome } from './mien.js';
-import { startDesktop } from '../desktop-service.js';
 import { openPlugins } from './plugins.js';
 
 async function until(check: () => Promise<boolean>) { for (let i = 0; i < 300; i++) { if (await check()) return; await pause(20); } assert.fail('Timed out'); }
@@ -77,7 +75,7 @@ test('model settings persist multi-provider configurations privately, isolate cr
     await send('reopened');
     assert.equal(calls.at(-1)?.model, 'second');
     assert.equal(calls.at(-1)?.authorization, `Bearer ${keyB}`);
-    assert.equal(SettingsReplySchema.safeParse({ schemaVersion: 17, id: randomUUID(), kind: 'settings', value: { ...result, model: { ...result.model!, providers: input.providers } } }).success, false);
+    assert.equal(models.methods.settings.output.safeParse({ ...result, model: { ...result.model!, providers: input.providers } }).success, false);
   } finally { await agent.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -157,42 +155,6 @@ test('prepareHome seeds the default Pele Vine once and diagram_check validates M
     assert.equal(await readFile(indexPath, 'utf8'), custom);
   } finally {
     await rm(home, { recursive: true, force: true });
-  }
-});
-
-test('startDesktop queues early health, list and pin requests sent before openAgent finishes starting', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-desktop-startup-'));
-  const home = join(root, 'home');
-  const dataDirectory = join(root, 'data');
-  const replies: Record<string, unknown>[] = [];
-  const healthId = randomUUID();
-  const listId = randomUUID();
-  const pinsId = randomUUID();
-  const closeId = randomUUID();
-  const port = Object.assign(new EventEmitter(), { postMessage(message: Record<string, unknown>) { replies.push(message); } });
-  const proc = process as unknown as { parentPort: typeof port | undefined };
-  const previousPort = proc.parentPort;
-  const previousExit = process.exit;
-  proc.parentPort = port;
-  process.exit = (() => {}) as never;
-  try {
-    const started = startDesktop({ home, dataDirectory, provider: providerFromEnvironment({}) });
-    // The listener is attached synchronously while openAgent is still opening the database.
-    port.emit('message', { data: { schemaVersion: 1, id: healthId, operation: 'health' } });
-    port.emit('message', { data: { schemaVersion: 2, id: listId, operation: 'list' } });
-    port.emit('message', { data: { schemaVersion: 8, id: pinsId, operation: 'pins_read', input: {} } });
-    assert.equal(replies.length, 0);
-    await started;
-    await until(async () => [healthId, listId, pinsId].every(id => replies.some(item => item.id === id)));
-    assert.equal(replies.find(item => item.id === healthId)?.kind, 'health');
-    assert.equal(replies.find(item => item.id === listId)?.kind, 'list');
-    assert.equal(replies.find(item => item.id === pinsId)?.kind, 'pins_read');
-    port.emit('message', { data: { schemaVersion: 1, id: closeId, operation: 'close' } });
-    await until(async () => replies.some(item => item.id === closeId && item.kind === 'close'));
-  } finally {
-    process.exit = previousExit;
-    proc.parentPort = previousPort;
-    await rm(root, { recursive: true, force: true });
   }
 });
 

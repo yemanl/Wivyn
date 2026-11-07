@@ -7,13 +7,6 @@ import { z } from 'zod';
  */
 export const MAX_LINK_LENGTH = 2_048;
 export const OpenLinkRequestSchema = z.strictObject({ target: z.string().min(1).max(MAX_LINK_LENGTH) });
-export const OpenLinkReplySchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true) }),
-  // `invalid_link`: neither a web address nor a file path. `file_unavailable`: not an existing regular file.
-  z.strictObject({ ok: z.literal(false), code: z.enum(['invalid_link', 'file_unavailable', 'open_failed']) }),
-]);
-export type OpenLinkReply = z.infer<typeof OpenLinkReplySchema>;
-
 /** `path` is absolute, `~`-based, or relative to the conversation's working directory. */
 export type LinkTarget = { kind: 'web'; url: string } | { kind: 'file'; path: string };
 

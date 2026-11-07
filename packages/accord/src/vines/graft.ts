@@ -1,0 +1,12 @@
+import { z } from 'zod';
+import { defineContract } from '../contract.js';
+import { FileSkillSchema } from '../settings.js';
+
+/** File Skills in `~/.wivyn/skills`; instructions are read only on request. */
+export const graft = defineContract({
+  name: 'graft',
+  methods: {
+    list: { input: z.strictObject({}), output: z.array(FileSkillSchema).max(256) },
+    read: { input: z.strictObject({ name: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/) }), output: FileSkillSchema },
+  },
+});

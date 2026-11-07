@@ -1,7 +1,7 @@
 import { defineDoc } from '@earendil-works/pi-durable';
 import type { Harness, Tx } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { ConversationPinsSchema, ConversationPinSetSchema, ConversationPinsReorderSchema, MAX_CONVERSATION_PINS } from '@wivyn/accord';
+import { ConversationPinsSchema, ConversationPinSetSchema, ConversationPinsReorderSchema, MAX_CONVERSATION_PINS, VineError } from '@wivyn/accord';
 import type { ConversationPins, ConversationPinSet, ConversationPinsReorder } from '@wivyn/accord';
 
 type StoredPins = { revision: number; conversationIds: string[]; manualOrder?: true };
@@ -10,8 +10,8 @@ export const ConversationPinsDoc = defineDoc<StoredPins>({ checkpointWhen: (_val
   kind: 'wivyn.conversation-pins', version: 1, scope: 'session',
   initial: () => ({ revision: 0, conversationIds: [] }),
 });
-export class ConversationPinsError extends Error {
-  constructor(readonly code: 'invalid_request' | 'unknown_conversation' | 'capacity' | 'pins_conflict' | 'pins_unavailable' | 'runtime_unavailable') { super(code); }
+export class ConversationPinsError extends VineError {
+  constructor(override readonly code: 'invalid_request' | 'unknown_conversation' | 'capacity' | 'pins_conflict' | 'pins_unavailable' | 'runtime_unavailable') { super(code); }
 }
 export function createConversationPins(harness: Harness, registered: (tx?: Tx) => Promise<readonly string[]>) {
   let queue = Promise.resolve();

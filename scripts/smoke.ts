@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SubmissionSchema, SnapshotSchema } from '@wivyn/accord';
-import { AdmissionError, openAgent } from '../apps/heartwood/src/agent.js';
+import { errorCode, SubmissionSchema, SnapshotSchema } from '@wivyn/accord';
+import { openAgent } from '../apps/heartwood/src/agent.js';
 import { providerFromEnvironment } from '../apps/heartwood/src/provider.js';
 
 const directory = await mkdtemp(join(tmpdir(), 'wivyn-smoke-'));
@@ -14,7 +14,7 @@ try {
   assert.equal(agent.readiness(), 'not_configured');
   const initial = SnapshotSchema.parse(await agent.snapshot());
   assert.deepEqual(initial.turns, []);
-  await assert.rejects(agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: initial.conversationId, requestId: randomUUID(), message: 'Synthetic runtime smoke.' })), error => error instanceof AdmissionError && error.code === 'agent_not_configured');
+  await assert.rejects(agent.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: initial.conversationId, requestId: randomUUID(), message: 'Synthetic runtime smoke.' })), error => errorCode(error) === 'agent_not_configured');
   await assert.rejects(openAgent(options), /locked/);
   const created = await agent.createConversation(randomUUID());
   await agent.close();

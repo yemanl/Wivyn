@@ -1,19 +1,19 @@
-import type { DesktopBridge } from '@wivyn/accord';
+import type { Vines } from '@/lib/bridge';
 import { applyActivity, beginActivity, staleActivity, type ActivityState } from './activity-state';
 
-type ActivityPort = Pick<DesktopBridge['capabilities'], 'attach' | 'poll' | 'detach'>;
+type ActivityPort = Pick<Vines['activity'], 'attach' | 'poll' | 'detach'>;
 
 /**
  * Follows one activity stream. A conversation's stream is the default; a task's stream is opened with
  * `open` and its events carry the task id where a conversation's carry the conversation id.
  */
-export function watchActivity(port: ActivityPort, conversationId: string, publish: (state: ActivityState) => void, open = () => port.attach(conversationId)) {
+export function watchActivity(port: ActivityPort, conversationId: string, publish: (state: ActivityState) => void, open = () => port.attach({ conversationId })) {
   let live = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let attached: string | null = null;
   let state: ActivityState | null = null;
   const detach = (streamId: string) => {
-    void port.detach(streamId).catch(() => {});
+    void port.detach({ streamId }).catch(() => {});
   };
   const reconnect = () => {
     if (state) { state = staleActivity(state); publish(state); }
@@ -23,7 +23,7 @@ export function watchActivity(port: ActivityPort, conversationId: string, publis
   };
   const poll = async (streamId: string) => {
     try {
-      const events = await port.poll(streamId);
+      const events = await port.poll({ streamId });
       if (!live || attached !== streamId || !state) return;
       for (const event of events) state = applyActivity(state, event);
       publish(state);

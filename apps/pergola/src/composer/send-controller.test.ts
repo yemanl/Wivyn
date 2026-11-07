@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Submission, Turn } from '@wivyn/accord';
+import type { Admission, Submission, Turn } from '@wivyn/accord';
 import { sendsOnEnter } from './keys';
 import { SendController, type SendPort } from './send-controller';
 
@@ -10,53 +10,47 @@ const ids = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00
 
 type Outcome = Turn['status'];
 
-/** A fake Main: journals each submission before admission, can lose the reply after either step, and answers cancels. */
+/** A fake Heartwood: admits a request ID once, can lose the reply before or after saving, and answers cancels. */
 function host() {
   const saved: Submission[] = [];
-  let journal: Submission | null = null;
   const sent: Submission[] = [];
   const cancels: { conversationId: string; requestId: string }[] = [];
   const outcomes = new Map<string, Outcome>();
-  let next: 'ok' | 'lose_after_journal' | 'lose_after_save' | 'reject_before_journal' = 'ok';
+  let next: 'ok' | 'lose_before_save' | 'lose_after_save' | 'refuse' = 'ok';
   let cancelNext: 'ok' | 'lose' | 'answered_race' | 'pending_reply' | 'hang' = 'ok';
   let readsFail = false;
   let releaseHang: (() => void) | undefined;
+  const cancelled = (requestId: string, status: 'cancelled' | 'answered' | 'pending') => ({ requestId, outcome: { status } });
   const port: SendPort = {
-    submitMessage: async input => {
+    submit: async raw => {
+      const input = raw as Submission;
       sent.push(input);
       const mode = next;
       next = 'ok';
-      if (mode === 'reject_before_journal') throw new Error("Error invoking remote method 'wivyn:submit': Error: agent_not_configured");
-      journal = input;
-      if (mode === 'lose_after_journal') throw new Error('runtime_unavailable');
-      saved.push(input);
+      if (mode === 'refuse') throw new Error('agent_not_configured');
+      if (mode === 'lose_before_save') throw new Error('runtime_unavailable');
+      if (!saved.some(s => s.requestId === input.requestId)) saved.push(input);
       if (mode === 'lose_after_save') throw new Error('runtime_unavailable');
-      journal = null;
-      return { schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true };
+      return { schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true } satisfies Admission;
     },
-    getConversation: async id => {
+    snapshot: async ({ conversationId: id }) => {
       if (readsFail) throw new Error('runtime_unavailable');
-      // As in Main, a snapshot holding the journaled request clears the journal entry.
-      if (journal && saved.some(s => s.requestId === journal!.requestId)) journal = null;
       return {
-        snapshot: {
-          schemaVersion: 2, conversationId: id as Submission['conversationId'],
-          turns: saved.filter(s => s.conversationId === id).map(s => ({ requestId: s.requestId, message: s.message, status: outcomes.get(s.requestId) ?? 'pending' })),
-          items: [], page: { before: null },
-          progress: { durable: false, observedAt: new Date().toISOString(), agent: 'ready', state: 'idle' },
-        },
-        pending: journal?.conversationId === id ? journal : null,
-      };
+        schemaVersion: 2, conversationId: id as Submission['conversationId'],
+        turns: saved.filter(s => s.conversationId === id).map(s => ({ requestId: s.requestId, message: s.message, status: outcomes.get(s.requestId) ?? 'pending' })),
+        items: [], page: { before: null },
+        progress: { durable: false, observedAt: new Date().toISOString(), agent: 'ready', state: 'idle' },
+      } as Awaited<ReturnType<SendPort['snapshot']>>;
     },
-    cancelTurn: async input => {
+    cancel: async input => {
       cancels.push(input);
       const mode = cancelNext;
-      if (mode === 'hang') return new Promise<{ status: 'cancelled' }>(resolve => { releaseHang = () => resolve({ status: 'cancelled' }); });
-      if (mode === 'lose') throw new Error("Error invoking remote method 'wivyn:turn_cancel': Error: runtime_unavailable");
-      if (mode === 'answered_race') { outcomes.set(input.requestId, 'answered'); return { status: 'answered' as const }; }
-      if (mode === 'pending_reply') return { status: 'pending' as const };
+      if (mode === 'hang') return new Promise(resolve => { releaseHang = () => resolve(cancelled(input.requestId, 'cancelled')); });
+      if (mode === 'lose') throw new Error('runtime_unavailable');
+      if (mode === 'answered_race') { outcomes.set(input.requestId, 'answered'); return cancelled(input.requestId, 'answered'); }
+      if (mode === 'pending_reply') return cancelled(input.requestId, 'pending');
       outcomes.set(input.requestId, 'cancelled');
-      return { status: 'cancelled' as const };
+      return cancelled(input.requestId, 'cancelled');
     },
   };
   return {
@@ -71,15 +65,15 @@ function host() {
 
 const controller = (port: SendPort) => { let n = 0; return new SendController(port, () => {}, () => ids[n++]!); };
 
-test('a lost reply is retried only after a snapshot shows it journaled, with the same request ID and text', async () => {
+test('a lost reply is resent only after a snapshot shows it unsaved, with the same request ID and text', async () => {
   const h = host();
   const c = controller(h.port);
   c.setDraft(a, '  帮我整理笔记  ');
   h.setReadsFail(true);
-  h.setNext('lose_after_journal');
+  h.setNext('lose_before_save');
   await c.send(a);
   assert.equal(c.get(a).phase.kind, 'checking'); // no snapshot yet: nothing decided, nothing resent
-  c.setDraft(a, 'changed'); // locked while unresolved
+  c.setDraft(a, 'changed'); // locked while unknown
   await c.send(a);
   assert.equal(h.sent.length, 1);
 
@@ -90,6 +84,7 @@ test('a lost reply is retried only after a snapshot shows it journaled, with the
   assert.deepEqual(h.sent[1], h.sent[0]);
   assert.equal(h.sent[0]!.message, '帮我整理笔记');
   assert.deepEqual(c.get(a), { draft: '', phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
+  assert.equal(h.saved.length, 1);
 });
 
 test('a lost reply for a saved message clears the draft without sending again', async () => {
@@ -102,11 +97,11 @@ test('a lost reply for a saved message clears the draft without sending again', 
   assert.equal(h.sent.length, 1);
 });
 
-test('a message confirmed not saved keeps an editable draft, and the next send uses a new ID', async () => {
+test('a refused message keeps an editable draft, and the next send uses a new ID', async () => {
   const h = host();
   const c = controller(h.port);
   c.setDraft(a, 'hello');
-  h.setNext('reject_before_journal');
+  h.setNext('refuse');
   await c.send(a);
   assert.deepEqual(c.get(a).phase, { kind: 'not_sent', reason: 'agent_not_configured' });
   c.setDraft(a, 'hello again');
@@ -115,22 +110,16 @@ test('a message confirmed not saved keeps an editable draft, and the next send u
   assert.equal(h.saved.length, 1);
 });
 
-test('drafts are per conversation, and a journaled submission comes back after relaunch', async () => {
+test('drafts are per conversation', async () => {
   const h = host();
-  const before = controller(h.port);
-  before.setDraft(a, 'for a');
-  before.setDraft(b, 'for b');
+  const c = controller(h.port);
+  c.setDraft(a, 'for a');
+  c.setDraft(b, 'for b');
   h.setReadsFail(true);
-  h.setNext('lose_after_journal');
-  await before.send(a);
-  assert.equal(before.get(b).draft, 'for b');
-
-  h.setReadsFail(false);
-  const after = controller(h.port); // a new window: only Main's journal survived
-  await after.restore(a);
-  await after.restore(b);
-  assert.deepEqual(after.get(a), { draft: 'for a', phase: { kind: 'unresolved', submission: h.sent[0] } });
-  assert.equal(after.get(b).phase.kind, 'idle');
+  h.setNext('lose_before_save');
+  await c.send(a);
+  assert.equal(c.get(a).phase.kind, 'checking');
+  assert.deepEqual(c.get(b), { draft: 'for b', phase: { kind: 'idle' } });
 });
 
 test('stop cancels the outstanding turn; the draft stays editable and sends stay allowed', async () => {

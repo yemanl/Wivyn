@@ -54,7 +54,7 @@ Main limits renderer payloads by schema and byte size, bounds worker requests an
 
 Conversation IDs are strict public UUIDs mapped by Heartwood-owned metadata to native handles. Reads, admissions, request comparisons and answer lookup use the resolved conversation only; unknown IDs are refused. Archive is metadata, not deletion, cancellation or provider-history erasure.
 
-Main's private mode-0600 `desktop-pending.json` retains up to 64 conversation-bound unresolved inputs; only an exact conversation/request/message snapshot match removes an entry. `desktop-selection.json` stores only the selected public ID. Pending-journal corruption or write uncertainty fails journal access closed until a relaunch rereads disk; only the validated capacity rejection proves nothing was written or admitted. Selection corruption warns and preserves the file.
+Main keeps no feature state ([ADR-0017](DECISIONS/0017-trellis.md)). It checks each call's sender and envelope and forwards it; Heartwood validates the method's input. The selected conversation is a Heartwood Session document holding only a public ID. An unsent message lives only in the open window; admission is idempotent by request ID, so a resend after a lost reply cannot duplicate a turn.
 
 ## Issue #41 unattended E2E host isolation
 

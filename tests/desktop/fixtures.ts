@@ -5,9 +5,9 @@ import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
-import type { DesktopBridge } from '@wivyn/accord';
+import type { WivynBridge } from '@wivyn/accord';
 assertNativeE2E();
-declare global { interface Window { wivyn: DesktopBridge } }
+declare global { interface Window { wivyn: WivynBridge } }
 const root = resolve(import.meta.dirname, '../..');
 export const ANSWER = 'Deterministic Pi Durable answer.';
 export const PARTIAL = 'Partial answer before stop.';
@@ -114,3 +114,14 @@ export const test = base.extend<{ desktop: Desktop }>({
   },
 });
 export { expect };
+
+/** A Vine call from the window, through the real preload, Main and Heartwood. Resolves to the value or the failure code. */
+export async function call<T = unknown>(page: Page, vine: string, method: string, input: unknown = {}): Promise<{ ok: true; value: T } | { ok: false; code: string }> {
+  return page.evaluate(([v, m, i]) => window.wivyn.call(v, m, i).then(value => ({ ok: true as const, value: value as T }), (error: Error) => ({ ok: false as const, code: error.message })), [vine, method, input] as const);
+}
+/** The value of a call that must succeed. */
+export async function value<T = unknown>(page: Page, vine: string, method: string, input: unknown = {}): Promise<T> {
+  const reply = await call<T>(page, vine, method, input);
+  if (!reply.ok) throw new Error(`${vine}.${method} failed: ${reply.code}`);
+  return reply.value;
+}

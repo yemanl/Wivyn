@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ConversationMetadata } from '@wivyn/accord';
-import { bridge } from '@/lib/bridge';
+import { vines } from '@/lib/bridge';
+import { chooseConversationProject } from '@/lib/choose-project';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { ContextUsage, ModelMenu, ProjectChip } from './ComposerTools';
 import type { Engine } from '@/app-shell/EngineStatus';
@@ -21,7 +22,6 @@ const HINT_MS = 4000;
 const notSent: Record<NotSent, string> = {
   agent_not_configured: '模型还没配置，消息没有发送。草稿已保留。',
   conversation_archived: '对话已归档，消息没有发送。草稿已保留。',
-  journal_full: '本机未确认的消息太多（64 条），这条没有发送。先处理其他对话里正在确认的消息。',
   other: '消息没有发送，草稿已保留。',
 };
 
@@ -41,25 +41,25 @@ export function Composer({ conversationId, engine, archived, project }: { conver
   const { active, pending, projectLocked } = useTurnState(conversationId);
   const transcript = useTranscriptState(conversationId);
   // A new conversation has no turn to lead with the dango yet, so it naps on the composer's edge until the first send.
-  const fresh = transcript.read.status === 'ready' && transcript.read.value.snapshot.turns.length === 0 && transcript.items.length === 0 && !active && phase.kind === 'idle';
+  const fresh = transcript.read.status === 'ready' && transcript.read.value.turns.length === 0 && transcript.items.length === 0 && !active && phase.kind === 'idle';
   const [hint, setHint] = useState(0);
   useEffect(() => {
     if (!fresh || draft || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = setInterval(() => setHint(index => (index + 1) % HINTS.length), HINT_MS);
     return () => clearInterval(timer);
   }, [fresh, draft]);
-  const [controls, reloadControls, replaceControls] = useBridgeRead(wivyn => wivyn.composer.get(conversationId), { deps: [conversationId], everyMs: 2000 });
+  const [controls, reloadControls, replaceControls] = useBridgeRead(() => vines.models.composer({ conversationId }), { deps: [conversationId], everyMs: 2000 });
   const [changing, setChanging] = useState(false);
   const [controlError, setControlError] = useState('');
   async function changeModel(modelId: string, provider?: string) {
     setChanging(true); setControlError('');
-    try { replaceControls(await bridge().composer.model(conversationId, modelId, provider)); }
+    try { replaceControls(await vines.models.choose({ conversationId, modelId, ...(provider ? { provider } : {}) })); }
     catch { setControlError('模型切换未确认，请刷新后核对。'); reloadControls(); }
     finally { setChanging(false); }
   }
   async function chooseProject() {
     setChanging(true); setControlError('');
-    try { await bridge().chooseConversationProject(conversationId); }
+    try { await chooseConversationProject(conversationId, project?.cwd); }
     catch { setControlError('项目目录未能更改，请重试。'); }
     finally { setChanging(false); }
   }
@@ -67,12 +67,11 @@ export function Composer({ conversationId, engine, archived, project }: { conver
   async function clearProject() {
     if (projectLocked) return;
     setChanging(true); setControlError('');
-    try { await bridge().updateConversation({ action: 'project', conversationId, cwd: null }); }
+    try { await vines.conversations.update({ action: 'project', conversationId, cwd: null }); }
     catch { setControlError('项目目录未能移除，请重试。'); }
     finally { setChanging(false); }
   }
 
-  useEffect(() => { void composer.restore(conversationId); }, [conversationId]);
   // A lost reply is decided only by a fresh snapshot; keep reading until one arrives.
   useEffect(() => {
     if (phase.kind !== 'checking') return;

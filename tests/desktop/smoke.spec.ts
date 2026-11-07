@@ -3,7 +3,8 @@
 import type { Page } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, expect, ANSWER, PARTIAL } from './fixtures.js';
+import { test, expect, call, value, ANSWER, PARTIAL } from './fixtures.js';
+import type { ComposerValue, ConversationList, ConversationMetadata, Health, ModelSettings } from '@wivyn/accord';
 
 const composer = (page: Page) => page.getByRole('textbox', { name: '消息', exact: true });
 const send = (page: Page) => page.getByRole('button', { name: '发送', exact: true });
@@ -134,21 +135,34 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
   await expect(send(page)).toBeDisabled();
   expect(await page.evaluate(() => ({ node: typeof (globalThis as any).require, process: typeof (globalThis as any).process, origin: location.href })))
     .toEqual({ node: 'undefined', process: 'undefined', origin: 'wivyn://app/index.html' });
-  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['answerAsk', 'cancelTurn', 'capabilities', 'chooseConversationProject', 'composer', 'createConversation', 'getConversation', 'getHealth', 'listConversations', 'openLink', 'pins', 'selectConversation', 'settings', 'submitMessage', 'updateConversation']);
+  // One channel: the preload knows no feature (ADR-0017).
+  expect(await page.evaluate(() => Object.keys(window.wivyn).sort())).toEqual(['call', 'on']);
   expect(await app.evaluate(({ BrowserWindow }) => {
     const prefs = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
     return { nodeIntegration: prefs.nodeIntegration, contextIsolation: prefs.contextIsolation, sandbox: prefs.sandbox };
   })).toEqual({ nodeIntegration: false, contextIsolation: true, sandbox: true });
-  // The Engine is reachable only through the private bridge, and the bridge validates every payload.
+  // Heartwood is reachable only through the channel. Main checks the envelope and Heartwood each method's input.
   expect(await page.evaluate(async () => { try { await fetch('http://127.0.0.1:4318/health'); return true; } catch { return false; } })).toBe(false);
-  expect(await page.evaluate(async () => { try { await window.wivyn.submitMessage({ unexpected: true } as any); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
-  expect(await page.evaluate(async () => {
-    const read = window.wivyn.settings.skill as unknown as (...args: unknown[]) => Promise<unknown>;
-    return Promise.all([[], ['../arbitrary'], ['a'.repeat(64), true]].map(args => read(...args).then(() => 'accepted', () => 'rejected')));
-  })).toEqual(['rejected', 'rejected', 'rejected']);
+  const code = async (vine: string, method: string, input: unknown) => { const reply = await call(page, vine, method, input); return reply.ok ? 'ok' : reply.code; };
+  expect(await Promise.all([
+    code('conversations', 'submit', { unexpected: true }),
+    code('graft', 'read', { name: '../arbitrary' }),
+    code('Conversations', 'list', {}),
+    code('conversations', '__proto__', {}),
+    code('shell', 'exec', { command: 'ls' }),
+    code('conversations', 'nuke', {}),
+    code('conversations', 'submit', { message: 'x'.repeat(300_000) }),
+  ])).toEqual(['invalid_input', 'invalid_input', 'invalid_call', 'invalid_call', 'unknown_vine', 'unknown_method', 'call_too_large']);
+  // Heartwood's events reach the window.
+  const changed = await page.evaluate(() => new Promise<string>(resolve => {
+    const off = window.wivyn.on(event => { if (event.vine === 'conversations' && event.event === 'changed') { off(); resolve((event.payload as { conversationId: string }).conversationId); } });
+    const conversationId = crypto.randomUUID();
+    void window.wivyn.call('conversations', 'create', { conversationId });
+  }));
+  expect(changed).toMatch(/^[0-9a-f-]{36}$/);
   expect(await page.evaluate(() => window.open('https://example.com'))).toBeNull();
   // Links leave the window only through Main, which refuses other schemes and files that do not exist.
-  expect(await page.evaluate(() => Promise.all(['javascript:alert(1)', 'missing-file.ts'].map(target => window.wivyn.openLink(target).then(() => 'opened', (error: Error) => error.message)))))
+  expect(await Promise.all(['javascript:alert(1)', 'missing-file.ts'].map(target => code('desktop', 'openLink', { target, cwd: null }))))
     .toEqual(['invalid_link', 'file_unavailable']);
   await app.evaluate(({ BrowserWindow }) => {
     const result = { rejected: false };
@@ -164,7 +178,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
     await extra.loadURL('wivyn://app/index.html');
   });
   const untrusted = await extraWindow;
-  expect(await untrusted.evaluate(async () => { try { await window.wivyn.getHealth(); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
+  expect(await untrusted.evaluate(async () => { try { await window.wivyn.call('trellis', 'health', {}); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   await untrusted.close();
   expect(desktop.calls()).toBe(0);
 });
@@ -174,14 +188,14 @@ test('project picker cancel, grouping, native persistence and keyless restart', 
   await expect(composer(page)).toBeVisible();
   await app.evaluate(({ dialog }) => { dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] }); });
   await projectAction(page, '选择项目目录');
-  expect(await page.evaluate(async () => (await window.wivyn.listConversations()).conversations[0]!.project)).toBeNull();
+  expect((await value<ConversationList>(page, 'conversations', 'list')).conversations[0]!.project).toBeNull();
   const project = await app.evaluate(async ({ dialog, app }) => {
     const cwd = app.getPath('userData');
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [cwd] });
     return cwd;
   });
   await projectAction(page, '选择项目目录');
-  await expect.poll(() => page.evaluate(async () => (await window.wivyn.listConversations()).conversations[0]!.project?.cwd)).toBe(project);
+  await expect.poll(async () => (await value<ConversationList>(page, 'conversations', 'list')).conversations[0]!.project?.cwd).toBe(project);
   await expect(sidebar(page).getByRole('button', { name: 'chromium', exact: true })).toBeVisible();
   await expect(projectChip(page)).toHaveAccessibleName(/^项目目录：/);
   await desktop.capture('conversation-project');
@@ -197,18 +211,16 @@ test('project picker cancel, grouping, native persistence and keyless restart', 
 test('a sent message is answered once and survives a full quit', async ({ desktop }) => {
   let { page } = await desktop.launch();
   await expect(composer(page)).toBeVisible();
-  const initial = await page.evaluate(() => window.wivyn.listConversations());
+  const initial = await value<ConversationList>(page, 'conversations', 'list');
   expect(initial.selectedConversationId).not.toBeNull();
-  expect(JSON.parse(await readFile(join(desktop.directory, 'desktop-selection.json'), 'utf8')))
-    .toEqual({ schemaVersion: 1, conversationId: initial.selectedConversationId });
   await sendMessage(page, 'Synthetic desktop durability diagnostic.');
   await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(1);
   await expect(composer(page)).toHaveValue('');
   await desktop.capture('conversation-answered');
   await desktop.stop('window');
-  // The selection is saved too, so the relaunched window opens on the same conversation.
+  // Heartwood saves the selection too, so the relaunched window opens on the same conversation.
   ({ page } = await desktop.launch({ keyless: true }));
-  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(initial.selectedConversationId);
+  expect((await value<ConversationList>(page, 'conversations', 'list')).selectedConversationId).toBe(initial.selectedConversationId);
   await expect(transcript(page).getByRole('region', { name: '一轮对话' })).toHaveCount(1);
   await expect(transcript(page)).toContainText('Synthetic desktop durability diagnostic.');
   await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(1);
@@ -231,19 +243,6 @@ test('a real file change opens its durable diff after a full quit', async ({ des
   await expect(summary().getByText('Durable file content.', { exact: true })).toBeVisible();
   expect(desktop.calls()).toBe(2);
   await desktop.capture('turn-changes-reopened');
-});
-
-test('startup replaces a saved ID missing from the Engine registry', async ({ desktop }) => {
-  let { page } = await desktop.launch({ keyless: true });
-  await expect(composer(page)).toBeVisible();
-  const initial = await page.evaluate(() => window.wivyn.listConversations());
-  await desktop.stop();
-  await writeFile(join(desktop.directory, 'desktop-selection.json'), JSON.stringify({ schemaVersion: 1, conversationId: '00000000-0000-4000-8000-000000000099' }));
-  ({ page } = await desktop.launch({ keyless: true }));
-  await expect(composer(page)).toBeVisible();
-  expect((await page.evaluate(() => window.wivyn.listConversations())).selectedConversationId).toBe(initial.selectedConversationId);
-  expect(JSON.parse(await readFile(join(desktop.directory, 'desktop-selection.json'), 'utf8')).conversationId).toBe(initial.selectedConversationId);
-  expect(desktop.calls()).toBe(0);
 });
 
 test('provider failure is shown and does not invent an answer', async ({ desktop }) => {
@@ -365,11 +364,11 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await page.getByRole('option', { name: 'offline', exact: true }).click();
   await page.getByRole('button', { name: '测试连接', exact: true }).click();
   await expect(page.getByText('连接成功，所选模型已返回有效回复。草稿尚未保存。')).toBeVisible();
-  expect((await page.evaluate(() => window.wivyn.settings.get())).modelSource).toBe('none');
+  expect((await value<ModelSettings>(page, 'models', 'settings')).modelSource).toBe('none');
   await page.getByRole('button', { name: '保存模型', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: '模型配置已保存并立即应用' })).toBeVisible();
   await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
-  const saved = await page.evaluate(() => window.wivyn.settings.get());
+  const saved = await value<ModelSettings>(page, 'models', 'settings');
   expect(JSON.stringify(saved)).not.toContain('offline-fixture-key');
   expect(saved.modelSource).toBe('file');
   await expect(page.getByLabel('当前生效配置')).toContainText('~/.wivyn/config.json');
@@ -382,11 +381,11 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await page.getByRole('button', { name: '模型：offline', exact: true }).click();
   await page.getByRole('menuitem', { name: /^offline-second/ }).click();
   await expect(page.getByRole('button', { name: '模型：offline-second', exact: true })).toBeVisible();
-  const conversations = await page.evaluate(() => window.wivyn.listConversations());
-  const firstId = conversations.selectedConversationId!;
-  const second = await page.evaluate(async () => window.wivyn.createConversation(crypto.randomUUID()));
-  expect((await page.evaluate(id => window.wivyn.composer.get(id), second.conversationId)).current).toBe('offline');
-  expect((await page.evaluate(id => window.wivyn.composer.get(id), firstId)).current).toBe('offline-second');
+  const firstId = (await value<ConversationList>(page, 'conversations', 'list')).selectedConversationId!;
+  const second = await value<ConversationMetadata>(page, 'conversations', 'create', { conversationId: crypto.randomUUID() });
+  const current = async (conversationId: string) => (await value<ComposerValue>(page, 'models', 'composer', { conversationId })).current;
+  expect(await current(second.conversationId)).toBe('offline');
+  expect(await current(firstId)).toBe('offline-second');
   await expect(page.getByLabel(/上下文已用/)).toBeVisible();
   await desktop.capture('settings-model-live');
   await desktop.stop();
@@ -394,7 +393,7 @@ test('model Settings saves a write-only key, enables sending live and survives a
   await openSettings(page);
   await expect(page.getByLabel('模型 ID', { exact: true })).toHaveValue('offline');
   await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
-  expect((await page.evaluate(() => window.wivyn.getHealth())).agent).toBe('ready');
-  expect((await page.evaluate(id => window.wivyn.composer.get(id), firstId)).current).toBe('offline-second');
-  expect((await page.evaluate(id => window.wivyn.composer.get(id), second.conversationId)).current).toBe('offline');
+  expect((await value<Health>(page, 'trellis', 'health')).agent).toBe('ready');
+  expect(await current(firstId)).toBe('offline-second');
+  expect(await current(second.conversationId)).toBe('offline');
 });

@@ -1,8 +1,9 @@
 // Development-only stand-in for the preload bridge, so the UI can be designed in a plain browser.
 // Never imported by src/ and never part of `vite build`. Every sample value is parsed by its contract.
 import {
-  ConversationMetadataSchema, ConversationPinsSchema, DesktopConversationListSchema, HealthSchema,
-  type ConversationMetadata, type ConversationPins, type DesktopBridge,
+  ConversationListSchema, ConversationMetadataSchema, ConversationPinsSchema, HealthSchema, implement, VineError,
+  activity, ask, conversations as conversationsContract, desktop, graft, mcp, models, pins as pinsContract, trellis,
+  type ConversationMetadata, type ConversationPins, type Implementation, type WivynBridge,
 } from '@wivyn/accord';
 import { toast } from 'sonner';
 import { transcriptPreview } from './transcript';
@@ -27,44 +28,58 @@ let pins: ConversationPins = ConversationPinsSchema.parse({ revision: 1, convers
 // ?pins=lose drops the reply of the next pin write after applying it, to exercise the retry path.
 let loseNextPinReply = params.get('pins') === 'lose';
 const pinReply = () => {
-  if (loseNextPinReply) { loseNextPinReply = false; return Promise.reject(new Error('runtime_unavailable')); }
+  if (loseNextPinReply) { loseNextPinReply = false; return Promise.reject(new VineError('runtime_unavailable')); }
   return Promise.resolve(pins);
 };
 
-const unavailable = (name: string) => () => {
-  console.warn(`[preview] window.wivyn.${name} is not mocked`);
-  return Promise.reject(new Error('Not available in the design preview'));
-};
-
 const transcript = transcriptPreview(params, conversations);
-const implemented: Partial<DesktopBridge> = {
-  settings: {
+const vines: Implementation[] = [
+  implement(models, {
+    async settings() { return { modelSource: 'none' as const, model: null }; },
+    async save(input) { return { modelSource: 'file' as const, model: { providers: input.providers.map(({ apiKey: _, ...p }) => ({ ...p, configured: true })), defaultModel: input.defaultModel, compaction: input.compaction, configured: true } }; },
     async discover() { return []; },
-    async test() {},
-    async get() { return { modelSource: 'none', model: null, skills: [{ name: 'example', description: '示例工作流程', path: '~/.wivyn/skills/example/SKILL.md' }], vines: [{ name: 'Pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', status: 'loaded' as const }, { name: 'Web', description: '网页读取与搜索（web_fetch 开箱即用，web_search 读取 ~/.wivyn/web.json）', status: 'loaded' as const }] }; },
-    async model(input) { return { modelSource: 'file', model: { providers: input.providers.map(({ apiKey: _, ...p }) => ({ ...p, configured: true })), defaultModel: input.defaultModel, compaction: input.compaction, configured: true }, skills: [], vines: [] }; },
-    async skill(name) { return { name, description: '示例工作流程', path: `~/.wivyn/skills/${name}/SKILL.md`, instructions: '按需读取说明，执行后检查结果。' }; },
-  },
-  getConversation: transcript.getConversation,
-  submitMessage: transcript.submitMessage,
-  cancelTurn: transcript.cancelTurn,
-  answerAsk: transcript.answerAsk,
+    async test() { return null; },
+    async composer({ conversationId }) { return { conversationId, models: [{ id: 'preview', label: 'preview', provider: 'preview' }], current: 'preview', currentProvider: 'preview', context: null }; },
+    async choose({ conversationId, modelId }) { return { conversationId, models: [{ id: modelId, label: modelId, provider: 'preview' }], current: modelId, currentProvider: 'preview', context: null }; },
+  }),
+  implement(graft, {
+    async list() { return [{ name: 'example', description: '示例工作流程', path: '~/.wivyn/skills/example/SKILL.md' }]; },
+    async read({ name }) { return { name, description: '示例工作流程', path: `~/.wivyn/skills/${name}/SKILL.md`, instructions: '按需读取说明，执行后检查结果。' }; },
+  }),
+  implement(mcp, { async list() { return []; } }),
+  implement(trellis, {
+    async health() {
+      if (engineDown) throw new VineError('runtime_unavailable');
+      return HealthSchema.parse({ schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent });
+    },
+    async vines() { return [{ name: 'Pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', status: 'loaded' as const }, { name: 'Web', description: '网页读取与搜索（web_fetch 开箱即用，web_search 读取 ~/.wivyn/web.json）', status: 'loaded' as const }]; },
+  }),
   // The browser preview has no Main; a link names what would open.
-  openLink: async target => { toast.message(`将打开：${target}`); },
-  capabilities: transcript.capabilities,
-  getHealth: async () => {
-    if (engineDown) throw new Error('runtime_unavailable');
-    return HealthSchema.parse({ schemaVersion: 1, service: 'wivyn-engine', status: 'ok', runtime: 'pi-durable', agent });
-  },
-  listConversations: async () => DesktopConversationListSchema.parse({ schemaVersion: 2, conversations: [...conversations], selectedConversationId: selected, selectionWarning: null }),
-  selectConversation: async id => { selected = id; },
-  updateConversation: async input => {
-    const index = conversations.findIndex(item => item.conversationId === input.conversationId);
-    const entry = ConversationMetadataSchema.parse({ ...conversations[index]!, ...(input.action === 'archive' ? { archived: input.archived } : input.action === 'rename' ? { title: input.title } : { project: input.cwd ? { cwd: input.cwd, branch: null } : null }) });
-    conversations[index] = entry;
-    return entry;
-  },
-  pins: {
+  implement(desktop, {
+    async chooseDirectory() { return '/Users/preview/project'; },
+    async openLink({ target }) { toast.message(`将打开：${target}`); return null; },
+  }),
+  implement(activity, transcript.activity),
+  implement(ask, transcript.ask),
+  implement(conversationsContract, {
+    ...transcript.transcript,
+    list: async () => ConversationListSchema.parse({ conversations: [...conversations], selectedConversationId: selected }),
+    select: async ({ conversationId }) => { selected = conversationId; return null; },
+    update: async input => {
+      const index = conversations.findIndex(item => item.conversationId === input.conversationId);
+      if (index < 0) throw new VineError('unknown_conversation');
+      const entry = ConversationMetadataSchema.parse({ ...conversations[index]!, ...(input.action === 'archive' ? { archived: input.archived } : input.action === 'rename' ? { title: input.title } : { project: input.cwd ? { cwd: input.cwd, branch: null } : null }) });
+      conversations[index] = entry;
+      return entry;
+    },
+    create: async ({ conversationId }) => {
+      const now = new Date().toISOString();
+      const entry = ConversationMetadataSchema.parse({ conversationId, title: '新对话', createdAt: now, updatedAt: now, archived: false });
+      conversations.push(entry);
+      return entry;
+    },
+  }),
+  implement(pinsContract, {
     read: async () => pins,
     set: async ({ conversationId, pinned }) => {
       const rest = pins.conversationIds.filter(id => id !== conversationId);
@@ -72,24 +87,21 @@ const implemented: Partial<DesktopBridge> = {
       return pinReply();
     },
     reorder: async ({ expectedRevision, conversationIds }) => {
-      if (expectedRevision !== pins.revision) throw new Error('pins_conflict');
+      if (expectedRevision !== pins.revision) throw new VineError('pins_conflict');
       pins = ConversationPinsSchema.parse({ manualOrder: true, revision: pins.revision + 1, conversationIds });
       return pinReply();
     },
-  },
-  createConversation: async id => {
-    const now = new Date().toISOString();
-    const entry = ConversationMetadataSchema.parse({ conversationId: id, title: '新对话', createdAt: now, updatedAt: now, archived: false });
-    conversations.push(entry);
-    return entry;
-  },
-};
+  }),
+];
 
-// Methods the preview does not back yet reject loudly, so a missing mock is easy to trace.
-window.wivyn = new Proxy(implemented, {
-  get: (target, key) => {
-    if (typeof key === 'symbol' || key === 'then') return undefined;
-    if (key in target) return target[key as keyof DesktopBridge];
-    return unavailable(key);
+/** The same contracts as the desktop, answered in the page: inputs and outputs are validated exactly as Heartwood would. */
+const bridge: WivynBridge = {
+  async call(vine, method, input = {}) {
+    const target = vines.find(item => item.name === vine);
+    if (!target) throw new Error('unknown_vine');
+    try { return await target.call(method, input); }
+    catch (error) { throw new Error(error instanceof VineError ? error.code : 'vine_failed'); }
   },
-}) as DesktopBridge;
+  on: () => () => {},
+};
+window.wivyn = bridge;

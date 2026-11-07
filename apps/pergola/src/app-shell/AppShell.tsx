@@ -5,6 +5,7 @@ import { useComposer } from '@/composer/use-composer';
 import { ArchiveSection } from '@/settings/ArchiveSection';
 import { SettingsPage } from '@/settings/SettingsPage';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { vines } from '@/lib/bridge';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { ConversationTranscript } from '@/transcript/ConversationTranscript';
 import type { ReadingPosition } from '@/transcript/model';
@@ -24,7 +25,7 @@ const noConversations: never[] = [];
  */
 export function AppShell() {
   const { page, mode, go, sidebarOpen, setSidebarOpen } = useShell();
-  const [health] = useBridgeRead(wivyn => wivyn.getHealth(), { everyMs: 2000 });
+  const [health] = useBridgeRead(() => vines.trellis.health({}), { everyMs: 2000 });
   const [graceOver, setGraceOver] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setGraceOver(true), STARTUP_GRACE_MS); return () => clearTimeout(timer); }, []);
   const engine = engineOf(health, graceOver || health.status === 'ready');
@@ -37,7 +38,7 @@ export function AppShell() {
   const current = list?.conversations.find(item => item.conversationId === list.selectedConversationId);
   const transcript = useTranscriptState(current?.conversationId ?? '');
   const { phase, turn } = useComposer(current?.conversationId ?? '');
-  const hasContent = transcript.read.status === 'failed' || transcript.items.length > 0 || (transcript.read.status === 'ready' && (transcript.read.value.snapshot.turns.length > 0 || transcript.read.value.pending !== null)) || Boolean(turn) || ['sending', 'checking', 'unresolved'].includes(phase.kind);
+  const hasContent = transcript.read.status === 'failed' || transcript.items.length > 0 || (transcript.read.status === 'ready' && transcript.read.value.turns.length > 0) || Boolean(turn) || ['sending', 'checking', 'unresolved'].includes(phase.kind);
   const titles = useMemo(() => new Map(list?.conversations.map(item => [item.conversationId, item.title])), [list]);
   const openConversation = (conversationId: string) => { go('conversation'); void conversations.select(conversationId); };
   const writable = engine === 'ready' || engine === 'no_model';
@@ -61,7 +62,7 @@ export function AppShell() {
             <div className="relative flex min-h-0 flex-1 flex-col" data-conversation-layout={hasContent ? 'docked' : 'empty'}>
               {/* The wisteria stays behind the whole conversation (WIVYN-49), quieter once there is something to read. */}
               <ConversationBackdrop quiet={hasContent} />
-              <div className={hasContent ? 'relative flex min-h-0 flex-1 flex-col' : 'hidden'}><ConversationTranscript key={current.conversationId} conversationId={current.conversationId} positions={positions.current} writable={engine === 'ready' || engine === 'no_model'} /></div>
+              <div className={hasContent ? 'relative flex min-h-0 flex-1 flex-col' : 'hidden'}><ConversationTranscript key={current.conversationId} conversationId={current.conversationId} cwd={current.project?.cwd ?? null} positions={positions.current} writable={engine === 'ready' || engine === 'no_model'} /></div>
               {/* The same Composer instance docks after the first send: the start page's art and words are siblings, never its parents. */}
               <div className={hasContent ? 'relative' : 'relative flex flex-1 flex-col items-center justify-center pb-[8%]'}>
                 {!hasContent && <StartHeading />}

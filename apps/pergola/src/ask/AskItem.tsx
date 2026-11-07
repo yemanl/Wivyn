@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Ask } from '@wivyn/accord';
-import { bridge } from '@/lib/bridge';
+import { vines } from '@/lib/bridge';
 import { AskCard } from './AskCard';
 
 const NOTICES: Record<string, string> = {
@@ -23,11 +23,10 @@ export function AskItem({ conversationId, callId, ask, writable }: { conversatio
     setSending(true);
     setNotice(undefined);
     try {
-      const reply = await bridge().answerAsk({ conversationId, callId, answer: text });
+      const reply = await vines.ask.answer({ conversationId, callId, answer: text });
       setSent(reply.answer);
     } catch (error) {
-      const code = error instanceof Error ? error.message.split(': ').at(-1) ?? '' : '';
-      setNotice(NOTICES[code] ?? '回答没有送达，可以再试一次。');
+      setNotice(NOTICES[error instanceof Error ? error.message : ''] ?? '回答没有送达，可以再试一次。');
     } finally {
       setSending(false);
     }

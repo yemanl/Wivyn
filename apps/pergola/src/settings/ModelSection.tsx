@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { inferModelCapabilities, ModelInputSchema, ModelProbeInputSchema, type CompactionPreference, type ConfiguredModel, type ModelInput, type ProviderInput, type SettingsValue } from '@wivyn/accord';
+import { inferModelCapabilities, ModelInputSchema, ModelProbeInputSchema, type CompactionPreference, type ConfiguredModel, type ModelInput, type ModelSettings, type ProviderInput } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { bridge } from '@/lib/bridge';
+import { vines } from '@/lib/bridge';
 import { createDraftIdentity, sameModelEndpoint } from './model-draft';
 
 const errors: Record<string, string> = {
@@ -50,7 +50,7 @@ function previewCompaction(limit: number, compaction: CompactionPreference) {
 
 type DraftProvider = Omit<ProviderInput, 'apiKey'> & { apiKey: string; primaryModelId: string };
 
-function initialDraft(value: SettingsValue): { providers: DraftProvider[]; defaultModel: { provider: string; modelId: string }; compaction: CompactionPreference } {
+function initialDraft(value: ModelSettings): { providers: DraftProvider[]; defaultModel: { provider: string; modelId: string }; compaction: CompactionPreference } {
   if (value.model && value.model.providers.length > 0) {
     return {
       providers: value.model.providers.map(p => ({
@@ -86,7 +86,7 @@ function makeModel(id: string, existing?: ConfiguredModel): ConfiguredModel {
   return { id, ...inferModelCapabilities(id) };
 }
 
-export function ModelSection({ value, writable, onSaved, active = true }: { active?: boolean; value: SettingsValue; writable: boolean; onSaved(value: SettingsValue): void }) {
+export function ModelSection({ value, writable, onSaved, active = true }: { active?: boolean; value: ModelSettings; writable: boolean; onSaved(value: ModelSettings): void }) {
   const [draft, setDraft] = useState(() => initialDraft(value));
   const [selectedId, setSelectedId] = useState(() => draft.providers[0]?.id ?? 'wivyn-gateway');
   const [customModelId, setCustomModelId] = useState('');
@@ -261,15 +261,15 @@ export function ModelSection({ value, writable, onSaved, active = true }: { acti
     setBusy(action); setMessage(''); setError('');
     try {
       if (action === 'discover') {
-        const found = await bridge().settings.discover({ ...probePayload, modelId: '' });
+        const found = await vines.models.discover({ ...probePayload, modelId: '' });
         if (!identity.current.current(token)) return;
         setDiscovered(found);
         setMessage(found.length ? `已发现 ${found.length} 个模型，可选择或手动填写。` : '服务未返回模型，请手动填写模型 ID。');
       } else if (action === 'test') {
-        await bridge().settings.test({ ...probePayload, modelId: testModelId ?? probePayload.modelId });
+        await vines.models.test({ ...probePayload, modelId: testModelId ?? probePayload.modelId });
         if (identity.current.current(token)) setMessage('连接成功，所选模型已返回有效回复。草稿尚未保存。');
       } else {
-        const saved = await bridge().settings.model(built);
+        const saved = await vines.models.save(built);
         onSaved(saved);
         setDraft(current => ({ ...current, providers: current.providers.map(p => ({ ...p, apiKey: '' })) }));
         setBusy(null);

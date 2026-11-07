@@ -1,2 +1,2 @@
-import { startDesktop } from './desktop-service.js';
+import { startDesktop } from './serve.js';
 await startDesktop();

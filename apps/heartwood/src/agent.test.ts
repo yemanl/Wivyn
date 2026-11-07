@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
-import { SnapshotSchema, SubmissionSchema } from '@wivyn/accord';
-import { AdmissionError, openAgent } from './agent.js';
+import { errorCode, SnapshotSchema, SubmissionSchema } from '@wivyn/accord';
+import { openAgent } from './agent.js';
 import type { Agent } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
 
@@ -54,13 +54,13 @@ test('SQLite commits real Harness answers, stable identity and request deduplica
     await assert.rejects(openAgent({ dataDirectory: directory, provider: gateway.config() }), /locked/);
     const before = await agent.snapshot();
     const input = SubmissionSchema.parse({ schemaVersion: 1, conversationId: before.conversationId, requestId: randomUUID(), message: 'Synthetic durability diagnostic.' });
-    await assert.rejects(agent.submit({ ...input, conversationId: SubmissionSchema.shape.conversationId.parse(randomUUID()) }), error => error instanceof AdmissionError && error.status === 404);
+    await assert.rejects(agent.submit({ ...input, conversationId: SubmissionSchema.shape.conversationId.parse(randomUUID()) }), error => errorCode(error) === 'unknown_conversation');
     await Promise.all([agent.submit(input), agent.submit(input)]);
     const answer = await settled(agent);
     assert.equal(outcomes(answer).length, 1);
     assert.deepEqual(outcomes(answer)[0]?.outcome, { status: 'answered', answer: 'Deterministic answer.' });
     assert.equal(gateway.calls(), 1);
-    await assert.rejects(agent.submit({ ...input, message: 'Different payload.' }), error => error instanceof AdmissionError && error.status === 409);
+    await assert.rejects(agent.submit({ ...input, message: 'Different payload.' }), error => errorCode(error) === 'request_id_conflict');
     await agent.close();
     agent = await openAgent({ dataDirectory: directory, provider: gateway.config() });
     const reopened = await agent.snapshot();
@@ -136,8 +136,8 @@ test('cancelTurn aborts a held turn, keeps the saved message and the generated p
     assert.equal(snapshot.progress.state, 'idle');
     // Settled fast path: the same cancel repeats the same terminal outcome without new native work.
     assert.deepEqual(await agent.cancelTurn(turn), { requestId: input.requestId, outcome: { status: 'cancelled' } });
-    await assert.rejects(agent.cancelTurn({ ...turn, requestId: randomUUID() }), error => error instanceof AdmissionError && error.status === 404 && error.code === 'unknown_request');
-    await assert.rejects(agent.cancelTurn({ conversationId: randomUUID(), requestId: input.requestId }), error => error instanceof AdmissionError && error.status === 404 && error.code === 'unknown_conversation');
+    await assert.rejects(agent.cancelTurn({ ...turn, requestId: randomUUID() }), error => errorCode(error) === 'unknown_request');
+    await assert.rejects(agent.cancelTurn({ conversationId: randomUUID(), requestId: input.requestId }), error => errorCode(error) === 'unknown_conversation');
     await agent.close();
     agent = await openAgent({ dataDirectory: directory, provider: gateway.config() });
     const reopened = await agent.snapshot();

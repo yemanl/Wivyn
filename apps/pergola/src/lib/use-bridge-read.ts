@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { bridge } from './bridge';
-import type { DesktopBridge } from '@wivyn/accord';
 
 export type BridgeRead<T> =
   | { status: 'loading' }
@@ -15,10 +13,10 @@ type Options = {
 };
 
 /**
- * Reads Engine data through the bridge, optionally polling, and again on reload(). Writes never go
- * through here, but a write that replies with the new state can hand it to replace().
+ * Reads Vine data, optionally polling, and again on reload(). Writes never go through here, but a write that
+ * replies with the new state can hand it to replace().
  */
-export function useBridgeRead<T>(read: (wivyn: DesktopBridge, signal: AbortSignal) => Promise<T>, { deps = [], everyMs }: Options = {}) {
+export function useBridgeRead<T>(read: (signal: AbortSignal) => Promise<T>, { deps = [], everyMs }: Options = {}) {
   const [state, setState] = useState<BridgeRead<T>>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt(n => n + 1), []);
@@ -39,7 +37,7 @@ export function useBridgeRead<T>(read: (wivyn: DesktopBridge, signal: AbortSigna
       const started = generation.current;
       Promise.resolve().then(() => {
         controller.signal.throwIfAborted();
-        return latest.current(bridge(), controller.signal);
+        return latest.current(controller.signal);
       }).then(
         value => { if (live && started === generation.current) setState({ status: 'ready', value }); },
         (error: unknown) => { if (live && started === generation.current) setState({ status: 'failed', error: error instanceof Error ? error.message : 'runtime_unavailable' }); },

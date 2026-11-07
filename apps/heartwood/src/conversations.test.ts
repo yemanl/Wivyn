@@ -13,7 +13,6 @@ import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite
 import { SubmissionSchema } from '@wivyn/accord';
 import { openAgent, type Agent } from './agent.js';
 import { providerFromEnvironment } from './provider.js';
-import { readPending, writePending } from '../../desktop/src/pending.js';
 
 async function until(check: () => Promise<boolean> | boolean) {
   for (let i = 0; i < 400; i++) { if (await check()) return; await pause(10); }
@@ -112,8 +111,6 @@ test('native A/B answers with a withheld client ACK close twice, release storage
     const a = (await agent.snapshot()).conversationId;
     const b = (await agent.createConversation()).conversationId;
     const ai = input(a, 'A waiting for ACK'), bi = input(b, 'B commits before A timeout');
-    const journal = join(f.directory, 'desktop-pending.json');
-    await writePending(journal, [ai]);
     let ackSettled = false;
     // The Engine commits normally. Only the client's admission reply is held,
     // matching the failing Electron journey's lost-ACK boundary, not model work.
@@ -122,7 +119,6 @@ test('native A/B answers with a withheld client ACK close twice, release storage
     await agent.submit(bi);
     const saved = [await answered(agent, a), await answered(agent, b)];
     assert.equal(ackSettled, false);
-    assert.deepEqual(await readPending(journal), [ai]);
     for (const [index, request] of [ai, bi].entries()) {
       assert.deepEqual(outcomes(saved[index]!), [{ requestId: request.requestId, message: request.message, durable: true, outcome: { status: 'answered', answer: 'Answer: ' + request.message } }]);
     }
@@ -136,7 +132,6 @@ test('native A/B answers with a withheld client ACK close twice, release storage
     // Configured reopen, exact reads and the second shutdown must not replay either committed chat request.
     agent = await openAgent({ dataDirectory: f.directory, provider: f.provider });
     for (const [index, id] of [a, b].entries()) assert.deepEqual(outcomes(await agent.snapshot(id)), outcomes(saved[index]!));
-    assert.deepEqual(await readPending(journal), [ai]);
     await agent.close();
     await assert.rejects(stat(join(f.directory, 'engine.lock')), { code: 'ENOENT' });
     assert.equal(chatCalls().length, 2);

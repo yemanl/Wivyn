@@ -1,6 +1,6 @@
 # Heartwood
 
-Heartwood owns one Pi Durable Harness, the provider configuration and SQLite. `desktop.ts` starts the private Electron utility-process service (`desktop-service.ts`); `agent.ts` binds the runtime; `transcript.ts` projects native Rings into the [transcript contract](../../docs/CONTRACTS.md#transcript-v2-wivyn-36).
+Heartwood owns one Pi Durable Harness, the provider configuration and SQLite. `desktop.ts` is the utility-process entry; `serve.ts` opens the agent and serves the built-in Vines over the private parent port (`trellis/channel.ts`, `trellis/host.ts`, `built-ins.ts`); `agent.ts` binds the runtime; `transcript.ts` projects native Rings into the [transcript contract](../../docs/CONTRACTS.md#transcript-v2-wivyn-36).
 
 ## What every conversation gets
 

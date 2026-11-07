@@ -1,11 +1,25 @@
-import type { DesktopBridge } from '@wivyn/accord';
+import { activity, ask, conversations, createClient, desktop, graft, mcp, models, pins, trellis, type WivynBridge } from '@wivyn/accord';
 
 declare global {
-  interface Window { wivyn?: DesktopBridge }
+  interface Window { wivyn?: WivynBridge }
 }
 
-/** The preload bridge is the renderer's only way to reach the Engine. It validates every reply. */
-export function bridge(): DesktopBridge {
+/** The preload's one channel: the renderer's only way out of the window. */
+export function bridge(): WivynBridge {
   if (!window.wivyn) throw new Error('bridge_unavailable');
   return window.wivyn;
 }
+
+/** The built-in Vines. Each client checks its input before sending and the reply before returning it. */
+export const vines = {
+  activity: createClient(activity, bridge),
+  ask: createClient(ask, bridge),
+  conversations: createClient(conversations, bridge),
+  desktop: createClient(desktop, bridge),
+  graft: createClient(graft, bridge),
+  mcp: createClient(mcp, bridge),
+  models: createClient(models, bridge),
+  pins: createClient(pins, bridge),
+  trellis: createClient(trellis, bridge),
+};
+export type Vines = typeof vines;

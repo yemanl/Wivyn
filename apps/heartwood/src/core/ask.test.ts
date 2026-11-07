@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
-import { SubmissionSchema, type TranscriptItem } from '@wivyn/accord';
-import { AdmissionError, openAgent, type Agent } from '../agent.js';
+import { errorCode, SubmissionSchema, type TranscriptItem } from '@wivyn/accord';
+import { openAgent, type Agent } from '../agent.js';
 import { providerFromEnvironment } from '../provider.js';
 
 const chunk = (delta: object, finish: string | null = null) =>
@@ -15,7 +15,7 @@ const chunk = (delta: object, finish: string | null = null) =>
 const askCall = (id: string) => chunk({ role: 'assistant', tool_calls: [{ index: 0, id, type: 'function', function: { name: 'ask_owner', arguments: JSON.stringify({
   question: 'Delete the unused import?', options: [{ label: 'Delete' }, { label: 'Keep', description: 'Only fix the count' }], allowText: false,
 }) } }] }) + chunk({}, 'tool_calls') + 'data: [DONE]\n\n';
-const rejects = (code: string) => (error: unknown) => error instanceof AdmissionError && error.code === code;
+const rejects = (code: string) => (error: unknown) => errorCode(error) === code;
 
 async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
   for (let i = 0; i < 400; i++) { const value = await read(); if (done(value)) return value; await pause(25); }

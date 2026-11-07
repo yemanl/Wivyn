@@ -5,7 +5,7 @@ import { Client, StreamableHTTPClientTransport, specTypeSchemas, type Tool } fro
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { Type } from '@earendil-works/pi-ai';
 import { defineExtension, defineTool, section, type Extension, type ToolRegistration } from '@earendil-works/pi-durable';
-import type { SettingsValue } from '@wivyn/accord';
+import type { VineStatus } from '@wivyn/accord';
 
 const serverSchema = z.union([
   z.strictObject({ command: z.string().min(1), args: z.array(z.string()).default([]), env: z.record(z.string(), z.string()).default({}), cwd: z.string().optional() }),
@@ -21,7 +21,7 @@ export async function openPlugins(home: string, { connect = true }: { connect?: 
   if (!connect && Object.keys(config.mcpServers).length > 0) throw new Error('private_plugins_require_desktop');
   const clients = new Map<string, Client>();
   const catalog = new Map<string, { server: string; tool: Tool }>();
-  const statuses: SettingsValue['vines'] = [];
+  const statuses: VineStatus[] = [];
   for (const [name, input] of Object.entries(config.mcpServers)) {
     const client = new Client({ name: 'wivyn', version: '2.0.0' }, { inputRequired: { autoFulfill: false }, versionNegotiation: { mode: 'auto' } });
     client.onerror = () => {};

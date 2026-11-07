@@ -23,7 +23,7 @@ Electron's built-in `utilityProcess.fork` is the **preferred worker candidate** 
 - No external web site is required to open or use the application. The renderer is local, not a hosted multi-user website.
 - The renderer **must not** have Node integration or direct system, SQLite, provider credential, Pi Durable, shell or arbitrary filesystem access.
 - Model output and transcript text are **untrusted**; render as text or sanitized Markdown only; never inject untrusted HTML or execute code.
-- Main process validates both IPC origin/sender and the exact input schema. Only narrow operations such as `getHealth`, `getConversation`, `submitMessage`, `shutdown` may cross the bridge. No raw `ipcRenderer`, `send(channel,...)` or generic RPC is exposed.
+- Main validates the IPC sender and the call envelope; Heartwood validates each Vine method's exact input schema ([ADR-0017](DECISIONS/0017-trellis.md)). The preload exposes only `call(vine, method, input)` and `on(listener)`. No raw `ipcRenderer`, Node, filesystem or process access is exposed, and `close` is Main-only.
 - No renderer network route into Heartwood or SQLite: every call goes through Main and the private worker port.
 - Use Electron `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, restrictive CSP, local-only content, disabled unauthorized navigation/popups, and deny permissions by default. Restrict browser-window creation and `shell.openExternal` to validated origins.
 - Desktop main supervises exactly one Engine process per data directory, handles graceful close and startup failure. SIGKILL may leave a stale owner lock; never delete a lock without verified ownership.
@@ -51,15 +51,13 @@ See [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md), [E2E](E2E.md), [SECURITY
 
 ## Verified worker choice in Issue #13
 
-Electron 44.7.2 embeds Node 24.21.0. `utilityProcess.fork` successfully loads the existing Pi Durable 1.2.0 Engine as built ESM and opens engine-owned node:sqlite. Dev and E2E use the same local builds; no externally installed Node is required by the running desktop Engine. Full-app E2E demonstrates answer/reopen/idempotency and graceful Harness shutdown. This validates build output, not installer/ASAR/signing compatibility. Main/preload/renderer details and pending-journal recovery are documented in [host README](../apps/desktop/README.md).
+Electron 44.7.2 embeds Node 24.21.0. `utilityProcess.fork` successfully loads the existing Pi Durable 1.2.0 Engine as built ESM and opens engine-owned node:sqlite. Dev and E2E use the same local builds; no externally installed Node is required by the running desktop Engine. Full-app E2E demonstrates answer/reopen/idempotency and graceful Harness shutdown. This validates build output, not installer/ASAR/signing compatibility. Main/preload/renderer details are documented in [host README](../apps/desktop/README.md).
 
 ## Conversation usage and upgrade
 
-Use **New conversation** in the left sidebar; select any saved title, **Rename**, **Archive** or **Restore**. Archived history remains readable and work remains recoverable; restore to send new messages. No automatic title model calls. Keyless startup permits management/history but cannot submit or resume model work. Main restores the last selected UUID, including archived selections; otherwise it chooses the first unarchived/first real conversation. In-window drafts and reading positions stay with their conversation; ordinary drafts are not persisted on quit.
+Use **New conversation** in the left sidebar; select any saved title, **Rename**, **Archive** or **Restore**. Archived history remains readable and work remains recoverable; restore to send new messages. No automatic title model calls. Keyless startup permits management/history but cannot submit or resume model work. Heartwood keeps the last selected UUID, including archived selections; otherwise the window opens the newest unarchived conversation. In-window drafts and reading positions stay with their conversation; ordinary drafts are not persisted on quit.
 
-Opening an old data directory preserves the root UUID/ledger and bootstraps its session registry. The legacy pending journal is accepted without changing payloads; subsequent writes use the versioned per-conversation format. Back up private data before owner-controlled deployment; do not erase SQLite or journals to fix failed migration. Invalid metadata/journals and stale locks require investigation. See [contracts](CONTRACTS.md) and migration evidence.
-
-If selection preferences are corrupt/unreadable, a visible warning accompanies the deterministic fallback. Navigation remains usable in-memory and the original preference file is preserved for owner repair. A full pending journal rejects new conversation submissions explicitly and keeps an editable unsaved draft; reconcile retained requests to free capacity. See [storage failure behavior](CONTRACTS.md#pr-22-review-fixes-concurrency-and-storage-failures).
+Opening an old data directory preserves the root UUID/ledger and bootstraps its session registry. Back up private data before owner-controlled deployment; do not erase SQLite to fix failed migration. Invalid metadata and stale locks require investigation. Files earlier versions of Main wrote (`desktop-pending.json`, `desktop-selection.json`) are no longer read. See [contracts](CONTRACTS.md).
 
 ## Skills, Vines and live activity
 
