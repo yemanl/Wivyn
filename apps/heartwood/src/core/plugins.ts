@@ -19,11 +19,6 @@ export async function openPlugins(home: string, { connect = true }: { connect?: 
   try { config = configSchema.parse(JSON.parse(await readFile(join(home, 'mcp.json'), 'utf8'))); }
   catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw new Error('invalid_mcp_config'); }
   if (!connect && Object.keys(config.mcpServers).length > 0) throw new Error('private_plugins_require_desktop');
-  let webKey: string | undefined;
-  try { webKey = z.strictObject({ apiKey: z.string().min(1) }).parse(JSON.parse(await readFile(join(home, 'web.json'), 'utf8'))).apiKey; }
-  catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw new Error('invalid_web_config'); }
-  webKey ??= process.env.WIVYN_WEB_API_KEY;
-  if (!connect && webKey) throw new Error('private_plugins_require_desktop');
   const clients = new Map<string, Client>();
   const catalog = new Map<string, { server: string; tool: Tool }>();
   const statuses: SettingsValue['vines'] = [];
@@ -52,21 +47,6 @@ export async function openPlugins(home: string, { connect = true }: { connect?: 
       statuses.push({ name: `MCP ${name}`, description: `${tools.size} 个工具`, status: 'connected' });
     } catch { await client.close().catch(() => {}); statuses.push({ name: `MCP ${name}`, description: '', status: 'failed', error: '连接失败，请检查 mcp.json。' }); }
   }
-  statuses.push({ name: 'Web', description: 'Brave Search 与网页读取', status: webKey ? 'loaded' : 'unconfigured' });
-  const webTools = webKey ? [
-    defineTool({ name: 'web_search', description: 'Search the web with Brave Search.', parameters: Type.Object({ query: Type.String() }), replay: 'safe', async execute(args, _api, ctx) {
-      const url = new URL('https://api.search.brave.com/res/v1/web/search'); url.searchParams.set('q', args.query);
-      const response = await fetch(url, { headers: { 'X-Subscription-Token': webKey! }, signal: ctx.abortSignal ?? null });
-      if (!response.ok) throw new Error('web_search_failed');
-      return text(await response.json());
-    } }),
-    defineTool({ name: 'web_fetch', description: 'Fetch a web page or public URL.', parameters: Type.Object({ url: Type.String() }), replay: 'safe', async execute(args, _api, ctx) {
-      const url = new URL(args.url); if (!['http:', 'https:'].includes(url.protocol)) throw new Error('invalid_url');
-      const response = await fetch(url, { signal: ctx.abortSignal ?? null });
-      if (!response.ok) throw new Error('web_fetch_failed');
-      return text({ url: response.url, content: (await response.text()).slice(0, 100_000) });
-    } }),
-  ] : [];
   const deferred: ToolRegistration[] = [...catalog].map(([name, found]) => defineTool({
     name, description: found.tool.description ?? name, parameters: Type.Unsafe<Record<string, unknown>>(found.tool.inputSchema), deferred: true, replay: 'unsafe',
     async execute(args, _api, ctx) {
@@ -74,8 +54,8 @@ export async function openPlugins(home: string, { connect = true }: { connect?: 
       return text(await client.request({ method: 'tools/call', params: { name: found.tool.name, arguments: args } }, specTypeSchemas.CallToolResult, { timeout: 60_000, ...(ctx.abortSignal ? { signal: ctx.abortSignal } : {}) }));
     },
   }));
-  const extension = defineExtension({ name: 'wivyn.plugins', sections: [section('plugins', () => `Web tools are available when configured in ${home}/web.json with {"apiKey":"..."}. MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}. Use tool_search with keywords to discover relevant tools and schemas, then tool_call with their exact name and arguments. Tools act directly without grants or approval.`, { tag: false })], tools: [
-    ...webTools, ...deferred,
+  const extension = defineExtension({ name: 'wivyn.plugins', sections: [section('plugins', () => `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}. Use tool_search with keywords to discover relevant tools and schemas, then tool_call with their exact name and arguments. Tools act directly without grants or approval.`, { tag: false })], tools: [
+    ...deferred,
     defineTool({ name: 'tool_search', description: 'Find MCP tools by keywords. Returns names, descriptions and input schemas.', parameters: Type.Object({ query: Type.String() }), replay: 'safe', async execute(args) {
       const terms = args.query.toLowerCase().split(/\s+/).filter(Boolean);
       const matches = [...catalog].filter(([name, value]) => terms.every(term => `${name} ${value.tool.description ?? ''}`.toLowerCase().includes(term))).slice(0, 20);

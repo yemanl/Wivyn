@@ -98,7 +98,7 @@ export function projectTranscript({ entries, live, ledger, records, deltas = [] 
     const interrupted = new Set<string>();
     for (const item of items) {
       if (item.requestId !== current || item.type !== 'tool') continue;
-      if (!['read', 'ask_owner', 'memory_read', 'memory_search', 'write', 'edit'].includes(item.name)) incomplete = true;
+      if (!['read', 'ask_owner', 'memory_read', 'memory_search', 'diagram_check', 'web_fetch', 'web_search', 'write', 'edit'].includes(item.name)) incomplete = true;
       if (item.name !== 'write' && item.name !== 'edit') continue;
       if (item.status !== 'done') { incomplete = true; continue; }
       const captures = capturesByCall.get(item.callId);

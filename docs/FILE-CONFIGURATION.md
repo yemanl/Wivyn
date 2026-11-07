@@ -36,11 +36,11 @@ export default defineExtension({
 });
 ```
 
-The loader checks entry files every 750 ms, strips erasable TypeScript syntax with Node, and calls the live Pi Durable registry's `install`. The last valid extension remains installed if an edit fails; Settings reports failure. Deleting the entry uninstalls it. Use a unique name outside `wivyn.*`. Relative imports resolve from the entry directory. Entry changes trigger reload; dependency-only changes currently require touching the entry. TypeScript features requiring code transformation are unsupported. `prepareHome` seeds `~/.wivyn/extensions/pele/` (`manifest.json` and `index.ts`, never overwriting existing files) with Mermaid diagram guidance and the `diagram_check` syntax validation tool (`pele@1.12.0`).
+The loader checks entry files every 750 ms, strips erasable TypeScript syntax with Node, and calls the live Pi Durable registry's `install`. The last valid extension remains installed if an edit fails; Settings reports failure. Deleting the entry uninstalls it. Use a unique name outside `wivyn.*`. Relative imports resolve from the entry directory. Entry changes trigger reload; dependency-only changes currently require touching the entry. TypeScript features requiring code transformation are unsupported. `prepareHome` seeds `~/.wivyn/extensions/pele/` (`manifest.json` and `index.ts`, never overwriting existing files) with Mermaid diagram guidance and the `diagram_check` syntax validation tool (`pele@1.12.0`), and `~/.wivyn/extensions/web/` with `web_fetch` and `web_search`.
 
 ## Web and MCP
 
-`~/.wivyn/web.json` contains `{"apiKey":"<Brave Search key>"}`. Web search and fetch are available at startup whenever a Key is configured, with no enablement or revoke operation. `WIVYN_WEB_API_KEY` remains a fallback. Web fetch returns bounded source text rather than a rendered browser page.
+Web is a seeded Vine in `~/.wivyn/extensions/web/`. `web_fetch` is available out of the box without an API Key and cleans HTML into readable text (stripping script/style/template/svg blocks and decoding HTML entities, bounded to 40,000 characters). `web_search` reads `~/.wivyn/web.json` on demand (`{"apiKey":"<Brave Search key>"}` by default, `{"provider":"tavily"|"exa","apiKey":"..."}` or `{"provider":"searxng","baseUrl":"https://..."}`, with `WIVYN_WEB_API_KEY` as a fallback), so adding or updating `web.json` takes effect immediately without restarting Heartwood.
 
 `~/.wivyn/mcp.json` contains standard named MCP servers.
 
@@ -55,7 +55,7 @@ The loader checks entry files every 750 ms, strips erasable TypeScript syntax wi
 
 Heartwood auto-connects stdio and streamable HTTP servers at startup. Commands run as the owner with the process environment plus explicit overrides. `tool_search` discovers matching names, descriptions and schemas and uses Pi Durable's `control.addTools` to expose deferred tools on the next request. They execute through the actual MCP client without tool grants or read-only attestations. `tool_call` also accepts an exact discovered name and arguments. Startup configuration changes require restarting Heartwood. There is no OAuth login UI or automatic reconnect in this milestone.
 
-Both MCP and Web files are validated before any MCP connection starts. Tool discovery follows every `nextCursor` page; a repeated cursor fails that server and closes its client without publishing a partial catalog.
+Tool discovery follows every `nextCursor` page; a repeated cursor fails that server and closes its client without publishing a partial catalog.
 
 ## Boundaries and decisions
 

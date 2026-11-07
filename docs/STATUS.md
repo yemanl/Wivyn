@@ -1,5 +1,9 @@
 # Implementation status
 
+## Seeded Web Vine (`web_fetch` and `web_search`)
+
+`prepareHome` seeds `~/.wivyn/extensions/web/` (`manifest.json` + `index.ts`, `flag: 'wx'`) as a hot-reloaded Vine (`name: 'web'`), replacing the coupled Web implementation in `apps/heartwood/src/core/plugins.ts` (which now handles only MCP). `web_fetch` is available out of the box without any API Key, strips `<script>`, `<style>`, `<template>`, `<noscript>`, `<iframe>`, `<object>`, and `<svg>` blocks, decodes HTML entities, extracts `<title>` and readable text (bounded to 40,000 characters), and returns raw text/JSON for non-HTML responses. `web_search` reads `~/.wivyn/web.json` on demand (`brave` by default or `WIVYN_WEB_API_KEY`, plus `tavily`, `exa`, and `searxng`) and returns normalized `{ title, url, snippet }` results without requiring a Heartwood restart.
+
 ## Pele diagram rendering and seeded Vine (WIVYN-55)
 
 Pergola renders ```mermaid blocks inline as themed SVG diagrams through `pele@1.12.0` (`apps/pergola/src/markdown/MermaidBlock.tsx`, `mermaid-view.ts`), mapped to the Wisteria Mist palette via `--pele-*` CSS variables in `theme.css`. Inline `style` attributes emitted by Pele are moved into the CSSOM (`element.style.cssText`) during DOM sanitization so the window's `style-src 'self'` CSP remains intact, with `links: false` and `images: false`. Streaming unfinished blocks retain the last valid frame (or show a quiet code draft before the first frame) and report line/column syntax errors as plain text once settled; card controls provide zoom in/out/reset, diagram/source toggle, and copy. On the Heartwood side, `prepareHome` seeds `~/.wivyn/extensions/pele/` (`manifest.json` + `index.ts`, `flag: 'wx'`) as a hot-reloaded Vine (`name: 'pele'`) that injects Mermaid guidance and the read-only `diagram_check` tool (`parse` + `detectType`, `limit: 50_000, maxEdges: 5_000`).

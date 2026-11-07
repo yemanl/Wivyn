@@ -40,7 +40,7 @@ export function SettingsPage({ health, writable, section, active = true, archive
           </section>
           <section hidden={section !== 'appearance'}><AppearanceSection active={active && section === 'appearance'} /></section>
           <section hidden={section !== 'vines'} className="space-y-4"><h2 className="text-xl font-medium">Vines</h2>
-            <p className="text-sm text-muted-foreground">Vines 扩展位于 ~/.wivyn/extensions，修改后自动加载。Web 使用 web.json 中的 API Key。MCP 从 mcp.json 自动连接。</p>
+            <p className="text-sm text-muted-foreground">Vines 扩展位于 ~/.wivyn/extensions，修改后自动加载。默认预置 Web（web_fetch 开箱即用，web_search 按需读取 ~/.wivyn/web.json）与 Pele。MCP 从 mcp.json 自动连接。</p>
             <Button variant="outline" onClick={() => void reload()}>刷新 Vines</Button>
             {value?.vines.map((vine, index) => <div key={`${vine.name}-${index}`} className="border-b py-3"><div className="flex justify-between text-sm"><span>{vine.name}</span><span className="text-muted-foreground">{{ loaded: '已加载', connected: '已连接', failed: '失败', unconfigured: '未配置' }[vine.status]}</span></div><p className="text-sm text-muted-foreground">{vine.description}</p>{vine.error && <p className="text-sm text-destructive">{vine.error}</p>}</div>)}
             {value?.vines.length === 0 && <p className="text-sm text-muted-foreground">尚无 Vines。可以请 Agent 创建扩展。</p>}

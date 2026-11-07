@@ -84,7 +84,7 @@ const implemented: Partial<Omit<DesktopBridge, 'proactive' | 'capabilities'>> & 
   settings: {
     async discover() { return []; },
     async test() {},
-    async get() { return { modelSource: 'none', model: null, skills: [{ name: 'example', description: '示例工作流程', path: '~/.wivyn/skills/example/SKILL.md' }], vines: [{ name: 'Web', description: 'Brave Search', status: 'unconfigured' as const }, { name: 'Pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', status: 'loaded' as const }] }; },
+    async get() { return { modelSource: 'none', model: null, skills: [{ name: 'example', description: '示例工作流程', path: '~/.wivyn/skills/example/SKILL.md' }], vines: [{ name: 'Pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', status: 'loaded' as const }, { name: 'Web', description: '网页读取与搜索（web_fetch 开箱即用，web_search 读取 ~/.wivyn/web.json）', status: 'loaded' as const }] }; },
     async model(input) { return { modelSource: 'file', model: { providers: input.providers.map(({ apiKey: _, ...p }) => ({ ...p, configured: true })), defaultModel: input.defaultModel, compaction: input.compaction, configured: true }, skills: [], vines: [] }; },
     async skill(name) { return { name, description: '示例工作流程', path: `~/.wivyn/skills/${name}/SKILL.md`, instructions: '按需读取说明，执行后检查结果。' }; },
   },

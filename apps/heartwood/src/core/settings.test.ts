@@ -201,15 +201,85 @@ test('startDesktop queues early health, list and pin requests sent before openAg
   }
 });
 
-test('invalid Web configuration rejects before any MCP subprocess starts', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'wivyn-invalid-web-'));
-  const marker = join(home, 'started');
+test('prepareHome seeds the default Web Vine once, web_fetch cleans HTML out of the box and web_search reads web.json on demand', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'wivyn-web-vine-'));
+  const registry = createRegistry();
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    if (url.pathname === '/page') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end('<!doctype html><html><head><title>Wivyn &amp; Vine</title><style>body{color:red}</style><script>alert(1)</script></head><body><h1>Hello</h1><p>Readable&nbsp;paragraph.</p></body></html>');
+      return;
+    }
+    if (url.pathname === '/search' && request.headers['x-subscription-token'] === 'synthetic-brave-key') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({
+        web: {
+          results: [
+            { title: 'Result One', url: 'https://example.com/one', description: 'First snippet' },
+            { title: 'Result Two', url: 'https://example.com/two', description: 'Second snippet' },
+          ],
+        },
+      }));
+      return;
+    }
+    response.writeHead(404);
+    response.end('not found');
+  });
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
   try {
-    await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'started'); setInterval(() => {}, 1000)`] } } }));
-    await writeFile(join(home, 'web.json'), '{invalid');
-    await assert.rejects(openPlugins(home), /invalid_web_config/);
-    await assert.rejects(stat(marker), { code: 'ENOENT' });
-  } finally { await rm(home, { recursive: true, force: true }); }
+    await prepareHome(home);
+    const vines = await openVines(home, registry, async () => {});
+    try {
+      const status = vines.list().find(item => item.name === 'Web');
+      assert.equal(status?.status, 'loaded');
+      const extension = registry.snapshot().installed().find(item => item.name === 'web');
+      assert.ok(extension);
+      const fetchTool = extension.tools?.find(item => item.name === 'web_fetch');
+      const searchTool = extension.tools?.find(item => item.name === 'web_search');
+      assert.ok(fetchTool);
+      assert.ok(searchTool);
+      const api = {} as Parameters<typeof fetchTool.execute>[1];
+
+      const fetched = await fetchTool.execute({ url: `http://127.0.0.1:${address.port}/page` }, api, BACKGROUND_CONTEXT);
+      assert.equal(fetched.isError, undefined);
+      const parsedFetch = JSON.parse((fetched.output?.[0] as { text: string }).text);
+      assert.equal(parsedFetch.title, 'Wivyn & Vine');
+      assert.equal(parsedFetch.contentType, 'text/html');
+      assert.equal(parsedFetch.content, 'Hello\n\nReadable paragraph.');
+      assert.equal(parsedFetch.content.includes('alert(1)'), false);
+
+      const unconfigured = await searchTool.execute({ query: 'wivyn' }, api, BACKGROUND_CONTEXT);
+      assert.equal(unconfigured.isError, true);
+      assert.match((unconfigured.output?.[0] as { text: string }).text, /web\.json/);
+
+      await writeFile(join(home, 'web.json'), JSON.stringify({
+        provider: 'brave',
+        apiKey: 'synthetic-brave-key',
+        baseUrl: `http://127.0.0.1:${address.port}/search`,
+      }));
+      const searched = await searchTool.execute({ query: 'wivyn', limit: 1 }, api, BACKGROUND_CONTEXT);
+      assert.equal(searched.isError, undefined);
+      assert.deepEqual(JSON.parse((searched.output?.[0] as { text: string }).text), {
+        provider: 'brave',
+        query: 'wivyn',
+        results: [{ title: 'Result One', url: 'https://example.com/one', snippet: 'First snippet' }],
+      });
+    } finally {
+      await vines.close();
+    }
+    const indexPath = join(home, 'extensions', 'web', 'index.ts');
+    const custom = (await readFile(indexPath, 'utf8')) + '\n// owner customization\n';
+    await writeFile(indexPath, custom);
+    await prepareHome(home);
+    assert.equal(await readFile(indexPath, 'utf8'), custom);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(done => server.close(() => done()));
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 test('model settings save and reopen every supported loopback HTTP hostname', async () => {
