@@ -37,6 +37,6 @@ Pergola imports no Electron, Pi Durable or SQLite code. It reads conversations, 
 
 Polling reconnects: the renderer re-reads the snapshot and never infers completion from an acknowledgement. An unfinished model call may repeat, but request IDs and the admissions ledger prevent duplicate committed turns. Tool replay follows each tool's declared replay policy. Transport bounds (64 in flight, 5 s timeouts, byte caps) are safety limits, not performance claims.
 
-## Rigidity to remove
+## Trellis (being built)
 
-Every UI-facing feature still needs bespoke wiring in six places: `agent.ts`, `desktop-service.ts`, an Accord schema version, a Main handler, a preload method and a Pergola surface. That is why the codebase felt rigid. The Trellis work (M4.5, WIVYN-76 to WIVYN-80) replaces this with a plugin host where a Vine contributes tools, RPC methods, UI views and settings through one generic channel.
+Every UI-facing feature still needs bespoke wiring in six places: `agent.ts`, `desktop-service.ts`, an Accord schema version, a Main handler, a preload method and a Pergola surface. [ADR-0017](DECISIONS/0017-trellis.md) replaces this with Trellis, a plugin host where every feature, built-in or from `~/.wivyn/extensions`, is a Vine: a Pi Durable extension plus RPC methods, events, an api for other Vines and a lifecycle, reached from Pergola through one `call`/`on` channel. M4.5 builds it: the generic channel (WIVYN-77), Heartwood as Trellis plus built-in Vines (WIVYN-78), Pergola's Vine registry (WIVYN-79) and the authoring package (WIVYN-80). This page is rewritten as each step lands.

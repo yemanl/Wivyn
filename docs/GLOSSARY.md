@@ -10,11 +10,11 @@ Wivyn's parts are named after the body of an old wisteria, not its flowers: stil
 | **Rings** | 年轮 | The durable log: every commit is a ring | `rings.sqlite` |
 | **Tendril** | 卷须 | The real computer: `read`, `write`, `edit`, `bash` | `core/tendril.ts`, `wivyn.tendril` |
 | **Mien** | 风仪 | Context assembly: how Wivyn carries itself in each moment (identity, owner, project, environment) | `core/mien.ts`, `wivyn.mien` |
-| **Hiraeth** | 思念 | Memory | `hiraeth/`, `wivyn.hiraeth` |
-| **Graft** | 嫁接 | Skills, grafted onto the vine | `graft/`, `wivyn.graft` |
-| **Burgeon** | 萌 | Extensions Wivyn writes for itself, hot-reloaded | planned (WIVYN-30) |
-| **Trellis** | 藤架 | The plugin host: where every vine climbs | planned |
-| **Vine** | 藤 | A plugin: a Pi Durable extension plus a manifest | planned |
+| **Hiraeth** | 思念 | Memory, rebuilt as a Vine in M5 | planned (WIVYN-57–66) |
+| **Graft** | 嫁接 | Skills as files in `~/.wivyn/skills`, grafted onto the vine | built-in Vine `graft` |
+| **Burgeon** | 萌 | Vines Wivyn writes for itself in `~/.wivyn/extensions`, hot-reloaded | `@wivyn/vine` (WIVYN-80) |
+| **Trellis** | 藤架 | The plugin host: loads Vines, opens the Harness, dispatches methods and events ([ADR-0017](DECISIONS/0017-trellis.md)) | `apps/heartwood/src/trellis/` |
+| **Vine** | 藤 | A plugin: a Pi Durable extension plus methods, events, an api and a lifecycle, written with `defineVine` | `apps/heartwood/src/vines/`, `~/.wivyn/extensions` |
 | **Pergola** | 花廊 | The desktop interface, where the owner sits with Wivyn | `apps/pergola`, `@wivyn/pergola` |
 | **Accord** | 契 | The protocol between Pergola and Heartwood | `packages/accord`, `@wivyn/accord` |
 | **Vesper** | 暮省 | Reflection after turns and at day's end: the learning loop | planned (memory stage) |
@@ -23,6 +23,6 @@ Wivyn's parts are named after the body of an old wisteria, not its flowers: stil
 ## Rules
 
 - **Model-facing names stay plain.** Tool names the model sees (`read`, `bash`, `memory_search`) are ordinary English, because the model understands them best.
-- **Storage keys keep their kinds.** Document and task kinds already written (`wivyn.memory.*`, `wivyn.skills.*`) are not renamed; they change only when their module is rebuilt.
-- **The interface shows these names in English**, as proper nouns beside Chinese copy, like Wivyn and MCP (owner decision, 2026-10-23): `Heartwood 未连接`, the sidebar entry **Hiraeth**. Use them only where the text names the part; ordinary nouns stay Chinese (一条记忆, 新记忆). The 中文 column gives the meaning, not a label.
+- **Storage keys keep their kinds.** Document and task kinds already written are not renamed; they change only when their module is rebuilt.
+- **The interface shows these names in English**, as proper nouns beside Chinese copy, like Wivyn and MCP (owner decision, 2026-10-23): `Heartwood 未连接`, the Settings section **Vines**. Use them only where the text names the part; ordinary nouns stay Chinese (一条记忆, 新记忆). The 中文 column gives the meaning, not a label.
 - Older documents say "Engine", "renderer" and "contracts"; read them as Heartwood, Pergola and Accord.

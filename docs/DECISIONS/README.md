@@ -24,3 +24,4 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0015: Names from the body of a wisteria](0015-naming.md)
 - [ADR-0016: Durable turn file evidence](0016-turn-file-evidence.md)
 - [ADR-0016: ask_owner, the one place Wivyn waits for the owner](0016-ask-owner.md)
+- [ADR-0017: Trellis — everything is a Vine](0017-trellis.md)
