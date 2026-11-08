@@ -1,10 +1,37 @@
 # Implementation status
 
+## Rewind (WIVYN-69)
+
+The built-in rewind Vine goes back to just before one of the owner's messages. That undoes the message's turn and every turn after it.
+
+- **Files.** They go back through a new changes Vine api, `baseline(conversationId, requestIds)`. Each settled turn now also keeps its baseline: the text of every file it changed (null for a file that did not exist), in a document of its own, `wivyn.turn-baselines`. The transcript keeps reading only the deltas. Only the newest 200 turns are kept. The earliest undone turn that touched a file decides what that file goes back to.
+  - A file whose earlier text was never read is listed as `missed`.
+  - `incomplete` says some changes were never seen: an ignored file, a shell outside Git, or a turn with no baseline. Nothing is pretended.
+  - A project snapshot now names every path it listed but did not read (`unread`), so a file a turn created is known to be new even in a project with dotfiles. Before, any dotfile such as `.gitignore` made every new file unknown.
+- **The conversation.** It goes back through the conversations Vine's new api `fork(conversationId, requestId, title)`. This is Pi Durable's `fork` at the last entry before the message, or a fresh conversation in the same project when the message was the first.
+  - The original stays as it is, and the fork is the owner's, titled `…（回退）`.
+  - Its agent and every conversation document fork as their definitions say: the todo list as it was then, and the baselines as they are, so the fork can still undo the turns it carried over.
+  - The admissions ledger has a new kind of request, `inherited`, carrying each earlier turn's entry and how it settled. A fork shows those turns as they were and never submits them again, including after a restart.
+  - The new api `turns(conversationId)` gives every turn with its status. Transcript projection, cancel and the project check all read one list of requests.
+- **The rewind contract.** `preview` says how many turns go, which files are put back or deleted (those already as they were are left out), which are missed and whether it is incomplete. `rewind` takes `files` and `conversation`, at least one, and refuses while a turn is pending.
+- **Pergola.** Pergola gains a message action slot: a Vine's `messageActions` render under each of the owner's messages, their trigger shown on hover or focus. Rewind's is 回到这里之前. Its card shows the preview, then two choices: 恢复文件（N 个） and 从这条消息之前开一个新对话. When it is done, the fork opens and a toast says what was done.
+
+Real-Harness tests cover:
+
+- a Git project with tracked, untracked and ignored files changed by two turns of shell commands;
+- previews at both turns;
+- a fork before the second turn, with the first turn inherited, the task list as it was, and undoing only its own turns;
+- files and conversation both back to before the first turn: an empty fork and the files as they were, the ignored file untouched;
+- the fork answering a new message and not resubmitting after a restart;
+- a folder outside Git, where `write`s go back and a shell's write is reported unseen.
+
+The preview shows the action on every settled message.
+
+Next: plan-first turns (WIVYN-70). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
+
 ## Subagents (WIVYN-68)
 
 The built-in task Vine gives Wivyn `task(kind, description, prompt)`: each call runs a subagent in a child conversation and returns its last answer. Calls in one reply run at the same time. The child is created inside the call's own commit and owned by its tool call, so stopping the turn stops the subagent. If a restart interrupts a call, the call finds its child again and the same message, under the same remembered request id, is answered once. The child starts with the parent's agent and Vines, so it has the same prompt sections and memory, plus instructions for its kind: it works alone, and it ends with one answer. Its tools are chosen by metadata, never by a list of names. `explore` keeps only the tools whose effect is `none`. Neither kind gets a tool marked `waitsOnOwner`, a new `VineTool` field that `ask_owner` sets, since nobody answers a subagent. Neither gets `task`, so subagents are one level deep. The guide for `task` is in the prompt only where `task` is offered. The conversations Vine now knows a `parent`: its api's `child` registers a child conversation and admits its first message. A child can be read like any conversation, but it is never listed, configured on start, or written to by the owner. tendril adds read-only `find` (glob, following `.gitignore` in Git) and `grep` (JavaScript regular expressions, with binary and large files skipped), both `effect: 'none'`, so an explore subagent can look around without a shell. They declare a new content kind, `search`. Their details carry the match count, and Pergola shows them as 已搜索 `countWords` · 12 处, opening to what was found. Any Vine's search tool reads the same way. Pergola's task view is a card: the kind (探索 / 执行), what the subagent does, its current step while folded, and, opened, the prompt it was given, its own steps read from its child conversation, and its answer. It stays open while the subagent works and folds once it is done. Real-Harness tests run two subagents in parallel and check that each kind gets its own tools, that the answers return to the turn, and that children stay unlisted and not writable; a subagent cut off by a restart carries on; stopping the turn stops the subagent. The preview's `?transcript=task` shows both kinds.
-
-Next: rewind (WIVYN-69). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
 
 ## Task list (WIVYN-67)
 
@@ -157,6 +184,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Trellis (WIVYN-78) | Heartwood is Trellis plus built-in Vines; user Vines serve methods, events, api and lifecycle; effect-based tool wraps; `models.readiness` replaces `trellis.health` | Trellis tests (hot reload, keep-on-failure, methods, api, events, wraps, admission, lock, close), every Vine's tests through the typed clients, isolated desktop E2E |
 | Pergola Vine registry (WIVYN-79) | Tool views by tool name and Settings sections per Vine; the ask card is the ask Vine's view; Settings gains MCP and a detailed Vines list | Renderer Settings regression, Pergola typecheck and build, isolated desktop E2E over every Settings section |
 | Writing Vines (WIVYN-80) | `@wivyn/vine` for built-in and user Vines; seeds as typed files; the VINES guide | User Vine test through real turns, method, event and unload; desktop E2E running a user Vine's method from Settings |
+| Rewind (WIVYN-69) | rewind Vine: `preview`/`rewind` back to just before a message; changes `baseline` from per-turn baselines (`unread` paths make new files known); conversations `fork` with inherited turns and `turns`; Pergola message action slot | Real-Harness tests: Git project with tracked, untracked and ignored files over two turns; forks before each turn with the task list as it was; fork continues and does not resubmit after restart; outside Git, `write`s go back and shell writes are unseen. Plan text tests; preview screenshots |
 | Subagents (WIVYN-68) | task Vine: `task` runs explore or general subagents in owned child conversations, in parallel, tools chosen by `effect` and `waitsOnOwner`; conversations `child`/`parent`; tendril `find`/`grep` with the `search` content kind; Pergola task card | Real-Harness tests: two parallel subagents with their own tools answer the turn, children unlisted and not writable; recovery after a restart; stop cascades. Search, describe and task parsing tests; preview screenshots |
 | Task list (WIVYN-67) | todo Vine: `todo_write` replaces the conversation's list in its Pi Durable document; prompt section; `read`/`changed`; Pergola composer slot with the pinned list and a one-row tool view; doc helpers in `@wivyn/vine` | Real-Harness test: written, replaced and read back after a restart, events, guide in the prompt; progress and parsing tests; preview screenshots |
 | Memory page (WIVYN-64) | Pergola page slots from the registry; hiraeth's 记忆 page lists, shows, edits, deletes and searches the memory files; `files`/`read`/`write`/`remove` refuse other paths, `..` and links; `changed` event | Heartwood test of the methods, refused paths and the event; memory grouping test; preview screenshots; desktop E2E: an edit on the page and an outside change are both in the next turn's prompt |

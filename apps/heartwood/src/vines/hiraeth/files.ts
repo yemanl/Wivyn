@@ -21,9 +21,9 @@ async function textOf(file: string): Promise<string> {
 /**
  * The memory files of a home and the only way Hiraeth touches them (ADR-0018). Every path is checked first: it must be
  * absolute and normal, name a memory file by its place in the home, and reach it through no symbolic link. Writes
- * happen one at a time, replace a file whole and atomically, and make a missing folder.
+ * happen one at a time, replace a file whole and atomically, and make a missing folder; `changed` is called after each.
  */
-export function memoryFileStore(home: string) {
+export function memoryFileStore(home: string, changed: () => void = () => {}) {
   let writes = Promise.resolve();
 
   /** The kind of memory file `file` is, by its place in the home; undefined for any other path. */
@@ -46,7 +46,7 @@ export function memoryFileStore(home: string) {
   }
 
   function serially(write: () => Promise<void>) {
-    const task = writes.then(write);
+    const task = writes.then(write).then(changed);
     writes = task.then(() => {}, () => {});
     return task;
   }
@@ -117,9 +117,10 @@ export type MemoryFileStore = ReturnType<typeof memoryFileStore>;
 
 /**
  * Call `changed` shortly after any memory file changes, whoever changed it: the curated files and the log in the home,
- * the daily notes and every project's memory. Returns the way to stop watching.
+ * the daily notes and every project's memory. `touched` says one changed without waiting for the file system to tell,
+ * as Hiraeth does after its own writes; changes close together are told once.
  */
-export function watchMemory(home: string, changed: () => void): () => void {
+export function watchMemory(home: string, changed: () => void): { touched(): void; stop(): void } {
   let timer: NodeJS.Timeout | undefined;
   const soon = () => { clearTimeout(timer); timer = setTimeout(changed, 100); };
   const top = new Set(['USER.md', 'MEMORY.md', 'VESPER.md']);
@@ -129,8 +130,11 @@ export function watchMemory(home: string, changed: () => void): () => void {
     watch(join(home, 'projects'), { recursive: true }, soon),
   ];
   for (const watcher of watchers) watcher.on('error', () => {});
-  return () => {
-    clearTimeout(timer);
-    for (const watcher of watchers) watcher.close();
+  return {
+    touched: soon,
+    stop() {
+      clearTimeout(timer);
+      for (const watcher of watchers) watcher.close();
+    },
   };
 }

@@ -39,9 +39,24 @@ export type ComposerPartProps = { readonly conversationId: string };
  */
 export type ComposerPart = { readonly id: string; readonly Part: ComponentType<ComposerPartProps> };
 
+export type MessageActionProps = {
+  readonly conversationId: string;
+  /** The turn the owner's message started, and how it stands. */
+  readonly requestId: string;
+  readonly turn: TurnStatus;
+  readonly writable: boolean;
+};
+
 /**
- * A Vine's part in the window: views for its tools, keyed by tool name, its sections in Settings, its pages and what
- * it pins above the composer. `name` is its Heartwood Vine's name; a part that lives only in the window, such as
+ * Something a Vine offers on each of the owner's messages, such as going back to just before it. It renders its own
+ * trigger (a `MessageActionButton`, shown while the message is hovered or focused) and anything it opens, and nothing
+ * when it has nothing to offer for this message.
+ */
+export type MessageAction = { readonly id: string; readonly Action: ComponentType<MessageActionProps> };
+
+/**
+ * A Vine's part in the window: views for its tools, keyed by tool name, its sections in Settings, its pages, what it
+ * pins above the composer and what it offers on the owner's messages. `name` is its Heartwood Vine's name; a part that lives only in the window, such as
  * appearance, takes a name of its own.
  */
 export type PergolaVine = {
@@ -50,4 +65,5 @@ export type PergolaVine = {
   readonly settings?: readonly SettingsSection[];
   readonly pages?: readonly VinePage[];
   readonly composer?: readonly ComposerPart[];
+  readonly messageActions?: readonly MessageAction[];
 };

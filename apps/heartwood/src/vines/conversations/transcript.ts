@@ -8,6 +8,9 @@ type Item = TranscriptItem extends infer T ? T extends TranscriptItem ? Omit<T, 
 type ToolItem = Extract<Item, { type: 'tool' }>;
 type Block = { type: string; text?: string; thinking?: string; redacted?: boolean; id?: string; name?: string; arguments?: unknown };
 
+/** An admitted request: its message, how its turn settled, and the entry its message is in once placed. */
+export type Request = { requestId: string; message: string; status: Turn['status']; entry: EntryId | undefined };
+
 /** Settled turn state of an admitted request. An aborted settlement is a cancellation, not a provider failure. */
 export function turnStatus(record: SubmissionRecord | undefined): Turn['status'] {
   if (record?.type === 'input' && record.status === 'done') return 'answered';
@@ -63,21 +66,19 @@ export function messagesOf(entries: readonly EntryRecord[]): ConversationMessage
 
 /**
  * Projects a conversation's Rings into ordered transcript items: committed entries first, then the in-flight
- * generation and running tools from `pi.live`, marked `live`. `ledger` and `records` are the admission ledger and
- * each request's submission record, in the same order; `tool` finds an installed tool's metadata by name.
+ * generation and running tools from `pi.live`, marked `live`. `requests` are the admitted requests, oldest first;
+ * `tool` finds an installed tool's metadata by name.
  */
-export function projectTranscript({ entries, live, ledger, records, deltas, tool: toolNamed }: {
+export function projectTranscript({ entries, live, requests, deltas, tool: toolNamed }: {
   deltas: readonly (TurnDelta & { requestId: string })[];
   entries: readonly EntryRecord[];
   live: LiveState;
-  ledger: readonly { requestId: string; message: string }[];
-  records: readonly (SubmissionRecord | undefined)[];
+  requests: readonly Request[];
   tool: (name: string) => VineTool | undefined;
 }): { turns: Turn[]; items: TranscriptItem[] } {
-  const turns = ledger.map((request, index) => ({ requestId: request.requestId, message: request.message, status: turnStatus(records[index]) }));
+  const turns = requests.map(({ requestId, message, status }) => ({ requestId, message, status }));
   const status = new Map(turns.map(turn => [turn.requestId, turn.status]));
-  const requestOf = new Map<EntryId, string>();
-  records.forEach((record, index) => { if (record?.type === 'input' && record.entry !== undefined) requestOf.set(record.entry, ledger[index]!.requestId); });
+  const requestOf = new Map(requests.flatMap(request => request.entry === undefined ? [] : [[request.entry, request.requestId] as const]));
 
   const items: Item[] = [];
   const tools = new Map<string, ToolItem>();

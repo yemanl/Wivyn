@@ -29,7 +29,11 @@ export function fileDiff(before: string | null, after: string | null) {
 const exec = promisify(execFile);
 export const PROJECT_FILE_LIMIT = 2000;
 export const PROJECT_TEXT_LIMIT = 1_048_576;
-export type ProjectCapture = { cwd: string; files: { path: string; text: string | null }[]; excluded?: string[]; skipped: number };
+/**
+ * A project's readable files, the ignored paths (`excluded`), the listed paths it did not read (`unread`: private,
+ * binary, too large or past a limit), and how many paths it skipped in all.
+ */
+export type ProjectCapture = { cwd: string; files: { path: string; text: string | null }[]; excluded?: string[]; unread?: string[]; skipped: number };
 const gitOptions = { timeout: 2000, maxBuffer: 1_048_576, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } };
 
 export async function captureGitAllowed(cwd: string, path: string): Promise<boolean> {
@@ -46,6 +50,11 @@ export async function isGitProject(cwd: string) {
   catch { return false; }
 }
 export type TurnDelta = { files: { path: string; diff: string }[]; incomplete: boolean; skipped: number; scope: 'project' | 'tools' };
+/**
+ * A turn's files as they were before it: the text of each file it changed or may have changed (null: the file did not
+ * exist), and `missed`, files it changed whose earlier text was never read.
+ */
+export type Baseline = { files: { path: string; before: string | null }[]; missed: string[] };
 
 export function capturePathAllowed(path: string) {
   return path.split(/[\\/]/).every(part => part && part !== '..' && !part.startsWith('.') &&
@@ -90,27 +99,42 @@ export async function captureProject(cwd: string): Promise<ProjectCapture | null
     const excluded = new Set(ignored.stdout.split('\0').filter(Boolean));
     const names = [...new Set(stdout.split('\0').filter(Boolean))].sort();
     const files: ProjectCapture['files'] = [];
+    const unread: string[] = [];
     let skipped = excluded.size;
     let size = 0;
+    const skip = (path: string) => { skipped++; if (path.length <= 4096 && unread.length < PROJECT_FILE_LIMIT) unread.push(path); };
     for (const path of names) {
       if (excluded.has(path)) continue;
-      if (!capturePathAllowed(path) || resolve(cwd, path).length > 4096 || files.length >= PROJECT_FILE_LIMIT) { skipped++; continue; }
+      if (!capturePathAllowed(path) || resolve(cwd, path).length > 4096 || files.length >= PROJECT_FILE_LIMIT) { skip(path); continue; }
       const text = await captureText(resolve(cwd, path), cwd);
-      if (text === undefined || size + (text?.length ?? 0) > PROJECT_TEXT_LIMIT) { skipped++; continue; }
+      if (text === undefined || size + (text?.length ?? 0) > PROJECT_TEXT_LIMIT) { skip(path); continue; }
       size += text?.length ?? 0;
       files.push({ path, text });
     }
-    return { cwd, files, excluded: [...excluded].filter(path => path.length <= 4096).slice(0, PROJECT_FILE_LIMIT), skipped };
+    return { cwd, files, excluded: [...excluded].filter(path => path.length <= 4096).slice(0, PROJECT_FILE_LIMIT), unread, skipped };
   } catch { return { cwd, files: [], skipped: 1 }; }
 }
 
-export async function projectDelta(before: ProjectCapture, after: ProjectCapture): Promise<TurnDelta> {
+/**
+ * What a turn changed between two snapshots of its project: the delta shown in the transcript, and the baseline that
+ * undoes it. A file the turn may have changed but that is no longer read (removed, ignored or too large now) is in the
+ * baseline with its earlier text, since writing that back is right either way.
+ */
+export async function projectChanges(before: ProjectCapture, after: ProjectCapture): Promise<{ delta: TurnDelta; baseline: Baseline }> {
   const previous = new Map(before.files.map(file => [file.path, file.text]));
   const current = new Map(after.files.map(file => [file.path, file.text]));
   const files: TurnDelta['files'] = [];
+  const baseline: Baseline = { files: [], missed: [] };
+  // Every path the snapshot skipped is named, so a path it neither read nor named did not exist.
+  const named = new Set([...(before.excluded ?? []), ...(before.unread ?? [])]);
+  const beforeWhole = before.excluded !== undefined && before.unread !== undefined && named.size >= before.skipped;
   let skipped = before.skipped + after.skipped;
   let remaining = 65_536;
   for (const path of new Set([...previous.keys(), ...current.keys()])) {
+    const absolute = resolve(before.cwd, path);
+    if (previous.has(path)) { if (!current.has(path) || previous.get(path) !== current.get(path)) baseline.files.push({ path: absolute, before: previous.get(path) ?? null }); }
+    else if (beforeWhole && !named.has(path)) baseline.files.push({ path: absolute, before: null });
+    else baseline.missed.push(absolute);
     if ((!previous.has(path) && before.excluded === undefined) ||
       before.excluded?.includes(path) || after.excluded?.includes(path) ||
       (!previous.has(path) && before.skipped > (before.excluded?.length ?? 0)) ||
@@ -127,9 +151,9 @@ export async function projectDelta(before: ProjectCapture, after: ProjectCapture
     if (old === next) continue;
     const diff = fileDiff(old, next);
     if (files.length >= 200 || diff.length > remaining) { skipped++; continue; }
-    files.push({ path: resolve(before.cwd, path), diff });
+    files.push({ path: absolute, diff });
     remaining -= diff.length;
   }
-  return { files, incomplete: skipped > 0, skipped, scope: 'project' };
+  return { delta: { files, incomplete: skipped > 0, skipped, scope: 'project' }, baseline };
 }
 

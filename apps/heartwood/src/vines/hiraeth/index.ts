@@ -71,8 +71,8 @@ export default defineVine(ctx => {
   const paths = (cwd?: string) => memoryPaths(home, cwd);
   let index: SearchIndex | undefined;
   let queue = Promise.resolve();
-  const files = memoryFileStore(home);
-  let unwatch = () => {};
+  let watching: ReturnType<typeof watchMemory> | undefined;
+  const files = memoryFileStore(home, () => watching?.touched());
 
   async function replace(file: string, text: string) {
     const limit = LIMITS[await files.guard(file)];
@@ -178,11 +178,12 @@ export default defineVine(ctx => {
       for (const folder of ['memory', 'projects']) await mkdir(join(home, folder), { recursive: true, mode: 0o700 });
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });
       index = await openSearchIndex(join(ctx.directory, 'index.sqlite'));
-      unwatch = watchMemory(home, () => ctx.emit('changed', {}));
+      watching = watchMemory(home, () => ctx.emit('changed', {}));
     },
     async stop() {
-      unwatch();
       await Promise.all([queue, files.settled()]);
+      watching?.stop();
+      watching = undefined;
       index?.close();
       index = undefined;
     },

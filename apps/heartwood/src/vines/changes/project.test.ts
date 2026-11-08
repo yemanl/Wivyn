@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import { SubmissionSchema } from '@wivyn/accord';
 import { chunk, gateway, openHeartwood, settled } from '../../fixtures/heartwood.js';
-import { captureProject, projectDelta } from './capture.js';
+import { captureProject, projectChanges } from './capture.js';
 
 const exec = promisify(execFile);
 
@@ -70,7 +70,7 @@ test('project capture bounds and private exclusions never become false additions
     assert.deepEqual(before.files.map(file => file.path), ['normal.txt']);
     await writeFile(join(root, 'normal.txt'), 'after');
     const after = await captureProject(root); assert.ok(after);
-    const delta = await projectDelta(before, after);
+    const { delta } = await projectChanges(before, after);
     assert.equal(delta.incomplete, true);
     assert.equal(delta.skipped, 12);
     assert.deepEqual(delta.files, [{ path: join(root, 'normal.txt'), diff: '-1 before\n+1 after' }]);
@@ -174,7 +174,7 @@ for (const tracked of [false, true]) for (const ignoredBefore of [false, true]) 
       await writeFile(join(root, '.git/info/exclude'), ignoredBefore ? '' : 'visible.txt\n');
       await rm(join(root, 'deleted.txt'));
       const after = await captureProject(root); assert.ok(after);
-      const delta = await projectDelta(before, after);
+      const { delta } = await projectChanges(before, after);
       assert.deepEqual(delta.files, [{ path: join(root, 'deleted.txt'), diff: '-1 actual deletion' }]);
       assert.equal(delta.incomplete, true);
       assert.equal(await readFile(join(root, 'visible.txt'), 'utf8'), 'unchanged fixture');
@@ -296,9 +296,9 @@ test('project file, snapshot text and rendered diff budgets report incomplete co
     const text = await captureProject(root); assert.ok(text);
     assert.ok(text.skipped > 0);
     assert.ok(text.files.reduce((total, file) => total + (file.text?.length ?? 0), 0) <= 1_048_576);
-    const rendered = await projectDelta({ cwd: root, files: [], excluded: [], skipped: 0 }, { cwd: root, files: Array.from({ length: 201 }, (_, i) => ({ path: `new${i}`, text: 'x' })), skipped: 0 });
+    const { delta: rendered } = await projectChanges({ cwd: root, files: [], excluded: [], skipped: 0 }, { cwd: root, files: Array.from({ length: 201 }, (_, i) => ({ path: `new${i}`, text: 'x' })), skipped: 0 });
     assert.equal(rendered.files.length, 200); assert.equal(rendered.skipped, 1); assert.equal(rendered.incomplete, true);
-    const bytes = await projectDelta({ cwd: root, files: [], excluded: [], skipped: 0 }, { cwd: root, files: Array.from({ length: 5 }, (_, i) => ({ path: `large${i}`, text: 'x'.repeat(16_384) })), skipped: 0 });
+    const { delta: bytes } = await projectChanges({ cwd: root, files: [], excluded: [], skipped: 0 }, { cwd: root, files: Array.from({ length: 5 }, (_, i) => ({ path: `large${i}`, text: 'x'.repeat(16_384) })), skipped: 0 });
     assert.equal(bytes.files.length, 3); assert.equal(bytes.skipped, 2); assert.equal(bytes.incomplete, true);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

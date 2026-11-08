@@ -10,6 +10,7 @@ import mcp from './mcp/index.js';
 import mien from './mien/index.js';
 import { modelsVine } from './models/index.js';
 import pins from './pins/index.js';
+import rewind from './rewind/index.js';
 import title from './title/index.js';
 import task from './task/index.js';
 import tendril from './tendril/index.js';
@@ -25,5 +26,5 @@ export function builtInVines({ env = process.env }: {
   /** Where Models reads the gateway configuration while `config.json` does not exist. */
   env?: NodeJS.ProcessEnv;
 } = {}): VineFactory[] {
-  return [mien, hiraeth, vesper, tendril, todo, task, ask, mcp, graft, burgeon, changes, modelsVine({ env }), pins, title, activity, conversations];
+  return [mien, hiraeth, vesper, tendril, todo, task, ask, mcp, graft, burgeon, changes, rewind, modelsVine({ env }), pins, title, activity, conversations];
 }

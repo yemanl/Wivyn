@@ -3,7 +3,7 @@ import { relative } from 'node:path';
 import { AgentDoc, GenerationTask, LiveDoc, ToolTask } from '@earendil-works/pi-durable';
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env';
 import { BACKGROUND_CONTEXT as context, defineDoc, defineVine, effectOf, hook, type ConversationId, type VineTool } from '@wivyn/vine';
-import { CAPTURE_LIMIT, captureGitAllowed, capturePathAllowed, captureProject, captureText, fileDiff, isGitProject, projectDelta, type FileChange, type ProjectCapture, type TurnDelta } from './capture.js';
+import { CAPTURE_LIMIT, captureGitAllowed, capturePathAllowed, captureProject, captureText, fileDiff, isGitProject, projectChanges, type Baseline, type FileChange, type ProjectCapture, type TurnDelta } from './capture.js';
 
 export type { TurnDelta } from './capture.js';
 
@@ -12,10 +12,26 @@ const TurnChangesDoc = defineDoc<{ turns: TurnCapture[] }>({ checkpointWhen: (_v
   kind: 'wivyn.turn-changes', version: 1, scope: 'conversation', history: 'latest', fork: 'initial', initial: () => ({ turns: [] }),
 });
 
+/**
+ * Each settled turn's files as they were before it, kept apart from the deltas the transcript reads often. A fork
+ * starts with its source's, so the turns it carries over can still be undone. Only the newest turns are kept.
+ */
+const TurnBaselineDoc = defineDoc<{ turns: (Baseline & { requestId: string; incomplete: boolean })[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
+  kind: 'wivyn.turn-baselines', version: 1, scope: 'conversation', history: 'latest', fork: 'current', initial: () => ({ turns: [] }),
+});
+const BASELINE_TURNS = 200;
+
 /** What other Vines get from `use('changes')`. */
 export type ChangesApi = {
   /** Each settled turn's file changes, settling any turn that just ended first. */
   turns(conversationId: ConversationId): Promise<(TurnDelta & { requestId: string })[]>;
+  /**
+   * The files as they were before the first of `requestIds`, the turns to undo, oldest first: each file those turns
+   * changed with its text before the first of them that changed it (null: it did not exist). `missed` are files they
+   * changed whose earlier text is unknown; `incomplete` says they may have changed files nobody saw, as a shell
+   * outside Git can, or a turn has no baseline (still running, or older than the kept ones).
+   */
+  baseline(conversationId: ConversationId, requestIds: readonly string[]): Promise<Baseline & { incomplete: boolean }>;
 };
 
 /** How often a turn that just ended is settled, so its project snapshot is taken before the owner edits on. */
@@ -45,10 +61,14 @@ export default defineVine(ctx => {
       if (turn.delta) continue;
       const record = await harness.commit(tx => tx.submissionByRequest(conversationId, turn.requestId), context);
       if (!record || record.type !== 'input' || (record.status !== 'done' && record.status !== 'unanswered')) { unsettled = true; continue; }
-      const delta = turn.project ? await projectTurn(turn) : await toolTurn(turn);
+      const { delta, baseline } = turn.project ? await projectTurn(turn) : await toolTurn(turn);
       await harness.commit(async tx => {
         const target = (await tx.doc(TurnChangesDoc, conversationId)).turns.find(item => item.requestId === turn.requestId);
-        if (target && !target.delta) { target.delta = delta; target.project = null; target.intents = []; }
+        if (!target || target.delta) return;
+        target.delta = delta; target.project = null; target.intents = [];
+        const baselines = (await tx.doc(TurnBaselineDoc, conversationId)).turns;
+        baselines.push({ requestId: turn.requestId, ...baseline, incomplete: delta.incomplete });
+        if (baselines.length > BASELINE_TURNS) baselines.splice(0, baselines.length - BASELINE_TURNS);
       }, context);
     }
     if (!unsettled) open.delete(conversationId);
@@ -92,6 +112,22 @@ export default defineVine(ctx => {
       await settle(conversationId);
       const saved = await ctx.harness().snapshot(TurnChangesDoc, conversationId, context);
       return saved?.turns.flatMap(turn => turn.delta ? [{ requestId: turn.requestId, ...turn.delta }] : []) ?? [];
+    }),
+    baseline: async (conversationId, requestIds) => serialize(async () => {
+      await settle(conversationId);
+      const saved = (await ctx.harness().snapshot(TurnBaselineDoc, conversationId, context))?.turns ?? [];
+      const files = new Map<string, string | null>();
+      const missed = new Set<string>();
+      let incomplete = false;
+      for (const requestId of requestIds) {
+        const turn = saved.find(item => item.requestId === requestId);
+        if (!turn) { incomplete = true; continue; }
+        incomplete ||= turn.incomplete;
+        // The earliest turn that touched a file decides: its text then, or nothing if that turn could not read it.
+        for (const file of turn.files) if (!files.has(file.path) && !missed.has(file.path)) files.set(file.path, file.before);
+        for (const path of turn.missed) if (!files.has(path)) missed.add(path);
+      }
+      return { files: [...files].map(([path, before]) => ({ path, before })), missed: [...missed], incomplete };
     }) } satisfies ChangesApi,
     start() {
       timer = setInterval(() => { for (const id of open) void serialize(() => settle(id)).catch(() => {}); }, SETTLE_MS);
@@ -104,26 +140,30 @@ export default defineVine(ctx => {
   };
 });
 
-async function projectTurn(turn: TurnCapture): Promise<TurnDelta> {
+type Settled = { delta: TurnDelta; baseline: Baseline };
+
+async function projectTurn(turn: TurnCapture): Promise<Settled> {
   const after = await captureProject(turn.project!.cwd);
-  const delta = after ? await projectDelta(turn.project!, after) : { files: [], incomplete: true, skipped: 1, scope: 'project' as const };
-  if (turn.uncertain) delta.incomplete = true;
-  return delta;
+  const settled = after ? await projectChanges(turn.project!, after) : { delta: { files: [], incomplete: true, skipped: 1, scope: 'project' as const }, baseline: { files: [], missed: [] } };
+  if (turn.uncertain) settled.delta.incomplete = true;
+  return settled;
 }
 
-async function toolTurn(turn: TurnCapture): Promise<TurnDelta> {
+async function toolTurn(turn: TurnCapture): Promise<Settled> {
   const files: TurnDelta['files'] = [];
+  const baseline: Baseline = { files: [], missed: [] };
   let skipped = 0;
   let remaining = 65_536;
   for (const intent of turn.intents) {
     const after = await captureText(intent.path);
+    if (after !== intent.before) baseline.files.push({ path: intent.path, before: intent.before });
     if (after === undefined) { skipped++; continue; }
     if (intent.before === after) continue;
     const diff = fileDiff(intent.before, after);
     if (files.length >= 200 || diff.length > remaining) { skipped++; continue; }
     files.push({ path: intent.path, diff }); remaining -= diff.length;
   }
-  return { files, incomplete: turn.uncertain || skipped > 0, skipped, scope: 'tools' };
+  return { delta: { files, incomplete: turn.uncertain || skipped > 0, skipped, scope: 'tools' }, baseline };
 }
 
 /**

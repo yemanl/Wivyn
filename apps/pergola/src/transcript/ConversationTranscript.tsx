@@ -13,6 +13,7 @@ import { Dango } from '@/dango/Dango';
 import type { ActivityState } from './activity-state';
 import { isLiveMood, moodOf, moodWords } from './mood';
 import { TurnChanges } from './TurnChanges';
+import { MessageActions } from './MessageActions';
 import type { TranscriptItem } from '@wivyn/accord';
 import { toolView } from '@/vines/registry';
 import type { TurnStatus } from '@/vines/types';
@@ -21,11 +22,13 @@ import { transcriptView, type ReadingPosition, type TranscriptGroup } from './mo
 import { TranscriptReadingPosition } from './ReadingPosition';
 import { loadEarlier, useTranscript } from './use-transcript';
 
-function OwnerMessage({ text }: { text: string }) {
+/** The owner's message, with what the Vines offer on it once it has started a turn. */
+function OwnerMessage({ text, conversationId, requestId, turn, writable }: { text: string; conversationId: string; requestId: string | null; turn: TurnStatus; writable: boolean }) {
   return (
     <Message from="user">
       <span className="sr-only">你</span>
       <MessageContent>{text}</MessageContent>
+      {requestId && <MessageActions conversationId={conversationId} requestId={requestId} turn={turn} writable={writable} />}
     </Message>
   );
 }
@@ -56,7 +59,9 @@ function Item({ item, conversationId, turn, writable }: { item: TranscriptItem; 
     return view ? <view.Call item={item} conversationId={conversationId} turn={turn} writable={writable} /> : <ToolTrace item={item} />;
   }
   if (item.type === 'changes') return <TurnChanges item={item} />;
-  if (item.type === 'message') return item.role === 'owner' ? <OwnerMessage text={item.text} /> : <WivynMessage text={item.text} live={item.live} />;
+  if (item.type === 'message') return item.role === 'owner'
+    ? <OwnerMessage text={item.text} conversationId={conversationId} requestId={item.requestId} turn={turn} writable={writable} />
+    : <WivynMessage text={item.text} live={item.live} />;
   if (item.type === 'partial') return <WivynMessage text={item.text} note="已停止" />;
   if (item.type === 'error') return <p className="text-xs text-destructive" role="status">回答失败。你的消息已保存。</p>;
   return null;
@@ -142,7 +147,7 @@ function Group({ group, conversationId, writable, newest, activity }: { group: T
   const queued = newest && activity?.projection?.status === 'queued';
   return (
     <section data-request-id={group.key} className="flex flex-col gap-3" aria-label="一轮对话">
-      {ownerMissing && <OwnerMessage text={group.message!} />}
+      {ownerMissing && <OwnerMessage text={group.message!} conversationId={conversationId} requestId={group.requestId} turn={group.status} writable={writable} />}
       {owners.map(item => <Item key={keyOf(item)} item={item} conversationId={conversationId} turn={group.status} writable={writable} />)}
       {(started || group.status !== null) && <div className="mt-1.5"><TurnMark group={group} newest={newest} queued={queued} /></div>}
       {runs(rest).map(run => run.trace

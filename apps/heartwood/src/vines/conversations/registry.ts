@@ -6,9 +6,18 @@ import { defineDoc } from '@wivyn/vine';
 /** Every conversation starts with this title; only a conversation still carrying it is named automatically. */
 export const DEFAULT_TITLE = 'Conversation';
 
-/** A conversation's admitted messages by request ID, oldest first. Its `conversationId` maps it to the public ID. */
-export const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.conversationId, requests: z.array(z.strictObject({ requestId: SubmissionSchema.shape.requestId, message: SubmissionSchema.shape.message })) });
-export const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
+/** How a request a fork carried over settled in the conversation it came from. */
+export type Inherited = { entry: number; status: 'answered' | 'failed' | 'cancelled' };
+/**
+ * A conversation's admitted messages by request ID, oldest first. Its `conversationId` maps it to the public ID. A
+ * request a fork carried over is `inherited`: its message is already in the history at `entry` and it settled as
+ * `status`, so it is never submitted again.
+ */
+export const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.conversationId, requests: z.array(z.strictObject({
+  requestId: SubmissionSchema.shape.requestId, message: SubmissionSchema.shape.message,
+  inherited: z.strictObject({ entry: z.number().int().nonnegative(), status: z.enum(['answered', 'failed', 'cancelled']) }).optional(),
+})) });
+export const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string; inherited?: Inherited }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
   initial: () => ({ conversationId: randomUUID(), requests: [] }),
 });

@@ -1,11 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { AgentDoc, configure, type Conversation, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
-import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, VineError, type ConversationMetadata, type ConversationUpdate, type Submission, type TranscriptPage } from '@wivyn/accord';
+import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, VineError, type ConversationMetadata, type ConversationUpdate, type Submission, type TranscriptPage, type Turn } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT as context, defineVine } from '@wivyn/vine';
 import type { ChangesApi } from '../changes/index.js';
 import type { ModelsApi } from '../models/index.js';
 import { projectBranch, projectDirectory } from './project.js';
-import { Admissions, DEFAULT_TITLE, LedgerSchema, newEntry, Registry, RegistrySchema, Selection, type Entry } from './registry.js';
-import { messagesOf, projectTranscript, transcriptPage, turnStatus, type ConversationMessage } from './transcript.js';
+import { Admissions, DEFAULT_TITLE, LedgerSchema, newEntry, Registry, RegistrySchema, Selection, type Entry, type Inherited } from './registry.js';
+import { messagesOf, projectTranscript, transcriptPage, turnStatus, type ConversationMessage, type Request } from './transcript.js';
 
 export type { ConversationMessage } from './transcript.js';
 
@@ -26,6 +27,14 @@ export type ConversationsApi = {
   ids(tx?: Tx): Promise<string[]>;
   /** The conversation's admitted request IDs, oldest first. */
   requestIds(conversationId: string): Promise<string[]>;
+  /** The conversation's turns, oldest first: each admitted message and how it settled. */
+  turns(conversationId: string): Promise<Turn[]>;
+  /**
+   * A new conversation of the owner's, titled `title`, with this one's history up to just before `requestId`'s
+   * message: the turns before it, as they settled, its agent and project, and every conversation document as its
+   * definition forks. This conversation stays as it is. Refused while a turn of it is pending.
+   */
+  fork(conversationId: string, requestId: string, title: string): Promise<ConversationMetadata>;
   /** Give a conversation that still has the default title this one; an owner's rename always wins. */
   nameIfUntitled(conversationId: string, title: string): Promise<void>;
   /** Called after the first message of a conversation that still has the default title is admitted. Returns its removal. */
@@ -79,6 +88,15 @@ export default defineVine(ctx => {
     if (stored === undefined) throw new Error('missing_admission_ledger');
     return LedgerSchema.parse(stored);
   }
+  /** The conversation's admitted requests, oldest first, with how each settled and the entry its message is in. */
+  async function requests(conversation: Conversation): Promise<Request[]> {
+    const stored = await ledger(conversation);
+    return conversation.commit(async tx => Promise.all(stored.requests.map(async ({ requestId, message, inherited }) => {
+      if (inherited) return { requestId, message, status: inherited.status, entry: inherited.entry as EntryId };
+      const record = await tx.submissionByRequest(conversation.id, requestId);
+      return { requestId, message, status: turnStatus(record), entry: record?.type === 'input' ? record.entry : undefined };
+    })), context);
+  }
   function requireReady() {
     const readiness = models().readiness();
     if (readiness !== 'ready') throw new VineError(readiness === 'unavailable' ? 'runtime_unavailable' : 'agent_not_configured');
@@ -107,13 +125,46 @@ export default defineVine(ctx => {
     for (const entry of await owned()) {
       const { conversation } = await find(entry.conversationId);
       if ((await ledger(conversation)).conversationId !== entry.conversationId) throw new Error('invalid_ledger_mapping');
-      const agent = await harness().snapshot(AgentDoc, conversation.id, context);
-      const model = models().modelFor(agent?.model);
-      const change = { ...(agent?.extensions ? { extensions: null } : {}), ...(agent?.tools ? { tools: null } : {}), ...(model && model !== agent?.model ? { model } : {}) };
-      if (Object.keys(change).length) await conversation.configure(change, context);
+      await configureOne(conversation);
       handles.push(conversation);
     }
     return handles;
+  }
+  async function configureOne(conversation: Conversation) {
+    const agent = await harness().snapshot(AgentDoc, conversation.id, context);
+    const model = models().modelFor(agent?.model);
+    const change = { ...(agent?.extensions ? { extensions: null } : {}), ...(agent?.tools ? { tools: null } : {}), ...(model && model !== agent?.model ? { model } : {}) };
+    if (Object.keys(change).length) await conversation.configure(change, context);
+  }
+
+  async function fork(conversationId: string, requestId: string, title: string) {
+    const { entry: source, conversation } = await find(conversationId);
+    const all = await requests(conversation);
+    const index = all.findIndex(request => request.requestId === requestId);
+    const cut = all[index];
+    if (!cut || cut.entry === undefined) throw new VineError('unknown_request');
+    if (all.some(request => request.status === 'pending')) throw new VineError('conversation_busy');
+    // The last entry before the message; a fork includes the entry it is made at.
+    const at = (await conversation.entries({ maxEntryId: (cut.entry - 1) as EntryId }, 1, undefined, context)).items[0]?.id;
+    // Requests that never reached the history (stopped while queued) have nothing to carry over.
+    const kept = all.slice(0, index).flatMap(({ requestId, message, status, entry }) => entry === undefined ? [] : [{ requestId, message, inherited: { entry, status: status as Inherited['status'] } }]);
+    const entry = { ...newEntry(randomUUID()), title: ConversationTitleSchema.parse(title), project: source.project ?? null };
+    const init = async (tx: Tx, nativeId: Conversation['id']) => {
+      const created = await tx.doc(Admissions, nativeId);
+      created.conversationId = entry.conversationId;
+      created.requests.push(...kept);
+      const registry = await tx.doc(Registry);
+      RegistrySchema.parse(registry);
+      registry.conversations.push({ ...entry, nativeId });
+      // A fork keeps its source's agent; a conversation started fresh takes the project's directory.
+      if (at === undefined && entry.project) await configure(tx, nativeId, { cwd: entry.project.cwd });
+    };
+    const created = at === undefined
+      ? await harness().createConversation({ ownership: { kind: 'ownerless' }, init }, context)
+      : await conversation.fork(at, { ownership: { kind: 'ownerless' }, init }, context);
+    await configureOne(created);
+    changed(entry.conversationId);
+    return ConversationMetadataSchema.parse(entry);
   }
 
   /** A conversation's entries after `after`, oldest first. */
@@ -132,12 +183,12 @@ export default defineVine(ctx => {
     const { conversation } = await find(conversationId, true);
     const deltas = ctx.has('changes') ? await ctx.use<ChangesApi>('changes').turns(conversation.id) : [];
     const stored = await ledger(conversation);
-    const records = await conversation.commit(async tx => Promise.all(stored.requests.map(request => tx.submissionByRequest(conversation.id, request.requestId))), context);
+    const admitted = await requests(conversation);
     const entries = await entriesOf(conversation);
     const state = await conversation.viewState(context);
     let live: LiveState;
     try { live = structuredClone((state.value.docs['pi.live'] ?? {}) as LiveState); } finally { state.dispose(); }
-    const { turns, items } = projectTranscript({ entries, live, ledger: stored.requests, records, deltas, tool: ctx.tool });
+    const { turns, items } = projectTranscript({ entries, live, requests: admitted, deltas, tool: ctx.tool });
     const pending = turns.some(turn => turn.status === 'pending');
     const readiness = models().readiness();
     return SnapshotSchema.parse({ schemaVersion: 2, conversationId: stored.conversationId, turns, ...transcriptPage(items, page),
@@ -180,7 +231,7 @@ export default defineVine(ctx => {
       else if (update.action === 'archive') target.archived = update.archived;
       else {
         for (const request of LedgerSchema.parse(await tx.doc(Admissions, conversation.id)).requests) {
-          if (turnStatus(await tx.submissionByRequest(conversation.id, request.requestId)) === 'pending') throw new VineError('conversation_busy');
+          if (!request.inherited && turnStatus(await tx.submissionByRequest(conversation.id, request.requestId)) === 'pending') throw new VineError('conversation_busy');
         }
         target.project = cwd ? { cwd, branch: null } : null;
         await configure(tx, conversation.id, { cwd });
@@ -206,6 +257,8 @@ export default defineVine(ctx => {
       },
       ids: async tx => (tx ? RegistrySchema.parse(await tx.doc(Registry)) : await registry()).conversations.filter(entry => !entry.parent).map(entry => entry.conversationId),
       requestIds: async conversationId => (await ledger((await find(conversationId, true)).conversation)).requests.map(request => request.requestId),
+      turns: async conversationId => (await requests((await find(conversationId, true)).conversation)).map(({ requestId, message, status }) => ({ requestId, message, status })),
+      fork: (conversationId, requestId, title) => serialize(() => fork(conversationId, requestId, title)),
       async child(tx, native, { parent, title, requestId, message }) {
         const index = await tx.doc(Registry);
         RegistrySchema.parse(index);
@@ -266,8 +319,11 @@ export default defineVine(ctx => {
       async cancel({ conversationId, requestId }) {
         requireReady();
         const { conversation } = await find(conversationId);
-        if (!(await ledger(conversation)).requests.some(request => request.requestId === requestId)) throw new VineError('unknown_request');
-        const status = async () => turnStatus(await conversation.commit(async tx => tx.submissionByRequest(conversation.id, requestId), context));
+        const status = async () => {
+          const request = (await requests(conversation)).find(item => item.requestId === requestId);
+          if (!request) throw new VineError('unknown_request');
+          return request.status;
+        };
         if (await status() === 'pending') await conversation.abort(context);
         return { requestId, outcome: { status: await status() } };
       },
@@ -278,7 +334,7 @@ export default defineVine(ctx => {
       models().onChange(async () => { await configureAll(); });
       if (models().readiness() !== 'ready') return;
       for (const conversation of handles) for (const request of (await ledger(conversation)).requests) {
-        await conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
+        if (!request.inherited) await conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
       }
       harness().resume();
     },

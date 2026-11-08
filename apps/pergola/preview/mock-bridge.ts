@@ -2,7 +2,7 @@
 // Never imported by src/ and never part of `vite build`. Every sample value is parsed by its contract.
 import {
   AgentReadinessSchema, ConversationListSchema, ConversationMetadataSchema, ConversationPinsSchema, implement, VineError,
-  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, todo, trellis,
+  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, rewind, todo, trellis,
   type ConversationMetadata, type ConversationPins, type Implementation, type WivynBridge,
 } from '@wivyn/accord';
 import { toast } from 'sonner';
@@ -36,6 +36,7 @@ const pinReply = () => {
 };
 
 const transcript = transcriptPreview(params, conversations);
+const REWOUND = [['/Users/preview/notes/src/words.ts', 'restore'], ['/Users/preview/notes/src/words.test.ts', 'restore'], ['/Users/preview/notes/src/blank.ts', 'delete']] as const;
 
 /** The preview's memory home: the curated files, one project, three daily notes and Vesper's log. */
 const home = '/Users/preview/.wivyn';
@@ -122,6 +123,25 @@ const vines: Implementation[] = [
   implement(desktop, {
     async chooseDirectory() { return '/Users/preview/project'; },
     async openLink({ target }) { toast.message(`将打开：${target}`); return null; },
+  }),
+  // Going back to before any settled message: two files put back, one deleted, one that cannot be.
+  implement(rewind, {
+    async preview() {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      return { turns: 2, files: REWOUND.map(([path, action]) => ({ path, action })), missed: ['/Users/preview/notes/assets/cover.png'], incomplete: true };
+    },
+    async rewind({ conversationId, files, conversation }) {
+      await new Promise(resolve => setTimeout(resolve, 400));
+      let forked: string | null = null;
+      if (conversation) {
+        const source = conversations.find(item => item.conversationId === conversationId);
+        const now = new Date().toISOString();
+        const entry = ConversationMetadataSchema.parse({ conversationId: crypto.randomUUID(), title: `${source?.title ?? '对话'}（回退）`, createdAt: now, updatedAt: now, archived: false });
+        conversations.push(entry);
+        forked = entry.conversationId;
+      }
+      return { restored: files ? REWOUND.map(([path]) => path) : [], failed: [], conversationId: forked };
+    },
   }),
   implement(activity, transcript.activity),
   implement(ask, transcript.ask),
