@@ -9,7 +9,7 @@ const TURNS_ONLY = { limit: 0 };
 export type SendPort = Pick<Vines['conversations'], 'submit' | 'snapshot' | 'cancel'>;
 
 /** Why a message was confirmed not saved. The draft stays editable and the next send draws a new ID. */
-export type NotSent = 'agent_not_configured' | 'conversation_archived' | 'images_not_supported' | 'other';
+export type NotSent = 'agent_not_configured' | 'conversation_archived' | 'images_not_supported' | 'too_large' | 'other';
 
 export type SendPhase =
   | { kind: 'idle' }
@@ -35,7 +35,7 @@ export type ComposerState = {
 
 const IDLE: ComposerState = { draft: '', images: [], phase: { kind: 'idle' } };
 /** Heartwood refused before saving anything. Every other failure leaves it unknown whether the message got in. */
-const REFUSED: Record<string, NotSent> = { agent_not_configured: 'agent_not_configured', conversation_archived: 'conversation_archived', images_not_supported: 'images_not_supported', unknown_conversation: 'other', request_id_conflict: 'other', invalid_input: 'other' };
+const REFUSED: Record<string, NotSent> = { agent_not_configured: 'agent_not_configured', conversation_archived: 'conversation_archived', images_not_supported: 'images_not_supported', call_too_large: 'too_large', unknown_conversation: 'other', request_id_conflict: 'other', invalid_input: 'other' };
 const refusal = (error: unknown) => error instanceof Error && Object.hasOwn(REFUSED, error.message) ? REFUSED[error.message] : undefined;
 
 /** The draft is locked while a submission is in flight or unresolved: it may be resent only as it was. */

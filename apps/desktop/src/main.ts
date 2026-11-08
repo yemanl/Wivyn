@@ -93,7 +93,7 @@ async function start() {
   exited = new Promise(resolveExit => worker!.once('exit', () => { worker = undefined; channel.failAll(); resolveExit(); }));
   worker.on('message', data => channel.receive(data));
 
-  const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   session.fromPartition(DESKTOP_PARTITION).protocol.handle('wivyn', async request => {
     const url = new URL(request.url);
     const path = url.pathname;

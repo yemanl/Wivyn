@@ -15,7 +15,8 @@ export function fitWithin(width: number, height: number, side: number = IMAGE_LI
 }
 
 /** Whether the owner dropped or pasted something that may be an image. */
-export const isImage = (file: Blob) => file.type.startsWith('image/');
+export const isImage = (file: Blob & { name?: string }) =>
+  Boolean(file.type?.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name ?? ''));
 
 /** The characters of base64 `bytes` bytes take. */
 export const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
@@ -42,15 +43,22 @@ export async function prepareImage(file: File): Promise<DraftImage | undefined> 
   try {
     const id = crypto.randomUUID();
     const name = file.name || 'image';
+    let mediaType = file.type;
+    if (!mediaType && file.name) {
+      if (/\.png$/i.test(file.name)) mediaType = 'image/png';
+      else if (/\.jpe?g$/i.test(file.name)) mediaType = 'image/jpeg';
+      else if (/\.webp$/i.test(file.name)) mediaType = 'image/webp';
+      else if (/\.gif$/i.test(file.name)) mediaType = 'image/gif';
+    }
     const fits = bitmap.width <= IMAGE_LIMITS.side && bitmap.height <= IMAGE_LIMITS.side;
-    if (TAKEN.includes(file.type) && fits && base64Length(file.size) <= IMAGE_LIMITS.bytes) {
-      return { id, name, mediaType: file.type as MediaType, data: await base64Of(file) };
+    if (TAKEN.includes(mediaType) && fits && base64Length(file.size) <= IMAGE_LIMITS.bytes) {
+      return { id, name, mediaType: mediaType as MediaType, data: await base64Of(file) };
     }
     let size = fitWithin(bitmap.width, bitmap.height);
     for (let attempt = 0; attempt < 8; attempt++) {
       const canvas = new OffscreenCanvas(size.width, size.height);
       canvas.getContext('2d')!.drawImage(bitmap, 0, 0, size.width, size.height);
-      const tries: [MediaType, number?][] = [...(file.type === 'image/jpeg' ? [] : [['image/png'] as [MediaType]]), ...QUALITIES.map(quality => ['image/jpeg', quality] as [MediaType, number])];
+      const tries: [MediaType, number?][] = [...(mediaType === 'image/jpeg' ? [] : [['image/png'] as [MediaType]]), ...QUALITIES.map(quality => ['image/jpeg', quality] as [MediaType, number])];
       for (const [type, quality] of tries) {
         const blob = await encode(canvas, type, quality);
         if (base64Length(blob.size) <= IMAGE_LIMITS.bytes) return { id, name, mediaType: type, data: await base64Of(blob) };

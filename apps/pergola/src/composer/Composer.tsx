@@ -27,6 +27,7 @@ const notSent: Record<NotSent, string> = {
   agent_not_configured: '模型还没配置，消息没有发送。草稿已保留。',
   conversation_archived: '对话已归档，消息没有发送。草稿已保留。',
   images_not_supported: '当前模型看不到图片，消息没有发送。草稿已保留。',
+  too_large: '消息太大，没有发送。草稿已保留，去掉几张图片再试。',
   other: '消息没有发送，草稿已保留。',
 };
 
@@ -105,7 +106,13 @@ export function Composer({ conversationId, engine, archived, project }: { conver
   }
   const removeImage = (id: string) => { composer.setImages(conversationId, images.filter(image => image.id !== id)); setImageNotice(''); };
   function pasteImages(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const files = [...event.clipboardData.files].filter(isImage);
+    const fromFiles = [...event.clipboardData.files];
+    const fromItems = Array.from(event.clipboardData.items)
+      .filter(item => item.kind === 'file')
+      .map(item => item.getAsFile())
+      .filter((file): file is File => file !== null);
+    const candidateFiles = fromFiles.length > 0 ? fromFiles : fromItems;
+    const files = candidateFiles.filter(isImage);
     if (!files.length) return;
     // A copied picture alone becomes an image; one that comes with text pastes the text too.
     if (!event.clipboardData.getData('text/plain')) event.preventDefault();

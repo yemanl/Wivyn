@@ -1,10 +1,15 @@
 import { z } from 'zod';
+import { IMAGE_LIMITS } from './conversation.js';
 
 /**
  * The one channel between Pergola and the Vines (ADR-0017). Main and preload check only these envelopes; each
  * Vine method's own schema checks its input and output in Heartwood.
  */
-export const WIRE_LIMITS = { callBytes: 262_144, replyBytes: 16_000_000, eventBytes: 1_000_000, inFlight: 64 } as const;
+/**
+ * A call must fit the largest input any method accepts: a message with its most images (count × base64 bytes), plus a
+ * megabyte for the text and envelope. Smaller, and Main refuses an image message before Heartwood ever sees it.
+ */
+export const WIRE_LIMITS = { callBytes: IMAGE_LIMITS.count * IMAGE_LIMITS.bytes + 1_000_000, replyBytes: 16_000_000, eventBytes: 1_000_000, inFlight: 64 } as const;
 
 export const VineNameSchema = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
 export const MethodNameSchema = z.string().regex(/^[a-z][A-Za-z0-9]{0,63}$/);
