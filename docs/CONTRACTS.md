@@ -28,7 +28,12 @@ A built-in Vine's methods and events are declared once in `packages/accord/src/v
 | `ask` | Heartwood | `answer` | |
 | `graft` | Heartwood | `list`, `read` | |
 | `mcp` | Heartwood | `list` | |
-| `trellis` | Heartwood | `vines` | |
+| `hiraeth` | Heartwood | `files`, `read`, `write`, `remove`, `search` | `changed` |
+| `vesper` | Heartwood | `run`, `status` | |
+| `todo` | Heartwood | `read` | `changed` |
+| `plan` | Heartwood | `read`, `set` | `changed` |
+| `rewind` | Heartwood | `preview`, `rewind` | |
+| `trellis` | Heartwood | `vines`, `switch` | `changed` |
 | `desktop` | Main | `chooseDirectory`, `openLink` | |
 
 ## Conversations
@@ -158,6 +163,12 @@ again. See the acceptance record for execution limits.
 An `ask_owner` call is an ordinary `tool` item ([ADR-0016](DECISIONS/0016-ask-owner.md), [ask.ts](../packages/accord/src/ask.ts)). Its `arguments` follow `AskArgumentsSchema`: `question`, optional `detail`, optional `options` (two to four `{ label, description? }`) and optional `allowText` (false only with options). Once answered, the call is `done` and its `details` is `{ answer }`. Pergola's ask Vine reads the card from the item and its turn: open while the call runs and the turn is pending, answered once `details.answer` is there, cancelled when the call failed or the turn settled without an answer.
 
 `ask.answer({conversationId, callId, answer})` saves the answer and wakes the call. It is idempotent: the same answer again returns it, a different one is `answer_conflict`. `unknown_ask` means no call is waiting (never asked, stopped, or not yet resumed after a restart), `invalid_answer` an answer outside the options when only options are allowed, `unknown_conversation` an unregistered conversation. After a lost reply the renderer resends the same answer.
+
+## Plan (WIVYN-70)
+
+`plan.read({conversationId})` and `plan.set({conversationId, on})` answer `{ conversationId, on, ready }` ([plan.ts](../packages/accord/src/vines/plan.ts)). `on` says the conversation plans first; `ready` is the call ID of the plan Wivyn handed in since planning was turned on, the one the owner can start, else null. `set` refuses while a turn of the conversation is pending (`conversation_busy`) and clears `ready`; `changed` says a conversation's state changed, also when `plan_ready` hands a plan in.
+
+A `plan_ready` call is an ordinary `tool` item. Its `arguments` follow `PlanArgumentsSchema`: `plan`, Markdown, and `steps`, one to 50 short sentences, which the plan Vine writes to the task list as pending. The call ends its turn. Pergola's plan card offers 执行 while `on` and `ready` is the call's ID and its turn is over: it sets `on` to false, then sends 按计划执行 as the owner.
 
 ## Models and the composer (WIVYN-39)
 

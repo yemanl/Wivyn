@@ -7,6 +7,7 @@ import { graftVine } from './graft';
 import { hiraethVine } from './hiraeth';
 import { mcpVine } from './mcp';
 import { modelsVine } from './models';
+import { planVine } from './plan';
 import { rewindVine } from './rewind';
 import { taskVine } from './task';
 import { trellisVine } from './trellis';
@@ -18,7 +19,7 @@ import type { ComposerPart, MessageAction, PergolaVine, SettingsSection, ToolVie
  * The Vines' parts in the window, in Settings order. The shell, Settings and the transcript read them from here and
  * name no Vine themselves; a Vine with a window part adds itself to this list.
  */
-export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine, taskVine, rewindVine];
+export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine, planVine, taskVine, rewindVine];
 
 /** The page every window has; a Vine's page takes any other id. */
 export const CONVERSATION_PAGE = 'conversation';
@@ -65,10 +66,10 @@ export function useVinePages(): readonly VinePage[] {
   return useMemo(() => running.flatMap(vine => vine.pages ?? []), [running]);
 }
 
-/** What the Vines that run pin above the composer, in registry order. */
-export function useComposerParts(): readonly ComposerPart[] {
+/** What the Vines that run put in the composer at `place`, in registry order. */
+export function useComposerParts(place: NonNullable<ComposerPart['place']>): readonly ComposerPart[] {
   const running = useRunning();
-  return useMemo(() => running.flatMap(vine => vine.composer ?? []), [running]);
+  return useMemo(() => running.flatMap(vine => vine.composer ?? []).filter(part => (part.place ?? 'above') === place), [running, place]);
 }
 
 /** What the Vines that run offer on the owner's messages, in registry order. */

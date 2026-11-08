@@ -9,6 +9,7 @@ import type { TranscriptItem } from '@wivyn/accord';
 import { Providers } from '../src/app/providers';
 import { ProjectGroups } from '../src/app-shell/ProjectGroups';
 import { AskCard } from '../src/vines/ask/AskCard';
+import { PlanCard } from '../src/vines/plan/PlanCard';
 import { useConversations } from '../src/app-shell/use-conversations';
 import { WorkspaceProvider } from '../src/app-shell/workspace';
 import { Button } from '../src/components/ui/button';
@@ -28,7 +29,7 @@ const noActions = () => ({ open: () => {} });
 function SettingsSpecimen() {
   const conversations = useConversations();
   return (
-    <WorkspaceProvider value={{ readiness: { status: 'ready', value: 'not_configured' }, writable: true, conversations, openConversation: () => {} }}>
+    <WorkspaceProvider value={{ readiness: { status: 'ready', value: 'not_configured' }, writable: true, conversations, openConversation: () => {}, send: async () => {} }}>
       <SettingsPage section="model" />
     </WorkspaceProvider>
   );
@@ -262,6 +263,11 @@ function Specimen() {
             <State label="只写文字" wide><AskCard ask={sample.asks.text!} /></State>
             <State label="已回答" wide><AskCard ask={sample.asks.answered!} /></State>
             <State label="这一轮已停止" wide><AskCard ask={sample.asks.cancelled!} /></State>
+          </Section>
+
+          <Section id="plan" title="计划卡" note="先规划时 Wivyn 用 plan_ready 交出的计划；执行会关掉规划并发出「按计划执行」。">
+            <State label="等你确认" wide><PlanCard plan={sample.plan} open /></State>
+            <State label="已开始或已有新计划" wide><PlanCard plan={sample.plan} open={false} /></State>
           </Section>
 
           <Section id="settings" title="设置" note="模型分区；其余分区由各 Vine 注册，在完整预览里切换。这里使用合约样例。">

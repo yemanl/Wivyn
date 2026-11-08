@@ -1,6 +1,14 @@
+import type { Context } from '@earendil-works/chord/context';
+import type { ToolExecutionApi } from '@earendil-works/pi-durable';
 import { serve, todo as contract, TODO_LIMITS, TODO_TOOL, type Todo } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT, defineDoc, defineTool, defineVine, section, Type, type VineTool } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
+
+/** What other Vines get from `use('todo')`. */
+export type TodoApi = {
+  /** Replace the task list of the conversation a tool call runs in, from inside that call, and tell the window. */
+  write(call: Pick<ToolExecutionApi, 'conversationId' | 'commit'>, todos: readonly Todo[], context: Context): Promise<void>;
+};
 
 /**
  * The conversation's task list. Its history is kept, so a conversation forked at an earlier turn starts with the list
@@ -37,10 +45,19 @@ const GUIDE = [
 
 /**
  * Todo: Wivyn's visible plan for a multi-step task. `todo_write` replaces the conversation's list, kept in its Pi
- * Durable document, so it survives a restart; `read` gives it to the window and `changed` says it was written.
+ * Durable document, so it survives a restart; `read` gives it to the window and `changed` says it was written. Other
+ * Vines write the list through its `api`, as the plan Vine does with a plan's steps.
  */
 export default defineVine(ctx => {
   const conversations = () => ctx.use<ConversationsApi>('conversations');
+
+  const api: TodoApi = {
+    async write(call, todos, context) {
+      await call.commit(async tx => { (await tx.doc(TodoDoc, call.conversationId)).todos = [...todos]; }, context);
+      const conversationId = await conversations().idOf(call.conversationId);
+      if (conversationId) ctx.emit('changed', { conversationId });
+    },
+  };
 
   const write: VineTool = {
     ...defineTool({
@@ -49,10 +66,8 @@ export default defineVine(ctx => {
         + 'The owner sees it above the composer. Each call replaces the previous list.',
       parameters,
       replay: 'safe',
-      async execute({ todos }, api, context) {
-        await api.commit(async tx => { (await tx.doc(TodoDoc, api.conversationId)).todos = todos; }, context);
-        const conversationId = await conversations().idOf(api.conversationId);
-        if (conversationId) ctx.emit('changed', { conversationId });
+      async execute({ todos }, call, context) {
+        await api.write(call, todos, context);
         return { output: [{ type: 'text', text: todoSummary(todos) }] };
       },
     }),
@@ -64,6 +79,7 @@ export default defineVine(ctx => {
     description: 'todo_write: Wivyn keeps a task list for multi-step work, shown above the composer.',
     sections: [section('todo', () => GUIDE)],
     tools: [write],
+    api,
     methods: serve(contract, {
       async read({ conversationId }) {
         const conversation = await conversations().resolve(conversationId);

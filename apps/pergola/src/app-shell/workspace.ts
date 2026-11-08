@@ -10,6 +10,8 @@ export type Workspace = {
   readonly writable: boolean;
   readonly conversations: ReturnType<typeof useConversations>;
   openConversation(conversationId: string): void;
+  /** Send `message` to a conversation as the owner, through its composer, whose draft stays as it is. */
+  send(conversationId: string, message: string): Promise<void>;
 };
 
 const WorkspaceContext = createContext<Workspace | null>(null);

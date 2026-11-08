@@ -97,6 +97,18 @@ test('a lost reply for a saved message clears the draft without sending again', 
   assert.equal(h.sent.length, 1);
 });
 
+test('a message sent in place of the draft, such as starting a plan, leaves the draft as it was', async () => {
+  const h = host();
+  const c = controller(h.port);
+  c.setDraft(a, '顺便看看摘要');
+  await c.send(a, '按计划执行');
+  assert.equal(h.sent[0]!.message, '按计划执行');
+  assert.deepEqual(c.get(a), { draft: '顺便看看摘要', phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
+  h.setNext('lose_after_save');
+  await c.send(a, '继续');
+  assert.equal(c.get(a).draft, '顺便看看摘要', 'also when a lost reply is settled by a snapshot');
+});
+
 test('a refused message keeps an editable draft, and the next send uses a new ID', async () => {
   const h = host();
   const c = controller(h.port);

@@ -7,6 +7,7 @@ export { hiraeth, MemoryFileSchema, MemoryHitSchema, SessionHitSchema, type Memo
 export { mcp } from './mcp.js';
 export { models } from './models.js';
 export { pins } from './pins.js';
+export { plan, PLAN_LIMITS, PLAN_TOOL, PlanArgumentsSchema, PlanStateSchema, type PlanArguments, type PlanState } from './plan.js';
 export { REWIND_LIMITS, rewind, RewindInputSchema, RewindPlanSchema, RewindResultSchema, RewindTargetSchema, type RewindPlan, type RewindResult } from './rewind.js';
 export { TASK_LIMITS, TASK_TOOL, TaskArgumentsSchema, TaskDetailsSchema, TaskKindSchema, type TaskDetails, type TaskKind } from './task.js';
 export { trellis } from './trellis.js';

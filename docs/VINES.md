@@ -98,10 +98,11 @@ The context gives:
 - `has(name)`: whether another Vine is running. A Vine that works better with another, but works without it, checks this instead of requiring it.
 - `emit(event, payload)`: sends `{ vine, event, payload }` to the window.
 - `tool(name)`: any installed tool with its metadata, whichever Vine registers it.
+- `tools()`: every installed tool with its metadata, in install order, for a Vine that picks tools by what they do (the plan Vine hides every tool whose effect is not `none`).
 
 `methods` can be called through the window's one channel, `window.wivyn.call('notes', 'count', {})`, and Trellis checks the input and output against their schemas. A method that takes `{}` can be run from Settings → Vines. Throw `new VineError('some_code')` to answer with a code.
 
-`api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `stop()` runs when the Vine is replaced, deleted, switched off or Heartwood closes, and should release what the factory and `start` acquired. A Vine that registers itself with another Vine's `api` unregisters in `stop`.
+`api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `stop()` runs when the Vine is replaced, deleted, switched off or Heartwood closes, and should release what the factory and `start` acquired. A Vine that registers itself with another Vine's `api` unregisters in `stop`. `retire()` runs before `stop()` only when a running Vine goes off while Heartwood stays open (switched off, a required Vine went off, or a new version replaces it), never at shutdown: a Vine that changed something in conversations that would act without it, such as their agent, undoes it there. The plan Vine gives a planning conversation its tools back.
 
 Three built-in apis are made for other Vines:
 

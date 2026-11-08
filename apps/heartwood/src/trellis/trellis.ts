@@ -93,6 +93,7 @@ export async function openTrellis({ home, dataDirectory, vines: factories, userV
         if (!closing) onEvent({ vine: self(), event, payload });
       },
       tool: name => registry.snapshot().tools().find(item => item.tool.name === name)?.tool,
+      tools: () => registry.snapshot().tools().map(item => item.tool),
     };
   }
 
@@ -196,14 +197,18 @@ export async function openTrellis({ home, dataDirectory, vines: factories, userV
   /** Start a running Vine. One whose `start` throws is turned off with the reason. */
   async function start(entry: Entry): Promise<boolean> {
     try { await entry.vine.start?.(); return true; } catch (error) {
-      await sleep(entry);
+      await sleep(entry, { started: false });
       entry.error = failure(entry, error);
       return false;
     }
   }
 
-  /** Turn one running Vine off: stop it and uninstall it. A `stop` that throws leaves it off all the same. */
-  async function sleep(entry: Entry) {
+  /**
+   * Turn one running Vine off: retire it unless its `start` failed, then stop it and uninstall it. A `retire` or `stop`
+   * that throws leaves it off all the same.
+   */
+  async function sleep(entry: Entry, { started = true } = {}) {
+    if (started && harness) await Promise.resolve().then(() => entry.vine.retire?.()).catch(() => {});
     loaded.delete(entry.vine.name);
     entry.running = false;
     await stop(entry).catch(() => {});

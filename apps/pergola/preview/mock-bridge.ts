@@ -2,11 +2,11 @@
 // Never imported by src/ and never part of `vite build`. Every sample value is parsed by its contract.
 import {
   AgentReadinessSchema, ConversationListSchema, ConversationMetadataSchema, ConversationPinsSchema, implement, VineError,
-  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, rewind, todo, trellis,
-  type ConversationMetadata, type ConversationPins, type Implementation, type WivynBridge,
+  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, plan, rewind, todo, trellis,
+  type ConversationMetadata, type ConversationPins, type Implementation, type PlanState, type VineEvent, type WivynBridge,
 } from '@wivyn/accord';
 import { toast } from 'sonner';
-import { todos } from './specimen-data';
+import { plan as samplePlan, todos } from './specimen-data';
 import { transcriptPreview } from './transcript';
 
 const params = new URLSearchParams(location.search);
@@ -36,6 +36,10 @@ const pinReply = () => {
 };
 
 const transcript = transcriptPreview(params, conversations);
+const listeners = new Set<(event: VineEvent) => void>();
+const emit = (event: VineEvent) => { for (const listener of listeners) listener(event); };
+// ?transcript=plan: the selected conversation plans and has a plan to start.
+const planning = new Map<string, Omit<PlanState, 'conversationId'>>(params.get('transcript') === 'plan' && selected ? [[selected, { on: true, ready: 'call_plan' }]] : []);
 const REWOUND = [['/Users/preview/notes/src/words.ts', 'restore'], ['/Users/preview/notes/src/words.test.ts', 'restore'], ['/Users/preview/notes/src/blank.ts', 'delete']] as const;
 
 /** The preview's memory home: the curated files, one project, three daily notes and Vesper's log. */
@@ -98,8 +102,20 @@ const vines: Implementation[] = [
       return { memory: lines.filter(hit => hit.snippet.includes(query)), sessions };
     },
   }),
-  // ?transcript=work: Wivyn's task list for the selected conversation, pinned above its composer.
-  implement(todo, { async read({ conversationId }) { return { conversationId, todos: params.get('transcript') === 'work' && conversationId === selected ? todos : [] }; } }),
+  // ?transcript=work: Wivyn's task list for the selected conversation, pinned above its composer; ?transcript=plan: the plan's steps.
+  implement(todo, { async read({ conversationId }) {
+    const scenario = conversationId === selected ? params.get('transcript') : null;
+    return { conversationId, todos: scenario === 'work' ? todos : scenario === 'plan' ? samplePlan.steps.map(content => ({ content, status: 'pending' as const })) : [] };
+  } }),
+  implement(plan, {
+    async read({ conversationId }) { return { conversationId, ...planning.get(conversationId) ?? { on: false, ready: null } }; },
+    async set({ conversationId, on }) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      planning.set(conversationId, { on, ready: null });
+      emit({ vine: 'plan', event: 'changed', payload: { conversationId } });
+      return { conversationId, on, ready: null };
+    },
+  }),
   implement(mcp, { async list() { return []; } }),
   implement(trellis, {
     async vines() {
@@ -186,6 +202,6 @@ const bridge: WivynBridge = {
     try { return await target.call(method, input); }
     catch (error) { throw new Error(error instanceof VineError ? error.code : 'vine_failed'); }
   },
-  on: () => () => {},
+  on: listener => { listeners.add(listener); return () => listeners.delete(listener); },
 };
 window.wivyn = bridge;

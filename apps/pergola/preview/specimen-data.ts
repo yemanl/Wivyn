@@ -93,8 +93,15 @@ export const todos = [
   { content: '更新摘要长度的说明', status: 'pending' as const },
 ];
 
+/** A plan as `plan_ready` hands it in. */
+export const plan = {
+  plan: '字数统计把空行也算进去了，问题在 `src/words.ts` 的 `countWords`。\n\n- 跳过只有空白的行，其余逻辑不动。\n- 在 `words.test.ts` 补两个用例：连续空行、行尾空格。\n\n不碰 CLI 的输出格式。',
+  steps: ['读 src/words.ts 里的 countWords', '跳过只有空白的行', '补连续空行和行尾空格的测试', '跑 pnpm test'],
+};
+
 export const tools = {
   todo: tool({ name: 'todo_write', contentType: 'json', arguments: { todos } }),
+  plan: tool({ name: 'plan_ready', callId: 'call_plan', contentType: 'text', arguments: plan, output: 'The plan is with the owner. They will start it or ask for changes.' }),
   readDone: tool({
     name: 'read', contentType: 'file', arguments: { path: 'src/words.ts', offset: 1, limit: 12 },
     output: "// 统计一段笔记的字数，用于摘要的长度控制。\nexport function countWords(text: string) {\n  return text.split(/\\n/).length;\n}\n\nexport const LIMIT = 200;",
@@ -181,3 +188,4 @@ export const asks: Record<string, Ask> = {
   answered: ask({ question: '要不要顺手删掉 summary.ts 里没用到的导入？', detail: null, options: [], allowText: true, status: 'answered', answer: '删掉' }),
   cancelled: ask({ question: '要不要顺手删掉 summary.ts 里没用到的导入？', detail: null, options: [], allowText: true, status: 'cancelled', answer: null }),
 };
+

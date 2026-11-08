@@ -70,6 +70,7 @@ export default (ctx: any) => ({
   tools: [{ ...defineTool({ name: 'scribble', description: 'Writes a file.', parameters: Type.Object({}), execute: async () => ({ output: [] }) }), effect: 'files' }],
   methods: { read: { input: z.strictObject({}), output: z.number(), handle: async () => ctx.use('store').value() } },
   start() { ctx.emit('started', { home: ctx.home === ${JSON.stringify(w.home)} }); },
+  retire() { ctx.emit('retired', {}); },
   stop() { ctx.emit('stopped', {}); },
 });`);
     await host.reload();
@@ -85,12 +86,13 @@ export default (ctx: any) => ({
     await assert.rejects(host.call({ vine: 'store', method: 'get', input: {} }), fails('unknown_method'));
     await assert.rejects(host.call({ vine: 'missing', method: 'read', input: {} }), fails('unknown_vine'));
     assert.equal(probe.tool('scribble')?.effect, 'files');
+    assert.deepEqual(probe.tools().map(tool => tool.name), ['scribble']);
     assert.deepEqual(host.extension('observer')?.wraps?.map(wrap => 'tool' in wrap && wrap.tool), ['scribble']);
     host.extension('observer')!.wraps![0]!.wrap(probe.tool('scribble') as never);
     assert.deepEqual(wrapped, ['scribble']);
 
     await rm(join(w.extensions, 'reader.ts')); await host.reload();
-    assert.deepEqual(events.splice(0), [{ vine: 'reader', event: 'stopped', payload: {} }, { vine: 'trellis', event: 'changed', payload: {} }]);
+    assert.deepEqual(events.splice(0), [{ vine: 'reader', event: 'retired', payload: {} }, { vine: 'reader', event: 'stopped', payload: {} }, { vine: 'trellis', event: 'changed', payload: {} }]);
     assert.equal(host.extension('observer')?.wraps, undefined, 'the wrap went with the tool');
     assert.equal(probe.tool('scribble'), undefined);
   } finally { await host.close(); await w.close(); }
@@ -120,11 +122,12 @@ test('Trellis refuses two providers of one Harness option, early use, and a seco
     await assert.rejects(openTrellis({ home: w.home, dataDirectory: w.dataDirectory, vines: [defineVine(ctx => { ctx.use('one'); return { name: 'early' }; })] }), fails('use_before_start'));
     await assert.rejects(stat(join(w.dataDirectory, 'engine.lock')), { code: 'ENOENT' }, 'a failed open releases the lock');
     let stopped = 0;
+    let retired = 0;
     const tool: VineTool = { ...defineTool({ name: 'noop', description: 'Does nothing.', parameters: Type.Object({}), execute: async () => ({ output: [] }) }), effect: 'none' };
-    const host = await openTrellis({ home: w.home, dataDirectory: w.dataDirectory, vines: [defineVine(() => ({ name: 'quiet', tools: [tool], stop() { stopped++; } }))], userVines: false });
+    const host = await openTrellis({ home: w.home, dataDirectory: w.dataDirectory, vines: [defineVine(() => ({ name: 'quiet', tools: [tool], retire() { retired++; }, stop() { stopped++; } }))], userVines: false });
     await assert.rejects(openTrellis({ home: w.home, dataDirectory: w.dataDirectory, vines: [] }), /locked/);
     await Promise.all([host.close(), host.close()]);
-    assert.equal(stopped, 1);
+    assert.deepEqual([stopped, retired], [1, 0], 'shutdown stops a Vine without retiring it');
     await assert.rejects(host.call({ vine: 'trellis', method: 'vines', input: {} }), fails('runtime_unavailable'));
   } finally { await w.close(); }
 });

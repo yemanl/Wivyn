@@ -41,7 +41,8 @@ export function Composer({ conversationId, engine, archived, project }: { conver
   const { draft, phase, turn, stopping } = useComposer(conversationId);
   const { active, pending, projectLocked } = useTurnState(conversationId);
   const transcript = useTranscriptState(conversationId);
-  const parts = useComposerParts();
+  const above = useComposerParts('above');
+  const footer = useComposerParts('footer');
   // A new conversation has no turn to lead with the dango yet, so it naps on the composer's edge until the first send.
   const fresh = transcript.read.status === 'ready' && transcript.read.value.turns.length === 0 && transcript.items.length === 0 && !active && phase.kind === 'idle';
   const [hint, setHint] = useState(0);
@@ -107,7 +108,7 @@ export function Composer({ conversationId, engine, archived, project }: { conver
         </div>
       )}
       {controlError && <p role="alert" className="mb-2 px-1 text-xs text-destructive">{controlError}</p>}
-      {parts.map(({ id, Part }) => <Part key={id} conversationId={conversationId} />)}
+      {above.map(({ id, Part }) => <Part key={id} conversationId={conversationId} disabled={readOnly || changing || locked} />)}
       <PromptInput onSubmit={() => void composer.send(conversationId)} aria-label="发送消息" className="relative">
         {fresh && <Dango mood="queued" className="absolute -top-[31px] left-[26px] z-10" />}
         {fresh && !draft && <span key={hint} aria-hidden="true" className="pointer-events-none absolute top-3.5 left-[18px] z-10 animate-rise text-read leading-[1.6] text-disabled-foreground motion-reduce:animate-none">{HINTS[hint]}</span>}
@@ -123,6 +124,7 @@ export function Composer({ conversationId, engine, archived, project }: { conver
           <div className="flex min-w-0 flex-1 items-center gap-1">
             <ProjectChip cwd={project?.cwd ?? null} onPick={() => void chooseProject()} onClear={() => void clearProject()} disabled={readOnly || changing || projectLocked} />
             <ModelMenu models={controls.status === 'ready' ? controls.value.models : []} current={controls.status === 'ready' ? controls.value.current ?? '未配置模型' : controls.status === 'failed' ? '模型读取失败' : '读取模型…'} currentProvider={controls.status === 'ready' ? controls.value.currentProvider : undefined} onChange={(modelId, provider) => void changeModel(modelId, provider)} disabled={readOnly || changing || locked || active} />
+            {footer.map(({ id, Part }) => <Part key={id} conversationId={conversationId} disabled={readOnly || changing || locked} />)}
             <div className="ml-auto">
               {controls.status === 'ready' && controls.value.context && <ContextUsage used={controls.value.context.tokens} limit={controls.value.context.limit} context={controls.value.context} />}
             </div>

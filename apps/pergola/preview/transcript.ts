@@ -32,7 +32,7 @@ function snapshotOf(turns: PreviewTurn[], page: TranscriptPage = {}) {
       status: ask.answer === null ? 'running' : 'done', output: ask.answer === null ? '' : `The owner answered: ${ask.answer}`, truncated: false,
       details: ask.answer === null ? null : { answer: ask.answer }, contentType: 'text' });
     if (outcome.status === 'pending' && outcome.live) items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: true, text: outcome.live });
-    if (outcome.status === 'answered') items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: false, text: outcome.answer });
+    if (outcome.status === 'answered' && outcome.answer) items.push({ seq: seq(), type: 'message', role: 'wivyn', requestId, live: false, text: outcome.answer });
     if (outcome.status === 'cancelled' && outcome.partial) items.push({ seq: seq(), type: 'partial', requestId, live: false, text: outcome.partial });
     if (outcome.status === 'failed') items.push({ seq: seq(), type: 'error', requestId, live: false, code: 'provider_failed' });
   }
@@ -171,6 +171,9 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       requests.push({ requestId: requestId(52), message: sample.ownerText, outcome: taskRunning ? { status: 'pending' } : { status: 'answered', answer: '空行不再计数了：`countWords` 改成按空白切分，字数测试全部通过。' },
         work: [{ type: 'reasoning', seq: 0, requestId: null, live: false, text: '一个子 agent 去找统计字数的代码，另一个直接修并跑测试。' }, taskCall('explore', false), taskCall('general', taskRunning)] });
     }
+    // ?transcript=plan: a planning turn that looked around and handed in a plan; 执行 starts it.
+    if (scenario === 'plan') requests.push({ requestId: requestId(53), message: sample.ownerText, outcome: { status: 'answered', answer: '' },
+      work: [{ type: 'reasoning', seq: 0, requestId: null, live: false, text: '先只看不改：读一下 countWords 和它的测试，再写计划。' }, sample.tools.readDone, sample.tools.plan] });
     if (scenario === 'states') {
       requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', outcome: { status: 'pending' } });
       requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', outcome: { status: 'failed' } });

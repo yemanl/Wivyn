@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Composer } from '@/composer/Composer';
 import { useTranscriptState } from '@/transcript/use-transcript';
-import { useComposer } from '@/composer/use-composer';
+import { composer, useComposer } from '@/composer/use-composer';
 import { SettingsPage } from '@/settings/SettingsPage';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { vines } from '@/lib/bridge';
@@ -51,7 +51,7 @@ export function AppShell() {
   const writable = engine === 'ready' || engine === 'no_model';
 
   return (
-    <WorkspaceProvider value={{ readiness, writable, conversations, openConversation }}>
+    <WorkspaceProvider value={{ readiness, writable, conversations, openConversation, send: (conversationId, message) => composer.send(conversationId, message) }}>
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="h-svh">
       {/* Traffic lights, toggle and tabs share one centre line (apps/desktop trafficLightPosition); pl-[82px] leaves the
           same gap after the green light as between the lights. With the sidebar open, the tabs line up with the card. */}

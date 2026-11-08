@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
-import { activity, ask, conversations, createClient, graft, hiraeth, mcp, models, pins, rewind, todo, trellis, vesper, type Snapshot, type VineEvent } from '@wivyn/accord';
+import { activity, ask, conversations, createClient, graft, hiraeth, mcp, models, pins, plan, rewind, todo, trellis, vesper, type Snapshot, type VineEvent } from '@wivyn/accord';
 import { openTrellis } from '../trellis/trellis.js';
 import { builtInVines } from '../vines/index.js';
 
@@ -21,7 +21,7 @@ export async function openHeartwood(root: string, { env = {}, off = ['title'], u
   const bridge = () => ({ call: (vine: string, method: string, input?: unknown) => host.call({ vine, method, input }), on: () => () => {} });
   const clients = {
     activity: createClient(activity, bridge), ask: createClient(ask, bridge), conversations: createClient(conversations, bridge),
-    graft: createClient(graft, bridge), hiraeth: createClient(hiraeth, bridge), mcp: createClient(mcp, bridge), models: createClient(models, bridge), pins: createClient(pins, bridge),
+    graft: createClient(graft, bridge), hiraeth: createClient(hiraeth, bridge), mcp: createClient(mcp, bridge), models: createClient(models, bridge), pins: createClient(pins, bridge), plan: createClient(plan, bridge),
     rewind: createClient(rewind, bridge), todo: createClient(todo, bridge), trellis: createClient(trellis, bridge), vesper: createClient(vesper, bridge),
   };
   return {
@@ -46,6 +46,11 @@ export const chunk = (delta: object, finish: string | null = null, model = 'offl
 
 /** A whole streamed text answer. */
 export const streamed = (text: string) => chunk({ role: 'assistant', content: text }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n';
+
+/** A whole streamed turn of tool calls. */
+export const toolCalls = (...calls: { id: string; name: string; arguments: object }[]) =>
+  chunk({ role: 'assistant', tool_calls: calls.map((call, index) => ({ index, id: call.id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.arguments) } })) })
+  + chunk({}, 'tool_calls') + 'data: [DONE]\n\n';
 
 /** A loopback model gateway whose `handle` answers each request; the body is parsed for it. */
 export async function gateway(handle: (body: { model: string; messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] }, response: ServerResponse, request: IncomingMessage) => void | Promise<void>) {

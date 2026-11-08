@@ -56,14 +56,21 @@ export class SendController {
     this.publish(id, next);
   }
 
+  /** The draft once `submission` is saved: cleared when it was what was sent, kept otherwise. */
+  private unsent(id: string, submission: Submission) {
+    const { draft } = this.get(id);
+    return draft.trim() === submission.message ? '' : draft;
+  }
+
   setDraft(id: string, draft: string) {
     if (isLocked(this.get(id).phase)) return;
     this.set(id, { draft, phase: { kind: 'idle' } });
   }
 
-  async send(id: string) {
-    const { draft, phase } = this.get(id);
-    const message = draft.trim();
+  /** Send the draft, or `text` in its place; a draft that was not what was sent stays. */
+  async send(id: string, text = this.get(id).draft) {
+    const { phase } = this.get(id);
+    const message = text.trim();
     if (isLocked(phase) || !message || message.length > MAX_MESSAGE) return;
     // Trimmed here as the contract trims, so the saved message compares equal to what was sent.
     await this.submit({ schemaVersion: 1, requestId: this.newId(), conversationId: id, message } as Submission);
@@ -80,7 +87,7 @@ export class SendController {
     this.set(id, { phase: { kind: 'sending', submission } });
     try {
       await this.port.submit(submission);
-      this.set(id, { draft: '', phase: { kind: 'idle' }, turn: submission, quiet: undefined });
+      this.set(id, { draft: this.unsent(id, submission), phase: { kind: 'idle' }, turn: submission, quiet: undefined });
     } catch (error) {
       const reason = refusal(error);
       if (reason) return this.set(id, { phase: { kind: 'not_sent', reason } });
@@ -129,7 +136,7 @@ export class SendController {
     if (this.get(id).phase !== phase) return;
     const saved = snapshot.turns.find(turn => turn.requestId === submission.requestId);
     // Confirmed saved means the engine holds it as a live turn: the stop button targets it.
-    if (saved?.message === submission.message) this.set(id, { draft: '', phase: { kind: 'idle' }, turn: submission, quiet: undefined });
+    if (saved?.message === submission.message) this.set(id, { draft: this.unsent(id, submission), phase: { kind: 'idle' }, turn: submission, quiet: undefined });
     else this.set(id, { phase: { kind: 'unresolved', submission } });
   }
 }

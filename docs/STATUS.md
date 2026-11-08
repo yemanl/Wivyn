@@ -1,5 +1,30 @@
 # Implementation status
 
+## Plan first (WIVYN-70)
+
+The built-in plan Vine lets the owner ask for a plan before anything changes. 先规划 in the composer turns it on for the conversation.
+
+- **Only tools that change nothing.** Turning planning on changes the conversation's agent and the plan state in one commit. The agent's `modelTools` stop offering every installed tool whose effect is not `none`; the Vine finds them with the new `ctx.tools()`, which lists every installed tool with its metadata, so a new Vine's tool needs no change here. They start offering `plan_ready`, which is deferred and so never offered otherwise. Turning planning off gives back only the names planning took out, so tools `tool_search` loaded meanwhile stay.
+  - A tool installed while a conversation plans is offered but cannot run: a `beforeTool` hook blocks every tool whose effect is not `none`, nested calls too.
+  - A prompt section tells the model it plans and how to hand the plan in.
+- **`plan_ready({ plan, steps })`.** It hands the plan in, writes the steps to the task list as pending through the todo Vine's new api (`write`, which `todo_write` now uses too), and ends the turn without another model request (`control.terminate`). Planning stays on: the owner either writes back and Wivyn revises the plan, or starts it.
+- **The plan contract.** `read` and `set` answer `{ on, ready }`, `ready` being the call ID of the plan the owner can start. `set` refuses while a turn is pending. `changed` says the state changed.
+- **A Vine that goes off cleans up.** Vines gain a lifecycle step, `retire()`, called before `stop()` only when a running Vine is turned off while Heartwood stays open (switched off, a required Vine went off, or replaced), never at shutdown. The plan Vine turns planning off in every conversation there, so switching it off never leaves one without its tools.
+- **Pergola.** Composer parts gain a place: `above` the input, as the task list, or in the `footer` beside the project and model, as 先规划. `plan_ready` is the plan card: the plan, its steps and 执行 while it is the plan the owner can start. 执行 turns planning off, then sends 按计划执行 through the workspace's new `send`, the composer's own send path; a message sent this way leaves the draft as it was.
+
+Real-Harness tests cover:
+
+- a planning turn whose requests offer no `write`, `edit`, `bash` or `task`, but `read`, `grep`, `ask_owner` and `plan_ready`, and carry the section;
+- a call to a hidden tool refused, and a tool installed since planning began offered but blocked, with no file written;
+- the steps in the task list and the plan `ready`;
+- the next turn, after planning is off, offering every tool again and not `plan_ready`;
+- `set` refused while a turn is pending;
+- switching the Vine off giving the conversation its tools back, and planning off when it comes back.
+
+Unit tests cover the `modelTools` arithmetic, Trellis's `tools()` and `retire` (not at shutdown), the plan card's start condition, and a message sent in place of the draft. The preview's `?transcript=plan` shows a handed-in plan; 执行 starts it.
+
+Next: the review panel (WIVYN-71). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
+
 ## Rewind (WIVYN-69)
 
 The built-in rewind Vine goes back to just before one of the owner's messages. That undoes the message's turn and every turn after it.
@@ -26,8 +51,6 @@ Real-Harness tests cover:
 - a folder outside Git, where `write`s go back and a shell's write is reported unseen.
 
 The preview shows the action on every settled message.
-
-Next: plan-first turns (WIVYN-70). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
 
 ## Subagents (WIVYN-68)
 
@@ -184,6 +207,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Trellis (WIVYN-78) | Heartwood is Trellis plus built-in Vines; user Vines serve methods, events, api and lifecycle; effect-based tool wraps; `models.readiness` replaces `trellis.health` | Trellis tests (hot reload, keep-on-failure, methods, api, events, wraps, admission, lock, close), every Vine's tests through the typed clients, isolated desktop E2E |
 | Pergola Vine registry (WIVYN-79) | Tool views by tool name and Settings sections per Vine; the ask card is the ask Vine's view; Settings gains MCP and a detailed Vines list | Renderer Settings regression, Pergola typecheck and build, isolated desktop E2E over every Settings section |
 | Writing Vines (WIVYN-80) | `@wivyn/vine` for built-in and user Vines; seeds as typed files; the VINES guide | User Vine test through real turns, method, event and unload; desktop E2E running a user Vine's method from Settings |
+| Plan first (WIVYN-70) | plan Vine: `set` swaps the agent's `modelTools` to tools with effect `none` plus the deferred `plan_ready`, and back; section and `beforeTool` block while planning; `plan_ready` writes the steps through the todo api and ends the turn; `ctx.tools()`; the `retire` lifecycle; Pergola composer footer parts, the 先规划 switch, the plan card and workspace `send` | Real-Harness tests: a planning turn offers and runs only tools that change nothing, blocks a tool installed since, writes the steps and ends; the next turn offers every tool; `set` refused while pending; switching the Vine off restores tools. `modelTools`, Trellis, card and send-controller tests; preview screenshots |
 | Rewind (WIVYN-69) | rewind Vine: `preview`/`rewind` back to just before a message; changes `baseline` from per-turn baselines (`unread` paths make new files known); conversations `fork` with inherited turns and `turns`; Pergola message action slot | Real-Harness tests: Git project with tracked, untracked and ignored files over two turns; forks before each turn with the task list as it was; fork continues and does not resubmit after restart; outside Git, `write`s go back and shell writes are unseen. Plan text tests; preview screenshots |
 | Subagents (WIVYN-68) | task Vine: `task` runs explore or general subagents in owned child conversations, in parallel, tools chosen by `effect` and `waitsOnOwner`; conversations `child`/`parent`; tendril `find`/`grep` with the `search` content kind; Pergola task card | Real-Harness tests: two parallel subagents with their own tools answer the turn, children unlisted and not writable; recovery after a restart; stop cascades. Search, describe and task parsing tests; preview screenshots |
 | Task list (WIVYN-67) | todo Vine: `todo_write` replaces the conversation's list in its Pi Durable document; prompt section; `read`/`changed`; Pergola composer slot with the pinned list and a one-row tool view; doc helpers in `@wivyn/vine` | Real-Harness test: written, replaced and read back after a restart, events, guide in the prompt; progress and parsing tests; preview screenshots |

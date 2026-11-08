@@ -50,6 +50,8 @@ export type VineContext = {
   emit(event: string, payload: unknown): void;
   /** An installed tool with its metadata, whichever Vine registers it. */
   tool(name: string): VineTool | undefined;
+  /** Every installed tool with its metadata, in install order, for a Vine that picks tools by what they do. */
+  tools(): readonly VineTool[];
 };
 
 /** Harness options a Vine supplies. `models` and `env` come from one Vine each; every Vine's `settings` merge. */
@@ -74,6 +76,12 @@ export type Vine = Omit<Extension<VineTool>, 'wraps'> & {
   readonly api?: unknown;
   readonly provides?: Provides;
   start?(): void | Promise<void>;
+  /**
+   * Called when this running instance is turned off while Heartwood stays open (the owner switched it off, a Vine it
+   * requires went off, or a new version of its file replaces it), before `stop`; never at shutdown. It undoes what the
+   * Vine left in conversations that would act without it, as the plan Vine gives a planning conversation its tools back.
+   */
+  retire?(): void | Promise<void>;
   stop?(): void | Promise<void>;
 };
 export type VineFactory = (context: VineContext) => Vine | Promise<Vine>;

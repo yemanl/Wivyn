@@ -31,13 +31,18 @@ export type VinePageProps = {
 /** A page of a Vine's own: an entry in the sidebar above the conversations, and the main area while it is chosen. */
 export type VinePage = { readonly id: string; readonly label: string; readonly icon: LucideIcon; readonly Page: ComponentType<VinePageProps> };
 
-export type ComposerPartProps = { readonly conversationId: string };
+export type ComposerPartProps = {
+  readonly conversationId: string;
+  /** The composer takes no input now: archived, offline, or a message or setting on its way. */
+  readonly disabled: boolean;
+};
 
 /**
- * Something a Vine pins above the composer of every conversation, such as Wivyn's task list. It renders nothing when
- * it has nothing to show for this conversation.
+ * Something a Vine puts in the composer of every conversation. `above` (the default) pins it over the input, such as
+ * Wivyn's task list; `footer` makes it a control beside the project and the model, such as planning first. It renders
+ * nothing when it has nothing to show for this conversation.
  */
-export type ComposerPart = { readonly id: string; readonly Part: ComponentType<ComposerPartProps> };
+export type ComposerPart = { readonly id: string; readonly Part: ComponentType<ComposerPartProps>; readonly place?: 'above' | 'footer' };
 
 export type MessageActionProps = {
   readonly conversationId: string;
