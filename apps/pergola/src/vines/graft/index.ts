@@ -1,6 +1,6 @@
 import { Sprout } from 'lucide-react';
 import { commandFits } from '@/composer/suggest';
-import type { PergolaVine } from '../types';
+import type { ComposerSuggestion, PergolaVine } from '../types';
 import { GraftSection } from './GraftSection';
 import { graftClient } from './client';
 
@@ -12,10 +12,43 @@ export const graftVine: PergolaVine = {
     id: 'skills',
     trigger: '/',
     label: 'Skill',
-    async search({ query }) {
-      const skills = await graftClient.list({});
-      return skills.filter(skill => commandFits(query, skill.name, skill.description))
-        .map(skill => ({ id: skill.name, label: `/${skill.name}`, detail: skill.description, icon: Sprout, insert: `/${skill.name} ` }));
+    async search({ conversationId, query }) {
+      const skills = await graftClient.list({ conversationId });
+      const items: ComposerSuggestion[] = [];
+
+      for (const skill of skills) {
+        const scopeTag = skill.scope === 'project' ? '[项目] ' : '';
+        const baseFits = commandFits(query, skill.name, skill.description);
+
+        if (baseFits) {
+          items.push({
+            id: skill.name,
+            label: `/${skill.name}`,
+            detail: `${scopeTag}${skill.description}`,
+            icon: Sprout,
+            insert: `/${skill.name} `,
+          });
+        }
+
+        // Subcommands suggestions when available
+        if (skill.commands && skill.commands.length > 0) {
+          for (const cmd of skill.commands) {
+            const subCmdName = `${skill.name} ${cmd}`;
+            const subCmdFits = commandFits(query, subCmdName, skill.description) || commandFits(query, cmd, skill.name);
+            if (subCmdFits) {
+              items.push({
+                id: `${skill.name}:${cmd}`,
+                label: `/${skill.name} ${cmd}`,
+                detail: `${scopeTag}${skill.name} · ${cmd}`,
+                icon: Sprout,
+                insert: `/${skill.name} ${cmd} `,
+              });
+            }
+          }
+        }
+      }
+
+      return items;
     },
   }],
 };

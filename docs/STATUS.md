@@ -1,5 +1,19 @@
 # Implementation status
 
+## Standard Agent Skills & Subcommand Suggestions (WIVYN-85)
+
+Graft now accepts standard Agent Skills frontmatter, scans project and user `.agents/skills`, and suggests subcommands in the composer.
+
+- **Standard frontmatter.** `parseMetadata` now accepts standard YAML frontmatter fields (`version`, `license`, `allowed-tools`, nested structures and lists). Instead of strictly failing on unlisted fields, standard fields are parsed and unknown extensions safely ignored, while retaining safety limits on length and control characters.
+- **Project and user skills discovery.** Skills are discovered across both project-level and user-level scopes:
+  - Project level: `<project>/.agents/skills`, `<project>/.wivyn/skills`.
+  - User level: `~/.wivyn/skills`, `~/.agents/skills`.
+  - Project-level skills override global skills with the same name, and include `scope: 'project' | 'global'` in their metadata.
+- **Skill execution guidance.** In the prompt, each skill's `<skill-base-dir>` (`baseDir`) and executable path are made explicit, allowing complex multi-file skills (like `impeccable`) to access auxiliary playbooks (`reference/*.md`) and CLI scripts (`scripts/*`) reliably.
+- **Subcommand autocomplete.** In Pergola, typing `/` or a skill's name provides suggestions not only for top-level skills (`/<skill>`), but also for their subcommands (e.g. `/impeccable critique`, `/impeccable audit`, `/impeccable polish`, `/impeccable init`), with `[项目]` visual indicators for project-scoped skills.
+
+Tests: `apps/heartwood/src/vines/graft/graft.test.ts` covers standard frontmatter with `version` and `allowed-tools` lists, command table extraction, project-level overrides, and full regression test suite pass.
+
 ## Preview stand-ins per Vine (WIVYN-84)
 
 The browser preview's last shared list is gone: each Vine's stand-in is a file of its own.
