@@ -241,6 +241,31 @@ test("Heartwood's memory index runs on Electron's SQLite: Chinese memory and pas
   expect(sessions.sessions).toEqual([expect.objectContaining({ role: 'owner', snippet: '记住：发布前先跑冒烟测试。' })]);
 });
 
+test('the 记忆 page shows memory as it is on disk, and a memory edited there is in the next turn', async ({ desktop }) => {
+  const { page } = await desktop.launch();
+  await expect(composer(page)).toBeVisible();
+  await sendMessage(page, 'First turn, before the memory.');
+  await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(1);
+  await sidebar(page).getByRole('list', { name: '页面' }).getByRole('button', { name: '记忆', exact: true }).click();
+  const files = page.getByRole('navigation', { name: '记忆文件' });
+  await expect(page.getByRole('article', { name: 'USER.md' })).toContainText('还没有内容');
+  // A change made outside Wivyn shows without a reload.
+  await writeFile(join(desktop.home, 'USER.md'), '# USER\n\n- 主人叫小藤。\n');
+  await expect(page.getByRole('article', { name: 'USER.md' })).toContainText('主人叫小藤。');
+  await files.getByRole('button', { name: /^MEMORY\.md/ }).click();
+  await page.getByRole('button', { name: '编辑 MEMORY.md', exact: true }).click();
+  await page.getByRole('textbox', { name: 'MEMORY.md 的内容', exact: true }).fill('# MEMORY\n\n- 发布前总是先跑冒烟测试。\n');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByRole('article', { name: 'MEMORY.md' })).toContainText('发布前总是先跑冒烟测试。');
+  expect(await readFile(join(desktop.home, 'MEMORY.md'), 'utf8')).toBe('# MEMORY\n\n- 发布前总是先跑冒烟测试。\n');
+  await desktop.capture('hiraeth-page');
+  expect(desktop.prompts().some(prompt => prompt.includes('冒烟测试'))).toBe(false);
+  await page.getByRole('tab').first().click();
+  await sendMessage(page, 'Second turn, after the memory.');
+  await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(2);
+  expect(desktop.prompts().filter(prompt => prompt.includes('发布前总是先跑冒烟测试。') && prompt.includes('主人叫小藤。'))).not.toHaveLength(0);
+});
+
 test('Vesper reviews the day at start, and Settings → Graft says which Skills it drafted', async ({ desktop }) => {
   const { page } = await desktop.launch();
   await expect(composer(page)).toBeVisible();

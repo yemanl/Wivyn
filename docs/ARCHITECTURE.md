@@ -27,7 +27,7 @@ Main forks Heartwood, serves the renderer from `wivyn://app/` and carries one ch
 
 ## Pergola
 
-Pergola imports no Electron, Pi Durable or SQLite code. It calls each Vine through a typed client (`lib/bridge.ts`) that validates input and replies with the Vine's contract, and keeps UI state (tabs, drafts, reading positions, appearance) locally. A Vine's part in the window lives in `src/vines/<name>/` and is listed in `src/vines/registry.ts`: views for its tools by tool name (the ask card is one) and its Settings sections. Settings shows a Vine's sections only while it runs; tool views stay, so earlier turns read as they did. The shell, Settings and the transcript read the registry and name no Vine. A tool without a view is a trace row chosen by its content kind, so a new Vine's tool needs no UI change. See [apps/pergola](../apps/pergola/README.md).
+Pergola imports no Electron, Pi Durable or SQLite code. It calls each Vine through a typed client (`lib/bridge.ts`) that validates input and replies with the Vine's contract, and keeps UI state (tabs, drafts, reading positions, appearance) locally. A Vine's part in the window lives in `src/vines/<name>/` and is listed in `src/vines/registry.ts`: views for its tools by tool name (the ask card is one), its Settings sections and its pages, each a sidebar link above the conversations (hiraeth's 记忆 is one). Settings shows a Vine's sections and the sidebar its pages only while it runs; tool views stay, so earlier turns read as they did. The shell, Settings and the transcript read the registry and name no Vine. A tool without a view is a trace row chosen by its content kind, so a new Vine's tool needs no UI change. See [apps/pergola](../apps/pergola/README.md).
 
 ## Accord
 

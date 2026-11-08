@@ -13,6 +13,8 @@ export const ANSWER = 'Deterministic Pi Durable answer.';
 export const PARTIAL = 'Partial answer before stop.';
 export type Desktop = {
   directory: string; modelBaseUrl: string; calls: () => number;
+  /** The system prompt of every model request so far, in order. */
+  prompts: () => string[];
   /** The Wivyn home Heartwood runs with; Vines go in its `extensions`. */
   home: string;
   /** How the offline provider replies: the fixed answer, a held partial stream, or an authentication failure. */
@@ -26,13 +28,17 @@ export const test = base.extend<{ desktop: Desktop }>({
     const directory = await mkdtemp(join(tmpdir(), 'wivyn-electron-'));
     const data = join(directory, 'heartwood');
     let calls = 0;
+    const prompts: string[] = [];
     let changeCalls = 0;
     let mode: 'answer' | 'fail' | 'stall' | 'changes' = 'answer';
     const server = createServer(async (request, response) => {
       if (request.url === '/v1/models' && request.headers.authorization === 'Bearer offline-fixture-key') { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ data: [{ id: 'offline' }, { id: 'offline-second' }] })); return; }
       if (request.url !== '/v1/chat/completions' || request.headers.authorization !== 'Bearer offline-fixture-key') { response.writeHead(400); response.end(); return; }
       calls++;
-      for await (const _chunk of request);
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      const system = (JSON.parse(body) as { messages: { role: string; content: unknown }[] }).messages.find(message => message.role === 'system' || message.role === 'developer')?.content;
+      prompts.push(typeof system === 'string' ? system : JSON.stringify(system ?? null));
       if (mode === 'fail') { response.writeHead(401); response.end(JSON.stringify({ error: { message: 'PRIVATE_PROVIDER_ERROR', type: 'authentication_error' } })); return; }
       const chunk = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
       if (mode === 'stall') {
@@ -54,7 +60,7 @@ export const test = base.extend<{ desktop: Desktop }>({
     let active: { app: ElectronApplication; page: Page; index: number } | undefined;
     let index = 0;
     const desktop: Desktop = {
-      directory: data, home: join(directory, 'home'), modelBaseUrl: `http://127.0.0.1:${address.port}/v1`, calls: () => calls, mode: value => { mode = value; },
+      directory: data, home: join(directory, 'home'), modelBaseUrl: `http://127.0.0.1:${address.port}/v1`, calls: () => calls, prompts: () => [...prompts], mode: value => { mode = value; },
       async capture(name) {
         if (!active) throw new Error('A real Electron window is required');
         const path = info.outputPath(`${name}.png`);

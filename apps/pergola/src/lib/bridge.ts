@@ -1,4 +1,4 @@
-import { activity, ask, conversations, createClient, desktop, graft, mcp, models, pins, trellis, type WivynBridge } from '@wivyn/accord';
+import { activity, ask, conversations, createClient, desktop, graft, hiraeth, mcp, models, pins, trellis, type WivynBridge } from '@wivyn/accord';
 
 declare global {
   interface Window { wivyn?: WivynBridge }
@@ -17,6 +17,7 @@ export const vines = {
   conversations: createClient(conversations, bridge),
   desktop: createClient(desktop, bridge),
   graft: createClient(graft, bridge),
+  hiraeth: createClient(hiraeth, bridge),
   mcp: createClient(mcp, bridge),
   models: createClient(models, bridge),
   pins: createClient(pins, bridge),

@@ -46,7 +46,7 @@ The burgeon Vine seeds `~/.wivyn/extensions/pele/index.ts` (Mermaid diagram guid
 
 ## Memory
 
-Memory is Markdown in the home, kept by the hiraeth and vesper Vines ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, and a change reaches the next request.
+Memory is Markdown in the home, kept by the hiraeth and vesper Vines ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, on the 记忆 page in the sidebar or in any editor, and a change reaches the next request. The page lists every file below by kind, shows it as Markdown, edits it in place, deletes it after asking, and searches memory and past conversations; it follows changes made elsewhere.
 
 | File | Holds | In the prompt |
 | --- | --- | --- |

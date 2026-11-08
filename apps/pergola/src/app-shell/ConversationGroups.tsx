@@ -1,4 +1,5 @@
 import type { ConversationMetadata } from '@wivyn/accord';
+import { CONVERSATION_PAGE } from '@/vines/registry';
 import { DragDropProvider } from '@dnd-kit/react';
 import { isSortable } from '@dnd-kit/react/sortable';
 import { ChevronDown } from 'lucide-react';
@@ -34,14 +35,14 @@ export function ConversationGroups({ engine, conversations }: Props) {
   };
 
   const actions = (item: ConversationMetadata, index = -1): RowActions => ({
-    open: newTab => { go('conversation'); void select(item.conversationId, newTab); },
+    open: newTab => { go(CONVERSATION_PAGE); void select(item.conversationId, newTab); },
     setPinned: pinsWritable ? pinned => void controller.set({ conversationId: item.conversationId, pinned }) : undefined,
     moveUp: pinsWritable && index > 0 ? () => reorder(index, index - 1) : undefined,
     moveDown: pinsWritable && index >= 0 && index < shownPins.length - 1 ? () => reorder(index, index + 1) : undefined,
     setArchived: writable ? archived => void setArchived(item.conversationId, archived) : undefined,
     rename: writable ? title => void rename(item.conversationId, title) : undefined,
   });
-  const active = (item: ConversationMetadata) => page === 'conversation' && item.conversationId === list.value.selectedConversationId;
+  const active = (item: ConversationMetadata) => page === CONVERSATION_PAGE && item.conversationId === list.value.selectedConversationId;
 
   return (
     <>
@@ -65,7 +66,7 @@ export function ConversationGroups({ engine, conversations }: Props) {
         </Group>
       )}
       {recent.length === 0 ? <Group label="对话"><Hint>{pinned.length ? '没有其他对话。' : '还没有对话。'}</Hint></Group> :
-        <ProjectGroups items={recent} activeId={page === 'conversation' ? list.value.selectedConversationId : null} actions={actions} />}
+        <ProjectGroups items={recent} activeId={page === CONVERSATION_PAGE ? list.value.selectedConversationId : null} actions={actions} />}
 
 
     </>

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type WorkspacePage = 'conversation';
+/** `'conversation'`, or the id of a page a Vine registered. */
+export type WorkspacePage = string;
 /** `section` is a registered settings section's id. */
 export type ShellMode = { kind: 'workspace' } | { kind: 'settings'; section: string; returnPage: WorkspacePage };
 type ShellState = {

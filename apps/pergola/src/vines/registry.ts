@@ -4,17 +4,21 @@ import { appearanceVine } from './appearance';
 import { askVine } from './ask';
 import { conversationsVine } from './conversations';
 import { graftVine } from './graft';
+import { hiraethVine } from './hiraeth';
 import { mcpVine } from './mcp';
 import { modelsVine } from './models';
 import { trellisVine } from './trellis';
 import { useVineList } from './trellis/vine-list';
-import type { PergolaVine, SettingsSection, ToolView } from './types';
+import type { PergolaVine, SettingsSection, ToolView, VinePage } from './types';
 
 /**
  * The Vines' parts in the window, in Settings order. The shell, Settings and the transcript read them from here and
  * name no Vine themselves; a Vine with a window part adds itself to this list.
  */
-export const pergolaVines: readonly PergolaVine[] = [modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine];
+export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine];
+
+/** The page every window has; a Vine's page takes any other id. */
+export const CONVERSATION_PAGE = 'conversation';
 
 function unique<T>(entries: [string, T][], kind: string): Map<string, T> {
   const map = new Map<string, T>();
@@ -27,6 +31,7 @@ function unique<T>(entries: [string, T][], kind: string): Map<string, T> {
 
 const toolViews = unique(pergolaVines.flatMap(vine => Object.entries(vine.tools ?? {})), 'tool view');
 unique(pergolaVines.flatMap(vine => (vine.settings ?? []).map(section => [section.id, section] as [string, SettingsSection])), 'settings section');
+unique([[CONVERSATION_PAGE, undefined], ...pergolaVines.flatMap(vine => (vine.pages ?? []).map(page => [page.id, page] as [string, VinePage | undefined]))], 'page');
 
 /**
  * The view a Vine registered for this tool; tools without one are trace rows chosen by their content kind. Views stay
@@ -34,11 +39,23 @@ unique(pergolaVines.flatMap(vine => (vine.settings ?? []).map(section => [sectio
  */
 export const toolView = (name: string): ToolView | undefined => toolViews.get(name);
 
-/** The Settings sections of the window's own parts and of the Vines that run; a Vine that is off or failed has none. */
-export function useSettingsSections(): readonly SettingsSection[] {
+/** The window's parts whose Vine runs: a Vine that is off or failed shows no section or page. */
+function useRunning(): readonly PergolaVine[] {
   const { list } = useVineList();
   return useMemo(() => {
     const idle = new Set(list?.filter(vine => vine.status !== 'loaded').map(vine => vine.name));
-    return pergolaVines.filter(vine => !idle.has(vine.name)).flatMap(vine => vine.settings ?? []);
+    return pergolaVines.filter(vine => !idle.has(vine.name));
   }, [list]);
+}
+
+/** The Settings sections of the window's own parts and of the Vines that run. */
+export function useSettingsSections(): readonly SettingsSection[] {
+  const running = useRunning();
+  return useMemo(() => running.flatMap(vine => vine.settings ?? []), [running]);
+}
+
+/** The pages of the Vines that run, in registry order. */
+export function useVinePages(): readonly VinePage[] {
+  const running = useRunning();
+  return useMemo(() => running.flatMap(vine => vine.pages ?? []), [running]);
 }

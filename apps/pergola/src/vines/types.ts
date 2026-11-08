@@ -23,12 +23,21 @@ export type SettingsSectionProps = {
 
 export type SettingsSection = { readonly id: string; readonly label: string; readonly icon: LucideIcon; readonly Section: ComponentType<SettingsSectionProps> };
 
+export type VinePageProps = {
+  /** The page is showing. It stays mounted while another shows, so it reads fresh data each time this turns true. */
+  readonly active: boolean;
+};
+
+/** A page of a Vine's own: an entry in the sidebar above the conversations, and the main area while it is chosen. */
+export type VinePage = { readonly id: string; readonly label: string; readonly icon: LucideIcon; readonly Page: ComponentType<VinePageProps> };
+
 /**
- * A Vine's part in the window: views for its tools, keyed by tool name, and its sections in Settings. `name` is its
- * Heartwood Vine's name; a part that lives only in the window, such as appearance, takes a name of its own.
+ * A Vine's part in the window: views for its tools, keyed by tool name, its sections in Settings and its pages. `name`
+ * is its Heartwood Vine's name; a part that lives only in the window, such as appearance, takes a name of its own.
  */
 export type PergolaVine = {
   readonly name: string;
   readonly tools?: Readonly<Record<string, ToolView>>;
   readonly settings?: readonly SettingsSection[];
+  readonly pages?: readonly VinePage[];
 };

@@ -3,7 +3,7 @@ export { ask } from './ask.js';
 export { conversations } from './conversations.js';
 export { desktop } from './desktop.js';
 export { graft } from './graft.js';
-export { hiraeth, MemoryHitSchema, SessionHitSchema, type MemoryHit, type SessionHit } from './hiraeth.js';
+export { hiraeth, MemoryFileSchema, MemoryHitSchema, SessionHitSchema, type MemoryFile, type MemoryHit, type SessionHit } from './hiraeth.js';
 export { mcp } from './mcp.js';
 export { models } from './models.js';
 export { pins } from './pins.js';

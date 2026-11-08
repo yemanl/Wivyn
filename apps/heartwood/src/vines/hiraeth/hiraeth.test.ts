@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { SubmissionSchema } from '@wivyn/accord';
-import { chunk, gateway, openHeartwood, settled, streamed } from '../../fixtures/heartwood.js';
+import { errorCode, SubmissionSchema } from '@wivyn/accord';
+import { chunk, gateway, openHeartwood, settled, streamed, until } from '../../fixtures/heartwood.js';
 import { localDay, memoryPaths, projectKey } from './paths.js';
 
 const LESSON = 'Run pnpm verify before every commit.';
@@ -131,4 +131,58 @@ test('session_search finds what was said in an earlier conversation, not in the 
     await heartwood.trellis.switch({ name: 'hiraeth', on: true });
     assert.deepEqual(await heartwood.hiraeth.search({ query: '部署脚本' }), found);
   } finally { await heartwood.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('the page reads, writes and removes memory files only, never through a link, and hears every change', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-hiraeth-files-'));
+  const home = join(root, 'home');
+  const heartwood = await openHeartwood(root);
+  const changed = () => heartwood.events.filter(event => event.vine === 'hiraeth' && event.event === 'changed').length;
+  const refused = (code: string) => (error: unknown) => errorCode(error) === code;
+  try {
+    const project = await realpath(await mkdtemp(join(root, 'site-')));
+    const conversationId = await heartwood.root();
+    await heartwood.conversations.update({ action: 'project', conversationId, cwd: project });
+    const projectMemory = memoryPaths(home, project).project!;
+
+    // Before anything is written, the curated files and the project's memory are offered, empty.
+    const first = (await heartwood.hiraeth.files({})).files;
+    assert.deepEqual(first.map(file => [file.kind, file.name, file.modified]), [['user', 'USER.md', null], ['memory', 'MEMORY.md', null], ['project', projectKey(project), null], ['vesper', 'VESPER.md', null]]);
+    assert.equal(first[2]!.project, project);
+
+    let seen = changed();
+    await heartwood.hiraeth.write({ path: projectMemory, text: '先跑 pnpm verify。\n' });
+    await until(() => changed() > seen, 'No changed event for a write.');
+    assert.equal((await heartwood.hiraeth.read({ path: projectMemory })).text, '先跑 pnpm verify。\n');
+    const day = join(home, 'memory', '2026-11-07.md');
+    await heartwood.hiraeth.write({ path: day, text: '# 2026-11-07\n' });
+    const listed = (await heartwood.hiraeth.files({})).files;
+    assert.deepEqual(listed.map(file => file.name), ['USER.md', 'MEMORY.md', projectKey(project), '2026-11-07', 'VESPER.md']);
+    assert.ok(listed[2]!.size > 0 && listed[2]!.modified);
+
+    // A change by any other program is heard too.
+    seen = changed();
+    await writeFile(join(home, 'MEMORY.md'), 'Edited in another editor.');
+    await until(() => changed() > seen, 'No changed event for an outside edit.');
+    seen = changed();
+    await heartwood.hiraeth.remove({ path: day });
+    await until(() => changed() > seen, 'No changed event for a removal.');
+    assert.ok(!(await heartwood.hiraeth.files({})).files.some(file => file.kind === 'note'));
+
+    // Any other path, `..`, a relative path and links are refused.
+    await writeFile(join(home, 'config.json'), '{"secret":"x"}');
+    for (const path of [join(home, 'config.json'), join(home, 'memory', '..', 'config.json'), join(home, 'memory', 'notes.md'), 'USER.md', join(home, 'projects', '.hidden', 'MEMORY.md'), join(root, 'USER.md')]) {
+      await assert.rejects(heartwood.hiraeth.read({ path }), refused('not_memory_file'), path);
+      await assert.rejects(heartwood.hiraeth.write({ path, text: 'x' }), refused('not_memory_file'), path);
+    }
+    await symlink(join(home, 'config.json'), join(home, 'USER.md'));
+    await assert.rejects(heartwood.hiraeth.read({ path: join(home, 'USER.md') }), refused('symbolic_link'));
+    await assert.rejects(heartwood.hiraeth.write({ path: join(home, 'USER.md'), text: 'x' }), refused('symbolic_link'));
+    await assert.rejects(heartwood.hiraeth.remove({ path: join(home, 'USER.md') }), refused('symbolic_link'));
+    await mkdir(join(root, 'elsewhere'));
+    await symlink(join(root, 'elsewhere'), join(home, 'projects', 'linked-0a1b2c3d'));
+    await assert.rejects(heartwood.hiraeth.write({ path: join(home, 'projects', 'linked-0a1b2c3d', 'MEMORY.md'), text: 'x' }), refused('symbolic_link'));
+    assert.equal(await readFile(join(home, 'config.json'), 'utf8'), '{"secret":"x"}');
+    assert.ok(!(await heartwood.hiraeth.files({})).files.some(file => file.name === 'linked-0a1b2c3d'), 'a linked folder is not listed');
+  } finally { await heartwood.close(); await rm(root, { recursive: true, force: true }); }
 });

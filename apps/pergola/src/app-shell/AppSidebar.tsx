@@ -7,15 +7,16 @@ import { Dango } from '@/dango/Dango';
 import { useConversationMood } from '@/transcript/use-mood';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Engine } from './EngineStatus';
-import { useSettingsSections } from '@/vines/registry';
+import { CONVERSATION_PAGE, useSettingsSections, useVinePages } from '@/vines/registry';
 import { useShell } from './shell-store';
 import type { useConversations } from './use-conversations';
 
 type Props = { engine: Engine; conversations: ReturnType<typeof useConversations> };
 
 export function AppSidebar({ engine, conversations }: Props) {
-  const { go, mode, openSettings, settingsSection, returnToWorkspace } = useShell();
+  const { page, go, mode, openSettings, settingsSection, returnToWorkspace } = useShell();
   const settingsSections = useSettingsSections();
+  const pages = useVinePages();
   const writable = engine === 'ready' || engine === 'no_model';
   return (
     <Sidebar variant="inset">
@@ -36,11 +37,22 @@ export function AppSidebar({ engine, conversations }: Props) {
               <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" aria-label="Wivyn 菜单" className="mr-auto gap-2 px-2 font-serif text-[15px] font-semibold"><Brand conversationId={conversations.list.status === 'ready' ? conversations.list.value.selectedConversationId : null} />Wivyn<ChevronDown className="size-3 group-hover/button:animate-icon-down motion-reduce:animate-none" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="start"><DropdownMenuItem onSelect={() => openSettings(settingsSections[0]!.id)}><Settings />设置</DropdownMenuItem></DropdownMenuContent>
             </DropdownMenu>
-            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新建项目对话" disabled={!writable} onClick={() => { go('conversation'); void conversations.startNew(true); }}><FolderPlus className="group-hover/button:animate-icon-lift motion-reduce:animate-none" /></Button></TooltipTrigger><TooltipContent side="bottom">新建项目对话</TooltipContent></Tooltip>
-            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新对话" disabled={!writable} onClick={() => { go('conversation'); void conversations.startNew(); }}><SquarePen className="group-hover/button:animate-icon-wiggle motion-reduce:animate-none" /></Button></TooltipTrigger><TooltipContent side="bottom">新对话</TooltipContent></Tooltip>
+            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新建项目对话" disabled={!writable} onClick={() => { go(CONVERSATION_PAGE); void conversations.startNew(true); }}><FolderPlus className="group-hover/button:animate-icon-lift motion-reduce:animate-none" /></Button></TooltipTrigger><TooltipContent side="bottom">新建项目对话</TooltipContent></Tooltip>
+            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新对话" disabled={!writable} onClick={() => { go(CONVERSATION_PAGE); void conversations.startNew(); }}><SquarePen className="group-hover/button:animate-icon-wiggle motion-reduce:animate-none" /></Button></TooltipTrigger><TooltipContent side="bottom">新对话</TooltipContent></Tooltip>
           </div>
         </SidebarHeader>
-        <SidebarContent className="pt-16"><ConversationGroups engine={engine} conversations={conversations} /></SidebarContent>
+        <SidebarContent className="pt-16">
+          {pages.length > 0 && (
+            <SidebarMenu aria-label="页面" className="px-2 pb-4">
+              {pages.map(({ id, label, icon: Icon }) => (
+                <SidebarMenuItem key={id}>
+                  <SidebarMenuButton isActive={page === id} onClick={() => go(id)}><Icon className="group-hover/menu-button:animate-icon-lift motion-reduce:animate-none" /><span>{label}</span></SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          )}
+          <ConversationGroups engine={engine} conversations={conversations} />
+        </SidebarContent>
       </>}
     </Sidebar>
   );

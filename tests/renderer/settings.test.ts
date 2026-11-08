@@ -78,7 +78,7 @@ test('real Settings sections reconcile a completed save and discard stale draft 
   const script = bundle.outputFiles[0]?.text;
   assert.ok(script);
   const server = createServer((request, response) => {
-    response.setHeader('Content-Type', request.url === '/app.js' ? 'application/javascript' : 'text/html');
+    response.setHeader('Content-Type', request.url === '/app.js' ? 'application/javascript; charset=utf-8' : 'text/html; charset=utf-8');
     response.end(request.url === '/app.js' ? script : '<div id="root"></div><script src="/app.js"></script>');
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));

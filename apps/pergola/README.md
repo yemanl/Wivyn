@@ -23,7 +23,7 @@ On the first successful conversation-list read, a window with no registered save
 | `src/app-shell/` | AppShell: title strip with sidebar toggle and conversation tabs, inset sidebar, Engine status, page switching (UI state and open tabs in Zustand) |
 | `src/transcript/` | Saved and streaming messages, reasoning and tool items as Trace rows, the live activity rows, and per-conversation reading positions |
 | `src/composer/` | Per-conversation drafts, project chip, persisted model selection, native context usage, and safe send with IME guard and same-ID retry after a lost reply |
-| `src/vines/` | Each Vine's part in the window, one folder per Vine, collected in `registry.ts`: tool views by tool name (`ask`: the "Wivyn 问你" card for `ask_owner`) and Settings sections (`models` 模型, `appearance` 外观, `trellis` Vines, `mcp` MCP, `graft` Graft, `conversations` 归档, `about` 关于) |
+| `src/vines/` | Each Vine's part in the window, one folder per Vine, collected in `registry.ts`: tool views by tool name (`ask`: the "Wivyn 问你" card for `ask_owner`) Settings sections (`models` 模型, `appearance` 外观, `trellis` Vines, `mcp` MCP, `graft` Graft, `conversations` 归档, `about` 关于) and pages in the sidebar (`hiraeth` 记忆: the memory files, edited in place, and search) |
 | `src/settings/` | The Settings page, which shows the registered sections, and the rows and dots they share |
 | `src/trace/` | TraceRow, the one line for every step of work; tool calls with a body per content kind (terminal, diff, file, text, json), long bodies clamped to 24 lines, and the folded reasoning line |
 | `src/markdown/` | Markdown (Streamdown), its links and clickable file paths (opened by Main through `openLink`), and the shared shiki highlighter and CodeView |
