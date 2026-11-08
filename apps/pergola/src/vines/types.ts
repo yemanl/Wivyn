@@ -1,15 +1,28 @@
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { Turn } from '@wivyn/accord';
-import type { ToolItem } from '@/trace/describe';
+import type { ToolDescription, ToolItem } from '@/trace/describe';
 
 export type TurnStatus = Turn['status'] | null;
 
 export type ToolCallProps = { item: ToolItem; conversationId: string; turn: TurnStatus; writable: boolean };
 
-/** How the window shows one tool's calls: on their own, in place of a row in the trace. */
+/** A tool call that stays a row of the trace, read in its Vine's words. */
+export type ToolRow = {
+  /** The row's title in the right tense, what the call touched and a short trailing fact. */
+  describe(item: ToolItem): ToolDescription;
+  /** What the row opens to; without one, the body its content kind gives. */
+  readonly Body?: ComponentType<{ item: ToolItem }>;
+};
+
+/**
+ * How the window shows one tool's calls. `Call` takes each out of the trace and shows it on its own, as a subagent's
+ * card; `row` keeps each a row of the trace, as a background process's reads. A tool with neither reads by its content
+ * kind.
+ */
 export type ToolView = {
-  readonly Call: ComponentType<ToolCallProps>;
+  readonly Call?: ComponentType<ToolCallProps>;
+  readonly row?: ToolRow;
   /** Whether Wivyn waits on the owner in this call; the turn then reads as waiting. */
   readonly waiting?: (item: ToolItem, turn: TurnStatus) => boolean;
 };

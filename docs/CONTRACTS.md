@@ -34,6 +34,7 @@ A built-in Vine's methods and events are declared once in `packages/accord/src/v
 | `plan` | Heartwood | `read`, `set` | `changed` |
 | `rewind` | Heartwood | `preview`, `rewind` | |
 | `review` | Heartwood | `status`, `diff`, `stage`, `unstage`, `discard`, `commit`, `push`, `draft` | |
+| `processes` | Heartwood | `list`, `output`, `kill` | `changed`, `output` |
 | `trellis` | Heartwood | `vines`, `switch` | `changed` |
 | `desktop` | Main | `chooseDirectory`, `openLink` | |
 
@@ -178,6 +179,14 @@ The review Vine works on the repository the conversation's project folder is in,
 `stage`, `unstage` and `discard` take paths `status` lists, staged or not as the method needs, and refuse any other with `unknown_path`; they answer the new status. `discard` puts a tracked file back as the index has it and deletes an untracked one. `diff({ path, staged })` gives one file's diff in the trace's line format; an untracked file reads as all new. `draft` asks the default model for a commit message for what is staged, in the style of the recent subjects (`nothing_staged`, `no_model`, `draft_failed`).
 
 `commit({ message })` and `push` answer `{ ok: true, ... }` or `{ ok: false, reason, detail }`, `detail` being Git's own words without its hints. A push without an upstream sets one of the same name on `origin`, or on the only remote. Git never prompts: a push that would ask for credentials fails with `auth`, and one that takes over a minute with `timeout`.
+
+## Background processes (WIVYN-72)
+
+Wivyn starts a background process with `process_start({ command, cwd? })`, reads what it wrote since its last read with `process_output({ id, wait? })` (`wait` seconds, at most 120, for it to exit first) and stops it with `process_kill({ id })` ([processes.ts](../packages/accord/src/vines/processes.ts)). Each result ends with the process's id, how it stands and its command; its details are the `Process`.
+
+A `Process` is `{ id, command, cwd, status, exitCode, signal, startedAt, endedAt }`. `status` is `running`, `exited` (with its exit code, or the signal that ended it) or `killed` (by Wivyn, the owner or Heartwood closing). Processes belong to the owner's conversation; a subagent's belong to its parent's. A conversation runs at most 8 at once and keeps its 20 latest ended ones; each keeps its latest 256,000 characters of output, plain text with terminal escapes removed.
+
+`list({ conversationId })` gives a conversation's processes, newest first. `output({ conversationId, id, after? })` gives the last 64,000 characters after position `after` (from the start without it), `skipped`, the characters between `after` and the text, and `next`, where to read from next; positions count characters since the process started. `kill({ conversationId, id })` ends the process and everything it started, SIGTERM then SIGKILL after two seconds, and answers it. Errors: `unknown_conversation`, `unknown_process`. `changed` says a conversation's process started or ended; `output` says one wrote more, at most four times a second.
 
 ## Models and the composer (WIVYN-39)
 

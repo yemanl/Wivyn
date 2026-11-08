@@ -77,6 +77,12 @@ export type Vine = Omit<Extension<VineTool>, 'wraps'> & {
   readonly provides?: Provides;
   start?(): void | Promise<void>;
   /**
+   * Called once every Vine that runs has started: at open after the last `start`, and right after its own `start` when
+   * it is turned on later. Work that needs other Vines running goes here, such as a review at start or resuming saved
+   * runs, so it never depends on the install order.
+   */
+  ready?(): void | Promise<void>;
+  /**
    * Called when this running instance is turned off while Heartwood stays open (the owner switched it off, a Vine it
    * requires went off, or a new version of its file replaces it), before `stop`; never at shutdown. It undoes what the
    * Vine left in conversations that would act without it, as the plan Vine gives a planning conversation its tools back.

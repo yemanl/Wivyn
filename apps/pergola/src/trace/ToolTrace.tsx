@@ -3,7 +3,8 @@ import type { ToolContentType } from '@wivyn/accord';
 import { CodeView } from '@/markdown/CodeView';
 import { languageOfPath } from '@/markdown/highlighter';
 import { cn } from '@/lib/utils';
-import { commandOf, describeTool, diffLines, diffOf, exitCodeOf, offsetOf, pathOf, type ToolItem } from './describe';
+import { toolView } from '@/vines/registry';
+import { commandOf, describeTool, diffLines, diffOf, exitCodeOf, offsetOf, pathOf, type ToolDescription, type ToolItem } from './describe';
 import { ShowAll, useClamp } from './clamp';
 import { TraceRow, type IconMotion, type TraceTone } from './TraceRow';
 
@@ -18,13 +19,17 @@ export const toolTone = (status: ToolItem['status']): TraceTone => status === 'r
 const well = 'overflow-hidden rounded-xl border border-line-soft bg-well';
 const terminal = 'overflow-x-auto px-3 font-mono text-xs leading-5 whitespace-pre-wrap break-all';
 
-/** A tool call as one trace row; its body is chosen by the content kind Heartwood picked. */
+/** How a call reads: in its Vine's words when its view keeps it a row, otherwise by its content kind. */
+export const describeCall = (item: ToolItem): ToolDescription => toolView(item.name)?.row?.describe(item) ?? describeTool(item);
+
+/** A tool call as one trace row; its words and body are its Vine's, or chosen by the content kind Heartwood picked. */
 export function ToolTrace({ item, defaultOpen }: { item: ToolItem; defaultOpen?: boolean }) {
-  const { title, description, mono, meta } = describeTool(item);
+  const { title, description, mono, meta } = describeCall(item);
   const { icon, motion } = toolIcons[item.contentType];
+  const Own = toolView(item.name)?.row?.Body;
   return (
     <TraceRow icon={icon} motion={motion} tone={toolTone(item.status)} note={item.status === 'error' ? reasonOf(item) : null} title={title} description={description} mono={mono} meta={meta} defaultOpen={defaultOpen}>
-      <Body item={item} />
+      {Own ? <Own item={item} /> : <Body item={item} />}
       {item.truncated && <p className="pt-1.5 text-xs text-subtle-foreground">输出太长，这里只保留了一部分。</p>}
     </TraceRow>
   );

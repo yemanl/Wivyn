@@ -94,7 +94,7 @@ The context gives:
 - `home`: the Wivyn home, `~/.wivyn` by default.
 - `directory`: your Vine's own folder, or `~/.wivyn/extensions` for a single-file Vine. A built-in Vine's is `~/.wivyn/vines/<name>`, known once its factory has returned; the Vine creates it when it needs it.
 - `harness()`: the open Pi Durable Harness, from `start` on.
-- `use(name)`: another Vine's `api`, from `start` on and in methods, tools and hooks. It throws `vine_off` when that Vine is switched off.
+- `use(name)`: another Vine's `api`, from `start` on and in methods, tools and hooks. It throws `vine_off` when that Vine is switched off. In `start` the other Vine may not have started yet; in `ready` it has.
 - `has(name)`: whether another Vine is running. A Vine that works better with another, but works without it, checks this instead of requiring it.
 - `emit(event, payload)`: sends `{ vine, event, payload }` to the window.
 - `tool(name)`: any installed tool with its metadata, whichever Vine registers it.
@@ -102,7 +102,7 @@ The context gives:
 
 `methods` can be called through the window's one channel, `window.wivyn.call('notes', 'count', {})`, and Trellis checks the input and output against their schemas. A method that takes `{}` can be run from Settings → Vines. Throw `new VineError('some_code')` to answer with a code.
 
-`api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `stop()` runs when the Vine is replaced, deleted, switched off or Heartwood closes, and should release what the factory and `start` acquired. A Vine that registers itself with another Vine's `api` unregisters in `stop`. `retire()` runs before `stop()` only when a running Vine goes off while Heartwood stays open (switched off, a required Vine went off, or a new version replaces it), never at shutdown: a Vine that changed something in conversations that would act without it, such as their agent, undoes it there. The plan Vine gives a planning conversation its tools back.
+`api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `ready()` runs once every Vine that runs has started (at open after the last `start`, or right after its own `start` when it is turned on later), so work that needs other Vines running, such as Vesper's review at start or the conversations Vine resuming saved runs, never depends on the install order; `stop()` runs when the Vine is replaced, deleted, switched off or Heartwood closes, and should release what the factory and `start` acquired. A Vine that registers itself with another Vine's `api` unregisters in `stop`. `retire()` runs before `stop()` only when a running Vine goes off while Heartwood stays open (switched off, a required Vine went off, or a new version replaces it), never at shutdown: a Vine that changed something in conversations that would act without it, such as their agent, undoes it there. The plan Vine gives a planning conversation its tools back.
 
 Three built-in apis are made for other Vines:
 
@@ -145,7 +145,7 @@ export default defineVine(ctx => ({
 }));
 ```
 
-A tool writes through `api.commit` with the call's context; anything else (a method, a timer, `start`) reads and writes with `BACKGROUND_CONTEXT`. A document that does not exist yet reads as `undefined`, so treat that as its initial value. The window names conversations by their public ID: `use('conversations').resolve(id)` gives the Pi Durable conversation, and `idOf(native)` goes back. Give `kind` your Vine's name as a prefix, and raise `version` (with a `migrate`) when the shape changes.
+A tool writes through `api.commit` with the call's context; anything else (a method, a timer, `start`) reads and writes with `BACKGROUND_CONTEXT`. A document that does not exist yet reads as `undefined`, so treat that as its initial value. The window names conversations by their public ID: `use('conversations').resolve(id)` gives the Pi Durable conversation, and `idOf(native)` goes back; `rootOf(native)` goes back to the owner's conversation, a subagent's parent for a child. Give `kind` your Vine's name as a prefix, and raise `version` (with a `migrate`) when the shape changes.
 
 ## Switching a Vine off
 

@@ -46,21 +46,27 @@ test('Vines cooperate through methods, api, events and lifecycle, and effect wra
   const events: VineEvent[] = [];
   let probe!: VineContext;
   const wrapped: string[] = [];
+  const lifecycle: string[] = [];
   const store = defineVine(ctx => {
     probe = ctx;
     let value = 1;
     return {
       name: 'store',
       api: { value: () => value },
+      start() { lifecycle.push('store started'); },
+      ready() { lifecycle.push('store ready'); },
       methods: { set: method(z.strictObject({ value: z.number() }), z.null(), async input => { value = input.value; ctx.emit('changed', { value }); return null; }) },
     };
   });
   const observer = defineVine(() => ({
     name: 'observer',
     wraps: [{ effect: 'files', wrap: (tool: VineTool) => { wrapped.push(tool.name); return tool; } }],
+    async start() { await new Promise(resolve => setTimeout(resolve, 20)); lifecycle.push('observer started'); },
+    ready() { lifecycle.push('observer ready'); },
   }));
   const host = await openTrellis({ home: w.home, dataDirectory: w.dataDirectory, vines: [store, observer], onEvent: event => events.push(event) });
   try {
+    assert.deepEqual(lifecycle, ['store started', 'observer started', 'store ready', 'observer ready'], 'ready comes once every Vine has started, whatever the order');
     // A user Vine reads a built-in's api, serves a method, reports its lifecycle, and offers a `files` tool.
     await writeFile(join(w.extensions, 'reader.ts'), `import { z } from 'zod';
 import { defineTool } from '@earendil-works/pi-durable';
@@ -70,11 +76,12 @@ export default (ctx: any) => ({
   tools: [{ ...defineTool({ name: 'scribble', description: 'Writes a file.', parameters: Type.Object({}), execute: async () => ({ output: [] }) }), effect: 'files' }],
   methods: { read: { input: z.strictObject({}), output: z.number(), handle: async () => ctx.use('store').value() } },
   start() { ctx.emit('started', { home: ctx.home === ${JSON.stringify(w.home)} }); },
+  ready() { ctx.emit('ready', {}); },
   retire() { ctx.emit('retired', {}); },
   stop() { ctx.emit('stopped', {}); },
 });`);
     await host.reload();
-    assert.deepEqual(events.splice(0), [{ vine: 'reader', event: 'started', payload: { home: true } }, { vine: 'trellis', event: 'changed', payload: {} }]);
+    assert.deepEqual(events.splice(0), [{ vine: 'reader', event: 'started', payload: { home: true } }, { vine: 'reader', event: 'ready', payload: {} }, { vine: 'trellis', event: 'changed', payload: {} }], 'a Vine turned on later is ready right after its start');
     assert.equal(await host.call({ vine: 'reader', method: 'read', input: {} }), 1);
     const reader = host.vines().find(vine => vine.name === 'reader');
     assert.deepEqual([reader?.tools, reader?.methods], [[{ name: 'scribble', effect: 'files' }], [{ name: 'read', bare: true }]]);

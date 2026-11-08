@@ -146,6 +146,15 @@ export const tools = {
   jsonError: tool({ name: 'calendar_list', contentType: 'json', status: 'error', arguments: { from: '2026-10-24', to: '2026-10-31' }, output: JSON.stringify({ error: 'calendar_unavailable', message: '日历 Vine 没有连接' }) }),
 };
 
+/** The dev server a `processes` turn starts in the background, as its calls report it. */
+export const devServer = { id: 'p-5e1f0c2a', command: 'pnpm dev', cwd: '/Users/preview/notes', status: 'running' as const, exitCode: null, signal: null, startedAt: new Date(Date.now() - 95_000).toISOString(), endedAt: null };
+const DEV_READY = '> notes@0.3.0 dev /Users/preview/notes\n> vite --port 5173\n\n  VITE v6.3.5  ready in 412 ms\n\n  ➜  Local:   http://localhost:5173/\n\n[p-5e1f0c2a is running: pnpm dev]';
+export const processTools = {
+  start: tool({ name: 'process_start', contentType: 'terminal', arguments: { command: 'pnpm dev' }, details: devServer, output: DEV_READY }),
+  read: tool({ name: 'process_output', contentType: 'terminal', arguments: { id: devServer.id }, details: devServer,
+    output: '10:42:07 [vite] page reload src/summary.ts\n10:42:07 [vite] hmr update /src/words.ts\n\n[p-5e1f0c2a is running: pnpm dev]' }),
+};
+
 export const reasoning = {
   live: item({ type: 'reasoning', live: true, text: reasoningText }),
   done: item({ type: 'reasoning', text: reasoningText }),

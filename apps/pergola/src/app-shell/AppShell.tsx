@@ -27,7 +27,7 @@ const noConversations: never[] = [];
  * shows the conversation or a Vine's page; every page stays mounted, so a draft in one survives a visit to another.
  */
 export function AppShell() {
-  const { page, mode, go, sidebarOpen, setSidebarOpen, panel, togglePanel } = useShell();
+  const { page, mode, go, sidebarOpen, setSidebarOpen, panel, togglePanel, openPanel } = useShell();
   const [readiness] = useBridgeRead(() => vines.models.readiness({}), { everyMs: 2000 });
   const [graceOver, setGraceOver] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setGraceOver(true), STARTUP_GRACE_MS); return () => clearTimeout(timer); }, []);
@@ -35,7 +35,7 @@ export function AppShell() {
   const conversations = useConversations();
   const pages = useVinePages();
   const panels = useVinePanels();
-  const openPanel = panels.find(item => item.id === panel);
+  const shownPanel = panels.find(item => item.id === panel);
   const shown = pages.some(item => item.id === page) ? page : CONVERSATION_PAGE;
   const onConversation = mode.kind === 'workspace' && shown === CONVERSATION_PAGE;
   // A page whose Vine was switched off gives way to the conversation.
@@ -54,7 +54,7 @@ export function AppShell() {
   const writable = engine === 'ready' || engine === 'no_model';
 
   return (
-    <WorkspaceProvider value={{ readiness, writable, conversations, openConversation, send: (conversationId, message) => composer.send(conversationId, message) }}>
+    <WorkspaceProvider value={{ readiness, writable, conversations, openConversation, send: (conversationId, message) => composer.send(conversationId, message), openPanel }}>
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="h-svh">
       {/* Traffic lights, toggle and tabs share one centre line (apps/desktop trafficLightPosition); pl-[82px] leaves the
           same gap after the green light as between the lights. With the sidebar open, the tabs line up with the card. */}
@@ -65,7 +65,7 @@ export function AppShell() {
             open={openConversation} startNew={() => { go(CONVERSATION_PAGE); void conversations.startNew(); }} writable={writable} />}
         </div>
         <EngineIndicator engine={engine} />
-        {onConversation && current && <PanelButtons panels={panels} open={openPanel?.id ?? null} onToggle={togglePanel} />}
+        {onConversation && current && <PanelButtons panels={panels} open={shownPanel?.id ?? null} onToggle={togglePanel} />}
       </div>
       <AppSidebar engine={engine} conversations={conversations} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
@@ -87,7 +87,7 @@ export function AppShell() {
               选一个对话，或新建一个。
             </div>
           )}
-          {current && openPanel && <PanelHost panel={openPanel} conversationId={current.conversationId} writable={writable} />}
+          {current && shownPanel && <PanelHost panel={shownPanel} conversationId={current.conversationId} writable={writable} />}
         </div>
         {pages.map(({ id, Page }) => {
           const active = mode.kind === 'workspace' && shown === id;

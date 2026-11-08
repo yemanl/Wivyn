@@ -18,6 +18,7 @@ type ShellState = {
   setSidebarOpen: (open: boolean) => void;
   /** Open the panel, or close it when it is the one open. */
   togglePanel: (panel: string) => void;
+  openPanel: (panel: string) => void;
 };
 
 export const useShell = create<ShellState>()(persist(
@@ -29,6 +30,7 @@ export const useShell = create<ShellState>()(persist(
     returnToWorkspace: () => set(state => state.mode.kind === 'settings' ? { page: state.mode.returnPage, mode: { kind: 'workspace' } } : {}),
     setSidebarOpen: sidebarOpen => set({ sidebarOpen }),
     togglePanel: panel => set(state => ({ panel: state.panel === panel ? null : panel })),
+    openPanel: panel => set({ panel }),
   }),
   { name: 'wivyn.shell', partialize: state => ({ sidebarOpen: state.sidebarOpen, panel: state.panel }) },
 ));

@@ -12,6 +12,8 @@ export type Workspace = {
   openConversation(conversationId: string): void;
   /** Send `message` to a conversation as the owner, through its composer, whose draft stays as it is. */
   send(conversationId: string, message: string): Promise<void>;
+  /** Open a Vine panel beside the conversation by its id; it stays open until the owner closes it. */
+  openPanel(panel: string): void;
 };
 
 const WorkspaceContext = createContext<Workspace | null>(null);

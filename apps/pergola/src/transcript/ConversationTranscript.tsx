@@ -49,14 +49,14 @@ function WivynMessage({ text, live = false, note }: { text: string; live?: boole
 }
 
 /**
- * Messages, stopped partials, failures and tools a Vine shows its own way; reasoning and other tool calls are trace
+ * Messages, stopped partials, failures and tools a Vine shows on their own; reasoning and other tool calls are trace
  * rows. Live items render as each poll brings them, so an answer streams and a running command shows its output as it grows.
  */
 function Item({ item, conversationId, turn, writable }: { item: TranscriptItem; conversationId: string; turn: TurnStatus; writable: boolean }) {
   if (item.type === 'reasoning') return <ReasoningTrace text={item.text} live={item.live} />;
   if (item.type === 'tool') {
-    const view = toolView(item.name);
-    return view ? <view.Call item={item} conversationId={conversationId} turn={turn} writable={writable} /> : <ToolTrace item={item} />;
+    const Call = toolView(item.name)?.Call;
+    return Call ? <Call item={item} conversationId={conversationId} turn={turn} writable={writable} /> : <ToolTrace item={item} />;
   }
   if (item.type === 'changes') return <TurnChanges item={item} />;
   if (item.type === 'message') return item.role === 'owner'
@@ -68,7 +68,7 @@ function Item({ item, conversationId, turn, writable }: { item: TranscriptItem; 
 }
 
 type ToolItem = Extract<TranscriptItem, { type: 'tool' }>;
-const isTrace = (item: TranscriptItem) => item.type === 'reasoning' || (item.type === 'tool' && !toolView(item.name));
+const isTrace = (item: TranscriptItem) => item.type === 'reasoning' || (item.type === 'tool' && !toolView(item.name)?.Call);
 // A tool keeps its call id from pending to done, so an open row stays open when the live item is replaced.
 const keyOf = (item: TranscriptItem) => item.type === 'tool' ? item.callId : item.seq;
 
@@ -102,7 +102,7 @@ function Work({ items }: { items: TranscriptItem[] }) {
 
 /** One quiet line once a turn with tool work is answered: how much was done, in counts the transcript holds. */
 function TurnSummary({ items }: { items: TranscriptItem[] }) {
-  const tools = items.filter((item): item is ToolItem => item.type === 'tool' && !toolView(item.name));
+  const tools = items.filter((item): item is ToolItem => item.type === 'tool' && !toolView(item.name)?.Call);
   const changes = items.find(item => item.type === 'changes');
   const edits = tools.filter(tool => tool.contentType === 'diff' && diffOf(tool));
   const files = changes ? changes.files.length : new Set(edits.map(tool => pathOf(tool) ?? tool.callId)).size;

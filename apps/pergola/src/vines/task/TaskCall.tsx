@@ -6,9 +6,8 @@ import { vines } from '@/lib/bridge';
 import { cn } from '@/lib/utils';
 import { Markdown } from '@/markdown/Markdown';
 import { ShowAll, useClamp } from '@/trace/clamp';
-import { describeTool } from '@/trace/describe';
 import { ReasoningTrace } from '@/trace/ReasoningTrace';
-import { ToolTrace, toolTone } from '@/trace/ToolTrace';
+import { describeCall, ToolTrace, toolTone } from '@/trace/ToolTrace';
 import { Mark, Shimmer, iconMotions } from '@/trace/TraceRow';
 import type { ToolCallProps } from '../types';
 import { childOf, currentOf, stepsOf, taskOf } from './task';
@@ -57,7 +56,7 @@ function TaskCall({ item }: ToolCallProps) {
   const steps = snapshot ? stepsOf(snapshot.items) : [];
   // Folded, the header says what the subagent is doing; open, its steps do.
   const current = live && !open ? currentOf(steps) : undefined;
-  const now = current && describeTool(current);
+  const now = current && describeCall(current);
   const tools = steps.filter(step => step.type === 'tool').length;
   const failed = item.status === 'error';
   const { icon: Icon, label } = kinds[kind];

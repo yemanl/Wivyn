@@ -171,6 +171,9 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       requests.push({ requestId: requestId(52), message: sample.ownerText, outcome: taskRunning ? { status: 'pending' } : { status: 'answered', answer: '空行不再计数了：`countWords` 改成按空白切分，字数测试全部通过。' },
         work: [{ type: 'reasoning', seq: 0, requestId: null, live: false, text: '一个子 agent 去找统计字数的代码，另一个直接修并跑测试。' }, taskCall('explore', false), taskCall('general', taskRunning)] });
     }
+    // ?transcript=processes: Wivyn starts the dev server in the background, checks the page and reads the server's log.
+    if (scenario === 'processes') requests.push({ requestId: requestId(54), message: '把开发服务器跑起来，看看摘要页还正常吗。', outcome: { status: 'answered', answer: '开发服务器在后台跑着（http://localhost:5173/），摘要页正常，改动后热更新也生效了。' },
+      work: [sample.processTools.start, { ...sample.tools.bashDone, callId: 'call_curl', arguments: { command: 'curl -s localhost:5173/summary | head -3' }, output: '<!doctype html>\n<html lang="zh">\n<title>摘要</title>' }, sample.processTools.read] });
     // ?transcript=plan: a planning turn that looked around and handed in a plan; 执行 starts it.
     if (scenario === 'plan') requests.push({ requestId: requestId(53), message: sample.ownerText, outcome: { status: 'answered', answer: '' },
       work: [{ type: 'reasoning', seq: 0, requestId: null, live: false, text: '先只看不改：读一下 countWords 和它的测试，再写计划。' }, sample.tools.readDone, sample.tools.plan] });

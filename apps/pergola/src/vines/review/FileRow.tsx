@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRightIcon, Undo2Icon } from 'lucide-react';
 import type { ReviewFile } from '@wivyn/accord';
+import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { vines } from '@/lib/bridge';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { TraceDiff } from '@/trace/ToolTrace';
@@ -10,18 +10,6 @@ import { cn } from '@/lib/utils';
 import { CHANGES, discardQuestion, splitPath } from './review';
 
 const tones = { add: 'text-success', change: 'text-petal', remove: 'text-destructive', conflict: 'text-waiting' } as const;
-
-/** One action of a row: an icon button with its name in a tooltip. */
-export function RowAction({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={label} disabled={disabled} onClick={onClick} className="text-subtle-foreground hover:text-foreground">{children}</Button>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 /** The file's diff, read again while it is open, so it follows the file as it changes. */
 function FileDiff({ conversationId, path, staged }: { conversationId: string; path: string; staged: boolean }) {
@@ -63,7 +51,7 @@ export function FileRow({ conversationId, file, staged, actions, onDiscard, disa
           {file.from && <span className="min-w-0 shrink truncate text-xs text-subtle-foreground">← {file.from}</span>}
         </button>
         <div className={cn('flex shrink-0 items-center opacity-0 transition-opacity duration-120 group-hover/row:opacity-100 group-focus-within/row:opacity-100 motion-reduce:transition-none', asking && 'hidden')}>
-          {onDiscard && <RowAction label={file.unstaged === 'untracked' ? '删除' : '丢弃改动'} disabled={disabled} onClick={() => setAsking(true)}><Undo2Icon aria-hidden="true" /></RowAction>}
+          {onDiscard && <RowAction label={file.unstaged === 'untracked' ? '删除' : '丢弃改动'} target={file.path} disabled={disabled} onClick={() => setAsking(true)}><Undo2Icon aria-hidden="true" /></RowAction>}
           {actions}
         </div>
       </div>

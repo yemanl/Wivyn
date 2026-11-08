@@ -242,7 +242,7 @@ export default defineVine(ctx => {
       run: async () => { await reviewOnce(true); return status(); },
       status,
     }),
-    start() {
+    ready() {
       const daily = () => { void reviewOnce(false).catch(() => {}); };
       timer = setInterval(daily, DAY_CHECK_MS);
       timer.unref();

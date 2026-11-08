@@ -16,6 +16,11 @@ export type ConversationsApi = {
   resolve(conversationId: string): Promise<Conversation>;
   /** The public ID of a Pi Durable conversation; undefined for one that is not registered. */
   idOf(native: Conversation['id']): Promise<string | undefined>;
+  /**
+   * The public ID of the owner's conversation a Pi Durable conversation works for: its own, or a child's top parent's,
+   * so what a subagent leaves running shows where the owner looks. Undefined for one that is not registered.
+   */
+  rootOf(native: Conversation['id']): Promise<string | undefined>;
   /** The public metadata of every conversation of the owner's, the archived ones included; children are not listed. */
   list(): Promise<ConversationMetadata[]>;
   /**
@@ -250,6 +255,13 @@ export default defineVine(ctx => {
     api: {
       resolve: async conversationId => (await find(conversationId, true)).conversation,
       idOf: async native => (await registry()).conversations.find(entry => entry.nativeId === native)?.conversationId,
+      async rootOf(native) {
+        const { conversations: entries } = await registry();
+        const byId = new Map(entries.map(item => [item.conversationId, item]));
+        let entry = entries.find(item => item.nativeId === native);
+        while (entry?.parent) entry = byId.get(entry.parent);
+        return entry?.conversationId;
+      },
       list: async () => (await owned()).map(publicEntry),
       async messages(conversationId, after) {
         const entries = await entriesOf((await find(conversationId, true)).conversation, after);
@@ -330,11 +342,17 @@ export default defineVine(ctx => {
     }),
     async start() {
       await bootstrap();
-      const handles = await configureAll();
+      await configureAll();
       models().onChange(async () => { await configureAll(); });
+    },
+    /** Saved messages go in again and runs resume only now, when every Vine whose tools and hooks they need runs. */
+    async ready() {
       if (models().readiness() !== 'ready') return;
-      for (const conversation of handles) for (const request of (await ledger(conversation)).requests) {
-        if (!request.inherited) await conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
+      for (const entry of await owned()) {
+        const { conversation } = await find(entry.conversationId);
+        for (const request of (await ledger(conversation)).requests) {
+          if (!request.inherited) await conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
+        }
       }
       harness().resume();
     },

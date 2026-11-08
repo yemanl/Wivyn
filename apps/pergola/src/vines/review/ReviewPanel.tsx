@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { ArrowUpIcon, CheckIcon, GitBranchIcon, MinusIcon, PlusIcon, RefreshCwIcon, SparklesIcon } from 'lucide-react';
 import type { ReviewFile, ReviewStatus } from '@wivyn/accord';
+import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { vines } from '@/lib/bridge';
 import { homePath } from '@/lib/path';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import type { VinePanelProps } from '../types';
-import { FileRow, RowAction } from './FileRow';
+import { FileRow } from './FileRow';
 import { errorText, groupsOf, pushable, REASONS } from './review';
 
 type Repository = Extract<ReviewStatus, { kind: 'repository' }>;
@@ -79,7 +80,7 @@ export function ReviewPanel({ conversationId, writable }: VinePanelProps) {
           <Group title="已暂存" count={staged.length} action={<Button variant="ghost" size="xs" disabled={locked} onClick={() => void change('unstage', paths(staged))}>全部取消暂存</Button>}>
             {staged.map(file => (
               <FileRow key={`staged:${file.path}`} conversationId={conversationId} file={file} staged disabled={locked}
-                actions={<RowAction label="取消暂存" disabled={locked} onClick={() => void change('unstage', [file.path])}><MinusIcon aria-hidden="true" /></RowAction>} />
+                actions={<RowAction label="取消暂存" target={file.path} disabled={locked} onClick={() => void change('unstage', [file.path])}><MinusIcon aria-hidden="true" /></RowAction>} />
             ))}
           </Group>
         )}
@@ -88,7 +89,7 @@ export function ReviewPanel({ conversationId, writable }: VinePanelProps) {
             {changes.map(file => (
               <FileRow key={`changes:${file.path}`} conversationId={conversationId} file={file} staged={false} disabled={locked}
                 onDiscard={file.unstaged === 'conflicted' ? undefined : () => void change('discard', [file.path])}
-                actions={<RowAction label="暂存" disabled={locked} onClick={() => void change('stage', [file.path])}><PlusIcon aria-hidden="true" /></RowAction>} />
+                actions={<RowAction label="暂存" target={file.path} disabled={locked} onClick={() => void change('stage', [file.path])}><PlusIcon aria-hidden="true" /></RowAction>} />
             ))}
           </Group>
         )}

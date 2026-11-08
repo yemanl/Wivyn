@@ -31,8 +31,11 @@ export function diffLines(diff: string): DiffLine[] {
   });
 }
 
-/** The row's tense-correct title, its quiet description and a short trailing fact. */
-export function describeTool(item: ToolItem) {
+/** How a tool call reads as a row: its tense-correct title, its quiet description and a short trailing fact. */
+export type ToolDescription = { title: string; description: string; mono: boolean; meta: string | null };
+
+/** The row of a call by its content kind. */
+export function describeTool(item: ToolItem): ToolDescription {
   const verb = verbs[item.contentType][item.status];
   const path = text(item.arguments, 'path');
   const diff = text(item.details, 'diff');

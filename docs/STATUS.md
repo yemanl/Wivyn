@@ -1,5 +1,26 @@
 # Implementation status
 
+## Background processes (WIVYN-72)
+
+The built-in processes Vine lets Wivyn keep a command running while the turn goes on: a dev server, a watcher, a long test run.
+
+- **Tools.** `process_start` (effect `unknown`) runs a command with bash at the conversation's folder and returns at once with its id and what it wrote in its first second, so a command that fails at once says so. `process_output` (effect `none`, so it works while planning) gives what the process wrote since Wivyn last read it, its latest 16,000 characters, and can wait up to two minutes for it to exit. `process_kill` (effect `none`) stops it. Each result ends with the id, how the process stands and its command. Pi Durable's `bash` is unchanged.
+- **Process groups.** Each command runs in its own process group. Killing it sends SIGTERM to the group, then SIGKILL after two seconds; when the command exits on its own, whatever it left in its group is killed too. Output is decoded as it arrives, terminal escapes removed and line ends made `\n`, even when a chunk cuts a character, an escape or a `\r\n` in two.
+- **Ownership and limits.** Processes belong to the owner's conversation; a subagent's belong to its parent's, through the conversations api's new `rootOf`. A conversation runs at most 8 at once and keeps its 20 latest ended ones; each keeps its latest 256,000 characters. The prompt section says when to use them instead of `bash` and lists the ones running.
+- **Nothing left behind.** Closing Heartwood or switching the Vine off kills every process. The groups running are saved in `~/.wivyn/vines/processes/running.json`, so the next start after Heartwood died without closing kills what it left, after checking with `ps` that each leader is still the process that started then.
+- **Start order no longer matters.** Vines gain `ready()`, called once every running Vine has started (at open after the last `start`, or right after its own `start` when turned on later). Vesper's review at start relied on models having started before its first file reads finished, and the conversations Vine had to start last to resume saved runs; a Vine whose `start` reads a file broke the first. Both now do that work in `ready`, and the install order only orders prompt sections and tools.
+- **Pergola.** The 终端 panel lists the conversation's processes (running, ended, failed or stopped, and for how long) and shows the chosen one's output, following its end as it grows; a running one can be stopped. Tool views gain a second form: `row` keeps a call a trace row in the Vine's words and body instead of taking it out of the trace like `Call`. The process calls read 已在后台运行 `pnpm dev` · 运行中 and open to what they read and 在终端中查看, which opens the panel on that process through the workspace's new `openPanel`. Row actions name what they act on for assistive technology (停止：pnpm dev, 暂存：src/words.ts).
+
+Real-Harness tests run the model's calls end to end:
+
+- a ticker started in the project folder, read twice and killed: the reads continue one another with nothing twice, the kill ends the command and the child it started, the prompt lists the process while it runs, and `list` and `output` agree with what Wivyn read;
+- a process running when Heartwood closes is gone afterwards with its child, and the saved list with it;
+- a saved leader left by a crash is killed at the next start, and a process that only shares a saved pid is left alone.
+
+Unit tests cover the plain-text decoding, the output buffer's positions and skips, `ps` elapsed times, and the panel's standings, durations, appended reads and choice of process. The preview's `?transcript=processes` shows the rows and the panel with a dev server writing every second.
+
+Next: composer input (WIVYN-73). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
+
 ## Review panel (WIVYN-71)
 
 The built-in review Vine finishes coding in the window: the project's changes, staged and committed and pushed, beside the conversation.
@@ -18,8 +39,6 @@ Tests in real repositories cover:
 - a push with no remote, the first push setting `origin/main`, and a push rejected because another clone pushed first, with Git's words and no hints.
 
 Unit tests cover the porcelain v2 status (renames, conflicts, spaces, before the first commit), the diff conversion, the push failure classes and the drafted message, and the panel's grouping and push rule. The preview opens 审阅 from the title bar; `&push=reject` shows a rejected push.
-
-Next: background processes (WIVYN-72). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
 
 ## Plan first (WIVYN-70)
 
@@ -226,6 +245,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Trellis (WIVYN-78) | Heartwood is Trellis plus built-in Vines; user Vines serve methods, events, api and lifecycle; effect-based tool wraps; `models.readiness` replaces `trellis.health` | Trellis tests (hot reload, keep-on-failure, methods, api, events, wraps, admission, lock, close), every Vine's tests through the typed clients, isolated desktop E2E |
 | Pergola Vine registry (WIVYN-79) | Tool views by tool name and Settings sections per Vine; the ask card is the ask Vine's view; Settings gains MCP and a detailed Vines list | Renderer Settings regression, Pergola typecheck and build, isolated desktop E2E over every Settings section |
 | Writing Vines (WIVYN-80) | `@wivyn/vine` for built-in and user Vines; seeds as typed files; the VINES guide | User Vine test through real turns, method, event and unload; desktop E2E running a user Vine's method from Settings |
+| Background processes (WIVYN-72) | processes Vine: `process_start`/`process_output`/`process_kill` in process groups at the conversation's folder, owned by the owner's conversation (conversations `rootOf`), limits, prompt list; killed at close and after a crash; the `ready` lifecycle; Pergola 终端 panel, `row` tool views, workspace `openPanel` | Real-Harness tests: two incremental reads and a kill that ends the child too; nothing left after close; a crash's leftover killed and a reused pid spared. Trellis test of `ready` after every start. Decoding, buffer, `ps` time and panel helper tests; preview screenshots |
 | Review panel (WIVYN-71) | review Vine: `status`/`diff`/`stage`/`unstage`/`discard`/`commit`/`push`/`draft` in the project repository only, paths from `status` only, Git never prompting, readable commit and push failures; Pergola panel slot with 审阅 | Real-repository tests: partial stage and commit match `git log` and `git status`; refused paths; discard; first push sets an upstream; rejected push says why. Status, diff, failure and panel helper tests; preview screenshots |
 | Plan first (WIVYN-70) | plan Vine: `set` swaps the agent's `modelTools` to tools with effect `none` plus the deferred `plan_ready`, and back; section and `beforeTool` block while planning; `plan_ready` writes the steps through the todo api and ends the turn; `ctx.tools()`; the `retire` lifecycle; Pergola composer footer parts, the 先规划 switch, the plan card and workspace `send` | Real-Harness tests: a planning turn offers and runs only tools that change nothing, blocks a tool installed since, writes the steps and ends; the next turn offers every tool; `set` refused while pending; switching the Vine off restores tools. `modelTools`, Trellis, card and send-controller tests; preview screenshots |
 | Rewind (WIVYN-69) | rewind Vine: `preview`/`rewind` back to just before a message; changes `baseline` from per-turn baselines (`unread` paths make new files known); conversations `fork` with inherited turns and `turns`; Pergola message action slot | Real-Harness tests: Git project with tracked, untracked and ignored files over two turns; forks before each turn with the task list as it was; fork continues and does not resubmit after restart; outside Git, `write`s go back and shell writes are unseen. Plan text tests; preview screenshots |

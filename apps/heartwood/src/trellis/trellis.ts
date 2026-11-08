@@ -194,10 +194,23 @@ export async function openTrellis({ home, dataDirectory, vines: factories, userV
     return harness ? start(entry) : true;
   }
 
-  /** Start a running Vine. One whose `start` throws is turned off with the reason. */
-  async function start(entry: Entry): Promise<boolean> {
-    try { await entry.vine.start?.(); return true; } catch (error) {
+  /**
+   * Start a running Vine and, unless the others are starting too (`together`), tell it they run. One whose `start`
+   * throws is turned off with the reason.
+   */
+  async function start(entry: Entry, { together = false } = {}): Promise<boolean> {
+    try { await entry.vine.start?.(); } catch (error) {
       await sleep(entry, { started: false });
+      entry.error = failure(entry, error);
+      return false;
+    }
+    return together || ready(entry);
+  }
+
+  /** Tell a started Vine every other one runs. One whose `ready` throws is turned off with the reason. */
+  async function ready(entry: Entry): Promise<boolean> {
+    try { await entry.vine.ready?.(); return true; } catch (error) {
+      await sleep(entry);
       entry.error = failure(entry, error);
       return false;
     }
@@ -371,7 +384,12 @@ export async function openTrellis({ home, dataDirectory, vines: factories, userV
     let failed = false;
     for (const entry of [...loaded.values()]) {
       if (entry.source === 'built-in') await entry.vine.start?.();
-      else if (!await start(entry)) failed = true;
+      else if (!await start(entry, { together: true })) failed = true;
+    }
+    // Every Vine has started, so each may now work with the others, whatever the install order.
+    for (const entry of [...loaded.values()]) {
+      if (entry.source === 'built-in') await entry.vine.ready?.();
+      else if (!await ready(entry)) failed = true;
     }
     if (failed) await arrange();
     timer = setInterval(() => { if (!closing) void serial(reload).catch(() => {}); }, POLL_MS);

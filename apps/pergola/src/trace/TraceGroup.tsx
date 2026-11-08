@@ -2,9 +2,9 @@ import { ChevronDownIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
-import { describeTool, diffLines, diffOf, type ToolItem } from './describe';
+import { diffLines, diffOf, type ToolItem } from './describe';
 import { Mark, Shimmer, iconMotions } from './TraceRow';
-import { ToolTrace, toolIcons } from './ToolTrace';
+import { describeCall, ToolTrace, toolIcons } from './ToolTrace';
 
 /**
  * Several tool calls in a row, folded into one card: "用了 4 个工具" with a stack of their icons. It stays open
@@ -19,7 +19,7 @@ export function TraceGroup({ tools }: { tools: ToolItem[] }) {
   const added = lines.filter(line => line.kind === 'add').length;
   const removed = lines.filter(line => line.kind === 'remove').length;
   const progress = working && `${tools.filter(tool => tool.status === 'done' || tool.status === 'error').length} / ${tools.length}`;
-  const now = working && describeTool(working);
+  const now = working && describeCall(working);
 
   return (
     <Collapsible open={open} onOpenChange={setChosen} className="group/tools rounded-2xl border border-border bg-surface">

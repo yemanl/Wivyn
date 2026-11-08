@@ -2,11 +2,11 @@
 // Never imported by src/ and never part of `vite build`. Every sample value is parsed by its contract.
 import {
   AgentReadinessSchema, ConversationListSchema, ConversationMetadataSchema, ConversationPinsSchema, implement, VineError,
-  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, plan, review, rewind, todo, trellis,
-  type ConversationMetadata, type ConversationPins, type Implementation, type PlanState, type ReviewFile, type ReviewStatus, type VineEvent, type WivynBridge,
+  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, plan, processes, review, rewind, todo, trellis,
+  type ConversationMetadata, type ConversationPins, type Implementation, type PlanState, type Process, type ReviewFile, type ReviewStatus, type VineEvent, type WivynBridge,
 } from '@wivyn/accord';
 import { toast } from 'sonner';
-import { plan as samplePlan, todos } from './specimen-data';
+import { devServer, plan as samplePlan, todos } from './specimen-data';
 import { transcriptPreview } from './transcript';
 
 const params = new URLSearchParams(location.search);
@@ -58,6 +58,28 @@ const REVIEW_DIFFS: Record<string, string> = {
   'notes/plan.md': '+1 # 字数统计\n+2 \n+3 - 空行不计数\n+4 - 行尾空格不计数',
 };
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * The preview's background processes, in the selected conversation: the dev server, writing a request line every
+ * second while it runs, and a test run that failed. ?processes=none has none.
+ */
+const processList: Process[] = params.get('processes') === 'none' ? [] : [
+  { ...devServer },
+  { id: 'p-9b03d4e7', command: 'pnpm test -- --watch=false', cwd: '/Users/preview/notes', status: 'exited', exitCode: 1, signal: null, startedAt: new Date(Date.now() - 600_000).toISOString(), endedAt: new Date(Date.now() - 588_000).toISOString() },
+];
+const processOutput = new Map<string, string>([
+  [devServer.id, '> notes@0.3.0 dev /Users/preview/notes\n> vite --port 5173\n\n  VITE v6.3.5  ready in 412 ms\n\n  ➜  Local:   http://localhost:5173/\n  ➜  Network: use --host to expose\n'],
+  ['p-9b03d4e7', ' ✓ src/summary.test.ts (4 tests) 6ms\n ❯ src/words.test.ts (3 tests | 1 failed) 9ms\n   × countWords > skips blank lines\n     → expected 5 to be 3\n\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 6 passed (7)\n'],
+]);
+let served = 0;
+setInterval(() => {
+  const server = processList.find(item => item.id === devServer.id && item.status === 'running');
+  if (!server || !selected) return;
+  served += 1;
+  const at = new Date().toTimeString().slice(0, 8);
+  processOutput.set(server.id, `${processOutput.get(server.id)}${at} [vite] ${served % 4 ? `GET /summary 200 in ${8 + served % 7}ms` : 'hmr update /src/words.ts'}\n`);
+  emit({ vine: 'processes', event: 'output', payload: { conversationId: selected, id: server.id } });
+}, 1000);
 
 /** The preview's memory home: the curated files, one project, three daily notes and Vesper's log. */
 const home = '/Users/preview/.wivyn';
@@ -189,6 +211,23 @@ const vines: Implementation[] = [
       return { ok: true as const, remote: 'origin', branch: 'main' };
     },
     async draft() { await wait(800); return { message: 'fix(words): 空行和行尾空格不再计入字数' }; },
+  }),
+  implement(processes, {
+    async list({ conversationId }) { return { processes: conversationId === selected ? processList.map(item => ({ ...item })) : [] }; },
+    async output({ id, after }) {
+      const text = processOutput.get(id);
+      if (text === undefined) throw new VineError('unknown_process');
+      const from = Math.min(after ?? 0, text.length);
+      return { id, text: text.slice(from), skipped: 0, next: text.length };
+    },
+    async kill({ conversationId, id }) {
+      await wait(400);
+      const found = processList.find(item => item.id === id);
+      if (!found) throw new VineError('unknown_process');
+      Object.assign(found, { status: 'killed', signal: 'SIGTERM', endedAt: new Date().toISOString() });
+      emit({ vine: 'processes', event: 'changed', payload: { conversationId } });
+      return { ...found };
+    },
   }),
   // Going back to before any settled message: two files put back, one deleted, one that cannot be.
   implement(rewind, {

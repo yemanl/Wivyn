@@ -29,7 +29,7 @@ const noActions = () => ({ open: () => {} });
 function SettingsSpecimen() {
   const conversations = useConversations();
   return (
-    <WorkspaceProvider value={{ readiness: { status: 'ready', value: 'not_configured' }, writable: true, conversations, openConversation: () => {}, send: async () => {} }}>
+    <WorkspaceProvider value={{ readiness: { status: 'ready', value: 'not_configured' }, writable: true, conversations, openConversation: () => {}, send: async () => {}, openPanel: () => {} }}>
       <SettingsPage section="model" />
     </WorkspaceProvider>
   );
