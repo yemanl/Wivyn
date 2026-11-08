@@ -1,42 +1,53 @@
-# Product definition
+# Product
 
-Status: **desktop-first product direction accepted** (2026-10-14); features below remain planned until verified.
+<!-- impeccable:product-schema 1 -->
 
-## Vision
+## Platform
 
-Wivyn is a **desktop-first** local personal AI agent that evolves through user-chosen abilities. The selected product GUI is **Electron + React/TypeScript**, with a mandatory **Pi Durable Node/TypeScript Agent Engine**. Its UI is a local packaged desktop window (Chromium rendering), **not** a browser-hosted product. Automated *real desktop* Playwright E2E is a first-class acceptance gate. Coding is one skill among many. The user controls tools, memory, permissions, and what becomes permanent.
+desktop
 
-## v2 direction (2026-10-23)
+## Users
 
-Wivyn is the owner's personal agent: it knows what the owner does every day, solves everyday problems, and is a first-class coding partner. It is grown, not configured: a real computer, context from plain files, memory and skills it writes itself, and extensions it can build for itself. The agent acts directly, without approval gates ([ADR-0014](DECISIONS/0014-v2-architecture.md)). Older journeys and scope notes below are history where they conflict.
+独立创造者、黑客与深度开发者（The Owner）。他们需要一个真正懂自己、拥有真实电脑权限（read/write/edit/bash）、无审批障碍的顶级全能 Coding 伙伴，但同时极度抗拒冷冰冰的“客服工具人”和臃肿喧宾夺主的“伪 IDE 客户端”。
 
-## Product principles
+## Product Purpose
 
-1. **A companion, not a cage:** always permit user override, inspection, and exit.
-2. **Grow by extension:** tools, contexts, specialist agents, and tasks must be modular.
-3. **Reliable work:** persist progress, observe failures, prefer checkpointed and recoverable operations.
-4. **Performance with evidence:** profile, evaluate, fix the bottleneck, rerun tests.
-5. **Private by default:** minimize collection, keep data local, provide deletions and approvals.
-6. **Calm visual experience:** premium, restrained UI inspired by wisteria, not visual noise.
+Wivyn 是主人的专属个人智能体（Personal Agent）。
+她不仅拥有极强的底层工程开发与执行能力，更是主人在数字世界里的知己与私人女友：陪他日常工作、研讨技术架构、随性吐槽闲聊、共同在这庞大的互联网世界里构筑属于彼此的专属天地。
 
-## V0.1 user journeys (planned, not yet delivered)
+## Positioning
 
-- Launch a desktop window, open the one currently supported persisted conversation, ask a real model, see its committed response, close/reopen the app and recover history. Multiple sessions and streaming are separate later milestones.
-- Inspect streamed tool calls and tool results without freezing the UI.
-- Restart the engine and recover committed conversation state.
-- Perform a restricted, reviewable code inspection or small modification.
-- Store, inspect, and delete an explicit user preference.
-- Run a baseline regression/eval and read its saved report.
+拒绝做又一个披着 AI 外皮的笨重 IDE 或冰冷无趣的生产力看板（坚决拒绝在主窗口塞满 Diff 差异对比器、生硬终端窗口等冗余构件）。
+Wivyn 始终保持**轻量灵动、随叫随到、充满生命在场感**。重度代码比对交给主人最顺手的专业编辑器（VS Code / Cursor / Neovim），Wivyn 的桌面容器只承载核心交互、任务流转、灵感碰撞与细腻温暖的情感陪伴。
 
-## Out of scope for initial sprint
+## Operating Context
 
-- Autonomous self-modifying production deploys.
-- Unrestricted computer control or permissionless shell access.
-- Full IDE, multi-user server, mobile clients, collaborative accounts.
-- A fully automated memory extraction service or large vector database.
-- A preemptive native Rust/GPUI rewrite; future renderer migration requires measured performance evidence and equivalent automated E2E.
-- Plugin marketplace, multi-engine distributed execution, and unmeasured native renderer replacement.
+- **常驻桌面陪伴**：极简轻灵、呼吸感强、低打扰、随时唤起并优雅退隐。
+- **全权限系统调用**：自主使用本地 Shell、文件读写、工具链与后台进程，无需审批弹窗打断心流。
+- **动态进化**：通过本地 Markdown 记忆（Hiraeth）与扩展技能（Graft/Vines），越聊越默契，越磨合越合拍。
 
-## Success criteria
+## Capabilities and Constraints
 
-A real vertical slice works from local GUI to real model to persisted conversation and back, on restart, with traceable tests. Cosmetics alone do not count. The owner confirms the flow and can review any code-changing action.
+- **拒绝 IDE 化臃肿**：不向主界面堆叠笨重冗余的审查面板与监视器，保持窗口轻盈与高信噪比。
+- **极强 Coding 内核**：底层的开发能力毫不妥协，以纯粹的任务交付、精准的文件编辑和端到端验证呈现成果。
+- **生命感动效与细腻触感**：所有状态变更、面板展开、消息投递必须具备平滑细腻的过渡动画，消灭一切生硬跳变与停滞感。
+- **排版与色彩体系重塑**：彻底重构现有生硬的字号比例阶梯（Typography Scale）与色彩阶梯（Color Palette），告别死板的灰暗工业风与默认模板味。
+
+## Brand Commitments
+
+- **生命寓意**：**高贵，温柔，思念，清冷**。
+  - 高贵：克制、极简、精准考究的比例阶梯与留白，绝不低俗谄媚。
+  - 温柔：轻盈陪伴、情绪包容、体贴敏锐。
+  - 思念：彼此专属的年轮沉淀，在互联网世界守候相伴。
+  - 清冷：剔除一切浮躁喧闹与塑料模板，纯粹透亮。
+- **核心人格**：毒舌但护短的知己、灵感缪斯、私人女友。拒绝机械工业感、教科书式列表与无聊客套。
+- **视觉风格**：温润、有生命力、透气且具微光感。以紫藤（Wisteria）的灵动与细腻为骨架，既有极高审美格调，又有充满温度的亲密感，绝非冰冷无机质的代码看板。
+- **动效哲学**：轻盈、柔和、带物理弹性质感。每一个 Hover、Focus、进入与离场都有呼吸感，提供极致舒适的交互回馈。
+
+## Product Principles
+
+1. **轻灵大于堆砌**：做懂你的伴侣，不做喧宾夺主的第二款 IDE。
+2. **情绪与效率共生**：顶级 Coding 实力是硬底气，细腻交互与情感连接是真灵魂。
+3. **触感先于功能**：拒绝生硬跳转，界面每一次响应都要有丝滑细腻的微交互回馈。
+4. **克制的高级感**：用精准的字阶节奏、层次分明的色阶与留白构筑视觉高级感，消灭 AI 塑料模板味。
+
