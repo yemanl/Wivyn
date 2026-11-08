@@ -5,7 +5,7 @@ import { composer, useComposer } from '@/composer/use-composer';
 import { SettingsPage } from '@/settings/SettingsPage';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { vines } from '@/lib/bridge';
-import { CONVERSATION_PAGE, useVinePages } from '@/vines/registry';
+import { CONVERSATION_PAGE, useVinePages, useVinePanels } from '@/vines/registry';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { ConversationTranscript } from '@/transcript/ConversationTranscript';
 import type { ReadingPosition } from '@/transcript/model';
@@ -16,6 +16,7 @@ import { useShell } from './shell-store';
 import { WorkspaceProvider } from './workspace';
 import { useConversations } from './use-conversations';
 import { TabStrip } from './TabStrip';
+import { PanelButtons, PanelHost } from './VinePanels';
 
 const STARTUP_GRACE_MS = 10_000;
 const noConversations: never[] = [];
@@ -26,13 +27,15 @@ const noConversations: never[] = [];
  * shows the conversation or a Vine's page; every page stays mounted, so a draft in one survives a visit to another.
  */
 export function AppShell() {
-  const { page, mode, go, sidebarOpen, setSidebarOpen } = useShell();
+  const { page, mode, go, sidebarOpen, setSidebarOpen, panel, togglePanel } = useShell();
   const [readiness] = useBridgeRead(() => vines.models.readiness({}), { everyMs: 2000 });
   const [graceOver, setGraceOver] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setGraceOver(true), STARTUP_GRACE_MS); return () => clearTimeout(timer); }, []);
   const engine = engineOf(readiness, graceOver || readiness.status === 'ready');
   const conversations = useConversations();
   const pages = useVinePages();
+  const panels = useVinePanels();
+  const openPanel = panels.find(item => item.id === panel);
   const shown = pages.some(item => item.id === page) ? page : CONVERSATION_PAGE;
   const onConversation = mode.kind === 'workspace' && shown === CONVERSATION_PAGE;
   // A page whose Vine was switched off gives way to the conversation.
@@ -62,12 +65,13 @@ export function AppShell() {
             open={openConversation} startNew={() => { go(CONVERSATION_PAGE); void conversations.startNew(); }} writable={writable} />}
         </div>
         <EngineIndicator engine={engine} />
+        {onConversation && current && <PanelButtons panels={panels} open={openPanel?.id ?? null} onToggle={togglePanel} />}
       </div>
       <AppSidebar engine={engine} conversations={conversations} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
-        <div inert={!onConversation} className={`flex min-h-0 flex-1 flex-col ${onConversation ? '' : 'invisible'}`}>
+        <div inert={!onConversation} className={`flex min-h-0 flex-1 ${onConversation ? '' : 'invisible'}`}>
           {current ? (
-            <div className="relative flex min-h-0 flex-1 flex-col" data-conversation-layout={hasContent ? 'docked' : 'empty'}>
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-conversation-layout={hasContent ? 'docked' : 'empty'}>
               {/* The wisteria stays behind the whole conversation (WIVYN-49), quieter once there is something to read. */}
               <ConversationBackdrop quiet={hasContent} />
               <div className={hasContent ? 'relative flex min-h-0 flex-1 flex-col' : 'hidden'}><ConversationTranscript key={current.conversationId} conversationId={current.conversationId} cwd={current.project?.cwd ?? null} positions={positions.current} writable={writable} /></div>
@@ -83,6 +87,7 @@ export function AppShell() {
               选一个对话，或新建一个。
             </div>
           )}
+          {current && openPanel && <PanelHost panel={openPanel} conversationId={current.conversationId} writable={writable} />}
         </div>
         {pages.map(({ id, Page }) => {
           const active = mode.kind === 'workspace' && shown === id;

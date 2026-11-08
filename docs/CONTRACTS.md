@@ -33,6 +33,7 @@ A built-in Vine's methods and events are declared once in `packages/accord/src/v
 | `todo` | Heartwood | `read` | `changed` |
 | `plan` | Heartwood | `read`, `set` | `changed` |
 | `rewind` | Heartwood | `preview`, `rewind` | |
+| `review` | Heartwood | `status`, `diff`, `stage`, `unstage`, `discard`, `commit`, `push`, `draft` | |
 | `trellis` | Heartwood | `vines`, `switch` | `changed` |
 | `desktop` | Main | `chooseDirectory`, `openLink` | |
 
@@ -169,6 +170,14 @@ An `ask_owner` call is an ordinary `tool` item ([ADR-0016](DECISIONS/0016-ask-ow
 `plan.read({conversationId})` and `plan.set({conversationId, on})` answer `{ conversationId, on, ready }` ([plan.ts](../packages/accord/src/vines/plan.ts)). `on` says the conversation plans first; `ready` is the call ID of the plan Wivyn handed in since planning was turned on, the one the owner can start, else null. `set` refuses while a turn of the conversation is pending (`conversation_busy`) and clears `ready`; `changed` says a conversation's state changed, also when `plan_ready` hands a plan in.
 
 A `plan_ready` call is an ordinary `tool` item. Its `arguments` follow `PlanArgumentsSchema`: `plan`, Markdown, and `steps`, one to 50 short sentences, which the plan Vine writes to the task list as pending. The call ends its turn. Pergola's plan card offers 执行 while `on` and `ready` is the call's ID and its turn is over: it sets `on` to false, then sends 按计划执行 as the owner.
+
+## Review (WIVYN-71)
+
+The review Vine works on the repository the conversation's project folder is in, at its top level ([review.ts](../packages/accord/src/vines/review.ts)). `status` answers `no_project`, `not_git` with the folder, or the `repository`: `root`, `branch` (null when detached), `upstream`, `ahead`, `behind` and the changed `files`, each `{ path, from, staged, unstaged }` with a change (`added`, `modified`, `deleted`, `renamed`, `copied`, `typechange`, `untracked`, `conflicted`) or null. Paths are relative to the top level, as Git names them.
+
+`stage`, `unstage` and `discard` take paths `status` lists, staged or not as the method needs, and refuse any other with `unknown_path`; they answer the new status. `discard` puts a tracked file back as the index has it and deletes an untracked one. `diff({ path, staged })` gives one file's diff in the trace's line format; an untracked file reads as all new. `draft` asks the default model for a commit message for what is staged, in the style of the recent subjects (`nothing_staged`, `no_model`, `draft_failed`).
+
+`commit({ message })` and `push` answer `{ ok: true, ... }` or `{ ok: false, reason, detail }`, `detail` being Git's own words without its hints. A push without an upstream sets one of the same name on `origin`, or on the only remote. Git never prompts: a push that would ask for credentials fails with `auth`, and one that takes over a minute with `timeout`.
 
 ## Models and the composer (WIVYN-39)
 

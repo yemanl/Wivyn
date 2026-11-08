@@ -8,6 +8,7 @@ export { mcp } from './mcp.js';
 export { models } from './models.js';
 export { pins } from './pins.js';
 export { plan, PLAN_LIMITS, PLAN_TOOL, PlanArgumentsSchema, PlanStateSchema, type PlanArguments, type PlanState } from './plan.js';
+export { review, REVIEW_LIMITS, ReviewChangeSchema, ReviewCommitSchema, ReviewDiffSchema, ReviewFailureSchema, ReviewFileSchema, ReviewPathSchema, ReviewPushSchema, ReviewStatusSchema, type ReviewChange, type ReviewCommit, type ReviewDiff, type ReviewFailure, type ReviewFile, type ReviewPush, type ReviewStatus } from './review.js';
 export { REWIND_LIMITS, rewind, RewindInputSchema, RewindPlanSchema, RewindResultSchema, RewindTargetSchema, type RewindPlan, type RewindResult } from './rewind.js';
 export { TASK_LIMITS, TASK_TOOL, TaskArgumentsSchema, TaskDetailsSchema, TaskKindSchema, type TaskDetails, type TaskKind } from './task.js';
 export { trellis } from './trellis.js';

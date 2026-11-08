@@ -44,6 +44,18 @@ export type ComposerPartProps = {
  */
 export type ComposerPart = { readonly id: string; readonly Part: ComponentType<ComposerPartProps>; readonly place?: 'above' | 'footer' };
 
+export type VinePanelProps = {
+  readonly conversationId: string;
+  /** Heartwood answers, so writes can be sent. */
+  readonly writable: boolean;
+};
+
+/**
+ * A panel of a Vine's own beside the conversation, such as the review of the project's changes. Its button sits at the
+ * end of the title bar; one panel is open at a time, and it stays open across conversations until the owner closes it.
+ */
+export type VinePanel = { readonly id: string; readonly label: string; readonly icon: LucideIcon; readonly Panel: ComponentType<VinePanelProps> };
+
 export type MessageActionProps = {
   readonly conversationId: string;
   /** The turn the owner's message started, and how it stands. */
@@ -61,7 +73,7 @@ export type MessageAction = { readonly id: string; readonly Action: ComponentTyp
 
 /**
  * A Vine's part in the window: views for its tools, keyed by tool name, its sections in Settings, its pages, what it
- * pins above the composer and what it offers on the owner's messages. `name` is its Heartwood Vine's name; a part that lives only in the window, such as
+ * puts in the composer, what it offers on the owner's messages and its panels beside the conversation. `name` is its Heartwood Vine's name; a part that lives only in the window, such as
  * appearance, takes a name of its own.
  */
 export type PergolaVine = {
@@ -71,4 +83,5 @@ export type PergolaVine = {
   readonly pages?: readonly VinePage[];
   readonly composer?: readonly ComposerPart[];
   readonly messageActions?: readonly MessageAction[];
+  readonly panels?: readonly VinePanel[];
 };

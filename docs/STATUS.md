@@ -1,5 +1,26 @@
 # Implementation status
 
+## Review panel (WIVYN-71)
+
+The built-in review Vine finishes coding in the window: the project's changes, staged and committed and pushed, beside the conversation.
+
+- **Git in the project repository only.** Every method runs Git at the top level of the repository the conversation's project folder is in. Git never prompts (no terminal, literal pathspecs), so a push that would ask for a password fails instead of hanging. `stage`, `unstage` and `discard` take only paths `status` lists, staged or not as each needs; `../outside.txt` or a file without changes is `unknown_path`. Each repository takes one write at a time.
+- **Methods.** `status` (no project, not Git, or the branch, upstream, ahead and behind, and the files), `diff` in the trace's line format, `stage`, `unstage` (both ends of a rename; before the first commit too), `discard` (back to the index, or deleted when untracked), `commit`, `push` (setting an upstream on `origin` the first time) and `draft`, a commit message from the default model through `use('models').complete`, in the style of the recent subjects.
+- **Readable failures.** `commit` and `push` answer a reason (`nothing_staged`, `conflicted`, `identity`, `detached`, `no_remote`, `rejected`, `auth`, `network`, `timeout`, `failed`) with Git's own words, hints left out.
+- **Pergola panel slot.** A Vine's `panels` open beside the conversation from buttons at the end of the title bar, one at a time, staying open across conversations. Review's 审阅 lists the staged files and the changes, each row opening to its diff (the trace's `TraceDiff`, read again while open); stage, unstage or discard one file or all, discarding asked in the row first; a commit message the owner writes or drafts (⌘Enter commits); commit and push. What an action came to shows in the panel, where nothing covers its buttons. The status is read every three seconds, so Wivyn's work shows up as it happens.
+
+Tests in real repositories cover:
+
+- no project and a folder outside Git;
+- four changed files, two staged and committed with a drafted message: `git log` has the message and `git show` exactly those two files, and `git status` the other two;
+- refused paths, unstaging, and discarding a tracked file (back as committed) and an untracked one (deleted);
+- `nothing_staged`;
+- a push with no remote, the first push setting `origin/main`, and a push rejected because another clone pushed first, with Git's words and no hints.
+
+Unit tests cover the porcelain v2 status (renames, conflicts, spaces, before the first commit), the diff conversion, the push failure classes and the drafted message, and the panel's grouping and push rule. The preview opens 审阅 from the title bar; `&push=reject` shows a rejected push.
+
+Next: background processes (WIVYN-72). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
+
 ## Plan first (WIVYN-70)
 
 The built-in plan Vine lets the owner ask for a plan before anything changes. 先规划 in the composer turns it on for the conversation.
@@ -22,8 +43,6 @@ Real-Harness tests cover:
 - switching the Vine off giving the conversation its tools back, and planning off when it comes back.
 
 Unit tests cover the `modelTools` arithmetic, Trellis's `tools()` and `retire` (not at shutdown), the plan card's start condition, and a message sent in place of the draft. The preview's `?transcript=plan` shows a handed-in plan; 执行 starts it.
-
-Next: the review panel (WIVYN-71). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
 
 ## Rewind (WIVYN-69)
 
@@ -207,6 +226,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Trellis (WIVYN-78) | Heartwood is Trellis plus built-in Vines; user Vines serve methods, events, api and lifecycle; effect-based tool wraps; `models.readiness` replaces `trellis.health` | Trellis tests (hot reload, keep-on-failure, methods, api, events, wraps, admission, lock, close), every Vine's tests through the typed clients, isolated desktop E2E |
 | Pergola Vine registry (WIVYN-79) | Tool views by tool name and Settings sections per Vine; the ask card is the ask Vine's view; Settings gains MCP and a detailed Vines list | Renderer Settings regression, Pergola typecheck and build, isolated desktop E2E over every Settings section |
 | Writing Vines (WIVYN-80) | `@wivyn/vine` for built-in and user Vines; seeds as typed files; the VINES guide | User Vine test through real turns, method, event and unload; desktop E2E running a user Vine's method from Settings |
+| Review panel (WIVYN-71) | review Vine: `status`/`diff`/`stage`/`unstage`/`discard`/`commit`/`push`/`draft` in the project repository only, paths from `status` only, Git never prompting, readable commit and push failures; Pergola panel slot with 审阅 | Real-repository tests: partial stage and commit match `git log` and `git status`; refused paths; discard; first push sets an upstream; rejected push says why. Status, diff, failure and panel helper tests; preview screenshots |
 | Plan first (WIVYN-70) | plan Vine: `set` swaps the agent's `modelTools` to tools with effect `none` plus the deferred `plan_ready`, and back; section and `beforeTool` block while planning; `plan_ready` writes the steps through the todo api and ends the turn; `ctx.tools()`; the `retire` lifecycle; Pergola composer footer parts, the 先规划 switch, the plan card and workspace `send` | Real-Harness tests: a planning turn offers and runs only tools that change nothing, blocks a tool installed since, writes the steps and ends; the next turn offers every tool; `set` refused while pending; switching the Vine off restores tools. `modelTools`, Trellis, card and send-controller tests; preview screenshots |
 | Rewind (WIVYN-69) | rewind Vine: `preview`/`rewind` back to just before a message; changes `baseline` from per-turn baselines (`unread` paths make new files known); conversations `fork` with inherited turns and `turns`; Pergola message action slot | Real-Harness tests: Git project with tracked, untracked and ignored files over two turns; forks before each turn with the task list as it was; fork continues and does not resubmit after restart; outside Git, `write`s go back and shell writes are unseen. Plan text tests; preview screenshots |
 | Subagents (WIVYN-68) | task Vine: `task` runs explore or general subagents in owned child conversations, in parallel, tools chosen by `effect` and `waitsOnOwner`; conversations `child`/`parent`; tendril `find`/`grep` with the `search` content kind; Pergola task card | Real-Harness tests: two parallel subagents with their own tools answer the turn, children unlisted and not writable; recovery after a restart; stop cascades. Search, describe and task parsing tests; preview screenshots |
