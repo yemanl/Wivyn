@@ -18,7 +18,7 @@ Status: **brand direction decided; assets not implemented**.
 - Bloom = verified tasks and delivered value.
 - Pruning = testing, evaluation, simplification, and selective removal.
 
-This is a **design language**, not a mandate to use flower icons for every control. Personal meaning behind the metaphor stays private unless the owner chooses otherwise.
+This is a **design language**, not a mandate to use flower icons for every control. Library components are a temporary scaffold for building fast; Wivyn will replace them with its own brand component family. Those components should stay simple: the wisteria is not literal decoration on every control. The meaning behind it (高贵、温柔、思念、清冷) is in [PRODUCT](PRODUCT.md#brand-commitments).
 
 ## Desktop redesign baseline (2026-10-21)
 
