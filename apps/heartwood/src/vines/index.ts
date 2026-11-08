@@ -5,6 +5,7 @@ import burgeon from './burgeon/index.js';
 import changes from './changes/index.js';
 import conversations from './conversations/index.js';
 import graft from './graft/index.js';
+import hiraeth from './hiraeth/index.js';
 import mcp from './mcp/index.js';
 import mien from './mien/index.js';
 import { modelsVine } from './models/index.js';
@@ -13,13 +14,13 @@ import title from './title/index.js';
 import tendril from './tendril/index.js';
 
 /**
- * The built-in Vines in install order. Mien comes first, so who Wivyn is opens every prompt. Conversations comes
- * last: its start resubmits saved messages, so every other built-in has started when runs resume. The owner turns
- * any of them that is not essential off in `~/.wivyn/vines.json`.
+ * The built-in Vines in install order. Mien comes first, so who Wivyn is opens every prompt, and Hiraeth's memory
+ * follows it. Conversations comes last: its start resubmits saved messages, so every other built-in has started when
+ * runs resume. The owner turns any of them that is not essential off in `~/.wivyn/vines.json`.
  */
 export function builtInVines({ env = process.env }: {
   /** Where Models reads the gateway configuration while `config.json` does not exist. */
   env?: NodeJS.ProcessEnv;
 } = {}): VineFactory[] {
-  return [mien, tendril, ask, mcp, graft, burgeon, changes, modelsVine({ env }), pins, title, activity, conversations];
+  return [mien, hiraeth, tendril, ask, mcp, graft, burgeon, changes, modelsVine({ env }), pins, title, activity, conversations];
 }

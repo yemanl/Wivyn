@@ -24,9 +24,9 @@ export default defineVine({
 });
 ```
 
-`name` is lowercase letters, digits and dashes, starting with a letter, at most 40 characters, and unique among all Vines. A section is a piece of the system prompt in every conversation.
+`name` is lowercase letters, digits and dashes, starting with a letter, at most 40 characters, and unique among all Vines. A section is a piece of the system prompt in every conversation. It renders before each request and receives the conversation's `agent` (with its project directory, `agent.cwd`) and `env`; returning `undefined` leaves it out. To put a file in the prompt, `promptFile(path, limit)` reads it, cuts it at `limit` characters and names the file for the rest: `section('notes', () => promptFile(join(home, 'NOTES.md'), 4_000))`.
 
-Everything comes from `@wivyn/vine`: `defineVine`, `defineTool`, `section` and `hook` (Pi Durable), `Type` for tool parameters (Pi AI), `z` for method schemas (zod), `method` and `VineError`. Trellis resolves this import to the same module the built-in Vines use. Other packages Heartwood ships (for example `pele`) can be imported too.
+Everything comes from `@wivyn/vine`: `defineVine`, `defineTool`, `section` and `hook` (Pi Durable), `Type` for tool parameters (Pi AI), `z` for method schemas (zod), `method`, `VineError` and `promptFile`. Trellis resolves this import to the same module the built-in Vines use. Other packages Heartwood ships (for example `pele`) can be imported too.
 
 ## A tool
 

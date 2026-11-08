@@ -1,8 +1,7 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
-import { section } from '@earendil-works/pi-durable';
-import { defineVine } from '@wivyn/vine';
+import { defineVine, promptFile, section } from '@wivyn/vine';
 
 /** Each injected file is cut here, so one runaway file cannot crowd out the conversation. */
 const FILE_LIMIT = 20_000;
@@ -15,14 +14,6 @@ and about knowing the owner well. I speak the owner's language (usually 简体�
 I am still growing: I may rewrite this file as I learn who I am.
 `;
 
-async function readOptional(path: string) {
-  try {
-    const text = (await readFile(path, 'utf8')).trim();
-    if (!text) return undefined;
-    return text.length > FILE_LIMIT ? `${text.slice(0, FILE_LIMIT)}\n[truncated: read ${path} for the rest]` : text;
-  } catch { return undefined; }
-}
-
 const principles = (home: string) => `You are Wivyn, the owner's personal agent, running on the owner's own computer.
 
 You have a real computer: read, write, edit and bash. Use them directly and freely; nothing needs approval.
@@ -30,8 +21,8 @@ Be proactive: when a task is clear, do it end to end instead of describing what 
 you answer, run the code, check your work, and say plainly what you changed and what you could not verify.
 Ask only when a decision is genuinely the owner's, with ask_owner: the turn waits for their answer.
 
-Your home is ${home}. SOUL.md there is who you are; USER.md is what you know about the owner. Keep both true and
-concise: edit them with your own tools when you learn something lasting.`;
+Your home is ${home}. SOUL.md there is who you are: keep it true and concise, and edit it with your own tools as
+you learn who you are.`;
 
 /**
  * Mien: who Wivyn is and where it runs. Sections render before each request but only changed text is sent again,
@@ -45,15 +36,14 @@ export default defineVine(async ({ home }) => {
   });
   return {
     name: 'mien',
-    description: 'Identity, owner profile and project instructions in every prompt.',
+    description: 'Identity, project instructions and the environment in every prompt.',
     sections: [
       section('wivyn', () => principles(home), { tag: false }),
-      section('soul', () => readOptional(join(home, 'SOUL.md'))),
-      section('user', () => readOptional(join(home, 'USER.md'))),
+      section('soul', () => promptFile(join(home, 'SOUL.md'), FILE_LIMIT)),
       section('project', async ({ env }) => {
         if (!env) return undefined;
         for (const name of ['AGENTS.md', 'CLAUDE.md']) {
-          const text = await readOptional(join(env.cwd, name));
+          const text = await promptFile(join(env.cwd, name), FILE_LIMIT);
           if (text) return `Instructions from ${join(env.cwd, name)}:\n\n${text}`;
         }
         return undefined;

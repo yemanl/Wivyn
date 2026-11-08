@@ -10,6 +10,7 @@ export { defineTool, hook, section } from '@earendil-works/pi-durable';
 export { Type } from '@earendil-works/pi-ai';
 export { z } from 'zod';
 export { method, VineError } from '@wivyn/accord';
+export { promptFile } from './prompt-file.js';
 
 /**
  * What a tool may do to files. `files`: it writes only through the conversation's environment, so writes can be

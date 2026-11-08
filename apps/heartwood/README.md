@@ -14,7 +14,8 @@ A Vine (`@wivyn/vine`, in `packages/vine`; guide in [VINES](../../docs/VINES.md)
 
 In install order:
 
-- **mien**: the system prompt from `~/.wivyn/SOUL.md` (seeded), `USER.md`, the project's `AGENTS.md`/`CLAUDE.md` and the environment.
+- **mien**: the system prompt from `~/.wivyn/SOUL.md` (seeded), the project's `AGENTS.md`/`CLAUDE.md` and the environment.
+- **hiraeth**: memory as files ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)): `USER.md`, `MEMORY.md` and the project's `projects/<key>/MEMORY.md` in every prompt, within their limits, and where each kind of memory goes. Its api gives the paths to other Vines.
 - **tendril**: Pi Durable `read`/`write`/`edit`/`bash`, ungated, in the saved project directory or the home directory. Provides the execution environment.
 - **ask**: `ask_owner`, answered durably by the owner ([ADR-0016](../../docs/DECISIONS/0016-ask-owner.md)).
 - **mcp**: MCP servers from `mcp.json` with deferred tool discovery.

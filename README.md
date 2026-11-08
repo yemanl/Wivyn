@@ -33,7 +33,7 @@ Use the compact sidebar to create/select conversations, rename them, or archive/
 
 Every conversation has a real computer: Pi Durable's `read`, `write`, `edit` and `bash`, with no approval step. Tools start in the conversation's selected project directory, or the owner's home directory. Use 新建项目对话 or the header's 选择项目目录 to open the system directory picker. **The agent can change or delete anything your user account can**; use git and the transcript to recover.
 
-Wivyn's identity lives in plain files in `~/.wivyn` (override with `WIVYN_HOME`): `SOUL.md` (seeded on first start; who Wivyn is) and `USER.md` (what Wivyn knows about you). Both go into every prompt, together with `AGENTS.md` or `CLAUDE.md` from the working directory. Wivyn may edit them itself. The desktop keeps its database in a fresh `engine-v2` directory; the old `engine` directory is not opened.
+Wivyn's identity and memory live in plain files in `~/.wivyn` (override with `WIVYN_HOME`): `SOUL.md` (seeded on first start; who Wivyn is), `USER.md` (what Wivyn knows about you), `MEMORY.md` (lasting facts) and `projects/<name>-<hash>/MEMORY.md` (one project's conventions and pitfalls). They go into every prompt, the project memory only in that project, together with `AGENTS.md` or `CLAUDE.md` from the working directory. Wivyn edits them itself, and so can you ([ADR-0018](docs/DECISIONS/0018-hiraeth-memory.md)). Turning the hiraeth Vine off in Settings → Vines removes memory from the prompt. The desktop keeps its database in a fresh `engine-v2` directory; the old `engine` directory is not opened.
 
 ## Storage and recovery
 

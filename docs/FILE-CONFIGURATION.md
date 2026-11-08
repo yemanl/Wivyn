@@ -44,6 +44,19 @@ Every Vine that is not essential has a switch in Settings → Vines. The switche
 
 The burgeon Vine seeds `~/.wivyn/extensions/pele/index.ts` (Mermaid diagram guidance and the `diagram_check` syntax check, `pele@1.12.0`) and `~/.wivyn/extensions/web/index.ts` (`web_fetch` and `web_search`) once from [apps/heartwood/seeds](../apps/heartwood/seeds) and never overwrites them. Pele and Web files seeded before WIVYN-78 export a plain extension whose tools declare no effect; delete the folder to get the current version on the next start.
 
+## Memory
+
+Memory is Markdown in the home, kept by the hiraeth Vine ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, and a change reaches the next request.
+
+| File | Holds | In the prompt |
+| --- | --- | --- |
+| `USER.md` | Who the owner is | Always, up to 8,000 characters |
+| `MEMORY.md` | Lasting facts and lessons | Always, up to 12,000 characters |
+| `projects/<key>/MEMORY.md` | One project's conventions, commands and pitfalls | In that project's conversations, up to 12,000 characters |
+| `memory/YYYY-MM-DD.md` | The day's notes, in local time | Never |
+
+A project's key is the base name of its directory, a dash and the first eight hex digits of the SHA-256 of its canonical path, for example `wivyn-3f2a9c1b`. A longer file is cut at its limit and ends with `[truncated: read <path> for the rest]`. The prompt also tells Wivyn which file holds what and gives their paths. Switching hiraeth off in Settings → Vines takes all of it out of the prompt and leaves the files alone.
+
 ## Web and MCP
 
 Web is a seeded Vine in `~/.wivyn/extensions/web/`. `web_fetch` is available out of the box without an API Key and cleans HTML into readable text (stripping script/style/template/svg blocks and decoding HTML entities, bounded to 40,000 characters). `web_search` reads `~/.wivyn/web.json` on demand (`{"apiKey":"<Brave Search key>"}` by default, `{"provider":"tavily"|"exa","apiKey":"..."}` or `{"provider":"searxng","baseUrl":"https://..."}`, with `WIVYN_WEB_API_KEY` as a fallback), so adding or updating `web.json` takes effect immediately without restarting Heartwood.
