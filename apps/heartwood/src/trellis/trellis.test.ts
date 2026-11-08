@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { defineTool } from '@earendil-works/pi-durable';
+import { defineTool, section } from '@earendil-works/pi-durable';
 import { Type } from '@earendil-works/pi-ai';
 import { errorCode, method, type VineEvent } from '@wivyn/accord';
 import { openTrellis } from './trellis.js';
@@ -27,15 +27,15 @@ test('a user Vine is replaced live, keeps running when its new version fails to 
   try {
     const path = join(w.extensions, 'example.ts');
     const code = (answer: string) => `import { section } from '@earendil-works/pi-durable';\nconst answer: string = '${answer}';\nexport default { name: 'example', description: 'Example', sections: [section('example', () => answer)] };`;
-    await writeFile(path, code('one')); await host.syncUserVines();
+    await writeFile(path, code('one')); await host.reload();
     assert.equal(await renderSection(host, 'example'), 'one');
-    assert.deepEqual(host.vines().find(vine => vine.name === 'example'), { name: 'example', description: 'Example', source: 'user', status: 'loaded', tools: [], sections: ['example'], hooks: [], methods: [] });
-    await writeFile(path, code('two')); await host.syncUserVines();
+    assert.deepEqual(host.vines().find(vine => vine.name === 'example'), { name: 'example', description: 'Example', source: 'user', status: 'loaded', off: false, switchable: true, requires: [], tools: [], sections: ['example'], hooks: [], methods: [] });
+    await writeFile(path, code('two')); await host.reload();
     assert.equal(await renderSection(host, 'example'), 'two');
-    await writeFile(path, 'export default { invalid syntax'); await host.syncUserVines();
+    await writeFile(path, 'export default { invalid syntax'); await host.reload();
     assert.equal(host.vines().find(vine => vine.name === 'example')?.status, 'failed');
     assert.equal(await renderSection(host, 'example'), 'two', 'the last good version keeps running');
-    await rm(path); await host.syncUserVines();
+    await rm(path); await host.reload();
     assert.equal(host.extension('example'), undefined);
     assert.equal(host.vines().some(vine => vine.name === 'example'), false);
   } finally { await host.close(); await w.close(); }
@@ -72,8 +72,8 @@ export default (ctx: any) => ({
   start() { ctx.emit('started', { home: ctx.home === ${JSON.stringify(w.home)} }); },
   stop() { ctx.emit('stopped', {}); },
 });`);
-    await host.syncUserVines();
-    assert.deepEqual(events.splice(0), [{ vine: 'reader', event: 'started', payload: { home: true } }]);
+    await host.reload();
+    assert.deepEqual(events.splice(0), [{ vine: 'reader', event: 'started', payload: { home: true } }, { vine: 'trellis', event: 'changed', payload: {} }]);
     assert.equal(await host.call({ vine: 'reader', method: 'read', input: {} }), 1);
     const reader = host.vines().find(vine => vine.name === 'reader');
     assert.deepEqual([reader?.tools, reader?.methods], [[{ name: 'scribble', effect: 'files' }], [{ name: 'read', bare: true }]]);
@@ -89,8 +89,8 @@ export default (ctx: any) => ({
     host.extension('observer')!.wraps![0]!.wrap(probe.tool('scribble') as never);
     assert.deepEqual(wrapped, ['scribble']);
 
-    await rm(join(w.extensions, 'reader.ts')); await host.syncUserVines();
-    assert.deepEqual(events.splice(0), [{ vine: 'reader', event: 'stopped', payload: {} }]);
+    await rm(join(w.extensions, 'reader.ts')); await host.reload();
+    assert.deepEqual(events.splice(0), [{ vine: 'reader', event: 'stopped', payload: {} }, { vine: 'trellis', event: 'changed', payload: {} }]);
     assert.equal(host.extension('observer')?.wraps, undefined, 'the wrap went with the tool');
     assert.equal(probe.tool('scribble'), undefined);
   } finally { await host.close(); await w.close(); }
@@ -103,9 +103,9 @@ test('a user Vine cannot take a built-in name, and a failing start unloads it', 
     await writeFile(join(w.extensions, 'imposter.ts'), `export default { name: 'store', description: 'Not the store' };`);
     await writeFile(join(w.extensions, 'fragile.ts'), `export default { name: 'fragile', start() { throw new Error('nope'); } };`);
     await writeFile(join(w.extensions, 'Bad Name.ts'), `export default { name: 'Bad Name' };`);
-    await host.syncUserVines();
+    await host.reload();
     const statuses = host.vines();
-    assert.deepEqual(statuses.filter(vine => vine.source === 'user').map(vine => [vine.name, vine.status]).sort(), [['Bad Name.ts', 'failed'], ['fragile.ts', 'failed'], ['imposter.ts', 'failed']]);
+    assert.deepEqual(statuses.filter(vine => vine.source === 'user').map(vine => [vine.name, vine.status]).sort(), [['Bad Name.ts', 'failed'], ['fragile', 'failed'], ['imposter.ts', 'failed']]);
     assert.deepEqual(statuses.filter(vine => vine.source === 'built-in').map(vine => vine.name), ['trellis', 'store']);
     assert.equal(host.extension('fragile'), undefined);
     assert.deepEqual(await host.call({ vine: 'trellis', method: 'vines', input: {} }), statuses);
@@ -128,3 +128,86 @@ test('Trellis refuses two providers of one Harness option, early use, and a seco
     await assert.rejects(host.call({ vine: 'trellis', method: 'vines', input: {} }), fails('runtime_unavailable'));
   } finally { await w.close(); }
 });
+
+test('the owner switches a Vine off and on without a restart, vines.json remembers it, and the Vines that require it follow', async () => {
+  const w = await workspace();
+  const events: VineEvent[] = [];
+  const life: string[] = [];
+  const tool: VineTool = { ...defineTool({ name: 'jot', description: 'Jots.', parameters: Type.Object({}), execute: async () => ({ output: [] }) }), effect: 'none' };
+  let directory = '';
+  const notes = defineVine(ctx => {
+    life.push('notes made');
+    return {
+      name: 'notes', tools: [tool], sections: [section('notes', () => 'notes')],
+      methods: { count: method(z.strictObject({}), z.number(), async () => 0) },
+      start() { directory = ctx.directory; life.push('notes started'); },
+      stop() { life.push('notes stopped'); },
+    };
+  });
+  const reflect = defineVine(ctx => ({
+    name: 'reflect', requires: ['notes'], sections: [section('reflect', () => 'reflect')],
+    start() { life.push(`reflect started, notes ${ctx.has('notes')}`); },
+    stop() { life.push('reflect stopped'); },
+  }));
+  const core = defineVine(() => ({ name: 'core', essential: true, sections: [section('core', () => 'core')] }));
+  const clumsy = defineVine(() => ({ name: 'clumsy', stop() { throw new Error('clumsy stop'); } }));
+  const open = () => openTrellis({ home: w.home, dataDirectory: w.dataDirectory, vines: [core, notes, reflect, clumsy], onEvent: event => events.push(event) });
+  const state = (host: Awaited<ReturnType<typeof open>>) => host.vines().filter(vine => vine.source === 'built-in' && vine.name !== 'clumsy').map(vine => `${vine.name}:${vine.status}${vine.off ? ':off' : ''}${vine.switchable ? '' : ':fixed'}`);
+  const sections = (host: Awaited<ReturnType<typeof open>>) => ['core', 'notes', 'reflect'].filter(name => host.extension(name));
+  let host = await open();
+  try {
+    assert.deepEqual(state(host), ['trellis:loaded:fixed', 'core:loaded:fixed', 'notes:loaded', 'reflect:loaded']);
+    assert.equal(directory, join(w.home, 'vines', 'notes'), "a built-in Vine's directory is its name under <home>/vines");
+    assert.deepEqual(host.vines().find(vine => vine.name === 'reflect')?.requires, ['notes']);
+    life.length = 0;
+
+    assert.equal(await host.call({ vine: 'trellis', method: 'switch', input: { name: 'notes', on: false } }), null);
+    assert.deepEqual(state(host), ['trellis:loaded:fixed', 'core:loaded:fixed', 'notes:off:off', 'reflect:off']);
+    assert.deepEqual(life.splice(0), ['reflect stopped', 'notes stopped'], 'what requires a Vine stops before it');
+    assert.deepEqual(sections(host), ['core']);
+    assert.equal(probeTool(host, 'jot'), false);
+    await assert.rejects(host.call({ vine: 'notes', method: 'count', input: {} }), fails('vine_off'));
+    assert.deepEqual(JSON.parse(await readFile(join(w.home, 'vines.json'), 'utf8')), { off: ['notes'] });
+    assert.deepEqual(events.splice(0), [{ vine: 'trellis', event: 'changed', payload: {} }]);
+    await assert.rejects(host.call({ vine: 'trellis', method: 'switch', input: { name: 'core', on: false } }), fails('essential_vine'));
+    await assert.rejects(host.call({ vine: 'trellis', method: 'switch', input: { name: 'trellis', on: false } }), fails('essential_vine'));
+    await assert.rejects(host.call({ vine: 'trellis', method: 'switch', input: { name: 'missing', on: false } }), fails('unknown_vine'));
+
+    // A Vine whose stop throws is off all the same.
+    await host.call({ vine: 'trellis', method: 'switch', input: { name: 'clumsy', on: false } });
+    assert.equal(host.vines().find(vine => vine.name === 'clumsy')?.status, 'off');
+    await host.call({ vine: 'trellis', method: 'switch', input: { name: 'clumsy', on: true } });
+    events.length = 0;
+
+    // A user Vine that requires a Vine that is off waits for it.
+    await writeFile(join(w.extensions, 'echo.ts'), `export default { name: 'echo', requires: ['notes'] };`);
+    await host.reload();
+    assert.deepEqual(host.vines().find(vine => vine.name === 'echo')?.status, 'off');
+
+    await host.call({ vine: 'trellis', method: 'switch', input: { name: 'notes', on: true } });
+    assert.deepEqual(state(host), ['trellis:loaded:fixed', 'core:loaded:fixed', 'notes:loaded', 'reflect:loaded']);
+    assert.deepEqual(life.splice(0), ['notes made', 'notes started', 'reflect started, notes true'], 'a Vine turned on again is a fresh instance');
+    assert.deepEqual(sections(host), ['core', 'notes', 'reflect'], 'a Vine turned on again keeps its place in the prompt');
+    assert.deepEqual(host.vines().find(vine => vine.name === 'echo')?.status, 'loaded');
+    assert.equal(probeTool(host, 'jot'), true);
+
+    // Editing vines.json by hand works too, at the next poll or reload.
+    await writeFile(join(w.home, 'vines.json'), JSON.stringify({ off: ['reflect'] }));
+    await host.reload();
+    assert.deepEqual(state(host), ['trellis:loaded:fixed', 'core:loaded:fixed', 'notes:loaded', 'reflect:off:off']);
+    await writeFile(join(w.home, 'vines.json'), '{ "off": [');
+    await host.reload();
+    assert.deepEqual(state(host).at(-1), 'reflect:off:off', 'a file that is not valid changes nothing');
+  } finally { await host.close(); }
+  try {
+    await writeFile(join(w.home, 'vines.json'), JSON.stringify({ off: ['notes', 'core'] }));
+    life.length = 0;
+    host = await open();
+    assert.deepEqual(state(host), ['trellis:loaded:fixed', 'core:loaded:fixed', 'notes:off:off', 'reflect:off']);
+    assert.deepEqual(life, ['notes made', 'notes stopped', 'reflect stopped'], 'a Vine that starts off releases what its factory made');
+  } finally { await host.close(); await w.close(); }
+});
+
+function probeTool(host: Awaited<ReturnType<typeof openTrellis>>, name: string) {
+  return ['core', 'notes', 'reflect'].some(vine => host.extension(vine)?.tools?.some(tool => tool.name === name));
+}

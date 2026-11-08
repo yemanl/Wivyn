@@ -40,6 +40,16 @@ Conversations, models and settings, the composer, pins, the transcript, activity
 
 Conversations carry no explicit extension or tool list. Every conversation uses the host's selection, which is every installed Vine; Trellis reconfigures conversations when that set changes.
 
+**Amendment, 2026-11-07 ([WIVYN-81](https://linear.app/yeman/issue/WIVYN-81)): one switch for every Vine.** The owner turns a Vine off or on in Settings → Vines, and Trellis keeps the choice in `~/.wivyn/vines.json`. A feature has no switch or environment variable of its own; `WIVYN_AUTO_TITLE` is gone, and auto titles are switched off as the title Vine.
+
+- **Installed means running.** A Vine that is off is stopped and uninstalled, so it adds nothing to a request. Trellis keeps the stopped instance to describe it, and runs the factory or file again to turn the Vine on. The registry keeps install order, so a Vine turned on again takes its old place in the prompt.
+- **Requires.** A Vine declares `requires: [names]` for the Vines it cannot work without. It is off while any of them is, starts after them and stops before them.
+- **Optional cooperation.** A Vine that works better with another, but works without it, checks `ctx.has(name)`. The conversations Vine shows turn changes this way when the changes Vine runs.
+- **Essential.** A built-in Vine marked `essential` has no switch: Trellis, conversations, models, tendril, pins and activity. A user Vine is never essential.
+- **Conflicts.** Only running Vines are checked for a second provider of models or the environment, or a second task with one name. So a Vine that provides its own models can run while the built-in one is off.
+- **No restart.** `trellis.switch` writes the file and rearranges the Vines. `trellis.changed` tells the window, which hides the Settings sections of a Vine that does not run but keeps its tool views for earlier turns.
+- **Directories.** A built-in Vine's `ctx.directory` is `~/.wivyn/vines/<name>`, where it keeps its own data.
+
 ### One channel
 
 Pergola calls `window.wivyn.call(vine, method, input)` and listens with `window.wivyn.on(listener)` for `{ vine, event, payload }`. Main checks the sender (the main frame of the one app window at the app URL), the envelope shape and the byte size, then forwards. It does not know feature schemas. Heartwood validates the input against the method's schema. The Electron renderer boundary is unchanged: sandbox, context isolation, CSP, no generic Node or filesystem access.

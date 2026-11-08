@@ -52,7 +52,7 @@ test('a user Vine written with @wivyn/vine adds a tool to real turns, serves a m
   };
   try {
     await writeFile(file, NOTES);
-    await heartwood.host.syncUserVines();
+    await heartwood.host.reload();
     const status = (await heartwood.trellis.vines({})).find(vine => vine.name === 'notes');
     assert.deepEqual([status?.status, status?.tools, status?.methods], ['loaded', [{ name: 'note_add', effect: 'none' }], [{ name: 'count', bare: true }]]);
 
@@ -63,7 +63,7 @@ test('a user Vine written with @wivyn/vine adds a tool to real turns, serves a m
     assert.deepEqual(heartwood.events.filter(event => event.vine === 'notes'), [{ vine: 'notes', event: 'added', payload: { count: 1 } }]);
 
     await rm(file);
-    await heartwood.host.syncUserVines();
+    await heartwood.host.reload();
     await assert.rejects(heartwood.host.call({ vine: 'notes', method: 'count', input: {} }), error => errorCode(error) === 'unknown_vine');
     await send('Anything else?');
     assert.deepEqual(offered, [true, true, false], 'the next turn no longer offers the tool');

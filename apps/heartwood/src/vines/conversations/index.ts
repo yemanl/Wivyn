@@ -18,8 +18,8 @@ export type ConversationsApi = {
   requestIds(conversationId: string): Promise<string[]>;
   /** Give a conversation that still has the default title this one; an owner's rename always wins. */
   nameIfUntitled(conversationId: string, title: string): Promise<void>;
-  /** Called after the first message of a conversation that still has the default title is admitted. */
-  onFirstMessage(listener: (conversationId: string, message: string) => void): void;
+  /** Called after the first message of a conversation that still has the default title is admitted. Returns its removal. */
+  onFirstMessage(listener: (conversationId: string, message: string) => void): () => void;
 };
 
 /**
@@ -28,7 +28,7 @@ export type ConversationsApi = {
  * reply was lost is resent unchanged, and start-up resubmits whatever the ledger holds.
  */
 export default defineVine(ctx => {
-  const firstMessage: ((conversationId: string, message: string) => void)[] = [];
+  const firstMessage = new Set<(conversationId: string, message: string) => void>();
   let mutations = Promise.resolve();
   let creations = Promise.resolve();
   let stopped = false;
@@ -97,7 +97,7 @@ export default defineVine(ctx => {
 
   async function snapshot(conversationId: string, page?: TranscriptPage) {
     const { conversation } = await find(conversationId);
-    const deltas = await ctx.use<ChangesApi>('changes').turns(conversation.id);
+    const deltas = ctx.has('changes') ? await ctx.use<ChangesApi>('changes').turns(conversation.id) : [];
     const stored = await ledger(conversation);
     const records = await conversation.commit(async tx => Promise.all(stored.requests.map(request => tx.submissionByRequest(conversation.id, request.requestId))), context);
     const entries: EntryRecord[] = [];
@@ -167,6 +167,7 @@ export default defineVine(ctx => {
 
   return {
     name: 'conversations',
+    essential: true,
     description: 'Conversations, their messages and transcripts.',
     api: {
       resolve: async conversationId => (await find(conversationId)).conversation,
@@ -183,7 +184,7 @@ export default defineVine(ctx => {
         }, context);
         if (named) changed(conversationId);
       }),
-      onFirstMessage: listener => { firstMessage.push(listener); },
+      onFirstMessage: listener => { firstMessage.add(listener); return () => firstMessage.delete(listener); },
     } satisfies ConversationsApi,
     methods: serve(conversations, {
       async list() {

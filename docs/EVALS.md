@@ -88,7 +88,7 @@ Every patch was checked: the original passes its tests, and the patched tree fai
 1. exports the pinned tree with `git archive`, so there is no history to copy from;
 2. applies the patch and commits the result as one `start` commit;
 3. installs dependencies offline;
-4. opens the real Trellis with the built-in Vines in a temporary home (`openHeartwood`, as the tests do);
+4. opens the real Trellis with the built-in Vines in a temporary home (`openHeartwood`, as the tests do), with the `--off` Vines switched off;
 5. binds the conversation to that project and sends the issue as one message;
 6. waits for the turn to end, and cancels it after `--timeout` minutes (default 20);
 7. puts the hidden tests back and runs them. The task passes when they pass.
@@ -107,9 +107,10 @@ Results go to the ignored `.evals/<time>/`: `results.jsonl`, `summary.json`, and
 ```sh
 WIVYN_MODEL_ENABLED=1 WIVYN_MODEL_BASE_URL=https://… WIVYN_MODEL_ID=… WIVYN_MODEL_API_KEY=… pnpm eval
 pnpm eval --task open-link,sse-probe --repeat 2   # a subset, twice
+pnpm eval --off hiraeth,vesper                     # without memory
 ```
 
-Turning a Vine off for a run (`--off`, to compare with and without memory) comes with WIVYN-81. Adding a task means adding a folder: pin a commit, write the patch that removes the implementation and its tests, and check that the original passes and the patched tree fails.
+`--off` switches Vines off for every run, as `~/.wivyn/vines.json` would (WIVYN-81); the title Vine is always off, so every counted request is the task's. Results and the summary record the list, so a run with memory and one without can be compared. Adding a task means adding a folder: pin a commit, write the patch that removes the implementation and its tests, and check that the original passes and the patched tree fails.
 
 **Baseline.** Not run yet. The agent that built the runner had no model configured and did not use the owner's key. A dry run against a local fake model confirmed the whole path: export, patch, install, real turn, tool call, request and token counting, hidden tests. The owner records the first baseline here, from two runs with the same model, together with the variation between them.
 

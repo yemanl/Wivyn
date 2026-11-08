@@ -40,6 +40,8 @@ export default defineVine({
 
 Heartwood checks the extensions every 750 ms and replaces a changed Vine while it runs. A version that fails to load leaves the old one running, and Settings → Vines reports the failure; deleting the file unloads the Vine. Tools, methods, events, the context and the `effect` every tool should declare are in the guide, [VINES](VINES.md).
 
+Every Vine that is not essential has a switch in Settings → Vines. The switches live in `~/.wivyn/vines.json` (mode 0600), for example `{ "off": ["title", "mcp"] }`. Heartwood reads the file with the extensions, so a hand edit also takes effect within 750 ms; a file that is not valid JSON of that shape changes nothing. A Vine that is off adds nothing to the next model request and its methods answer `vine_off`; a Vine that `requires` it is off too. Names of Vines that do not exist yet are kept, so a Vine installed later starts off. The essential built-in Vines (Trellis, conversations, models, tendril, pins and activity) have no switch, and listing them in the file does nothing. Auto titles are the title Vine, so switching it off replaces the old `WIVYN_AUTO_TITLE=0`.
+
 The burgeon Vine seeds `~/.wivyn/extensions/pele/index.ts` (Mermaid diagram guidance and the `diagram_check` syntax check, `pele@1.12.0`) and `~/.wivyn/extensions/web/index.ts` (`web_fetch` and `web_search`) once from [apps/heartwood/seeds](../apps/heartwood/seeds) and never overwrites them. Pele and Web files seeded before WIVYN-78 export a plain extension whose tools declare no effect; delete the folder to get the current version on the next start.
 
 ## Web and MCP

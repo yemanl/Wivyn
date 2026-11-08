@@ -32,6 +32,7 @@ export default defineVine(ctx => {
 
   return {
     name: 'pins',
+    essential: true,
     description: 'Pinned conversations and their order.',
     methods: serve(pins, {
       read: () => serial(async () => {

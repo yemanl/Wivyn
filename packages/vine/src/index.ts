@@ -26,12 +26,17 @@ export type EffectWrap = { readonly effect: Effect; wrap(tool: VineTool): VineTo
 export type VineContext = {
   /** The Wivyn home, `~/.wivyn` by default. */
   readonly home: string;
-  /** A user Vine's own folder or file; a built-in Vine's is its name under `<home>/vines`. */
+  /**
+   * A user Vine's own folder or file. A built-in Vine's is `<home>/vines/<name>`, known once its factory has returned;
+   * the Vine creates it when it needs it.
+   */
   readonly directory: string;
   /** The open Harness. Available once Trellis has opened it, before any `start`. */
   harness(): Harness;
-  /** Another Vine's `api`. Available from `start` on, and in methods, hooks and tools. */
+  /** Another Vine's `api`. Available from `start` on, and in methods, hooks and tools. Throws when it is not running. */
   use<T>(name: string): T;
+  /** Whether another Vine is running, for a Vine that works with it but does not require it. */
+  has(name: string): boolean;
   /** Send an event to the window as `{ vine, event, payload }`. */
   emit(event: string, payload: unknown): void;
   /** An installed tool with its metadata, whichever Vine registers it. */
@@ -51,6 +56,10 @@ export type Provides = {
  */
 export type Vine = Omit<Extension<VineTool>, 'wraps'> & {
   readonly description?: string;
+  /** The window cannot work without it, so the owner cannot turn it off. */
+  readonly essential?: boolean;
+  /** Vines it needs: while any of them is off or missing, this one is off too. */
+  readonly requires?: readonly string[];
   readonly wraps?: readonly (Wrap<VineTool> | EffectWrap)[];
   readonly methods?: MethodTable;
   readonly api?: unknown;

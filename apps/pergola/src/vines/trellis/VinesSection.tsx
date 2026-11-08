@@ -3,50 +3,68 @@ import { ChevronRightIcon } from 'lucide-react';
 import { errorCode, type VineStatus } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Switch } from '@/components/ui/switch';
 import { bridge, vines } from '@/lib/bridge';
 import type { SettingsSectionProps } from '../types';
+import { reloadVines, useVineList } from './vine-list';
 
-const statusLabels: Record<VineStatus['status'], string> = { loaded: '已加载', failed: '失败' };
 const effectLabels: Record<VineStatus['tools'][number]['effect'], string> = { none: '不改文件', files: '写文件', unknown: '未声明影响' };
 
-/** Vines: every Vine Trellis knows, the owner's first, each with what it adds. */
+/** Whether a Vine runs, and when it does not, why. */
+function statusLabel(vine: VineStatus, list: readonly VineStatus[]): string {
+  if (vine.status === 'loaded') return '已加载';
+  if (vine.status === 'failed') return '失败';
+  if (vine.off) return '已关闭';
+  const waiting = vine.requires.filter(name => list.find(other => other.name === name)?.status !== 'loaded');
+  return waiting.length ? `未开启：需要 ${waiting.join('、')}` : '未开启';
+}
+
+/** Vines: every Vine Trellis knows, the owner's first, each with what it adds and a switch unless it is essential. */
 export function VinesSection({ active }: SettingsSectionProps) {
-  const [list, setList] = useState<VineStatus[]>();
-  const [error, setError] = useState('');
-  async function load() {
-    try { setList(await vines.trellis.vines({})); setError(''); } catch { setError('Vines 读取失败，请重试。'); }
-  }
-  useEffect(() => { if (active) void load(); }, [active]);
+  const { list, failed } = useVineList();
+  useEffect(() => { if (active) void reloadVines(); }, [active]);
   const own = list?.filter(vine => vine.source === 'user') ?? [];
   const builtIn = list?.filter(vine => vine.source === 'built-in') ?? [];
   return (
     <div className="space-y-4">
       <h2 className="text-xl font-medium">Vines</h2>
-      <p className="text-sm text-muted-foreground">Vines 位于 ~/.wivyn/extensions，修改后自动加载。默认预置 Web（web_fetch 开箱即用，web_search 按需读取 ~/.wivyn/web.json）与 Pele。</p>
-      <Button variant="outline" onClick={() => void load()}>刷新 Vines</Button>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <p className="text-sm text-muted-foreground">Vines 位于 ~/.wivyn/extensions，修改后自动加载。默认预置 Web（web_fetch 开箱即用，web_search 按需读取 ~/.wivyn/web.json）与 Pele。关掉的 Vine 记在 ~/.wivyn/vines.json，立即生效，不用重启。</p>
+      <Button variant="outline" onClick={() => void reloadVines()}>刷新 Vines</Button>
+      {failed && <p role="alert" className="text-sm text-destructive">Vines 读取失败，请重试。</p>}
       {list && <>
         <h3 className="pt-2 text-sm font-medium">你的 Vines</h3>
-        {own.map(vine => <VineRow key={vine.name} vine={vine} />)}
+        {own.map(vine => <VineRow key={vine.name} vine={vine} list={list} />)}
         {own.length === 0 && <p className="text-sm text-muted-foreground">尚无 Vines。可以请 Agent 创建扩展。</p>}
         <h3 className="pt-2 text-sm font-medium">内置</h3>
-        {builtIn.map(vine => <VineRow key={vine.name} vine={vine} />)}
+        {builtIn.map(vine => <VineRow key={vine.name} vine={vine} list={list} />)}
       </>}
     </div>
   );
 }
 
-function VineRow({ vine }: { vine: VineStatus }) {
+function VineRow({ vine, list }: { vine: VineStatus; list: readonly VineStatus[] }) {
   const parts = vine.tools.length + vine.sections.length + vine.hooks.length + vine.methods.length;
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState('');
+  async function toggle(on: boolean) {
+    setSwitching(true);
+    try { await vines.trellis.switch({ name: vine.name, on }); setSwitchError(''); }
+    catch (error) { setSwitchError(`没有${on ? '打开' : '关掉'}：${errorCode(error)}`); }
+    finally { setSwitching(false); await reloadVines(); }
+  }
   return (
     <Collapsible className="group/vine border-b py-3">
-      <CollapsibleTrigger disabled={parts === 0} className="flex w-full items-center gap-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        {parts > 0 && <ChevronRightIcon className="size-3.5 shrink-0 transition-transform group-data-open/vine:rotate-90 motion-reduce:transition-none" aria-hidden="true" />}
-        <span className="flex-1">{vine.name}</span>
-        <span className="text-muted-foreground">{statusLabels[vine.status]}</span>
-      </CollapsibleTrigger>
+      <div className="flex items-center gap-3">
+        <CollapsibleTrigger disabled={parts === 0} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {parts > 0 && <ChevronRightIcon className="size-3.5 shrink-0 transition-transform group-data-open/vine:rotate-90 motion-reduce:transition-none" aria-hidden="true" />}
+          <span className="flex-1">{vine.name}</span>
+          <span className="text-muted-foreground">{statusLabel(vine, list)}</span>
+        </CollapsibleTrigger>
+        {vine.switchable && <Switch checked={!vine.off} disabled={switching} onCheckedChange={on => void toggle(on)} aria-label={`启用 ${vine.name}`} />}
+      </div>
       {vine.description && <p className="text-sm text-muted-foreground">{vine.description}</p>}
       {vine.error && <p className="text-sm text-destructive">{vine.error}</p>}
+      {switchError && <p role="alert" className="text-sm text-destructive">{switchError}</p>}
       <CollapsibleContent className="space-y-2 pt-2 text-xs text-muted-foreground">
         {vine.tools.length > 0 && <Parts label="工具" items={vine.tools.map(tool => `${tool.name} · ${effectLabels[tool.effect]}`)} />}
         {vine.sections.length > 0 && <Parts label="提示" items={vine.sections} />}

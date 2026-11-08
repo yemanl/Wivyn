@@ -4,9 +4,10 @@
  * tree, through the real Trellis, the built-in Vines and a real model; then the hidden tests decide.
  *
  *   WIVYN_MODEL_ENABLED=1 WIVYN_MODEL_BASE_URL=… WIVYN_MODEL_ID=… WIVYN_MODEL_API_KEY=… \
- *     pnpm eval [--task a,b] [--repeat 2] [--timeout 20] [--keep]
+ *     pnpm eval [--task a,b] [--repeat 2] [--timeout 20] [--off hiraeth,vesper] [--keep]
  *
- * Results go to the ignored `.evals/<time>/`. Model requests and tokens are counted by a loopback proxy in front of the
+ * `--off` switches Vines off for every run, as `~/.wivyn/vines.json` would, to compare Wivyn with and without them; the
+ * title Vine is always off, so every model request counted is the task's. Results go to the ignored `.evals/<time>/`. Model requests and tokens are counted by a loopback proxy in front of the
  * provider, so the evaluation measures Wivyn from the outside and needs no hook inside it.
  */
 import { spawn } from 'node:child_process';
@@ -29,13 +30,14 @@ type Task = { name: string; patch: string; issue: string; start: string; tests: 
 
 type Usage = { requests: number; inputTokens: number | null; outputTokens: number | null };
 type EvalResult = Usage & {
-  task: string; issue: string; repetition: number; model: string; passed: boolean;
+  task: string; issue: string; repetition: number; model: string; off: string[]; passed: boolean;
   status: Turn['status'] | 'timeout'; toolCalls: number; seconds: number;
 };
 
 const { values } = parseArgs({ options: {
-  task: { type: 'string' }, repeat: { type: 'string', default: '1' }, timeout: { type: 'string', default: '20' }, keep: { type: 'boolean', default: false },
+  task: { type: 'string' }, repeat: { type: 'string', default: '1' }, timeout: { type: 'string', default: '20' }, off: { type: 'string' }, keep: { type: 'boolean', default: false },
 } });
+const off = [...new Set(['title', ...values.off?.split(',').filter(Boolean) ?? []])];
 
 const model = modelFromEnvironment();
 // Nothing the agent runs inherits the key, and nothing it tests touches the owner's home.
@@ -98,7 +100,7 @@ async function runTask(task: Task, repetition: number): Promise<EvalResult> {
   await prepareProject(task, project);
   const before = meter.usage();
   const started = Date.now();
-  const heartwood = await openHeartwood(join(root, 'wivyn'), { env: { WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: meter.baseUrl, WIVYN_MODEL_ID: model.id, WIVYN_MODEL_API_KEY: model.key } });
+  const heartwood = await openHeartwood(join(root, 'wivyn'), { off, env: { WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: meter.baseUrl, WIVYN_MODEL_ID: model.id, WIVYN_MODEL_API_KEY: model.key } });
   let status: EvalResult['status'];
   let items: TranscriptItem[] = [];
   try {
@@ -114,7 +116,7 @@ async function runTask(task: Task, repetition: number): Promise<EvalResult> {
   const answer = items.flatMap(item => item.type === 'message' && item.role === 'wivyn' ? [item.text] : []).join('\n\n');
   await writeFile(join(output, `${task.name}-${repetition}.answer.md`), answer);
   const passed = await check(task, project, join(output, `${task.name}-${repetition}.check.log`));
-  return { task: task.name, issue: task.issue, repetition, model: model.id, passed, status, toolCalls: items.filter(item => item.type === 'tool').length, seconds, ...usage };
+  return { task: task.name, issue: task.issue, repetition, model: model.id, off, passed, status, toolCalls: items.filter(item => item.type === 'tool').length, seconds, ...usage };
 }
 
 /** The pinned tree without its history, with the task's implementation and tests removed, as one fresh commit. */
@@ -228,7 +230,7 @@ function usageOf(text: string): ReportedUsage | undefined {
 function summarize(list: EvalResult[]) {
   const sum = (pick: (result: EvalResult) => number | null) => list.some(result => pick(result) === null) ? null : list.reduce((total, result) => total + pick(result)!, 0);
   return {
-    model: model.id, runs: list.length, passed: list.filter(result => result.passed).length,
+    model: model.id, off, runs: list.length, passed: list.filter(result => result.passed).length,
     requests: sum(result => result.requests)!, toolCalls: sum(result => result.toolCalls)!, minutes: sum(result => result.seconds)! / 60,
     inputTokens: sum(result => result.inputTokens), outputTokens: sum(result => result.outputTokens),
     tasks: Object.fromEntries(tasks.map(task => [task.name, list.filter(result => result.task === task.name).map(result => result.passed)])),

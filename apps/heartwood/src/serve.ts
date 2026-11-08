@@ -10,8 +10,7 @@ type Options = Partial<Pick<TrellisOptions, 'home' | 'dataDirectory' | 'vines'>>
 
 /**
  * Heartwood in Electron's utility process: list the built-in Vines, open Trellis, and serve it over the private parent
- * port. By default the environment chooses the home (`WIVYN_HOME`), the data directory (`WIVYN_DATA_DIRECTORY`) and
- * whether new conversations name themselves (`WIVYN_AUTO_TITLE=0` turns it off).
+ * port. By default the environment chooses the home (`WIVYN_HOME`) and the data directory (`WIVYN_DATA_DIRECTORY`).
  */
 export async function startDesktop(options: Options = {}) {
   if (existsSync('.env')) process.loadEnvFile('.env');
@@ -19,7 +18,7 @@ export async function startDesktop(options: Options = {}) {
     port = (process as unknown as { parentPort?: ParentPort }).parentPort,
     home = process.env.WIVYN_HOME ?? join(homedir(), '.wivyn'),
     dataDirectory = resolve(process.env.WIVYN_DATA_DIRECTORY ?? 'data'),
-    vines = builtInVines({ title: process.env.WIVYN_AUTO_TITLE !== '0' }),
+    vines = builtInVines(),
   } = options;
   // Never fall back to an HTTP adapter: the private port is the only way in.
   if (!port) throw new Error('Private desktop parent port required.');

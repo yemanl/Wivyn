@@ -75,7 +75,7 @@ test('Heartwood answers calls sent before Trellis opens and announces conversati
   const exit = process.exit;
   process.exit = (() => {}) as never;
   try {
-    const started = startDesktop({ port: wire.port, home: join(root, 'home'), dataDirectory: join(root, 'data'), vines: builtInVines({ env: {}, title: false }) });
+    const started = startDesktop({ port: wire.port, home: join(root, 'home'), dataDirectory: join(root, 'data'), vines: builtInVines({ env: {} }) });
     // The listener is attached synchronously while Trellis is still opening the database.
     const early = [wire.call('models', 'readiness'), wire.call('conversations', 'list'), wire.call('pins', 'read')];
     assert.equal(wire.sent.length, 0);

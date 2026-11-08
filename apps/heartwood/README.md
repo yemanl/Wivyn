@@ -4,9 +4,11 @@ Heartwood is Trellis plus the built-in Vines ([ADR-0017](../../docs/DECISIONS/00
 
 ## Trellis
 
-`trellis/trellis.ts` is the only host. It locks the data directory (`trellis/lock.ts`), defines every built-in Vine, loads the user Vines from `~/.wivyn/extensions` (`trellis/user-vines.ts`), installs them all into one Pi Durable registry and opens one Harness over `rings.sqlite`. The Harness takes its models and execution environment from the one Vine that provides each, and its settings from all of them. Then Trellis starts the Vines in order. It routes each `call(vine, method, input)` to the Vine's method table, forwards each Vine's events, and stops the Vines in reverse order on close. Trellis knows no feature.
+`trellis/trellis.ts` is the only host. It locks the data directory (`trellis/lock.ts`), defines every built-in Vine, loads the user Vines from `~/.wivyn/extensions` (`trellis/user-vines.ts`) and the owner's switches from `~/.wivyn/vines.json` (`trellis/switches.ts`). It installs the Vines that should run into one Pi Durable registry, in install order, and opens one Harness over `rings.sqlite`. The Harness takes its models and execution environment from the one running Vine that provides each, and its settings from all of them. Then Trellis starts the Vines, each after the Vines it `requires`. It routes each `call(vine, method, input)` to the Vine's method table, forwards each Vine's events, and stops the Vines in reverse order on close. Trellis knows no feature.
 
-A Vine (`@wivyn/vine`, in `packages/vine`; guide in [VINES](../../docs/VINES.md)) is a Pi Durable extension plus `methods`, an `api` for other Vines, `provides`, `start` and `stop`. Its factory receives a `VineContext`: `home`, `harness()`, `use(name)` for another Vine's api, `emit(event, payload)` and `tool(name)`. A tool may declare its `effect` (`none`, `files`, otherwise unknown) and its `content` kind. A Vine can wrap every installed tool with one effect, so the changes Vine observes any `files` tool without knowing who wrote it.
+A Vine that is switched off, or whose required Vines are not running, is stopped and uninstalled but stays known: its stopped instance describes it in Settings, and switching it on makes a fresh one from its factory or file. `trellis.switch` writes `vines.json` and rearranges without a restart; `trellis.changed` tells the window. Essential Vines have no switch.
+
+A Vine (`@wivyn/vine`, in `packages/vine`; guide in [VINES](../../docs/VINES.md)) is a Pi Durable extension plus `methods`, an `api` for other Vines, `provides`, `requires`, `essential`, `start` and `stop`. Its factory receives a `VineContext`: `home`, `directory` (`~/.wivyn/vines/<name>` for a built-in), `harness()`, `use(name)` for another Vine's api, `has(name)`, `emit(event, payload)` and `tool(name)`. A tool may declare its `effect` (`none`, `files`, otherwise unknown) and its `content` kind. A Vine can wrap every installed tool with one effect, so the changes Vine observes any `files` tool without knowing who wrote it.
 
 ## Built-in Vines (`vines/`)
 
@@ -18,10 +20,10 @@ In install order:
 - **mcp**: MCP servers from `mcp.json` with deferred tool discovery.
 - **graft**: file Skills from `~/.wivyn/skills`.
 - **burgeon**: seeds every Vine in `seeds/` (Pele and Web, real typed files) once and tells the model how to write a Vine, pointing it at the guide.
-- **changes**: durable per-turn Git project deltas and known-write intent for `files` tools (WIVYN-43).
+- **changes**: durable per-turn Git project deltas and known-write intent for `files` tools (WIVYN-43). Conversations shows its deltas when it runs.
 - **models**: the model configuration from `~/.wivyn/config.json` or the environment, readiness, discovery, tests and the composer. Provides the models and the compaction settings.
 - **pins**: pinned conversations.
-- **title**: names a new conversation from its first message (off with `WIVYN_AUTO_TITLE=0`).
+- **title**: names a new conversation from its first message.
 - **activity**: the live tool activity stream.
 - **conversations**: the registry, admissions, the transcript snapshot, submit and cancel. It starts last because it resumes the saved work.
 

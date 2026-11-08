@@ -351,6 +351,26 @@ export default defineVine({ name: 'greeter', description: 'Says hello.', methods
   await expect.poll(async () => { await refresh.click(); return row.count(); }).toBe(0);
 });
 
+test('the owner switches built-in Vines off and on in Settings, and their sections follow without a restart', async ({ desktop }) => {
+  const { page } = await desktop.launch();
+  await openSettings(page);
+  await sidebar(page).getByRole('button', { name: 'Vines', exact: true }).click();
+  const title = page.getByRole('switch', { name: '启用 title', exact: true });
+  await expect(title).not.toBeChecked();
+  await expect(page.getByRole('button', { name: /^title/ })).toContainText('已关闭');
+  await title.click();
+  await expect(title).toBeChecked();
+  await expect(page.getByRole('button', { name: /^title/ })).toContainText('已加载');
+  const mcp = page.getByRole('switch', { name: '启用 mcp', exact: true });
+  await mcp.click();
+  await expect(sidebar(page).getByRole('button', { name: 'MCP', exact: true })).toHaveCount(0);
+  await desktop.capture('settings-vines-switch');
+  await mcp.click();
+  await expect(sidebar(page).getByRole('button', { name: 'MCP', exact: true })).toBeVisible();
+  await expect(page.getByRole('switch', { name: '启用 conversations', exact: true })).toHaveCount(0);
+  expect(JSON.parse(await readFile(join(desktop.home, 'vines.json'), 'utf8'))).toEqual({ off: [] });
+});
+
 test('model Settings displays effective environment configuration and safely reuses its key', async ({ desktop }) => {
   const { page } = await desktop.launch();
   await openSettings(page);

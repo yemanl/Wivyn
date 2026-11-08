@@ -2,7 +2,7 @@ import { assertNativeE2E } from '../../scripts/e2e-guard.mjs';
 import { test as base, expect, _electron } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, access, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import type { WivynBridge } from '@wivyn/accord';
@@ -66,7 +66,10 @@ export const test = base.extend<{ desktop: Desktop }>({
         if (active) throw new Error('Stop the previous desktop before launching');
         const env: Record<string, string> = {};
         for (const name of ['PATH', 'HOME', 'TMPDIR', 'DISPLAY', 'XAUTHORITY', 'LANG', 'SystemRoot']) if (process.env[name]) env[name] = process.env[name]!;
-        Object.assign(env, { WIVYN_HOME: join(directory, 'home'), WIVYN_DATA_DIRECTORY: data, WIVYN_MODEL_ENABLED: keyless ? '0' : '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-fixture-key', WIVYN_AUTO_TITLE: '0' });
+        Object.assign(env, { WIVYN_HOME: join(directory, 'home'), WIVYN_DATA_DIRECTORY: data, WIVYN_MODEL_ENABLED: keyless ? '0' : '1', WIVYN_MODEL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, WIVYN_MODEL_ID: 'offline', WIVYN_MODEL_API_KEY: 'offline-fixture-key' });
+        // Conversations keep their default titles unless a test switches the title Vine on; a relaunch keeps the owner's switches.
+        await mkdir(join(directory, 'home'), { recursive: true });
+        await writeFile(join(directory, 'home', 'vines.json'), JSON.stringify({ off: ['title'] }), { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
         const started = performance.now();
         const app = await _electron.launch({ chromiumSandbox: process.env.WIVYN_E2E_SANDBOX === '1', args: [join(root, 'apps/desktop/dist/main.js'), `--user-data-dir=${join(directory, 'chromium')}`], cwd: directory, env, timeout: 20_000 });
         let page: Page;

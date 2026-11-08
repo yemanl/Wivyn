@@ -49,6 +49,7 @@ function titleInference(provider: ProviderConfiguration) {
 export default defineVine(ctx => {
   const naming = new Set<AbortController>();
   let stopped = false;
+  let unsubscribe = () => {};
 
   function name(conversationId: string, message: string) {
     const infer = titleInference(ctx.use<ModelsApi>('models').configuration());
@@ -64,9 +65,10 @@ export default defineVine(ctx => {
   return {
     name: 'title',
     description: 'Names new conversations from their first message.',
-    start() { ctx.use<ConversationsApi>('conversations').onFirstMessage(name); },
+    start() { unsubscribe = ctx.use<ConversationsApi>('conversations').onFirstMessage(name); },
     stop() {
       stopped = true;
+      unsubscribe();
       for (const controller of naming) controller.abort();
     },
   };

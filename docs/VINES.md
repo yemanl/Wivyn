@@ -91,15 +91,29 @@ export default defineVine(ctx => {
 
 The context gives:
 
-- `home`: the Wivyn home, `~/.wivyn` by default. `directory`: this Vine's own file or folder.
+- `home`: the Wivyn home, `~/.wivyn` by default.
+- `directory`: your Vine's own folder, or `~/.wivyn/extensions` for a single-file Vine. A built-in Vine's is `~/.wivyn/vines/<name>`, known once its factory has returned; the Vine creates it when it needs it.
 - `harness()`: the open Pi Durable Harness, from `start` on.
-- `use(name)`: another Vine's `api`, from `start` on and in methods, tools and hooks.
+- `use(name)`: another Vine's `api`, from `start` on and in methods, tools and hooks. It throws `vine_off` when that Vine is switched off.
+- `has(name)`: whether another Vine is running. A Vine that works better with another, but works without it, checks this instead of requiring it.
 - `emit(event, payload)`: sends `{ vine, event, payload }` to the window.
 - `tool(name)`: any installed tool with its metadata, whichever Vine registers it.
 
 `methods` can be called through the window's one channel, `window.wivyn.call('notes', 'count', {})`, and Trellis checks the input and output against their schemas. A method that takes `{}` can be run from Settings → Vines. Throw `new VineError('some_code')` to answer with a code.
 
-`api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `stop()` runs when the Vine is replaced, deleted or Heartwood closes, and should release what `start` acquired.
+`api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `stop()` runs when the Vine is replaced, deleted, switched off or Heartwood closes, and should release what the factory and `start` acquired. A Vine that registers itself with another Vine's `api` unregisters in `stop`.
+
+## Switching a Vine off
+
+Every Vine has a switch in Settings → Vines. The switches are kept in `~/.wivyn/vines.json` as `{ "off": ["title"] }`, and editing that file by hand works too. A change takes effect at once, without a restart:
+
+- **Off**: Trellis stops the Vine and takes its tools, prompt sections and hooks out of the next model request. Its methods answer `vine_off`.
+- **On**: Trellis makes a fresh instance (it runs the factory again), installs it in its old place in the prompt and starts it.
+
+Two fields shape the switch:
+
+- `requires: ['hiraeth']`: the Vines this one cannot work without. While any of them is off or missing, this one is off too, and Settings says what it waits for. It starts after them and stops before them.
+- `essential: true`: the window cannot work without it, so it has no switch. Only built-in Vines can be essential (conversations, models, tendril, pins, activity and Trellis itself); a Vine you add can always be switched off.
 
 ## Hooks and wraps
 

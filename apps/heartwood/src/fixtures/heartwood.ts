@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { activity, ask, conversations, createClient, graft, mcp, models, pins, trellis, type Snapshot, type VineEvent } from '@wivyn/accord';
@@ -8,11 +9,15 @@ import { builtInVines } from '../vines/index.js';
 
 /**
  * Test-only: a Heartwood with the built-in Vines on `root/home` and `root/data`, called through Trellis with the typed
- * clients Pergola uses, so every call crosses the real method schemas.
+ * clients Pergola uses, so every call crosses the real method schemas. The Vines in `off` start switched off, as the
+ * owner's `vines.json` would have them; title is off unless a test names conversations.
  */
-export async function openHeartwood(root: string, { env = {}, title = false, userVines = true }: { env?: NodeJS.ProcessEnv; title?: boolean; userVines?: boolean } = {}) {
+export async function openHeartwood(root: string, { env = {}, off = ['title'], userVines = true }: { env?: NodeJS.ProcessEnv; off?: readonly string[]; userVines?: boolean } = {}) {
   const events: VineEvent[] = [];
-  const host = await openTrellis({ home: join(root, 'home'), dataDirectory: join(root, 'data'), vines: builtInVines({ env, title }), userVines, onEvent: event => events.push(event) });
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+  await writeFile(join(home, 'vines.json'), JSON.stringify({ off }));
+  const host = await openTrellis({ home, dataDirectory: join(root, 'data'), vines: builtInVines({ env }), userVines, onEvent: event => events.push(event) });
   const bridge = () => ({ call: (vine: string, method: string, input?: unknown) => host.call({ vine, method, input }), on: () => () => {} });
   const clients = {
     activity: createClient(activity, bridge), ask: createClient(ask, bridge), conversations: createClient(conversations, bridge),

@@ -14,13 +14,12 @@ import tendril from './tendril/index.js';
 
 /**
  * The built-in Vines in install order. Mien comes first, so who Wivyn is opens every prompt. Conversations comes
- * last: its start resubmits saved messages, so every other built-in has started when runs resume.
+ * last: its start resubmits saved messages, so every other built-in has started when runs resume. The owner turns
+ * any of them that is not essential off in `~/.wivyn/vines.json`.
  */
-export function builtInVines({ env = process.env, title: naming = true }: {
+export function builtInVines({ env = process.env }: {
   /** Where Models reads the gateway configuration while `config.json` does not exist. */
   env?: NodeJS.ProcessEnv;
-  /** Name new conversations from their first message. */
-  title?: boolean;
 } = {}): VineFactory[] {
-  return [mien, tendril, ask, mcp, graft, burgeon, changes, modelsVine({ env }), pins, ...(naming ? [title] : []), activity, conversations];
+  return [mien, tendril, ask, mcp, graft, burgeon, changes, modelsVine({ env }), pins, title, activity, conversations];
 }

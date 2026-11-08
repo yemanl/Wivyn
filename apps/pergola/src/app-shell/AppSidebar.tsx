@@ -7,7 +7,7 @@ import { Dango } from '@/dango/Dango';
 import { useConversationMood } from '@/transcript/use-mood';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Engine } from './EngineStatus';
-import { settingsSections } from '@/vines/registry';
+import { useSettingsSections } from '@/vines/registry';
 import { useShell } from './shell-store';
 import type { useConversations } from './use-conversations';
 
@@ -15,6 +15,7 @@ type Props = { engine: Engine; conversations: ReturnType<typeof useConversations
 
 export function AppSidebar({ engine, conversations }: Props) {
   const { go, mode, openSettings, settingsSection, returnToWorkspace } = useShell();
+  const settingsSections = useSettingsSections();
   const writable = engine === 'ready' || engine === 'no_model';
   return (
     <Sidebar variant="inset">

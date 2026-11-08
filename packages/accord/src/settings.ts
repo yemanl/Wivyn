@@ -78,11 +78,14 @@ export function inferModelCapabilities(modelId: string): Pick<ConfiguredModel, '
 export const FileSkillSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), path: z.string().max(4096), instructions: z.string().max(131072).optional() });
 const PartNameSchema = z.string().min(1).max(256);
 /**
- * One Vine Trellis knows: built in, or loaded from `~/.wivyn/extensions`, with what it adds. A failed user Vine is not
- * installed and adds nothing. A method that takes `{}` is `bare`: the window can run it without asking for input.
+ * One Vine Trellis knows: built in, or loaded from `~/.wivyn/extensions`, with what it adds. Only a `loaded` Vine runs;
+ * one that is `off` or `failed` adds nothing. `off` says the owner switched it off; a Vine that is off while `off` is
+ * false waits for a Vine it `requires`. A Vine is not `switchable` when it is essential, or a user Vine that never
+ * loaded. A method that takes `{}` is `bare`: the window can run it without asking for input.
  */
 export const VineStatusSchema = z.strictObject({
-  name: z.string().max(200), description: z.string().max(2000), source: z.enum(['built-in', 'user']), status: z.enum(['loaded', 'failed']), error: z.string().max(500).optional(),
+  name: z.string().max(200), description: z.string().max(2000), source: z.enum(['built-in', 'user']), status: z.enum(['loaded', 'off', 'failed']), error: z.string().max(500).optional(),
+  off: z.boolean(), switchable: z.boolean(), requires: z.array(z.string().max(200)).max(32),
   tools: z.array(z.strictObject({ name: PartNameSchema, effect: z.enum(['none', 'files', 'unknown']) })).max(512),
   sections: z.array(PartNameSchema).max(128),
   hooks: z.array(PartNameSchema).max(128),
