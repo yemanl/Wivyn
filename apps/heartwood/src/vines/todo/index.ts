@@ -26,7 +26,7 @@ const TodoDoc = defineDoc<{ todos: Todo[] }>({
 const parameters = Type.Object({
   todos: Type.Array(Type.Object({
     content: Type.String({ minLength: 1, maxLength: TODO_LIMITS.content, description: 'One step, as a short imperative sentence.' }),
-    status: Type.Union([Type.Literal('pending'), Type.Literal('in_progress'), Type.Literal('completed')]),
+    status: Type.Enum({ pending: 'pending', in_progress: 'in_progress', completed: 'completed' } as const),
   }), { maxItems: TODO_LIMITS.items, description: 'The whole list in order; it replaces the previous one.' }),
 });
 
