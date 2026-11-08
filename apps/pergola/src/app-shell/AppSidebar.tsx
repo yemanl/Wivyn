@@ -41,7 +41,7 @@ export function AppSidebar({ engine, conversations }: Props) {
             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="新对话" disabled={!writable} onClick={() => { go(CONVERSATION_PAGE); void conversations.startNew(); }}><SquarePen className="group-hover/button:animate-icon-wiggle motion-reduce:animate-none" /></Button></TooltipTrigger><TooltipContent side="bottom">新对话</TooltipContent></Tooltip>
           </div>
         </SidebarHeader>
-        <SidebarContent className="pt-16">
+        <SidebarContent className="pt-1">
           {pages.length > 0 && (
             <SidebarMenu aria-label="页面" className="px-2 pb-4">
               {pages.map(({ id, label, icon: Icon }) => (
