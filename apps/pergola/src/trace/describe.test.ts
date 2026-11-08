@@ -26,3 +26,10 @@ test('an unknown tool reads by its content kind, in the right tense', () => {
   assert.equal(describeTool(tool({ name: 'sh', contentType: 'terminal', arguments: { command: 'ls\npwd' }, details: { exitCode: 1 } })).description, 'ls');
   assert.equal(describeTool(tool({ name: 'cat', contentType: 'file', status: 'error', arguments: { path: 'x.md' } })).title, '读取失败');
 });
+
+test('a search reads as what it looked for and how much it found, whichever Vine searched', () => {
+  assert.deepEqual(describeTool(tool({ name: 'grep', contentType: 'search', arguments: { pattern: 'countWords', glob: '*.ts' }, details: { matches: 12 } })),
+    { title: '已搜索', description: 'countWords', mono: true, meta: '12 处' });
+  assert.equal(describeTool(tool({ name: 'find', contentType: 'search', arguments: { pattern: '*.md' }, details: { matches: 0 } })).meta, '没有结果');
+  assert.deepEqual(describeTool(tool({ name: 'find', contentType: 'search', status: 'running', arguments: { pattern: '*.md' } })).meta, null);
+});

@@ -14,6 +14,7 @@ const verbs: Record<ToolContentType, Record<Status, string>> = {
   terminal: { pending: '准备运行', running: '正在运行', done: '已运行', error: '运行失败' },
   diff: { pending: '准备修改', running: '正在修改', done: '已修改', error: '修改失败' },
   file: { pending: '准备读取', running: '正在读取', done: '已读取', error: '读取失败' },
+  search: { pending: '准备搜索', running: '正在搜索', done: '已搜索', error: '搜索失败' },
   text: { pending: '准备调用', running: '正在调用', done: '已调用', error: '调用失败' },
   json: { pending: '准备调用', running: '正在调用', done: '已调用', error: '调用失败' },
 };
@@ -50,6 +51,10 @@ export function describeTool(item: ToolItem) {
       const offset = count(item.arguments, 'offset') ?? 1;
       const shown = item.output ? item.output.split('\n').length : 0;
       return { title: verb, description: path ?? item.name, mono: true, meta: shown ? `第 ${offset}–${offset + shown - 1} 行` : null };
+    }
+    case 'search': {
+      const found = count(item.details, 'matches');
+      return { title: verb, description: text(item.arguments, 'pattern') ?? item.name, mono: true, meta: found === null ? null : found ? `${found} 处` : '没有结果' };
     }
     default:
       return { title: `${verb} ${item.name}`, description: summary(item.arguments), mono: false, meta: null };

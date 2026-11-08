@@ -19,7 +19,7 @@ const base = { seq: SeqSchema, requestId: RequestIdSchema.nullable(), live: z.bo
 const TextSchema = z.string().max(TRANSCRIPT_LIMITS.text);
 
 /** How Pergola should render a tool's output; decided by Heartwood, never by the renderer. */
-export const ToolContentTypeSchema = z.enum(['terminal', 'diff', 'file', 'text', 'json']);
+export const ToolContentTypeSchema = z.enum(['terminal', 'diff', 'file', 'search', 'text', 'json']);
 export type ToolContentType = z.infer<typeof ToolContentTypeSchema>;
 
 export const TranscriptItemSchema = z.discriminatedUnion('type', [

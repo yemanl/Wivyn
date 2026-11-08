@@ -11,18 +11,18 @@ export type { ConversationMessage } from './transcript.js';
 
 /** What other Vines get from `use('conversations')`. */
 export type ConversationsApi = {
-  /** The Pi Durable conversation behind a public ID; `unknown_conversation` otherwise. */
+  /** The Pi Durable conversation behind a public ID, a child's too; `unknown_conversation` otherwise. */
   resolve(conversationId: string): Promise<Conversation>;
   /** The public ID of a Pi Durable conversation; undefined for one that is not registered. */
   idOf(native: Conversation['id']): Promise<string | undefined>;
-  /** Every conversation's public metadata, the archived ones included. */
+  /** The public metadata of every conversation of the owner's, the archived ones included; children are not listed. */
   list(): Promise<ConversationMetadata[]>;
   /**
    * The owner's and Wivyn's messages in the entries after `after`, oldest first, and the last entry read, so an index
    * reads only what is new. Tool calls, their output and reasoning are left out.
    */
   messages(conversationId: string, after?: number): Promise<{ messages: ConversationMessage[]; last: number | undefined }>;
-  /** Every registered public ID; read inside `tx` when given, so a check and a write share one commit. */
+  /** The public ID of every conversation of the owner's; read inside `tx` when given, so a check and a write share one commit. */
   ids(tx?: Tx): Promise<string[]>;
   /** The conversation's admitted request IDs, oldest first. */
   requestIds(conversationId: string): Promise<string[]>;
@@ -30,6 +30,13 @@ export type ConversationsApi = {
   nameIfUntitled(conversationId: string, title: string): Promise<void>;
   /** Called after the first message of a conversation that still has the default title is admitted. Returns its removal. */
   onFirstMessage(listener: (conversationId: string, message: string) => void): () => void;
+  /**
+   * Make `native`, a conversation a Vine has just created in `tx` for one of its calls, a child of `parent`: it gets a
+   * public ID and `title`, and its first message is recorded under `requestId`, so its transcript reads like any other.
+   * The Vine submits that message itself. A child is never listed and the owner cannot act on it. Returns the public ID;
+   * calling again for the same conversation returns it unchanged.
+   */
+  child(tx: Tx, native: Conversation['id'], child: { parent: string; title: string; requestId: string; message: string }): Promise<string>;
 };
 
 /**
@@ -55,10 +62,13 @@ export default defineVine(ctx => {
   const models = () => ctx.use<ModelsApi>('models');
   const changed = (conversationId: string) => ctx.emit('changed', { conversationId });
   const registry = async () => RegistrySchema.parse(await harness().snapshot(Registry, context));
-  const publicEntry = ({ nativeId: _nativeId, ...entry }: Entry) => ConversationMetadataSchema.parse(entry);
+  const publicEntry = ({ nativeId: _nativeId, parent: _parent, ...entry }: Entry) => ConversationMetadataSchema.parse(entry);
+  /** The owner's conversations: every one but the children. */
+  const owned = async () => (await registry()).conversations.filter(entry => !entry.parent);
 
-  async function find(conversationId: string) {
-    const entry = (await registry()).conversations.find(item => item.conversationId === conversationId);
+  /** A conversation by public ID. A child is found only for reading (`children`); the owner never acts on one. */
+  async function find(conversationId: string, children = false) {
+    const entry = (await registry()).conversations.find(item => item.conversationId === conversationId && (children || !item.parent));
     if (!entry) throw new VineError('unknown_conversation');
     const conversation = await harness().conversation(entry.nativeId as Conversation['id'], context);
     if (!conversation) throw new Error('missing_native_conversation');
@@ -88,12 +98,13 @@ export default defineVine(ctx => {
   }
 
   /**
-   * Every conversation follows the host's extension selection, so stored lists are cleared, and uses the model
-   * Models picks for it. All of them are configured before the first submit starts scheduling.
+   * Every conversation of the owner's follows the host's extension selection, so stored lists are cleared, and uses the
+   * model Models picks for it. All of them are configured before the first submit starts scheduling. A child keeps the
+   * agent its Vine gave it and is driven by that Vine, so it is left alone.
    */
   async function configureAll() {
     const handles: Conversation[] = [];
-    for (const entry of (await registry()).conversations) {
+    for (const entry of await owned()) {
       const { conversation } = await find(entry.conversationId);
       if ((await ledger(conversation)).conversationId !== entry.conversationId) throw new Error('invalid_ledger_mapping');
       const agent = await harness().snapshot(AgentDoc, conversation.id, context);
@@ -118,7 +129,7 @@ export default defineVine(ctx => {
   }
 
   async function snapshot(conversationId: string, page?: TranscriptPage) {
-    const { conversation } = await find(conversationId);
+    const { conversation } = await find(conversationId, true);
     const deltas = ctx.has('changes') ? await ctx.use<ChangesApi>('changes').turns(conversation.id) : [];
     const stored = await ledger(conversation);
     const records = await conversation.commit(async tx => Promise.all(stored.requests.map(request => tx.submissionByRequest(conversation.id, request.requestId))), context);
@@ -186,15 +197,27 @@ export default defineVine(ctx => {
     essential: true,
     description: 'Conversations, their messages and transcripts.',
     api: {
-      resolve: async conversationId => (await find(conversationId)).conversation,
+      resolve: async conversationId => (await find(conversationId, true)).conversation,
       idOf: async native => (await registry()).conversations.find(entry => entry.nativeId === native)?.conversationId,
-      list: async () => (await registry()).conversations.map(publicEntry),
+      list: async () => (await owned()).map(publicEntry),
       async messages(conversationId, after) {
-        const entries = await entriesOf((await find(conversationId)).conversation, after);
+        const entries = await entriesOf((await find(conversationId, true)).conversation, after);
         return { messages: messagesOf(entries), last: entries.at(-1)?.id ?? after };
       },
-      ids: async tx => (tx ? RegistrySchema.parse(await tx.doc(Registry)) : await registry()).conversations.map(entry => entry.conversationId),
-      requestIds: async conversationId => (await ledger((await find(conversationId)).conversation)).requests.map(request => request.requestId),
+      ids: async tx => (tx ? RegistrySchema.parse(await tx.doc(Registry)) : await registry()).conversations.filter(entry => !entry.parent).map(entry => entry.conversationId),
+      requestIds: async conversationId => (await ledger((await find(conversationId, true)).conversation)).requests.map(request => request.requestId),
+      async child(tx, native, { parent, title, requestId, message }) {
+        const index = await tx.doc(Registry);
+        RegistrySchema.parse(index);
+        const existing = index.conversations.find(entry => entry.nativeId === native);
+        if (existing) return existing.conversationId;
+        if (!index.conversations.some(entry => entry.conversationId === parent)) throw new VineError('unknown_conversation');
+        const ledger = await tx.doc(Admissions, native);
+        ledger.requests.push({ requestId, message });
+        const { conversationId } = LedgerSchema.parse(ledger);
+        index.conversations.push({ ...newEntry(conversationId), title: ConversationTitleSchema.parse(title), nativeId: native, parent });
+        return conversationId;
+      },
       nameIfUntitled: (conversationId, title) => serialize(async () => {
         const named = await harness().commit(async tx => {
           const index = await tx.doc(Registry);
@@ -210,7 +233,7 @@ export default defineVine(ctx => {
     } satisfies ConversationsApi,
     methods: serve(conversations, {
       async list() {
-        const { conversations: entries } = await registry();
+        const entries = await owned();
         const selected = (await harness().snapshot(Selection, context))?.conversationId;
         return ConversationListSchema.parse({
           conversations: await Promise.all(entries.map(async entry => ({ ...publicEntry(entry), project: entry.project ? { cwd: entry.project.cwd, branch: await projectBranch(entry.project.cwd) } : null }))),

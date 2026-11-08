@@ -29,7 +29,7 @@ function clipJson(value: unknown): JsonValue {
 export function contentType(tool: VineTool | undefined, details: JsonValue | null, output: string): ToolContentType {
   if (tool?.content === 'terminal') return 'terminal';
   if (details && typeof details === 'object' && !Array.isArray(details) && typeof details.diff === 'string') return 'diff';
-  if (tool?.content === 'file') return 'file';
+  if (tool?.content === 'file' || tool?.content === 'search') return tool.content;
   try {
     const parsed: unknown = JSON.parse(output);
     if (parsed && typeof parsed === 'object') return 'json';

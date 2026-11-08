@@ -13,12 +13,16 @@ export const Admissions = defineDoc<{ conversationId: string; requests: { reques
   initial: () => ({ conversationId: randomUUID(), requests: [] }),
 });
 
-/** Public conversation metadata by public ID, with the native Pi Durable ID behind each. The root comes first. */
-export const RegistrySchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema.extend({ nativeId: z.number().int().nonnegative() })).min(1) }).superRefine((value, ctx) => {
+/**
+ * Public conversation metadata by public ID, with the native Pi Durable ID behind each. The root comes first. A child
+ * conversation, which a Vine runs for one of its calls (a subagent), names its `parent`; it is read like any other but
+ * never listed.
+ */
+export const RegistrySchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema.extend({ nativeId: z.number().int().nonnegative(), parent: SubmissionSchema.shape.conversationId.optional() })).min(1) }).superRefine((value, ctx) => {
   for (const key of ['conversationId', 'nativeId'] as const) if (new Set(value.conversations.map(item => item[key])).size !== value.conversations.length) ctx.addIssue({ code: 'custom', message: 'Duplicate conversation identity' });
 });
 export type Entry = z.infer<typeof RegistrySchema>['conversations'][number];
-export const Registry = defineDoc<{ conversations: { conversationId: string; nativeId: number; title: string; createdAt: string; updatedAt: string; archived: boolean; project?: { cwd: string; branch: string | null } | null }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
+export const Registry = defineDoc<{ conversations: { conversationId: string; nativeId: number; title: string; createdAt: string; updatedAt: string; archived: boolean; project?: { cwd: string; branch: string | null } | null; parent?: string }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.conversations', version: 1, scope: 'session', initial: () => ({ conversations: [] }),
 });
 

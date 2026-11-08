@@ -7,6 +7,7 @@ import { graftVine } from './graft';
 import { hiraethVine } from './hiraeth';
 import { mcpVine } from './mcp';
 import { modelsVine } from './models';
+import { taskVine } from './task';
 import { trellisVine } from './trellis';
 import { useVineList } from './trellis/vine-list';
 import { todoVine } from './todo';
@@ -16,7 +17,7 @@ import type { ComposerPart, PergolaVine, SettingsSection, ToolView, VinePage } f
  * The Vines' parts in the window, in Settings order. The shell, Settings and the transcript read them from here and
  * name no Vine themselves; a Vine with a window part adds itself to this list.
  */
-export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine];
+export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine, taskVine];
 
 /** The page every window has; a Vine's page takes any other id. */
 export const CONVERSATION_PAGE = 'conversation';

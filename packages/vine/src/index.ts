@@ -19,10 +19,16 @@ export { promptFile } from './prompt-file.js';
  * observed. `none`: it never changes files. `unknown`, the default: anything, so turn changes stay conservative.
  */
 export type Effect = 'none' | 'files' | 'unknown';
-/** How the transcript shows a tool's output when it is neither a diff nor JSON. */
-export type ToolContent = 'terminal' | 'file';
-/** A Pi Durable tool with Wivyn's metadata. */
-export type VineTool = ToolRegistration & { readonly effect?: Effect; readonly content?: ToolContent };
+/**
+ * How the transcript shows a tool's output when it is neither a diff nor JSON. `search`: the output is what a search
+ * found, one path or `path:line: text` per line, and the call's `pattern` argument is what it looked for.
+ */
+export type ToolContent = 'terminal' | 'file' | 'search';
+/**
+ * A Pi Durable tool with Wivyn's metadata. `waitsOnOwner`: a call waits for the owner's answer, as `ask_owner` does,
+ * so work that runs on its own, such as a subagent, is not given the tool.
+ */
+export type VineTool = ToolRegistration & { readonly effect?: Effect; readonly content?: ToolContent; readonly waitsOnOwner?: boolean };
 /** Wraps every installed tool with this effect, whichever Vine registers it, now or after a reload. */
 export type EffectWrap = { readonly effect: Effect; wrap(tool: VineTool): VineTool };
 

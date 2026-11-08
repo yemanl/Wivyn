@@ -7,6 +7,7 @@ export { hiraeth, MemoryFileSchema, MemoryHitSchema, SessionHitSchema, type Memo
 export { mcp } from './mcp.js';
 export { models } from './models.js';
 export { pins } from './pins.js';
+export { TASK_LIMITS, TASK_TOOL, TaskArgumentsSchema, TaskDetailsSchema, TaskKindSchema, type TaskDetails, type TaskKind } from './task.js';
 export { trellis } from './trellis.js';
 export { DaySchema, vesper, VesperOutcomeSchema, VesperRunSchema, VesperStatusSchema, type VesperRun, type VesperStatus } from './vesper.js';
 export { todo, TODO_LIMITS, TODO_TOOL, TodoListSchema, TodoSchema, type Todo } from './todo.js';

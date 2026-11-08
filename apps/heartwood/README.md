@@ -8,7 +8,7 @@ Heartwood is Trellis plus the built-in Vines ([ADR-0017](../../docs/DECISIONS/00
 
 A Vine that is switched off, or whose required Vines are not running, is stopped and uninstalled but stays known: its stopped instance describes it in Settings, and switching it on makes a fresh one from its factory or file. `trellis.switch` writes `vines.json` and rearranges without a restart; `trellis.changed` tells the window. Essential Vines have no switch.
 
-A Vine (`@wivyn/vine`, in `packages/vine`; guide in [VINES](../../docs/VINES.md)) is a Pi Durable extension plus `methods`, an `api` for other Vines, `provides`, `requires`, `essential`, `start` and `stop`. Its factory receives a `VineContext`: `home`, `directory` (`~/.wivyn/vines/<name>` for a built-in), `harness()`, `use(name)` for another Vine's api, `has(name)`, `emit(event, payload)` and `tool(name)`. A tool may declare its `effect` (`none`, `files`, otherwise unknown) and its `content` kind. A Vine can wrap every installed tool with one effect, so the changes Vine observes any `files` tool without knowing who wrote it.
+A Vine (`@wivyn/vine`, in `packages/vine`; guide in [VINES](../../docs/VINES.md)) is a Pi Durable extension plus `methods`, an `api` for other Vines, `provides`, `requires`, `essential`, `start` and `stop`. Its factory receives a `VineContext`: `home`, `directory` (`~/.wivyn/vines/<name>` for a built-in), `harness()`, `use(name)` for another Vine's api, `has(name)`, `emit(event, payload)` and `tool(name)`. A tool may declare its `effect` (`none`, `files`, otherwise unknown), its `content` kind and whether it `waitsOnOwner`. A Vine can wrap every installed tool with one effect, so the changes Vine observes any `files` tool without knowing who wrote it.
 
 ## Built-in Vines (`vines/`)
 
@@ -16,9 +16,10 @@ In install order:
 
 - **mien**: the system prompt from `~/.wivyn/SOUL.md` (seeded), the project's `AGENTS.md`/`CLAUDE.md` and the environment.
 - **hiraeth**: memory as files ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)): `USER.md`, `MEMORY.md` and the project's `projects/<key>/MEMORY.md` in every prompt, within their limits, and where each kind of memory goes. `memory_search` and `session_search` search every memory file and past conversations through an FTS5 trigram index in `~/.wivyn/vines/hiraeth`, brought up to date before each search; the window searches through its `search` method. Its api gives other Vines the paths, search, and reads and writes of the memory files, and refuses any other path. Its methods `files`, `read`, `write`, `remove` and `search` serve the 记忆 page through the same checks (an absolute memory file path, no `..`, no symbolic link), and its `changed` event says a memory file changed, whoever changed it.
-- **tendril**: Pi Durable `read`/`write`/`edit`/`bash`, ungated, in the saved project directory or the home directory. Provides the execution environment.
+- **tendril**: Pi Durable `read`/`write`/`edit`/`bash`, ungated, in the saved project directory or the home directory, and read-only `find` (glob) and `grep` (regular expression), which follow `.gitignore` in Git and return a match count for the transcript's `search` rows. Provides the execution environment.
 - **todo**: `todo_write`, Wivyn's task list for multi-step work, kept in the conversation's Pi Durable document (forks start with the list as it was at the fork). Its prompt section asks for a list before three or more steps; `read` gives the list and `changed` says it was written.
-- **ask**: `ask_owner`, answered durably by the owner ([ADR-0016](../../docs/DECISIONS/0016-ask-owner.md)).
+- **task**: `task`, subagents. Each call runs an `explore` (tools with effect `none`) or `general` subagent in a child conversation owned by the call, so stopping the turn stops it, and returns its answer; several calls run in parallel. A subagent has the same prompt sections and memory, but no `task` and no tool that `waitsOnOwner`.
+- **ask**: `ask_owner`, answered durably by the owner ([ADR-0016](../../docs/DECISIONS/0016-ask-owner.md)). It `waitsOnOwner`, so subagents do not get it.
 - **mcp**: MCP servers from `mcp.json` with deferred tool discovery.
 - **graft**: file Skills from `~/.wivyn/skills`, listed in the prompt with their `origin` when a Vine drafted them. Its api's `draft` lets a Vine write a Skill of its own origin and never replaces anyone else's.
 - **burgeon**: seeds every Vine in `seeds/` (Pele and Web, real typed files) once and tells the model how to write a Vine, pointing it at the guide.
@@ -28,7 +29,7 @@ In install order:
 - **title**: names a new conversation from its first message.
 - **vesper**: reflects on memory ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)). Before a compaction it asks the default model for what the part being summarized away adds to today's note and appends it through hiraeth; it never holds up or changes the compaction. Once a day it reviews the week's notes into the curated files with exact edits, planned by one model call and saved in `~/.wivyn/vines/vesper/state.json` before they are written, so a restart finishes them. While Graft runs, the review also drafts Skills (`origin: vesper`) for procedures done at least twice, and never again one the owner deleted. Every run is logged in `VESPER.md`. `run` and `status` review now and report the last review. It requires hiraeth.
 - **activity**: the live tool activity stream.
-- **conversations**: the registry, admissions, the transcript snapshot, submit and cancel. Its api gives other Vines the conversation list and each conversation's messages after a given entry. It starts last because it resumes the saved work.
+- **conversations**: the registry, admissions, the transcript snapshot, submit and cancel. Its api gives other Vines the conversation list, each conversation's messages after a given entry, and `child`, which registers a child conversation under a parent: readable by id, never listed, never written to by the owner. It starts last because it resumes the saved work.
 
 ## Lifecycle
 

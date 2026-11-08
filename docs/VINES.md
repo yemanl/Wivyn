@@ -59,7 +59,7 @@ Give every tool an `effect`. Turn changes rely on it:
 | `files` | It writes only through the environment it is given | Observes the writes |
 | `unknown` (the default) | Anything | Outside a Git project, marks the turn's changes incomplete |
 
-A tool may also say how its output reads: `content: 'terminal'` or `content: 'file'`. Otherwise the transcript shows it as JSON or text. `replay` tells Pi Durable whether a recovered turn may run the call again (`'safe'`) or not (`'unsafe'`).
+A tool may also say how its output reads: `content: 'terminal'`, `content: 'file'`, or `content: 'search'` for a search whose output lists what it found, one per line, with the `pattern` argument it looked for and `details.matches` for the count. Otherwise the transcript shows it as JSON or text. A tool whose call waits for the owner's answer sets `waitsOnOwner: true`, so work that runs on its own, such as a subagent, is not given it. `replay` tells Pi Durable whether a recovered turn may run the call again (`'safe'`) or not (`'unsafe'`).
 
 ## The context: state, methods and events
 

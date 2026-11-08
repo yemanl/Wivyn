@@ -1,4 +1,4 @@
-import { FilePenLineIcon, FileTextIcon, SquareTerminalIcon, WrenchIcon, type LucideIcon } from 'lucide-react';
+import { FilePenLineIcon, FileTextIcon, SearchIcon, SquareTerminalIcon, WrenchIcon, type LucideIcon } from 'lucide-react';
 import type { ToolContentType } from '@wivyn/accord';
 import { CodeView } from '@/markdown/CodeView';
 import { languageOfPath } from '@/markdown/highlighter';
@@ -9,6 +9,7 @@ import { TraceRow, type IconMotion, type TraceTone } from './TraceRow';
 
 export const toolIcons: Record<ToolContentType, { icon: LucideIcon; motion: IconMotion }> = {
   terminal: { icon: SquareTerminalIcon, motion: 'slide' }, diff: { icon: FilePenLineIcon, motion: 'wiggle' }, file: { icon: FileTextIcon, motion: 'lift' },
+  search: { icon: SearchIcon, motion: 'search' },
   text: { icon: WrenchIcon, motion: 'wiggle' }, json: { icon: WrenchIcon, motion: 'wiggle' },
 };
 
@@ -37,6 +38,7 @@ function Body({ item }: { item: ToolItem }) {
     case 'terminal': return <Terminal item={item} />;
     case 'diff': return <Diff item={item} />;
     case 'file': return <File item={item} />;
+    case 'search': return <Found item={item} />;
     case 'json': return <Call item={item} json />;
     default: return <Call item={item} />;
   }
@@ -102,6 +104,18 @@ function File({ item }: { item: ToolItem }) {
     <div className={well}>
       <p className="border-b border-line-soft px-3 py-1.5 font-mono text-xs text-muted-foreground">{path}</p>
       <CodeView code={shown.join('\n')} language={path ? languageOfPath(path) : null} startLine={offsetOf(item) ?? 1} />
+      <ShowAll hidden={hidden} onClick={expand} />
+    </div>
+  );
+}
+
+/** What a search found, one path or `path:line: text` per line. */
+function Found({ item }: { item: ToolItem }) {
+  const { shown, hidden, expand } = useClamp(item.output ? item.output.split('\n') : []);
+  if (item.status === 'error' || shown.length === 0) return <Call item={item} />;
+  return (
+    <div className={well}>
+      <pre className={cn(terminal, 'py-2 text-muted-foreground')}>{shown.join('\n')}</pre>
       <ShowAll hidden={hidden} onClick={expand} />
     </div>
   );

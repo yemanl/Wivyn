@@ -57,6 +57,7 @@ export default defineVine(ctx => {
       },
     }),
     effect: 'none',
+    waitsOnOwner: true,
   };
 
   return {
