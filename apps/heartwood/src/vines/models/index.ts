@@ -25,7 +25,8 @@ export type ModelsApi = {
   readiness(): AgentReadiness;
   /**
    * One request to the default model, for a Vine that needs a model of its own: the reply's text, or undefined while
-   * no model is ready. A request that fails or does not finish throws. It is not retried.
+   * no model is ready. `maxTokens` is capped at the model's. A request that fails or does not finish throws. It is not
+   * retried.
    */
   complete(request: CompletionRequest): Promise<string | undefined>;
   /** The model a conversation should use: its saved choice while that model still exists, otherwise the default. */
@@ -85,7 +86,7 @@ export function modelsVine({ env = process.env }: { env?: NodeJS.ProcessEnv } = 
         async complete({ system, input, maxTokens, timeoutMs, signal, temperature = 0.2 }) {
           const model = readiness() === 'ready' && current.model ? current.models.getModel(current.model.provider, current.model.modelId) : undefined;
           if (!model) return undefined;
-          const result = await current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens, temperature, timeoutMs, maxRetries: 0 });
+          const result = await current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0 });
           if (result.stopReason !== 'stop') throw new Error(result.errorMessage ?? `the model stopped with ${result.stopReason}`);
           return result.content.map(block => block.type === 'text' ? block.text : '').join('');
         },

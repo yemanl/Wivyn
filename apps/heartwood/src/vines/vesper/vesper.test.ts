@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/accord';
 import { chunk, gateway, openHeartwood, settled, streamed, until, type TestHeartwood } from '../../fixtures/heartwood.js';
-import { memoryPaths } from '../hiraeth/paths.js';
-import { pointsOf, transcriptOf, VESPER_LIMITS } from './index.js';
+import { localDay, memoryPaths } from '../hiraeth/paths.js';
+import { NOTE_LIMITS, pointsOf, transcriptOf } from './notes.js';
 
 const FACT = '我们把部署脚本放在 scripts/deploy.sh，发布前先跑 pnpm verify。';
 const SUMMARY = 'SUMMARY-OF-THE-EARLIER-TURNS';
@@ -18,6 +18,7 @@ const missing = (file: string) => readFile(file, 'utf8').then(() => false, () =>
  * A conversation that is compacted on its third turn. The second answer is long and reports a request near the
  * gateway model's window, so the third turn compacts first: the first two turns are summarized away and the third
  * request carries the summary instead. `vesper` answers Vesper's model call; `prepare` runs before the first turn.
+ * Today counts as reviewed already, so the daily review stays out of the way.
  */
 async function compactedConversation(root: string, vesper: (response: ServerResponse) => void, prepare?: (heartwood: TestHeartwood) => Promise<void>) {
   const asked: string[] = [];
@@ -42,6 +43,8 @@ async function compactedConversation(root: string, vesper: (response: ServerResp
     const usage = { prompt_tokens: 30_000, completion_tokens: 100, total_tokens: 30_100 };
     response.end(chunk({ role: 'assistant', content: 'detail '.repeat(6_000) }) + `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage })}\n\n` + 'data: [DONE]\n\n');
   });
+  await mkdir(join(root, 'home', 'vines', 'vesper'), { recursive: true });
+  await writeFile(join(root, 'home', 'vines', 'vesper', 'state.json'), JSON.stringify({ lastDay: localDay(new Date()) }));
   const heartwood = await openHeartwood(root, { env: model.env() });
   try {
     await prepare?.(heartwood);
@@ -125,15 +128,15 @@ test('the transcript keeps the newest messages, cuts long ones, and the reply gi
   ] as Parameters<typeof transcriptOf>[0]);
   assert.ok(transcript.startsWith(`[Owner]: ${'old '.repeat(1_000)} […]\n\n[Owner]: Where is the deploy script?`), 'a long message is cut, not dropped');
   assert.ok(transcript.includes('[Wivyn]: Let me look.\n\n[Wivyn called read]: {"path":"scripts/deploy.sh"}'));
-  assert.ok(transcript.includes(`[read returned]: ${'x'.repeat(VESPER_LIMITS.toolChars)} […]`));
+  assert.ok(transcript.includes(`[read returned]: ${'x'.repeat(NOTE_LIMITS.toolChars)} […]`));
   assert.ok(!transcript.includes('secret reasoning'));
 
   const many = Array.from({ length: 10 }, (_, index) => ({ role: 'user' as const, content: `${index} ${'y'.repeat(3_000)}`, ...at }));
   const newest = transcriptOf(many);
-  assert.ok(newest.length <= VESPER_LIMITS.transcriptChars && newest.startsWith('[Owner]: 5 ') && newest.includes('[Owner]: 9 '), 'the oldest messages go first');
+  assert.ok(newest.length <= NOTE_LIMITS.transcriptChars && newest.startsWith('[Owner]: 5 ') && newest.includes('[Owner]: 9 '), 'the oldest messages go first');
 
   assert.deepEqual(pointsOf('NOTHING'), []);
   assert.deepEqual(pointsOf('Points:\n- one\n* two\u0007\n3. three\nnot a point\n-   '), ['one', 'two', 'three']);
-  assert.equal(pointsOf(`- ${'z'.repeat(1_000)}`)[0]!.length, VESPER_LIMITS.pointChars);
+  assert.equal(pointsOf(`- ${'z'.repeat(1_000)}`)[0]!.length, NOTE_LIMITS.pointChars);
   assert.equal(pointsOf(Array.from({ length: 20 }, () => `- ${'p'.repeat(399)}`).join('\n')).length, 7);
 });

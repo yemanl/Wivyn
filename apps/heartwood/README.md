@@ -15,7 +15,7 @@ A Vine (`@wivyn/vine`, in `packages/vine`; guide in [VINES](../../docs/VINES.md)
 In install order:
 
 - **mien**: the system prompt from `~/.wivyn/SOUL.md` (seeded), the project's `AGENTS.md`/`CLAUDE.md` and the environment.
-- **hiraeth**: memory as files ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)): `USER.md`, `MEMORY.md` and the project's `projects/<key>/MEMORY.md` in every prompt, within their limits, and where each kind of memory goes. `memory_search` and `session_search` search every memory file and past conversations through an FTS5 trigram index in `~/.wivyn/vines/hiraeth`, brought up to date before each search; the window searches through its `search` method. Its api gives the paths and search to other Vines.
+- **hiraeth**: memory as files ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)): `USER.md`, `MEMORY.md` and the project's `projects/<key>/MEMORY.md` in every prompt, within their limits, and where each kind of memory goes. `memory_search` and `session_search` search every memory file and past conversations through an FTS5 trigram index in `~/.wivyn/vines/hiraeth`, brought up to date before each search; the window searches through its `search` method. Its api gives other Vines the paths, search, and reads and writes of the memory files, and refuses any other path.
 - **tendril**: Pi Durable `read`/`write`/`edit`/`bash`, ungated, in the saved project directory or the home directory. Provides the execution environment.
 - **ask**: `ask_owner`, answered durably by the owner ([ADR-0016](../../docs/DECISIONS/0016-ask-owner.md)).
 - **mcp**: MCP servers from `mcp.json` with deferred tool discovery.
@@ -25,7 +25,7 @@ In install order:
 - **models**: the model configuration from `~/.wivyn/config.json` or the environment, readiness, discovery, tests and the composer. Provides the models and the compaction settings. Its api's `complete` makes one request to the default model for a Vine that needs a model of its own.
 - **pins**: pinned conversations.
 - **title**: names a new conversation from its first message.
-- **vesper**: reflects on memory ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)). Before a compaction it asks the default model for what the part being summarized away adds to today's note and appends it through hiraeth, logging each run in `VESPER.md`; it never holds up or changes the compaction. It requires hiraeth.
+- **vesper**: reflects on memory ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)). Before a compaction it asks the default model for what the part being summarized away adds to today's note and appends it through hiraeth; it never holds up or changes the compaction. Once a day it reviews the week's notes into the curated files with exact edits, planned by one model call and saved in `~/.wivyn/vines/vesper/state.json` before they are written, so a restart finishes them. Every run is logged in `VESPER.md`. `run` and `status` review now and report the last review. It requires hiraeth.
 - **activity**: the live tool activity stream.
 - **conversations**: the registry, admissions, the transcript snapshot, submit and cancel. Its api gives other Vines the conversation list and each conversation's messages after a given entry. It starts last because it resumes the saved work.
 
