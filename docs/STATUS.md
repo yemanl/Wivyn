@@ -1,5 +1,15 @@
 # Implementation status
 
+## Preview stand-ins per Vine (WIVYN-84)
+
+The browser preview's last shared list is gone: each Vine's stand-in is a file of its own.
+
+- **`preview/vines/<name>.ts`.** Each built-in Vine with a window part has its stand-in there, default-exporting `implement(contract, handlers)` with its sample data. `mock-bridge.ts` answers only the shell's own Vines (activity, conversations, desktop, models, pins) and finds the rest with `import.meta.glob`; it went from 306 lines to 92.
+- **`preview/state.ts`.** What the stand-ins share: the query, the sample conversations, the selected one, events to the window, `wait` and the transcript scenarios.
+- **Behaviour unchanged.** Every scenario answers as before; a new Vine adds one file and edits none.
+
+Tests: the full suite, including the renderer test that drives the preview's `@` files, and a preview check that calls every stand-in once.
+
 ## Vines typed by name (WIVYN-83)
 
 Built-in Vines no longer import each other's code, and a Vine's name gives its api's type.
@@ -284,6 +294,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Composer input (WIVYN-73) | tendril `files` and `@` mentions attached on admission; Trellis `contributes`/`ctx.contributions` with conversations' `conversations.input`; message images with the models' `images`, waiting files and `images_not_supported`; Pergola suggestion slot for `@` and `/` (files, Skills, `/plan`, `/rewind`, `/new`), image paste/drop/choose | Real-Harness test: an image and a mentioned file reach the provider request in order, the transcript keeps the typed text; renderer test with Chromium composition events; contribution, mention, ranking, trigger, send-controller and schema tests; preview screenshots |
 | Per-Vine clients (WIVYN-82) | Pergola Vine folders make their own clients with `vineClient` and read events with `listen`; `lib/bridge.ts` keeps only the shell's clients; Heartwood's test fixture builds a client for every Accord contract | Full suite and isolated E2E; typecheck covers the fixture's derived clients |
 | Vines typed by name (WIVYN-83) | `VineApis` and `ContributionPoints` in `@wivyn/vine`, declared by each Vine beside its code; `use`, `contributions` and `contributes` typed by name; no value imports between built-in Vines (hiraeth api gains `limits`, `today()`, `note(lines, title?)`) | Full suite and isolated E2E; typecheck refuses a mismatched name and type |
+| Preview stand-ins per Vine (WIVYN-84) | `preview/vines/<name>.ts` per Vine, found with `import.meta.glob`; shared preview state in `preview/state.ts`; `mock-bridge.ts` keeps the shell's Vines | Full suite with the renderer test; every stand-in called once in the preview |
 | Background processes (WIVYN-72) | processes Vine: `process_start`/`process_output`/`process_kill` in process groups at the conversation's folder, owned by the owner's conversation (conversations `rootOf`), limits, prompt list; killed at close and after a crash; the `ready` lifecycle; Pergola 终端 panel, `row` tool views, workspace `openPanel` | Real-Harness tests: two incremental reads and a kill that ends the child too; nothing left after close; a crash's leftover killed and a reused pid spared. Trellis test of `ready` after every start. Decoding, buffer, `ps` time and panel helper tests; preview screenshots |
 | Review panel (WIVYN-71) | review Vine: `status`/`diff`/`stage`/`unstage`/`discard`/`commit`/`push`/`draft` in the project repository only, paths from `status` only, Git never prompting, readable commit and push failures; Pergola panel slot with 审阅 | Real-repository tests: partial stage and commit match `git log` and `git status`; refused paths; discard; first push sets an upstream; rejected push says why. Status, diff, failure and panel helper tests; preview screenshots |
 | Plan first (WIVYN-70) | plan Vine: `set` swaps the agent's `modelTools` to tools with effect `none` plus the deferred `plan_ready`, and back; section and `beforeTool` block while planning; `plan_ready` writes the steps through the todo api and ends the turn; `ctx.tools()`; the `retire` lifecycle; Pergola composer footer parts, the 先规划 switch, the plan card and workspace `send` | Real-Harness tests: a planning turn offers and runs only tools that change nothing, blocks a tool installed since, writes the steps and ends; the next turn offers every tool; `set` refused while pending; switching the Vine off restores tools. `modelTools`, Trellis, card and send-controller tests; preview screenshots |

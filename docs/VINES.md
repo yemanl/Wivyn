@@ -196,7 +196,7 @@ A Vine that ships with Wivyn and has a part in the window is the same Vine in th
 | `apps/heartwood/src/vines/<name>/` | The Vine: `methods: serve(contract, handlers)`, emits with `ctx.emit`, listed in `builtInVines` |
 | `apps/pergola/src/vines/<name>/` | Its part in the window: `client.ts` with `vineClient(contract)`, events through `listen(contract, event, listener)`, its views, sections, pages, composer parts, suggestions, message actions and panels, listed in `registry.ts` |
 
-Heartwood's tests open Heartwood through `fixtures/heartwood.ts`, which already has a client for every contract Accord exports (`heartwood.<name>.<method>(...)`). The browser preview answers every built-in Vine in `preview/mock-bridge.ts`; a Vine missing there answers `unknown_vine` in the preview only.
+Heartwood's tests open Heartwood through `fixtures/heartwood.ts`, which already has a client for every contract Accord exports (`heartwood.<name>.<method>(...)`). To see its part in the browser preview, add its stand-in as `apps/pergola/preview/vines/<name>.ts`, default-exporting `implement(contract, handlers)` with sample data; the preview finds it by name, and what stand-ins share is in `preview/state.ts`.
 
 ## Learning from working Vines
 
