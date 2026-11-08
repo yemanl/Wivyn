@@ -1,9 +1,5 @@
-import { Type } from '@earendil-works/pi-ai';
-import { defineDocFamily, defineTool } from '@earendil-works/pi-durable';
-import type { ConversationId } from '@earendil-works/pi-durable';
-import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { ask, ASK_LIMITS, ASK_TOOL, serve, VineError } from '@wivyn/accord';
-import { defineVine, type VineTool } from '@wivyn/vine';
+import { BACKGROUND_CONTEXT as context, defineDocFamily, defineTool, defineVine, Type, type ConversationId, type VineTool } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
 
 /** The answer, saved before the waiting call is woken, so a restart finds it instead of asking again. */
@@ -59,7 +55,7 @@ export default defineVine(ctx => {
           waiting.delete(id);
         }
       },
-    }) as VineTool,
+    }),
     effect: 'none',
   };
 

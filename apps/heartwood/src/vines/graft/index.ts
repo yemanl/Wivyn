@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { section } from '@earendil-works/pi-durable';
 import { FileSkillSchema, graft, serve, VineError, type FileSkill } from '@wivyn/accord';
-import { defineVine } from '@wivyn/vine';
+import { defineVine, section } from '@wivyn/vine';
 import { parseMetadata } from './metadata.js';
 
 const SKILL_BYTES = 131_072;

@@ -2,10 +2,11 @@
 // Never imported by src/ and never part of `vite build`. Every sample value is parsed by its contract.
 import {
   AgentReadinessSchema, ConversationListSchema, ConversationMetadataSchema, ConversationPinsSchema, implement, VineError,
-  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, trellis,
+  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, todo, trellis,
   type ConversationMetadata, type ConversationPins, type Implementation, type WivynBridge,
 } from '@wivyn/accord';
 import { toast } from 'sonner';
+import { todos } from './specimen-data';
 import { transcriptPreview } from './transcript';
 
 const params = new URLSearchParams(location.search);
@@ -96,6 +97,8 @@ const vines: Implementation[] = [
       return { memory: lines.filter(hit => hit.snippet.includes(query)), sessions };
     },
   }),
+  // ?transcript=work: Wivyn's task list for the selected conversation, pinned above its composer.
+  implement(todo, { async read({ conversationId }) { return { conversationId, todos: params.get('transcript') === 'work' && conversationId === selected ? todos : [] }; } }),
   implement(mcp, { async list() { return []; } }),
   implement(trellis, {
     async vines() {

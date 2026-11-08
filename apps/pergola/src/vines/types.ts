@@ -31,13 +31,23 @@ export type VinePageProps = {
 /** A page of a Vine's own: an entry in the sidebar above the conversations, and the main area while it is chosen. */
 export type VinePage = { readonly id: string; readonly label: string; readonly icon: LucideIcon; readonly Page: ComponentType<VinePageProps> };
 
+export type ComposerPartProps = { readonly conversationId: string };
+
 /**
- * A Vine's part in the window: views for its tools, keyed by tool name, its sections in Settings and its pages. `name`
- * is its Heartwood Vine's name; a part that lives only in the window, such as appearance, takes a name of its own.
+ * Something a Vine pins above the composer of every conversation, such as Wivyn's task list. It renders nothing when
+ * it has nothing to show for this conversation.
+ */
+export type ComposerPart = { readonly id: string; readonly Part: ComponentType<ComposerPartProps> };
+
+/**
+ * A Vine's part in the window: views for its tools, keyed by tool name, its sections in Settings, its pages and what
+ * it pins above the composer. `name` is its Heartwood Vine's name; a part that lives only in the window, such as
+ * appearance, takes a name of its own.
  */
 export type PergolaVine = {
   readonly name: string;
   readonly tools?: Readonly<Record<string, ToolView>>;
   readonly settings?: readonly SettingsSection[];
   readonly pages?: readonly VinePage[];
+  readonly composer?: readonly ComposerPart[];
 };

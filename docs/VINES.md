@@ -26,7 +26,7 @@ export default defineVine({
 
 `name` is lowercase letters, digits and dashes, starting with a letter, at most 40 characters, and unique among all Vines. A section is a piece of the system prompt in every conversation. It renders before each request and receives the conversation's `agent` (with its project directory, `agent.cwd`) and `env`; returning `undefined` leaves it out. To put a file in the prompt, `promptFile(path, limit)` reads it, cuts it at `limit` characters and names the file for the rest: `section('notes', () => promptFile(join(home, 'NOTES.md'), 4_000))`.
 
-Everything comes from `@wivyn/vine`: `defineVine`, `defineTool`, `section` and `hook` (Pi Durable), `Type` for tool parameters (Pi AI), `z` for method schemas (zod), `method`, `VineError` and `promptFile`. Trellis resolves this import to the same module the built-in Vines use. Other packages Heartwood ships (for example `pele`) can be imported too.
+Everything comes from `@wivyn/vine`: `defineVine`, `defineTool`, `section`, `hook`, `defineDoc` and `defineDocFamily` (Pi Durable), `BACKGROUND_CONTEXT` (Chord), `Type` for tool parameters (Pi AI), `z` for method schemas (zod), `method`, `VineError` and `promptFile`. Trellis resolves this import to the same module the built-in Vines use. Other packages Heartwood ships (for example `pele`) can be imported too.
 
 ## A tool
 
@@ -108,6 +108,43 @@ Three built-in apis are made for other Vines:
 - `use('models').complete({ system, input, maxTokens, timeoutMs, signal })` makes one request to the default model and resolves to the reply's text, or to `undefined` while no model is configured. A request that fails or stops early throws; it is not retried. Put untrusted text inside JSON in `input` and say so in `system`. The title and vesper Vines call models this way.
 - `use('graft')` gives `list()`, `read(name)` and `draft({ name, description, instructions, origin })`, which writes a valid Skill marked with your Vine as its `origin`, and refuses to replace a Skill of any other origin, the owner's included. Vesper drafts its Skills this way. Check `ctx.has('graft')` first: the owner may switch Graft off.
 - `use('hiraeth')` gives `paths(cwd)`, `search(query)`, `read(file)` and `notes(days)` for memory files, `replace(file, text)` for a curated file (whole, atomic, within its limit), `note(text)` (a section added to today's note) and `log(title, lines, at?)` (a section added to `VESPER.md`, written once for a given `at`). It refuses paths that are not memory files. A Vine that writes memory declares `requires: ['hiraeth']`.
+
+## State in a conversation
+
+State that belongs to one conversation goes in a Pi Durable document of that conversation, not in the closure: it is saved with the conversation's turns, survives a restart, and follows a fork. The todo Vine keeps Wivyn's task list this way:
+
+```typescript
+import { BACKGROUND_CONTEXT, defineDoc, defineTool, defineVine, method, Type, z } from '@wivyn/vine';
+
+const Steps = defineDoc<{ steps: string[] }>({
+  kind: 'notes.steps', version: 1, scope: 'conversation',
+  history: 'rewindable', fork: 'asOf', // a fork at an earlier turn starts with the steps as they were then
+  initial: () => ({ steps: [] }),
+  checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
+});
+
+export default defineVine(ctx => ({
+  name: 'steps',
+  tools: [{
+    ...defineTool({
+      name: 'steps_write', description: 'Replace the steps.', parameters: Type.Object({ steps: Type.Array(Type.String()) }), replay: 'safe',
+      async execute({ steps }, api, context) {
+        await api.commit(async tx => { (await tx.doc(Steps, api.conversationId)).steps = steps; }, context);
+        return { output: [{ type: 'text', text: `${steps.length} steps.` }] };
+      },
+    }),
+    effect: 'none',
+  }],
+  methods: {
+    read: method(z.strictObject({ conversationId: z.uuid() }), z.array(z.string()), async ({ conversationId }) => {
+      const conversation = await ctx.use<{ resolve(id: string): Promise<{ id: string }> }>('conversations').resolve(conversationId);
+      return (await ctx.harness().snapshot(Steps, conversation.id, BACKGROUND_CONTEXT))?.steps ?? [];
+    }),
+  },
+}));
+```
+
+A tool writes through `api.commit` with the call's context; anything else (a method, a timer, `start`) reads and writes with `BACKGROUND_CONTEXT`. A document that does not exist yet reads as `undefined`, so treat that as its initial value. The window names conversations by their public ID: `use('conversations').resolve(id)` gives the Pi Durable conversation, and `idOf(native)` goes back. Give `kind` your Vine's name as a prefix, and raise `version` (with a `migrate`) when the shape changes.
 
 ## Switching a Vine off
 

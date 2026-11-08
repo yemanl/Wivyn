@@ -119,7 +119,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     // ?transcript=work: a finished turn with every content kind, then a command that runs for six reads, its
     // output growing on each poll, before the turn is answered.
     if (scenario === 'work') {
-      requests.push({ requestId: requestId(50), message: sample.ownerText, work: [sample.reasoning.done, sample.tools.readDone, sample.tools.edit, longLog, sample.tools.json, sample.tools.editError],
+      requests.push({ requestId: requestId(50), message: sample.ownerText, work: [sample.reasoning.done, sample.tools.todo, sample.tools.readDone, sample.tools.edit, longLog, sample.tools.json, sample.tools.editError],
         outcome: { status: 'answered', answer: '空行不再计数了，测试全部通过。' } });
       const running = count < 7;
       const output = Array.from({ length: Math.min(count * 6, 40) }, (_, index) => `  ✔ 第 ${index + 1} 个用例 (0.${index % 10}ms)`).join('\n');

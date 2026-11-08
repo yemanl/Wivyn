@@ -1,0 +1,75 @@
+import { serve, todo as contract, TODO_LIMITS, TODO_TOOL, type Todo } from '@wivyn/accord';
+import { BACKGROUND_CONTEXT, defineDoc, defineTool, defineVine, section, Type, type VineTool } from '@wivyn/vine';
+import type { ConversationsApi } from '../conversations/index.js';
+
+/**
+ * The conversation's task list. Its history is kept, so a conversation forked at an earlier turn starts with the list
+ * as it was then.
+ */
+const TodoDoc = defineDoc<{ todos: Todo[] }>({
+  kind: 'wivyn.todo', version: 1, scope: 'conversation', history: 'rewindable', fork: 'asOf',
+  initial: () => ({ todos: [] }),
+  checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
+});
+
+const parameters = Type.Object({
+  todos: Type.Array(Type.Object({
+    content: Type.String({ minLength: 1, maxLength: TODO_LIMITS.content, description: 'One step, as a short imperative sentence.' }),
+    status: Type.Union([Type.Literal('pending'), Type.Literal('in_progress'), Type.Literal('completed')]),
+  }), { maxItems: TODO_LIMITS.items, description: 'The whole list in order; it replaces the previous one.' }),
+});
+
+const marks: Record<Todo['status'], string> = { pending: '[ ]', in_progress: '[>]', completed: '[x]' };
+
+/** What Wivyn reads back: the count done and the list. */
+export function todoSummary(todos: readonly Todo[]): string {
+  if (!todos.length) return 'The task list is empty.';
+  const done = todos.filter(item => item.status === 'completed').length;
+  return [`Task list updated: ${done}/${todos.length} done.`, ...todos.map(item => `${marks[item.status]} ${item.content}`)].join('\n');
+}
+
+const GUIDE = [
+  'For a task of three or more steps, write the steps with todo_write before you start, so the owner can follow along.',
+  'Keep exactly one step in_progress while you work. Mark it completed as soon as it is done, then start the next.',
+  'Each call replaces the whole list: send every step, in order, with its status. Add steps you discover; remove steps that no longer apply.',
+  'Skip the list for a question, a single edit or anything that takes one or two steps.',
+].join('\n');
+
+/**
+ * Todo: Wivyn's visible plan for a multi-step task. `todo_write` replaces the conversation's list, kept in its Pi
+ * Durable document, so it survives a restart; `read` gives it to the window and `changed` says it was written.
+ */
+export default defineVine(ctx => {
+  const conversations = () => ctx.use<ConversationsApi>('conversations');
+
+  const write: VineTool = {
+    ...defineTool({
+      name: TODO_TOOL,
+      description: 'Write your task list for this conversation: every step in order with its status (pending, in_progress, completed). '
+        + 'The owner sees it above the composer. Each call replaces the previous list.',
+      parameters,
+      replay: 'safe',
+      async execute({ todos }, api, context) {
+        await api.commit(async tx => { (await tx.doc(TodoDoc, api.conversationId)).todos = todos; }, context);
+        const conversationId = await conversations().idOf(api.conversationId);
+        if (conversationId) ctx.emit('changed', { conversationId });
+        return { output: [{ type: 'text', text: todoSummary(todos) }] };
+      },
+    }),
+    effect: 'none',
+  };
+
+  return {
+    name: 'todo',
+    description: 'todo_write: Wivyn keeps a task list for multi-step work, shown above the composer.',
+    sections: [section('todo', () => GUIDE)],
+    tools: [write],
+    methods: serve(contract, {
+      async read({ conversationId }) {
+        const conversation = await conversations().resolve(conversationId);
+        const saved = await ctx.harness().snapshot(TodoDoc, conversation.id, BACKGROUND_CONTEXT);
+        return { conversationId, todos: saved?.todos ?? [] };
+      },
+    }),
+  };
+});

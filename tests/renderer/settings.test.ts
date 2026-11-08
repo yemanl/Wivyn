@@ -71,7 +71,7 @@ test('real Settings sections reconcile a completed save and discard stale draft 
       window.fixture.leave = () => root.render(<p>Conversation</p>);
       window.fixture.mount();
     `, resolveDir: fileURLToPath(new URL('../../apps/pergola/src/settings', import.meta.url)), sourcefile: 'settings-regression.tsx', loader: 'tsx' },
-    bundle: true, write: false, format: 'iife', platform: 'browser',
+    bundle: true, write: false, format: 'iife', platform: 'browser', conditions: ['development'],
     tsconfig: fileURLToPath(new URL('../../apps/pergola/tsconfig.json', import.meta.url)),
     define: { 'process.env.NODE_ENV': '"development"' },
   });

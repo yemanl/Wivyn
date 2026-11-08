@@ -85,7 +85,16 @@ export const streamingText = `我先读了 \`src/summary.ts\`，摘要的逻辑�
 
 export const reasoningText = '用户说空行被算进了字数。先看 countWords 的实现：split(/\\n/) 之后直接取 length，空行会变成空串，确实会被计数。\n要确认测试里有没有覆盖这种情况，再看看全角空格。';
 
+/** The task list of the `work` turn, as Wivyn last wrote it. */
+export const todos = [
+  { content: '读懂 countWords 现在怎么数字数', status: 'completed' as const },
+  { content: '让空行不再计数', status: 'completed' as const },
+  { content: '跑全部测试', status: 'in_progress' as const },
+  { content: '更新摘要长度的说明', status: 'pending' as const },
+];
+
 export const tools = {
+  todo: tool({ name: 'todo_write', contentType: 'json', arguments: { todos } }),
   readDone: tool({
     name: 'read', contentType: 'file', arguments: { path: 'src/words.ts', offset: 1, limit: 12 },
     output: "// 统计一段笔记的字数，用于摘要的长度控制。\nexport function countWords(text: string) {\n  return text.split(/\\n/).length;\n}\n\nexport const LIMIT = 200;",

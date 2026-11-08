@@ -6,7 +6,9 @@ import type { MethodTable } from '@wivyn/accord';
  * `@wivyn/vine`: everything a Vine is written with, built-in or in `~/.wivyn/extensions` (ADR-0017). Trellis resolves
  * this import for user Vines to the same module the built-in Vines use. The guide is docs/VINES.md.
  */
-export { defineTool, hook, section } from '@earendil-works/pi-durable';
+export { defineDoc, defineDocFamily, defineTool, hook, section, type ConversationId } from '@earendil-works/pi-durable';
+/** The context of a commit or read a Vine makes on its own, outside a tool call: in a method, a timer or `start`. */
+export { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 export { Type } from '@earendil-works/pi-ai';
 export { z } from 'zod';
 export { method, VineError } from '@wivyn/accord';

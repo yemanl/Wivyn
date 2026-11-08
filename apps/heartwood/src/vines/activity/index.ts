@@ -1,6 +1,5 @@
-import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { activity, serve, VineError } from '@wivyn/accord';
-import { defineVine } from '@wivyn/vine';
+import { BACKGROUND_CONTEXT as context, defineVine } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
 import { attachActivity } from './stream.js';
 

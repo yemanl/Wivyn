@@ -3,10 +3,8 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { Client, StreamableHTTPClientTransport, specTypeSchemas, type Tool } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { Type } from '@earendil-works/pi-ai';
-import { defineTool, section } from '@earendil-works/pi-durable';
 import { mcp, serve, VineError, type McpServer } from '@wivyn/accord';
-import { defineVine, type VineTool } from '@wivyn/vine';
+import { defineTool, defineVine, section, Type, type VineTool } from '@wivyn/vine';
 
 const serverSchema = z.union([
   z.strictObject({ command: z.string().min(1), args: z.array(z.string()).default([]), env: z.record(z.string(), z.string()).default({}), cwd: z.string().optional() }),
@@ -87,7 +85,7 @@ export default defineVine(async ({ home }) => {
     ...defineTool({
       name, description: found.tool.description ?? name, parameters: Type.Unsafe<Record<string, unknown>>(found.tool.inputSchema), deferred: true, replay: 'unsafe',
       execute: (args, _api, ctx) => call(found.server, found.tool.name, args, ctx.abortSignal),
-    }) as VineTool,
+    }),
     effect: 'unknown',
   }));
   const search: VineTool = { ...defineTool({
@@ -97,7 +95,7 @@ export default defineVine(async ({ home }) => {
       const matches = [...catalog].filter(([name, value]) => terms.every(term => `${name} ${value.tool.description ?? ''}`.toLowerCase().includes(term))).slice(0, 20);
       return { ...text(matches.map(([name, value]) => ({ name, description: value.tool.description, inputSchema: value.tool.inputSchema }))), control: { addTools: matches.map(([name]) => name) } };
     },
-  }) as VineTool, effect: 'none' };
+  }), effect: 'none' };
   const callTool: VineTool = { ...defineTool({
     name: 'tool_call', description: 'Call an MCP tool discovered through tool_search with its exact arguments.', parameters: Type.Object({ name: Type.String(), arguments: Type.Record(Type.String(), Type.Unknown()) }), replay: 'unsafe',
     async execute(args, _api, ctx) {
@@ -105,7 +103,7 @@ export default defineVine(async ({ home }) => {
       if (!found) throw new Error('unknown_tool');
       return call(found.server, found.tool.name, args.arguments, ctx.abortSignal);
     },
-  }) as VineTool, effect: 'unknown' };
+  }), effect: 'unknown' };
 
   return {
     name: 'mcp',

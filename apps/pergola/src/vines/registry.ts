@@ -9,13 +9,14 @@ import { mcpVine } from './mcp';
 import { modelsVine } from './models';
 import { trellisVine } from './trellis';
 import { useVineList } from './trellis/vine-list';
-import type { PergolaVine, SettingsSection, ToolView, VinePage } from './types';
+import { todoVine } from './todo';
+import type { ComposerPart, PergolaVine, SettingsSection, ToolView, VinePage } from './types';
 
 /**
  * The Vines' parts in the window, in Settings order. The shell, Settings and the transcript read them from here and
  * name no Vine themselves; a Vine with a window part adds itself to this list.
  */
-export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine];
+export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine];
 
 /** The page every window has; a Vine's page takes any other id. */
 export const CONVERSATION_PAGE = 'conversation';
@@ -31,6 +32,7 @@ function unique<T>(entries: [string, T][], kind: string): Map<string, T> {
 
 const toolViews = unique(pergolaVines.flatMap(vine => Object.entries(vine.tools ?? {})), 'tool view');
 unique(pergolaVines.flatMap(vine => (vine.settings ?? []).map(section => [section.id, section] as [string, SettingsSection])), 'settings section');
+unique(pergolaVines.flatMap(vine => (vine.composer ?? []).map(part => [part.id, part] as [string, ComposerPart])), 'composer part');
 unique([[CONVERSATION_PAGE, undefined], ...pergolaVines.flatMap(vine => (vine.pages ?? []).map(page => [page.id, page] as [string, VinePage | undefined]))], 'page');
 
 /**
@@ -58,4 +60,10 @@ export function useSettingsSections(): readonly SettingsSection[] {
 export function useVinePages(): readonly VinePage[] {
   const running = useRunning();
   return useMemo(() => running.flatMap(vine => vine.pages ?? []), [running]);
+}
+
+/** What the Vines that run pin above the composer, in registry order. */
+export function useComposerParts(): readonly ComposerPart[] {
+  const running = useRunning();
+  return useMemo(() => running.flatMap(vine => vine.composer ?? []), [running]);
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { defineDoc } from '@earendil-works/pi-durable';
 import { ConversationMetadataSchema, SubmissionSchema } from '@wivyn/accord';
+import { defineDoc } from '@wivyn/vine';
 
 /** Every conversation starts with this title; only a conversation still carrying it is named automatically. */
 export const DEFAULT_TITLE = 'Conversation';
