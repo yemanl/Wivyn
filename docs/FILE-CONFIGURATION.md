@@ -46,7 +46,7 @@ The burgeon Vine seeds `~/.wivyn/extensions/pele/index.ts` (Mermaid diagram guid
 
 ## Memory
 
-Memory is Markdown in the home, kept by the hiraeth Vine ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, and a change reaches the next request.
+Memory is Markdown in the home, kept by the hiraeth and vesper Vines ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, and a change reaches the next request.
 
 | File | Holds | In the prompt |
 | --- | --- | --- |
@@ -54,8 +54,11 @@ Memory is Markdown in the home, kept by the hiraeth Vine ([ADR-0018](DECISIONS/0
 | `MEMORY.md` | Lasting facts and lessons | Always, up to 12,000 characters |
 | `projects/<key>/MEMORY.md` | One project's conventions, commands and pitfalls | In that project's conversations, up to 12,000 characters |
 | `memory/YYYY-MM-DD.md` | The day's notes, in local time | Never |
+| `VESPER.md` | What Vesper did to memory and why, one dated section per run | Never |
 
 A project's key is the base name of its directory, a dash and the first eight hex digits of the SHA-256 of its canonical path, for example `wivyn-3f2a9c1b`. A longer file is cut at its limit and ends with `[truncated: read <path> for the rest]`. The prompt also tells Wivyn which file holds what and gives their paths. Switching hiraeth off in Settings → Vines takes all of it out of the prompt and leaves the files alone.
+
+Before a conversation is compacted, the vesper Vine reads the part about to be summarized away and adds what today's note does not have yet, with one request to the default model, as points under the time, the conversation's title and its project. The compaction does not wait for it. Every run adds a section to `VESPER.md`, including one that could not reach the model. With no model configured Vesper does nothing; switching it off in Settings → Vines stops it, and switching hiraeth off switches it off too.
 
 Wivyn finds what is not in the prompt with two tools. `memory_search` looks through every memory file above (and `VESPER.md`) by paragraph and returns paths, lines and snippets; `session_search` looks through the owner's and Wivyn's messages in every other conversation, optionally in one project directory, and returns titles, times and snippets. Tool output is not searched. Every word of a query must appear; words match inside text, so Chinese needs no spaces, and words shorter than three characters fall back to a substring match. The index is `~/.wivyn/vines/hiraeth/index.sqlite` (SQLite FTS5 with the trigram tokenizer). It is brought up to date before each search, and deleting it is always safe: the next search rebuilds it from the files and conversations.
 

@@ -22,9 +22,10 @@ In install order:
 - **graft**: file Skills from `~/.wivyn/skills`.
 - **burgeon**: seeds every Vine in `seeds/` (Pele and Web, real typed files) once and tells the model how to write a Vine, pointing it at the guide.
 - **changes**: durable per-turn Git project deltas and known-write intent for `files` tools (WIVYN-43). Conversations shows its deltas when it runs.
-- **models**: the model configuration from `~/.wivyn/config.json` or the environment, readiness, discovery, tests and the composer. Provides the models and the compaction settings.
+- **models**: the model configuration from `~/.wivyn/config.json` or the environment, readiness, discovery, tests and the composer. Provides the models and the compaction settings. Its api's `complete` makes one request to the default model for a Vine that needs a model of its own.
 - **pins**: pinned conversations.
 - **title**: names a new conversation from its first message.
+- **vesper**: reflects on memory ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)). Before a compaction it asks the default model for what the part being summarized away adds to today's note and appends it through hiraeth, logging each run in `VESPER.md`; it never holds up or changes the compaction. It requires hiraeth.
 - **activity**: the live tool activity stream.
 - **conversations**: the registry, admissions, the transcript snapshot, submit and cancel. Its api gives other Vines the conversation list and each conversation's messages after a given entry. It starts last because it resumes the saved work.
 

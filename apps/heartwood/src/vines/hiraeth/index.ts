@@ -1,9 +1,9 @@
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { hiraeth as contract, serve, type MemoryHit, type SessionHit } from '@wivyn/accord';
 import { defineTool, defineVine, promptFile, section, Type, type VineTool } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
-import { memoryPaths, type MemoryPaths } from './paths.js';
+import { localDay, localTime, memoryPaths, type MemoryPaths } from './paths.js';
 import { memoryFiles, openSearchIndex, type SearchIndex } from './search.js';
 
 /** Characters of each file in the prompt; Vesper keeps the curated files under them (ADR-0018). */
@@ -15,7 +15,21 @@ export type HiraethApi = {
   paths(cwd?: string): MemoryPaths;
   /** Memory paragraphs and past messages that contain every word of `query`, the index brought up to date first. */
   search(query: string, options?: { project?: string | undefined; except?: string | undefined; limit?: number }): Promise<{ memory: MemoryHit[]; sessions: SessionHit[] }>;
+  /** Today's note; empty before anything is written to it. */
+  today(): Promise<string>;
+  /** Add a section to today's note, which opens with the day as its title. */
+  note(text: string): Promise<void>;
+  /** Add a section to VESPER.md, headed with the time and `title`: what a curator changed in memory and why, one line each. */
+  log(title: string, lines: readonly string[]): Promise<void>;
 };
+
+/** A file's text; empty when it does not exist. */
+async function textOf(file: string): Promise<string> {
+  try { return await readFile(file, 'utf8'); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw error;
+  }
+}
 
 /** How Wivyn keeps its memory: which file holds what, where it is, and when to write. */
 function guide(paths: MemoryPaths): string {
@@ -39,13 +53,38 @@ const lines = (items: readonly string[], none: string) => items.length ? items.j
  * Hiraeth: memory as files in the home (ADR-0018). It puts the owner profile, the curated memory and the project's
  * memory in every prompt, after Mien's sections, tells Wivyn where each kind of memory goes, and searches all memory
  * files and past conversations through a full-text index in its own directory. It never calls a model and adds no
- * tool for writing: Wivyn writes the files with its own tools, and so can the owner.
+ * tool for writing: Wivyn writes the files with its own tools, and so can the owner. Vesper, the curator, adds to the
+ * daily note and its log through the api.
  */
 export default defineVine(ctx => {
   const { home } = ctx;
   const paths = (cwd?: string) => memoryPaths(home, cwd);
   let index: SearchIndex | undefined;
   let queue = Promise.resolve();
+  let writes = Promise.resolve();
+
+  /** Append `text` to `file` after a blank line; a missing file, or folder, is made, the file starting with `title`. One append at a time. */
+  function append(file: string, title: string, text: string) {
+    const task = writes.then(async () => {
+      await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+      const current = await textOf(file);
+      const gap = !current ? `${title}\n\n` : current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n';
+      await appendFile(file, `${gap}${text.trim()}\n`, { mode: 0o600 });
+    });
+    writes = task.then(() => {}, () => {});
+    return task;
+  }
+
+  function note(text: string) {
+    const now = new Date();
+    return append(memoryPaths(home, undefined, now).today, `# ${localDay(now)}`, text);
+  }
+
+  function log(title: string, lines: readonly string[]) {
+    const now = new Date();
+    const line = (text: string) => text.replace(/\s+/g, ' ').trim();
+    return append(paths().vesper, '# Vesper', [`## ${localDay(now)} ${localTime(now)} · ${line(title)}`, ...lines.map(text => `- ${line(text)}`)].join('\n'));
+  }
 
   /** One search at a time: each brings the index up to date before it reads. */
   function search(query: string, { project, except, limit = HITS }: Parameters<HiraethApi['search']>[1] & object = {}) {
@@ -105,14 +144,14 @@ export default defineVine(ctx => {
     ],
     tools: [memorySearch, sessionSearch],
     methods: serve(contract, { search: ({ query, project }) => search(query, { project }) }),
-    api: { paths, search } satisfies HiraethApi,
+    api: { paths, search, today: () => textOf(paths().today), note, log } satisfies HiraethApi,
     async start() {
       for (const folder of ['memory', 'projects']) await mkdir(join(home, folder), { recursive: true, mode: 0o700 });
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });
       index = await openSearchIndex(join(ctx.directory, 'index.sqlite'));
     },
     async stop() {
-      await queue;
+      await Promise.all([queue, writes]);
       index?.close();
       index = undefined;
     },

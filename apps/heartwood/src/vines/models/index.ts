@@ -3,18 +3,31 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { ComposerValueSchema, models, serve, VineError, type AgentReadiness, type ModelProbeInput } from '@wivyn/accord';
 import { defineVine, type VineFactory } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
-import { openConfigFile, type ProviderConfiguration } from './configuration.js';
+import { openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
 import { ModelProbeError, probeModel } from './probe.js';
 
-export type { ProviderConfiguration } from './configuration.js';
 type ModelRef = { provider: string; modelId: string };
 
 /** What other Vines get from `use('models')`. */
+/** One request to the default model outside any conversation. */
+export type CompletionRequest = {
+  system: string;
+  /** The one user message. Untrusted text goes inside JSON in it, and the system prompt says so. */
+  input: string;
+  maxTokens: number;
+  timeoutMs: number;
+  signal: AbortSignal;
+  temperature?: number;
+};
+
 export type ModelsApi = {
   readiness(): AgentReadiness;
-  /** The current providers and default model, for a Vine that calls a model itself. */
-  configuration(): ProviderConfiguration;
+  /**
+   * One request to the default model, for a Vine that needs a model of its own: the reply's text, or undefined while
+   * no model is ready. A request that fails or does not finish throws. It is not retried.
+   */
+  complete(request: CompletionRequest): Promise<string | undefined>;
   /** The model a conversation should use: its saved choice while that model still exists, otherwise the default. */
   modelFor(saved: ModelRef | undefined): ModelRef | undefined;
   /** Called after the owner saves a new configuration. */
@@ -69,7 +82,13 @@ export function modelsVine({ env = process.env }: { env?: NodeJS.ProcessEnv } = 
       },
       api: {
         readiness,
-        configuration: () => current,
+        async complete({ system, input, maxTokens, timeoutMs, signal, temperature = 0.2 }) {
+          const model = readiness() === 'ready' && current.model ? current.models.getModel(current.model.provider, current.model.modelId) : undefined;
+          if (!model) return undefined;
+          const result = await current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens, temperature, timeoutMs, maxRetries: 0 });
+          if (result.stopReason !== 'stop') throw new Error(result.errorMessage ?? `the model stopped with ${result.stopReason}`);
+          return result.content.map(block => block.type === 'text' ? block.text : '').join('');
+        },
         modelFor: saved => saved && current.models.getModel(saved.provider, saved.modelId) ? saved : current.model,
         onChange: listener => { listeners.push(listener); },
       } satisfies ModelsApi,

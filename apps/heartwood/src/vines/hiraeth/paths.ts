@@ -25,10 +25,16 @@ export function projectKey(cwd: string): string {
   return `${basename(cwd) || 'root'}-${createHash('sha256').update(cwd).digest('hex').slice(0, 8)}`;
 }
 
+const pad = (value: number) => String(value).padStart(2, '0');
+
 /** `YYYY-MM-DD` in local time. */
 export function localDay(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** `HH:MM` in local time. */
+export function localTime(date: Date): string {
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** The memory files for a conversation in `cwd`, or outside any project. */

@@ -103,6 +103,11 @@ The context gives:
 
 `api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `stop()` runs when the Vine is replaced, deleted, switched off or Heartwood closes, and should release what the factory and `start` acquired. A Vine that registers itself with another Vine's `api` unregisters in `stop`.
 
+Two built-in apis are made for other Vines:
+
+- `use('models').complete({ system, input, maxTokens, timeoutMs, signal })` makes one request to the default model and resolves to the reply's text, or to `undefined` while no model is configured. A request that fails or stops early throws; it is not retried. Put untrusted text inside JSON in `input` and say so in `system`. The title and vesper Vines call models this way.
+- `use('hiraeth')` gives `paths(cwd)`, `search(query)`, `today()`, `note(text)` (a section added to today's note) and `log(title, lines)` (a section added to `VESPER.md`). A Vine that writes memory declares `requires: ['hiraeth']`.
+
 ## Switching a Vine off
 
 Every Vine has a switch in Settings → Vines. The switches are kept in `~/.wivyn/vines.json` as `{ "off": ["title"] }`, and editing that file by hand works too. A change takes effect at once, without a restart:

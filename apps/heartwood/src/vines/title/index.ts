@@ -1,6 +1,6 @@
 import { defineVine } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
-import type { ModelsApi, ProviderConfiguration } from '../models/index.js';
+import type { ModelsApi } from '../models/index.js';
 
 export const TITLE_LIMITS = { inputChars: 2_000, outputChars: 40, milliseconds: 20_000 } as const;
 
@@ -27,21 +27,6 @@ export function cleanTitle(text: string): string | undefined {
   return chars.length > TITLE_LIMITS.outputChars ? chars.slice(0, TITLE_LIMITS.outputChars).join('').trim() : title;
 }
 
-/** One short model call that names a conversation from its first message; undefined without a configured model. */
-function titleInference(provider: ProviderConfiguration) {
-  if (provider.readiness !== 'ready' || !provider.model) return undefined;
-  const model = provider.models.getModel(provider.model.provider, provider.model.modelId);
-  if (!model) return undefined;
-  return async (message: string, signal: AbortSignal): Promise<string | undefined> => {
-    const result = await provider.models.completeSimple(model, {
-      systemPrompt: prompt,
-      messages: [{ role: 'user', content: JSON.stringify({ untrustedUserMessage: [...message].slice(0, TITLE_LIMITS.inputChars).join('') }), timestamp: 0 }],
-    }, { signal, maxTokens: 200, temperature: 0.2, timeoutMs: TITLE_LIMITS.milliseconds, maxRetries: 0 });
-    if (result.stopReason !== 'stop') return undefined;
-    return cleanTitle(result.content.map(block => block.type === 'text' ? block.text : '').join(''));
-  };
-}
-
 /**
  * Title: names a new conversation from its first message with one extra model call (WIVYN-51). Best effort and off
  * the admission path: a failed or late name leaves the default, and an owner's rename always wins.
@@ -52,11 +37,16 @@ export default defineVine(ctx => {
   let unsubscribe = () => {};
 
   function name(conversationId: string, message: string) {
-    const infer = titleInference(ctx.use<ModelsApi>('models').configuration());
-    if (!infer || stopped) return;
+    const models = ctx.use<ModelsApi>('models');
+    if (models.readiness() !== 'ready' || stopped) return;
     const controller = new AbortController();
     naming.add(controller);
-    void infer(message, controller.signal)
+    void models.complete({
+      system: prompt,
+      input: JSON.stringify({ untrustedUserMessage: [...message].slice(0, TITLE_LIMITS.inputChars).join('') }),
+      maxTokens: 200, timeoutMs: TITLE_LIMITS.milliseconds, signal: controller.signal,
+    })
+      .then(reply => reply === undefined ? undefined : cleanTitle(reply))
       .then(title => title === undefined || controller.signal.aborted ? undefined : ctx.use<ConversationsApi>('conversations').nameIfUntitled(conversationId, title))
       .catch(() => {})
       .finally(() => naming.delete(controller));
