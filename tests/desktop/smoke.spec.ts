@@ -227,6 +227,20 @@ test('a sent message is answered once and survives a full quit', async ({ deskto
   expect(desktop.calls()).toBe(1);
 });
 
+test("Heartwood's memory index runs on Electron's SQLite: Chinese memory and past messages are found", async ({ desktop }) => {
+  const { page } = await desktop.launch();
+  await expect(composer(page)).toBeVisible();
+  await writeFile(join(desktop.home, 'MEMORY.md'), '# 记忆\n\n主人喜欢喝乌龙茶。');
+  await sendMessage(page, '记住：发布前先跑冒烟测试。');
+  await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(1);
+  type Found = { memory: { path: string; line: number }[]; sessions: { role: string; snippet: string }[] };
+  const memory = await value<Found>(page, 'hiraeth', 'search', { query: '乌龙茶' });
+  expect(memory.memory).toEqual([expect.objectContaining({ path: join(desktop.home, 'MEMORY.md'), line: 3 })]);
+  expect((await value<Found>(page, 'hiraeth', 'search', { query: '乌龙' })).memory).toHaveLength(1);
+  const sessions = await value<Found>(page, 'hiraeth', 'search', { query: '冒烟测试' });
+  expect(sessions.sessions).toEqual([expect.objectContaining({ role: 'owner', snippet: '记住：发布前先跑冒烟测试。' })]);
+});
+
 test('a real file change opens its durable diff after a full quit', async ({ desktop }) => {
   desktop.mode('changes');
   let { page } = await desktop.launch();

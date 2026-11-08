@@ -15,7 +15,7 @@ A Vine (`@wivyn/vine`, in `packages/vine`; guide in [VINES](../../docs/VINES.md)
 In install order:
 
 - **mien**: the system prompt from `~/.wivyn/SOUL.md` (seeded), the project's `AGENTS.md`/`CLAUDE.md` and the environment.
-- **hiraeth**: memory as files ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)): `USER.md`, `MEMORY.md` and the project's `projects/<key>/MEMORY.md` in every prompt, within their limits, and where each kind of memory goes. Its api gives the paths to other Vines.
+- **hiraeth**: memory as files ([ADR-0018](../../docs/DECISIONS/0018-hiraeth-memory.md)): `USER.md`, `MEMORY.md` and the project's `projects/<key>/MEMORY.md` in every prompt, within their limits, and where each kind of memory goes. `memory_search` and `session_search` search every memory file and past conversations through an FTS5 trigram index in `~/.wivyn/vines/hiraeth`, brought up to date before each search; the window searches through its `search` method. Its api gives the paths and search to other Vines.
 - **tendril**: Pi Durable `read`/`write`/`edit`/`bash`, ungated, in the saved project directory or the home directory. Provides the execution environment.
 - **ask**: `ask_owner`, answered durably by the owner ([ADR-0016](../../docs/DECISIONS/0016-ask-owner.md)).
 - **mcp**: MCP servers from `mcp.json` with deferred tool discovery.
@@ -26,7 +26,7 @@ In install order:
 - **pins**: pinned conversations.
 - **title**: names a new conversation from its first message.
 - **activity**: the live tool activity stream.
-- **conversations**: the registry, admissions, the transcript snapshot, submit and cancel. It starts last because it resumes the saved work.
+- **conversations**: the registry, admissions, the transcript snapshot, submit and cancel. Its api gives other Vines the conversation list and each conversation's messages after a given entry. It starts last because it resumes the saved work.
 
 ## Lifecycle
 

@@ -1,8 +1,12 @@
 # Implementation status
 
+## Memory search (WIVYN-60)
+
+hiraeth adds `memory_search` (memory files by paragraph: path, line, snippet) and `session_search` (the owner's and Wivyn's messages in other conversations: title, time, snippet, optionally one project), both `effect: 'none'`, and the `hiraeth.search` method for the coming page. The index is its own `~/.wivyn/vines/hiraeth/index.sqlite`, SQLite FTS5 with the trigram tokenizer: changed files are re-indexed and only new messages are read before each search, and a deleted or unreadable index is rebuilt. Every query word must match; words under three characters fall back to a substring match, so two-character Chinese queries work. The conversations Vine's api gained `list`, `messages(id, after)` and `idOf`, so hiraeth reads conversations without knowing Pi entries. FTS5 trigram works in Node 22.22 and in Electron 44.7's Node 24.21, checked by the desktop E2E.
+
 ## Memory files in the prompt (WIVYN-59)
 
-The built-in hiraeth Vine follows Mien and puts `USER.md` (8,000 characters), `MEMORY.md` (12,000) and the conversation's project memory, `projects/<key>/MEMORY.md` (12,000), in every prompt. A longer file is cut and names itself for the rest. Its own `remembering` section tells Wivyn which file holds what, with their paths and today's note, and Wivyn writes them with `write` and `edit`; hiraeth adds no tool. Its api `paths(cwd)` gives the files to other Vines. Mien no longer reads `USER.md`. `promptFile(path, limit)` in `@wivyn/vine` reads a bounded file for any Vine's section. Switching hiraeth off removes all of it from the prompt. Search, Vesper and the page are next (WIVYN-60–64).
+The built-in hiraeth Vine follows Mien and puts `USER.md` (8,000 characters), `MEMORY.md` (12,000) and the conversation's project memory, `projects/<key>/MEMORY.md` (12,000), in every prompt. A longer file is cut and names itself for the rest. Its own `remembering` section tells Wivyn which file holds what, with their paths and today's note, and Wivyn writes them with `write` and `edit`; hiraeth adds no tool. Its api `paths(cwd)` gives the files to other Vines. Mien no longer reads `USER.md`. `promptFile(path, limit)` in `@wivyn/vine` reads a bounded file for any Vine's section. Switching hiraeth off removes all of it from the prompt. Vesper and the page are next (WIVYN-61–64).
 
 ## One switch for every Vine (WIVYN-81)
 
@@ -10,7 +14,7 @@ Settings → Vines has a switch for every Vine that is not essential, and Trelli
 
 ## Memory decision (WIVYN-58)
 
-[ADR-0018](DECISIONS/0018-hiraeth-memory.md) is accepted. Memory is files in the home (`USER.md`, `MEMORY.md`, project memory, daily notes, `VESPER.md`). Two built-in Vines keep it: `hiraeth` (prompt sections, an FTS5 trigram index in its own directory, search tools, the page) and `vesper` (notes before compaction, daily consolidation, Skill drafts). WIVYN-59 built the files and the prompt; WIVYN-60–64 build the rest on the switch from WIVYN-81.
+[ADR-0018](DECISIONS/0018-hiraeth-memory.md) is accepted. Memory is files in the home (`USER.md`, `MEMORY.md`, project memory, daily notes, `VESPER.md`). Two built-in Vines keep it: `hiraeth` (prompt sections, an FTS5 trigram index in its own directory, search tools, the page) and `vesper` (notes before compaction, daily consolidation, Skill drafts). WIVYN-59 and WIVYN-60 built the files, the prompt and search; WIVYN-61–64 build the rest on the switch from WIVYN-81.
 
 ## Coding evaluation (WIVYN-57)
 
@@ -127,6 +131,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Trellis (WIVYN-78) | Heartwood is Trellis plus built-in Vines; user Vines serve methods, events, api and lifecycle; effect-based tool wraps; `models.readiness` replaces `trellis.health` | Trellis tests (hot reload, keep-on-failure, methods, api, events, wraps, admission, lock, close), every Vine's tests through the typed clients, isolated desktop E2E |
 | Pergola Vine registry (WIVYN-79) | Tool views by tool name and Settings sections per Vine; the ask card is the ask Vine's view; Settings gains MCP and a detailed Vines list | Renderer Settings regression, Pergola typecheck and build, isolated desktop E2E over every Settings section |
 | Writing Vines (WIVYN-80) | `@wivyn/vine` for built-in and user Vines; seeds as typed files; the VINES guide | User Vine test through real turns, method, event and unload; desktop E2E running a user Vine's method from Settings |
+| Memory search (WIVYN-60) | `memory_search`, `session_search`, `hiraeth.search`; FTS5 trigram index in hiraeth's directory, incremental, rebuildable; conversations api `list`/`messages`/`idOf` | Index tests (file changes, Chinese of one to three characters, AND of words, literal wildcards, rebuild, corrupt index, incremental messages, project filter); real-Harness `session_search` call; desktop E2E on Electron's SQLite |
 | Memory files (WIVYN-59) | hiraeth: `USER.md`, `MEMORY.md` and project memory in the prompt with limits; the guide to which file holds what; `paths(cwd)`; `promptFile` | Real-Harness test: memory written in one conversation reaches the next in the same project, not another project or no project, and leaves when hiraeth is off; truncation |
 | Vine switch (WIVYN-81) | `trellis.switch` and `trellis.changed`; `vines.json`; `requires`, `essential`, `ctx.has`; Settings switches and hidden sections; `WIVYN_AUTO_TITLE` removed | Trellis tests (switch, requires order, fresh instances, prompt order, hand edits, invalid file, essential refusal, start off), a real turn without and with `ask_owner`, isolated desktop E2E switching title and MCP |
 | Coding evaluation (WIVYN-57) | `pnpm eval`: ten tasks from finished issues, hidden tests, request and token counting from outside | Every patch checked (original passes, patched fails); fake-model dry run; real baseline not run |

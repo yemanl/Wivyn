@@ -40,6 +40,27 @@ export function contentType(tool: VineTool | undefined, details: JsonValue | nul
 const contentText = (content: string | readonly Block[]) => typeof content === 'string'
   ? content : content.map(block => block.type === 'text' ? block.text ?? '' : '[image]').join('\n');
 
+/** One message the owner or Wivyn wrote: the entry it is in, so a reader can continue after it, and its time. */
+export type ConversationMessage = { readonly entry: number; readonly role: 'owner' | 'wivyn'; readonly text: string; readonly at: string };
+
+/** The owner's and Wivyn's text in `entries`, oldest first; tool calls, their output and reasoning are left out. */
+export function messagesOf(entries: readonly EntryRecord[]): ConversationMessage[] {
+  const messages: ConversationMessage[] = [];
+  for (const entry of entries) {
+    for (const message of entry.model ?? []) {
+      const at = new Date(message.timestamp).toISOString();
+      if (entry.kind === 'pi.user' && message.role === 'user') {
+        const text = contentText(message.content as string | Block[]).trim();
+        if (text) messages.push({ entry: entry.id, role: 'owner', text, at });
+      } else if (entry.kind === 'pi.assistant' && message.role === 'assistant') {
+        const text = (message.content as Block[]).flatMap(block => block.type === 'text' && block.text ? [block.text] : []).join('\n\n').trim();
+        if (text) messages.push({ entry: entry.id, role: 'wivyn', text, at });
+      }
+    }
+  }
+  return messages;
+}
+
 /**
  * Projects a conversation's Rings into ordered transcript items: committed entries first, then the in-flight
  * generation and running tools from `pi.live`, marked `live`. `ledger` and `records` are the admission ledger and

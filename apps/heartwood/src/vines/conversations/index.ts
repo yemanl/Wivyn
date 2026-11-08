@@ -1,17 +1,28 @@
-import { AgentDoc, configure, type Conversation, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
+import { AgentDoc, configure, type Conversation, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, VineError, type ConversationUpdate, type Submission, type TranscriptPage } from '@wivyn/accord';
+import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, VineError, type ConversationMetadata, type ConversationUpdate, type Submission, type TranscriptPage } from '@wivyn/accord';
 import { defineVine } from '@wivyn/vine';
 import type { ChangesApi } from '../changes/index.js';
 import type { ModelsApi } from '../models/index.js';
 import { projectBranch, projectDirectory } from './project.js';
 import { Admissions, DEFAULT_TITLE, LedgerSchema, newEntry, Registry, RegistrySchema, Selection, type Entry } from './registry.js';
-import { projectTranscript, transcriptPage, turnStatus } from './transcript.js';
+import { messagesOf, projectTranscript, transcriptPage, turnStatus, type ConversationMessage } from './transcript.js';
+
+export type { ConversationMessage } from './transcript.js';
 
 /** What other Vines get from `use('conversations')`. */
 export type ConversationsApi = {
   /** The Pi Durable conversation behind a public ID; `unknown_conversation` otherwise. */
   resolve(conversationId: string): Promise<Conversation>;
+  /** The public ID of a Pi Durable conversation; undefined for one that is not registered. */
+  idOf(native: Conversation['id']): Promise<string | undefined>;
+  /** Every conversation's public metadata, the archived ones included. */
+  list(): Promise<ConversationMetadata[]>;
+  /**
+   * The owner's and Wivyn's messages in the entries after `after`, oldest first, and the last entry read, so an index
+   * reads only what is new. Tool calls, their output and reasoning are left out.
+   */
+  messages(conversationId: string, after?: number): Promise<{ messages: ConversationMessage[]; last: number | undefined }>;
   /** Every registered public ID; read inside `tx` when given, so a check and a write share one commit. */
   ids(tx?: Tx): Promise<string[]>;
   /** The conversation's admitted request IDs, oldest first. */
@@ -95,18 +106,24 @@ export default defineVine(ctx => {
     return handles;
   }
 
+  /** A conversation's entries after `after`, oldest first. */
+  async function entriesOf(conversation: Conversation, after?: number) {
+    const entries: EntryRecord[] = [];
+    let cursor: Parameters<typeof conversation.entries>[2];
+    do {
+      const read = await conversation.entries({ order: 'ascending', ...(after === undefined ? {} : { minEntryId: (after + 1) as EntryId }) }, 500, cursor, context);
+      entries.push(...read.items);
+      cursor = read.next;
+    } while (cursor);
+    return entries;
+  }
+
   async function snapshot(conversationId: string, page?: TranscriptPage) {
     const { conversation } = await find(conversationId);
     const deltas = ctx.has('changes') ? await ctx.use<ChangesApi>('changes').turns(conversation.id) : [];
     const stored = await ledger(conversation);
     const records = await conversation.commit(async tx => Promise.all(stored.requests.map(request => tx.submissionByRequest(conversation.id, request.requestId))), context);
-    const entries: EntryRecord[] = [];
-    let cursor: Parameters<typeof conversation.entries>[2];
-    do {
-      const read = await conversation.entries({ order: 'ascending' }, 500, cursor, context);
-      entries.push(...read.items);
-      cursor = read.next;
-    } while (cursor);
+    const entries = await entriesOf(conversation);
     const state = await conversation.viewState(context);
     let live: LiveState;
     try { live = structuredClone((state.value.docs['pi.live'] ?? {}) as LiveState); } finally { state.dispose(); }
@@ -171,6 +188,12 @@ export default defineVine(ctx => {
     description: 'Conversations, their messages and transcripts.',
     api: {
       resolve: async conversationId => (await find(conversationId)).conversation,
+      idOf: async native => (await registry()).conversations.find(entry => entry.nativeId === native)?.conversationId,
+      list: async () => (await registry()).conversations.map(publicEntry),
+      async messages(conversationId, after) {
+        const entries = await entriesOf((await find(conversationId)).conversation, after);
+        return { messages: messagesOf(entries), last: entries.at(-1)?.id ?? after };
+      },
       ids: async tx => (tx ? RegistrySchema.parse(await tx.doc(Registry)) : await registry()).conversations.map(entry => entry.conversationId),
       requestIds: async conversationId => (await ledger((await find(conversationId)).conversation)).requests.map(request => request.requestId),
       nameIfUntitled: (conversationId, title) => serialize(async () => {

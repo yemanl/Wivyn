@@ -94,3 +94,41 @@ test('a memory file over its limit is cut and names the file for the rest', asyn
     } finally { await heartwood.close(); }
   } finally { await model.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('session_search finds what was said in an earlier conversation, not in the one asking, and survives a rebuilt index', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-hiraeth-sessions-'));
+  // Asked where the deploy script is, the model searches past conversations once and then answers.
+  const model = await gateway((body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const asking = JSON.stringify(body.messages.at(-1)).includes('部署脚本在哪');
+    if (asking) response.end(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'search_1', type: 'function', function: { name: 'session_search', arguments: JSON.stringify({ query: '部署脚本' }) } }] }) + chunk({}, 'tool_calls') + 'data: [DONE]\n\n');
+    else response.end(streamed('好的，记下了。'));
+  });
+  const heartwood = await openHeartwood(root, { env: model.env() });
+  const send = async (conversationId: string, message: string) => {
+    await heartwood.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message }));
+    return settled(heartwood, conversationId);
+  };
+  try {
+    const earlier = await heartwood.root();
+    await heartwood.conversations.update({ action: 'rename', conversationId: earlier, title: '发布流程' });
+    await send(earlier, '我们把部署脚本放在 scripts/deploy.sh，记住它。');
+
+    const later = randomUUID();
+    await heartwood.conversations.create({ conversationId: later });
+    const snapshot = await send(later, '部署脚本在哪？');
+    const call = snapshot.items.find(item => item.type === 'tool' && item.name === 'session_search');
+    assert.ok(call?.type === 'tool' && call.status === 'done');
+    assert.match(call.output, /^发布流程 · .+ · owner\n {2}我们把部署脚本放在 scripts\/deploy\.sh/);
+    assert.ok(!call.output.includes('部署脚本在哪'), 'the asking conversation is left out');
+
+    const found = await heartwood.hiraeth.search({ query: '部署脚本' });
+    assert.deepEqual(found.sessions.map(hit => hit.conversationId).sort(), [earlier, later].sort(), 'the window searches every conversation');
+
+    // Off, the index can be deleted; on again, it is rebuilt and finds the same.
+    await heartwood.trellis.switch({ name: 'hiraeth', on: false });
+    await rm(join(root, 'home', 'vines', 'hiraeth', 'index.sqlite'));
+    await heartwood.trellis.switch({ name: 'hiraeth', on: true });
+    assert.deepEqual(await heartwood.hiraeth.search({ query: '部署脚本' }), found);
+  } finally { await heartwood.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
+});
