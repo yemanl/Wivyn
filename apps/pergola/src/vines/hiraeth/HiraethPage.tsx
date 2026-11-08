@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { PencilLine, Search, Trash2, X } from 'lucide-react';
-import { hiraeth, readEvent, type MemoryFile, type MemoryHit, type SessionHit } from '@wivyn/accord';
+import { hiraeth, type MemoryFile, type MemoryHit, type SessionHit } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { bridge, vines } from '@/lib/bridge';
+import { listen } from '@/lib/bridge';
 import { cn } from '@/lib/utils';
 import { Markdown } from '@/markdown/Markdown';
 import { useWorkspace } from '@/app-shell/workspace';
 import type { VinePageProps } from '../types';
 import { memoryGroups, memoryLabel, memoryPurpose } from './memory-groups';
+import { hiraethClient } from './client';
 
 type Found = { query: string; memory: MemoryHit[]; sessions: SessionHit[] };
 type Editing = { draft: string; changedElsewhere: boolean };
@@ -38,7 +39,7 @@ export function HiraethPage({ active }: VinePageProps) {
 
   const loadFiles = useCallback(async () => {
     try {
-      const listed = (await vines.hiraeth.files({})).files;
+      const listed = (await hiraethClient.files({})).files;
       setFiles(listed);
       setSelected(current => current && listed.some(item => item.path === current) ? current : listed[0]?.path);
       setError('');
@@ -47,14 +48,13 @@ export function HiraethPage({ active }: VinePageProps) {
 
   const loadText = useCallback(async (path: string | undefined) => {
     if (!path) return setText(undefined);
-    try { setText((await vines.hiraeth.read({ path })).text); } catch { setText(undefined); setError('这个文件读取失败。'); }
+    try { setText((await hiraethClient.read({ path })).text); } catch { setText(undefined); setError('这个文件读取失败。'); }
   }, []);
 
   useEffect(() => { if (active) void loadFiles(); }, [active, loadFiles]);
   useEffect(() => { void loadText(selected); }, [selected, loadText]);
   // Any change on disk, by Wivyn, Vesper or another program: the list and the open file follow, unless a draft is open.
-  useEffect(() => bridge().on(event => {
-    if (!readEvent(hiraeth, 'changed', event)) return;
+  useEffect(() => listen(hiraeth, 'changed', () => {
     void loadFiles();
     if (editingRef.current) setEditing(current => current && { ...current, changedElsewhere: true });
     else void loadText(selectedRef.current);
@@ -71,7 +71,7 @@ export function HiraethPage({ active }: VinePageProps) {
   async function save() {
     if (!file || !editing) return;
     try {
-      await vines.hiraeth.write({ path: file.path, text: editing.draft });
+      await hiraethClient.write({ path: file.path, text: editing.draft });
       setText(editing.draft);
       setEditing(undefined);
       setError('');
@@ -81,7 +81,7 @@ export function HiraethPage({ active }: VinePageProps) {
   async function remove() {
     if (!file) return;
     try {
-      await vines.hiraeth.remove({ path: file.path });
+      await hiraethClient.remove({ path: file.path });
       setDeleting(false);
       setText('');
       await loadFiles();
@@ -91,7 +91,7 @@ export function HiraethPage({ active }: VinePageProps) {
   async function search() {
     const words = query.trim();
     if (!words) return setFound(undefined);
-    try { setFound({ query: words, ...await vines.hiraeth.search({ query: words }) }); setError(''); } catch { setError('搜索失败，请重试。'); }
+    try { setFound({ query: words, ...await hiraethClient.search({ query: words }) }); setError(''); } catch { setError('搜索失败，请重试。'); }
   }
 
   function keys(event: KeyboardEvent) {

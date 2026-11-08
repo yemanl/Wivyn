@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { readEvent, trellis, type VineStatus } from '@wivyn/accord';
-import { bridge, vines } from '@/lib/bridge';
+import { trellis, type VineStatus } from '@wivyn/accord';
+import { listen } from '@/lib/bridge';
+import { trellisClient } from './client';
 
 type VineList = {
   /** Every Vine Trellis knows; undefined until the first read answers. */
@@ -14,7 +15,7 @@ const useStore = create<VineList>(() => ({ list: undefined, failed: false }));
 
 /** Read the list again from Trellis. */
 export async function reloadVines(): Promise<void> {
-  try { useStore.setState({ list: await vines.trellis.vines({}), failed: false }); } catch { useStore.setState({ failed: true }); }
+  try { useStore.setState({ list: await trellisClient.vines({}), failed: false }); } catch { useStore.setState({ failed: true }); }
 }
 
 let watching = false;
@@ -24,7 +25,7 @@ export function useVineList(): VineList {
   useEffect(() => {
     if (watching) return;
     watching = true;
-    bridge().on(event => { if (readEvent(trellis, 'changed', event)) void reloadVines(); });
+    listen(trellis, 'changed', () => void reloadVines());
     void reloadVines();
   }, []);
   return useStore();

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { FileSkill } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
-import { vines } from '@/lib/bridge';
 import type { SettingsSectionProps } from '../types';
+import { graftClient } from './client';
 
 /** Who wrote a Skill: the owner, unless a Vine drafted it. */
 function originLabel(origin: string | undefined) {
@@ -16,11 +16,11 @@ export function GraftSection({ active }: SettingsSectionProps) {
   const [error, setError] = useState('');
   const [instructions, setInstructions] = useState<{ name: string; text: string }>();
   async function load() {
-    try { setSkills(await vines.graft.list({})); setError(''); } catch { setError('Skills 读取失败，请重试。'); }
+    try { setSkills(await graftClient.list({})); setError(''); } catch { setError('Skills 读取失败，请重试。'); }
   }
   useEffect(() => { if (active) void load(); }, [active]);
   async function read(name: string) {
-    try { const skill = await vines.graft.read({ name }); setInstructions({ name, text: skill.instructions ?? '' }); setError(''); }
+    try { const skill = await graftClient.read({ name }); setInstructions({ name, text: skill.instructions ?? '' }); setError(''); }
     catch { setError('Skill 读取失败，文件可能已修改，请刷新。'); }
   }
   return (

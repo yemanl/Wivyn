@@ -1,4 +1,4 @@
-import { activity, ask, conversations, createClient, desktop, graft, hiraeth, mcp, models, pins, plan, processes, review, rewind, tendril, todo, trellis, type WivynBridge } from '@wivyn/accord';
+import { activity, conversations, createClient, desktop, models, pins, readEvent, type Client, type Contract, type EventPayload, type WivynBridge } from '@wivyn/accord';
 
 declare global {
   interface Window { wivyn?: WivynBridge }
@@ -10,23 +10,26 @@ export function bridge(): WivynBridge {
   return window.wivyn;
 }
 
-/** The built-in Vines. Each client checks its input before sending and the reply before returning it. */
+/**
+ * Typed calls to one Vine over the channel: each checks its input before sending and the reply before returning it.
+ * A Vine's parts make their own, in the `client.ts` of their folder, so a new Vine never adds a line here.
+ */
+export const vineClient = <C extends Contract>(contract: C): Client<C> => createClient(contract, bridge);
+
+/** Calls `listener` with each `name` event of the contract's Vine that matches its schema; returns the unsubscribe. */
+export function listen<C extends Contract, K extends keyof C['events'] & string>(contract: C, name: K, listener: (payload: EventPayload<C, K>) => void): () => void {
+  return bridge().on(event => {
+    const payload = readEvent(contract, name, event);
+    if (payload !== undefined) listener(payload);
+  });
+}
+
+/** The Vines the shell itself talks to: the conversation list, tabs, transcript and composer are built on them. */
 export const vines = {
-  activity: createClient(activity, bridge),
-  ask: createClient(ask, bridge),
-  conversations: createClient(conversations, bridge),
-  desktop: createClient(desktop, bridge),
-  graft: createClient(graft, bridge),
-  hiraeth: createClient(hiraeth, bridge),
-  mcp: createClient(mcp, bridge),
-  models: createClient(models, bridge),
-  pins: createClient(pins, bridge),
-  plan: createClient(plan, bridge),
-  processes: createClient(processes, bridge),
-  review: createClient(review, bridge),
-  rewind: createClient(rewind, bridge),
-  tendril: createClient(tendril, bridge),
-  todo: createClient(todo, bridge),
-  trellis: createClient(trellis, bridge),
+  activity: vineClient(activity),
+  conversations: vineClient(conversations),
+  desktop: vineClient(desktop),
+  models: vineClient(models),
+  pins: vineClient(pins),
 };
 export type Vines = typeof vines;

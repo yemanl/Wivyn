@@ -4,11 +4,11 @@ import { toast } from 'sonner';
 import { useTurnState } from '@/composer/use-turn-state';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { vines } from '@/lib/bridge';
 import { cn } from '@/lib/utils';
 import type { ComposerPartProps } from '../types';
 import { noticeOf } from './plan';
 import { usePlan } from './use-plan';
+import { planClient } from './client';
 
 /**
  * 先规划, beside the model in the composer: while it is on, Wivyn only looks and hands in a plan for the owner to start.
@@ -23,7 +23,7 @@ export function PlanToggle({ conversationId, disabled }: ComposerPartProps) {
 
   async function toggle() {
     setSaving(true);
-    try { replace(await vines.plan.set({ conversationId, on: !on })); }
+    try { replace(await planClient.set({ conversationId, on: !on })); }
     catch (error) { toast.error(noticeOf(error)); }
     finally { setSaving(false); }
   }

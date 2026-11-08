@@ -4,9 +4,10 @@ import { errorCode, type VineStatus } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Switch } from '@/components/ui/switch';
-import { bridge, vines } from '@/lib/bridge';
+import { bridge } from '@/lib/bridge';
 import type { SettingsSectionProps } from '../types';
 import { reloadVines, useVineList } from './vine-list';
+import { trellisClient } from './client';
 
 const effectLabels: Record<VineStatus['tools'][number]['effect'], string> = { none: '不改文件', files: '写文件', unknown: '未声明影响' };
 
@@ -48,7 +49,7 @@ function VineRow({ vine, list }: { vine: VineStatus; list: readonly VineStatus[]
   const [switchError, setSwitchError] = useState('');
   async function toggle(on: boolean) {
     setSwitching(true);
-    try { await vines.trellis.switch({ name: vine.name, on }); setSwitchError(''); }
+    try { await trellisClient.switch({ name: vine.name, on }); setSwitchError(''); }
     catch (error) { setSwitchError(`没有${on ? '打开' : '关掉'}：${errorCode(error)}`); }
     finally { setSwitching(false); await reloadVines(); }
   }

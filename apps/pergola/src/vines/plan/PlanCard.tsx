@@ -3,11 +3,11 @@ import { toast } from 'sonner';
 import type { PlanArguments } from '@wivyn/accord';
 import { useWorkspace } from '@/app-shell/workspace';
 import { Confirmation, ConfirmationAction, ConfirmationActions } from '@/components/ui/confirmation';
-import { vines } from '@/lib/bridge';
 import { Markdown } from '@/markdown/Markdown';
 import type { ToolCallProps } from '../types';
 import { noticeOf, START_MESSAGE, startable } from './plan';
 import { usePlan } from './use-plan';
+import { planClient } from './client';
 
 /**
  * Wivyn's plan as a card: the plan, its steps, and 执行 while it is the plan the owner can start. 执行 turns planning
@@ -47,7 +47,7 @@ export function PlanItem({ item, conversationId, turn, writable, plan }: ToolCal
   async function start() {
     setStarting(true);
     try {
-      await vines.plan.set({ conversationId, on: false });
+      await planClient.set({ conversationId, on: false });
       await send(conversationId, START_MESSAGE);
     } catch (error) { toast.error(noticeOf(error)); } finally { setStarting(false); }
   }

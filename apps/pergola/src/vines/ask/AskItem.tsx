@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Ask } from './ask';
-import { vines } from '@/lib/bridge';
 import { AskCard } from './AskCard';
+import { askClient } from './client';
 
 const NOTICES: Record<string, string> = {
   unknown_ask: 'Wivyn 现在没有在等这个回答，可能这一轮已经停止，或 Heartwood 正在恢复。稍后再试。',
@@ -23,7 +23,7 @@ export function AskItem({ conversationId, callId, ask, writable }: { conversatio
     setSending(true);
     setNotice(undefined);
     try {
-      const reply = await vines.ask.answer({ conversationId, callId, answer: text });
+      const reply = await askClient.answer({ conversationId, callId, answer: text });
       setSent(reply.answer);
     } catch (error) {
       setNotice(NOTICES[error instanceof Error ? error.message : ''] ?? '回答没有送达，可以再试一次。');

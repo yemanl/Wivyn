@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { McpServer } from '@wivyn/accord';
 import { Button } from '@/components/ui/button';
-import { vines } from '@/lib/bridge';
 import type { SettingsSectionProps } from '../types';
+import { mcpClient } from './client';
 
 const statusLabels: Record<McpServer['status'], string> = { connected: '已连接', failed: '失败' };
 
@@ -11,7 +11,7 @@ export function McpSection({ active }: SettingsSectionProps) {
   const [servers, setServers] = useState<McpServer[]>();
   const [error, setError] = useState('');
   async function load() {
-    try { setServers(await vines.mcp.list({})); setError(''); } catch { setError('MCP 服务器读取失败，请重试。'); }
+    try { setServers(await mcpClient.list({})); setError(''); } catch { setError('MCP 服务器读取失败，请重试。'); }
   }
   useEffect(() => { if (active) void load(); }, [active]);
   return (

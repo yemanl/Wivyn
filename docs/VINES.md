@@ -173,6 +173,18 @@ Two fields shape the switch:
 
 A Vine may add Pi Durable `hooks` (for example before each model request) and `wraps`. A wrap can target a tool by name, or every tool with one effect: `{ effect: 'files', wrap: tool => tool }`. Trellis applies an effect wrap to matching tools as they come and go. The built-in changes Vine observes file writes this way.
 
+## A built-in Vine
+
+A Vine that ships with Wivyn and has a part in the window is the same Vine in three places, and touches nothing else:
+
+| Where | What |
+| --- | --- |
+| `packages/accord/src/vines/<name>.ts` | Its contract: methods and events with `defineContract`, exported from `vines/index.ts` |
+| `apps/heartwood/src/vines/<name>/` | The Vine: `methods: serve(contract, handlers)`, emits with `ctx.emit`, listed in `builtInVines` |
+| `apps/pergola/src/vines/<name>/` | Its part in the window: `client.ts` with `vineClient(contract)`, events through `listen(contract, event, listener)`, its views, sections, pages, composer parts, suggestions, message actions and panels, listed in `registry.ts` |
+
+Heartwood's tests open Heartwood through `fixtures/heartwood.ts`, which already has a client for every contract Accord exports (`heartwood.<name>.<method>(...)`). The browser preview answers every built-in Vine in `preview/mock-bridge.ts`; a Vine missing there answers `unknown_vine` in the preview only.
+
 ## Learning from working Vines
 
 A new home is seeded with two Vines in `~/.wivyn/extensions`: `pele` (Mermaid guidance and the `diagram_check` tool) and `web` (`web_fetch` and `web_search`). Their sources are in [apps/heartwood/seeds](../apps/heartwood/seeds). The built-in Vines in [apps/heartwood/src/vines](../apps/heartwood/src/vines) use the same `@wivyn/vine` types. Settings → Vines lists every Vine with its tools, prompt sections, hooks, methods and status.

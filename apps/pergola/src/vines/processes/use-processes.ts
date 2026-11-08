@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { processes, readEvent } from '@wivyn/accord';
-import { bridge, vines } from '@/lib/bridge';
+import { processes } from '@wivyn/accord';
+import { listen } from '@/lib/bridge';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { appendRead, type Shown } from './processes';
+import { processesClient } from './client';
 
 /** The process a tool call asked the Terminal panel to show; `at` tells a second ask for the same one apart. */
 export const useFocus = create<{ wanted: { id: string; at: number } | null; focus(id: string): void }>(set => ({
@@ -13,9 +14,9 @@ export const useFocus = create<{ wanted: { id: string; at: number } | null; focu
 
 /** A conversation's processes, newest first, read again when one starts or ends and every few seconds for their times. */
 export function useProcessList(conversationId: string) {
-  const [read, reload] = useBridgeRead(() => vines.processes.list({ conversationId }), { deps: [conversationId], everyMs: 5000 });
-  useEffect(() => bridge().on(event => {
-    if (readEvent(processes, 'changed', event)?.conversationId === conversationId) reload();
+  const [read, reload] = useBridgeRead(() => processesClient.list({ conversationId }), { deps: [conversationId], everyMs: 5000 });
+  useEffect(() => listen(processes, 'changed', changed => {
+    if (changed.conversationId === conversationId) reload();
   }), [conversationId, reload]);
   return [read, reload] as const;
 }
@@ -37,7 +38,7 @@ export function useProcessOutput(conversationId: string, id: string) {
       try {
         do {
           again = false;
-          const part = await vines.processes.output({ conversationId, id, ...(next === undefined ? {} : { after: next }) });
+          const part = await processesClient.output({ conversationId, id, ...(next === undefined ? {} : { after: next }) });
           if (!live) return;
           const first = next === undefined;
           next = part.next;
@@ -47,11 +48,9 @@ export function useProcessOutput(conversationId: string, id: string) {
     };
     setShown(null);
     void read();
-    const off = bridge().on(event => {
-      const wrote = readEvent(processes, 'output', event);
-      if (wrote ? wrote.conversationId === conversationId && wrote.id === id : readEvent(processes, 'changed', event)?.conversationId === conversationId) void read();
-    });
-    return () => { live = false; off(); };
+    const offOutput = listen(processes, 'output', wrote => { if (wrote.conversationId === conversationId && wrote.id === id) void read(); });
+    const offChanged = listen(processes, 'changed', changed => { if (changed.conversationId === conversationId) void read(); });
+    return () => { live = false; offOutput(); offChanged(); };
   }, [conversationId, id]);
   return shown;
 }

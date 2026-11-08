@@ -5,12 +5,12 @@ import type { RewindPlan } from '@wivyn/accord';
 import { useWorkspace } from '@/app-shell/workspace';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDescription, ConfirmationTitle } from '@/components/ui/confirmation';
-import { vines } from '@/lib/bridge';
 import { LinkBase } from '@/markdown/links';
 import { MessageActionButton } from '@/transcript/MessageActions';
 import type { MessageActionProps } from '../types';
 import { useRewindAsked } from './asked';
 import { outcomeOf, scopeOf, shownPath } from './plan';
+import { rewindClient } from './client';
 
 const NOTICES: Record<string, string> = {
   conversation_busy: 'Wivyn 还在回答。等这一轮结束或停止它，再回到这里。',
@@ -48,7 +48,7 @@ export function RewindAction({ conversationId, requestId, turn, writable }: Mess
     setPlan(null);
     setNotice(undefined);
     try {
-      const value = await vines.rewind.preview({ conversationId, requestId });
+      const value = await rewindClient.preview({ conversationId, requestId });
       setPlan(value);
       setFiles(value.files.length > 0);
     } catch (error) { setNotice(noticeOf(error)); }
@@ -58,7 +58,7 @@ export function RewindAction({ conversationId, requestId, turn, writable }: Mess
     setWorking(true);
     setNotice(undefined);
     try {
-      const result = await vines.rewind.rewind({ conversationId, requestId, files: files && (plan?.files.length ?? 0) > 0, conversation });
+      const result = await rewindClient.rewind({ conversationId, requestId, files: files && (plan?.files.length ?? 0) > 0, conversation });
       setOpen(false);
       toast.success(outcomeOf(result));
       if (result.failed.length) toast.warning(`有 ${result.failed.length} 个文件没能恢复：${result.failed.map(path => shownPath(path, cwd)).join('、')}`);

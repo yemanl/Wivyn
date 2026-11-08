@@ -4,12 +4,12 @@ import type { ReviewFile, ReviewStatus } from '@wivyn/accord';
 import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { vines } from '@/lib/bridge';
 import { homePath } from '@/lib/path';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import type { VinePanelProps } from '../types';
 import { FileRow } from './FileRow';
 import { errorText, groupsOf, pushable, REASONS } from './review';
+import { reviewClient } from './client';
 
 type Repository = Extract<ReviewStatus, { kind: 'repository' }>;
 /** What the last action came to, shown above the buttons: done, or why not with Git's own words. */
@@ -26,7 +26,7 @@ function Empty({ children }: { children: React.ReactNode }) {
  * nothing covers its buttons.
  */
 export function ReviewPanel({ conversationId, writable }: VinePanelProps) {
-  const [read, reload, replace] = useBridgeRead(() => vines.review.status({ conversationId }), { deps: [conversationId], everyMs: 3000 });
+  const [read, reload, replace] = useBridgeRead(() => reviewClient.status({ conversationId }), { deps: [conversationId], everyMs: 3000 });
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [message, setMessage] = useState('');
@@ -37,17 +37,17 @@ export function ReviewPanel({ conversationId, writable }: VinePanelProps) {
     try { await run(); } catch (error) { setNotice({ tone: 'failed', title: errorText(error) }); reload(); } finally { setBusy(null); }
   }
   const change = (method: 'stage' | 'unstage' | 'discard', paths: string[]) =>
-    act(method, async () => { replace(await vines.review[method]({ conversationId, paths })); });
+    act(method, async () => { replace(await reviewClient[method]({ conversationId, paths })); });
 
-  const draft = () => act('draft', async () => { setMessage((await vines.review.draft({ conversationId })).message); });
+  const draft = () => act('draft', async () => { setMessage((await reviewClient.draft({ conversationId })).message); });
   const commit = () => act('commit', async () => {
-    const result = await vines.review.commit({ conversationId, message });
+    const result = await reviewClient.commit({ conversationId, message });
     if (result.ok) { setNotice({ tone: 'done', title: `已提交 ${result.commit}：${result.summary}` }); setMessage(''); }
     else setNotice({ tone: 'failed', title: REASONS[result.reason], detail: result.detail });
     reload();
   });
   const push = () => act('push', async () => {
-    const result = await vines.review.push({ conversationId });
+    const result = await reviewClient.push({ conversationId });
     setNotice(result.ok ? { tone: 'done', title: `已推送到 ${result.remote}/${result.branch}` } : { tone: 'failed', title: REASONS[result.reason], detail: result.detail });
     reload();
   });

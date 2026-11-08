@@ -3,17 +3,17 @@ import { ChevronRightIcon, Undo2Icon } from 'lucide-react';
 import type { ReviewFile } from '@wivyn/accord';
 import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
-import { vines } from '@/lib/bridge';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { TraceDiff } from '@/trace/ToolTrace';
 import { cn } from '@/lib/utils';
 import { CHANGES, discardQuestion, splitPath } from './review';
+import { reviewClient } from './client';
 
 const tones = { add: 'text-success', change: 'text-petal', remove: 'text-destructive', conflict: 'text-waiting' } as const;
 
 /** The file's diff, read again while it is open, so it follows the file as it changes. */
 function FileDiff({ conversationId, path, staged }: { conversationId: string; path: string; staged: boolean }) {
-  const [read] = useBridgeRead(() => vines.review.diff({ conversationId, path, staged }), { deps: [conversationId, path, staged], everyMs: 3000 });
+  const [read] = useBridgeRead(() => reviewClient.diff({ conversationId, path, staged }), { deps: [conversationId, path, staged], everyMs: 3000 });
   if (read.status === 'loading') return <p className="px-3 py-2 text-xs text-subtle-foreground">正在读取 diff…</p>;
   if (read.status === 'failed') return <p className="px-3 py-2 text-xs text-subtle-foreground">读不到这个文件的 diff。</p>;
   const { diff, binary, truncated } = read.value;

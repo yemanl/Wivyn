@@ -3,12 +3,12 @@ import { SquareIcon } from 'lucide-react';
 import type { Process } from '@wivyn/accord';
 import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
-import { vines } from '@/lib/bridge';
 import { homePath } from '@/lib/path';
 import { cn } from '@/lib/utils';
 import type { VinePanelProps } from '../types';
 import { durationOf, firstLine, pick, standingOf, type Standing } from './processes';
 import { useFocus, useProcessList, useProcessOutput } from './use-processes';
+import { processesClient } from './client';
 
 const dots: Record<Standing['tone'], string> = {
   running: 'bg-success animate-pulse motion-reduce:animate-none', done: 'bg-subtle-foreground', failed: 'bg-destructive', stopped: 'bg-disabled-foreground',
@@ -35,7 +35,7 @@ export function TerminalPanel({ conversationId, writable }: VinePanelProps) {
   async function stop(id: string) {
     setStopping(id);
     setFailed(false);
-    try { await vines.processes.kill({ conversationId, id }); } catch { setFailed(true); } finally { setStopping(null); reload(); }
+    try { await processesClient.kill({ conversationId, id }); } catch { setFailed(true); } finally { setStopping(null); reload(); }
   }
 
   const list = read.status === 'ready' ? read.value.processes : [];

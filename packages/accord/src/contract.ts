@@ -13,6 +13,7 @@ export function defineContract<const M extends Methods, const E extends Events =
 
 export type MethodInput<C extends Contract, K extends keyof C['methods']> = z.input<C['methods'][K]['input']>;
 export type MethodOutput<C extends Contract, K extends keyof C['methods']> = z.output<C['methods'][K]['output']>;
+export type EventPayload<C extends Contract, K extends keyof C['events']> = z.output<C['events'][K]>;
 export type Client<C extends Contract> = { [K in keyof C['methods']]: (input: MethodInput<C, K>) => Promise<MethodOutput<C, K>> };
 
 /** Typed calls over the bridge. Inputs are checked before sending and replies before they are trusted. */
@@ -31,10 +32,10 @@ export function createClient<C extends Contract>(contract: C, bridge: () => Wivy
 }
 
 /** Narrows a channel event to one of this contract's events, or undefined. */
-export function readEvent<C extends Contract, K extends keyof C['events'] & string>(contract: C, name: K, event: VineEvent): z.output<C['events'][K]> | undefined {
+export function readEvent<C extends Contract, K extends keyof C['events'] & string>(contract: C, name: K, event: VineEvent): EventPayload<C, K> | undefined {
   if (event.vine !== contract.name || event.event !== name) return undefined;
   const parsed = contract.events[name]!.safeParse(event.payload);
-  return parsed.success ? parsed.data as z.output<C['events'][K]> : undefined;
+  return parsed.success ? parsed.data as EventPayload<C, K> : undefined;
 }
 
 const VINE_ERROR = Symbol.for('wivyn.vine-error');

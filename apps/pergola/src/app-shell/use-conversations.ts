@@ -1,7 +1,7 @@
-import { conversations, readEvent, type ConversationMetadata } from '@wivyn/accord';
+import { conversations, type ConversationMetadata } from '@wivyn/accord';
 import { useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
-import { bridge, vines } from '@/lib/bridge';
+import { listen, vines } from '@/lib/bridge';
 import { chooseConversationProject } from '@/lib/choose-project';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { withRetryIdentity } from './retry-identity';
@@ -13,7 +13,7 @@ export function useConversations() {
   const initial = useMemo(initialConversationReader, []);
   const [list, reload] = useBridgeRead(signal => initial.read(vines.conversations, signal), { everyMs: 2000 });
   const create = useMemo(() => withRetryIdentity(conversationId => vines.conversations.create({ conversationId })), []);
-  useEffect(() => bridge().on(event => { if (readEvent(conversations, 'changed', event)) reload(); }), [reload]);
+  useEffect(() => listen(conversations, 'changed', reload), [reload]);
 
   /** Opens a conversation in the active tab, or in a new tab beside it. */
   async function select(conversationId: string, newTab = false) {

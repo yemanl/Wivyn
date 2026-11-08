@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { ChevronDownIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, ListTodoIcon } from 'lucide-react';
-import { readEvent, todo, type Todo } from '@wivyn/accord';
+import { todo, type Todo } from '@wivyn/accord';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { bridge, vines } from '@/lib/bridge';
+import { listen } from '@/lib/bridge';
 import { useBridgeRead } from '@/lib/use-bridge-read';
 import { cn } from '@/lib/utils';
 import type { ComposerPartProps } from '../types';
 import { progressOf } from './todos';
+import { todoClient } from './client';
 
 const states: Record<Todo['status'], { icon: typeof CircleIcon; label: string; className: string }> = {
   pending: { icon: CircleIcon, label: '待做', className: 'text-subtle-foreground' },
@@ -19,9 +20,9 @@ const states: Record<Todo['status'], { icon: typeof CircleIcon; label: string; c
  * step under way, opening to every step. It reads the list again whenever Wivyn writes it.
  */
 export function TodoList({ conversationId }: ComposerPartProps) {
-  const [read, reload] = useBridgeRead(() => vines.todo.read({ conversationId }), { deps: [conversationId] });
-  useEffect(() => bridge().on(event => {
-    if (readEvent(todo, 'changed', event)?.conversationId === conversationId) reload();
+  const [read, reload] = useBridgeRead(() => todoClient.read({ conversationId }), { deps: [conversationId] });
+  useEffect(() => listen(todo, 'changed', changed => {
+    if (changed.conversationId === conversationId) reload();
   }), [conversationId, reload]);
 
   if (read.status !== 'ready') return null;

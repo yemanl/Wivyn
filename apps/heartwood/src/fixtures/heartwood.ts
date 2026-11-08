@@ -3,9 +3,22 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
-import { activity, ask, conversations, createClient, graft, hiraeth, mcp, models, pins, plan, processes, review, rewind, tendril, todo, trellis, vesper, type Snapshot, type VineEvent } from '@wivyn/accord';
+import * as accord from '@wivyn/accord';
+import { createClient, type Client, type Contract, type Snapshot, type VineEvent, type WivynBridge } from '@wivyn/accord';
 import { openTrellis } from '../trellis/trellis.js';
 import { builtInVines } from '../vines/index.js';
+
+type Accord = typeof accord;
+/** A client for every contract Accord exports, under its export name. */
+type Clients = { [K in keyof Accord as Accord[K] extends Contract ? K : never]: Accord[K] extends Contract ? Client<Accord[K]> : never };
+
+const isContract = (value: unknown): value is Contract =>
+  typeof value === 'object' && value !== null && 'name' in value && 'methods' in value && 'events' in value;
+
+/** Typed clients for every Vine contract, so a new contract is callable in tests without a line here. */
+function clientsOver(bridge: () => WivynBridge): Clients {
+  return Object.fromEntries(Object.entries(accord).flatMap(([key, value]) => isContract(value) ? [[key, createClient(value, bridge)]] : [])) as Clients;
+}
 
 /**
  * Test-only: a Heartwood with the built-in Vines on `root/home` and `root/data`, called through Trellis with the typed
@@ -18,12 +31,7 @@ export async function openHeartwood(root: string, { env = {}, off = ['title'], u
   await mkdir(home, { recursive: true });
   await writeFile(join(home, 'vines.json'), JSON.stringify({ off }));
   const host = await openTrellis({ home, dataDirectory: join(root, 'data'), vines: builtInVines({ env }), userVines, onEvent: event => events.push(event) });
-  const bridge = () => ({ call: (vine: string, method: string, input?: unknown) => host.call({ vine, method, input }), on: () => () => {} });
-  const clients = {
-    activity: createClient(activity, bridge), ask: createClient(ask, bridge), conversations: createClient(conversations, bridge),
-    graft: createClient(graft, bridge), hiraeth: createClient(hiraeth, bridge), mcp: createClient(mcp, bridge), models: createClient(models, bridge), pins: createClient(pins, bridge), plan: createClient(plan, bridge), processes: createClient(processes, bridge),
-    review: createClient(review, bridge), rewind: createClient(rewind, bridge), tendril: createClient(tendril, bridge), todo: createClient(todo, bridge), trellis: createClient(trellis, bridge), vesper: createClient(vesper, bridge),
-  };
+  const clients = clientsOver(() => ({ call: (vine, method, input) => host.call({ vine, method, input }), on: () => () => {} }));
   return {
     ...clients,
     host,
