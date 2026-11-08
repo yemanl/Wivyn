@@ -1,7 +1,7 @@
 import { VineError } from '@wivyn/accord';
 
 /** Agent Skills names: a conservative ASCII subset; the directory name and the metadata name must match. */
-const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const HEADER_BYTES = 8192;
 
 export class SkillMetadataError extends VineError {
@@ -36,7 +36,7 @@ export function parseMetadata(header: string) {
     if (!match) return fail('invalid_metadata');
     const key = match[1]!; const raw = match[2] ?? '';
     if (Object.hasOwn(fields, key)) return fail('invalid_metadata');
-    if (!['name', 'description', 'license', 'compatibility'].includes(key)) return fail('unsupported_metadata');
+    if (!['name', 'description', 'license', 'compatibility', 'origin'].includes(key)) return fail('unsupported_metadata');
     if (/^[>|]-?$/.test(raw)) {
       const block: string[] = [];
       while (i + 1 < lines.length && lines[i + 1]!.startsWith('  ')) {
@@ -48,9 +48,10 @@ export function parseMetadata(header: string) {
       fields[key] = block.join(raw.startsWith('>') ? ' ' : '\n') + (raw.endsWith('-') ? '' : '\n');
     } else fields[key] = scalar(raw);
   }
-  const { name, description, compatibility } = fields;
+  const { name, description, compatibility, origin } = fields;
   if (!name || name.length > 64 || !SKILL_NAME.test(name) || !description?.trim() || [...description].length > 1024 || description.length > 1024 ||
     /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(Object.values(fields).join('')) ||
-    (compatibility !== undefined && (!compatibility.trim() || compatibility.length > 500))) return fail('invalid_metadata');
-  return { name, description };
+    (compatibility !== undefined && (!compatibility.trim() || compatibility.length > 500)) ||
+    (origin !== undefined && (origin.length > 64 || !SKILL_NAME.test(origin)))) return fail('invalid_metadata');
+  return { name, description, ...origin === undefined ? {} : { origin } };
 }

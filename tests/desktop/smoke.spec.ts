@@ -1,10 +1,10 @@
 // Desktop smoke suite: the few journeys whose failure would mean the product is unsafe or broken
 // (ADR-0010). Detailed behaviour belongs in Engine/contract tests and the design preview.
 import type { Page } from '@playwright/test';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, call, value, ANSWER, PARTIAL } from './fixtures.js';
-import type { AgentReadiness, ComposerValue, ConversationList, ConversationMetadata, ModelSettings } from '@wivyn/accord';
+import type { AgentReadiness, ComposerValue, ConversationList, ConversationMetadata, ModelSettings, VesperStatus } from '@wivyn/accord';
 
 const composer = (page: Page) => page.getByRole('textbox', { name: '消息', exact: true });
 const send = (page: Page) => page.getByRole('button', { name: '发送', exact: true });
@@ -239,6 +239,23 @@ test("Heartwood's memory index runs on Electron's SQLite: Chinese memory and pas
   expect((await value<Found>(page, 'hiraeth', 'search', { query: '乌龙' })).memory).toHaveLength(1);
   const sessions = await value<Found>(page, 'hiraeth', 'search', { query: '冒烟测试' });
   expect(sessions.sessions).toEqual([expect.objectContaining({ role: 'owner', snippet: '记住：发布前先跑冒烟测试。' })]);
+});
+
+test('Vesper reviews the day at start, and Settings → Graft says which Skills it drafted', async ({ desktop }) => {
+  const { page } = await desktop.launch();
+  await expect(composer(page)).toBeVisible();
+  await expect.poll(async () => (await value<VesperStatus>(page, 'vesper', 'status')).last?.message).toBe('No daily notes to review.');
+  for (const [name, origin] of [['release-wivyn', 'origin: vesper\n'], ['my-steps', '']] as const) {
+    await mkdir(join(desktop.home, 'skills', name), { recursive: true });
+    await writeFile(join(desktop.home, 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: Steps for ${name}\n${origin}---\nSteps.`);
+  }
+  await openSettings(page);
+  await sidebar(page).getByRole('button', { name: 'Graft', exact: true }).click();
+  await page.getByRole('button', { name: '刷新 Skills', exact: true }).click();
+  const row = (name: string) => page.locator('div.border-b').filter({ has: page.getByRole('button', { name, exact: true }) });
+  await expect(row('release-wivyn')).toContainText('Vesper 起草');
+  await expect(row('my-steps')).toContainText('你写的');
+  await desktop.capture('graft-skill-origins');
 });
 
 test('a real file change opens its durable diff after a full quit', async ({ desktop }) => {

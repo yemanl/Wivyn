@@ -4,7 +4,13 @@ import { Button } from '@/components/ui/button';
 import { vines } from '@/lib/bridge';
 import type { SettingsSectionProps } from '../types';
 
-/** Graft: the file Skills in `~/.wivyn/skills`, each readable in place. */
+/** Who wrote a Skill: the owner, unless a Vine drafted it. */
+function originLabel(origin: string | undefined) {
+  if (!origin) return '你写的';
+  return origin === 'vesper' ? 'Vesper 起草' : `${origin} 起草`;
+}
+
+/** Graft: the file Skills in `~/.wivyn/skills`, each readable in place, with who wrote it. */
 export function GraftSection({ active }: SettingsSectionProps) {
   const [skills, setSkills] = useState<FileSkill[]>();
   const [error, setError] = useState('');
@@ -20,12 +26,15 @@ export function GraftSection({ active }: SettingsSectionProps) {
   return (
     <div className="space-y-4">
       <h2 className="text-xl font-medium">Graft</h2>
-      <p className="text-sm text-muted-foreground">Skills 位于 ~/.wivyn/skills/*/SKILL.md，默认可用。Agent 按需读取说明，也可以创建和修改文件。</p>
+      <p className="text-sm text-muted-foreground">Skills 位于 ~/.wivyn/skills/*/SKILL.md，默认可用。Agent 按需读取说明，也可以创建和修改文件。Vesper 会把做过两次以上的流程起草成 Skill；删掉的不会再起草。</p>
       <Button variant="outline" onClick={() => void load()}>刷新 Skills</Button>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {skills?.map(skill => (
         <div key={skill.path} className="border-b py-3">
-          <Button variant="ghost" onClick={() => void read(skill.name)}>{skill.name}</Button>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" onClick={() => void read(skill.name)}>{skill.name}</Button>
+            <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{originLabel(skill.origin)}</span>
+          </div>
           <p className="text-sm text-muted-foreground">{skill.description}</p>
           <p className="break-all text-xs text-muted-foreground">{skill.path}</p>
           {instructions?.name === skill.name && <pre className="mt-3 whitespace-pre-wrap rounded-md bg-muted p-4 text-sm">{instructions.text}</pre>}

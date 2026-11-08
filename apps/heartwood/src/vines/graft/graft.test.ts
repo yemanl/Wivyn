@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createClient, errorCode, graft } from '@wivyn/accord';
+import { defineVine, method, z } from '@wivyn/vine';
 import { openTrellis } from '../../trellis/trellis.js';
-import graftVine from './index.js';
+import graftVine, { type GraftApi } from './index.js';
 
 test('Graft discovers file edits immediately and reads instructions only on demand', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-file-skills-'));
@@ -25,5 +26,42 @@ test('Graft discovers file edits immediately and reads instructions only on dema
     await assert.rejects(skills.read({ name: '../config' }), error => errorCode(error) === 'invalid_input');
     await assert.rejects(skills.read({ name: 'missing' }), error => errorCode(error) === 'unknown_skill');
     await rm(folder, { recursive: true }); assert.deepEqual(await skills.list({}), []);
+  } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+/** A Vine that drafts Skills through Graft's api, as Vesper does. */
+const drafter = defineVine(ctx => ({
+  name: 'drafter',
+  description: 'Drafts Skills for the test.',
+  requires: ['graft'],
+  methods: {
+    draft: method(z.strictObject({ name: z.string(), description: z.string(), instructions: z.string(), origin: z.string() }), z.null(), async input => {
+      await ctx.use<GraftApi>('graft').draft(input);
+      return null;
+    }),
+  },
+}));
+
+test('a Vine drafts a valid Skill marked with its origin, improves its own, and never replaces anyone else\'s', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-skill-drafts-'));
+  const home = join(root, 'home');
+  const host = await openTrellis({ home, dataDirectory: join(root, 'data'), vines: [graftVine, drafter], userVines: false });
+  const skills = createClient(graft, () => ({ call: (vine, method, input) => host.call({ vine, method, input }), on: () => () => {} }));
+  const draft = (input: { name: string; description: string; instructions: string; origin: string }) => host.call({ vine: 'drafter', method: 'draft', input });
+  try {
+    await draft({ name: 'release', description: 'Release: verify,\n then tag.', instructions: '1. Verify.\n', origin: 'vesper' });
+    const path = join(home, 'skills', 'release', 'SKILL.md');
+    assert.equal(await readFile(path, 'utf8'), '---\nname: release\ndescription: "Release: verify, then tag."\norigin: vesper\n---\n1. Verify.\n');
+    assert.deepEqual(await skills.list({}), [{ name: 'release', description: 'Release: verify, then tag.', origin: 'vesper', path }]);
+    await draft({ name: 'release', description: 'Release: verify, tag and push.', instructions: '1. Verify.\n2. Push.', origin: 'vesper' });
+    assert.equal((await skills.read({ name: 'release' })).instructions, '1. Verify.\n2. Push.\n', 'its own Skill is improved');
+
+    await mkdir(join(home, 'skills', 'mine'));
+    await writeFile(join(home, 'skills', 'mine', 'SKILL.md'), '---\nname: mine\ndescription: The owner\'s\n---\nMINE');
+    await mkdir(join(home, 'skills', 'broken'));
+    for (const [name, origin, code] of [['mine', 'vesper', 'skill_exists'], ['broken', 'vesper', 'skill_exists'], ['release', 'other', 'skill_exists'], ['Bad Name', 'vesper', 'invalid_metadata'], ['fine', 'Not An Origin', 'invalid_metadata']] as const) {
+      await assert.rejects(draft({ name, description: 'x', instructions: 'y', origin }), error => errorCode(error) === code, `${name} from ${origin}`);
+    }
+    assert.equal((await skills.read({ name: 'mine' })).instructions, 'MINE');
   } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
 });

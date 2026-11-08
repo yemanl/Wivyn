@@ -61,6 +61,6 @@ Opening an old data directory preserves the root UUID/ledger and bootstraps its 
 
 ## Skills, Vines and live activity
 
-Skills are `~/.wivyn/skills/<name>/SKILL.md` files, available by default; Settings → Graft lists them and shows their instructions on request. Vines are TS/JS extensions in `~/.wivyn/extensions`, reloaded on change; Settings → Vines lists their status. See [file configuration](FILE-CONFIGURATION.md).
+Skills are `~/.wivyn/skills/<name>/SKILL.md` files, available by default; Settings → Graft lists them, says whether you wrote each one or a Vine such as Vesper drafted it, and shows their instructions on request. Vines are TS/JS extensions in `~/.wivyn/extensions`, reloaded on change; Settings → Vines lists their status. See [file configuration](FILE-CONFIGURATION.md).
 
 The transcript shows live activity while Wivyn works: queued, retrying and reconnecting rows plus the tools that are running. Final answers come only from the committed transcript. Reload, switching, sequence gaps and restart reattach to native state; observer changes never cancel work.

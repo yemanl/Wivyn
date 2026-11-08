@@ -103,9 +103,10 @@ The context gives:
 
 `api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `stop()` runs when the Vine is replaced, deleted, switched off or Heartwood closes, and should release what the factory and `start` acquired. A Vine that registers itself with another Vine's `api` unregisters in `stop`.
 
-Two built-in apis are made for other Vines:
+Three built-in apis are made for other Vines:
 
 - `use('models').complete({ system, input, maxTokens, timeoutMs, signal })` makes one request to the default model and resolves to the reply's text, or to `undefined` while no model is configured. A request that fails or stops early throws; it is not retried. Put untrusted text inside JSON in `input` and say so in `system`. The title and vesper Vines call models this way.
+- `use('graft')` gives `list()`, `read(name)` and `draft({ name, description, instructions, origin })`, which writes a valid Skill marked with your Vine as its `origin`, and refuses to replace a Skill of any other origin, the owner's included. Vesper drafts its Skills this way. Check `ctx.has('graft')` first: the owner may switch Graft off.
 - `use('hiraeth')` gives `paths(cwd)`, `search(query)`, `read(file)` and `notes(days)` for memory files, `replace(file, text)` for a curated file (whole, atomic, within its limit), `note(text)` (a section added to today's note) and `log(title, lines, at?)` (a section added to `VESPER.md`, written once for a given `at`). It refuses paths that are not memory files. A Vine that writes memory declares `requires: ['hiraeth']`.
 
 ## Switching a Vine off

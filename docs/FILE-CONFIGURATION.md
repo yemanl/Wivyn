@@ -14,7 +14,7 @@ Private v19 adds fixed `model_discover` and `model_test` requests, with 16,384-b
 
 ## Graft
 
-Skills live at `~/.wivyn/skills/<name>/SKILL.md`. Valid files are available by default. The prompt includes names, descriptions and paths, and `read` loads full instructions on demand. The agent can create and edit files using its ordinary computer tools. The Graft tab lists metadata and reads instructions when a row opens. Files are scanned on each read; editing and deleting them takes effect without a settings switch or content fingerprint.
+Skills live at `~/.wivyn/skills/<name>/SKILL.md`. Valid files are available by default. The prompt includes names, descriptions and paths, and `read` loads full instructions on demand. The agent can create and edit files using its ordinary computer tools. The Graft tab lists metadata and reads instructions when a row opens. Files are scanned on each read; editing and deleting them takes effect without a settings switch or content fingerprint. A Skill whose frontmatter has `origin: vesper` was drafted by Vesper's daily review from a procedure done at least twice; edit it like any other, or delete it, and Vesper will not draft that name again. Vesper never changes a Skill without its origin.
 
 ```markdown
 ---

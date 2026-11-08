@@ -6,11 +6,12 @@ import { CompactionTask, type ConversationId } from '@earendil-works/pi-durable'
 import { serve, vesper as contract, type VesperRun, type VesperStatus } from '@wivyn/accord';
 import { defineVine, hook } from '@wivyn/vine';
 import type { ConversationsApi } from '../conversations/index.js';
+import type { GraftApi } from '../graft/index.js';
 import { MEMORY_LIMITS, type HiraethApi } from '../hiraeth/index.js';
 import { localDay, localTime } from '../hiraeth/paths.js';
 import type { ModelsApi } from '../models/index.js';
 import { cut, NOTE_LIMITS, notePrompt, pointsOf, transcriptOf } from './notes.js';
-import { applyChanges, logOf, notesWithin, parseReply, REVIEW_LIMITS, reviewPrompt, reviewRequest, type CuratedFile, type ReviewInput } from './review.js';
+import { applyChanges, logOf, notesWithin, ORIGIN, parseReply, planSkills, REVIEW_LIMITS, reviewPrompt, reviewRequest, type CuratedFile, type ReviewInput } from './review.js';
 import { readState, writeState, type Pending, type VesperState } from './state.js';
 
 /** How often a running Heartwood looks for a new day to review. */
@@ -28,8 +29,9 @@ const reasonOf = (error: unknown) => cut((error instanceof Error ? error.message
  *   again to today's note. The compaction does not wait for it, and it never declines or changes one.
  * - Once a day, at the first start on a new day or while Heartwood runs, it reviews the last week's notes, with what
  *   the owner said in recent conversations, into the curated files: it promotes what recurs and removes what is
- *   outdated. A review is planned by one model call, kept in its state, then written; a restart finishes a written
- *   plan instead of asking again, and its log section is never written twice.
+ *   outdated. While Graft runs, it also drafts a Skill, through Graft, for a procedure done at least twice, and never
+ *   again one the owner deleted. A review is planned by one model call, kept in its state, then written; a restart
+ *   finishes a written plan instead of asking again, and its log section is never written twice.
  *
  * Every run leaves a section in VESPER.md. Switching Vesper off stops all of it.
  */
@@ -41,6 +43,7 @@ export default defineVine(ctx => {
   let timer: NodeJS.Timeout | undefined;
   const stateFile = () => join(ctx.directory, 'state.json');
   const hiraeth = () => ctx.use<HiraethApi>('hiraeth');
+  const graft = () => ctx.has('graft') ? ctx.use<GraftApi>('graft') : undefined;
 
   /** How the note and the log name a conversation: its title, and its project when it has one. */
   async function nameOf(native: ConversationId): Promise<{ heading: string; label: string }> {
@@ -84,8 +87,30 @@ export default defineVine(ctx => {
     noting.set(controller, note(transcript, native, controller.signal).catch(() => {}).finally(() => noting.delete(controller)));
   }
 
-  /** What a review reads: the week's notes, what the owner said lately, and the curated files those could change. */
-  async function gather(today: string): Promise<ReviewInput> {
+  /** Mark each Skill Vesper drafted that is gone as deleted by the owner, so it is not drafted again. */
+  async function noticeDeleted(state: VesperState): Promise<VesperState> {
+    const skills = graft();
+    if (!skills || !state.skills) return state;
+    const marks = { ...state.skills };
+    for (const [name, mark] of Object.entries(marks)) {
+      if (mark === 'drafted' && !(await skills.read(name).then(() => true, () => false))) marks[name] = 'deleted';
+    }
+    return { ...state, skills: marks };
+  }
+
+  /** The Skills there are, with the instructions of Vesper's own, and the names the owner deleted; none while Graft is off. */
+  async function skillsFor(state: VesperState): Promise<ReviewInput['skills']> {
+    const skills = graft();
+    if (!skills) return undefined;
+    const list = await Promise.all((await skills.list()).map(async ({ name, description, origin }) => ({
+      name, description, ...origin ? { origin } : {},
+      ...origin === ORIGIN ? { instructions: cut((await skills.read(name)).instructions ?? '', REVIEW_LIMITS.skillShownChars) } : {},
+    })));
+    return { list, declined: Object.entries(state.skills ?? {}).flatMap(([name, mark]) => mark === 'deleted' ? [name] : []) };
+  }
+
+  /** What a review reads: the week's notes, what the owner said lately, the curated files those could change, and the Skills. */
+  async function gather(today: string, state: VesperState): Promise<ReviewInput> {
     const memory = hiraeth();
     const conversations = ctx.use<ConversationsApi>('conversations');
     const since = new Date(Date.now() - REVIEW_LIMITS.days * DAY_MS).toISOString();
@@ -112,7 +137,8 @@ export default defineVine(ctx => {
       ...projects.map(project => ({ file: memory.paths(project).project!, limit: MEMORY_LIMITS.memory, project })),
     ];
     const files: CuratedFile[] = await Promise.all(wanted.map(async ({ file, ...rest }) => ({ ...rest, path: relative(ctx.home, file), text: await memory.read(file) })));
-    return { today, files, notes: notesWithin(await memory.notes(REVIEW_LIMITS.days)), owner };
+    const skills = await skillsFor(state);
+    return { today, files, notes: notesWithin(await memory.notes(REVIEW_LIMITS.days)), owner, ...skills ? { skills } : {} };
   }
 
   /** Record how a review ended; `reviewed` also marks the day done, so the next check waits for the next day. */
@@ -122,13 +148,14 @@ export default defineVine(ctx => {
   }
 
   /**
-   * Write a planned review: each file whose text is still what the review read, then the log section, then the state.
-   * Repeating it after a restart at any point writes nothing twice; a file the owner or Wivyn changed in between is
-   * left alone and said.
+   * Write a planned review: each file whose text is still what the review read, each Skill, then the log section, then
+   * the state. Repeating it after a restart at any point writes nothing twice; a file the owner or Wivyn changed in
+   * between is left alone and said.
    */
   async function write(state: VesperState, pending: Pending) {
     const memory = hiraeth();
     const written: string[] = [];
+    const drafted: string[] = [];
     const problems: string[] = [];
     for (const { path, before, text } of pending.files) {
       const file = join(ctx.home, path);
@@ -137,9 +164,22 @@ export default defineVine(ctx => {
       if (current !== text) await memory.replace(file, text);
       written.push(path);
     }
-    const summary = written.length ? `Changed ${names(written)}.` : 'Changed nothing.';
+    const marks = { ...state.skills };
+    for (const skill of pending.skills) {
+      const skills = graft();
+      try {
+        if (!skills) throw new Error('Graft is off');
+        await skills.draft({ ...skill, origin: ORIGIN });
+        drafted.push(skill.name);
+        marks[skill.name] = 'drafted';
+      } catch (error) { problems.push(`Could not draft the Skill ${skill.name}: ${reasonOf(error)}`); }
+    }
+    const summary = [
+      ...written.length ? [`Changed ${names(written)}.`] : [],
+      ...drafted.length ? [`Drafted the ${drafted.length === 1 ? 'Skill' : 'Skills'} ${names(drafted)}.`] : [],
+    ].join(' ') || 'Changed nothing.';
     await memory.log('Daily review', [summary, ...pending.log, ...problems], new Date(pending.at));
-    await finish(state, pending.day, written.length ? 'changed' : 'unchanged', summary, true);
+    await finish({ ...state, ...Object.keys(marks).length ? { skills: marks } : {} }, pending.day, written.length || drafted.length ? 'changed' : 'unchanged', summary, true);
   }
 
   /** Review the days since the last review, or again when `force`d; a review left half written is finished first. */
@@ -154,7 +194,8 @@ export default defineVine(ctx => {
     if (stopped || (!force && state.lastDay === today)) return;
     const models = ctx.use<ModelsApi>('models');
     if (models.readiness() !== 'ready') return finish(state, today, 'skipped', 'No model is configured.', false);
-    const input = await gather(today);
+    state = await noticeDeleted(state);
+    const input = await gather(today, state);
     if (!input.notes.length) return finish(state, today, 'unchanged', 'No daily notes to review.', true);
     const at = new Date();
     const controller = reviewing = new AbortController();
@@ -164,7 +205,13 @@ export default defineVine(ctx => {
       if (reply === undefined) return finish(state, today, 'skipped', 'No model is configured.', false);
       const parsed = parseReply(reply);
       const { changed, problems } = applyChanges(input.files, parsed.changes);
-      pending = { day: today, at: at.toISOString(), files: changed.map(({ file, text }) => ({ path: file.path, before: sha256(file.text), text })), log: [...logOf(parsed), ...problems] };
+      const { drafts, problems: declined } = planSkills(input.skills, parsed.skills);
+      pending = {
+        day: today, at: at.toISOString(),
+        files: changed.map(({ file, text }) => ({ path: file.path, before: sha256(file.text), text })),
+        skills: drafts,
+        log: [...logOf(parsed), ...problems, ...declined],
+      };
     } catch (error) {
       if (controller.signal.aborted) return;
       const message = `Could not review: ${reasonOf(error)}`;
