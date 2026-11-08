@@ -24,12 +24,15 @@ export function useConversations() {
     reload();
   }
 
-  async function startNew(withProject = false) {
+  async function startNew(withProject: boolean | string = false) {
     initial.skip();
     try {
       const entry = await create();
+      if (typeof withProject === 'string') {
+        await vines.conversations.update({ action: 'project', conversationId: entry.conversationId, cwd: withProject });
+      }
       await select(entry.conversationId, true);
-      if (withProject) await chooseProject(entry.conversationId);
+      if (withProject === true) await chooseProject(entry.conversationId);
     } catch {
       // The id is kept, so trying again cannot create a second conversation.
       toast.error('没能确认新对话已创建。再点一次会用同一个身份重试。');

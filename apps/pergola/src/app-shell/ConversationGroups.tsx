@@ -66,7 +66,16 @@ export function ConversationGroups({ engine, conversations }: Props) {
         </Group>
       )}
       {recent.length === 0 ? <Group label="对话"><Hint>{pinned.length ? '没有其他对话。' : '还没有对话。'}</Hint></Group> :
-        <ProjectGroups items={recent} activeId={page === CONVERSATION_PAGE ? list.value.selectedConversationId : null} actions={actions} />}
+        <ProjectGroups
+          items={recent}
+          activeId={page === CONVERSATION_PAGE ? list.value.selectedConversationId : null}
+          actions={actions}
+          onNewConversation={cwd => {
+            go(CONVERSATION_PAGE);
+            void conversations.startNew(cwd ?? false);
+          }}
+          writable={writable}
+        />}
 
 
     </>
