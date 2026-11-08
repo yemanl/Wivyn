@@ -1,11 +1,27 @@
 import { z } from 'zod';
 import { TurnSchema, TranscriptItemSchema, PageInfoSchema, TRANSCRIPT_LIMITS } from './transcript.js';
 
+/**
+ * Images a message carries: at most `count`, each a format providers take inline, in at most `bytes` characters of
+ * base64. Pergola fits a pasted image to `side` pixels a side before it is sent.
+ */
+export const IMAGE_LIMITS = { count: 4, bytes: 4_500_000, side: 2000, types: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] } as const;
+export const MessageImageSchema = z.strictObject({
+  mediaType: z.enum(IMAGE_LIMITS.types),
+  data: z.base64().min(1).max(IMAGE_LIMITS.bytes),
+});
+export type MessageImage = z.infer<typeof MessageImageSchema>;
+
+/**
+ * A message from the owner, and the images it shows, for a model that sees images. A request ID admits one message:
+ * sending it again with the same text returns the first admission.
+ */
 export const SubmissionSchema = z.strictObject({
   schemaVersion: z.literal(1),
   requestId: z.uuid().brand<'RequestId'>(),
   conversationId: z.uuid().brand<'ConversationId'>(),
   message: z.string().trim().min(1).max(4_000),
+  images: z.array(MessageImageSchema).min(1).max(IMAGE_LIMITS.count).optional(),
 });
 export type Submission = z.infer<typeof SubmissionSchema>;
 

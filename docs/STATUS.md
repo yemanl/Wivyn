@@ -1,5 +1,23 @@
 # Implementation status
 
+## Composer input (WIVYN-73)
+
+The composer takes more than text: the project's files by `@`, images, and commands by `/`.
+
+- **Files by `@`.** Tendril's new `files` method finds the project's files for a query: Git's files in a Git project, listed again at most every 10 seconds, ranked by characters in order with the file's name, word starts and runs counting most. Choosing one inserts `@path`. On admission Tendril reads each mention: a text file of at most 100 KB goes to the model whole, at most ten files and 250 KB a message; a larger or binary one goes as a note to read it with the tools. Chinese text needs no space after a path: `@notes.md，看看` mentions `notes.md`, and `me@example.com` mentions nothing.
+- **A new extension point: contributions.** A Vine adds to another Vine's work without naming it: the owner of a point reads `ctx.contributions(point)`, a contributor declares `contributes: { [point]: value }`. Trellis answers with the running Vines in install order, read anew each time, so start order and switching do not matter. The conversations Vine owns `conversations.input`, and Tendril's mentions are its first contribution. What the model reads is the typed text first, then the images, then the contributions; the transcript, the title and memory keep the typed text.
+- **Images.** A message carries up to four images (PNG, JPEG, GIF or WebP, base64 under 4.5 MB each). Pergola takes them pasted, dropped or chosen, and fits each within 2000 pixels and the size limit with a canvas, keeping one that already fits as it is. Each configured model gains `images` (看图 in Settings, inferred for known vision models); the composer says when the current model does not see images and does not send them, and Heartwood refuses them with `images_not_supported` before saving anything. The ledger keeps only text: images wait in a file until the message reaches the model, so a crash in between still sends them. The transcript shows how many images a message showed.
+- **Commands by `/`.** A suggestion slot lets each Vine fill the composer's menu: graft's Skills insert `/<name>`, which the Skills prompt now reads as asking for that Skill; `/plan` turns on planning first, `/rewind` opens 回到这里之前 on the last message, `/new` starts a conversation. Sources with one label share a group.
+- **IME safe.** No menu opens while an input method is composing; it opens on what is committed, including the full-width `＠` and `／`. The Enter that confirms a composition neither chooses nor sends. Arrow keys move, Enter or Tab chooses, Escape closes.
+
+Tests:
+
+- a real Harness turn with an image and a mentioned file: the provider request's user message is the typed text, then the image as a data URL, then the file; the snapshot keeps the typed text and counts one image; a model without images refuses the next one and saves nothing;
+- the renderer, in Chromium with real composition events: composing `＠words` opens nothing, committing it opens the files, composing in an open menu closes it, and the IME's Enter neither chooses nor sends;
+- Trellis contributions in install order, following a Vine switched off and on; mention parsing, attaching and ranking; trigger detection with composition; images through the send controller; model image capability inference; Accord image limits.
+
+Next: M6 acceptance (WIVYN-74). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
+
 ## Background processes (WIVYN-72)
 
 The built-in processes Vine lets Wivyn keep a command running while the turn goes on: a dev server, a watcher, a long test run.
@@ -18,8 +36,6 @@ Real-Harness tests run the model's calls end to end:
 - a saved leader left by a crash is killed at the next start, and a process that only shares a saved pid is left alone.
 
 Unit tests cover the plain-text decoding, the output buffer's positions and skips, `ps` elapsed times, and the panel's standings, durations, appended reads and choice of process. The preview's `?transcript=processes` shows the rows and the panel with a dev server writing every second.
-
-Next: composer input (WIVYN-73). M5 acceptance (WIVYN-66) waits on the owner's week of use and real-model evaluation.
 
 ## Review panel (WIVYN-71)
 
@@ -245,6 +261,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Trellis (WIVYN-78) | Heartwood is Trellis plus built-in Vines; user Vines serve methods, events, api and lifecycle; effect-based tool wraps; `models.readiness` replaces `trellis.health` | Trellis tests (hot reload, keep-on-failure, methods, api, events, wraps, admission, lock, close), every Vine's tests through the typed clients, isolated desktop E2E |
 | Pergola Vine registry (WIVYN-79) | Tool views by tool name and Settings sections per Vine; the ask card is the ask Vine's view; Settings gains MCP and a detailed Vines list | Renderer Settings regression, Pergola typecheck and build, isolated desktop E2E over every Settings section |
 | Writing Vines (WIVYN-80) | `@wivyn/vine` for built-in and user Vines; seeds as typed files; the VINES guide | User Vine test through real turns, method, event and unload; desktop E2E running a user Vine's method from Settings |
+| Composer input (WIVYN-73) | tendril `files` and `@` mentions attached on admission; Trellis `contributes`/`ctx.contributions` with conversations' `conversations.input`; message images with the models' `images`, waiting files and `images_not_supported`; Pergola suggestion slot for `@` and `/` (files, Skills, `/plan`, `/rewind`, `/new`), image paste/drop/choose | Real-Harness test: an image and a mentioned file reach the provider request in order, the transcript keeps the typed text; renderer test with Chromium composition events; contribution, mention, ranking, trigger, send-controller and schema tests; preview screenshots |
 | Background processes (WIVYN-72) | processes Vine: `process_start`/`process_output`/`process_kill` in process groups at the conversation's folder, owned by the owner's conversation (conversations `rootOf`), limits, prompt list; killed at close and after a crash; the `ready` lifecycle; Pergola 终端 panel, `row` tool views, workspace `openPanel` | Real-Harness tests: two incremental reads and a kill that ends the child too; nothing left after close; a crash's leftover killed and a reused pid spared. Trellis test of `ready` after every start. Decoding, buffer, `ps` time and panel helper tests; preview screenshots |
 | Review panel (WIVYN-71) | review Vine: `status`/`diff`/`stage`/`unstage`/`discard`/`commit`/`push`/`draft` in the project repository only, paths from `status` only, Git never prompting, readable commit and push failures; Pergola panel slot with 审阅 | Real-repository tests: partial stage and commit match `git log` and `git status`; refused paths; discard; first push sets an upstream; rejected push says why. Status, diff, failure and panel helper tests; preview screenshots |
 | Plan first (WIVYN-70) | plan Vine: `set` swaps the agent's `modelTools` to tools with effect `none` plus the deferred `plan_ready`, and back; section and `beforeTool` block while planning; `plan_ready` writes the steps through the todo api and ends the turn; `ctx.tools()`; the `retire` lifecycle; Pergola composer footer parts, the 先规划 switch, the plan card and workspace `send` | Real-Harness tests: a planning turn offers and runs only tools that change nothing, blocks a tool installed since, writes the steps and ends; the next turn offers every tool; `set` refused while pending; switching the Vine off restores tools. `modelTools`, Trellis, card and send-controller tests; preview screenshots |

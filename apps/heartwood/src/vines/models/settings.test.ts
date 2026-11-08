@@ -28,8 +28,8 @@ test('model settings persist multi-provider configurations privately, isolate cr
     const baseUrl = `http://127.0.0.1:${address.port}/v1`;
     const input: ModelInput = {
       providers: [
-        { id: 'local-a', name: 'Local A', baseUrl, enabled: true, apiKey: keyA, models: [{ id: 'first', contextWindow: 64_000, maxTokens: 8_192, reasoning: false }] },
-        { id: 'local-b', name: 'Local B', baseUrl, enabled: true, apiKey: keyB, models: [{ id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true }] },
+        { id: 'local-a', name: 'Local A', baseUrl, enabled: true, apiKey: keyA, models: [{ id: 'first', contextWindow: 64_000, maxTokens: 8_192, reasoning: false, images: false }] },
+        { id: 'local-b', name: 'Local B', baseUrl, enabled: true, apiKey: keyB, models: [{ id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, images: true }] },
       ],
       defaultModel: { provider: 'local-a', modelId: 'first' },
       compaction: { enabled: true, thresholdPercent: 85 },
@@ -76,7 +76,7 @@ test('model settings save and reopen every supported loopback HTTP hostname', as
     for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
       const baseUrl = `http://${host}:1234/v1`;
       const input: ModelInput = {
-        providers: [{ id: 'local', name: 'Local', baseUrl, enabled: true, apiKey: 'synthetic-key', models: [{ id: 'fixture', contextWindow: 32_768, maxTokens: 4_096, reasoning: false }] }],
+        providers: [{ id: 'local', name: 'Local', baseUrl, enabled: true, apiKey: 'synthetic-key', models: [{ id: 'fixture', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false }] }],
         defaultModel: { provider: 'local', modelId: 'fixture' },
         compaction: { enabled: true, thresholdPercent: 85 },
       };

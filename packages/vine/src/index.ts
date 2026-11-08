@@ -52,6 +52,11 @@ export type VineContext = {
   tool(name: string): VineTool | undefined;
   /** Every installed tool with its metadata, in install order, for a Vine that picks tools by what they do. */
   tools(): readonly VineTool[];
+  /**
+   * What every running Vine contributes to `point` (see `Vine.contributes`), in install order, read anew on each call
+   * so a Vine turned on or off counts at once. The Vine that owns the point says what `T` is.
+   */
+  contributions<T>(point: string): readonly T[];
 };
 
 /** Harness options a Vine supplies. `models` and `env` come from one Vine each; every Vine's `settings` merge. */
@@ -75,6 +80,12 @@ export type Vine = Omit<Extension<VineTool>, 'wraps'> & {
   readonly methods?: MethodTable;
   readonly api?: unknown;
   readonly provides?: Provides;
+  /**
+   * What this Vine adds to points other Vines own, keyed by point, such as `conversations.input`, which adds to what the
+   * model reads of the owner's messages. The owning Vine exports the point's name and type and reads every running
+   * Vine's contribution with `ctx.contributions(point)`, so neither Vine names the other and neither cares which starts first.
+   */
+  readonly contributes?: Readonly<Record<string, unknown>>;
   start?(): void | Promise<void>;
   /**
    * Called once every Vine that runs has started: at open after the last `start`, and right after its own `start` when

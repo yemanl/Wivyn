@@ -1,7 +1,11 @@
+import { ListChecksIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import { PLAN_TOOL } from '@wivyn/accord';
+import { commandFits } from '@/composer/suggest';
+import { vines } from '@/lib/bridge';
 import { ToolTrace } from '@/trace/ToolTrace';
 import type { PergolaVine, ToolCallProps } from '../types';
-import { planOf } from './plan';
+import { noticeOf, planOf } from './plan';
 import { PlanItem } from './PlanCard';
 import { PlanToggle } from './PlanToggle';
 
@@ -15,4 +19,16 @@ export const planVine: PergolaVine = {
   name: 'plan',
   tools: { [PLAN_TOOL]: { Call: PlanCall } },
   composer: [{ id: 'plan', Part: PlanToggle, place: 'footer' }],
+  suggestions: [{
+    id: 'plan',
+    trigger: '/',
+    label: '命令',
+    async search({ conversationId, query }) {
+      if (!commandFits(query, 'plan', '先规划') || (await vines.plan.read({ conversationId })).on) return [];
+      return [{
+        id: 'plan', label: '/plan', detail: '先规划：只看不改，交出计划给你确认', icon: ListChecksIcon,
+        run: async () => { await vines.plan.set({ conversationId, on: true }).catch(error => toast.error(noticeOf(error))); },
+      }];
+    },
+  }],
 };

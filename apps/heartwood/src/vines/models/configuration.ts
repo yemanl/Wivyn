@@ -49,7 +49,7 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
       auth: { apiKey: { name: item.name + ' key', resolve: async () => ({ auth: { apiKey: key } }) } },
       models: item.models.map(model => ({
         id: model.id, name: model.label ?? model.id, api: 'openai-completions', provider: item.id, baseUrl, reasoning: model.reasoning,
-        input: ['text'], contextWindow: model.contextWindow, maxTokens: model.maxTokens, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        input: model.images ? ['text', 'image'] : ['text'], contextWindow: model.contextWindow, maxTokens: model.maxTokens, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       })),
       api,
     }));

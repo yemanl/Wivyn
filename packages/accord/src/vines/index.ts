@@ -12,6 +12,7 @@ export { PROCESS_LIMITS, PROCESS_TOOLS, processes, ProcessIdSchema, ProcessOutpu
 export { review, REVIEW_LIMITS, ReviewChangeSchema, ReviewCommitSchema, ReviewDiffSchema, ReviewFailureSchema, ReviewFileSchema, ReviewPathSchema, ReviewPushSchema, ReviewStatusSchema, type ReviewChange, type ReviewCommit, type ReviewDiff, type ReviewFailure, type ReviewFile, type ReviewPush, type ReviewStatus } from './review.js';
 export { REWIND_LIMITS, rewind, RewindInputSchema, RewindPlanSchema, RewindResultSchema, RewindTargetSchema, type RewindPlan, type RewindResult } from './rewind.js';
 export { TASK_LIMITS, TASK_TOOL, TaskArgumentsSchema, TaskDetailsSchema, TaskKindSchema, type TaskDetails, type TaskKind } from './task.js';
+export { FILE_SEARCH_LIMITS, tendril } from './tendril.js';
 export { trellis } from './trellis.js';
 export { DaySchema, vesper, VesperOutcomeSchema, VesperRunSchema, VesperStatusSchema, type VesperRun, type VesperStatus } from './vesper.js';
 export { todo, TODO_LIMITS, TODO_TOOL, TodoListSchema, TodoSchema, type Todo } from './todo.js';

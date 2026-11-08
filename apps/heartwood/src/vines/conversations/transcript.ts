@@ -42,6 +42,9 @@ export function contentType(tool: VineTool | undefined, details: JsonValue | nul
 
 const contentText = (content: string | readonly Block[]) => typeof content === 'string'
   ? content : content.map(block => block.type === 'text' ? block.text ?? '' : '[image]').join('\n');
+/** What the owner typed: the first block of a message the Vines added to (see `inputOf`). */
+const typedText = (content: string | readonly Block[]) => typeof content === 'string' ? content : content[0]?.type === 'text' ? content[0].text ?? '' : '';
+const imagesIn = (content: string | readonly Block[]) => typeof content === 'string' ? 0 : content.filter(block => block.type === 'image').length;
 
 /** One message the owner or Wivyn wrote: the entry it is in, so a reader can continue after it, and its time. */
 export type ConversationMessage = { readonly entry: number; readonly role: 'owner' | 'wivyn'; readonly text: string; readonly at: string };
@@ -53,7 +56,7 @@ export function messagesOf(entries: readonly EntryRecord[]): ConversationMessage
     for (const message of entry.model ?? []) {
       const at = new Date(message.timestamp).toISOString();
       if (entry.kind === 'pi.user' && message.role === 'user') {
-        const text = contentText(message.content as string | Block[]).trim();
+        const text = typedText(message.content as string | Block[]).trim();
         if (text) messages.push({ entry: entry.id, role: 'owner', text, at });
       } else if (entry.kind === 'pi.assistant' && message.role === 'assistant') {
         const text = (message.content as Block[]).flatMap(block => block.type === 'text' && block.text ? [block.text] : []).join('\n\n').trim();
@@ -123,8 +126,10 @@ export function projectTranscript({ entries, live, requests, deltas, tool: toolN
       if (entry.kind === 'pi.user' && message.role === 'user') {
         closeTurn();
         current = requestOf.get(entry.id) ?? null;
-        const text = turns.find(turn => turn.requestId === current)?.message ?? contentText(message.content as string | Block[]);
-        items.push({ type: 'message', role: 'owner', requestId: current, live: false, text: clip(text) });
+        const content = message.content as string | Block[];
+        const text = turns.find(turn => turn.requestId === current)?.message ?? typedText(content);
+        const images = imagesIn(content);
+        items.push({ type: 'message', role: 'owner', requestId: current, live: false, text: clip(text), ...(images ? { images } : {}) });
       } else if (entry.kind === 'pi.assistant' && message.role === 'assistant') {
         assistant(message.content as Block[], message.stopReason === 'aborted', false);
       } else if (entry.kind === 'pi.tool-result' && message.role === 'toolResult') {

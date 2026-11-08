@@ -139,6 +139,27 @@ test('Trellis refuses two providers of one Harness option, early use, and a seco
   } finally { await w.close(); }
 });
 
+test('a Vine reads what the running Vines contribute to its point, whichever starts first, and one turned off stops counting', async () => {
+  const w = await workspace();
+  type Greeting = () => string;
+  // The reader comes first and reads at start; the contributors start after it.
+  const reader = defineVine(ctx => ({
+    name: 'reader', essential: true,
+    methods: { greet: method(z.strictObject({}), z.array(z.string()), async () => ctx.contributions<Greeting>('reader.greeting').map(greet => greet())) },
+  }));
+  const hello = defineVine(() => ({ name: 'hello', contributes: { 'reader.greeting': (() => 'hello') satisfies Greeting } }));
+  const quiet = defineVine(() => ({ name: 'quiet', contributes: { 'other.point': 1 } }));
+  const hi = defineVine(() => ({ name: 'hi', contributes: { 'reader.greeting': (() => 'hi') satisfies Greeting } }));
+  const host = await openTrellis({ home: w.home, dataDirectory: w.dataDirectory, vines: [reader, hello, quiet, hi] });
+  try {
+    assert.deepEqual(await host.call({ vine: 'reader', method: 'greet', input: {} }), ['hello', 'hi'], 'in install order, only the point asked for');
+    await host.call({ vine: 'trellis', method: 'switch', input: { name: 'hello', on: false } });
+    assert.deepEqual(await host.call({ vine: 'reader', method: 'greet', input: {} }), ['hi']);
+    await host.call({ vine: 'trellis', method: 'switch', input: { name: 'hello', on: true } });
+    assert.deepEqual(await host.call({ vine: 'reader', method: 'greet', input: {} }), ['hello', 'hi'], 'a Vine turned on again takes its old place');
+  } finally { await host.close(); await w.close(); }
+});
+
 test('the owner switches a Vine off and on without a restart, vines.json remembers it, and the Vines that require it follow', async () => {
   const w = await workspace();
   const events: VineEvent[] = [];

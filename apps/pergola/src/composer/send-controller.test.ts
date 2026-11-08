@@ -83,7 +83,7 @@ test('a lost reply is resent only after a snapshot shows it unsaved, with the sa
   await c.retry(a);
   assert.deepEqual(h.sent[1], h.sent[0]);
   assert.equal(h.sent[0]!.message, '帮我整理笔记');
-  assert.deepEqual(c.get(a), { draft: '', phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
+  assert.deepEqual(c.get(a), { draft: '', images: [], phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
   assert.equal(h.saved.length, 1);
 });
 
@@ -93,7 +93,7 @@ test('a lost reply for a saved message clears the draft without sending again', 
   c.setDraft(a, 'hello');
   h.setNext('lose_after_save');
   await c.send(a);
-  assert.deepEqual(c.get(a), { draft: '', phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
+  assert.deepEqual(c.get(a), { draft: '', images: [], phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
   assert.equal(h.sent.length, 1);
 });
 
@@ -103,10 +103,29 @@ test('a message sent in place of the draft, such as starting a plan, leaves the 
   c.setDraft(a, '顺便看看摘要');
   await c.send(a, '按计划执行');
   assert.equal(h.sent[0]!.message, '按计划执行');
-  assert.deepEqual(c.get(a), { draft: '顺便看看摘要', phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
+  assert.deepEqual(c.get(a), { draft: '顺便看看摘要', images: [], phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
   h.setNext('lose_after_save');
   await c.send(a, '继续');
   assert.equal(c.get(a).draft, '顺便看看摘要', 'also when a lost reply is settled by a snapshot');
+});
+
+test('images go with the draft and clear with it; a message sent in its place carries none', async () => {
+  const h = host();
+  const c = controller(h.port);
+  const image = { id: 'one', name: 'shot.png', mediaType: 'image/png' as const, data: 'iVBORw0KGgo=' };
+  c.setDraft(a, '看这张图');
+  c.setImages(a, [image]);
+  await c.send(a, '按计划执行');
+  assert.equal(h.sent[0]!.images, undefined);
+  assert.deepEqual(c.get(a).images, [image]);
+  await c.send(a);
+  assert.deepEqual(h.sent[1]!.images, [{ mediaType: 'image/png', data: 'iVBORw0KGgo=' }], 'only what the model reads is sent');
+  assert.deepEqual([c.get(a).draft, c.get(a).images], ['', []]);
+  c.setDraft(a, 'again');
+  c.setImages(a, [image]);
+  h.setNext('refuse');
+  await c.send(a);
+  assert.deepEqual(c.get(a).images, [image], 'a refused message keeps its images');
 });
 
 test('a refused message keeps an editable draft, and the next send uses a new ID', async () => {
@@ -131,7 +150,7 @@ test('drafts are per conversation', async () => {
   h.setNext('lose_before_save');
   await c.send(a);
   assert.equal(c.get(a).phase.kind, 'checking');
-  assert.deepEqual(c.get(b), { draft: 'for b', phase: { kind: 'idle' } });
+  assert.deepEqual(c.get(b), { draft: 'for b', images: [], phase: { kind: 'idle' } });
 });
 
 test('stop cancels the outstanding turn; the draft stays editable and sends stay allowed', async () => {
@@ -139,12 +158,12 @@ test('stop cancels the outstanding turn; the draft stays editable and sends stay
   const c = controller(h.port);
   c.setDraft(a, 'hello');
   await c.send(a);
-  assert.deepEqual(c.get(a), { draft: '', phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
+  assert.deepEqual(c.get(a), { draft: '', images: [], phase: { kind: 'idle' }, turn: h.sent[0], quiet: undefined });
   c.setDraft(a, 'draft while working');
   await c.stop(a, h.sent[0]!.requestId);
-  assert.deepEqual(c.get(a), { draft: 'draft while working', phase: { kind: 'idle' }, turn: undefined, quiet: true, stopping: undefined });
+  assert.deepEqual(c.get(a), { draft: 'draft while working', images: [], phase: { kind: 'idle' }, turn: undefined, quiet: true, stopping: undefined });
   await c.send(a);
-  assert.deepEqual(c.get(a), { draft: '', phase: { kind: 'idle' }, turn: h.sent[1], quiet: undefined, stopping: undefined });
+  assert.deepEqual(c.get(a), { draft: '', images: [], phase: { kind: 'idle' }, turn: h.sent[1], quiet: undefined, stopping: undefined });
   assert.notEqual(h.sent[1]!.requestId, h.sent[0]!.requestId);
 });
 
@@ -160,7 +179,7 @@ test('a lost stop reply is re-checked by the same request ID and never guessed',
   assert.deepEqual(c.get(a).stopping, { requestId: h.sent[0]!.requestId, verify: true });
   h.settle(h.sent[0]!.requestId, 'cancelled');
   await c.checkStop(a);
-  assert.deepEqual(c.get(a), { draft: '', phase: { kind: 'idle' }, turn: undefined, quiet: true, stopping: undefined });
+  assert.deepEqual(c.get(a), { draft: '', images: [], phase: { kind: 'idle' }, turn: undefined, quiet: true, stopping: undefined });
 });
 
 test('a stop racing a finished turn reports the finished state instead of stopping it', async () => {
@@ -170,7 +189,7 @@ test('a stop racing a finished turn reports the finished state instead of stoppi
   await c.send(a);
   h.setCancelNext('answered_race');
   await c.stop(a, h.sent[0]!.requestId);
-  assert.deepEqual(c.get(a), { draft: '', phase: { kind: 'idle' }, turn: undefined, quiet: true, stopping: undefined });
+  assert.deepEqual(c.get(a), { draft: '', images: [], phase: { kind: 'idle' }, turn: undefined, quiet: true, stopping: undefined });
 });
 
 test('a second stop while one is in flight is ignored', async () => {

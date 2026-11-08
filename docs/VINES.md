@@ -99,10 +99,20 @@ The context gives:
 - `emit(event, payload)`: sends `{ vine, event, payload }` to the window.
 - `tool(name)`: any installed tool with its metadata, whichever Vine registers it.
 - `tools()`: every installed tool with its metadata, in install order, for a Vine that picks tools by what they do (the plan Vine hides every tool whose effect is not `none`).
+- `contributions(point)`: what every running Vine contributes to a point you own (below), in install order, read anew on each call.
 
 `methods` can be called through the window's one channel, `window.wivyn.call('notes', 'count', {})`, and Trellis checks the input and output against their schemas. A method that takes `{}` can be run from Settings → Vines. Throw `new VineError('some_code')` to answer with a code.
 
 `api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `ready()` runs once every Vine that runs has started (at open after the last `start`, or right after its own `start` when it is turned on later), so work that needs other Vines running, such as Vesper's review at start or the conversations Vine resuming saved runs, never depends on the install order; `stop()` runs when the Vine is replaced, deleted, switched off or Heartwood closes, and should release what the factory and `start` acquired. A Vine that registers itself with another Vine's `api` unregisters in `stop`. `retire()` runs before `stop()` only when a running Vine goes off while Heartwood stays open (switched off, a required Vine went off, or a new version replaces it), never at shutdown: a Vine that changed something in conversations that would act without it, such as their agent, undoes it there. The plan Vine gives a planning conversation its tools back.
+
+A Vine adds to another Vine's work without either naming the other through a point. The Vine that owns the point exports its name and type and reads `ctx.contributions(point)` when it needs them; a Vine contributes with `contributes: { [point]: value }`. Whichever starts first, and whether one is switched off and on again, the reader sees exactly the running contributors. The conversations Vine owns `conversations.input` (`INPUT_POINT`): an `InputContribution`, `({ conversationId, message, cwd }) => parts`, adds text or image parts after an owner's message before the model reads it, once per message. Tendril attaches the files a message mentions this way; the transcript, the title and memory keep the message as typed.
+
+```typescript
+import type { InputContribution } from '../conversations/index.js';
+
+const today: InputContribution = async () => [{ type: 'text', text: `Today is ${new Date().toDateString()}.` }];
+export default defineVine({ name: 'today', contributes: { 'conversations.input': today } });
+```
 
 Three built-in apis are made for other Vines:
 

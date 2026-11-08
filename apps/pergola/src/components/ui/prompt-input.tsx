@@ -5,9 +5,8 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } fro
 import { sendsOnEnter } from '@/composer/keys';
 import { cn } from '@/lib/utils';
 
-// AI Elements Prompt Input, trimmed to the form, textarea, footer and submit: no attachments,
-// model select or command menu. The submit crossfades into stop (Cult UI): two stacked buttons,
-// opacity and transform only.
+// AI Elements Prompt Input, trimmed to the form, textarea, footer and submit; the composer adds its menu and images.
+// The submit crossfades into stop (Cult UI): two stacked buttons, opacity and transform only.
 
 export type PromptInputMode = 'send' | 'busy' | 'stop' | 'stopping';
 
@@ -19,7 +18,7 @@ export function PromptInput({ className, children, onSubmit, ...props }: Omit<Co
   );
 }
 
-export function PromptInputTextarea({ className, onKeyDown, ...props }: ComponentProps<typeof InputGroupTextarea>) {
+export function PromptInputTextarea({ className, onKeyDown, onCompositionStart, onCompositionEnd, ...props }: ComponentProps<typeof InputGroupTextarea>) {
   const composing = useRef(false);
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     onKeyDown?.(event);
@@ -32,8 +31,8 @@ export function PromptInputTextarea({ className, onKeyDown, ...props }: Componen
   return (
     <InputGroupTextarea
       className={cn('field-sizing-content max-h-48 min-h-16 px-[18px] pt-3.5 text-read leading-[1.6] placeholder:text-disabled-foreground', className)}
-      onCompositionStart={() => { composing.current = true; }}
-      onCompositionEnd={() => { composing.current = false; }}
+      onCompositionStart={event => { composing.current = true; onCompositionStart?.(event); }}
+      onCompositionEnd={event => { composing.current = false; onCompositionEnd?.(event); }}
       onKeyDown={handleKeyDown}
       {...props}
     />

@@ -19,4 +19,6 @@ test('model settings accept keys on the way in and never on the way out', () => 
   assert.equal(graft.methods.read.input.safeParse({ name: '../config' }).success, false);
   assert.equal(inferModelCapabilities('claude-sonnet-4-5').contextWindow, 200_000);
   assert.equal(inferModelCapabilities('deepseek-r1').reasoning, true);
+  for (const id of ['gpt-4o', 'openai/gpt-4.1-mini', 'gpt-5', 'claude-sonnet-4-5', 'gemini-2.5-pro', 'qwen2.5-vl-72b', 'o4-mini', 'glm-4.5v']) assert.equal(inferModelCapabilities(id).images, true, id);
+  for (const id of ['deepseek-chat', 'deepseek-r1', 'qwen3-coder', 'offline', 'kimi-k2']) assert.equal(inferModelCapabilities(id).images, false, id);
 });

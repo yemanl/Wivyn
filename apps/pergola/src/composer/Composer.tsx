@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { ConversationMetadata } from '@wivyn/accord';
+import { useEffect, useState, type ClipboardEvent, type DragEvent } from 'react';
+import { IMAGE_LIMITS, type ConversationMetadata } from '@wivyn/accord';
 import { vines } from '@/lib/bridge';
 import { chooseConversationProject } from '@/lib/choose-project';
 import { useBridgeRead } from '@/lib/use-bridge-read';
@@ -7,13 +7,16 @@ import { ContextUsage, ModelMenu, ProjectChip } from './ComposerTools';
 import type { Engine } from '@/app-shell/EngineStatus';
 import { useTurnState } from './use-turn-state';
 import { Button } from '@/components/ui/button';
-import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, type PromptInputMode } from '@/components/ui/prompt-input';
+import { PromptInput, PromptInputFooter, PromptInputSubmit, type PromptInputMode } from '@/components/ui/prompt-input';
 import { cn } from '@/lib/utils';
 import { isLocked, MAX_MESSAGE, type NotSent, type SendPhase } from './send-controller';
 import { composer, useComposer } from './use-composer';
 import { Dango } from '@/dango/Dango';
 import { useTranscriptState } from '@/transcript/use-transcript';
 import { useComposerParts } from '@/vines/registry';
+import { ComposerInput } from './ComposerInput';
+import { AddImages, DraftImages } from './DraftImages';
+import { isImage, prepareImage } from './images';
 
 const CHECK_AGAIN_MS = 2000;
 // A new conversation's placeholder turns over slowly (Cult UI staggered placeholder); a docked one stays put.
@@ -23,22 +26,24 @@ const HINT_MS = 4000;
 const notSent: Record<NotSent, string> = {
   agent_not_configured: '模型还没配置，消息没有发送。草稿已保留。',
   conversation_archived: '对话已归档，消息没有发送。草稿已保留。',
+  images_not_supported: '当前模型看不到图片，消息没有发送。草稿已保留。',
   other: '消息没有发送，草稿已保留。',
 };
 
-function notice(phase: SendPhase, engine: Engine, archived: boolean) {
+function notice(phase: SendPhase, engine: Engine, archived: boolean, blind: boolean) {
   if (phase.kind === 'checking') return { tone: 'waiting', text: '没收到 Heartwood 的回复，正在确认这条消息是否已保存。' };
   if (phase.kind === 'unresolved') return { tone: 'waiting', text: '还不能确认 Heartwood 是否收到这条消息。草稿和原请求已保留，重试会原样再发一次。' };
   if (phase.kind === 'not_sent') return { tone: 'destructive', text: notSent[phase.reason] };
   if (archived) return { tone: 'muted', text: '对话已归档，恢复后才能发送。' };
   if (engine === 'offline' || engine === 'connecting') return { tone: 'muted', text: 'Heartwood 未连接，暂时不能发送。' };
   if (engine === 'no_model') return { tone: 'muted', text: '配置模型后才能发送。' };
+  if (blind) return { tone: 'waiting', text: '当前模型看不到图片。换一个能看图的模型，或移除图片再发送。' };
   return null;
 }
 
 /** The docked input of a conversation. Its draft and send survive switching conversations. */
 export function Composer({ conversationId, engine, archived, project }: { conversationId: ConversationMetadata['conversationId']; engine: Engine; archived: boolean; project: ConversationMetadata['project'] }) {
-  const { draft, phase, turn, stopping } = useComposer(conversationId);
+  const { draft, images, phase, turn, stopping } = useComposer(conversationId);
   const { active, pending, projectLocked } = useTurnState(conversationId);
   const transcript = useTranscriptState(conversationId);
   const above = useComposerParts('above');
@@ -88,11 +93,32 @@ export function Composer({ conversationId, engine, archived, project }: { conver
     return () => clearTimeout(timer);
   }, [conversationId, stopping]);
 
+  const [imageNotice, setImageNotice] = useState('');
+  /** Images pasted, dropped or chosen join the draft's, fitted to what a model takes, up to the limit. */
+  async function addImages(files: File[]) {
+    const wanted = files.filter(isImage);
+    if (!wanted.length) return;
+    const room = IMAGE_LIMITS.count - composer.get(conversationId).images.length;
+    const prepared = (await Promise.all(wanted.slice(0, Math.max(room, 0)).map(prepareImage))).filter(image => image !== undefined);
+    composer.setImages(conversationId, [...composer.get(conversationId).images, ...prepared].slice(0, IMAGE_LIMITS.count));
+    setImageNotice(wanted.length > room ? `一条消息最多带 ${IMAGE_LIMITS.count} 张图片。` : prepared.length < wanted.length ? '有图片没能读取，换一张试试。' : '');
+  }
+  const removeImage = (id: string) => { composer.setImages(conversationId, images.filter(image => image.id !== id)); setImageNotice(''); };
+  function pasteImages(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = [...event.clipboardData.files].filter(isImage);
+    if (!files.length) return;
+    // A copied picture alone becomes an image; one that comes with text pastes the text too.
+    if (!event.clipboardData.getData('text/plain')) event.preventDefault();
+    void addImages(files);
+  }
+  const dropping = (event: DragEvent) => event.dataTransfer.types.includes('Files');
+
   const locked = isLocked(phase);
   const readOnly = archived || engine === 'offline' || engine === 'connecting';
   const tooLong = draft.trim().length > MAX_MESSAGE;
-  const canSend = !changing && !locked && !readOnly && engine === 'ready' && !!draft.trim() && !tooLong;
-  const message = notice(phase, engine, archived);
+  const blind = images.length > 0 && controls.status === 'ready' && !controls.value.images;
+  const canSend = !changing && !locked && !readOnly && engine === 'ready' && !!draft.trim() && !tooLong && !blind;
+  const message = notice(phase, engine, archived, blind);
 
   const stopRequestId = pending?.requestId ?? turn?.requestId ?? null;
   const mode: PromptInputMode = stopping ? 'stopping' : active ? 'stop' : phase.kind === 'sending' || phase.kind === 'checking' ? 'busy' : 'send';
@@ -108,20 +134,27 @@ export function Composer({ conversationId, engine, archived, project }: { conver
         </div>
       )}
       {controlError && <p role="alert" className="mb-2 px-1 text-xs text-destructive">{controlError}</p>}
+      {imageNotice && <p role="status" className="mb-2 px-1 text-xs text-waiting">{imageNotice}</p>}
       {above.map(({ id, Part }) => <Part key={id} conversationId={conversationId} disabled={readOnly || changing || locked} />)}
-      <PromptInput onSubmit={() => void composer.send(conversationId)} aria-label="发送消息" className="relative">
+      <PromptInput onSubmit={() => void composer.send(conversationId)} aria-label="发送消息" className="relative"
+        onDragOver={event => { if (dropping(event) && !readOnly && !locked) event.preventDefault(); }}
+        onDrop={event => { if (!dropping(event) || readOnly || locked) return; event.preventDefault(); void addImages([...event.dataTransfer.files]); }}>
         {fresh && <Dango mood="queued" className="absolute -top-[31px] left-[26px] z-10" />}
-        {fresh && !draft && <span key={hint} aria-hidden="true" className="pointer-events-none absolute top-3.5 left-[18px] z-10 animate-rise text-read leading-[1.6] text-disabled-foreground motion-reduce:animate-none">{HINTS[hint]}</span>}
-        <PromptInputTextarea
-          aria-label="消息"
+        {fresh && !draft && !images.length && <span key={hint} aria-hidden="true" className="pointer-events-none absolute top-3.5 left-[18px] z-10 animate-rise text-read leading-[1.6] text-disabled-foreground motion-reduce:animate-none">{HINTS[hint]}</span>}
+        <DraftImages images={images} onRemove={removeImage} disabled={locked} />
+        <ComposerInput
+          conversationId={conversationId}
+          draft={draft}
+          onDraft={text => composer.setDraft(conversationId, text)}
+          onPaste={pasteImages}
+          menu={!readOnly && !locked}
           placeholder={fresh ? undefined : HINTS[0]}
-          value={draft}
           readOnly={locked}
           disabled={readOnly && !locked}
-          onChange={event => composer.setDraft(conversationId, event.currentTarget.value)}
         />
         <PromptInputFooter>
           <div className="flex min-w-0 flex-1 items-center gap-1">
+            <AddImages onFiles={files => void addImages(files)} disabled={readOnly || locked || images.length >= IMAGE_LIMITS.count} />
             <ProjectChip cwd={project?.cwd ?? null} onPick={() => void chooseProject()} onClear={() => void clearProject()} disabled={readOnly || changing || projectLocked} />
             <ModelMenu models={controls.status === 'ready' ? controls.value.models : []} current={controls.status === 'ready' ? controls.value.current ?? '未配置模型' : controls.status === 'failed' ? '模型读取失败' : '读取模型…'} currentProvider={controls.status === 'ready' ? controls.value.currentProvider : undefined} onChange={(modelId, provider) => void changeModel(modelId, provider)} disabled={readOnly || changing || locked || active} />
             {footer.map(({ id, Part }) => <Part key={id} conversationId={conversationId} disabled={readOnly || changing || locked} />)}

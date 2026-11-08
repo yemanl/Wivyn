@@ -1,5 +1,6 @@
 import type { Submission } from '@wivyn/accord';
 import type { Vines } from '@/lib/bridge';
+import type { DraftImage } from './images';
 
 export const MAX_MESSAGE = 4000;
 /** Send decisions need only the turn ledger, not transcript items. */
@@ -8,7 +9,7 @@ const TURNS_ONLY = { limit: 0 };
 export type SendPort = Pick<Vines['conversations'], 'submit' | 'snapshot' | 'cancel'>;
 
 /** Why a message was confirmed not saved. The draft stays editable and the next send draws a new ID. */
-export type NotSent = 'agent_not_configured' | 'conversation_archived' | 'other';
+export type NotSent = 'agent_not_configured' | 'conversation_archived' | 'images_not_supported' | 'other';
 
 export type SendPhase =
   | { kind: 'idle' }
@@ -21,6 +22,8 @@ export type SendPhase =
 
 export type ComposerState = {
   draft: string;
+  /** Images that go with the draft. */
+  images: readonly DraftImage[];
   phase: SendPhase;
   /** Last admitted submission: the turn the stop button targets until a snapshot shows it terminal. */
   turn?: Submission | undefined;
@@ -30,9 +33,9 @@ export type ComposerState = {
   stopping?: { requestId: string; verify: boolean } | undefined;
 };
 
-const IDLE: ComposerState = { draft: '', phase: { kind: 'idle' } };
+const IDLE: ComposerState = { draft: '', images: [], phase: { kind: 'idle' } };
 /** Heartwood refused before saving anything. Every other failure leaves it unknown whether the message got in. */
-const REFUSED: Record<string, NotSent> = { agent_not_configured: 'agent_not_configured', conversation_archived: 'conversation_archived', unknown_conversation: 'other', request_id_conflict: 'other', invalid_input: 'other' };
+const REFUSED: Record<string, NotSent> = { agent_not_configured: 'agent_not_configured', conversation_archived: 'conversation_archived', images_not_supported: 'images_not_supported', unknown_conversation: 'other', request_id_conflict: 'other', invalid_input: 'other' };
 const refusal = (error: unknown) => error instanceof Error && Object.hasOwn(REFUSED, error.message) ? REFUSED[error.message] : undefined;
 
 /** The draft is locked while a submission is in flight or unresolved: it may be resent only as it was. */
@@ -56,10 +59,10 @@ export class SendController {
     this.publish(id, next);
   }
 
-  /** The draft once `submission` is saved: cleared when it was what was sent, kept otherwise. */
-  private unsent(id: string, submission: Submission) {
-    const { draft } = this.get(id);
-    return draft.trim() === submission.message ? '' : draft;
+  /** The draft and its images once `submission` is saved: cleared when they were what was sent, kept otherwise. */
+  private unsent(id: string, submission: Submission): Pick<ComposerState, 'draft' | 'images'> {
+    const { draft, images } = this.get(id);
+    return draft.trim() === submission.message ? { draft: '', images: [] } : { draft, images };
   }
 
   setDraft(id: string, draft: string) {
@@ -67,13 +70,19 @@ export class SendController {
     this.set(id, { draft, phase: { kind: 'idle' } });
   }
 
-  /** Send the draft, or `text` in its place; a draft that was not what was sent stays. */
-  async send(id: string, text = this.get(id).draft) {
-    const { phase } = this.get(id);
-    const message = text.trim();
+  setImages(id: string, images: readonly DraftImage[]) {
+    if (isLocked(this.get(id).phase)) return;
+    this.set(id, { images, phase: { kind: 'idle' } });
+  }
+
+  /** Send the draft with its images, or `text` alone in their place; a draft that was not what was sent stays. */
+  async send(id: string, text?: string) {
+    const { phase, draft, images } = this.get(id);
+    const message = (text ?? draft).trim();
     if (isLocked(phase) || !message || message.length > MAX_MESSAGE) return;
+    const shown = text === undefined ? images.map(({ mediaType, data }) => ({ mediaType, data })) : [];
     // Trimmed here as the contract trims, so the saved message compares equal to what was sent.
-    await this.submit({ schemaVersion: 1, requestId: this.newId(), conversationId: id, message } as Submission);
+    await this.submit({ schemaVersion: 1, requestId: this.newId(), conversationId: id, message, ...(shown.length ? { images: shown } : {}) } as Submission);
   }
 
   /** Repeat an unresolved submission exactly: same request ID, same text. */
@@ -87,7 +96,7 @@ export class SendController {
     this.set(id, { phase: { kind: 'sending', submission } });
     try {
       await this.port.submit(submission);
-      this.set(id, { draft: this.unsent(id, submission), phase: { kind: 'idle' }, turn: submission, quiet: undefined });
+      this.set(id, { ...this.unsent(id, submission), phase: { kind: 'idle' }, turn: submission, quiet: undefined });
     } catch (error) {
       const reason = refusal(error);
       if (reason) return this.set(id, { phase: { kind: 'not_sent', reason } });
@@ -136,7 +145,7 @@ export class SendController {
     if (this.get(id).phase !== phase) return;
     const saved = snapshot.turns.find(turn => turn.requestId === submission.requestId);
     // Confirmed saved means the engine holds it as a live turn: the stop button targets it.
-    if (saved?.message === submission.message) this.set(id, { draft: this.unsent(id, submission), phase: { kind: 'idle' }, turn: submission, quiet: undefined });
+    if (saved?.message === submission.message) this.set(id, { ...this.unsent(id, submission), phase: { kind: 'idle' }, turn: submission, quiet: undefined });
     else this.set(id, { phase: { kind: 'unresolved', submission } });
   }
 }

@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { AgentDoc, configure, type Conversation, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
-import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, VineError, type ConversationMetadata, type ConversationUpdate, type Submission, type TranscriptPage, type Turn } from '@wivyn/accord';
+import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, VineError, type ConversationMetadata, type ConversationUpdate, type MessageImage, type Submission, type TranscriptPage, type Turn } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT as context, defineVine } from '@wivyn/vine';
 import type { ChangesApi } from '../changes/index.js';
 import type { ModelsApi } from '../models/index.js';
+import { INPUT_POINT, inputOf, waitingImages, type InputContribution } from './input.js';
 import { projectBranch, projectDirectory } from './project.js';
 import { Admissions, DEFAULT_TITLE, LedgerSchema, newEntry, Registry, RegistrySchema, Selection, type Entry, type Inherited } from './registry.js';
 import { messagesOf, projectTranscript, transcriptPage, turnStatus, type ConversationMessage, type Request } from './transcript.js';
 
 export type { ConversationMessage } from './transcript.js';
+export { INPUT_POINT, type InputContribution, type InputPart } from './input.js';
 
 /** What other Vines get from `use('conversations')`. */
 export type ConversationsApi = {
@@ -101,6 +103,13 @@ export default defineVine(ctx => {
       const record = await tx.submissionByRequest(conversation.id, requestId);
       return { requestId, message, status: turnStatus(record), entry: record?.type === 'input' ? record.entry : undefined };
     })), context);
+  }
+  const waiting = waitingImages(() => ctx.directory);
+  /** What the model reads of a message: its text, its images and what the Vines add for it. */
+  async function contentOf(entry: Entry, message: string, images: readonly MessageImage[]) {
+    const added = await Promise.all(ctx.contributions<InputContribution>(INPUT_POINT).map(contribute =>
+      contribute({ conversationId: entry.conversationId, message, cwd: entry.project?.cwd ?? null }).then(parts => [...parts], () => [])));
+    return inputOf(message, images, added);
   }
   function requireReady() {
     const readiness = models().readiness();
@@ -203,27 +212,40 @@ export default defineVine(ctx => {
 
   async function submit(input: Submission) {
     requireReady();
-    const { conversation } = await find(input.conversationId);
+    const { entry, conversation } = await find(input.conversationId);
+    if (input.images && !models().seesImages((await conversation.agent(context)).model)) throw new VineError('images_not_supported');
     let first = false;
-    await conversation.commit(async tx => {
-      const doc = await tx.doc(Admissions, conversation.id);
-      LedgerSchema.parse(doc);
-      const index = await tx.doc(Registry);
-      RegistrySchema.parse(index);
-      const entry = index.conversations.find(item => item.conversationId === input.conversationId)!;
-      const existing = doc.requests.find(request => request.requestId === input.requestId);
-      if (existing && existing.message !== input.message) throw new VineError('request_id_conflict');
-      if (existing) return;
-      if (entry.archived) throw new VineError('conversation_archived');
-      first = doc.requests.length === 0 && entry.title === DEFAULT_TITLE;
-      doc.requests.push({ requestId: input.requestId, message: input.message });
-      entry.updatedAt = new Date().toISOString();
-    }, context);
-    await conversation.submit({ type: 'input', content: input.message, requestId: input.requestId }, context);
+    if (input.images) await waiting.keep(input.requestId, input.images);
+    try {
+      await conversation.commit(async tx => {
+        const doc = await tx.doc(Admissions, conversation.id);
+        LedgerSchema.parse(doc);
+        const index = await tx.doc(Registry);
+        RegistrySchema.parse(index);
+        const entry = index.conversations.find(item => item.conversationId === input.conversationId)!;
+        const existing = doc.requests.find(request => request.requestId === input.requestId);
+        if (existing && existing.message !== input.message) throw new VineError('request_id_conflict');
+        if (existing) return;
+        if (entry.archived) throw new VineError('conversation_archived');
+        first = doc.requests.length === 0 && entry.title === DEFAULT_TITLE;
+        doc.requests.push({ requestId: input.requestId, message: input.message });
+        entry.updatedAt = new Date().toISOString();
+      }, context);
+    } catch (error) {
+      await waiting.drop(input.requestId);
+      throw error;
+    }
+    // A message the model already has is not read again: Pi Durable admits a request ID once.
+    if (!await submitted(conversation, input.requestId)) {
+      await conversation.submit({ type: 'input', content: await contentOf(entry, input.message, input.images ?? []), requestId: input.requestId }, context);
+    }
+    await waiting.drop(input.requestId);
     changed(input.conversationId);
     if (first) for (const listener of firstMessage) listener(input.conversationId, input.message);
     return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
   }
+  const submitted = async (conversation: Conversation, requestId: string) =>
+    (await conversation.commit(tx => tx.submissionByRequest(conversation.id, requestId), context)) !== undefined;
 
   async function update(update: ConversationUpdate) {
     const { conversation } = await find(update.conversationId);
@@ -345,15 +367,23 @@ export default defineVine(ctx => {
       await configureAll();
       models().onChange(async () => { await configureAll(); });
     },
-    /** Saved messages go in again and runs resume only now, when every Vine whose tools and hooks they need runs. */
+    /**
+     * Saved messages that never reached the model go in now, with their images and what the Vines add, and runs
+     * resume only now, when every Vine whose tools, hooks and contributions they need runs.
+     */
     async ready() {
       if (models().readiness() !== 'ready') return;
+      const kept = await waiting.ids();
       for (const entry of await owned()) {
         const { conversation } = await find(entry.conversationId);
         for (const request of (await ledger(conversation)).requests) {
-          if (!request.inherited) await conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
+          if (request.inherited || await submitted(conversation, request.requestId)) continue;
+          const images = await waiting.read(request.requestId);
+          await conversation.submit({ type: 'input', content: await contentOf(entry, request.message, images), requestId: request.requestId }, context);
         }
       }
+      // Every message is in; what still waits belonged to one that was never admitted.
+      await Promise.all(kept.map(waiting.drop));
       harness().resume();
     },
     async stop() {

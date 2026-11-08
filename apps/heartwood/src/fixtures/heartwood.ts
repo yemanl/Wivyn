@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
-import { activity, ask, conversations, createClient, graft, hiraeth, mcp, models, pins, plan, processes, review, rewind, todo, trellis, vesper, type Snapshot, type VineEvent } from '@wivyn/accord';
+import { activity, ask, conversations, createClient, graft, hiraeth, mcp, models, pins, plan, processes, review, rewind, tendril, todo, trellis, vesper, type Snapshot, type VineEvent } from '@wivyn/accord';
 import { openTrellis } from '../trellis/trellis.js';
 import { builtInVines } from '../vines/index.js';
 
@@ -22,7 +22,7 @@ export async function openHeartwood(root: string, { env = {}, off = ['title'], u
   const clients = {
     activity: createClient(activity, bridge), ask: createClient(ask, bridge), conversations: createClient(conversations, bridge),
     graft: createClient(graft, bridge), hiraeth: createClient(hiraeth, bridge), mcp: createClient(mcp, bridge), models: createClient(models, bridge), pins: createClient(pins, bridge), plan: createClient(plan, bridge), processes: createClient(processes, bridge),
-    review: createClient(review, bridge), rewind: createClient(rewind, bridge), todo: createClient(todo, bridge), trellis: createClient(trellis, bridge), vesper: createClient(vesper, bridge),
+    review: createClient(review, bridge), rewind: createClient(rewind, bridge), tendril: createClient(tendril, bridge), todo: createClient(todo, bridge), trellis: createClient(trellis, bridge), vesper: createClient(vesper, bridge),
   };
   return {
     ...clients,

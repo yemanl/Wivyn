@@ -2,7 +2,7 @@
 // Never imported by src/ and never part of `vite build`. Every sample value is parsed by its contract.
 import {
   AgentReadinessSchema, ConversationListSchema, ConversationMetadataSchema, ConversationPinsSchema, implement, VineError,
-  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, plan, processes, review, rewind, todo, trellis,
+  activity, ask, conversations as conversationsContract, desktop, graft, hiraeth, mcp, models, pins as pinsContract, plan, processes, review, rewind, tendril, todo, trellis,
   type ConversationMetadata, type ConversationPins, type Implementation, type PlanState, type Process, type ReviewFile, type ReviewStatus, type VineEvent, type WivynBridge,
 } from '@wivyn/accord';
 import { toast } from 'sonner';
@@ -58,6 +58,9 @@ const REVIEW_DIFFS: Record<string, string> = {
   'notes/plan.md': '+1 # 字数统计\n+2 \n+3 - 空行不计数\n+4 - 行尾空格不计数',
 };
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+/** ?images=blind: the preview model does not see images. */
+const seesImages = params.get('images') !== 'blind';
+const PROJECT_FILES = ['README.md', 'package.json', 'src/words.ts', 'src/words.test.ts', 'src/summary.ts', 'src/legacy/count.ts', 'notes/plan.md', 'notes/reading-2026-11.md'];
 
 /**
  * The preview's background processes, in the selected conversation: the dev server, writing a request line every
@@ -114,8 +117,15 @@ const vines: Implementation[] = [
     async save(input) { return { modelSource: 'file' as const, model: { providers: input.providers.map(({ apiKey: _, ...p }) => ({ ...p, configured: true })), defaultModel: input.defaultModel, compaction: input.compaction, configured: true } }; },
     async discover() { return []; },
     async test() { return null; },
-    async composer({ conversationId }) { return { conversationId, models: [{ id: 'preview', label: 'preview', provider: 'preview' }], current: 'preview', currentProvider: 'preview', context: null }; },
-    async choose({ conversationId, modelId }) { return { conversationId, models: [{ id: modelId, label: modelId, provider: 'preview' }], current: modelId, currentProvider: 'preview', context: null }; },
+    async composer({ conversationId }) { return { conversationId, models: [{ id: 'preview', label: 'preview', provider: 'preview' }], current: 'preview', currentProvider: 'preview', context: null, images: seesImages }; },
+    async choose({ conversationId, modelId }) { return { conversationId, models: [{ id: modelId, label: modelId, provider: 'preview' }], current: modelId, currentProvider: 'preview', context: null, images: seesImages }; },
+  }),
+  // The selected conversation's project files to mention; a conversation without a project has none.
+  implement(tendril, {
+    async files({ conversationId, query }) {
+      const root = conversations.find(item => item.conversationId === conversationId)?.project?.cwd ?? (conversationId === selected ? '/Users/preview/notes' : null);
+      return { root, files: root ? PROJECT_FILES.filter(path => path.toLowerCase().includes(query.toLowerCase())) : [] };
+    },
   }),
   implement(graft, {
     async list() {

@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Undo2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { RewindPlan } from '@wivyn/accord';
@@ -9,6 +9,7 @@ import { vines } from '@/lib/bridge';
 import { LinkBase } from '@/markdown/links';
 import { MessageActionButton } from '@/transcript/MessageActions';
 import type { MessageActionProps } from '../types';
+import { useRewindAsked } from './asked';
 import { outcomeOf, scopeOf, shownPath } from './plan';
 
 const NOTICES: Record<string, string> = {
@@ -31,7 +32,16 @@ export function RewindAction({ conversationId, requestId, turn, writable }: Mess
   const [files, setFiles] = useState(true);
   const [conversation, setConversation] = useState(true);
   const [working, setWorking] = useState(false);
-  if (turn === null || turn === 'pending') return null;
+  const card = useRef<HTMLDivElement>(null);
+  const asked = useRewindAsked(state => state.asked);
+  const settled = turn !== null && turn !== 'pending';
+  // `/rewind` opens this card when this is the message it asked for.
+  useEffect(() => {
+    if (asked?.requestId !== requestId || !settled) return;
+    void show();
+    requestAnimationFrame(() => card.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }, [asked]);
+  if (!settled) return null;
 
   async function show() {
     setOpen(true);
@@ -64,7 +74,7 @@ export function RewindAction({ conversationId, requestId, turn, writable }: Mess
         <Undo2Icon aria-hidden="true" />回到这里之前
       </MessageActionButton>
       {open && (
-        <Confirmation open className="basis-full text-left" aria-label="回到这条消息之前">
+        <Confirmation ref={card} open className="basis-full text-left" aria-label="回到这条消息之前">
           <ConfirmationTitle>回到这条消息之前</ConfirmationTitle>
           <ConfirmationDescription>{plan ? `${scopeOf(plan)}原来的对话会保留。` : notice ? null : '正在查看会恢复什么…'}</ConfirmationDescription>
           {plan && plan.files.length > 0 && (

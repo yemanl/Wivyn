@@ -94,6 +94,7 @@ export async function openTrellis({ home, dataDirectory, vines: factories, userV
       },
       tool: name => registry.snapshot().tools().find(item => item.tool.name === name)?.tool,
       tools: () => registry.snapshot().tools().map(item => item.tool),
+      contributions: <T>(point: string) => [...entries.values()].flatMap(entry => loaded.has(entry.vine.name) && entry.vine.contributes?.[point] !== undefined ? [entry.vine.contributes[point] as T] : []),
     };
   }
 

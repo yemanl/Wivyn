@@ -30,6 +30,8 @@ export type ModelsApi = {
   complete(request: CompletionRequest): Promise<string | undefined>;
   /** The model a conversation should use: its saved choice while that model still exists, otherwise the default. */
   modelFor(saved: ModelRef | undefined): ModelRef | undefined;
+  /** Whether `model` sees images, so a message to it may carry them. */
+  seesImages(model: ModelRef | undefined): boolean;
   /** Called after the owner saves a new configuration. */
   onChange(listener: () => Promise<void>): void;
 };
@@ -55,6 +57,8 @@ export function modelsVine({ env = process.env }: { env?: NodeJS.ProcessEnv } = 
       return probeModel({ ...input, apiKey }, operation);
     }
 
+    const seesImages = (ref: ModelRef | undefined) => Boolean(ref && current.models.getModel(ref.provider, ref.modelId)?.input.includes('image'));
+
     async function composer(conversationId: string) {
       const conversation = await conversations().resolve(conversationId);
       const agent = await conversation.agent(context);
@@ -69,6 +73,7 @@ export function modelsVine({ env = process.env }: { env?: NodeJS.ProcessEnv } = 
         current: agent.model?.modelId ?? null,
         currentProvider: agent.model?.provider ?? null,
         context: model ? contextUsage(await conversation.context(context), model.contextWindow, Boolean(live?.compactions?.length), current.compaction) : null,
+        images: seesImages(agent.model),
       });
     }
 
@@ -90,6 +95,7 @@ export function modelsVine({ env = process.env }: { env?: NodeJS.ProcessEnv } = 
           return result.content.map(block => block.type === 'text' ? block.text : '').join('');
         },
         modelFor: saved => saved && current.models.getModel(saved.provider, saved.modelId) ? saved : current.model,
+        seesImages,
         onChange: listener => { listeners.push(listener); },
       } satisfies ModelsApi,
       methods: serve(models, {

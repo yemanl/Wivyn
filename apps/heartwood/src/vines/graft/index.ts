@@ -25,7 +25,8 @@ export type GraftApi = {
 
 /**
  * Graft: file Skills in `~/.wivyn/skills/<name>/SKILL.md`. The prompt lists every valid Skill's metadata; Wivyn reads a
- * Skill's instructions with its own tools when the Skill fits the task. A Skill's `origin` says which Vine drafted it.
+ * Skill's instructions with its own tools when the Skill fits the task, or when the owner's message starts with `/<name>`.
+ * A Skill's `origin` says which Vine drafted it.
  */
 export default defineVine(async ({ home }) => {
   const root = join(home, 'skills');
@@ -74,7 +75,7 @@ export default defineVine(async ({ home }) => {
     description: 'File Skills: reusable workflows in ~/.wivyn/skills.',
     sections: [section('skills', async () => {
       const metadata = await list();
-      return `Skills are reusable workflows in ${root}/<name>/SKILL.md. All valid skills are available. When a skill matches your task, use read on its path to load the instructions. Create and edit skills with write/edit; start with YAML frontmatter containing name and description. Keep the name equal to its directory name. Full instructions belong below the frontmatter, not in the description. A skill with an origin was drafted by that part of Wivyn; fix it when it is wrong.\nAvailable skills (metadata only): ${JSON.stringify(metadata.map(({ name, description, origin, path }) => ({ name, description, ...origin ? { origin } : {}, path })))}`;
+      return `Skills are reusable workflows in ${root}/<name>/SKILL.md. All valid skills are available. When a skill matches your task, use read on its path to load the instructions. A message that starts with /<name> of a skill asks for that skill: load it first. Create and edit skills with write/edit; start with YAML frontmatter containing name and description. Keep the name equal to its directory name. Full instructions belong below the frontmatter, not in the description. A skill with an origin was drafted by that part of Wivyn; fix it when it is wrong.\nAvailable skills (metadata only): ${JSON.stringify(metadata.map(({ name, description, origin, path }) => ({ name, description, ...origin ? { origin } : {}, path })))}`;
     }, { tag: false })],
     methods: serve(graft, { list, read: ({ name }) => read(name) }),
     api: { list, read, draft } satisfies GraftApi,

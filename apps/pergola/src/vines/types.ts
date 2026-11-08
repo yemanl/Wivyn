@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { Turn } from '@wivyn/accord';
+import type { Workspace } from '@/app-shell/workspace';
 import type { ToolDescription, ToolItem } from '@/trace/describe';
 
 export type TurnStatus = Turn['status'] | null;
@@ -57,6 +58,38 @@ export type ComposerPartProps = {
  */
 export type ComposerPart = { readonly id: string; readonly Part: ComponentType<ComposerPartProps>; readonly place?: 'above' | 'footer' };
 
+/** What choosing a suggestion may act on. */
+export type SuggestionContext = { readonly conversationId: string; readonly workspace: Workspace };
+
+/**
+ * One entry of the composer's menu. `insert` takes the place of what the owner typed from the trigger on, such as
+ * `@src/index.ts `; without it that text goes. `run` is what choosing it does besides, such as starting a conversation.
+ */
+export type ComposerSuggestion = {
+  readonly id: string;
+  readonly label: string;
+  readonly detail?: string;
+  readonly icon?: LucideIcon;
+  readonly insert?: string;
+  readonly run?: (context: SuggestionContext) => void | Promise<void>;
+};
+
+/** What a source is asked: the conversation, the text typed after the trigger, and a signal that aborts as the owner types on. */
+export type SuggestionQuery = { readonly conversationId: string; readonly query: string; readonly signal: AbortSignal };
+
+/**
+ * What a Vine offers in the composer's menu when the owner types its trigger: `@` where a word starts, as the project's
+ * files; `/` at the start of the message, as commands. `search` answers each change of what follows the trigger, with
+ * none when it has nothing to offer. `label` heads its part of the menu; sources with the same label share one, as the
+ * commands of every Vine do under 命令.
+ */
+export type ComposerSuggestions = {
+  readonly id: string;
+  readonly trigger: '@' | '/';
+  readonly label: string;
+  search(query: SuggestionQuery): Promise<readonly ComposerSuggestion[]> | readonly ComposerSuggestion[];
+};
+
 export type VinePanelProps = {
   readonly conversationId: string;
   /** Heartwood answers, so writes can be sent. */
@@ -86,8 +119,9 @@ export type MessageAction = { readonly id: string; readonly Action: ComponentTyp
 
 /**
  * A Vine's part in the window: views for its tools, keyed by tool name, its sections in Settings, its pages, what it
- * puts in the composer, what it offers on the owner's messages and its panels beside the conversation. `name` is its Heartwood Vine's name; a part that lives only in the window, such as
- * appearance, takes a name of its own.
+ * puts in the composer and offers in its menu, what it offers on the owner's messages and its panels beside the
+ * conversation. `name` is its Heartwood Vine's name; a part that lives only in the window, such as appearance, takes a
+ * name of its own.
  */
 export type PergolaVine = {
   readonly name: string;
@@ -95,6 +129,7 @@ export type PergolaVine = {
   readonly settings?: readonly SettingsSection[];
   readonly pages?: readonly VinePage[];
   readonly composer?: readonly ComposerPart[];
+  readonly suggestions?: readonly ComposerSuggestions[];
   readonly messageActions?: readonly MessageAction[];
   readonly panels?: readonly VinePanel[];
 };

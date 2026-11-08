@@ -11,6 +11,8 @@ export const ConfiguredModelSchema = z.strictObject({
   contextWindow: z.number().int().min(4_096).max(4_000_000),
   maxTokens: z.number().int().min(256).max(256_000),
   reasoning: z.boolean().default(false),
+  /** The model sees images, so a message may carry them. */
+  images: z.boolean().default(false),
 }).refine(value => value.maxTokens < value.contextWindow);
 export type ConfiguredModel = z.infer<typeof ConfiguredModelSchema>;
 
@@ -62,9 +64,10 @@ export const ModelStatusSchema = z.strictObject({
 }).nullable();
 export type ModelStatus = z.infer<typeof ModelStatusSchema>;
 
-export function inferModelCapabilities(modelId: string): Pick<ConfiguredModel, 'contextWindow' | 'maxTokens' | 'reasoning'> {
+export function inferModelCapabilities(modelId: string): Pick<ConfiguredModel, 'contextWindow' | 'maxTokens' | 'reasoning' | 'images'> {
   const id = modelId.toLowerCase();
   const reasoning = /(?:^|[-_/])(o1|o3|o4|r1|qwq|reasoner|thinking)(?:$|[-_/.])/i.test(id) || id.includes('deepseek-r1') || id.includes('kimi-k2');
+  const images = /(?:^|[-_/.])(vl|vision|4o|4\.1|gpt-5|claude|gemini|pixtral|llava|grok-4|glm-4\.?5?v)(?:$|[-_/.:])/.test(id) || /(?:^|[-_/])(o3|o4)(?:$|[-_/.])/.test(id);
   const contextWindow = id.includes('1m') || id.includes('gemini-2.5') || id.includes('gemini-2.0') || id.includes('gemini-1.5') || id.includes('gpt-4.1') ? 1_000_000
     : id.includes('grok') || id.includes('qwen3-coder') ? 256_000
     : id.includes('claude') || id.includes('o1') || id.includes('o3') || id.includes('o4') || id.includes('codex') || id.includes('200k') ? 200_000
@@ -72,7 +75,7 @@ export function inferModelCapabilities(modelId: string): Pick<ConfiguredModel, '
     : id.includes('32k') || id === 'offline' || id.startsWith('offline-') ? 32_768
     : 128_000;
   const maxTokens = contextWindow <= 32_768 ? 4_096 : reasoning || contextWindow >= 200_000 ? 16_384 : 8_192;
-  return { contextWindow, maxTokens, reasoning };
+  return { contextWindow, maxTokens, reasoning, images };
 }
 
 /** A file Skill; `origin` names the Vine that drafted it, and a Skill without one is the owner's. */

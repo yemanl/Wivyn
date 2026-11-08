@@ -19,5 +19,7 @@ export const ComposerValueSchema = z.strictObject({
   current: z.string().min(1).max(200).nullable(),
   currentProvider: z.string().min(1).max(100).nullable().optional(),
   context: ComposerContextSchema.nullable(),
+  /** Whether the conversation's model sees images, so a message may carry them. */
+  images: z.boolean(),
 });
 export type ComposerValue = z.infer<typeof ComposerValueSchema>;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CallSchema, ReplySchema, SnapshotSchema, SubmissionSchema, conversations } from './index.js';
+import { CallSchema, IMAGE_LIMITS, ReplySchema, SnapshotSchema, SubmissionSchema, conversations } from './index.js';
 
 const submission = {
   schemaVersion: 1,
@@ -13,6 +13,15 @@ test('submission survives JSON roundtrip and rejects malformed inputs', () => {
   assert.deepEqual(SubmissionSchema.parse(JSON.parse(JSON.stringify(submission))), submission);
   for (const invalid of [{ ...submission, requestId: 'bad' }, { ...submission, message: ' ' }, { ...submission, message: 'x'.repeat(4001) }, { ...submission, secret: 'unexpected' }, { ...submission, schemaVersion: 2 }]) {
     assert.equal(SubmissionSchema.safeParse(invalid).success, false);
+  }
+});
+
+test('a message carries a few images of a format providers take inline, as bounded base64', () => {
+  const image = { mediaType: 'image/png', data: 'iVBORw0KGgo=' };
+  assert.ok(SubmissionSchema.safeParse({ ...submission, images: [image] }).success);
+  for (const images of [[], Array(IMAGE_LIMITS.count + 1).fill(image), [{ ...image, mediaType: 'image/bmp' }], [{ ...image, data: 'not base64!' }],
+    [{ ...image, data: 'A'.repeat(IMAGE_LIMITS.bytes + 4) }], [{ ...image, name: 'shot.png' }]]) {
+    assert.equal(SubmissionSchema.safeParse({ ...submission, images }).success, false);
   }
 });
 

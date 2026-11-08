@@ -453,6 +453,10 @@ export function ModelSection({ value, writable, onSaved, active = true }: { acti
                           <Checkbox checked={model.reasoning} onCheckedChange={checked => updateModelConfig(model.id, { reasoning: Boolean(checked) })} aria-label={`${model.id} 思考推理`} />
                           <span className="text-muted-foreground">思考推理</span>
                         </label>
+                        <label className="flex items-center gap-1.5">
+                          <Checkbox checked={model.images} onCheckedChange={checked => updateModelConfig(model.id, { images: Boolean(checked) })} aria-label={`${model.id} 看图`} />
+                          <span className="text-muted-foreground">看图</span>
+                        </label>
                       </div>
                     </div>
                   );

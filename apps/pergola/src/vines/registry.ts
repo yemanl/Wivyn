@@ -12,16 +12,17 @@ import { processesVine } from './processes';
 import { reviewVine } from './review';
 import { rewindVine } from './rewind';
 import { taskVine } from './task';
+import { tendrilVine } from './tendril';
 import { trellisVine } from './trellis';
 import { useVineList } from './trellis/vine-list';
 import { todoVine } from './todo';
-import type { ComposerPart, MessageAction, PergolaVine, SettingsSection, ToolView, VinePage, VinePanel } from './types';
+import type { ComposerPart, ComposerSuggestions, MessageAction, PergolaVine, SettingsSection, ToolView, VinePage, VinePanel } from './types';
 
 /**
  * The Vines' parts in the window, in Settings order. The shell, Settings and the transcript read them from here and
  * name no Vine themselves; a Vine with a window part adds itself to this list.
  */
-export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine, planVine, taskVine, rewindVine, reviewVine, processesVine];
+export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine, planVine, taskVine, rewindVine, reviewVine, processesVine, tendrilVine];
 
 /** The page every window has; a Vine's page takes any other id. */
 export const CONVERSATION_PAGE = 'conversation';
@@ -38,6 +39,7 @@ function unique<T>(entries: [string, T][], kind: string): Map<string, T> {
 const toolViews = unique(pergolaVines.flatMap(vine => Object.entries(vine.tools ?? {})), 'tool view');
 unique(pergolaVines.flatMap(vine => (vine.settings ?? []).map(section => [section.id, section] as [string, SettingsSection])), 'settings section');
 unique(pergolaVines.flatMap(vine => (vine.composer ?? []).map(part => [part.id, part] as [string, ComposerPart])), 'composer part');
+unique(pergolaVines.flatMap(vine => (vine.suggestions ?? []).map(source => [source.id, source] as [string, ComposerSuggestions])), 'suggestion source');
 unique(pergolaVines.flatMap(vine => (vine.messageActions ?? []).map(action => [action.id, action] as [string, MessageAction])), 'message action');
 unique(pergolaVines.flatMap(vine => (vine.panels ?? []).map(panel => [panel.id, panel] as [string, VinePanel])), 'panel');
 unique([[CONVERSATION_PAGE, undefined], ...pergolaVines.flatMap(vine => (vine.pages ?? []).map(page => [page.id, page] as [string, VinePage | undefined]))], 'page');
@@ -73,6 +75,12 @@ export function useVinePages(): readonly VinePage[] {
 export function useComposerParts(place: NonNullable<ComposerPart['place']>): readonly ComposerPart[] {
   const running = useRunning();
   return useMemo(() => running.flatMap(vine => vine.composer ?? []).filter(part => (part.place ?? 'above') === place), [running, place]);
+}
+
+/** What the Vines that run offer in the composer's menu, in registry order. */
+export function useSuggestionSources(): readonly ComposerSuggestions[] {
+  const running = useRunning();
+  return useMemo(() => running.flatMap(vine => vine.suggestions ?? []), [running]);
 }
 
 /** The panels of the Vines that run, in registry order. */

@@ -15,7 +15,7 @@ type Outcome = { status: 'pending'; live?: string } | { status: 'answered'; answ
 // `ask` puts an ask_owner card in the turn, open until it has an answer; `work` puts reasoning and tool items before
 // the answer, as Heartwood projects them (seq and requestId are filled in by `snapshotOf`).
 type Work = TranscriptItem[];
-type PreviewTurn = { requestId: string; message: string; outcome: Outcome; ask?: { callId: string; answer: string | null }; work?: Work };
+type PreviewTurn = { requestId: string; message: string; images?: number; outcome: Outcome; ask?: { callId: string; answer: string | null }; work?: Work };
 const ASK = {
   question: '要不要顺手删掉 summary.ts 里没用到的导入？', detail: '第 3 行的 formatDate 没有被用到，删掉不影响行为。',
   options: [{ label: '删掉', description: '和这次修复放在同一个提交里' }, { label: '先不动', description: '只修字数统计' }], allowText: true,
@@ -24,8 +24,8 @@ const ASK = {
 function snapshotOf(turns: PreviewTurn[], page: TranscriptPage = {}) {
   const items: TranscriptItem[] = [];
   const seq = () => items.length;
-  for (const { requestId, message, outcome, ask, work = [] } of turns) {
-    items.push({ seq: seq(), type: 'message', role: 'owner', requestId, live: false, text: message });
+  for (const { requestId, message, images, outcome, ask, work = [] } of turns) {
+    items.push({ seq: seq(), type: 'message', role: 'owner', requestId, live: false, text: message, ...(images ? { images } : {}) });
     for (const step of work) items.push({ ...step, seq: seq(), requestId });
     // An ask is an ordinary ask_owner tool call; Pergola's ask Vine shows it as a card.
     if (ask) items.push({ seq: seq(), type: 'tool', requestId, live: ask.answer === null, callId: ask.callId, name: ASK_TOOL, arguments: ASK,
@@ -181,7 +181,7 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       requests.push({ requestId: requestId(70), message: '这一条已经保存，正在等待回答。', outcome: { status: 'pending' } });
       requests.push({ requestId: requestId(71), message: '这一条消息已保存，但回答失败了。', outcome: { status: 'failed' } });
     }
-    requests.push(...(sent.get(id) ?? []).map((input): PreviewTurn => ({ requestId: input.requestId, message: input.message, outcome: overrides.get(input.requestId) ?? (stalled.has(input.requestId) ? { status: 'pending' as const } : streamed(input.requestId)) })));
+    requests.push(...(sent.get(id) ?? []).map((input): PreviewTurn => ({ requestId: input.requestId, message: input.message, ...(input.images ? { images: input.images.length } : {}), outcome: overrides.get(input.requestId) ?? (stalled.has(input.requestId) ? { status: 'pending' as const } : streamed(input.requestId)) })));
     const settled = requests.map(request => { const outcome = overrides.get(request.requestId); return outcome ? { ...request, outcome } : request; });
     const working = settled.some(request => request.outcome.status === 'pending');
     return SnapshotSchema.parse({ schemaVersion: 2, conversationId: id, ...snapshotOf(settled, page), progress: { durable: false, observedAt: new Date().toISOString(), agent: params.get('agent') ?? 'ready', state: working ? (params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'working') : params.get('agent') === 'not_configured' ? 'awaiting_configuration' : 'idle' } });

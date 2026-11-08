@@ -52,8 +52,8 @@ test('conversation models reach actual requests, stay isolated and survive setti
         enabled: true,
         apiKey: 'synthetic',
         models: [
-          { id: 'first', contextWindow: 32_768, maxTokens: 4_096, reasoning: false },
-          { id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true },
+          { id: 'first', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false },
+          { id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, images: true },
         ],
       }],
       defaultModel: { provider: 'local', modelId: 'first' },
@@ -68,10 +68,12 @@ test('conversation models reach actual requests, stay isolated and survive setti
     assert.equal(initial.context?.limit, 32_768);
     assert.equal(initial.context?.compaction.blockingAt, 28_672);
     assert.equal(initial.context?.compaction.backgroundAt, 24_576);
+    assert.equal(initial.images, false, 'the first model does not see images');
     await heartwood.models.choose({ conversationId: a, modelId: 'second', provider: 'local' });
     await heartwood.conversations.update({ action: 'project', conversationId: a, cwd: project });
     const afterSwitch = await heartwood.models.composer({ conversationId: a });
     assert.equal(afterSwitch.current, 'second');
+    assert.equal(afterSwitch.images, true);
     assert.equal(afterSwitch.context?.limit, 200_000);
     assert.equal(afterSwitch.context?.compaction.blockingAt, 175_000);
     assert.equal(afterSwitch.context?.compaction.backgroundAt, 150_000);
