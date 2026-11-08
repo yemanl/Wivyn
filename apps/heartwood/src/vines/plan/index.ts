@@ -1,8 +1,6 @@
 import { AgentDoc, ToolTask, type Conversation } from '@earendil-works/pi-durable';
 import { plan as contract, PLAN_LIMITS, PLAN_TOOL, serve, VineError, type PlanState } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT as context, defineDoc, defineTool, defineVine, effectOf, hook, section, Type, type VineTool } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
-import type { TodoApi } from '../todo/index.js';
 import { planningTools, workingTools } from './tools.js';
 
 /**
@@ -29,7 +27,7 @@ const BLOCKED = 'Not while planning: this tool can change things, so it waits un
  * turn. Turning planning off offers every tool again; the window does that when the owner starts the plan.
  */
 export default defineVine(ctx => {
-  const conversations = () => ctx.use<ConversationsApi>('conversations');
+  const conversations = () => ctx.use('conversations');
 
   async function announce(native: Conversation['id']) {
     const conversationId = await conversations().idOf(native);
@@ -76,7 +74,7 @@ export default defineVine(ctx => {
           return plan.on;
         }, context);
         if (!on) return { isError: true, output: [{ type: 'text', text: 'Planning is off, so there is no plan to hand in. Carry on with the work.' }] };
-        await ctx.use<TodoApi>('todo').write(call, steps.map(content => ({ content, status: 'pending' })), context);
+        await ctx.use('todo').write(call, steps.map(content => ({ content, status: 'pending' })), context);
         await announce(call.conversationId);
         return { output: [{ type: 'text', text: 'The plan is with the owner. They will start it or ask for changes.' }], control: { terminate: true } };
       },

@@ -1,6 +1,5 @@
 import { activity, serve, VineError } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT as context, defineVine } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
 import { attachActivity } from './stream.js';
 
 type Attachment = Awaited<ReturnType<typeof attachActivity>>;
@@ -28,7 +27,7 @@ export default defineVine(ctx => {
     description: 'The live activity of the conversation on screen.',
     methods: serve(activity, {
       attach: ({ conversationId }) => serialize(async () => {
-        const conversations = ctx.use<ConversationsApi>('conversations');
+        const conversations = ctx.use('conversations');
         const conversation = await conversations.resolve(conversationId);
         await attached?.close();
         attached = undefined;

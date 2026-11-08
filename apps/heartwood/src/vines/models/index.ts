@@ -1,7 +1,6 @@
 import { LiveDoc } from '@earendil-works/pi-durable';
 import { ComposerValueSchema, models, serve, VineError, type AgentReadiness, type ModelProbeInput } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT as context, defineVine, type VineFactory } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
 import { openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
 import { ModelProbeError, probeModel } from './probe.js';
@@ -36,6 +35,10 @@ export type ModelsApi = {
   onChange(listener: () => Promise<void>): void;
 };
 
+declare module '@wivyn/vine' {
+  interface VineApis { models: ModelsApi }
+}
+
 /**
  * Models: the providers Wivyn can call, the default model, compaction, and each conversation's model. The
  * configuration is `~/.wivyn/config.json`, or the gateway in the environment until that file exists.
@@ -47,7 +50,7 @@ export function modelsVine({ env = process.env }: { env?: NodeJS.ProcessEnv } = 
     let closed = false;
     const listeners: (() => Promise<void>)[] = [];
     const readiness = (): AgentReadiness => closed ? 'unavailable' : current.readiness;
-    const conversations = () => ctx.use<ConversationsApi>('conversations');
+    const conversations = () => ctx.use('conversations');
     const settings = () => ({ model: file.status(), modelSource: file.source() });
 
     /** Reach a provider before saving it; the stored key is used when the window sends none. */

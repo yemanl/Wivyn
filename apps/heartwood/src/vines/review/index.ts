@@ -2,8 +2,6 @@ import { rm } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { review as contract, REVIEW_LIMITS, serve, VineError, type ReviewFailure, type ReviewFile, type ReviewStatus } from '@wivyn/accord';
 import { defineVine } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
-import type { ModelsApi } from '../models/index.js';
 import { git, type GitOptions, type GitRun } from './git.js';
 import { commitFailureOf, detailOf, diffOf, draftOf, parseStatus, pushFailureOf } from './parse.js';
 
@@ -21,7 +19,7 @@ const failed = (reason: ReviewFailure, detail = '') => ({ ok: false as const, re
  * takes one write at a time, so Wivyn never contends with itself for the index lock.
  */
 export default defineVine(ctx => {
-  const conversations = () => ctx.use<ConversationsApi>('conversations');
+  const conversations = () => ctx.use('conversations');
   const queues = new Map<string, Promise<unknown>>();
 
   function serial<T>(root: string, run: () => Promise<T>): Promise<T> {
@@ -103,7 +101,7 @@ export default defineVine(ctx => {
     if (!ctx.has('models')) throw new VineError('no_model');
     const input = JSON.stringify({ recent: recent.code === 0 ? recent.stdout.split('\n').filter(Boolean) : [], staged: { summary: stat.stdout.trim(), diff: staged.stdout.slice(0, DRAFT_DIFF) } });
     let reply: string | undefined;
-    try { reply = await ctx.use<ModelsApi>('models').complete({ system: DRAFT_PROMPT, input, maxTokens: 400, timeoutMs: 60_000, signal: AbortSignal.timeout(65_000) }); }
+    try { reply = await ctx.use('models').complete({ system: DRAFT_PROMPT, input, maxTokens: 400, timeoutMs: 60_000, signal: AbortSignal.timeout(65_000) }); }
     catch { throw new VineError('draft_failed'); }
     if (reply === undefined) throw new VineError('no_model');
     const message = draftOf(reply);

@@ -1,6 +1,4 @@
 import { defineVine } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
-import type { ModelsApi } from '../models/index.js';
 
 export const TITLE_LIMITS = { inputChars: 2_000, outputChars: 40, milliseconds: 20_000 } as const;
 
@@ -37,7 +35,7 @@ export default defineVine(ctx => {
   let unsubscribe = () => {};
 
   function name(conversationId: string, message: string) {
-    const models = ctx.use<ModelsApi>('models');
+    const models = ctx.use('models');
     if (models.readiness() !== 'ready' || stopped) return;
     const controller = new AbortController();
     naming.add(controller);
@@ -47,7 +45,7 @@ export default defineVine(ctx => {
       maxTokens: 200, timeoutMs: TITLE_LIMITS.milliseconds, signal: controller.signal,
     })
       .then(reply => reply === undefined ? undefined : cleanTitle(reply))
-      .then(title => title === undefined || controller.signal.aborted ? undefined : ctx.use<ConversationsApi>('conversations').nameIfUntitled(conversationId, title))
+      .then(title => title === undefined || controller.signal.aborted ? undefined : ctx.use('conversations').nameIfUntitled(conversationId, title))
       .catch(() => {})
       .finally(() => naming.delete(controller));
   }
@@ -55,7 +53,7 @@ export default defineVine(ctx => {
   return {
     name: 'title',
     description: 'Names new conversations from their first message.',
-    start() { unsubscribe = ctx.use<ConversationsApi>('conversations').onFirstMessage(name); },
+    start() { unsubscribe = ctx.use('conversations').onFirstMessage(name); },
     stop() {
       stopped = true;
       unsubscribe();

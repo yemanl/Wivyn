@@ -32,6 +32,19 @@ export type VineTool = ToolRegistration & { readonly effect?: Effect; readonly c
 /** Wraps every installed tool with this effect, whichever Vine registers it, now or after a reload. */
 export type EffectWrap = { readonly effect: Effect; wrap(tool: VineTool): VineTool };
 
+/**
+ * The apis Vines offer each other, by Vine name. A Vine with an `api` declares its type beside its code, so
+ * `ctx.use(name)` is typed by the name alone and no Vine imports another:
+ * `declare module '@wivyn/vine' { interface VineApis { notes: NotesApi } }`.
+ */
+export interface VineApis {}
+
+/**
+ * The points Vines contribute to, by point name, with what a contribution is. The Vine that owns a point declares it
+ * beside its code, the same way as an api: `declare module '@wivyn/vine' { interface ContributionPoints { 'notes.tag': Tagger } }`.
+ */
+export interface ContributionPoints {}
+
 export type VineContext = {
   /** The Wivyn home, `~/.wivyn` by default. */
   readonly home: string;
@@ -42,8 +55,12 @@ export type VineContext = {
   readonly directory: string;
   /** The open Harness. Available once Trellis has opened it, before any `start`. */
   harness(): Harness;
-  /** Another Vine's `api`. Available from `start` on, and in methods, hooks and tools. Throws when it is not running. */
-  use<T>(name: string): T;
+  /**
+   * Another Vine's `api`, typed by its name in `VineApis`; `unknown` for a Vine that declares none there. Available
+   * from `start` on, and in methods, hooks and tools. Throws `vine_off` when it is switched off.
+   */
+  use<N extends keyof VineApis>(name: N): VineApis[N];
+  use(name: string): unknown;
   /** Whether another Vine is running, for a Vine that works with it but does not require it. */
   has(name: string): boolean;
   /** Send an event to the window as `{ vine, event, payload }`. */
@@ -54,9 +71,10 @@ export type VineContext = {
   tools(): readonly VineTool[];
   /**
    * What every running Vine contributes to `point` (see `Vine.contributes`), in install order, read anew on each call
-   * so a Vine turned on or off counts at once. The Vine that owns the point says what `T` is.
+   * so a Vine turned on or off counts at once. Typed by the point's name in `ContributionPoints`.
    */
-  contributions<T>(point: string): readonly T[];
+  contributions<P extends keyof ContributionPoints>(point: P): readonly ContributionPoints[P][];
+  contributions(point: string): readonly unknown[];
 };
 
 /** Harness options a Vine supplies. `models` and `env` come from one Vine each; every Vine's `settings` merge. */
@@ -82,10 +100,11 @@ export type Vine = Omit<Extension<VineTool>, 'wraps'> & {
   readonly provides?: Provides;
   /**
    * What this Vine adds to points other Vines own, keyed by point, such as `conversations.input`, which adds to what the
-   * model reads of the owner's messages. The owning Vine exports the point's name and type and reads every running
-   * Vine's contribution with `ctx.contributions(point)`, so neither Vine names the other and neither cares which starts first.
+   * model reads of the owner's messages. The owning Vine declares the point in `ContributionPoints` and reads every
+   * running Vine's contribution with `ctx.contributions(point)`, so neither Vine imports the other and neither cares
+   * which starts first.
    */
-  readonly contributes?: Readonly<Record<string, unknown>>;
+  readonly contributes?: { readonly [P in keyof ContributionPoints]?: ContributionPoints[P] } & Readonly<Record<string, unknown>>;
   start?(): void | Promise<void>;
   /**
    * Called once every Vine that runs has started: at open after the last `start`, and right after its own `start` when

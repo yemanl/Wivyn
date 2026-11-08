@@ -2,15 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { AgentDoc, configure, type Conversation, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
 import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, VineError, type ConversationMetadata, type ConversationUpdate, type MessageImage, type Submission, type TranscriptPage, type Turn } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT as context, defineVine } from '@wivyn/vine';
-import type { ChangesApi } from '../changes/index.js';
-import type { ModelsApi } from '../models/index.js';
-import { INPUT_POINT, inputOf, waitingImages, type InputContribution } from './input.js';
+import { inputOf, waitingImages } from './input.js';
 import { projectBranch, projectDirectory } from './project.js';
 import { Admissions, DEFAULT_TITLE, LedgerSchema, newEntry, Registry, RegistrySchema, Selection, type Entry, type Inherited } from './registry.js';
 import { messagesOf, projectTranscript, transcriptPage, turnStatus, type ConversationMessage, type Request } from './transcript.js';
 
 export type { ConversationMessage } from './transcript.js';
-export { INPUT_POINT, type InputContribution, type InputPart } from './input.js';
+export type { InputContribution, InputPart } from './input.js';
 
 /** What other Vines get from `use('conversations')`. */
 export type ConversationsApi = {
@@ -55,6 +53,10 @@ export type ConversationsApi = {
   child(tx: Tx, native: Conversation['id'], child: { parent: string; title: string; requestId: string; message: string }): Promise<string>;
 };
 
+declare module '@wivyn/vine' {
+  interface VineApis { conversations: ConversationsApi }
+}
+
 /**
  * Conversations: the registry, admission, the transcript, cancellation, projects and the owner's selection.
  * Admission saves the message in the ledger, then submits it; both are idempotent by request ID, so a submit whose
@@ -75,7 +77,7 @@ export default defineVine(ctx => {
     return task;
   }
   const harness = () => ctx.harness();
-  const models = () => ctx.use<ModelsApi>('models');
+  const models = () => ctx.use('models');
   const changed = (conversationId: string) => ctx.emit('changed', { conversationId });
   const registry = async () => RegistrySchema.parse(await harness().snapshot(Registry, context));
   const publicEntry = ({ nativeId: _nativeId, parent: _parent, ...entry }: Entry) => ConversationMetadataSchema.parse(entry);
@@ -107,7 +109,7 @@ export default defineVine(ctx => {
   const waiting = waitingImages(() => ctx.directory);
   /** What the model reads of a message: its text, its images and what the Vines add for it. */
   async function contentOf(entry: Entry, message: string, images: readonly MessageImage[]) {
-    const added = await Promise.all(ctx.contributions<InputContribution>(INPUT_POINT).map(contribute =>
+    const added = await Promise.all(ctx.contributions('conversations.input').map(contribute =>
       contribute({ conversationId: entry.conversationId, message, cwd: entry.project?.cwd ?? null }).then(parts => [...parts], () => [])));
     return inputOf(message, images, added);
   }
@@ -195,7 +197,7 @@ export default defineVine(ctx => {
 
   async function snapshot(conversationId: string, page?: TranscriptPage) {
     const { conversation } = await find(conversationId, true);
-    const deltas = ctx.has('changes') ? await ctx.use<ChangesApi>('changes').turns(conversation.id) : [];
+    const deltas = ctx.has('changes') ? await ctx.use('changes').turns(conversation.id) : [];
     const stored = await ledger(conversation);
     const admitted = await requests(conversation);
     const entries = await entriesOf(conversation);

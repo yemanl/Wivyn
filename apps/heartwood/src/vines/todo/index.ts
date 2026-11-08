@@ -2,13 +2,16 @@ import type { Context } from '@earendil-works/chord/context';
 import type { ToolExecutionApi } from '@earendil-works/pi-durable';
 import { serve, todo as contract, TODO_LIMITS, TODO_TOOL, type Todo } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT, defineDoc, defineTool, defineVine, section, Type, type VineTool } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
 
 /** What other Vines get from `use('todo')`. */
 export type TodoApi = {
   /** Replace the task list of the conversation a tool call runs in, from inside that call, and tell the window. */
   write(call: Pick<ToolExecutionApi, 'conversationId' | 'commit'>, todos: readonly Todo[], context: Context): Promise<void>;
 };
+
+declare module '@wivyn/vine' {
+  interface VineApis { todo: TodoApi }
+}
 
 /**
  * The conversation's task list. Its history is kept, so a conversation forked at an earlier turn starts with the list
@@ -49,7 +52,7 @@ const GUIDE = [
  * Vines write the list through its `api`, as the plan Vine does with a plan's steps.
  */
 export default defineVine(ctx => {
-  const conversations = () => ctx.use<ConversationsApi>('conversations');
+  const conversations = () => ctx.use('conversations');
 
   const api: TodoApi = {
     async write(call, todos, context) {

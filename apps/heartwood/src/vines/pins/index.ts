@@ -1,7 +1,6 @@
 import type { Tx } from '@earendil-works/pi-durable';
 import { ConversationPinsSchema, MAX_CONVERSATION_PINS, pins, serve, VineError } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT as context, defineDoc, defineVine } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
 
 type StoredPins = { revision: number; conversationIds: string[]; manualOrder?: true };
 
@@ -22,7 +21,7 @@ export default defineVine(ctx => {
     queue = result.then(() => {}, () => {});
     return result;
   }
-  const registered = (tx?: Tx) => ctx.use<ConversationsApi>('conversations').ids(tx);
+  const registered = (tx?: Tx) => ctx.use('conversations').ids(tx);
   function validate(value: unknown, ids: readonly string[]) {
     const parsed = ConversationPinsSchema.safeParse(value);
     if (!parsed.success || parsed.data.conversationIds.some(id => !ids.includes(id))) throw new VineError('pins_unavailable');

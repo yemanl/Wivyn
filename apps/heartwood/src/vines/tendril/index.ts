@@ -3,7 +3,6 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import { createCodingTools } from '@earendil-works/pi-durable/tools';
 import { serve, tendril, VineError } from '@wivyn/accord';
 import { defineVine, type Effect, type ToolContent, type VineTool } from '@wivyn/vine';
-import { INPUT_POINT, type ConversationsApi, type InputContribution } from '../conversations/index.js';
 import { attachMentions, fileLists, rankFiles } from './mentions.js';
 import { searchTools } from './search.js';
 
@@ -23,17 +22,16 @@ const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
  */
 export default defineVine(ctx => {
   const listed = fileLists();
-  const attach: InputContribution = ({ message, cwd }) => attachMentions(message, cwd ?? homedir());
   return {
     name: 'tendril',
     essential: true,
     description: 'The computer: read, write, edit, bash, find and grep, and the files a message mentions.',
     tools: [...(createCodingTools().tools ?? []).map((tool): VineTool => ({ ...tool, ...metadata[tool.name] })), ...searchTools],
     provides: { env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? homedir() }) },
-    contributes: { [INPUT_POINT]: attach },
+    contributes: { 'conversations.input': ({ message, cwd }) => attachMentions(message, cwd ?? homedir()) },
     methods: serve(tendril, {
       async files({ conversationId, query }) {
-        const conversation = (await ctx.use<ConversationsApi>('conversations').list()).find(item => item.conversationId === conversationId);
+        const conversation = (await ctx.use('conversations').list()).find(item => item.conversationId === conversationId);
         if (!conversation) throw new VineError('unknown_conversation');
         const root = conversation.project?.cwd ?? null;
         return { root, files: root ? rankFiles(await listed(root).catch(() => []), query) : [] };

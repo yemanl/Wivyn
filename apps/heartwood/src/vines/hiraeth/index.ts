@@ -2,16 +2,21 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { hiraeth as contract, serve, type MemoryHit, type SessionHit } from '@wivyn/accord';
 import { defineTool, defineVine, promptFile, section, Type, VineError, type VineTool } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
 import { memoryFileStore, watchMemory, type MemoryKind } from './files.js';
 import { localDay, localTime, memoryPaths, type MemoryPaths } from './paths.js';
 import { memoryFiles, openSearchIndex, type SearchIndex } from './search.js';
 
 /** Characters of each file in the prompt; Vesper keeps the curated files under them (ADR-0018). */
-export const MEMORY_LIMITS = { user: 8_000, memory: 12_000 } as const;
+const MEMORY_LIMITS = { user: 8_000, memory: 12_000 } as const;
 const HITS = 10;
+/** One line of a memory section: its whitespace collapsed. */
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 export type HiraethApi = {
+  /** Characters of `USER.md` and of each `MEMORY.md` in the prompt; `replace` refuses text over them. */
+  readonly limits: { readonly user: number; readonly memory: number };
+  /** Today in local time, as the daily notes name their day: `YYYY-MM-DD`. */
+  today(): string;
   /** The memory files for a conversation in `cwd`, or outside any project. */
   paths(cwd?: string): MemoryPaths;
   /** Memory paragraphs and past messages that contain every word of `query`, the index brought up to date first. */
@@ -28,14 +33,18 @@ export type HiraethApi = {
   replace(file: string, text: string): Promise<void>;
   /** The daily notes of the last `days` days, today included, that have text; newest first. */
   notes(days: number): Promise<{ day: string; text: string }[]>;
-  /** Add a section to today's note, which opens with the day as its title. */
-  note(text: string): Promise<void>;
+  /** Add a section to today's note headed with the time and `title`, if any, one line each; the note opens with the day. */
+  note(lines: readonly string[], title?: string): Promise<void>;
   /**
    * Add a section to VESPER.md headed with the time and `title`, one line each: what a curator changed in memory and
    * why. Given `at`, the time of a run that may be repeated, the same section is written only once.
    */
   log(title: string, lines: readonly string[], at?: Date): Promise<void>;
 };
+
+declare module '@wivyn/vine' {
+  interface VineApis { hiraeth: HiraethApi }
+}
 
 /** The prompt limit of each kind of curated file. */
 const LIMITS: Partial<Record<MemoryKind, number>> = { user: MEMORY_LIMITS.user, memory: MEMORY_LIMITS.memory, project: MEMORY_LIMITS.memory };
@@ -92,28 +101,28 @@ export default defineVine(ctx => {
     return found;
   }
 
-  function note(text: string) {
+  function note(lines: readonly string[], title?: string) {
     const now = new Date();
-    return files.append(memoryPaths(home, undefined, now).today, `# ${localDay(now)}`, text);
+    const heading = `## ${localTime(now)}${title ? ` · ${oneLine(title)}` : ''}`;
+    return files.append(memoryPaths(home, undefined, now).today, `# ${localDay(now)}`, [heading, ...lines.map(text => `- ${oneLine(text)}`)].join('\n'));
   }
 
   function log(title: string, lines: readonly string[], at?: Date) {
     const when = at ?? new Date();
-    const line = (text: string) => text.replace(/\s+/g, ' ').trim();
-    const heading = `## ${localDay(when)} ${localTime(when)} · ${line(title)}`;
-    return files.append(paths().vesper, '# Vesper', [heading, ...lines.map(text => `- ${line(text)}`)].join('\n'), at !== undefined);
+    const heading = `## ${localDay(when)} ${localTime(when)} · ${oneLine(title)}`;
+    return files.append(paths().vesper, '# Vesper', [heading, ...lines.map(text => `- ${oneLine(text)}`)].join('\n'), at !== undefined);
   }
 
   /** The project directories of the conversations, so a project with no memory yet can be given one. */
   async function projects() {
-    return (await ctx.use<ConversationsApi>('conversations').list()).flatMap(conversation => conversation.project ? [conversation.project.cwd] : []);
+    return (await ctx.use('conversations').list()).flatMap(conversation => conversation.project ? [conversation.project.cwd] : []);
   }
 
   /** One search at a time: each brings the index up to date before it reads. */
   function search(query: string, { project, except, limit = HITS }: Parameters<HiraethApi['search']>[1] & object = {}) {
     const task = queue.then(async () => {
       if (!index) throw new Error('hiraeth_not_started');
-      await index.refresh(await memoryFiles(home), ctx.use<ConversationsApi>('conversations'));
+      await index.refresh(await memoryFiles(home), ctx.use('conversations'));
       return { memory: index.searchMemory(query, limit), sessions: index.searchSessions(query, limit, { project, except }) };
     });
     queue = task.then(() => {}, () => {});
@@ -144,7 +153,7 @@ export default defineVine(ctx => {
       }),
       replay: 'safe',
       async execute({ query, project }, api) {
-        const except = await ctx.use<ConversationsApi>('conversations').idOf(api.conversationId);
+        const except = await ctx.use('conversations').idOf(api.conversationId);
         const { sessions } = await search(query, { project, except });
         return { output: [{ type: 'text', text: lines(sessions.map(hit => `${hit.title} · ${hit.at.slice(0, 16).replace('T', ' ')} · ${hit.role === 'owner' ? 'owner' : 'Wivyn'}${hit.project ? ` · ${hit.project}` : ''}\n  ${hit.snippet}`), 'No conversation matches.') }] };
       },
@@ -173,7 +182,7 @@ export default defineVine(ctx => {
       remove: async ({ path }) => { await files.remove(path); return null; },
       search: ({ query, project }) => search(query, { project }),
     }),
-    api: { paths, search, read: files.read, replace, notes, note, log } satisfies HiraethApi,
+    api: { limits: MEMORY_LIMITS, today: () => localDay(new Date()), paths, search, read: files.read, replace, notes, note, log } satisfies HiraethApi,
     async start() {
       for (const folder of ['memory', 'projects']) await mkdir(join(home, folder), { recursive: true, mode: 0o700 });
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });

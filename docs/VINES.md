@@ -94,7 +94,7 @@ The context gives:
 - `home`: the Wivyn home, `~/.wivyn` by default.
 - `directory`: your Vine's own folder, or `~/.wivyn/extensions` for a single-file Vine. A built-in Vine's is `~/.wivyn/vines/<name>`, known once its factory has returned; the Vine creates it when it needs it.
 - `harness()`: the open Pi Durable Harness, from `start` on.
-- `use(name)`: another Vine's `api`, from `start` on and in methods, tools and hooks. It throws `vine_off` when that Vine is switched off. In `start` the other Vine may not have started yet; in `ready` it has.
+- `use(name)`: another Vine's `api`, typed by its name (below), from `start` on and in methods, tools and hooks. It throws `vine_off` when that Vine is switched off. In `start` the other Vine may not have started yet; in `ready` it has.
 - `has(name)`: whether another Vine is running. A Vine that works better with another, but works without it, checks this instead of requiring it.
 - `emit(event, payload)`: sends `{ vine, event, payload }` to the window.
 - `tool(name)`: any installed tool with its metadata, whichever Vine registers it.
@@ -105,20 +105,33 @@ The context gives:
 
 `api` is what other Vines get from `use(name)`. `start()` runs after the Harness opens; `ready()` runs once every Vine that runs has started (at open after the last `start`, or right after its own `start` when it is turned on later), so work that needs other Vines running, such as Vesper's review at start or the conversations Vine resuming saved runs, never depends on the install order; `stop()` runs when the Vine is replaced, deleted, switched off or Heartwood closes, and should release what the factory and `start` acquired. A Vine that registers itself with another Vine's `api` unregisters in `stop`. `retire()` runs before `stop()` only when a running Vine goes off while Heartwood stays open (switched off, a required Vine went off, or a new version replaces it), never at shutdown: a Vine that changed something in conversations that would act without it, such as their agent, undoes it there. The plan Vine gives a planning conversation its tools back.
 
-A Vine adds to another Vine's work without either naming the other through a point. The Vine that owns the point exports its name and type and reads `ctx.contributions(point)` when it needs them; a Vine contributes with `contributes: { [point]: value }`. Whichever starts first, and whether one is switched off and on again, the reader sees exactly the running contributors. The conversations Vine owns `conversations.input` (`INPUT_POINT`): an `InputContribution`, `({ conversationId, message, cwd }) => parts`, adds text or image parts after an owner's message before the model reads it, once per message. Tendril attaches the files a message mentions this way; the transcript, the title and memory keep the message as typed.
+A Vine adds to another Vine's work through a point, and neither imports the other. The Vine that owns the point reads `ctx.contributions(point)` when it needs them; a Vine contributes with `contributes: { [point]: value }`. Whichever starts first, and whether one is switched off and on again, the reader sees exactly the running contributors. The conversations Vine owns `conversations.input`: a function `({ conversationId, message, cwd }) => parts` that adds text or image parts after an owner's message before the model reads it, once per message. Tendril attaches the files a message mentions this way; the transcript, the title and memory keep the message as typed.
 
 ```typescript
-import type { InputContribution } from '../conversations/index.js';
+import { defineVine } from '@wivyn/vine';
 
-const today: InputContribution = async () => [{ type: 'text', text: `Today is ${new Date().toDateString()}.` }];
-export default defineVine({ name: 'today', contributes: { 'conversations.input': today } });
+export default defineVine({
+  name: 'today',
+  contributes: { 'conversations.input': async () => [{ type: 'text', text: `Today is ${new Date().toDateString()}.` }] },
+});
 ```
+
+Apis and points are typed by name. The Vine that offers an api or owns a point declares its type beside its code, and `use`, `contributions` and `contributes` take the type from the name alone, so a built-in Vine imports no other Vine's code and cannot pair a name with the wrong type:
+
+```typescript
+declare module '@wivyn/vine' {
+  interface VineApis { hiraeth: HiraethApi }
+  interface ContributionPoints { 'conversations.input': InputContribution }
+}
+```
+
+A name declared nowhere, such as another user Vine's api, reads as `unknown`.
 
 Three built-in apis are made for other Vines:
 
 - `use('models').complete({ system, input, maxTokens, timeoutMs, signal })` makes one request to the default model and resolves to the reply's text, or to `undefined` while no model is configured. A request that fails or stops early throws; it is not retried. Put untrusted text inside JSON in `input` and say so in `system`. The title and vesper Vines call models this way.
 - `use('graft')` gives `list()`, `read(name)` and `draft({ name, description, instructions, origin })`, which writes a valid Skill marked with your Vine as its `origin`, and refuses to replace a Skill of any other origin, the owner's included. Vesper drafts its Skills this way. Check `ctx.has('graft')` first: the owner may switch Graft off.
-- `use('hiraeth')` gives `paths(cwd)`, `search(query)`, `read(file)` and `notes(days)` for memory files, `replace(file, text)` for a curated file (whole, atomic, within its limit), `note(text)` (a section added to today's note) and `log(title, lines, at?)` (a section added to `VESPER.md`, written once for a given `at`). It refuses paths that are not memory files. A Vine that writes memory declares `requires: ['hiraeth']`.
+- `use('hiraeth')` gives `paths(cwd)`, `search(query)`, `read(file)` and `notes(days)` for memory files, `limits` (of `USER.md` and each `MEMORY.md`) and `today()` (the day as the notes name it), `replace(file, text)` for a curated file (whole, atomic, within its limit), `note(lines, title?)` (a section added to today's note, headed with the time) and `log(title, lines, at?)` (a section added to `VESPER.md`, written once for a given `at`). It refuses paths that are not memory files. A Vine that writes memory declares `requires: ['hiraeth']`.
 
 ## State in a conversation
 
@@ -148,7 +161,7 @@ export default defineVine(ctx => ({
   }],
   methods: {
     read: method(z.strictObject({ conversationId: z.uuid() }), z.array(z.string()), async ({ conversationId }) => {
-      const conversation = await ctx.use<{ resolve(id: string): Promise<{ id: string }> }>('conversations').resolve(conversationId);
+      const conversation = await ctx.use('conversations').resolve(conversationId);
       return (await ctx.harness().snapshot(Steps, conversation.id, BACKGROUND_CONTEXT))?.steps ?? [];
     }),
   },

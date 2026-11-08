@@ -23,6 +23,10 @@ export type GraftApi = {
   draft(skill: SkillDraft): Promise<void>;
 };
 
+declare module '@wivyn/vine' {
+  interface VineApis { graft: GraftApi }
+}
+
 /**
  * Graft: file Skills in `~/.wivyn/skills/<name>/SKILL.md`. The prompt lists every valid Skill's metadata; Wivyn reads a
  * Skill's instructions with its own tools when the Skill fits the task, or when the owner's message starts with `/<name>`.

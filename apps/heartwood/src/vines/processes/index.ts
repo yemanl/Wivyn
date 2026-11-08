@@ -4,7 +4,6 @@ import { join, resolve } from 'node:path';
 import type { ToolExecutionApi } from '@earendil-works/pi-durable';
 import { PROCESS_LIMITS, PROCESS_TOOLS, processes as contract, serve, VineError } from '@wivyn/accord';
 import { defineTool, defineVine, section, Type, type VineTool } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
 import { endLeftovers, remember } from './leftovers.js';
 import { processTable, within, type BackgroundProcess } from './table.js';
 
@@ -50,7 +49,7 @@ function result(job: BackgroundProcess) {
  * without closing ends what it left running.
  */
 export default defineVine(ctx => {
-  const conversations = () => ctx.use<ConversationsApi>('conversations');
+  const conversations = () => ctx.use('conversations');
   const leaders = () => join(ctx.directory, 'running.json');
   const timers = new Map<BackgroundProcess, NodeJS.Timeout>();
   let closing = false;

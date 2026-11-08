@@ -2,8 +2,6 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { REWIND_LIMITS, rewind, serve, VineError } from '@wivyn/accord';
 import { defineVine } from '@wivyn/vine';
-import type { ChangesApi } from '../changes/index.js';
-import type { ConversationsApi } from '../conversations/index.js';
 
 /** One file to put back: its text before the turns undone, or null to delete it because it did not exist then. */
 type Step = { path: string; before: string | null };
@@ -24,7 +22,7 @@ export const forkTitle = (title: string) => `${title.replace(new RegExp(`${SUFFI
  * conversation goes back as a fork from just before the message, through the conversations Vine; the original stays.
  */
 export default defineVine(ctx => {
-  const conversations = () => ctx.use<ConversationsApi>('conversations');
+  const conversations = () => ctx.use('conversations');
 
   /** The turns undone, from `requestId` on, and the files to put back: those not already as they were. */
   async function plan(conversationId: string, requestId: string) {
@@ -35,7 +33,7 @@ export default defineVine(ctx => {
     const undone = turns.slice(index).map(turn => turn.requestId);
     if (!ctx.has('changes')) return { turns: undone.length, steps: [], missed: [], incomplete: true };
     const native = (await conversations().resolve(conversationId)).id;
-    const baseline = await ctx.use<ChangesApi>('changes').baseline(native, undone);
+    const baseline = await ctx.use('changes').baseline(native, undone);
     const steps: Step[] = [];
     for (const file of baseline.files) if (await textOf(file.path) !== file.before) steps.push(file);
     // Past the limit a file is not put back, and says so.

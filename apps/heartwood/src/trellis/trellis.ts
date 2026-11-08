@@ -82,19 +82,19 @@ export async function openTrellis({ home, dataDirectory, vines: factories, userV
         if (!harness) throw new Error('harness_not_open');
         return harness;
       },
-      use<T>(name: string) {
+      use: ((name: string) => {
         if (!defined) throw new Error('use_before_start');
         const target = loaded.get(name);
         if (!target) throw new VineError(entries.has(name) ? 'vine_off' : 'unknown_vine');
-        return target.vine.api as T;
-      },
+        return target.vine.api;
+      }) as VineContext['use'],
       has: name => loaded.has(name),
       emit(event, payload) {
         if (!closing) onEvent({ vine: self(), event, payload });
       },
       tool: name => registry.snapshot().tools().find(item => item.tool.name === name)?.tool,
       tools: () => registry.snapshot().tools().map(item => item.tool),
-      contributions: <T>(point: string) => [...entries.values()].flatMap(entry => loaded.has(entry.vine.name) && entry.vine.contributes?.[point] !== undefined ? [entry.vine.contributes[point] as T] : []),
+      contributions: ((point: string) => [...entries.values()].flatMap(entry => loaded.has(entry.vine.name) && entry.vine.contributes?.[point] !== undefined ? [entry.vine.contributes[point]] : [])) as VineContext['contributions'],
     };
   }
 

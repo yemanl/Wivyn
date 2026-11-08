@@ -3,9 +3,6 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { MessageImageSchema, type MessageImage } from '@wivyn/accord';
 
-/** The point a Vine adds to the owner's messages at, with an `InputContribution`. */
-export const INPUT_POINT = 'conversations.input';
-
 /** Content the model reads after the owner's message. */
 export type InputPart = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 
@@ -21,6 +18,11 @@ export type InputContribution = (input: {
   /** The project's directory; null for a conversation without one, which works in the owner's home. */
   cwd: string | null;
 }) => Promise<readonly InputPart[]>;
+
+declare module '@wivyn/vine' {
+  /** `conversations.input`: what a Vine adds to each owner's message before the model reads it. */
+  interface ContributionPoints { 'conversations.input': InputContribution }
+}
 
 /**
  * What the model reads of an owner's message: the typed text first, then its images, then what each Vine adds. Only

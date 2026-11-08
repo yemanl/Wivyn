@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { createClient, errorCode, graft } from '@wivyn/accord';
 import { defineVine, method, z } from '@wivyn/vine';
 import { openTrellis } from '../../trellis/trellis.js';
-import graftVine, { type GraftApi } from './index.js';
+import graftVine from './index.js';
 
 test('Graft discovers file edits immediately and reads instructions only on demand', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-file-skills-'));
@@ -36,7 +36,7 @@ const drafter = defineVine(ctx => ({
   requires: ['graft'],
   methods: {
     draft: method(z.strictObject({ name: z.string(), description: z.string(), instructions: z.string(), origin: z.string() }), z.null(), async input => {
-      await ctx.use<GraftApi>('graft').draft(input);
+      await ctx.use('graft').draft(input);
       return null;
     }),
   },

@@ -34,6 +34,10 @@ export type ChangesApi = {
   baseline(conversationId: ConversationId, requestIds: readonly string[]): Promise<Baseline & { incomplete: boolean }>;
 };
 
+declare module '@wivyn/vine' {
+  interface VineApis { changes: ChangesApi }
+}
+
 /** How often a turn that just ended is settled, so its project snapshot is taken before the owner edits on. */
 const SETTLE_MS = 100;
 

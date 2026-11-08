@@ -1,6 +1,5 @@
 import { ask, ASK_LIMITS, ASK_TOOL, serve, VineError } from '@wivyn/accord';
 import { BACKGROUND_CONTEXT as context, defineDocFamily, defineTool, defineVine, Type, type ConversationId, type VineTool } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
 
 /** The answer, saved before the waiting call is woken, so a restart finds it instead of asking again. */
 const AskAnswerDoc = defineDocFamily<{ answer: string | null }, null>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
@@ -70,7 +69,7 @@ export default defineVine(ctx => {
        * conflicts. Only a call that is waiting now takes a first answer.
        */
       async answer({ conversationId, callId, answer }) {
-        const conversation = await ctx.use<ConversationsApi>('conversations').resolve(conversationId);
+        const conversation = await ctx.use('conversations').resolve(conversationId);
         const wake = await conversation.commit(async tx => {
           const doc = await tx.doc(AskAnswerDoc, conversation.id, callId, null);
           if (doc.answer !== null) {

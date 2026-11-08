@@ -145,7 +145,7 @@ test('a Vine reads what the running Vines contribute to its point, whichever sta
   // The reader comes first and reads at start; the contributors start after it.
   const reader = defineVine(ctx => ({
     name: 'reader', essential: true,
-    methods: { greet: method(z.strictObject({}), z.array(z.string()), async () => ctx.contributions<Greeting>('reader.greeting').map(greet => greet())) },
+    methods: { greet: method(z.strictObject({}), z.array(z.string()), async () => (ctx.contributions('reader.greeting') as readonly Greeting[]).map(greet => greet())) },
   }));
   const hello = defineVine(() => ({ name: 'hello', contributes: { 'reader.greeting': (() => 'hello') satisfies Greeting } }));
   const quiet = defineVine(() => ({ name: 'quiet', contributes: { 'other.point': 1 } }));

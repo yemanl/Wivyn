@@ -5,11 +5,6 @@ import type { Message } from '@earendil-works/pi-ai';
 import { CompactionTask } from '@earendil-works/pi-durable';
 import { serve, vesper as contract, type VesperRun, type VesperStatus } from '@wivyn/accord';
 import { defineVine, hook, type ConversationId } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
-import type { GraftApi } from '../graft/index.js';
-import { MEMORY_LIMITS, type HiraethApi } from '../hiraeth/index.js';
-import { localDay, localTime } from '../hiraeth/paths.js';
-import type { ModelsApi } from '../models/index.js';
 import { cut, NOTE_LIMITS, notePrompt, pointsOf, transcriptOf } from './notes.js';
 import { applyChanges, logOf, notesWithin, ORIGIN, parseReply, planSkills, REVIEW_LIMITS, reviewPrompt, reviewRequest, type CuratedFile, type ReviewInput } from './review.js';
 import { readState, writeState, type Pending, type VesperState } from './state.js';
@@ -42,26 +37,26 @@ export default defineVine(ctx => {
   let reviewing: AbortController | undefined;
   let timer: NodeJS.Timeout | undefined;
   const stateFile = () => join(ctx.directory, 'state.json');
-  const hiraeth = () => ctx.use<HiraethApi>('hiraeth');
-  const graft = () => ctx.has('graft') ? ctx.use<GraftApi>('graft') : undefined;
+  const hiraeth = () => ctx.use('hiraeth');
+  const graft = () => ctx.has('graft') ? ctx.use('graft') : undefined;
 
   /** How the note and the log name a conversation: its title, and its project when it has one. */
-  async function nameOf(native: ConversationId): Promise<{ heading: string; label: string }> {
-    const conversations = ctx.use<ConversationsApi>('conversations');
+  async function nameOf(native: ConversationId): Promise<{ title: string | undefined; label: string }> {
+    const conversations = ctx.use('conversations');
     const id = await conversations.idOf(native);
     const metadata = id === undefined ? undefined : (await conversations.list()).find(item => item.conversationId === id);
-    if (!metadata) return { heading: '', label: 'a conversation' };
+    if (!metadata) return { title: undefined, label: 'a conversation' };
     const title = metadata.title.replace(/\s+/g, ' ');
-    return { heading: ` · ${title}${metadata.project ? ` · ${metadata.project.cwd}` : ''}`, label: `"${title}"` };
+    return { title: `${title}${metadata.project ? ` · ${metadata.project.cwd}` : ''}`, label: `"${title}"` };
   }
 
   /** Add what the transcript has and today's note lacks to the note. */
   async function note(transcript: string, native: ConversationId, signal: AbortSignal) {
-    const models = ctx.use<ModelsApi>('models');
+    const models = ctx.use('models');
     if (models.readiness() !== 'ready') return;
     const memory = hiraeth();
-    const { heading, label } = await nameOf(native);
-    const title = `Before compacting ${label}`;
+    const { title, label } = await nameOf(native);
+    const logTitle = `Before compacting ${label}`;
     try {
       const today = await memory.read(memory.paths().today);
       const reply = await models.complete({
@@ -71,11 +66,11 @@ export default defineVine(ctx => {
       });
       const points = reply === undefined ? [] : pointsOf(reply);
       if (signal.aborted || !points.length) return;
-      await memory.note([`## ${localTime(new Date())}${heading}`, ...points.map(point => `- ${point}`)].join('\n'));
-      await memory.log(title, [`Noted ${points.length} ${points.length === 1 ? 'point' : 'points'} in ${basename(memory.paths().today)}.`]);
+      await memory.note(points, title);
+      await memory.log(logTitle, [`Noted ${points.length} ${points.length === 1 ? 'point' : 'points'} in ${basename(memory.paths().today)}.`]);
     } catch (error) {
       if (signal.aborted) return;
-      await memory.log(title, [`Could not note it: ${reasonOf(error)}`]);
+      await memory.log(logTitle, [`Could not note it: ${reasonOf(error)}`]);
     }
   }
 
@@ -112,7 +107,7 @@ export default defineVine(ctx => {
   /** What a review reads: the week's notes, what the owner said lately, the curated files those could change, and the Skills. */
   async function gather(today: string, state: VesperState): Promise<ReviewInput> {
     const memory = hiraeth();
-    const conversations = ctx.use<ConversationsApi>('conversations');
+    const conversations = ctx.use('conversations');
     const since = new Date(Date.now() - REVIEW_LIMITS.days * DAY_MS).toISOString();
     const recent = (await conversations.list())
       .filter(conversation => conversation.updatedAt >= since)
@@ -132,9 +127,9 @@ export default defineVine(ctx => {
     const { user, memory: curated } = memory.paths();
     const projects = [...new Set(recent.flatMap(conversation => conversation.project ? [conversation.project.cwd] : []))].slice(0, REVIEW_LIMITS.projects);
     const wanted: { file: string; limit: number; project?: string }[] = [
-      { file: user, limit: MEMORY_LIMITS.user },
-      { file: curated, limit: MEMORY_LIMITS.memory },
-      ...projects.map(project => ({ file: memory.paths(project).project!, limit: MEMORY_LIMITS.memory, project })),
+      { file: user, limit: memory.limits.user },
+      { file: curated, limit: memory.limits.memory },
+      ...projects.map(project => ({ file: memory.paths(project).project!, limit: memory.limits.memory, project })),
     ];
     const files: CuratedFile[] = await Promise.all(wanted.map(async ({ file, ...rest }) => ({ ...rest, path: relative(ctx.home, file), text: await memory.read(file) })));
     const skills = await skillsFor(state);
@@ -190,9 +185,9 @@ export default defineVine(ctx => {
       await write(state, state.pending);
       state = await readState(stateFile());
     }
-    const today = localDay(new Date());
+    const today = hiraeth().today();
     if (stopped || (!force && state.lastDay === today)) return;
-    const models = ctx.use<ModelsApi>('models');
+    const models = ctx.use('models');
     if (models.readiness() !== 'ready') return finish(state, today, 'skipped', 'No model is configured.', false);
     state = await noticeDeleted(state);
     const input = await gather(today, state);

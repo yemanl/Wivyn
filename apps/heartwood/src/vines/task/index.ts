@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { configure, type ToolRegistration } from '@earendil-works/pi-durable';
 import { TASK_LIMITS, TASK_TOOL, TaskDetailsSchema, type TaskKind } from '@wivyn/accord';
 import { defineTool, defineVine, effectOf, section, Type, type VineTool } from '@wivyn/vine';
-import type { ConversationsApi } from '../conversations/index.js';
 
 /** What a subagent is told on top of the prompt every conversation has. */
 const INSTRUCTIONS: Record<TaskKind, string> = {
@@ -34,7 +33,7 @@ const parameters = Type.Object({
  * the owner, and neither gets `task`, so there is one level. The child is registered with the conversations Vine as a child: readable, never listed.
  */
 export default defineVine(ctx => {
-  const conversations = () => ctx.use<ConversationsApi>('conversations');
+  const conversations = () => ctx.use('conversations');
 
   /**
    * The tools a subagent of `kind` gets, chosen by their metadata from those this conversation offers: none that waits
