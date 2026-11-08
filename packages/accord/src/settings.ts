@@ -79,7 +79,15 @@ export function inferModelCapabilities(modelId: string): Pick<ConfiguredModel, '
 }
 
 /** A file Skill; `origin` names the Vine that drafted it, and a Skill without one is the owner's. */
-export const FileSkillSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), origin: z.string().max(64).optional(), path: z.string().max(4096), instructions: z.string().max(131072).optional() });
+export const FileSkillSchema = z.strictObject({
+  name: z.string().max(200),
+  description: z.string().max(2000),
+  origin: z.string().max(64).optional(),
+  path: z.string().max(4096),
+  instructions: z.string().max(131072).optional(),
+  scope: z.enum(['global', 'project']).optional(),
+  commands: z.array(z.string().max(100)).max(64).optional(),
+});
 const PartNameSchema = z.string().min(1).max(256);
 /**
  * One Vine Trellis knows: built in, or loaded from `~/.wivyn/extensions`, with what it adds. Only a `loaded` Vine runs;

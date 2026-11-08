@@ -52,7 +52,7 @@ test('a Vine drafts a valid Skill marked with its origin, improves its own, and 
     await draft({ name: 'release', description: 'Release: verify,\n then tag.', instructions: '1. Verify.\n', origin: 'vesper' });
     const path = join(home, 'skills', 'release', 'SKILL.md');
     assert.equal(await readFile(path, 'utf8'), '---\nname: release\ndescription: "Release: verify, then tag."\norigin: vesper\n---\n1. Verify.\n');
-    assert.deepEqual(await skills.list({}), [{ name: 'release', description: 'Release: verify, then tag.', origin: 'vesper', path }]);
+    assert.deepEqual(await skills.list({}), [{ name: 'release', description: 'Release: verify, then tag.', origin: 'vesper', path, scope: 'global' }]);
     await draft({ name: 'release', description: 'Release: verify, tag and push.', instructions: '1. Verify.\n2. Push.', origin: 'vesper' });
     assert.equal((await skills.read({ name: 'release' })).instructions, '1. Verify.\n2. Push.\n', 'its own Skill is improved');
 
@@ -63,5 +63,60 @@ test('a Vine drafts a valid Skill marked with its origin, improves its own, and 
       await assert.rejects(draft({ name, description: 'x', instructions: 'y', origin }), error => errorCode(error) === code, `${name} from ${origin}`);
     }
     assert.equal((await skills.read({ name: 'mine' })).instructions, 'MINE');
+
+    // Standard Agent Skills frontmatter (with version, allowed-tools, license, extra fields, commands)
+    const standardSkillDir = join(home, 'skills', 'impeccable');
+    await mkdir(standardSkillDir);
+    await writeFile(join(standardSkillDir, 'SKILL.md'), `---
+name: impeccable
+description: "Design and polish front-end interfaces."
+version: 4.8.1
+license: Apache 2.0
+allowed-tools:
+  - Bash(npx impeccable *)
+  - Bash(.pi/skills/impeccable/scripts/impeccable *)
+---
+## Commands
+
+| Command | Category | Description |
+|---|---|---|
+| \`init\` | Build | Setup project |
+| \`critique [target]\` | Evaluate | UX review |
+| \`polish [target]\` | Refine | Final pass |
+
+IMPECCABLE INSTRUCTIONS`);
+    const impeccableSkill = await skills.read({ name: 'impeccable' });
+    assert.equal(impeccableSkill.name, 'impeccable');
+    assert.equal(impeccableSkill.description, 'Design and polish front-end interfaces.');
+    assert.equal(impeccableSkill.instructions, `## Commands
+
+| Command | Category | Description |
+|---|---|---|
+| \`init\` | Build | Setup project |
+| \`critique [target]\` | Evaluate | UX review |
+| \`polish [target]\` | Refine | Final pass |
+
+IMPECCABLE INSTRUCTIONS`);
+    assert.deepEqual(impeccableSkill.commands, ['init', 'critique', 'polish']);
+
+    // Project-level skills discovery and override
+    const projectDir = join(root, 'workspace');
+    const projectSkillDir = join(projectDir, '.agents', 'skills', 'impeccable');
+    await mkdir(projectSkillDir, { recursive: true });
+    await writeFile(join(projectSkillDir, 'SKILL.md'), `---
+name: impeccable
+description: "Project-specific customized design skill."
+---
+PROJECT INSTRUCTIONS`);
+
+    const projectSkills = await skills.list({ cwd: projectDir });
+    const matched = projectSkills.find(s => s.name === 'impeccable');
+    assert.ok(matched);
+    assert.equal(matched?.description, 'Project-specific customized design skill.');
+    assert.equal(matched?.scope, 'project');
+
+    const projectSkill = await skills.read({ name: 'impeccable', cwd: projectDir });
+    assert.equal(projectSkill.instructions, 'PROJECT INSTRUCTIONS');
+    assert.equal(projectSkill.scope, 'project');
   } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
 });

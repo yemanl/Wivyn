@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { FileSkillSchema, graft, serve, VineError, type FileSkill } from '@wivyn/accord';
 import { defineVine, section } from '@wivyn/vine';
 import { parseMetadata } from './metadata.js';
@@ -12,9 +13,9 @@ export type SkillDraft = { name: string; description: string; instructions: stri
 
 export type GraftApi = {
   /** Every valid Skill's metadata, without instructions. */
-  list(): Promise<Omit<FileSkill, 'instructions'>[]>;
+  list(options?: { conversationId?: string | undefined; cwd?: string | undefined }): Promise<Omit<FileSkill, 'instructions'>[]>;
   /** One Skill with its instructions; `unknown_skill` when there is none by that name. */
-  read(name: string): Promise<FileSkill>;
+  read(name: string, options?: { conversationId?: string | undefined; cwd?: string | undefined }): Promise<FileSkill>;
   /**
    * Write a Skill a Vine drafted, marked with that Vine as its `origin`: a new one, or one the same origin drafted
    * before. Any other Skill in that folder, the owner's above all, is never replaced: `skill_exists`. A draft that would
@@ -27,34 +28,122 @@ declare module '@wivyn/vine' {
   interface VineApis { graft: GraftApi }
 }
 
+function extractCommands(instructions: string): string[] | undefined {
+  const commands: string[] = [];
+  const tableMatch = instructions.match(/##\s+Commands[\s\S]*?(?:\n##|\n#[^#]|$)/i);
+  if (tableMatch) {
+    const rows = tableMatch[0].split('\n');
+    for (const row of rows) {
+      const match = /^\s*\|\s*`([a-z0-9_-]+)(?:\s+[^`]*)?`\s*\|/.exec(row);
+      if (match && match[1] && !commands.includes(match[1]) && commands.length < 64) {
+        commands.push(match[1]);
+      }
+    }
+  }
+  return commands.length ? commands : undefined;
+}
+
 /**
- * Graft: file Skills in `~/.wivyn/skills/<name>/SKILL.md`. The prompt lists every valid Skill's metadata; Wivyn reads a
+ * Graft: file Skills in `~/.wivyn/skills/<name>/SKILL.md` and standard project/user `.agents/skills`.
+ * The prompt lists every valid Skill's metadata with its base directory; Wivyn reads a
  * Skill's instructions with its own tools when the Skill fits the task, or when the owner's message starts with `/<name>`.
  * A Skill's `origin` says which Vine drafted it.
  */
-export default defineVine(async ({ home }) => {
+export default defineVine(async ctx => {
+  const { home } = ctx;
   const root = join(home, 'skills');
   await mkdir(root, { recursive: true, mode: 0o700 });
 
-  async function read(name: string) {
-    const path = join(root, name, 'SKILL.md');
+  async function resolveCwd(options?: { conversationId?: string | undefined; cwd?: string | undefined }): Promise<string | null> {
+    if (options?.cwd) return options.cwd;
+    if (options?.conversationId && ctx.has('conversations')) {
+      try {
+        const convs = await ctx.use('conversations').list();
+        const target = convs.find(c => c.conversationId === options.conversationId);
+        if (target?.project?.cwd) return target.project.cwd;
+      } catch {
+        /* ignore */
+      }
+    }
+    return null;
+  }
+
+  function getSkillRoots(cwd: string | null): { dir: string; scope: 'project' | 'global' }[] {
+    const roots: { dir: string; scope: 'project' | 'global' }[] = [];
+    const seen = new Set<string>();
+
+    function add(dir: string, scope: 'project' | 'global') {
+      const normalized = join(dir);
+      if (!seen.has(normalized)) {
+        seen.add(normalized);
+        roots.push({ dir: normalized, scope });
+      }
+    }
+
+    if (cwd) {
+      add(join(cwd, '.agents', 'skills'), 'project');
+      add(join(cwd, '.wivyn', 'skills'), 'project');
+    }
+
+    add(join(home, 'skills'), 'global');
+    add(join(dirname(home), '.agents', 'skills'), 'global');
+
+    return roots;
+  }
+
+  async function readFromPath(path: string, expectedName: string, scope?: 'project' | 'global'): Promise<FileSkill> {
     const text = await readFile(path, 'utf8').catch(() => { throw new VineError('unknown_skill'); });
     if (Buffer.byteLength(text) > SKILL_BYTES) throw new VineError('skill_too_large');
     const normalized = text.replace(/\r\n/g, '\n');
     const end = normalized.indexOf('\n---\n', 3);
     if (end < 0) throw new VineError('invalid_metadata');
     const metadata = parseMetadata(normalized.slice(0, end + 5));
-    if (metadata.name !== name) throw new VineError('invalid_metadata');
-    return FileSkillSchema.parse({ ...metadata, path, instructions: normalized.slice(end + 5) });
+    if (metadata.name !== expectedName) throw new VineError('invalid_metadata');
+    const instructions = normalized.slice(end + 5);
+    const commands = extractCommands(instructions);
+    return FileSkillSchema.parse({
+      ...metadata,
+      path,
+      instructions,
+      ...scope ? { scope } : {},
+      ...commands ? { commands } : {},
+    });
   }
 
-  async function list() {
-    const skills: Omit<FileSkill, 'instructions'>[] = [];
-    for (const entry of (await readdir(root, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (!entry.isDirectory() || skills.length >= MAX_SKILLS) continue;
-      try { const { instructions: _, ...metadata } = await read(entry.name); skills.push(metadata); } catch { /* an invalid Skill is not offered */ }
+  async function read(name: string, options?: { conversationId?: string | undefined; cwd?: string | undefined }) {
+    const cwd = await resolveCwd(options);
+    const roots = getSkillRoots(cwd);
+    for (const { dir, scope } of roots) {
+      const path = join(dir, name, 'SKILL.md');
+      try {
+        return await readFromPath(path, name, scope);
+      } catch (error) {
+        if ((error as VineError).code === 'unknown_skill') continue;
+        throw error;
+      }
     }
-    return skills;
+    throw new VineError('unknown_skill');
+  }
+
+  async function list(options?: { conversationId?: string | undefined; cwd?: string | undefined }) {
+    const cwd = await resolveCwd(options);
+    const roots = getSkillRoots(cwd);
+    const skills = new Map<string, Omit<FileSkill, 'instructions'>>();
+
+    for (const { dir, scope } of roots) {
+      const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+      for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+        if (!entry.isDirectory() || skills.has(entry.name) || skills.size >= MAX_SKILLS) continue;
+        try {
+          const fullSkill = await readFromPath(join(dir, entry.name, 'SKILL.md'), entry.name, scope);
+          const { instructions: _, ...metadata } = fullSkill;
+          skills.set(entry.name, metadata);
+        } catch {
+          /* an invalid Skill is not offered */
+        }
+      }
+    }
+    return Array.from(skills.values());
   }
 
   async function draft({ name, description, instructions, origin }: SkillDraft) {
@@ -76,12 +165,23 @@ export default defineVine(async ({ home }) => {
 
   return {
     name: 'graft',
-    description: 'File Skills: reusable workflows in ~/.wivyn/skills.',
-    sections: [section('skills', async () => {
-      const metadata = await list();
-      return `Skills are reusable workflows in ${root}/<name>/SKILL.md. All valid skills are available. When a skill matches your task, use read on its path to load the instructions. A message that starts with /<name> of a skill asks for that skill: load it first. Create and edit skills with write/edit; start with YAML frontmatter containing name and description. Keep the name equal to its directory name. Full instructions belong below the frontmatter, not in the description. A skill with an origin was drafted by that part of Wivyn; fix it when it is wrong.\nAvailable skills (metadata only): ${JSON.stringify(metadata.map(({ name, description, origin, path }) => ({ name, description, ...origin ? { origin } : {}, path })))}`;
+    description: 'File Skills: reusable workflows in ~/.wivyn/skills and project .agents/skills.',
+    sections: [section('skills', async ({ env }) => {
+      const metadata = await list({ cwd: env?.cwd });
+      return `Skills are reusable workflows. All valid skills are available. When a skill matches your task, use read on its path to load the instructions. A message that starts with /<name> of a skill asks for that skill: load it first. Each skill's directory (<skill-base-dir>) holds its SKILL.md along with any reference guides or executable scripts. Create and edit skills with write/edit; start with YAML frontmatter containing name and description. Keep the name equal to its directory name. Full instructions belong below the frontmatter, not in the description. A skill with an origin was drafted by that part of Wivyn; fix it when it is wrong.\nAvailable skills (metadata only): ${JSON.stringify(metadata.map(({ name, description, origin, path, scope, commands }) => ({
+        name,
+        description,
+        path,
+        baseDir: dirname(path),
+        ...origin ? { origin } : {},
+        ...scope ? { scope } : {},
+        ...commands?.length ? { commands } : {},
+      })))}`;
     }, { tag: false })],
-    methods: serve(graft, { list, read: ({ name }) => read(name) }),
+    methods: serve(graft, {
+      list: async input => list(input),
+      read: async ({ name, ...options }) => read(name, options),
+    }),
     api: { list, read, draft } satisfies GraftApi,
   };
 });
