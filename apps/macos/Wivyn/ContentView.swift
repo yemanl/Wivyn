@@ -9,10 +9,10 @@ struct ContentView: View {
   @State private var docked = true
   @State private var peeking = false
 
-  private let strip: CGFloat = 52
+  private let strip: CGFloat = 40
   private let sidebarWidth: CGFloat = 248
   /// Clear of the traffic lights, so the toggle never moves.
-  private let toggleX: CGFloat = 94
+  private let toggleX: CGFloat = 86
 
   var body: some View {
     ZStack(alignment: .topLeading) {
@@ -33,8 +33,8 @@ struct ContentView: View {
     }
     .background(Palette.canvas)
     .ignoresSafeArea()
-    // An empty, invisible toolbar keeps the window's title bar at toolbar height, so the traffic lights sit centred in
-    // the strip; the strip itself is drawn above.
+    // An empty, invisible compact toolbar sets the title bar's height, so the traffic lights sit centred in the strip;
+    // the strip itself is drawn above.
     .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }.sharedBackgroundVisibility(.hidden) }
     .toolbar(removing: .title)
     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -77,7 +77,10 @@ struct ContentView: View {
 
   private var page: some View {
     detail
-      .background(Palette.paper, in: .rect(cornerRadius: Metrics.radius))
+      .background(Palette.paper)
+      // A scroll view on macOS draws its content into the toolbar's area for the scroll edge effect; the page clips it
+      // so the transcript ends at the card's edge.
+      .clipShape(.rect(cornerRadius: Metrics.radius))
       .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line, lineWidth: 0.5))
       .padding([.trailing, .bottom], Metrics.gutter)
       .padding(.leading, docked ? 0 : Metrics.gutter)
