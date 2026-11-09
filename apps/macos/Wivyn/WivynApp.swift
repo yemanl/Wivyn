@@ -20,6 +20,15 @@ struct WivynApp: App {
     }
     .windowToolbarStyle(.unifiedCompact)
     .defaultSize(width: 1180, height: 780)
+    .commands {
+      // One window, one Wivyn: ⌘N starts a conversation rather than a window.
+      CommandGroup(replacing: .newItem) {
+        Button("新对话") { session.newConversation() }.keyboardShortcut("n")
+      }
+      CommandGroup(after: .textEditing) {
+        Button("搜索对话") { session.searching = true }.keyboardShortcut("k")
+      }
+    }
 
     Settings {
       SettingsView()

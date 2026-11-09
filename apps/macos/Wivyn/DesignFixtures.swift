@@ -10,13 +10,20 @@ enum DesignFixtures {
     ("Swift 并发里的 Mutex", "2026-11-08T15:30:00Z", "/Users/yem/Developer/Wivyn"),
     ("给妈妈挑生日礼物", "2026-11-07T19:48:00Z", nil),
     ("整理 11 月的账单", "2026-11-06T10:02:00Z", nil),
+    ("东京公寓的租约条款", "2026-11-03T08:20:00Z", nil),
+    ("WWDC 笔记：SwiftUI 新布局", "2026-10-21T14:10:00Z", nil),
+    ("旧版 Electron 外壳的退役清单", "2026-10-12T11:00:00Z", "/Users/yem/Developer/Wivyn"),
   ].enumerated().map { index, entry in
     ConversationMetadata(
       conversationId: "00000000-0000-4000-8000-00000000000\(index)", title: entry.0,
-      createdAt: entry.1, updatedAt: entry.1, archived: false,
+      createdAt: entry.1, updatedAt: entry.1, archived: index == 8,
       project: entry.2.map { ConversationProject(cwd: $0, branch: "main") }
     )
   }
+
+  static let pins = [conversations[3].conversationId]
+  /// The coding sample works while you watch; the bills sample stands for a run left going in the background.
+  static let working: Set<ConversationId> = [conversations[0].conversationId, conversations[5].conversationId]
 
   /// What each sample conversation opens on, and the frames that follow while you watch, if any.
   static func sample(_ index: Int) -> (first: Conversation, script: AsyncStream<Conversation>?) {

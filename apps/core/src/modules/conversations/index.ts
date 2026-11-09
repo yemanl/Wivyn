@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AgentDoc, configure, type Conversation, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
+import { AgentDoc, configure, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
 import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, ModuleError, type ConversationMetadata, type ConversationUpdate, type MessageImage, type Submission, type TranscriptPage, type Turn } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { inputOf, waitingImages } from './input.js';
@@ -67,6 +67,9 @@ export default defineModule(ctx => {
   let mutations = Promise.resolve();
   let creations = Promise.resolve();
   let stopped = false;
+  /** The owner's conversations with live work: their own runs or a child's, read from the task graph. */
+  let working = new Set<string>();
+  let graph: TaskGraphWatch | undefined;
   function serialize<T>(operation: () => Promise<T>, queue: 'mutations' | 'creations' = 'mutations'): Promise<T> {
     const task = (queue === 'mutations' ? mutations : creations).then(() => {
       if (stopped) throw new ModuleError('runtime_unavailable');
@@ -248,6 +251,26 @@ export default defineModule(ctx => {
   const submitted = async (conversation: Conversation, requestId: string) =>
     (await conversation.commit(tx => tx.submissionByRequest(conversation.id, requestId), context)) !== undefined;
 
+  /** Track which conversations work; each one that starts or stops changes the list. */
+  async function track(tasks: TaskGraph['tasks']) {
+    const next = new Set<string>();
+    for (const task of Object.values(tasks)) {
+      if (task.background) continue;
+      const id = await rootOf(task.conversationId);
+      if (id) next.add(id);
+    }
+    const flipped = [...next].filter(id => !working.has(id)).concat([...working].filter(id => !next.has(id)));
+    working = next;
+    for (const id of flipped) changed(id);
+  }
+  async function rootOf(native: Conversation['id']) {
+    const { conversations: entries } = await registry();
+    const byId = new Map(entries.map(item => [item.conversationId, item]));
+    let entry = entries.find(item => item.nativeId === native);
+    while (entry?.parent) entry = byId.get(entry.parent);
+    return entry?.conversationId;
+  }
+
   async function update(update: ConversationUpdate) {
     const { conversation } = await find(update.conversationId);
     const cwd = update.action === 'project' && update.cwd !== null ? await projectDirectory(update.cwd) : null;
@@ -277,13 +300,7 @@ export default defineModule(ctx => {
     api: {
       resolve: async conversationId => (await find(conversationId, true)).conversation,
       idOf: async native => (await registry()).conversations.find(entry => entry.nativeId === native)?.conversationId,
-      async rootOf(native) {
-        const { conversations: entries } = await registry();
-        const byId = new Map(entries.map(item => [item.conversationId, item]));
-        let entry = entries.find(item => item.nativeId === native);
-        while (entry?.parent) entry = byId.get(entry.parent);
-        return entry?.conversationId;
-      },
+      rootOf,
       list: async () => (await owned()).map(publicEntry),
       async messages(conversationId, after) {
         const entries = await entriesOf((await find(conversationId, true)).conversation, after);
@@ -325,6 +342,7 @@ export default defineModule(ctx => {
         return ConversationListSchema.parse({
           conversations: await Promise.all(entries.map(async entry => ({ ...publicEntry(entry), project: entry.project ? { cwd: entry.project.cwd, branch: await projectBranch(entry.project.cwd) } : null }))),
           selectedConversationId: entries.some(entry => entry.conversationId === selected) ? selected : null,
+          working: entries.filter(entry => working.has(entry.conversationId)).map(entry => entry.conversationId),
         });
       },
       async select({ conversationId }) {
@@ -366,6 +384,9 @@ export default defineModule(ctx => {
       await bootstrap();
       await configureAll();
       models().onChange(async () => { await configureAll(); });
+      graph = await harness().watchTaskGraph(context);
+      await track(graph.value.tasks);
+      graph.start(value => track(value.tasks));
     },
     /**
      * Saved messages that never reached the model go in now, with their images and what the Modules add, and runs
@@ -388,6 +409,7 @@ export default defineModule(ctx => {
     },
     async stop() {
       stopped = true;
+      await graph?.stop();
       await Promise.all([mutations, creations]);
     },
   };

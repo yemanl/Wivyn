@@ -22,8 +22,23 @@ final class Session {
   private(set) var phase = Phase.starting
   private(set) var readiness: AgentReadiness?
   private(set) var conversations: [ConversationMetadata] = []
+  /// Pinned conversations, in the owner's order.
+  private(set) var pins: [ConversationId] = []
+  /// Conversations with a run going, their own or a subagent's.
+  private(set) var working: Set<ConversationId> = []
   private(set) var conversation = Conversation()
-  var selection: ConversationId? { didSet { if selection != oldValue { Task { await loadTranscript() } } } }
+  var selection: ConversationId? {
+    didSet {
+      guard selection != oldValue else { return }
+      Task { await loadTranscript() }
+      // The core keeps the selection, so the app opens where the owner left it.
+      if let selection, let core { Task { try? await core.call(Modules.Conversations.Select.self, .init(conversationId: selection)) } }
+    }
+  }
+  /// The sidebar's search and the row being renamed, here so the menu bar's commands reach them.
+  var searching = false
+  var query = ""
+  var renaming: ConversationId?
   private var core: Core?
   /// Sample data instead of a core: `-design YES`.
   let design = UserDefaults.standard.bool(forKey: "design")
@@ -34,6 +49,8 @@ final class Session {
   func start() async {
     if design {
       conversations = DesignFixtures.conversations
+      pins = DesignFixtures.pins
+      working = DesignFixtures.working
       // `-conversation 3` opens on another sample, for looking at one screen directly.
       selection = conversations[min(UserDefaults.standard.integer(forKey: "conversation"), conversations.count - 1)].conversationId
       phase = .running
@@ -44,7 +61,7 @@ final class Session {
       let core = try Core(CoreCommand.development())
       self.core = core
       readiness = try await core.call(Modules.Models.Readiness.self)
-      try await reload()
+      selection = try await reload() ?? conversations.first(where: { !$0.archived })?.conversationId
       phase = .running
       for await _ in core.events(Modules.Conversations.ChangedEvent.self) { try? await reload() }
       phase = .failed("核心已退出")
@@ -53,9 +70,69 @@ final class Session {
     }
   }
 
-  private func reload() async throws {
+  @discardableResult private func reload() async throws -> ConversationId? {
+    guard let core else { return nil }
+    let list = try await core.call(Modules.Conversations.List.self)
+    conversations = list.conversations
+    working = Set(list.working)
+    pins = (try? await core.call(Modules.Pins.Read.self))?.conversationIds ?? pins
+    return list.selectedConversationId
+  }
+
+  // MARK: The sidebar
+
+  func newConversation() {
+    searching = false
+    query = ""
+    let id = UUID().uuidString.lowercased()
+    if design {
+      let now = Date().formatted(.iso8601)
+      conversations.append(ConversationMetadata(conversationId: id, title: "新对话", createdAt: now, updatedAt: now, archived: false))
+      selection = id
+      return
+    }
     guard let core else { return }
-    conversations = try await core.call(Modules.Conversations.List.self).conversations
+    Task {
+      guard let created = try? await core.call(Modules.Conversations.Create.self, .init(conversationId: id)) else { return }
+      if !conversations.contains(where: { $0.conversationId == id }) { conversations.append(created) }
+      selection = id
+    }
+  }
+
+  func setPinned(_ id: ConversationId, _ pinned: Bool) {
+    if design {
+      pins.removeAll { $0 == id }
+      if pinned { pins.append(id) }
+      return
+    }
+    guard let core else { return }
+    Task {
+      if let result = try? await core.call(Modules.Pins.Set.self, .init(conversationId: id, pinned: pinned)) { pins = result.conversationIds }
+    }
+  }
+
+  func rename(_ id: ConversationId, _ title: String) {
+    renaming = nil
+    let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !title.isEmpty, let index = conversations.firstIndex(where: { $0.conversationId == id }), conversations[index].title != title else { return }
+    conversations[index].title = String(title.prefix(100))
+    update(.rename(.init(conversationId: id, title: conversations[index].title)))
+  }
+
+  func archive(_ id: ConversationId, _ archived: Bool) {
+    guard let index = conversations.firstIndex(where: { $0.conversationId == id }) else { return }
+    conversations[index].archived = archived
+    // An archived conversation leaves the pins, as it leaves the list.
+    if archived, pins.contains(id) { setPinned(id, false) }
+    update(.archive(.init(conversationId: id, archived: archived)))
+  }
+
+  /// The row changes at once; the core's reply, or its changed event, has the last word.
+  private func update(_ change: ConversationUpdate) {
+    guard !design, let core else { return }
+    Task {
+      if (try? await core.call(Modules.Conversations.Update.self, change)) == nil { try? await reload() }
+    }
   }
 
   private func loadTranscript() async {

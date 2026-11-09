@@ -22,7 +22,7 @@ export const conversations = defineContract({
     cancel: { input: TurnCancelInputSchema, output: z.strictObject({ requestId: z.uuid(), outcome: TurnCancelOutcomeSchema }) },
   },
   events: {
-    /** The list changed: created, renamed, archived, a new turn, a new title. */
+    /** The list changed: created, renamed, archived, a new turn, a new title, a conversation started or stopped working. */
     changed: conversation,
   },
 });

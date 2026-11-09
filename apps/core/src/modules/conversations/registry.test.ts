@@ -202,3 +202,22 @@ test('two independently pending native tasks recover across reopen, including ar
     assert.equal(f.calls.length, 5);
   } finally { await core.close(); await f.close(); }
 });
+
+test('the list says which conversations are working, and changes when one starts or stops', async () => {
+  const f = await fixture();
+  const core = await openCore(f.root, { env: f.env });
+  try {
+    const [a] = (await core.conversations.list({})).conversations; assert.ok(a);
+    const b = await core.conversations.create({ conversationId: randomUUID() });
+    assert.deepEqual((await core.conversations.list({})).working, []);
+    await core.conversations.submit(input(a.conversationId, 'A HOLD'));
+    await core.conversations.submit(input(b.conversationId, 'B quick'));
+    await answered(core, b.conversationId);
+    await until(async () => (await core.conversations.list({})).working.join() === a.conversationId);
+    const events = core.events.length;
+    f.release();
+    await core.conversations.cancel({ conversationId: a.conversationId, requestId: (await core.conversations.snapshot({ conversationId: a.conversationId })).turns[0]!.requestId });
+    await until(async () => (await core.conversations.list({})).working.length === 0);
+    assert.ok(core.events.slice(events).some(event => event.module === 'conversations' && (event.payload as { conversationId: string }).conversationId === a.conversationId));
+  } finally { await core.close(); await f.close(); }
+});

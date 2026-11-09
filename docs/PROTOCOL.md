@@ -24,7 +24,7 @@ Channel failures: `invalid_call` (a line that is not a well-formed call but name
 
 A built-in module's methods and events are declared once in `packages/protocol/src/modules/<name>.ts` with `defineContract`. A core module serves its contract as a method table with `serve(contract, handlers)`, and the app implements the `desktop` contract itself; the runtime checks every call against the named module's table (`unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`). `createClient(contract, transport)` gives typed calls that validate the input before sending and the reply before returning it; `readEvent` narrows an event to one of a contract's events. The core's tests use a client for every contract the protocol exports, under its export name; the native app uses Swift types generated from the same schemas (`pnpm swift`, [apps/macos](../apps/macos/README.md)).
 
-`models.readiness({})` answers `ready`, `not_configured`, `misconfigured` or `unavailable` (the Harness has closed); the app polls it to tell a missing model from a lost core. `mcp.list({})` lists the servers as `{ name, description, status: 'connected' | 'failed', error? }`.
+`models.readiness({})` answers `ready`, `not_configured`, `misconfigured` or `unavailable` (the Harness has closed); the app polls it to tell a missing model from a lost core. `mcp.list({})` lists the servers as `{ name, description, status: 'connected' | 'failed', error? }`. `conversations.list({})` also names the conversations that are `working`: those with a live run of their own or of a subagent's, read from Pi Durable's task graph. Each one that starts or stops working sends `changed`.
 
 | Module | Served by | Methods | Events |
 | --- | --- | --- | --- |

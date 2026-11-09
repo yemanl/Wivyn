@@ -59,8 +59,8 @@ export const ConversationMetadataSchema = z.strictObject({
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(), archived: z.boolean(),
   project: ConversationProjectSchema.nullable().default(null),
 });
-/** Every registered conversation in registry order, and the one the owner last selected. */
-export const ConversationListSchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema), selectedConversationId: ConversationIdSchema.nullable() });
+/** Every registered conversation in registry order, the one the owner last selected, and those that are working now. */
+export const ConversationListSchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema), selectedConversationId: ConversationIdSchema.nullable(), working: z.array(ConversationIdSchema) });
 export type ConversationList = z.infer<typeof ConversationListSchema>;
 export type ConversationMetadata = z.infer<typeof ConversationMetadataSchema>;
 export const ConversationUpdateSchema = z.discriminatedUnion('action', [

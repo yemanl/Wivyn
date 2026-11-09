@@ -774,24 +774,28 @@ public typealias ConversationId = String
 public struct ConversationList: Codable, Hashable, Sendable {
   public var conversations: [WivynKit.ConversationMetadata]
   public var selectedConversationId: WivynKit.ConversationId?
+  public var working: [WivynKit.ConversationId]
 
-  public init(conversations: [WivynKit.ConversationMetadata], selectedConversationId: WivynKit.ConversationId? = nil) {
+  public init(conversations: [WivynKit.ConversationMetadata], selectedConversationId: WivynKit.ConversationId? = nil, working: [WivynKit.ConversationId]) {
     self.conversations = conversations
     self.selectedConversationId = selectedConversationId
+    self.working = working
   }
 
-  enum CodingKeys: String, CodingKey { case conversations; case selectedConversationId }
+  enum CodingKeys: String, CodingKey { case conversations; case selectedConversationId; case working }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     conversations = try container.decode([WivynKit.ConversationMetadata].self, forKey: .conversations)
     selectedConversationId = try container.decodeIfPresent(WivynKit.ConversationId.self, forKey: .selectedConversationId)
+    working = try container.decode([WivynKit.ConversationId].self, forKey: .working)
   }
 
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(conversations, forKey: .conversations)
     try container.encode(selectedConversationId, forKey: .selectedConversationId)
+    try container.encode(working, forKey: .working)
   }
 }
 
