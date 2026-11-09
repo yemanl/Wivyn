@@ -93,11 +93,16 @@ The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`
 2. **Native spike.** `apps/macos` starts the core and runs one journey end to end: the shell, the conversation list, a streaming transcript, the composer with input methods, `@` and `/`. The owner uses it and decides whether native is worth it; the measurements go alongside.
 3. **Build out and switch.** If the owner says go, build the rest of the app screen by screen from their feedback, delete `apps/desktop` and `apps/pergola`, and accept this ADR.
 
+### 7. Project and dependencies (owner decisions, 2026-11-09)
+
+- **macOS 27 and later**, the version the owner runs. No availability branches for older systems.
+- **An Xcode project plus local Swift packages.** `apps/macos` holds the `.xcodeproj` for the app itself; logic that can be tested without a window (the protocol client, the stdio transport, generated types) lives in a local Swift package beside it. No project generator.
+- **System frameworks by default.** A third-party Swift package is added only after the owner approves it, case by case, with the reason and the alternatives stated; its version is pinned.
+
 ## Open questions
 
-Decided before step 2 and recorded here:
+Decided before or during step 2 and recorded here:
 
-- **Minimum macOS version.** macOS 26 allows Liquid Glass and the current SwiftUI APIs; nothing argues for older versions in a single-user app.
 - **How the transcript renders.** SwiftUI, TextKit 2, or a WKWebView for the transcript alone. Decided by the spike's measurements.
 - **How Node is bundled.** A pinned `node` binary in the app's resources, or a single-executable build of the core.
 - **Code signing and updates** for a personal build.
