@@ -5,7 +5,7 @@ The native macOS app ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). It 
 | Path | Holds |
 | --- | --- |
 | `Wivyn.xcodeproj` | The app target. Its sources are the synchronized folder `Wivyn/`, so adding a file needs no project edit |
-| `Wivyn/` | The app: `WivynApp.swift` (entry), `Session.swift` (the live connection and what the window shows), `CoreCommand.swift` (how the core is started), views |
+| `Wivyn/` | The app: `WivynApp.swift` (entry), `Session.swift` (the live connection and what the window shows), `CoreCommand.swift` (how the core is started), `Theme.swift` (the 藤雾 tokens every view takes its colours and sizes from), the views, and `DesignFixtures.swift` |
 | `WivynKit/` | A local Swift package with everything testable without a window |
 | `WivynKit/Sources/WivynKit/Core.swift` | The core process: typed `call`, `events`, `close` |
 | `WivynKit/Sources/WivynKit/Wire.swift` | `Method`, `Event`, `CoreError` and the JSON helper types the generated code uses |
@@ -22,6 +22,8 @@ pnpm build
 ```bash
 open apps/macos/Wivyn.xcodeproj
 ```
+
+To look at the design without a model, launch with sample data: `open <Wivyn.app> --args -design YES`. Nothing in that mode reaches the core.
 
 ## Checks
 

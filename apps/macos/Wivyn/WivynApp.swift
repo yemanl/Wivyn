@@ -10,5 +10,6 @@ struct WivynApp: App {
         .environment(session)
         .task { await session.start() }
     }
+    .defaultSize(width: 1180, height: 780)
   }
 }
