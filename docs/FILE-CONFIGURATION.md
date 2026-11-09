@@ -1,5 +1,7 @@
 # File-backed configuration and Vines
 
+> **Partly outdated.** [ADR-0019](DECISIONS/0019-native-core.md) removes `~/.wivyn/extensions` and `vines.json`; model, Skills, Web and MCP files stay.
+
 WIVYN-29, WIVYN-30, WIVYN-31, WIVYN-32 and WIVYN-42 implement the v2 settings path from [ADR-0014](DECISIONS/0014-v2-architecture.md).
 
 ## Model

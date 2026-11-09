@@ -1,5 +1,7 @@
 # Glossary
 
+> **Outdated.** [ADR-0019](DECISIONS/0019-native-core.md) retires these names for plain industry names, with no aliases; this page is deleted once the code is renamed. The ADR maps old names to new.
+
 Wivyn's parts are named after the body of an old wisteria, not its flowers: still, old and weighty, so the names carry calm and nobility while the romance stays in how they are used ([ADR-0015](DECISIONS/0015-naming.md)). This page is the single source of names. A new part takes its name from the same plant.
 
 > A wisteria grows in a quiet garden. Its **Heartwood** keeps every moment in its **Rings**. It reaches into the world with **Tendrils** and climbs a **Trellis**. Its **Hiraeth** holds what it longs to remember of you. At dusk it keeps **Vesper**. You sit beneath it in the **Pergola**.

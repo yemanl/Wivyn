@@ -1,5 +1,7 @@
 # Writing a Vine
 
+> **Outdated.** [ADR-0019](DECISIONS/0019-native-core.md) removes the plugin platform: no user Vines, no `~/.wivyn/extensions`, no switches. This guide is deleted with the plugin layer.
+
 A Vine is how Wivyn grows: every feature, built in or written by you or by Wivyn, is one ([ADR-0017](DECISIONS/0017-trellis.md)). A Vine you write has the same shape and the same powers as a built-in one. This guide shows how to write one, from the smallest to one that serves methods and events.
 
 ## Where it lives

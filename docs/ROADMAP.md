@@ -1,5 +1,7 @@
 # Roadmap and implementation order
 
+> **Outdated.** [ADR-0019](DECISIONS/0019-native-core.md) replaces this plan: groundwork on the core, a native macOS spike, then the switch. Live tasks are in Linear.
+
 **Status: planning, not implementation evidence.** Product owner selected **Electron + React + Playwright E2E** as the desktop-first development strategy on 2026-10-14. Pi Durable/Node TypeScript/SQLite remain the Agent core. Track live tasks in [Linear](https://linear.app/yeman).
 
 ## Current: M4.5 Trellis — everything is a plugin

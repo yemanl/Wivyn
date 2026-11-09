@@ -1,5 +1,7 @@
 # 产品组件树
 
+> **Outdated.** The React component tree of the Electron renderer, replaced by the native app in [ADR-0019](../DECISIONS/0019-native-core.md).
+
 状态：**与代码同步（WIVYN-75，2026-11-07）。** 旧的 Frontend v2 规划（收件箱、任务、Routines、记忆、MCP/Web/后台运行设置、确认卡）已随功能一起删除，历史见 git。新功能不再往这棵树上硬接：Vine 通过 Pergola 的 Vine 注册表贡献工具视图、设置分区和页面（WIVYN-79）。
 
 每个节点是一个组件，下一行写它调用的 Vine 方法（`vine.method`，经 `window.wivyn.call`）和所在目录。

@@ -1,5 +1,7 @@
 # ADR-0015: Names from the body of a wisteria
 
+> **Superseded** by [ADR-0019](0019-native-core.md) (proposed, 2026-11-09): the wisteria names are retired for plain industry names, with no aliases. This record keeps the old names for history.
+
 Status: accepted, 2026-10-23 (owner decision on [WIVYN-35](https://linear.app/yeman/issue/WIVYN-35)).
 
 ## Context

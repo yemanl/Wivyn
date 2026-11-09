@@ -1,5 +1,7 @@
 # Architecture
 
+> **Partly outdated.** [ADR-0019](DECISIONS/0019-native-core.md) replaces Electron with a native macOS app, the plugin host with a fixed core and the wisteria names with plain ones. Rewritten as that lands.
+
 Wivyn is an Electron app with three processes and one shared contract package. The installer and release packaging are deferred. See [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md), [ADR-0014](DECISIONS/0014-v2-architecture.md), [DESKTOP](DESKTOP.md) and [E2E](E2E.md).
 
 ```text

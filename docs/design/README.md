@@ -1,5 +1,7 @@
 # Desktop UI/UX redesign baseline
 
+> **Partly outdated.** [ADR-0019](../DECISIONS/0019-native-core.md) moves the desktop to a native macOS app. The 藤雾 tokens and the shell direction carry over; the web component stack and the banned-library list apply only to the Electron renderer until it is deleted.
+
 Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 pin sorting and canonical styles implemented and validated; T-14 mounted-feature coverage implemented and validated; final independent acceptance remains a merge gate.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
 
 ## Scope

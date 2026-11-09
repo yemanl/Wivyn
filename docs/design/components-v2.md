@@ -1,5 +1,7 @@
 # Pergola components for v2
 
+> **Outdated.** Pergola's React component plan, replaced by the native app in [ADR-0019](../DECISIONS/0019-native-core.md).
+
 Status: planned, owner decisions of 2026-10-23. The component inventory for [ADR-0014](../DECISIONS/0014-v2-architecture.md): what Pergola needs so that Wivyn can do real work in front of the owner. It builds on the [redesign baseline](README.md) (stack, tokens, banned list) and the [glossary](../GLOSSARY.md). Issues live in Linear milestone *M4 v2 内核：能干活*.
 
 ## Prerequisite: the full Rings view

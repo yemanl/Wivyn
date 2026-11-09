@@ -1,5 +1,7 @@
 # Desktop E2E
 
+> **Outdated.** [ADR-0019](DECISIONS/0019-native-core.md) replaces this suite with an XCUITest smoke suite for the native app; it applies to the Electron app until the switch.
+
 The desktop E2E is one smoke suite, [`tests/desktop/smoke.spec.ts`](../tests/desktop/smoke.spec.ts), run against the real Electron app with Playwright. It holds the security boundary and the core journeys, written against the Frontend v2 renderer ([ADR-0011](DECISIONS/0011-frontend-v2.md)); the offline provider fixture answers, fails, stalls or requests an actual Tendril file write. The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
 
 | Case | Protects |

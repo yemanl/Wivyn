@@ -1,5 +1,7 @@
 # Contracts
 
+> **Partly outdated.** [ADR-0019](DECISIONS/0019-native-core.md) keeps the envelope but moves it to stdio, renames `vine` to `module` and generates Swift types from these schemas.
+
 Every boundary is a zod schema in [`@wivyn/accord`](../packages/accord/README.md). Schemas are authoritative; this page explains them.
 
 ## The channel (ADR-0017, WIVYN-77)

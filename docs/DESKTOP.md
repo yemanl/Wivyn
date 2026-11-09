@@ -1,5 +1,7 @@
 # Desktop product architecture — Electron first
 
+> **Outdated.** [ADR-0019](DECISIONS/0019-native-core.md) replaces Electron with a native macOS app; this page describes the Electron app until the switch.
+
 **Decision:** desktop-first, **Electron + React + strict TypeScript**, native desktop window with a Chromium-rendered UI. This is a real installable desktop product, **not a website or a browser tab**. **Pi Durable + Pi AI** remain the mandatory Agent runtime; SQLite remains engine-owned. The strategy is development speed and *repeatable Agent-operated real Electron E2E* first. Consider native UI migration later only if measured product costs justify it.
 
 **Status:** the first runnable slice is merged in [PR #14](https://github.com/Yeman-sker/Wivyn/pull/14); it is not released. The temporary [MonoCode-inspired shell](DESIGN-PREVIEW.md) is merged via PR #16; Issue #21 adds the compact real conversation sidebar. Final visual redesign remains deferred. Current `apps/web` is a React/Vite *development-only* health diagnostic. The experimental GPUI work in [PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) reported No-Go and is not the product renderer.
