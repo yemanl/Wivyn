@@ -1,8 +1,7 @@
 import type { EntryRecord, EntryId, LiveState, SubmissionRecord } from '@earendil-works/pi-durable';
 import type { JsonValue } from '@earendil-works/chord';
 import { TRANSCRIPT_LIMITS, type ToolContentType, type TranscriptItem, type TranscriptPage, type Turn } from '@wivyn/accord';
-import { effectOf, type VineTool } from '@wivyn/vine';
-import type { TurnDelta } from '../changes/index.js';
+import type { VineTool } from '@wivyn/vine';
 
 type Item = TranscriptItem extends infer T ? T extends TranscriptItem ? Omit<T, 'seq'> : never : never;
 type ToolItem = Extract<Item, { type: 'tool' }>;
@@ -72,8 +71,7 @@ export function messagesOf(entries: readonly EntryRecord[]): ConversationMessage
  * generation and running tools from `pi.live`, marked `live`. `requests` are the admitted requests, oldest first;
  * `tool` finds an installed tool's metadata by name.
  */
-export function projectTranscript({ entries, live, requests, deltas, tool: toolNamed }: {
-  deltas: readonly (TurnDelta & { requestId: string })[];
+export function projectTranscript({ entries, live, requests, tool: toolNamed }: {
   entries: readonly EntryRecord[];
   live: LiveState;
   requests: readonly Request[];
@@ -86,16 +84,10 @@ export function projectTranscript({ entries, live, requests, deltas, tool: toolN
   const items: Item[] = [];
   const tools = new Map<string, ToolItem>();
   let current: string | null = null;
-  /** A settled turn ends with its error, if it failed, and the files it changed. */
+  /** A settled turn ends with its error, if it failed. */
   const closeTurn = () => {
     if (!current || status.get(current) === 'pending') return;
     if (status.get(current) === 'failed') items.push({ type: 'error', requestId: current, live: false, code: 'provider_failed' });
-    const delta = deltas.find(turn => turn.requestId === current);
-    if (!delta) return;
-    // Observed writes cover only the `files` tools that finished.
-    const unfinished = delta.scope === 'tools' && items.some(item => item.requestId === current && item.type === 'tool' && effectOf(toolNamed(item.name)) === 'files' && item.status !== 'done');
-    const incomplete = delta.incomplete || unfinished;
-    if (delta.files.length || incomplete) items.push({ type: 'changes', requestId: current, live: false, files: delta.files, coverage: { scope: delta.scope, skipped: delta.skipped }, incomplete });
   };
 
   const assistant = (content: readonly Block[], aborted: boolean, isLive: boolean) => {

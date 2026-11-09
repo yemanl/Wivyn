@@ -13,7 +13,6 @@ import { Shimmer } from '@/trace/TraceRow';
 import { Dango } from '@/dango/Dango';
 import type { ActivityState } from './activity-state';
 import { isLiveMood, moodOf, moodWords } from './mood';
-import { TurnChanges } from './TurnChanges';
 import { MessageActions } from './MessageActions';
 import type { TranscriptItem } from '@wivyn/accord';
 import { toolView } from '@/vines/registry';
@@ -60,7 +59,6 @@ function Item({ item, conversationId, turn, writable }: { item: TranscriptItem; 
     const Call = toolView(item.name)?.Call;
     return Call ? <Call item={item} conversationId={conversationId} turn={turn} writable={writable} /> : <ToolTrace item={item} />;
   }
-  if (item.type === 'changes') return <TurnChanges item={item} />;
   if (item.type === 'message') return item.role === 'owner'
     ? <OwnerMessage text={item.text} images={item.images ?? 0} conversationId={conversationId} requestId={item.requestId} turn={turn} writable={writable} />
     : <WivynMessage text={item.text} live={item.live} />;
@@ -105,9 +103,8 @@ function Work({ items }: { items: TranscriptItem[] }) {
 /** One quiet line once a turn with tool work is answered: how much was done, in counts the transcript holds. */
 function TurnSummary({ items }: { items: TranscriptItem[] }) {
   const tools = items.filter((item): item is ToolItem => item.type === 'tool' && !toolView(item.name)?.Call);
-  const changes = items.find(item => item.type === 'changes');
   const edits = tools.filter(tool => tool.contentType === 'diff' && diffOf(tool));
-  const files = changes ? changes.files.length : new Set(edits.map(tool => pathOf(tool) ?? tool.callId)).size;
+  const files = new Set(edits.map(tool => pathOf(tool) ?? tool.callId)).size;
   const lines = edits.flatMap(tool => diffLines(diffOf(tool)!));
   const failed = tools.filter(tool => tool.status === 'error').length;
   // A single call already reads as one row; the summary earns its place once there is more to count.

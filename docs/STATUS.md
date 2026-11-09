@@ -1,5 +1,15 @@
 # Implementation status
 
+## Pruned features (WIVYN-87)
+
+Six features left the tree on the way to the native macOS app ([ADR-0019](DECISIONS/0019-native-core.md)). They are paused, not abandoned; the last commit that has them is `e247d5f`.
+
+- **Gone from Heartwood, Accord and Pergola:** sub-agents (`task`), per-turn file changes (`changes`) and the 改动 rows under a turn, 回到这里之前 (`rewind`), the Git review panel (`review`), memory consolidation (`vesper`: notes before compaction, the daily review, Skill drafts), and the `pele` seed with its `diagram_check` tool.
+- **Kept as seams for their return:** tool `effect` metadata, Pi Durable hooks and wraps, sub-conversation support in the conversations registry, Graft's `draft`, and Hiraeth's `log`. An existing `VESPER.md` still shows on the 记忆 page; nothing writes it.
+- **Undo is Git only** until `changes` and `rewind` come back.
+
+Tests: the full suite. Tests of the removed features went with them, and the transcript, plan and tool-list tests no longer expect them.
+
 ## Standard Agent Skills & Subcommand Suggestions (WIVYN-85)
 
 Graft now accepts standard Agent Skills frontmatter, scans project and user `.agents/skills`, and suggests subcommands in the composer.

@@ -44,7 +44,7 @@ test('tool calls, their output and diffs read back unchanged after a restart, pa
 
     const { items } = snapshot;
     assert.deepEqual(items.map(item => [item.seq, item.type, item.requestId, item.live]), [
-      [0, 'message', requestId, false], [1, 'tool', requestId, false], [2, 'tool', requestId, false], [3, 'message', requestId, false], [4, 'changes', requestId, false],
+      [0, 'message', requestId, false], [1, 'tool', requestId, false], [2, 'tool', requestId, false], [3, 'message', requestId, false],
     ]);
     const [bash, edit] = items.filter(item => item.type === 'tool');
     assert.ok(bash?.type === 'tool' && edit?.type === 'tool');
@@ -62,9 +62,9 @@ test('tool calls, their output and diffs read back unchanged after a restart, pa
 
     // The newest two items, then the page before them.
     const newest = await heartwood.conversations.snapshot({ conversationId, page: { limit: 2 } });
-    assert.deepEqual([newest.items, newest.page], [items.slice(3), { before: 3 }]);
-    const older = await heartwood.conversations.snapshot({ conversationId, page: { before: 3, limit: 3 } });
-    assert.deepEqual([older.items, older.page], [items.slice(0, 3), { before: null }]);
+    assert.deepEqual([newest.items, newest.page], [items.slice(2), { before: 2 }]);
+    const older = await heartwood.conversations.snapshot({ conversationId, page: { before: 2, limit: 2 } });
+    assert.deepEqual([older.items, older.page], [items.slice(0, 2), { before: null }]);
   } finally {
     await heartwood.close();
     server.closeAllConnections();

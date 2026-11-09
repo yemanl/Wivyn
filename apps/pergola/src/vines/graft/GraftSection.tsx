@@ -26,7 +26,7 @@ export function GraftSection({ active }: SettingsSectionProps) {
   return (
     <div className="space-y-4">
       <h2 className="text-xl font-medium">Graft</h2>
-      <p className="text-sm text-muted-foreground">Skills 位于 ~/.wivyn/skills/*/SKILL.md，默认可用。Agent 按需读取说明，也可以创建和修改文件。Vesper 会把做过两次以上的流程起草成 Skill；删掉的不会再起草。</p>
+      <p className="text-sm text-muted-foreground">Skills 位于 ~/.wivyn/skills/*/SKILL.md，默认可用。Agent 按需读取说明，也可以创建和修改文件。</p>
       <Button variant="outline" onClick={() => void load()}>刷新 Skills</Button>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {skills?.map(skill => (

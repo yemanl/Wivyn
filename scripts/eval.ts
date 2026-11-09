@@ -4,7 +4,7 @@
  * tree, through the real Trellis, the built-in Vines and a real model; then the hidden tests decide.
  *
  *   WIVYN_MODEL_ENABLED=1 WIVYN_MODEL_BASE_URL=… WIVYN_MODEL_ID=… WIVYN_MODEL_API_KEY=… \
- *     pnpm eval [--task a,b] [--repeat 2] [--timeout 20] [--off hiraeth,vesper] [--keep]
+ *     pnpm eval [--task a,b] [--repeat 2] [--timeout 20] [--off hiraeth] [--keep]
  *
  * `--off` switches Vines off for every run, as `~/.wivyn/vines.json` would, to compare Wivyn with and without them; the
  * title Vine is always off, so every model request counted is the task's. Results go to the ignored `.evals/<time>/`. Model requests and tokens are counted by a loopback proxy in front of the

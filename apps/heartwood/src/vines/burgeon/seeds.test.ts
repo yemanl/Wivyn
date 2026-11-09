@@ -11,46 +11,6 @@ import burgeon from './index.js';
 /** Burgeon alone: it seeds the home, and Trellis loads the seeds as user Vines. */
 const open = (root: string) => openTrellis({ home: join(root, 'home'), dataDirectory: join(root, 'data'), vines: [burgeon] });
 
-test('Burgeon seeds the Pele Vine once and diagram_check validates Mermaid syntax', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-pele-vine-'));
-  const home = join(root, 'home');
-  try {
-    const host = await open(root);
-    try {
-      assert.deepEqual(host.vines().find(item => item.name === 'pele'), { name: 'pele', description: 'Mermaid 图表绘图指导与 diagram_check 语法预检', source: 'user', status: 'loaded',
-        off: false, switchable: true, requires: [], tools: [{ name: 'diagram_check', effect: 'none' }], sections: ['pele'], hooks: [], methods: [] });
-      const extension = host.extension('pele');
-      assert.ok(extension);
-      const rendered = await extension.sections?.[0]?.render({} as Parameters<NonNullable<typeof extension.sections>[number]['render']>[0], BACKGROUND_CONTEXT);
-      assert.match(rendered ?? '', /diagram_check/);
-      const tool = extension.tools?.find(item => item.name === 'diagram_check');
-      assert.ok(tool);
-      assert.equal(tool.effect, 'none');
-      const api = {} as Parameters<typeof tool.execute>[1];
-      const valid = await tool.execute({ source: 'flowchart LR\n  A[Pergola] --> B[Heartwood]' }, api, BACKGROUND_CONTEXT);
-      assert.equal(valid.isError, undefined);
-      assert.deepEqual(JSON.parse((valid.output?.[0] as { text: string }).text), { ok: true, type: 'flowchart', mermaidType: 'flowchart-v2' });
-      const invalid = await tool.execute({ source: 'flowchart LR\n  A -->' }, api, BACKGROUND_CONTEXT);
-      assert.equal(invalid.isError, true);
-      const error = JSON.parse((invalid.output?.[0] as { text: string }).text);
-      assert.equal(error.ok, false);
-      assert.equal(error.code, 'syntax');
-      assert.equal(typeof error.line, 'number');
-      assert.equal(typeof error.column, 'number');
-      assert.equal(typeof error.snippet, 'string');
-    } finally {
-      await host.close();
-    }
-    const indexPath = join(home, 'extensions', 'pele', 'index.ts');
-    const custom = (await readFile(indexPath, 'utf8')) + '\n// owner customization\n';
-    await writeFile(indexPath, custom);
-    await (await open(root)).close();
-    assert.equal(await readFile(indexPath, 'utf8'), custom);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 test('Burgeon seeds the Web Vine once, web_fetch cleans HTML out of the box and web_search reads web.json on demand', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-web-vine-'));
   const home = join(root, 'home');

@@ -9,9 +9,6 @@ import { mcpVine } from './mcp';
 import { modelsVine } from './models';
 import { planVine } from './plan';
 import { processesVine } from './processes';
-import { reviewVine } from './review';
-import { rewindVine } from './rewind';
-import { taskVine } from './task';
 import { tendrilVine } from './tendril';
 import { trellisVine } from './trellis';
 import { useVineList } from './trellis/vine-list';
@@ -22,7 +19,7 @@ import type { ComposerPart, ComposerSuggestions, MessageAction, PergolaVine, Set
  * The Vines' parts in the window, in Settings order. The shell, Settings and the transcript read them from here and
  * name no Vine themselves; a Vine with a window part adds itself to this list.
  */
-export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine, planVine, taskVine, rewindVine, reviewVine, processesVine, tendrilVine];
+export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine, planVine, processesVine, tendrilVine];
 
 /** The page every window has; a Vine's page takes any other id. */
 export const CONVERSATION_PAGE = 'conversation';

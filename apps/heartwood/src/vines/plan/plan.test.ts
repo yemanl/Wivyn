@@ -13,7 +13,7 @@ const toolsOf = (body: Body) => (body.tools ?? []).map(tool => tool.function.nam
 const systemOf = (body: Body) => JSON.stringify(body.messages[0]?.content);
 const results = (body: Body) => JSON.stringify(body.messages.filter(message => message.role === 'tool'));
 const users = (body: Body) => body.messages.filter(message => message.role === 'user').length;
-const CHANGING = ['write', 'edit', 'bash', 'task'];
+const CHANGING = ['write', 'edit', 'bash'];
 
 const steps = ['Read the word counter', 'Stop counting blank lines', 'Run the tests'];
 const handIn = toolCalls({ id: 'call_plan', name: 'plan_ready', arguments: { plan: '## 计划\n只改 `src/words.ts`。', steps } });

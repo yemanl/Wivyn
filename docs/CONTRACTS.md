@@ -31,11 +31,8 @@ A built-in Vine's methods and events are declared once in `packages/accord/src/v
 | `graft` | Heartwood | `list`, `read` | |
 | `mcp` | Heartwood | `list` | |
 | `hiraeth` | Heartwood | `files`, `read`, `write`, `remove`, `search` | `changed` |
-| `vesper` | Heartwood | `run`, `status` | |
 | `todo` | Heartwood | `read` | `changed` |
 | `plan` | Heartwood | `read`, `set` | `changed` |
-| `rewind` | Heartwood | `preview`, `rewind` | |
-| `review` | Heartwood | `status`, `diff`, `stage`, `unstage`, `discard`, `commit`, `push`, `draft` | |
 | `processes` | Heartwood | `list`, `output`, `kill` | `changed`, `output` |
 | `tendril` | Heartwood | `files` | |
 | `trellis` | Heartwood | `vines`, `switch` | `changed` |
@@ -78,18 +75,6 @@ The snapshot (`SnapshotSchema`, `schemaVersion: 2`, defined in [transcript.ts](.
 - Paging: without `before`, the newest `limit` items (default 100, at most 200); with `before`, the `limit` items just before that `seq`. `page.before` is the cursor for the next older page, or null at the first item. Each text field and every string inside `arguments`/`details` is capped at 65,536 characters.
 
 Each read projects the whole history; caching the committed projection is a follow-up if long conversations make polling slow.
-
-## Per-turn file changes (WIVYN-43)
-
-Transcript items add strict `changes` records with `seq`, `requestId`, `live`, `files: [{path, diff}]`, `incomplete`, and optional `coverage: {scope: "project" | "tools", skipped}`. Heartwood emits them for settled answered, failed, and cancelled turns. File rows open saved diffs through the existing TraceDiff. Coverage counts skipped file versions, not unique paths. Legacy items without coverage remain readable.
-
-Before the first model request of each turn, Heartwood commits a typed native Pi Durable `wivyn.turn-changes` document. For a selected Git directory it snapshots current tracked and nonignored untracked file contents under that directory. It compares the settled filesystem against that baseline, never HEAD or the index. Existing dirty content is the before version. Shell and unknown Vine mutations inside this scope are included. Renames appear as deletion and addition. Repeated writes collapse to the observed net change. Net-zero changes disappear. Git inspection does not write the index.
-
-Only ordinary visible text paths qualify. Hidden components, ignored files, sensitive filename patterns, symlinks, multiply linked files, binary content, and unreadable files are excluded. Each snapshot allows 2,000 files and 1,048,576 text characters. Each version allows 16,384 characters and 65,536 bytes, with fatal UTF-8 decoding. Git enumeration allows 1,048,576 output bytes and two seconds per command. Skips or enumeration failures mark incomplete coverage. Snapshots retain at most 2,000 ignored path identities without reading their contents. Ignore and unignore transitions omit that path and mark coverage incomplete, including tracked files matched by ignore rules. Disappeared baseline paths require a current Git eligibility check and filesystem absence before deletion. Legacy baselines without exclusion metadata conservatively omit new paths. Unknown versions never become false additions or deletions. Output allows 200 paths of 4,096 characters and 65,536 diff characters. Whole diffs exceeding the budget are omitted. Diffs replace the changed span between a common prefix and suffix.
-
-Without a selected Git project, Heartwood never recursively scans the home or a non-Git directory. Tendril persists bounded before-version intent before a known native write or edit mutates the filesystem. Settlement rereads those exact paths even when cancellation or unsafe recovery loses the tool result. Unknown Vine tools and shell calls mark this scope incomplete, including calls after successful known writes and Vine-only turns. This mode cannot discover arbitrary mutations performed directly by a Vine. Native intent and result capture in a Git project check ignore rules before and after mutation, including tracked paths. Excluded edits omit native diff and patch details. Files outside the selected Git project are outside project coverage and native capture. Non-Git known-path intent retains its existing behavior. Tool arguments and explicit read-tool output are ordinary transcript data and are not filtered by file evidence capture. The UI displays this scope even when all eligible project files were captured.
-
-A Heartwood reconciliation queue saves each finalized delta once, on settlement observation, snapshot, or startup before resume. Reopen reuses finalized diffs without reading today's files. Recovery retains an unfinished baseline or mutation intent until the native input settles. Filesystem mutation and database persistence are separate operations, not an atomic transaction. A process crash after mutation can be reconciled from the saved baseline or intent. Changes made by another process before reconciliation are indistinguishable and are reported as observed project changes, never proven tool attribution. Text capture assumes a stable local project tree. Snapshot data stays in Heartwood-owned private Pi Durable storage and does not enter model context through this document.
 
 ## Stopping a turn (WIVYN-17)
 
@@ -182,14 +167,6 @@ An `ask_owner` call is an ordinary `tool` item ([ADR-0016](DECISIONS/0016-ask-ow
 `plan.read({conversationId})` and `plan.set({conversationId, on})` answer `{ conversationId, on, ready }` ([plan.ts](../packages/accord/src/vines/plan.ts)). `on` says the conversation plans first; `ready` is the call ID of the plan Wivyn handed in since planning was turned on, the one the owner can start, else null. `set` refuses while a turn of the conversation is pending (`conversation_busy`) and clears `ready`; `changed` says a conversation's state changed, also when `plan_ready` hands a plan in.
 
 A `plan_ready` call is an ordinary `tool` item. Its `arguments` follow `PlanArgumentsSchema`: `plan`, Markdown, and `steps`, one to 50 short sentences, which the plan Vine writes to the task list as pending. The call ends its turn. Pergola's plan card offers 执行 while `on` and `ready` is the call's ID and its turn is over: it sets `on` to false, then sends 按计划执行 as the owner.
-
-## Review (WIVYN-71)
-
-The review Vine works on the repository the conversation's project folder is in, at its top level ([review.ts](../packages/accord/src/vines/review.ts)). `status` answers `no_project`, `not_git` with the folder, or the `repository`: `root`, `branch` (null when detached), `upstream`, `ahead`, `behind` and the changed `files`, each `{ path, from, staged, unstaged }` with a change (`added`, `modified`, `deleted`, `renamed`, `copied`, `typechange`, `untracked`, `conflicted`) or null. Paths are relative to the top level, as Git names them.
-
-`stage`, `unstage` and `discard` take paths `status` lists, staged or not as the method needs, and refuse any other with `unknown_path`; they answer the new status. `discard` puts a tracked file back as the index has it and deletes an untracked one. `diff({ path, staged })` gives one file's diff in the trace's line format; an untracked file reads as all new. `draft` asks the default model for a commit message for what is staged, in the style of the recent subjects (`nothing_staged`, `no_model`, `draft_failed`).
-
-`commit({ message })` and `push` answer `{ ok: true, ... }` or `{ ok: false, reason, detail }`, `detail` being Git's own words without its hints. A push without an upstream sets one of the same name on `origin`, or on the only remote. Git never prompts: a push that would ask for credentials fails with `auth`, and one that takes over a minute with `timeout`.
 
 ## Background processes (WIVYN-72)
 

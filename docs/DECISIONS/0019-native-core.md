@@ -79,7 +79,7 @@ Wivyn stays the product name; external packages (`pi-durable`, `chord`, `pele`) 
 | consolidation (Vesper) | notes before compaction, daily review into curated memory, Skill drafts | a pre-compaction hook, tasks, a skill-draft write in `skills` |
 | `diagram_check` | Mermaid validation tool (the `pele` seed) | registering a tool |
 
-The removing commit names the last commit that still contains them, and this table is updated with it. Until `changes` and `rewind` return, Git is the only undo for the ungated agent, as ADR-0014 already accepted.
+They were removed in [WIVYN-87](https://linear.app/yeman/issue/WIVYN-87); the last commit that still contains them is `e247d5f`. Until `changes` and `rewind` return, Git is the only undo for the ungated agent, as ADR-0014 already accepted.
 
 The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`, `mcp`, `web` (from the seed), `processes`, `plan`, `todo`, `ask` and `title`. `pins` and `activity` fold into `conversations`.
 

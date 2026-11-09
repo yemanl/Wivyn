@@ -2,7 +2,7 @@ import {
   activity, ActivityEventSchema, AdmissionSchema, ask, conversations as conversationsContract, SnapshotSchema, SubmissionSchema,
   type ConversationMetadata, type Handlers, type Submission, type TranscriptItem, type TranscriptPage, type Turn,
 } from '@wivyn/accord';
-import { ASK_TOOL, TASK_TOOL, VineError } from '@wivyn/accord';
+import { ASK_TOOL, VineError } from '@wivyn/accord';
 import * as sample from './specimen-data';
 
 // Output longer than one screen, to try 显示其余.
@@ -45,34 +45,6 @@ function snapshotOf(turns: PreviewTurn[], page: TranscriptPage = {}) {
 }
 const requestId = (index: number) => SubmissionSchema.shape.requestId.parse(`10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`);
 
-// ?transcript=task: Wivyn starts two subagents. Each has a child conversation the task card reads; the general one
-// works until the conversation has been read 24 times, about six seconds, then both have answered.
-const SUBAGENTS = { explore: '20000000-0000-4000-8000-000000000001', general: '20000000-0000-4000-8000-000000000002' } as const;
-const TASKS = {
-  explore: { kind: 'explore', description: '找出字数在哪里统计', prompt: '在 notes 仓库里找出字数是在哪里统计的，以及摘要怎么用它。报告文件路径和行号。' },
-  general: { kind: 'general', description: '修好空行计数并跑测试', prompt: 'src/words.ts 的 countWords 把空行也算成一个字。让空行和多余空白不计数，再跑 pnpm test -- words，报告改了什么、测试结果。' },
-} as const;
-const ANSWERS = {
-  explore: '字数在 `src/words.ts:2` 的 `countWords` 里统计：按换行切分后直接取长度，所以空行也算一个。\n\n`src/summary.ts:14` 用它把摘要截到 `LIMIT`（200）。',
-  general: '改了 `src/words.ts`：按空白切分并去掉空串，空行不再计数。`pnpm test -- words` 的 3 个用例都通过。',
-};
-const taskCall = (kind: keyof typeof SUBAGENTS, running: boolean): TranscriptItem => ({
-  seq: 0, type: 'tool', requestId: null, live: running, callId: `call_task_${kind}`, name: TASK_TOOL, arguments: TASKS[kind],
-  status: running ? 'running' : 'done', output: running ? '' : ANSWERS[kind], truncated: false, details: { conversationId: SUBAGENTS[kind], kind }, contentType: 'text',
-});
-const subagentSteps = (running: boolean): Record<keyof typeof SUBAGENTS, Work> => ({
-  explore: [
-    { type: 'reasoning', seq: 0, requestId: null, live: false, text: '先按名字找统计字数的函数，再看谁调用它。' },
-    { ...sample.tools.json, callId: 'call_find', name: 'find', contentType: 'search', arguments: { pattern: '*.ts' }, output: 'src/summary.ts\nsrc/words.test.ts\nsrc/words.ts', details: { matches: 3 } },
-    { ...sample.tools.json, callId: 'call_grep', name: 'grep', contentType: 'search', arguments: { pattern: 'countWords' }, output: 'src/summary.ts:14: if (countWords(text) > LIMIT) {\nsrc/words.ts:2: export function countWords(text: string) {', details: { matches: 2 } },
-    { ...sample.tools.readDone, callId: 'call_child_read' },
-  ],
-  general: [
-    { ...sample.tools.readDone, callId: 'call_general_read' },
-    { ...sample.tools.edit, callId: 'call_general_edit' },
-    { ...sample.tools.bashDone, callId: 'call_general_test', live: running, status: running ? 'running' : 'done', output: running ? '▶ countWords\n  ✔ 普通文字 (0.4ms)' : sample.tools.bashDone.output, details: running ? null : { exitCode: 0 } },
-  ],
-});
 const answer = (index: number) => [
   `第 ${index + 1} 条阅读笔记可以归到「方法与实践」里。先记下作者要解决的问题，再留下你自己的判断。`,
   '今天值得继续追问的是：这个方法在什么条件下成立？下一次阅读时，可以带着这个问题比较不同的答案。',
@@ -134,18 +106,8 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
     },
     detach: async ({ streamId }) => { streams.delete(streamId); return null; },
   };
-  let taskRunning = true;
-  const subagent = (id: string) => {
-    const kind = (Object.keys(SUBAGENTS) as (keyof typeof SUBAGENTS)[]).find(key => SUBAGENTS[key] === id);
-    if (!kind) return null;
-    const running = kind === 'general' && taskRunning;
-    const turn: PreviewTurn = { requestId: requestId(90), message: TASKS[kind].prompt, work: subagentSteps(running)[kind], outcome: running ? { status: 'pending' } : { status: 'answered', answer: ANSWERS[kind] } };
-    return SnapshotSchema.parse({ schemaVersion: 2, conversationId: id, ...snapshotOf([turn]), progress: { durable: false, observedAt: new Date().toISOString(), agent: 'ready', state: running ? 'working' : 'idle' } });
-  };
   const snapshot = async (id: string, page?: TranscriptPage) => {
     if (params.get('engine') === 'down') throw new VineError('runtime_unavailable');
-    const child = subagent(id);
-    if (child) return child;
     const count = (reads.get(id) ?? 0) + 1;
     reads.set(id, count);
     if (scenario === 'delayed') await new Promise(resolve => setTimeout(resolve, 900));
@@ -165,11 +127,6 @@ export function transcriptPreview(params: URLSearchParams, conversations: Conver
       requests.push({ requestId: requestId(51), message: '再把整个测试套件跑一遍。', outcome: running ? { status: 'pending' } : { status: 'answered', answer: '整个测试套件都通过了。' },
         work: [{ type: 'reasoning', seq: 0, requestId: null, live: false, text: '先跑全部测试，看有没有别处依赖旧的计数方式。' },
           { ...sample.tools.bashDone, callId: 'call_suite', live: running, status: running ? 'running' : 'done', arguments: { command: 'pnpm test' }, output, details: running ? null : { exitCode: 0 } }] });
-    }
-    if (scenario === 'task') {
-      taskRunning = count < 24;
-      requests.push({ requestId: requestId(52), message: sample.ownerText, outcome: taskRunning ? { status: 'pending' } : { status: 'answered', answer: '空行不再计数了：`countWords` 改成按空白切分，字数测试全部通过。' },
-        work: [{ type: 'reasoning', seq: 0, requestId: null, live: false, text: '一个子 agent 去找统计字数的代码，另一个直接修并跑测试。' }, taskCall('explore', false), taskCall('general', taskRunning)] });
     }
     // ?transcript=processes: Wivyn starts the dev server in the background, checks the page and reads the server's log.
     if (scenario === 'processes') requests.push({ requestId: requestId(54), message: '把开发服务器跑起来，看看摘要页还正常吗。', outcome: { status: 'answered', answer: '开发服务器在后台跑着（http://localhost:5173/），摘要页正常，改动后热更新也生效了。' },

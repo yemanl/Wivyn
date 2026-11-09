@@ -28,7 +28,7 @@ export function memoryPurpose(file: MemoryFile): string {
     case 'user': return '你是谁、你的偏好和习惯。每个对话都会看到。';
     case 'memory': return '长期成立的事实和经验。每个对话都会看到。';
     case 'project': return `${file.project ?? file.name} 的约定、命令和坑。这个项目的对话会看到。`;
-    case 'note': return '当天的笔记。不进提示词，可以搜索；Vesper 每天把反复出现的内容整理进上面的文件。';
+    case 'note': return '当天的笔记。不进提示词，可以搜索。';
     case 'vesper': return 'Vesper 改了什么记忆、为什么。';
   }
 }

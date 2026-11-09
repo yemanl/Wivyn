@@ -16,7 +16,7 @@ Private v19 adds fixed `model_discover` and `model_test` requests, with 16,384-b
 
 ## Graft
 
-Skills live at `~/.wivyn/skills/<name>/SKILL.md`. Valid files are available by default. The prompt includes names, descriptions and paths, and `read` loads full instructions on demand. The agent can create and edit files using its ordinary computer tools. The Graft tab lists metadata and reads instructions when a row opens. Files are scanned on each read; editing and deleting them takes effect without a settings switch or content fingerprint. A Skill whose frontmatter has `origin: vesper` was drafted by Vesper's daily review from a procedure done at least twice; edit it like any other, or delete it, and Vesper will not draft that name again. Vesper never changes a Skill without its origin.
+Skills live at `~/.wivyn/skills/<name>/SKILL.md`. Valid files are available by default. The prompt includes names, descriptions and paths, and `read` loads full instructions on demand. The agent can create and edit files using its ordinary computer tools. The Graft tab lists metadata and reads instructions when a row opens. Files are scanned on each read; editing and deleting them takes effect without a settings switch or content fingerprint.
 
 ```markdown
 ---
@@ -48,7 +48,7 @@ The burgeon Vine seeds `~/.wivyn/extensions/pele/index.ts` (Mermaid diagram guid
 
 ## Memory
 
-Memory is Markdown in the home, kept by the hiraeth and vesper Vines ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, on the 记忆 page in the sidebar or in any editor, and a change reaches the next request. The page lists every file below by kind, shows it as Markdown, edits it in place, deletes it after asking, and searches memory and past conversations; it follows changes made elsewhere.
+Memory is Markdown in the home, kept by the hiraeth Vine ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, on the 记忆 page in the sidebar or in any editor, and a change reaches the next request. The page lists every file below by kind, shows it as Markdown, edits it in place, deletes it after asking, and searches memory and past conversations; it follows changes made elsewhere.
 
 | File | Holds | In the prompt |
 | --- | --- | --- |
@@ -56,13 +56,9 @@ Memory is Markdown in the home, kept by the hiraeth and vesper Vines ([ADR-0018]
 | `MEMORY.md` | Lasting facts and lessons | Always, up to 12,000 characters |
 | `projects/<key>/MEMORY.md` | One project's conventions, commands and pitfalls | In that project's conversations, up to 12,000 characters |
 | `memory/YYYY-MM-DD.md` | The day's notes, in local time | Never |
-| `VESPER.md` | What Vesper did to memory and why, one dated section per run | Never |
+| `VESPER.md` | The log of the paused consolidation module; read-only until it returns | Never |
 
 A project's key is the base name of its directory, a dash and the first eight hex digits of the SHA-256 of its canonical path, for example `wivyn-3f2a9c1b`. A longer file is cut at its limit and ends with `[truncated: read <path> for the rest]`. The prompt also tells Wivyn which file holds what and gives their paths. Switching hiraeth off in Settings → Vines takes all of it out of the prompt and leaves the files alone.
-
-Before a conversation is compacted, the vesper Vine reads the part about to be summarized away and adds what today's note does not have yet, with one request to the default model, as points under the time, the conversation's title and its project. The compaction does not wait for it. Every run adds a section to `VESPER.md`, including one that could not reach the model. With no model configured Vesper does nothing; switching it off in Settings → Vines stops it, and switching hiraeth off switches it off too.
-
-Once a day, at the first start on a new day or within 15 minutes after midnight while Heartwood runs, Vesper reviews the last seven days of notes, with what the owner said in recent conversations, into `USER.md`, `MEMORY.md` and recent projects' memory. It promotes what recurs and removes what the notes show is outdated, with exact edits that keep each file under its limit, and adds a `Daily review` section to `VESPER.md` that says what changed and why. Its state, including a review planned but not yet written, is `~/.wivyn/vines/vesper/state.json`; a restart finishes that review without asking the model again, and leaves alone a file edited since the review read it. Settings → Vines → vesper runs a review now (`run`) and shows the last one (`status`).
 
 Wivyn finds what is not in the prompt with two tools. `memory_search` looks through every memory file above (and `VESPER.md`) by paragraph and returns paths, lines and snippets; `session_search` looks through the owner's and Wivyn's messages in every other conversation, optionally in one project directory, and returns titles, times and snippets. Tool output is not searched. Every word of a query must appear; words match inside text, so Chinese needs no spaces, and words shorter than three characters fall back to a substring match. The index is `~/.wivyn/vines/hiraeth/index.sqlite` (SQLite FTS5 with the trigram tokenizer). It is brought up to date before each search, and deleting it is always safe: the next search rebuilds it from the files and conversations.
 

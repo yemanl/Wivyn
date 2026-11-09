@@ -197,14 +197,13 @@ export default defineVine(ctx => {
 
   async function snapshot(conversationId: string, page?: TranscriptPage) {
     const { conversation } = await find(conversationId, true);
-    const deltas = ctx.has('changes') ? await ctx.use('changes').turns(conversation.id) : [];
     const stored = await ledger(conversation);
     const admitted = await requests(conversation);
     const entries = await entriesOf(conversation);
     const state = await conversation.viewState(context);
     let live: LiveState;
     try { live = structuredClone((state.value.docs['pi.live'] ?? {}) as LiveState); } finally { state.dispose(); }
-    const { turns, items } = projectTranscript({ entries, live, requests: admitted, deltas, tool: ctx.tool });
+    const { turns, items } = projectTranscript({ entries, live, requests: admitted, tool: ctx.tool });
     const pending = turns.some(turn => turn.status === 'pending');
     const readiness = models().readiness();
     return SnapshotSchema.parse({ schemaVersion: 2, conversationId: stored.conversationId, turns, ...transcriptPage(items, page),

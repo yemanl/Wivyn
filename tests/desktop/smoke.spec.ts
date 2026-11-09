@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, call, value, ANSWER, PARTIAL } from './fixtures.js';
-import type { AgentReadiness, ComposerValue, ConversationList, ConversationMetadata, ModelSettings, VesperStatus } from '@wivyn/accord';
+import { WIRE_LIMITS, type AgentReadiness, type ComposerValue, type ConversationList, type ConversationMetadata, type ModelSettings } from '@wivyn/accord';
 
 const composer = (page: Page) => page.getByRole('textbox', { name: '消息', exact: true });
 const send = (page: Page) => page.getByRole('button', { name: '发送', exact: true });
@@ -151,7 +151,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
     code('conversations', '__proto__', {}),
     code('shell', 'exec', { command: 'ls' }),
     code('conversations', 'nuke', {}),
-    code('conversations', 'submit', { message: 'x'.repeat(300_000) }),
+    code('conversations', 'submit', { message: 'x'.repeat(WIRE_LIMITS.callBytes) }),
   ])).toEqual(['invalid_input', 'invalid_input', 'invalid_call', 'invalid_call', 'unknown_vine', 'unknown_method', 'call_too_large']);
   // Heartwood's events reach the window.
   const changed = await page.evaluate(() => new Promise<string>(resolve => {
@@ -264,41 +264,6 @@ test('the 记忆 page shows memory as it is on disk, and a memory edited there i
   await sendMessage(page, 'Second turn, after the memory.');
   await expect(transcript(page).getByText(ANSWER, { exact: true })).toHaveCount(2);
   expect(desktop.prompts().filter(prompt => prompt.includes('发布前总是先跑冒烟测试。') && prompt.includes('主人叫小藤。'))).not.toHaveLength(0);
-});
-
-test('Vesper reviews the day at start, and Settings → Graft says which Skills it drafted', async ({ desktop }) => {
-  const { page } = await desktop.launch();
-  await expect(composer(page)).toBeVisible();
-  await expect.poll(async () => (await value<VesperStatus>(page, 'vesper', 'status')).last?.message).toBe('No daily notes to review.');
-  for (const [name, origin] of [['release-wivyn', 'origin: vesper\n'], ['my-steps', '']] as const) {
-    await mkdir(join(desktop.home, 'skills', name), { recursive: true });
-    await writeFile(join(desktop.home, 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: Steps for ${name}\n${origin}---\nSteps.`);
-  }
-  await openSettings(page);
-  await sidebar(page).getByRole('button', { name: 'Graft', exact: true }).click();
-  await page.getByRole('button', { name: '刷新 Skills', exact: true }).click();
-  const row = (name: string) => page.locator('div.border-b').filter({ has: page.getByRole('button', { name, exact: true }) });
-  await expect(row('release-wivyn')).toContainText('Vesper 起草');
-  await expect(row('my-steps')).toContainText('你写的');
-  await desktop.capture('graft-skill-origins');
-});
-
-test('a real file change opens its durable diff after a full quit', async ({ desktop }) => {
-  desktop.mode('changes');
-  let { page } = await desktop.launch();
-  await sendMessage(page, 'Synthetic durable file change.');
-  const summary = () => page.getByRole('region', { name: '本轮改动', exact: true });
-  await expect(summary()).toContainText('1 个文件');
-  await summary().getByRole('button', { name: /查看 diff/ }).click();
-  await expect(summary().getByText('Durable file content.', { exact: true })).toBeVisible();
-  await desktop.capture('turn-changes-open');
-  await desktop.stop();
-  ({ page } = await desktop.launch({ keyless: true }));
-  await expect(summary()).toContainText('changed.txt');
-  await summary().getByRole('button', { name: /查看 diff/ }).click();
-  await expect(summary().getByText('Durable file content.', { exact: true })).toBeVisible();
-  expect(desktop.calls()).toBe(2);
-  await desktop.capture('turn-changes-reopened');
 });
 
 test('provider failure is shown and does not invent an answer', async ({ desktop }) => {
