@@ -22,9 +22,9 @@ struct Composer: View {
         Button {} label: {
           Image(systemName: "arrow.up")
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(text.isEmpty ? Palette.ink4 : .white)
             .frame(width: 26, height: 26)
-            .background(text.isEmpty ? Palette.ink4 : Palette.wisteria, in: .circle)
+            .background(text.isEmpty ? Palette.line : Palette.wisteria, in: .circle)
         }
         .buttonStyle(.plain)
         .disabled(text.isEmpty)
@@ -35,7 +35,7 @@ struct Composer: View {
     .padding(.bottom, 10)
     .background(Palette.surface, in: .rect(cornerRadius: 14))
     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? Palette.petal : Palette.line2, lineWidth: focused ? 1 : 0.5))
-    .shadow(color: Palette.ink.opacity(0.05), radius: 12, y: 4)
+    .shadow(color: Palette.shadow.opacity(0.05), radius: 12, y: 4)
     .animation(.easeOut(duration: 0.15), value: focused)
   }
 }

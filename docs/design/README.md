@@ -1,6 +1,6 @@
 # Desktop UI/UX redesign baseline
 
-> **Partly outdated.** [ADR-0019](../DECISIONS/0019-native-core.md) moves the desktop to a native macOS app. The 藤雾 tokens and the shell direction carry over; the web component stack and the banned-library list went with the Electron renderer (WIVYN-90). The palette's exact values are in `apps/pergola/src/theme.css` at commit `1f27b5e`.
+> **Partly outdated.** [ADR-0019](../DECISIONS/0019-native-core.md) moves the desktop to a native macOS app. The 藤雾 tokens and the shell direction carry over, now in light and dark (see [Tokens](#tokens)); the web component stack and the banned-library list went with the Electron renderer (WIVYN-90).
 
 Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 pin sorting and canonical styles implemented and validated; T-14 mounted-feature coverage implemented and validated; final independent acceptance remains a merge gate.** It supersedes the temporary MonoCode-inspired shell described in DESIGN-PREVIEW.
 
@@ -65,27 +65,30 @@ These are visual patterns to reuse where an implemented feature needs them, not 
 
 ## Tokens
 
-**These tokens fix the colour palette only.** The owner chose **藤雾 (Wisteria Mist)** on 2026-10-23 from three prototypes, for the feeling of purple, noble, calm and longing (思念). Component design, detailed layout, spacing and type are not decided yet; when they are designed, they must take every colour from these tokens. The source of truth is `apps/pergola/src/theme.css`.
+**These tokens fix the colour palette.** The owner chose **藤雾 (Wisteria Mist)** on 2026-10-23 from three prototypes, for the feeling of purple, noble, calm and longing (思念). WIVYN-95 (2026-11-09) refined it into light and dark themes, warmer and more even. The source of truth is [`apps/macos/Wivyn/Theme.swift`](../../apps/macos/Wivyn/Theme.swift); the app follows the system appearance, and `-appearance light|dark` pins one for review.
 
-Light theme only. The system font only (SF Pro / PingFang SC), no remote fonts. The whole window sits in a faint wisteria grey so no colour jumps out; ink is violet-black, never pure black; fog blue marks "not yet" states. Every text pair used for reading is at least 4.5:1.
+How the scale is built:
 
-| Token | Value | Role |
-| --- | --- | --- |
-| canvas | `#F3F1F8` | Window and sidebar background |
-| paper / surface | `#FBFAFD` / `#FFFFFF` | Main area / cards, the composer, popovers |
-| well / tint | `#F6F4FA` / `#F3F0FA` | Inset areas inside a card / code chips and icon tiles |
-| hover / select | `#F1EEF7` / `#E4DFEE` | Hover fill / selected row |
-| ink | `#221B33` | Primary text, Wivyn's words |
-| ink-2 | `#5F5873` | Secondary text |
-| ink-3 / ink-4 | `#6A6380` / `#A39DB5` | Labels and placeholders / disabled |
-| line / line-2 / line-soft | `#E4DFEE` / `#DCD5EC` / `#F0EDF5` | Card borders / emphasised borders / dividers inside a card |
-| wisteria | `#6852B4` (hover `#5D4AA4`, pressed `#4B3B8E`) | The one primary action per view, live work, focus ring |
-| wisteria-soft / wisteria-ink | `#EEEAF8` / `#4B3B8E` | The owner's bubble and highlight fill / the text on it; links |
-| petal | `#9E8ED5` | List markers, the shimmer's light, the context ring |
-| fog | `#6A7299` | Waiting, time, "waiting for you" |
-| moss | `#3F6B4D` | Done, ✓ |
-| rose / rose-soft | `#B5475F` / `#F8ECEF` | Errors, ×, risk, unknown outcome / their fill |
-| dango-* | see `theme.css` | The mascot's illustration palette; nothing else uses it |
+- **OKLCH**, so equal steps in lightness look equal (the reason Linear and Evil Martians generate themes in LCH/OKLCH).
+- **Radix's step roles**: grounds, then interactive fills (hover, selected), then hairlines, then text (secondary, labels, timestamps). Each token has one job; no two roles share a value.
+- **Two hues for both themes**, as Linear's base and accent: neutrals at hue 310, a little warmer than the wisteria accent at 292, so greys read as mauve rather than steel.
+- **Light** lifts paper above the canvas. **Dark** keeps the same order with nearer surfaces lighter, a plum ground instead of black, warm ivory text instead of white, and a lighter wisteria so the accent keeps its weight.
+- Every reading pair is at least 4.5:1. `ink-4`, used only for timestamps and placeholders, is at least 3.5:1.
+
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| canvas | `#F5F0F8` | `#151118` | Window, title strip and sidebar |
+| paper | `#FCFAFD` | `#1C1720` | The page |
+| surface | `#FFFEFF` | `#26202A` | Raised: the composer, popovers |
+| well / hover / select | `#F2EDF6` `#EEE8F3` `#E9DFF1` | `#211C25` `#28222D` `#362C3D` | Inset area / hover fill / selected row |
+| line-soft / line / line-2 | `#ECE7F1` `#E3DBE9` `#D8CDE1` | `#252029` `#302A35` `#403847` | Dividers / card borders / control borders |
+| ink | `#221C33` | `#F0E8DE` | Reading text, Wivyn's and the owner's words |
+| ink-2 / ink-3 / ink-4 | `#524B63` `#6E687E` `#837C90` | `#C8BDC6` `#A89DAA` `#897F8D` | Secondary / labels / timestamps and placeholders |
+| wisteria (hover, pressed) | `#6A51B3` (`#5D45A2`, `#513A8F`) | `#846CD1` (`#927CDF`, `#7862BF`) | The one primary action per view, live work |
+| wisteria-soft / wisteria-ink | `#EFEAFB` / `#533D92` | `#302644` / `#C1B2F5` | The owner's words, highlights / accent text, links |
+| petal | `#A292D7` | `#A897E3` | Focus ring, reasoning marks |
+| fog / moss / rose | `#676F95` `#3E7050` `#B2435B` | `#9BA3C5` `#7FBB93` `#E27A8C` | Waiting / done / failed |
+| rose-soft / rose-ink | `#FCEBED` / `#8E3649` | `#391D21` / `#F1A6B0` | Error fill / error text |
 
 Radii are 6 (inline code, navigation), 10 (controls), 12 (rows, the page), 16 (cards) and 24 (the composer). Durations are .12s for feedback, .24s for opening and switching and .36s for entrances, eased `cubic-bezier(.22,1,.36,1)`; loops ease in and out. Two shadows: card `0 10px 30px rgb(60 40 120 / .07)` and pop `0 20px 50px rgb(60 40 120 / .14)`. Lucide icons get an animate-ui-style hover motion (`animate-icon-*`), off under reduced motion. Fonts stay system fonts: Songti SC for the wordmark, SF Mono for code and the dango.
 

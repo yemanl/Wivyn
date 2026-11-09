@@ -88,7 +88,7 @@ struct ContentView: View {
 
   private var peek: some View {
     ZStack(alignment: .topLeading) {
-      Palette.ink.opacity(0.06)
+      Palette.shadow.opacity(0.06)
         .onHover { if $0 { peeking = false } }
         .onTapGesture { peeking = false }
       Sidebar()
@@ -96,7 +96,7 @@ struct ContentView: View {
         .frame(maxHeight: .infinity)
         .background(Palette.canvas, in: .rect(cornerRadius: Metrics.radius))
         .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line2, lineWidth: 0.5))
-        .shadow(color: Palette.ink.opacity(0.12), radius: 24, x: 4, y: 8)
+        .shadow(color: Palette.shadow.opacity(0.12), radius: 24, x: 4, y: 8)
         .padding(.leading, Metrics.gutter)
         .padding(.bottom, Metrics.gutter)
         .onHover { if $0 { peeking = true } }
