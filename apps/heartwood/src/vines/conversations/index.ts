@@ -273,7 +273,6 @@ export default defineVine(ctx => {
 
   return {
     name: 'conversations',
-    essential: true,
     description: 'Conversations, their messages and transcripts.',
     api: {
       resolve: async conversationId => (await find(conversationId, true)).conversation,

@@ -10,5 +10,4 @@ export { pins } from './pins.js';
 export { plan, PLAN_LIMITS, PLAN_TOOL, PlanArgumentsSchema, PlanStateSchema, type PlanArguments, type PlanState } from './plan.js';
 export { PROCESS_LIMITS, PROCESS_TOOLS, processes, ProcessIdSchema, ProcessOutputSchema, ProcessSchema, type Process, type ProcessOutput } from './processes.js';
 export { FILE_SEARCH_LIMITS, tendril } from './tendril.js';
-export { trellis } from './trellis.js';
 export { todo, TODO_LIMITS, TODO_TOOL, TodoListSchema, TodoSchema, type Todo } from './todo.js';

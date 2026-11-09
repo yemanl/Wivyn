@@ -3,8 +3,8 @@ import type { Models } from '@earendil-works/pi-ai/models';
 import type { MethodTable } from '@wivyn/accord';
 
 /**
- * `@wivyn/vine`: everything a Vine is written with, built-in or in `~/.wivyn/extensions` (ADR-0017). Trellis resolves
- * this import for user Vines to the same module the built-in Vines use. The guide is docs/VINES.md.
+ * `@wivyn/vine`: everything a core module is written with (ADR-0019). The core is a fixed set of modules; nothing is
+ * loaded from the home at run time.
  */
 export { defineDoc, defineDocFamily, defineTool, hook, section, type ConversationId } from '@earendil-works/pi-durable';
 /** The context of a commit or read a Vine makes on its own, outside a tool call: in a method, a timer or `start`. */
@@ -57,11 +57,11 @@ export type VineContext = {
   harness(): Harness;
   /**
    * Another Vine's `api`, typed by its name in `VineApis`; `unknown` for a Vine that declares none there. Available
-   * from `start` on, and in methods, hooks and tools. Throws `vine_off` when it is switched off.
+   * from `start` on, and in methods, hooks and tools.
    */
   use<N extends keyof VineApis>(name: N): VineApis[N];
   use(name: string): unknown;
-  /** Whether another Vine is running, for a Vine that works with it but does not require it. */
+  /** Whether another module is in the core, for one that works with it but does not need it (tests leave some out). */
   has(name: string): boolean;
   /** Send an event to the window as `{ vine, event, payload }`. */
   emit(event: string, payload: unknown): void;
@@ -70,8 +70,8 @@ export type VineContext = {
   /** Every installed tool with its metadata, in install order, for a Vine that picks tools by what they do. */
   tools(): readonly VineTool[];
   /**
-   * What every running Vine contributes to `point` (see `Vine.contributes`), in install order, read anew on each call
-   * so a Vine turned on or off counts at once. Typed by the point's name in `ContributionPoints`.
+   * What every module contributes to `point` (see `Vine.contributes`), in install order. Typed by the point's name in
+   * `ContributionPoints`.
    */
   contributions<P extends keyof ContributionPoints>(point: P): readonly ContributionPoints[P][];
   contributions(point: string): readonly unknown[];
@@ -86,14 +86,10 @@ export type Provides = {
 
 /**
  * A Vine: a Pi Durable extension (the model half) plus methods, an `api` for other Vines, Harness options and a
- * lifecycle (the host half). Built-in and user Vines share this one shape (ADR-0017).
+ * lifecycle (the host half). Every core module has this shape (ADR-0019).
  */
 export type Vine = Omit<Extension<VineTool>, 'wraps'> & {
   readonly description?: string;
-  /** The window cannot work without it, so the owner cannot turn it off. */
-  readonly essential?: boolean;
-  /** Vines it needs: while any of them is off or missing, this one is off too. */
-  readonly requires?: readonly string[];
   readonly wraps?: readonly (Wrap<VineTool> | EffectWrap)[];
   readonly methods?: MethodTable;
   readonly api?: unknown;
@@ -101,23 +97,15 @@ export type Vine = Omit<Extension<VineTool>, 'wraps'> & {
   /**
    * What this Vine adds to points other Vines own, keyed by point, such as `conversations.input`, which adds to what the
    * model reads of the owner's messages. The owning Vine declares the point in `ContributionPoints` and reads every
-   * running Vine's contribution with `ctx.contributions(point)`, so neither Vine imports the other and neither cares
-   * which starts first.
+   * contribution with `ctx.contributions(point)`, so neither cares which starts first.
    */
   readonly contributes?: { readonly [P in keyof ContributionPoints]?: ContributionPoints[P] } & Readonly<Record<string, unknown>>;
   start?(): void | Promise<void>;
   /**
-   * Called once every Vine that runs has started: at open after the last `start`, and right after its own `start` when
-   * it is turned on later. Work that needs other Vines running goes here, such as a review at start or resuming saved
-   * runs, so it never depends on the install order.
+   * Called once every module has started. Work that needs other modules running goes here, such as resuming saved runs,
+   * so it never depends on the install order.
    */
   ready?(): void | Promise<void>;
-  /**
-   * Called when this running instance is turned off while Heartwood stays open (the owner switched it off, a Vine it
-   * requires went off, or a new version of its file replaces it), before `stop`; never at shutdown. It undoes what the
-   * Vine left in conversations that would act without it, as the plan Vine gives a planning conversation its tools back.
-   */
-  retire?(): void | Promise<void>;
   stop?(): void | Promise<void>;
 };
 export type VineFactory = (context: VineContext) => Vine | Promise<Vine>;

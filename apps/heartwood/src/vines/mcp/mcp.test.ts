@@ -13,7 +13,7 @@ for (const mode of [{ paging: true }, { cursor: true }]) test(`MCP discovery han
   const control = join(home, 'control.json'); const calls = join(home, 'calls'); const pid = join(home, 'pid');
   await writeFile(control, JSON.stringify(mode));
   await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [join(import.meta.dirname, '../../fixtures/mcp-server.mjs'), control, calls, pid] } } }));
-  const host = await openTrellis({ home, dataDirectory: join(home, 'data'), vines: [mcpVine], userVines: false });
+  const host = await openTrellis({ home, dataDirectory: join(home, 'data'), vines: [mcpVine] });
   const extension = host.extension('mcp')!;
   const servers = () => host.call({ vine: 'mcp', method: 'list', input: {} }) as Promise<McpServer[]>;
   try {

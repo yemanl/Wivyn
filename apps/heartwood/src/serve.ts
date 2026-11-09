@@ -11,6 +11,7 @@ type Options = Partial<Pick<TrellisOptions, 'home' | 'dataDirectory' | 'vines'>>
 /**
  * Heartwood in Electron's utility process: list the built-in Vines, open Trellis, and serve it over the private parent
  * port. By default the environment chooses the home (`WIVYN_HOME`) and the data directory (`WIVYN_DATA_DIRECTORY`).
+ * `WIVYN_OFF` (comma-separated module names) leaves modules out for the desktop E2E suite; it is not an owner setting.
  */
 export async function startDesktop(options: Options = {}) {
   if (existsSync('.env')) process.loadEnvFile('.env');
@@ -27,7 +28,8 @@ export async function startDesktop(options: Options = {}) {
   // listener attached after `await openTrellis` would drop the window's first calls. Those calls wait for startup.
   const startup = (async () => {
     try {
-      trellis = await openTrellis({ home, dataDirectory, vines, onEvent: event => channel.emit(event) });
+      const off = process.env.WIVYN_OFF?.split(',').filter(Boolean) ?? [];
+      trellis = await openTrellis({ home, dataDirectory, vines, off, onEvent: event => channel.emit(event) });
     } catch { /* Fail closed: every call answers runtime_unavailable. */ }
   })();
   const dispatch = async (call: Call) => {

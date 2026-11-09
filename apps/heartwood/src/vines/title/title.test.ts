@@ -54,12 +54,11 @@ test('a new conversation is named once from its first message; a renamed one and
   } finally { await heartwood.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
 });
 
-test('with the title Vine switched off a conversation keeps the default title', async () => {
+test('with the title module left out a conversation keeps the default title', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-untitled-'));
   const model = await gateway((_body, response) => { response.writeHead(200, { 'Content-Type': 'text/event-stream' }); response.end(streamed('Named')); });
   const heartwood = await openHeartwood(root, { env: model.env() });
   try {
-    assert.equal((await heartwood.trellis.vines({})).find(vine => vine.name === 'title')?.status, 'off');
     const conversationId = await heartwood.root();
     await heartwood.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Hello' }));
     await until(async () => (await heartwood.conversations.snapshot({ conversationId })).turns.every(turn => turn.status === 'answered'));

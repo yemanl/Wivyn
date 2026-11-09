@@ -24,7 +24,6 @@ export default defineVine(ctx => {
   const listed = fileLists();
   return {
     name: 'tendril',
-    essential: true,
     description: 'The computer: read, write, edit, bash, find and grep, and the files a message mentions.',
     tools: [...(createCodingTools().tools ?? []).map((tool): VineTool => ({ ...tool, ...metadata[tool.name] })), ...searchTools],
     provides: { env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? homedir() }) },

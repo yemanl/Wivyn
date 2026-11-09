@@ -1,4 +1,4 @@
-// Web: web_fetch, and web_search through ~/.wivyn/web.json. Seeded into ~/.wivyn/extensions/web once; the owner may edit or delete it.
+// Web: web_fetch, and web_search through ~/.wivyn/web.json.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineTool, defineVine, section, Type } from '@wivyn/vine';

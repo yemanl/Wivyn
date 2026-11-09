@@ -82,7 +82,6 @@ export function modelsVine({ env = process.env }: { env?: NodeJS.ProcessEnv } = 
 
     return {
       name: 'models',
-      essential: true,
       description: 'Model providers, the default model and each conversation\'s model.',
       provides: {
         models: () => current.models,

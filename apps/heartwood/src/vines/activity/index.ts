@@ -23,7 +23,6 @@ export default defineVine(ctx => {
 
   return {
     name: 'activity',
-    essential: true,
     description: 'The live activity of the conversation on screen.',
     methods: serve(activity, {
       attach: ({ conversationId }) => serialize(async () => {

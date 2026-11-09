@@ -85,7 +85,6 @@ export default defineVine(ctx => {
   return {
     name: 'plan',
     description: 'plan_ready: plan first. While a conversation plans, Wivyn only looks, then hands in a plan for the owner to start.',
-    requires: ['todo'],
     sections: [section('plan', async (input, context) => (await input.read.snapshot(PlanDoc, input.conversationId, context))?.on ? PLANNING : undefined)],
     tools: [ready],
     hooks: [hook(ToolTask, {
@@ -106,12 +105,5 @@ export default defineVine(ctx => {
         return { conversationId, ...await change(conversation, on) };
       },
     }),
-    /** Off, the Vine can no longer give a planning conversation its tools back, so it does so now. */
-    async retire() {
-      for (const { conversationId } of await conversations().list()) {
-        const conversation = await conversations().resolve(conversationId);
-        if ((await ctx.harness().snapshot(PlanDoc, conversation.id, context))?.on) await change(conversation, false);
-      }
-    },
   };
 });

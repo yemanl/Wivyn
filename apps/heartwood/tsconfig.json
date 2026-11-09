@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts", "seeds/**/*.ts", "../../scripts/smoke.ts", "../../scripts/eval.ts"] }
+{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts", "../../scripts/smoke.ts", "../../scripts/eval.ts"] }

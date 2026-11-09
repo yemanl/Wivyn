@@ -1,6 +1,6 @@
 # File-backed configuration and Vines
 
-> **Partly outdated.** [ADR-0019](DECISIONS/0019-native-core.md) removes `~/.wivyn/extensions` and `vines.json`; model, Skills, Web and MCP files stay.
+> [ADR-0019](DECISIONS/0019-native-core.md) removed `~/.wivyn/extensions` and `vines.json` (WIVYN-88); Heartwood no longer reads either.
 
 WIVYN-29, WIVYN-30, WIVYN-31, WIVYN-32 and WIVYN-42 implement the v2 settings path from [ADR-0014](DECISIONS/0014-v2-architecture.md).
 
@@ -26,26 +26,6 @@ description: Use when preparing a reproducible project report.
 Read the project instructions, run its checks, and cite the resulting artifacts.
 ```
 
-## Vines
-
-Write `~/.wivyn/extensions/example.ts` or `.js`, or a folder with `index.ts` (otherwise `index.js`). There is no manifest. The default export is `defineVine({ ... })`, or `defineVine(ctx => ({ ... }))`, with everything imported from `@wivyn/vine`:
-
-```typescript
-import { defineVine, section } from '@wivyn/vine';
-
-export default defineVine({
-  name: 'example',
-  description: 'Prefers reproducible results.',
-  sections: [section('example', () => 'Prefer reproducible results.')],
-});
-```
-
-Heartwood checks the extensions every 750 ms and replaces a changed Vine while it runs. A version that fails to load leaves the old one running, and Settings → Vines reports the failure; deleting the file unloads the Vine. Tools, methods, events, the context and the `effect` every tool should declare are in the guide, [VINES](VINES.md).
-
-Every Vine that is not essential has a switch in Settings → Vines. The switches live in `~/.wivyn/vines.json` (mode 0600), for example `{ "off": ["title", "mcp"] }`. Heartwood reads the file with the extensions, so a hand edit also takes effect within 750 ms; a file that is not valid JSON of that shape changes nothing. A Vine that is off adds nothing to the next model request and its methods answer `vine_off`; a Vine that `requires` it is off too. Names of Vines that do not exist yet are kept, so a Vine installed later starts off. The essential built-in Vines (Trellis, conversations, models, tendril, pins and activity) have no switch, and listing them in the file does nothing. Auto titles are the title Vine, so switching it off replaces the old `WIVYN_AUTO_TITLE=0`.
-
-The burgeon Vine seeds `~/.wivyn/extensions/pele/index.ts` (Mermaid diagram guidance and the `diagram_check` syntax check, `pele@1.12.0`) and `~/.wivyn/extensions/web/index.ts` (`web_fetch` and `web_search`) once from [apps/heartwood/seeds](../apps/heartwood/seeds) and never overwrites them. Pele and Web files seeded before WIVYN-78 export a plain extension whose tools declare no effect; delete the folder to get the current version on the next start.
-
 ## Memory
 
 Memory is Markdown in the home, kept by the hiraeth Vine ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, on the 记忆 page in the sidebar or in any editor, and a change reaches the next request. The page lists every file below by kind, shows it as Markdown, edits it in place, deletes it after asking, and searches memory and past conversations; it follows changes made elsewhere.
@@ -64,7 +44,7 @@ Wivyn finds what is not in the prompt with two tools. `memory_search` looks thro
 
 ## Web and MCP
 
-Web is a seeded Vine in `~/.wivyn/extensions/web/`. `web_fetch` is available out of the box without an API Key and cleans HTML into readable text (stripping script/style/template/svg blocks and decoding HTML entities, bounded to 40,000 characters). `web_search` reads `~/.wivyn/web.json` on demand (`{"apiKey":"<Brave Search key>"}` by default, `{"provider":"tavily"|"exa","apiKey":"..."}` or `{"provider":"searxng","baseUrl":"https://..."}`, with `WIVYN_WEB_API_KEY` as a fallback), so adding or updating `web.json` takes effect immediately without restarting Heartwood.
+Web is a built-in module. `web_fetch` is available out of the box without an API Key and cleans HTML into readable text (stripping script/style/template/svg blocks and decoding HTML entities, bounded to 40,000 characters). `web_search` reads `~/.wivyn/web.json` on demand (`{"apiKey":"<Brave Search key>"}` by default, `{"provider":"tavily"|"exa","apiKey":"..."}` or `{"provider":"searxng","baseUrl":"https://..."}`, with `WIVYN_WEB_API_KEY` as a fallback), so adding or updating `web.json` takes effect immediately without restarting Heartwood.
 
 `~/.wivyn/mcp.json` contains standard named MCP servers.
 

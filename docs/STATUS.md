@@ -1,5 +1,16 @@
 # Implementation status
 
+## No plugin host (WIVYN-88)
+
+Heartwood's module table is fixed ([ADR-0019](DECISIONS/0019-native-core.md)): Trellis makes every built-in module once, starts them all and serves their methods; nothing loads, switches or reloads while it runs.
+
+- **Gone:** user Vines in `~/.wivyn/extensions` and their hot reload, the switches in `~/.wivyn/vines.json` and Settings → Vines, `trellis.vines`/`trellis.switch`, the `essential`, `requires` and `retire` fields, and the burgeon module that seeded and taught Vines. Leftover files in the home are ignored.
+- **Web is built in:** `web_fetch` and `web_search` are a module in `apps/heartwood/src/vines/web`, no longer a seeded file in the home. An old `~/.wivyn/extensions/web` is ignored.
+- **Auto titles always run** in the app. Tests and evaluations leave modules out with Trellis's `off` option (the desktop E2E suite through `WIVYN_OFF`); turning titles off for the owner becomes a setting of the title module if wanted.
+- **Kept:** the module shape (tools with `effect`, sections, hooks, wraps, tasks, methods, events, `start`/`ready`/`stop`), `ctx.use` and contribution points, now resolved over the fixed table.
+
+Tests: the full suite, plus `trellis.test.ts` for cooperation, effect wraps over every module, refusals, the data-directory lock and `off`. The two desktop E2E tests for user Vines and switches went with them.
+
 ## Pruned features (WIVYN-87)
 
 Six features left the tree on the way to the native macOS app ([ADR-0019](DECISIONS/0019-native-core.md)). They are paused, not abandoned; the last commit that has them is `e247d5f`.
@@ -40,7 +51,7 @@ Built-in Vines no longer import each other's code, and a Vine's name gives its a
 
 - **Typed by name.** `@wivyn/vine` has two interfaces a Vine adds to beside its code with `declare module '@wivyn/vine'`: `VineApis` (Vine name to api) and `ContributionPoints` (point name to what a contribution is). `ctx.use('conversations')` and `ctx.contributions('conversations.input')` are typed from the name, and so is each key of `contributes`; a name declared nowhere reads as `unknown`. The 25 `import type { XApi }` plus `use<XApi>('x')` pairs are gone, and a name can no longer be paired with the wrong type.
 - **No imports between Vines.** Tendril contributes to `'conversations.input'` by name (the `INPUT_POINT` constant is gone). Vesper reads `limits` and `today()` from the hiraeth api instead of importing them, and `note(lines, title?)` stamps the time the way `log` does. What Vines still share are type-only imports of data types, which leave nothing at run time.
-- **Docs.** [VINES](VINES.md) shows the declaration and a contribution without imports; its old example imported from a path a user Vine does not have.
+- **Docs.** The VINES guide (removed in WIVYN-88) showed the declaration and a contribution without imports; its old example imported from a path a user Vine does not have.
 
 Tests: the full suite and the isolated E2E, unchanged in behaviour; the typecheck now refuses a `use` or `contributions` whose name and type disagree.
 
@@ -50,7 +61,7 @@ A new Vine no longer adds a line to two shared lists; it touches its own folders
 
 - **Pergola.** `lib/bridge.ts` keeps the channel, `vineClient(contract)`, `listen(contract, event, listener)` and the clients the shell itself uses (activity, conversations, desktop, models, pins). Each Vine's folder makes its own client in `client.ts` (`planClient`, `reviewClient` and so on). `listen` replaces `bridge().on` with `readEvent` in every Vine: it passes on only an event of that Vine and name whose payload matches the schema, already typed.
 - **Heartwood tests.** The fixture builds a client for every contract Accord exports, under its export name, instead of listing them.
-- **Docs.** [VINES](VINES.md#a-built-in-vine) says where each part of a built-in Vine goes.
+- **Docs.** The VINES guide (removed in WIVYN-88) says where each part of a built-in Vine goes.
 
 Tests: the full suite and the isolated E2E, unchanged; the fixture's clients are typed from Accord's exports, so a missing contract fails the typecheck.
 
@@ -208,7 +219,7 @@ Not done: the first real-model baseline, because no model was available to the a
 
 ## Writing Vines (WIVYN-80)
 
-`@wivyn/vine` (`packages/vine`) holds the Vine types, `defineVine` and the helpers an author needs (`defineTool`, `section`, `hook`, `Type`, `z`, `method`, `VineError`). The built-in Vines import it, and Trellis resolves a user Vine's import to the same module. The Pele and Web seeds are real files in `apps/heartwood/seeds/` that import `@wivyn/vine` and are typechecked; the typecheck found and fixed a latent type error in Web's search results. Burgeon seeds every folder there and points the model at the guide, [VINES](VINES.md). A Heartwood test proves a user Vine written with `@wivyn/vine` adds a tool to real model turns, serves a method and an event, and leaves the next request when deleted; a desktop E2E writes one into the home, runs its method from Settings → Vines and sees it unload.
+`@wivyn/vine` (`packages/vine`) holds the Vine types, `defineVine` and the helpers an author needs (`defineTool`, `section`, `hook`, `Type`, `z`, `method`, `VineError`). The built-in Vines import it, and Trellis resolves a user Vine's import to the same module. The Pele and Web seeds are real files in `apps/heartwood/seeds/` that import `@wivyn/vine` and are typechecked; the typecheck found and fixed a latent type error in Web's search results. Burgeon seeds every folder there and points the model at the guide, VINES (removed in WIVYN-88). A Heartwood test proves a user Vine written with `@wivyn/vine` adds a tool to real model turns, serves a method and an event, and leaves the next request when deleted; a desktop E2E writes one into the home, runs its method from Settings → Vines and sees it unload.
 
 Not done: settings declared by a user Vine. No Vine needs them yet; a Vine can read its own file (as Web reads `web.json`) and expose methods.
 

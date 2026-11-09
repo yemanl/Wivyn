@@ -46,8 +46,8 @@ test('the desktop Vine answers in Main with codes and never reaches Heartwood', 
 
 test('a malformed worker message fails every waiting call; replies and events are routed by shape', async () => {
   const { channel, posted, events } = harness();
-  const first = channel.call(['trellis', 'vines', {}]);
-  const second = channel.call(['trellis', 'vines', {}]);
+  const first = channel.call(['models', 'readiness', {}]);
+  const second = channel.call(['models', 'readiness', {}]);
   await pause(1);
   channel.receive({ kind: 'event', event: { vine: 'conversations', event: 'changed', payload: { conversationId: 'x' } } });
   assert.equal(events.length, 1);
@@ -57,14 +57,14 @@ test('a malformed worker message fails every waiting call; replies and events ar
 
 test('calls time out, are bounded in flight, and are refused once Heartwood is gone or closing', async () => {
   const { channel, posted, stop } = harness({ timeoutMs: 20 });
-  assert.equal(code(await channel.call(['trellis', 'vines', {}])), 'runtime_unavailable', 'no reply in time');
-  const flood = Array.from({ length: WIRE_LIMITS.inFlight + 1 }, () => channel.call(['trellis', 'vines', {}]));
+  assert.equal(code(await channel.call(['models', 'readiness', {}])), 'runtime_unavailable', 'no reply in time');
+  const flood = Array.from({ length: WIRE_LIMITS.inFlight + 1 }, () => channel.call(['models', 'readiness', {}]));
   assert.equal(code(await flood.at(-1)!), 'runtime_unavailable');
   await Promise.all(flood);
   const closing = channel.close();
   const close = posted.at(-1)!;
   assert.equal(close.kind, 'close');
-  assert.equal(code(await channel.call(['trellis', 'vines', {}])), 'runtime_unavailable');
+  assert.equal(code(await channel.call(['models', 'readiness', {}])), 'runtime_unavailable');
   channel.receive({ kind: 'closed', id: (close as Extract<WorkerRequest, { kind: 'close' }>).id });
   assert.equal(await closing, true);
   stop();

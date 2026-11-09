@@ -10,8 +10,6 @@ import { modelsVine } from './models';
 import { planVine } from './plan';
 import { processesVine } from './processes';
 import { tendrilVine } from './tendril';
-import { trellisVine } from './trellis';
-import { useVineList } from './trellis/vine-list';
 import { todoVine } from './todo';
 import type { ComposerPart, ComposerSuggestions, MessageAction, PergolaVine, SettingsSection, ToolView, VinePage, VinePanel } from './types';
 
@@ -19,7 +17,7 @@ import type { ComposerPart, ComposerSuggestions, MessageAction, PergolaVine, Set
  * The Vines' parts in the window, in Settings order. The shell, Settings and the transcript read them from here and
  * name no Vine themselves; a Vine with a window part adds itself to this list.
  */
-export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, trellisVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine, planVine, processesVine, tendrilVine];
+export const pergolaVines: readonly PergolaVine[] = [hiraethVine, modelsVine, appearanceVine, mcpVine, graftVine, conversationsVine, aboutVine, askVine, todoVine, planVine, processesVine, tendrilVine];
 
 /** The page every window has; a Vine's page takes any other id. */
 export const CONVERSATION_PAGE = 'conversation';
@@ -47,47 +45,21 @@ unique([[CONVERSATION_PAGE, undefined], ...pergolaVines.flatMap(vine => (vine.pa
  */
 export const toolView = (name: string): ToolView | undefined => toolViews.get(name);
 
-/** The window's parts whose Vine runs: a Vine that is off or failed shows no section or page. */
-function useRunning(): readonly PergolaVine[] {
-  const { list } = useVineList();
-  return useMemo(() => {
-    const idle = new Set(list?.filter(vine => vine.status !== 'loaded').map(vine => vine.name));
-    return pergolaVines.filter(vine => !idle.has(vine.name));
-  }, [list]);
-}
 
-/** The Settings sections of the window's own parts and of the Vines that run. */
-export function useSettingsSections(): readonly SettingsSection[] {
-  const running = useRunning();
-  return useMemo(() => running.flatMap(vine => vine.settings ?? []), [running]);
-}
+// The parts are fixed at build time, so these lists are computed once; the hooks keep the callers unchanged until
+// the native app replaces this window.
+const settingsSections = pergolaVines.flatMap(vine => vine.settings ?? []);
+const vinePages = pergolaVines.flatMap(vine => vine.pages ?? []);
+const composerParts = pergolaVines.flatMap(vine => vine.composer ?? []);
+const suggestionSources = pergolaVines.flatMap(vine => vine.suggestions ?? []);
+const vinePanels = pergolaVines.flatMap(vine => vine.panels ?? []);
+const messageActions = pergolaVines.flatMap(vine => vine.messageActions ?? []);
 
-/** The pages of the Vines that run, in registry order. */
-export function useVinePages(): readonly VinePage[] {
-  const running = useRunning();
-  return useMemo(() => running.flatMap(vine => vine.pages ?? []), [running]);
-}
-
-/** What the Vines that run put in the composer at `place`, in registry order. */
+export const useSettingsSections = (): readonly SettingsSection[] => settingsSections;
+export const useVinePages = (): readonly VinePage[] => vinePages;
 export function useComposerParts(place: NonNullable<ComposerPart['place']>): readonly ComposerPart[] {
-  const running = useRunning();
-  return useMemo(() => running.flatMap(vine => vine.composer ?? []).filter(part => (part.place ?? 'above') === place), [running, place]);
+  return useMemo(() => composerParts.filter(part => (part.place ?? 'above') === place), [place]);
 }
-
-/** What the Vines that run offer in the composer's menu, in registry order. */
-export function useSuggestionSources(): readonly ComposerSuggestions[] {
-  const running = useRunning();
-  return useMemo(() => running.flatMap(vine => vine.suggestions ?? []), [running]);
-}
-
-/** The panels of the Vines that run, in registry order. */
-export function useVinePanels(): readonly VinePanel[] {
-  const running = useRunning();
-  return useMemo(() => running.flatMap(vine => vine.panels ?? []), [running]);
-}
-
-/** What the Vines that run offer on the owner's messages, in registry order. */
-export function useMessageActions(): readonly MessageAction[] {
-  const running = useRunning();
-  return useMemo(() => running.flatMap(vine => vine.messageActions ?? []), [running]);
-}
+export const useSuggestionSources = (): readonly ComposerSuggestions[] => suggestionSources;
+export const useVinePanels = (): readonly VinePanel[] => vinePanels;
+export const useMessageActions = (): readonly MessageAction[] => messageActions;

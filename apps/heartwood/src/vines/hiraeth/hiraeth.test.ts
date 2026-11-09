@@ -25,7 +25,7 @@ test('project memory written in one conversation reaches the next one in that pr
       response.end(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'remember_1', type: 'function', function: { name: 'write', arguments: JSON.stringify({ path: target, content: `${LESSON}\n` }) } }] }) + chunk({}, 'tool_calls') + 'data: [DONE]\n\n');
     } else response.end(streamed('Done.'));
   });
-  const heartwood = await openHeartwood(root, { env: model.env() });
+  let heartwood = await openHeartwood(root, { env: model.env() });
   const one = await realpath(await mkdtemp(join(root, 'one-')));
   const two = await realpath(await mkdtemp(join(root, 'two-')));
   /** The system prompt of a new conversation's first request. */
@@ -60,7 +60,8 @@ test('project memory written in one conversation reaches the next one in that pr
     assert.ok(c.includes('<user>') && c.includes('<memory>'));
     assert.ok(!(await firstPrompt(null)).includes('/projects/'), 'outside a project there is no project memory');
 
-    await heartwood.trellis.switch({ name: 'hiraeth', on: false });
+    await heartwood.close();
+    heartwood = await openHeartwood(root, { env: model.env(), off: ['title', 'hiraeth'] });
     const off = await firstPrompt(one);
     for (const key of ['remembering', 'user', 'memory', 'project-memory']) assert.ok(!off.includes(`<${key}>`), `${key} leaves with hiraeth`);
     assert.ok(!off.includes(LESSON));
@@ -104,7 +105,7 @@ test('session_search finds what was said in an earlier conversation, not in the 
     if (asking) response.end(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'search_1', type: 'function', function: { name: 'session_search', arguments: JSON.stringify({ query: '部署脚本' }) } }] }) + chunk({}, 'tool_calls') + 'data: [DONE]\n\n');
     else response.end(streamed('好的，记下了。'));
   });
-  const heartwood = await openHeartwood(root, { env: model.env() });
+  let heartwood = await openHeartwood(root, { env: model.env() });
   const send = async (conversationId: string, message: string) => {
     await heartwood.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message }));
     return settled(heartwood, conversationId);
@@ -125,10 +126,10 @@ test('session_search finds what was said in an earlier conversation, not in the 
     const found = await heartwood.hiraeth.search({ query: '部署脚本' });
     assert.deepEqual(found.sessions.map(hit => hit.conversationId).sort(), [earlier, later].sort(), 'the window searches every conversation');
 
-    // Off, the index can be deleted; on again, it is rebuilt and finds the same.
-    await heartwood.trellis.switch({ name: 'hiraeth', on: false });
+    // With the core closed the index can be deleted; the next start rebuilds it and finds the same.
+    await heartwood.close();
     await rm(join(root, 'home', 'vines', 'hiraeth', 'index.sqlite'));
-    await heartwood.trellis.switch({ name: 'hiraeth', on: true });
+    heartwood = await openHeartwood(root, { env: model.env() });
     assert.deepEqual(await heartwood.hiraeth.search({ query: '部署脚本' }), found);
   } finally { await heartwood.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
 });

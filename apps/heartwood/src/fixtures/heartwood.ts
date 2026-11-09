@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import * as accord from '@wivyn/accord';
@@ -22,15 +22,14 @@ function clientsOver(bridge: () => WivynBridge): Clients {
 
 /**
  * Test-only: a Heartwood with the built-in Vines on `root/home` and `root/data`, called through Trellis with the typed
- * clients Pergola uses, so every call crosses the real method schemas. The Vines in `off` start switched off, as the
- * owner's `vines.json` would have them; title is off unless a test names conversations.
+ * clients Pergola uses, so every call crosses the real method schemas. The modules in `off` are left out; title is
+ * left out unless a test names conversations.
  */
-export async function openHeartwood(root: string, { env = {}, off = ['title'], userVines = true }: { env?: NodeJS.ProcessEnv; off?: readonly string[]; userVines?: boolean } = {}) {
+export async function openHeartwood(root: string, { env = {}, off = ['title'] }: { env?: NodeJS.ProcessEnv; off?: readonly string[] } = {}) {
   const events: VineEvent[] = [];
   const home = join(root, 'home');
   await mkdir(home, { recursive: true });
-  await writeFile(join(home, 'vines.json'), JSON.stringify({ off }));
-  const host = await openTrellis({ home, dataDirectory: join(root, 'data'), vines: builtInVines({ env }), userVines, onEvent: event => events.push(event) });
+  const host = await openTrellis({ home, dataDirectory: join(root, 'data'), vines: builtInVines({ env }), off, onEvent: event => events.push(event) });
   const clients = clientsOver(() => ({ call: (vine, method, input) => host.call({ vine, method, input }), on: () => () => {} }));
   return {
     ...clients,

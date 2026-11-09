@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { openTrellis } from '../../trellis/trellis.js';
-import burgeon from './index.js';
+import web from './index.js';
 
-/** Burgeon alone: it seeds the home, and Trellis loads the seeds as user Vines. */
-const open = (root: string) => openTrellis({ home: join(root, 'home'), dataDirectory: join(root, 'data'), vines: [burgeon] });
+const open = (root: string) => openTrellis({ home: join(root, 'home'), dataDirectory: join(root, 'data'), vines: [web] });
 
-test('Burgeon seeds the Web Vine once, web_fetch cleans HTML out of the box and web_search reads web.json on demand', async () => {
+test('web_fetch cleans HTML out of the box and web_search reads web.json on demand', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-web-vine-'));
   const home = join(root, 'home');
   const server = createServer((request, response) => {
@@ -42,7 +41,6 @@ test('Burgeon seeds the Web Vine once, web_fetch cleans HTML out of the box and 
   try {
     const host = await open(root);
     try {
-      assert.equal(host.vines().find(item => item.name === 'web')?.status, 'loaded');
       const extension = host.extension('web');
       assert.ok(extension);
       const fetchTool = extension.tools?.find(item => item.name === 'web_fetch');
@@ -79,11 +77,6 @@ test('Burgeon seeds the Web Vine once, web_fetch cleans HTML out of the box and 
     } finally {
       await host.close();
     }
-    const indexPath = join(home, 'extensions', 'web', 'index.ts');
-    const custom = (await readFile(indexPath, 'utf8')) + '\n// owner customization\n';
-    await writeFile(indexPath, custom);
-    await (await open(root)).close();
-    assert.equal(await readFile(indexPath, 'utf8'), custom);
   } finally {
     server.closeAllConnections();
     await new Promise<void>(done => server.close(() => done()));

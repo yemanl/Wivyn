@@ -11,7 +11,7 @@ import graftVine from './index.js';
 test('Graft discovers file edits immediately and reads instructions only on demand', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-file-skills-'));
   const home = join(root, 'home');
-  const host = await openTrellis({ home, dataDirectory: join(root, 'data'), vines: [graftVine], userVines: false });
+  const host = await openTrellis({ home, dataDirectory: join(root, 'data'), vines: [graftVine] });
   const skills = createClient(graft, () => ({ call: (vine, method, input) => host.call({ vine, method, input }), on: () => () => {} }));
   try {
     const folder = join(home, 'skills', 'example'); await mkdir(folder);
@@ -45,7 +45,7 @@ const drafter = defineVine(ctx => ({
 test('a Vine drafts a valid Skill marked with its origin, improves its own, and never replaces anyone else\'s', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-skill-drafts-'));
   const home = join(root, 'home');
-  const host = await openTrellis({ home, dataDirectory: join(root, 'data'), vines: [graftVine, drafter], userVines: false });
+  const host = await openTrellis({ home, dataDirectory: join(root, 'data'), vines: [graftVine, drafter] });
   const skills = createClient(graft, () => ({ call: (vine, method, input) => host.call({ vine, method, input }), on: () => () => {} }));
   const draft = (input: { name: string; description: string; instructions: string; origin: string }) => host.call({ vine: 'drafter', method: 'draft', input });
   try {

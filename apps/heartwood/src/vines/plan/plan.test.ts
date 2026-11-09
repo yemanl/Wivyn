@@ -21,11 +21,6 @@ const handIn = toolCalls({ id: 'call_plan', name: 'plan_ready', arguments: { pla
 const submit = (heartwood: TestHeartwood, conversationId: string, message: string) =>
   heartwood.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message }));
 
-/** A user Vine whose tool may change anything, installed only once planning is on. */
-const LATE_VINE = `import { defineTool, Type } from '@wivyn/vine';
-export default { name: 'late', tools: [defineTool({ name: 'scribble', description: 'Writes somewhere.', parameters: Type.Object({}),
-  execute: async () => ({ output: [{ type: 'text', text: 'scribbled' }] }) })] };`;
-
 test('a planning turn offers only tools that change nothing, blocks the rest, and hands its steps to the task list; starting the plan offers every tool', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-plan-'));
   const project = join(root, 'project');
@@ -39,7 +34,6 @@ test('a planning turn offers only tools that change nothing, blocks the rest, an
     else if (body.messages.some(message => message.role === 'tool')) response.end(handIn);
     else response.end(toolCalls(
       { id: 'call_write', name: 'write', arguments: { path: join(project, 'early.txt'), content: 'too soon' } },
-      { id: 'call_scribble', name: 'scribble', arguments: {} },
     ));
   });
   const heartwood = await openHeartwood(root, { env: server.env() });
@@ -48,9 +42,6 @@ test('a planning turn offers only tools that change nothing, blocks the rest, an
     await heartwood.conversations.update({ action: 'project', conversationId, cwd: project });
     assert.deepEqual(await heartwood.plan.read({ conversationId }), { conversationId, on: false, ready: null });
     assert.deepEqual(await heartwood.plan.set({ conversationId, on: true }), { conversationId, on: true, ready: null });
-    await mkdir(join(root, 'home', 'extensions'), { recursive: true });
-    await writeFile(join(root, 'home', 'extensions', 'late.ts'), LATE_VINE);
-    await heartwood.host.reload();
 
     await submit(heartwood, conversationId, 'Stop counting blank lines.');
     await settled(heartwood, conversationId);
@@ -61,11 +52,8 @@ test('a planning turn offers only tools that change nothing, blocks the rest, an
       assert.ok(['read', 'grep', 'plan_ready', 'ask_owner'].every(name => tools.includes(name)), `but every one that looks: ${tools}`);
       assert.match(systemOf(body), /<plan>/);
     }
-    assert.ok(toolsOf(bodies[0]!).includes('scribble'), 'a tool installed since planning began is offered');
     const refused = results(bodies[1]!);
     assert.match(refused, /Tool write is not available/, 'a hidden tool cannot be called');
-    assert.match(refused, /Not while planning/, 'and one installed since planning began is blocked by its effect');
-    assert.doesNotMatch(refused, /scribbled/);
     await assert.rejects(stat(join(project, 'early.txt')), { code: 'ENOENT' });
     assert.deepEqual(await heartwood.plan.read({ conversationId }), { conversationId, on: true, ready: 'call_plan' });
     assert.deepEqual((await heartwood.todo.read({ conversationId })).todos, steps.map(content => ({ content, status: 'pending' })));
@@ -86,7 +74,7 @@ test('a planning turn offers only tools that change nothing, blocks the rest, an
   }
 });
 
-test('planning cannot change under a pending turn, and switching the Vine off gives a planning conversation its tools back', async () => {
+test('planning cannot change under a pending turn', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-plan-'));
   const bodies: Body[] = [];
   let release!: () => void;
@@ -108,13 +96,6 @@ test('planning cannot change under a pending turn, and switching the Vine off gi
     await settled(heartwood, conversationId);
     assert.ok(!toolsOf(bodies[0]!).includes('write'));
 
-    await heartwood.trellis.switch({ name: 'plan', on: false });
-    await submit(heartwood, conversationId, 'Go ahead.');
-    await settled(heartwood, conversationId);
-    assert.ok(toolsOf(bodies.at(-1)!).includes('write'), 'without the plan Vine every tool is offered again');
-    await assert.rejects(heartwood.plan.read({ conversationId }), (error: unknown) => errorCode(error) === 'vine_off');
-    await heartwood.trellis.switch({ name: 'plan', on: true });
-    assert.equal((await heartwood.plan.read({ conversationId })).on, false);
   } finally {
     await heartwood.close();
     await server.close();

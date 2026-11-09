@@ -178,7 +178,7 @@ test('security boundary: sandboxed renderer, narrow bridge, strict IPC and denie
     await extra.loadURL('wivyn://app/index.html');
   });
   const untrusted = await extraWindow;
-  expect(await untrusted.evaluate(async () => { try { await window.wivyn.call('trellis', 'vines', {}); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
+  expect(await untrusted.evaluate(async () => { try { await window.wivyn.call('models', 'readiness', {}); return 'accepted'; } catch { return 'rejected'; } })).toBe('rejected');
   await untrusted.close();
   expect(desktop.calls()).toBe(0);
 });
@@ -341,7 +341,7 @@ test('every Settings section opens and returns to the conversation with its draf
   await composer(page).fill('Unsent draft');
   await openSettings(page);
   await expect(page.getByRole('heading', { level: 1, name: '设置' })).toBeVisible();
-  for (const tab of ['模型', '外观', 'Vines', 'MCP', 'Graft', '归档', '关于']) {
+  for (const tab of ['模型', '外观', 'MCP', 'Graft', '归档', '关于']) {
     const category = sidebar(page).getByRole('button', { name: tab, exact: true });
     await category.click();
     await expect(category).toHaveAttribute('data-active', 'true');
@@ -350,46 +350,6 @@ test('every Settings section opens and returns to the conversation with its draf
   await returnToWorkspace(page);
   await sidebar(page).getByRole('button', { name: 'Conversation', exact: true }).click();
   await expect(composer(page)).toHaveValue('Unsent draft');
-});
-
-test('a Vine written into the home loads live, runs its method from Settings, and unloads when deleted', async ({ desktop }) => {
-  const { page } = await desktop.launch();
-  await expect(composer(page)).toBeVisible();
-  const file = join(desktop.home, 'extensions', 'greeter.ts');
-  await writeFile(file, `import { defineVine, method, z } from '@wivyn/vine';
-export default defineVine({ name: 'greeter', description: 'Says hello.', methods: { hello: method(z.strictObject({}), z.string(), async () => 'hello from greeter') } });
-`);
-  await openSettings(page);
-  await sidebar(page).getByRole('button', { name: 'Vines', exact: true }).click();
-  const row = page.getByRole('button', { name: /^greeter/ });
-  const refresh = page.getByRole('button', { name: '刷新 Vines', exact: true });
-  await expect.poll(async () => { await refresh.click(); return row.count(); }).toBe(1);
-  await row.click();
-  await page.getByRole('button', { name: '运行 greeter.hello', exact: true }).click();
-  await expect(page.getByText('"hello from greeter"')).toBeVisible();
-  await desktop.capture('settings-vines-user');
-  await rm(file);
-  await expect.poll(async () => { await refresh.click(); return row.count(); }).toBe(0);
-});
-
-test('the owner switches built-in Vines off and on in Settings, and their sections follow without a restart', async ({ desktop }) => {
-  const { page } = await desktop.launch();
-  await openSettings(page);
-  await sidebar(page).getByRole('button', { name: 'Vines', exact: true }).click();
-  const title = page.getByRole('switch', { name: '启用 title', exact: true });
-  await expect(title).not.toBeChecked();
-  await expect(page.getByRole('button', { name: /^title/ })).toContainText('已关闭');
-  await title.click();
-  await expect(title).toBeChecked();
-  await expect(page.getByRole('button', { name: /^title/ })).toContainText('已加载');
-  const mcp = page.getByRole('switch', { name: '启用 mcp', exact: true });
-  await mcp.click();
-  await expect(sidebar(page).getByRole('button', { name: 'MCP', exact: true })).toHaveCount(0);
-  await desktop.capture('settings-vines-switch');
-  await mcp.click();
-  await expect(sidebar(page).getByRole('button', { name: 'MCP', exact: true })).toBeVisible();
-  await expect(page.getByRole('switch', { name: '启用 conversations', exact: true })).toHaveCount(0);
-  expect(JSON.parse(await readFile(join(desktop.home, 'vines.json'), 'utf8'))).toEqual({ off: [] });
 });
 
 test('model Settings displays effective environment configuration and safely reuses its key', async ({ desktop }) => {
