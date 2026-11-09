@@ -1,23 +1,28 @@
 # Protocol
 
-> **Partly outdated.** The method and event descriptions are current. The parts about Electron's Main and preload are not: [ADR-0019](DECISIONS/0019-native-core.md) moves the envelope to the native app's stdio channel and generates Swift types from these schemas.
+> Method descriptions that mention a window, Main or the renderer were written for the Electron app; the methods themselves are current. The native app replaces those parts ([ADR-0019](DECISIONS/0019-native-core.md)).
 
 Every boundary is a zod schema in [`@wivyn/protocol`](../packages/protocol/README.md). Schemas are authoritative; this page explains them.
 
-## The channel (ADR-0017, WIVYN-77)
+## The channel (WIVYN-92)
 
-The app reaches every module through one call and one event stream ([wire.ts](../packages/protocol/src/wire/envelope.ts)):
+The app starts the core as a child process and talks to it over its stdin and stdout, one JSON object per line ([envelope.ts](../packages/protocol/src/wire/envelope.ts)):
 
-- `window.wivyn.call(module, method, input)` resolves to the method's output or rejects with an `Error` whose message is a failure code.
-- `window.wivyn.on(listener)` receives `{ module, event, payload }` and returns an unsubscribe function.
+```text
+app → core stdin    {"id":"<uuid>","module":"conversations","method":"list","input":{}}
+core stdout → app   {"id":"<uuid>","ok":true,"value":{...}}      a reply, exactly one per call
+core stdout → app   {"id":"<uuid>","ok":false,"code":"unknown_module"}
+core stdout → app   {"module":"conversations","event":"changed","payload":{...}}   an event, any time
+core stderr         logs only; never parsed
+```
 
-Module names match `^[a-z][a-z0-9-]{0,39}$`, method and event names `^[a-z][A-Za-z0-9]{0,63}$`, failure codes `^[a-z][a-z0-9_]{0,63}$`. A failure crosses the channel only as its code; messages and stacks stay in the process that raised them.
+Calls run concurrently; replies come back in the order they finish, matched by `id`. Calls that arrive while the core is still opening wait for it. Closing the core's stdin closes the core: running calls finish, the modules stop, the data-directory lock is released and the process exits 0. SIGINT, SIGTERM and SIGHUP close it the same way.
 
-Main checks only the envelope: the sender is the main frame of the one app window at the app URL, the call has exactly three arguments, the names are well-formed and the input is at most 262,144 bytes. It knows no module's schema. It forwards the call over the private utility-process port with a fresh correlation UUID, allows 64 calls in flight and answers `runtime_unavailable` after 30 seconds. A malformed or oversized message from the core fails every waiting call. The core looks up the module and method and validates input before the handler runs and output before it leaves (replies at most 16,000,000 bytes, events at most 1,000,000). Only Main may ask the core to close; the core finishes running calls first.
+Module names match `^[a-z][a-z0-9-]{0,39}$`, method and event names `^[a-z][A-Za-z0-9]{0,63}$`, failure codes `^[a-z][a-z0-9_]{0,63}$`. A failure crosses the channel only as its code; messages and stacks stay in the process that raised them. A call line is at most `WIRE_LIMITS.callBytes` (about 19 MB, enough for a message with four images), a reply at most 16,000,000 bytes, an event at most 1,000,000 bytes; an event over its limit is dropped and the app re-reads.
 
-Channel failures: `invalid_call` (bad envelope, in Main), `call_too_large`, `unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`, `reply_too_large`, `module_failed` (an unexpected exception), `runtime_unavailable` (the core not running, closing or too slow). Each method adds its own codes below.
+Channel failures: `invalid_call` (a line that is not a well-formed call but names its `id`; one without an `id` is logged and dropped), `call_too_large`, `unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`, `reply_too_large`, `module_failed` (an unexpected exception), `runtime_unavailable` (the runtime failed to open, or the core is closing). Each method adds its own codes below.
 
-A built-in module's methods and events are declared once in `packages/protocol/src/modules/<name>.ts` with `defineContract`. A core module serves its contract as a method table with `serve(contract, handlers)`, and Main serves the `desktop` module with `implement(contract, handlers)`; the runtime checks every call against the named module's table (`unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`). The app calls a contract through `vineClient(contract)` (`createClient` over the window's channel), which validates the input before sending and the reply before returning it, and reads its events with `listen(contract, event, listener)`, which drops a payload that does not match the event's schema. The core's test fixture has a client for every contract the protocol exports, under its export name.
+A built-in module's methods and events are declared once in `packages/protocol/src/modules/<name>.ts` with `defineContract`. A core module serves its contract as a method table with `serve(contract, handlers)`, and the app implements the `desktop` contract itself; the runtime checks every call against the named module's table (`unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`). `createClient(contract, transport)` gives typed calls that validate the input before sending and the reply before returning it; `readEvent` narrows an event to one of a contract's events. The core's tests use a client for every contract the protocol exports, under its export name; the native app will use Swift types generated from the same schemas.
 
 `models.readiness({})` answers `ready`, `not_configured`, `misconfigured` or `unavailable` (the Harness has closed); the app polls it to tell a missing model from a lost core. `mcp.list({})` lists the servers as `{ name, description, status: 'connected' | 'failed', error? }`.
 
@@ -35,7 +40,7 @@ A built-in module's methods and events are declared once in `packages/protocol/s
 | `plan` | The core | `read`, `set` | `changed` |
 | `processes` | The core | `list`, `output`, `kill` | `changed`, `output` |
 | `tools` | The core | `files` | |
-| `desktop` | Main | `chooseDirectory`, `openLink` | |
+| `desktop` | The app | `chooseDirectory`, `openLink` | |
 
 ## Conversations
 

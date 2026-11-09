@@ -6,7 +6,7 @@ Where everything lives, and where to look for a given question. The design decis
 
 - **The core** (`apps/core`, Node.js) is the only process that runs the agent. It owns the Pi Durable harness, the one SQLite database (`wivyn.sqlite`) and the provider secrets. It is a fixed table of modules.
 - **The app** (`apps/macos`, not started yet) is a native macOS app. It starts the core as a child process and talks to it only through the protocol. It never reads the database or the secrets.
-- **The protocol** (`packages/protocol`) is the zod schema of every call, reply and event between them. A call is `{ id, module, method, input }`; a reply is `{ id, ok, value | code }`; an event is `{ module, event, payload }`.
+- **The protocol** (`packages/protocol`) is the zod schema of every call, reply and event between them, carried as one JSON object per line over the core's stdin and stdout. A call is `{ id, module, method, input }`; a reply is `{ id, ok, value | code }`; an event is `{ module, event, payload }`.
 
 Identity, memory and skills are files in the Wivyn home (`~/.wivyn`); the database only holds conversations ([CONFIGURATION](CONFIGURATION.md)).
 
@@ -18,7 +18,7 @@ apps/core/                  the core process
   src/runtime/              the module table host: open, start, dispatch, stop
     runtime.ts              opens the harness, starts every module, routes calls
     module.ts               the shape of a module (defineModule, ModuleContext, tools, sections, hooks)
-    serve.ts, channel.ts    the process's message channel
+    serve.ts, channel.ts    the stdio channel: calls in on stdin, replies and events out on stdout
     lock.ts                 the data-directory lock that keeps a second core out
   src/modules/<name>/       one folder per module (table below)
   src/testing/              test helpers: openCore, a fake model gateway, an MCP server

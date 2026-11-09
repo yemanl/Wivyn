@@ -50,7 +50,7 @@ function file(raw: string): LinkTarget | null {
 }
 
 /**
- * Implemented by Main, not the core: what needs Electron. `openLink` errors: `invalid_link` (neither a web address
+ * Implemented by the app, not the core: what needs the operating system. `openLink` errors: `invalid_link` (neither a web address
  * nor a file path), `file_unavailable` (not an existing regular file), `open_failed`. A relative path is read from
  * `cwd`, the conversation's project, or from home when it has none.
  */

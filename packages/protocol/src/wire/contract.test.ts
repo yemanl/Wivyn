@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { z } from 'zod';
-import { createClient, defineContract, errorCode, implement, ModuleError, readEvent, type WivynBridge } from '../index.js';
+import { createClient, defineContract, errorCode, implement, ModuleError, readEvent, type Transport } from '../index.js';
 import assert from 'node:assert/strict';
 
 const echo = defineContract({
@@ -12,8 +12,8 @@ const echo = defineContract({
 test('a client validates input before calling and the reply before trusting it', async () => {
   const calls: unknown[][] = [];
   let reply: unknown = { text: 'hi' };
-  const bridge: WivynBridge = { call: async (...args) => { calls.push(args); return reply; }, on: () => () => {} };
-  const client = createClient(echo, () => bridge);
+  const transport: Transport = { call: async (...args) => { calls.push(args); return reply; }, on: () => () => {} };
+  const client = createClient(echo, () => transport);
   assert.deepEqual(await client.say({ text: 'hi' }), { text: 'hi' });
   assert.deepEqual(calls, [['echo', 'say', { text: 'hi' }]]);
   await assert.rejects(client.say({ text: 'too long' }), /invalid_input/);

@@ -1,6 +1,6 @@
 # The core
 
-The core is the runtime plus the built-in modules ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). `main.ts` is the process entry. `runtime/serve.ts` lists the built-in modules, opens the runtime and serves it over the private parent port (`runtime/channel.ts`).
+The core is the runtime plus the built-in modules ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). `main.ts` is the process entry: it sends every log to stderr, then `runtime/serve.ts` opens the runtime over the built-in modules and serves it over stdin and stdout (`runtime/channel.ts`, one JSON object per line). Run it with `node dist/main.js`; closing stdin shuts it down.
 
 ## The runtime
 

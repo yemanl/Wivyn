@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ErrorCodeSchema, type ModuleEvent, type WivynBridge } from './envelope.js';
+import { ErrorCodeSchema, type ModuleEvent, type Transport } from './envelope.js';
 
 export type MethodSpec = { input: z.ZodType; output: z.ZodType };
 export type Methods = Record<string, MethodSpec>;
@@ -16,14 +16,14 @@ export type MethodOutput<C extends Contract, K extends keyof C['methods']> = z.o
 export type EventPayload<C extends Contract, K extends keyof C['events']> = z.output<C['events'][K]>;
 export type Client<C extends Contract> = { [K in keyof C['methods']]: (input: MethodInput<C, K>) => Promise<MethodOutput<C, K>> };
 
-/** Typed calls over the bridge. Inputs are checked before sending and replies before they are trusted. */
-export function createClient<C extends Contract>(contract: C, bridge: () => WivynBridge): Client<C> {
+/** Typed calls over a transport. Inputs are checked before sending and replies before they are trusted. */
+export function createClient<C extends Contract>(contract: C, transport: () => Transport): Client<C> {
   const client: Record<string, (input: unknown) => Promise<unknown>> = {};
   for (const [name, spec] of Object.entries(contract.methods)) {
     client[name] = async input => {
       const parsed = spec.input.safeParse(input);
       if (!parsed.success) throw new ModuleError('invalid_input');
-      const reply = spec.output.safeParse(await bridge().call(contract.name, name, parsed.data));
+      const reply = spec.output.safeParse(await transport().call(contract.name, name, parsed.data));
       if (!reply.success) throw new ModuleError('invalid_output');
       return reply.data;
     };

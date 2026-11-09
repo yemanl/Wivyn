@@ -9,19 +9,19 @@ Wivyn is between frontends ([ADR-0019](DECISIONS/0019-native-core.md)). The core
 - **The core** (`apps/core`) runs the agent with Pi Durable and SQLite: conversations with durable, idempotent admission, streaming transcripts, cancel, restart recovery, and the modules in [ARCHITECTURE](ARCHITECTURE.md#modules). The agent is not gated.
 - **Models** come from `~/.wivyn/config.json` or the environment, with probes, discovery and compaction settings ([CONFIGURATION](CONFIGURATION.md)).
 - **Memory, Skills, MCP and Web** are files in the home and work without a restart.
+- **The channel** is newline-delimited JSON over the core's stdin and stdout (WIVYN-92). `node apps/core/dist/main.js` runs the core on its own; closing stdin closes it cleanly ([PROTOCOL](PROTOCOL.md#the-channel-wivyn-92)).
 - **Storage** is `wivyn.sqlite` in the data directory and `~/.wivyn/modules/<name>` per module, both started empty in WIVYN-89; nothing was migrated from `rings.sqlite`.
 
 ## Not there yet
 
 - **The app.** `apps/macos` does not exist. The Electron app was deleted in WIVYN-90; the last commit that has it is `1f27b5e`.
-- **Starting the core on its own.** `runtime/serve.ts` still expects Electron's parent port; the native spike replaces it with a stdio channel.
 - **Packaging, signing and updates.**
 - **Pruned features**, to return on the same module shape: sub-agents (`task`), per-turn changes and rewind, the Git review panel, memory consolidation, and `diagram_check`. The last commit that has them is `e247d5f` (WIVYN-87).
 
 ## Known outdated docs
 
-- [PROTOCOL](PROTOCOL.md) still describes Electron's Main and preload around the envelope.
-- [SECURITY](SECURITY.md) still describes the Electron process boundary; it is the owner's to rewrite.
+- A few method descriptions in [PROTOCOL](PROTOCOL.md) still mention the Electron window.
+- [SECURITY](SECURITY.md) still describes the Electron process boundary; the core is now reachable only through its parent's stdin. It is the owner's to rewrite.
 
 ## Verification
 

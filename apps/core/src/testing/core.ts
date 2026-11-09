@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import * as protocol from '@wivyn/protocol';
-import { createClient, type Client, type Contract, type Snapshot, type ModuleEvent, type WivynBridge } from '@wivyn/protocol';
+import { createClient, type Client, type Contract, type Snapshot, type ModuleEvent, type Transport } from '@wivyn/protocol';
 import { openRuntime } from '../runtime/runtime.js';
 import { builtInModules } from '../modules/index.js';
 
@@ -16,12 +16,12 @@ const isContract = (value: unknown): value is Contract =>
   typeof value === 'object' && value !== null && 'name' in value && 'methods' in value && 'events' in value;
 
 /** Typed clients for every Module contract, so a new contract is callable in tests without a line here. */
-function clientsOver(bridge: () => WivynBridge): Clients {
-  return Object.fromEntries(Object.entries(protocol).flatMap(([key, value]) => isContract(value) ? [[key, createClient(value, bridge)]] : [])) as Clients;
+function clientsOver(transport: () => Transport): Clients {
+  return Object.fromEntries(Object.entries(protocol).flatMap(([key, value]) => isContract(value) ? [[key, createClient(value, transport)]] : [])) as Clients;
 }
 
 /**
- * Test-only: a the core with the built-in Modules on `root/home` and `root/data`, called through Runtime with the typed
+ * Test-only: a core with the built-in modules on `root/home` and `root/data`, called through Runtime with the typed
  * clients the app uses, so every call crosses the real method schemas. The modules in `off` are left out; title is
  * left out unless a test names conversations.
  */
