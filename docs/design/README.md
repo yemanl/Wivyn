@@ -69,26 +69,27 @@ These are visual patterns to reuse where an implemented feature needs them, not 
 
 How the scale is built:
 
-- **OKLCH**, so equal steps in lightness look equal (the reason Linear and Evil Martians generate themes in LCH/OKLCH).
-- **Radix's step roles**: grounds, then interactive fills (hover, selected), then hairlines, then text (secondary, labels, timestamps). Each token has one job; no two roles share a value.
-- **Two hues for both themes**, as Linear's base and accent: neutrals at hue 310, a little warmer than the wisteria accent at 292, so greys read as mauve rather than steel.
-- **Light** lifts paper above the canvas. **Dark** keeps the same order with nearer surfaces lighter, a plum ground instead of black, warm ivory text instead of white, and a lighter wisteria so the accent keeps its weight.
-- Every reading pair is at least 4.5:1. `ink-4`, used only for timestamps and placeholders, is at least 3.5:1.
+- **OKLCH**, so equal steps in lightness look equal (the reason Linear and Evil Martians generate themes in LCH/OKLCH), with **Radix's step roles**: grounds, interactive fills, hairlines, text. Each token has one job.
+- **Two moods of one wisteria** (round 2, after the owner found light too white and dark muddy):
+  - **Light, 藤花暮色 (wisteria at dusk)**: nothing is white. Grounds sit at L 0.93–0.98 in a warm lilac (hue 325, chroma ≤ 0.015) with violet-brown ink, so the page glows softly; warm reading apps use off-whites for the same reason.
+  - **Dark, 月下藤 (wisteria under the moon)**: noble and cool. A deep blue-violet ink (hue 285) with almost no colour, moon-white text, and a lighter, desaturated accent; lightness rather than colour makes the hierarchy, nearer surfaces lighter, and the owner's words sit on a quiet raised tone, not a purple block.
+  - The accent stays at hue 292 in both, and is the app's accent colour, so text selection and system controls are wisteria too.
+- Every reading pair is at least 4.5:1. `ink-4`, used only for timestamps and placeholders, is at least 3.4:1.
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| canvas | `#F5F0F8` | `#151118` | Window, title strip and sidebar |
-| paper | `#FCFAFD` | `#1C1720` | The page |
-| surface | `#FFFEFF` | `#26202A` | Raised: the composer, popovers |
-| well / hover / select | `#F2EDF6` `#EEE8F3` `#E9DFF1` | `#211C25` `#28222D` `#362C3D` | Inset area / hover fill / selected row |
-| line-soft / line / line-2 | `#ECE7F1` `#E3DBE9` `#D8CDE1` | `#252029` `#302A35` `#403847` | Dividers / card borders / control borders |
-| ink | `#221C33` | `#F0E8DE` | Reading text, Wivyn's and the owner's words |
-| ink-2 / ink-3 / ink-4 | `#524B63` `#6E687E` `#837C90` | `#C8BDC6` `#A89DAA` `#897F8D` | Secondary / labels / timestamps and placeholders |
-| wisteria (hover, pressed) | `#6A51B3` (`#5D45A2`, `#513A8F`) | `#846CD1` (`#927CDF`, `#7862BF`) | The one primary action per view, live work |
-| wisteria-soft / wisteria-ink | `#EFEAFB` / `#533D92` | `#302644` / `#C1B2F5` | The owner's words, highlights / accent text, links |
-| petal | `#A292D7` | `#A897E3` | Focus ring, reasoning marks |
-| fog / moss / rose | `#676F95` `#3E7050` `#B2435B` | `#9BA3C5` `#7FBB93` `#E27A8C` | Waiting / done / failed |
-| rose-soft / rose-ink | `#FCEBED` / `#8E3649` | `#391D21` / `#F1A6B0` | Error fill / error text |
+| canvas | `#EDE4ED` | `#0E0E14` | Window, title strip and sidebar |
+| paper | `#F6F0F6` | `#14141B` | The page |
+| surface | `#FAF6FA` | `#1C1C24` | Raised: the composer, popovers |
+| well / hover / select | `#F2EAF2` `#F0E6F0` `#E7DBEB` | `#181820` `#1F1F28` `#292935` | Inset area / hover fill / selected row |
+| line-soft / line / line-2 | `#EDE5ED` `#E3D8E4` `#D8C8D8` | `#1C1C23` `#25252E` `#34343F` | Dividers / card borders / control borders |
+| ink | `#2E2132` | `#E2E2E9` | Reading text, Wivyn's and the owner's words |
+| ink-2 / ink-3 / ink-4 | `#594A5C` `#726374` `#857685` | `#B5B5BE` `#91919C` `#72727C` | Secondary / labels / timestamps and placeholders |
+| wisteria (hover, pressed) | `#6852AD` (`#5B459C`, `#503C8A`) | `#8E7ECC` (`#9D8EDA`, `#8273BC`) | The one primary action per view, live work |
+| wisteria-soft / wisteria-ink | `#EADFF3` / `#533F8D` | `#23222F` / `#BDB2E7` | The owner's words, highlights / accent text, links |
+| petal | `#A48ECE` | `#A295CB` | Focus ring, reasoning marks |
+| fog / moss / rose | `#686F92` `#416F52` `#B0455C` | `#9CA3C1` `#81B699` `#D9818F` | Waiting / done / failed |
+| rose-soft / rose-ink | `#FAE3E6` / `#8E3649` | `#301A1E` / `#ECA9B2` | Error fill / error text |
 
 Radii are 6 (inline code, navigation), 10 (controls), 12 (rows, the page), 16 (cards) and 24 (the composer). Durations are .12s for feedback, .24s for opening and switching and .36s for entrances, eased `cubic-bezier(.22,1,.36,1)`; loops ease in and out. Two shadows: card `0 10px 30px rgb(60 40 120 / .07)` and pop `0 20px 50px rgb(60 40 120 / .14)`. Lucide icons get an animate-ui-style hover motion (`animate-icon-*`), off under reduced motion. Fonts stay system fonts: Songti SC for the wordmark, SF Mono for code and the dango.
 
