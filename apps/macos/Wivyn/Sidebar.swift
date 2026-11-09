@@ -4,6 +4,7 @@ import WivynKit
 /// Three blocks: what you can start, the conversations, and settings at the foot.
 struct Sidebar: View {
   @Environment(Session.self) private var session
+  @Environment(\.openSettings) private var openSettings
 
   var body: some View {
     @Bindable var session = session
@@ -36,6 +37,7 @@ struct Sidebar: View {
       .scrollIndicators(.never)
 
       SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,")
+        .onTapGesture { openSettings() }
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
     }

@@ -65,7 +65,7 @@ These are visual patterns to reuse where an implemented feature needs them, not 
 
 ## Tokens
 
-**These tokens fix the colour palette.** The owner chose **藤雾 (Wisteria Mist)** on 2026-10-23 from three prototypes, for the feeling of purple, noble, calm and longing (思念). WIVYN-95 (2026-11-09) refined it into light and dark themes, warmer and more even. The source of truth is [`apps/macos/Wivyn/Theme.swift`](../../apps/macos/Wivyn/Theme.swift); the app follows the system appearance, and `-appearance light|dark` pins one for review.
+**These tokens fix the colour palette.** The owner chose **藤雾 (Wisteria Mist)** on 2026-10-23 from three prototypes, for the feeling of purple, noble, calm and longing (思念). WIVYN-95 (2026-11-09) refined it into light and dark themes, warmer and more even. The source of truth is [`apps/macos/Wivyn/Theme.swift`](../../apps/macos/Wivyn/Theme.swift); the owner picks follow the system, light or dark in Settings → 外观.
 
 How the scale is built:
 

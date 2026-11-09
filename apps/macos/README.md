@@ -23,7 +23,7 @@ pnpm build
 open apps/macos/Wivyn.xcodeproj
 ```
 
-To look at the design without a model, launch with sample data: `open <Wivyn.app> --args -design YES`. Nothing in that mode reaches the core. Add `-appearance light` or `-appearance dark` to pin a theme; otherwise the app follows the system.
+To look at the design without a model, launch with sample data: `open <Wivyn.app> --args -design YES`. Nothing in that mode reaches the core. The theme is chosen in Settings (⌘,) → 外观: follow the system, light or dark. `-appearance light|dark` on the command line overrides it.
 
 ## Checks
 
