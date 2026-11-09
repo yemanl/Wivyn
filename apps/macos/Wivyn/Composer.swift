@@ -3,18 +3,19 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WivynKit
 
-/// Where the owner writes: a sheet of letter paper. What goes with the letter lies on it, the words follow, and the
-/// foot is where it is addressed and sealed: the project it is about, how full the context is, who reads it and how
-/// long they think, and the seal that sends it.
+/// Where the owner writes, built like an instrument: a tray holds a raised writing sheet, and the tray's lip under
+/// the sheet is the rail of settings. The sheet has only what belongs to this message: what goes with it, the words,
+/// and the key that sends. The rail has what the message is said into: the project, how full the context is, the model
+/// and how long it thinks.
 struct Composer: View {
   let conversation: Conversation
-  /// Wivyn's task list rides on the sheet's top edge, so the two read as one object.
+  /// Wivyn's task list rides on the tray's upper lip, so the two read as one object.
   var todos: [Todo] = []
   var placeholder = "和 Wivyn 说点什么…"
   /// A new conversation opens on a taller sheet: there is nothing above it to read.
   var roomy = false
 
-  /// The sheet runs this far past the reading column on each side, so its words start where the column's do.
+  /// The tray runs this far past the reading column on each side.
   static let bleed: CGFloat = 14
 
   private enum Panel { case project, context, model }
@@ -45,30 +46,17 @@ struct Composer: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if !todos.isEmpty {
-        TodoStrip(todos: todos)
-        Rectangle().fill(Palette.lineSoft).frame(height: 0.5)
-      }
-      if !attachments.isEmpty { tray }
-      ComposerInput(text: $text, minLines: roomy ? 3 : 1, proxy: proxy, onTrigger: { trigger = $0 }, onKey: key, onPaste: take, onFocus: { focused = $0 })
-        .overlay(alignment: .topLeading) {
-          if text.isEmpty {
-            Text(placeholder).font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink4)
-              .frame(height: Prose.lineHeight).allowsHitTesting(false)
-          }
-        }
-        .padding(.horizontal, Self.bleed)
-        .padding(.top, 12)
-      foot.padding(8)
+    VStack(spacing: 0) {
+      if !todos.isEmpty { TodoStrip(todos: todos).padding(.horizontal, -2) }
+      sheet
+      rail
     }
-    // The edge is drawn under the sheet's content, so a panel that opens from the foot is not crossed by it.
+    .padding(4)
     .background {
-      RoundedRectangle(cornerRadius: 16).fill(Palette.surface)
-      RoundedRectangle(cornerRadius: 16).strokeBorder(focused ? Palette.petal : Palette.line2, lineWidth: focused ? 1 : 0.5)
+      RoundedRectangle(cornerRadius: 18).fill(Palette.well)
+      RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.line, lineWidth: 0.5)
     }
     .overlay { if dropping { landing } }
-    .shadow(color: Palette.shadow.opacity(0.05), radius: 12, y: 4)
     .floating(!suggestions.isEmpty, fill: true, close: { _ in hush() }) {
       SuggestionPanel(title: trigger?.kind == .command ? "Skill" : "文件 · \(project.map { URL(filePath: $0.cwd).lastPathComponent } ?? "")",
         suggestions: suggestions, picked: picked, hover: { picked = $0 }, accept: accept)
@@ -88,7 +76,32 @@ struct Composer: View {
     .onAppear(perform: preset)
   }
 
-  // MARK: The tray
+  // MARK: The sheet
+
+  private var sheet: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if !attachments.isEmpty { tray }
+      // The two keys stay on the last line however tall the text grows.
+      HStack(alignment: .bottom, spacing: 6) {
+        SheetKey(symbol: "plus", help: "添加文件或图片", action: attach)
+        ComposerInput(text: $text, minLines: roomy ? 3 : 1, proxy: proxy, onTrigger: { trigger = $0 }, onKey: key, onPaste: take, onFocus: { focused = $0 })
+          .overlay(alignment: .topLeading) {
+            if text.isEmpty {
+              Text(placeholder).font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink4)
+                .frame(height: Prose.lineHeight).allowsHitTesting(false)
+            }
+          }
+          .padding(.vertical, 3)
+        Seal(running: running, ready: ready, action: running ? session.stop : send)
+      }
+      .padding(8)
+    }
+    // The edge is drawn under the sheet's content, so nothing that floats from it is crossed by it.
+    .background {
+      RoundedRectangle(cornerRadius: 14).fill(Palette.surface).shadow(color: Palette.shadow.opacity(0.07), radius: 3, y: 1)
+      RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? Palette.petal : Palette.line2, lineWidth: focused ? 1 : 0.5)
+    }
+  }
 
   private var tray: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -107,8 +120,8 @@ struct Composer: View {
         Text(caution).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk)
       }
     }
-    .padding(.horizontal, Self.bleed)
-    .padding(.top, 6)
+    .padding(.horizontal, 10)
+    .padding(.top, 4)
   }
 
   /// What the owner should know about what lies on the sheet.
@@ -119,31 +132,26 @@ struct Composer: View {
   }
 
   private var landing: some View {
-    RoundedRectangle(cornerRadius: 16).fill(Palette.wisteriaSoft.opacity(0.92))
-      .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.petal, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+    RoundedRectangle(cornerRadius: 18).fill(Palette.wisteriaSoft.opacity(0.94))
+      .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.petal, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
       .overlay {
-        Label("松手，放在信纸上", systemImage: "arrow.down.to.line")
+        Label("松手添加", systemImage: "arrow.down.to.line")
           .font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.wisteriaInk)
       }
       .transition(.opacity)
   }
 
-  // MARK: The foot
+  // MARK: The rail
 
-  private var foot: some View {
-    HStack(spacing: 2) {
-      FootButton(help: "添加文件或图片", action: attach) {
-        Image(systemName: "paperclip").font(.system(size: 13))
-      }
-      .accessibilityLabel("添加文件或图片")
-
-      FootButton(active: panel == .project, help: project?.cwd ?? "选一个项目文件夹，Wivyn 就在里面干活", action: { toggle(.project) }) {
-        Image(systemName: "folder").font(.system(size: 12))
+  private var rail: some View {
+    HStack(spacing: 0) {
+      RailButton(active: panel == .project, help: project?.cwd ?? "选一个项目文件夹，Wivyn 就在里面干活", action: { toggle(.project) }) {
+        Image(systemName: "folder").font(.system(size: 11.5))
         if let project {
           Text(URL(filePath: project.cwd).lastPathComponent)
-          if let branch = project.branch {
-            Text(branch).foregroundStyle(Palette.ink4)
-          }
+          if let branch = project.branch { Text(branch).foregroundStyle(Palette.ink4) }
+        } else {
+          Text("项目").foregroundStyle(Palette.ink4)
         }
       }
       .accessibilityLabel(project.map { "项目 \(URL(filePath: $0.cwd).lastPathComponent)" } ?? "选择项目")
@@ -151,34 +159,40 @@ struct Composer: View {
         ProjectPanel(current: project, recent: recent) { session.setProject($0); panel = nil }
       }
 
-      Spacer(minLength: 8)
-
       if let context = conversation.composer?.context, context.tokens > 0 {
-        FootButton(active: panel == .context, help: "上下文用了 \(compact(context.tokens))，共 \(compact(context.limit))", action: { toggle(.context) }) {
+        RailRule()
+        RailButton(active: panel == .context, help: "上下文用了 \(compact(context.tokens))，共 \(compact(context.limit))", action: { toggle(.context) }) {
           ContextGauge(context: context)
-          Text(context.fraction.formatted(.percent.precision(.fractionLength(0)))).font(.system(size: Metrics.meta).monospacedDigit())
+          Text(context.fraction.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
         }
         .accessibilityLabel("上下文")
-        .floating(panel == .context, edge: .trailing, close: close) { ContextPanel(context: context) }
+        .floating(panel == .context, close: close) { ContextPanel(context: context) }
       }
 
+      Spacer(minLength: 8)
+
       if let composer = conversation.composer {
-        FootButton(active: panel == .model, help: "模型和思考", action: { toggle(.model) }) {
+        RailButton(active: panel == .model, help: "换一个模型", action: { toggle(.model) }) {
           if let model {
-            Text(model.label)
-            Raceme(level: thinking).padding(.leading, 1)
+            ModelMark(model: model, size: 13)
+            Text(model.label).foregroundStyle(Palette.ink2)
+            Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .semibold)).foregroundStyle(Palette.ink4)
           } else {
             Text("还没有模型").foregroundStyle(Palette.roseInk)
           }
         }
-        .accessibilityLabel(model.map { "模型 \($0.label)，思考 \(thinking.title)" } ?? "还没有模型")
+        .accessibilityLabel(model.map { "模型 \($0.label)" } ?? "还没有模型")
         .floating(panel == .model, edge: .trailing, close: close) {
-          ModelPanel(models: composer.models, current: model, thinking: $thinking) { session.choose($0) }
+          ModelPanel(models: composer.models, current: model) { session.choose($0); panel = nil }
+        }
+        if model != nil {
+          RailRule()
+          ThinkingDial(level: $thinking).padding(.leading, 7).padding(.trailing, 6)
         }
       }
-
-      Seal(running: running, ready: ready, action: running ? session.stop : send).padding(.leading, 6)
     }
+    .padding(.horizontal, 4)
+    .frame(height: 32)
   }
 
   /// Projects of other conversations, the nearest first.
@@ -394,8 +408,8 @@ private struct AttachmentTile: View {
   }
 }
 
-/// A quiet control on the sheet's foot: its ground only shows under the pointer, or while its panel is open.
-private struct FootButton<Label: View>: View {
+/// A quiet control on the rail: its ground only shows under the pointer, or while its panel is open.
+private struct RailButton<Label: View>: View {
   var active = false
   let help: String
   let action: () -> Void
@@ -408,13 +422,40 @@ private struct FootButton<Label: View>: View {
         .font(.system(size: Metrics.label))
         .foregroundStyle(active || hovered ? Palette.ink2 : Palette.ink3)
         .padding(.horizontal, 7)
-        .frame(height: 26)
+        .frame(height: 24)
         .background(active ? Palette.select : hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
         .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
     .help(help)
+  }
+}
+
+/// A hairline between two groups on the rail.
+private struct RailRule: View {
+  var body: some View { Rectangle().fill(Palette.line2).frame(width: 0.5, height: 12).padding(.horizontal, 3) }
+}
+
+/// A square key on the sheet, the seal's quiet twin.
+private struct SheetKey: View {
+  let symbol: String
+  let help: String
+  let action: () -> Void
+  @State private var hovered = false
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+        .foregroundStyle(hovered ? Palette.ink2 : Palette.ink3)
+        .frame(width: 28, height: 28)
+        .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 8))
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .onHover { hovered = $0 }
+    .help(help)
+    .accessibilityLabel(help)
   }
 }
 
@@ -432,7 +473,7 @@ private struct Seal: View {
         .contentTransition(.symbolEffect(.replace))
         .foregroundStyle(running ? Palette.wisteriaInk : ready ? Palette.paper : Palette.ink4)
         .frame(width: 28, height: 28)
-        .background(ground, in: .rect(cornerRadius: 9))
+        .background(ground, in: .rect(cornerRadius: 8))
         .contentShape(.rect)
     }
     .buttonStyle(.plain)

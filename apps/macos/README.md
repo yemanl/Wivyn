@@ -9,7 +9,8 @@ The native macOS app ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). It 
 | `Wivyn/Prose.swift`, `Wivyn/ProseBlocks.swift` | A reply's words: the TextKit 2 text view with its typesetter, and the code block and table views that stand in it |
 | `Wivyn/TraceView.swift`, `Wivyn/Cards.swift` | A run of tool calls as one line with its steps and their output behind it; the question and plan cards, the failed and stopped notes, the task list on the composer |
 | `WivynKit/Sources/WivynKit/Trace.swift` | A tool call as the trace reads it: its kind, state, target and counts, and its output parsed (diff, search hits, web results) |
-| `Wivyn/Composer.swift`, `Wivyn/ComposerInput.swift`, `Wivyn/ComposerPanels.swift` | The composer: the sheet, its tray and foot; the AppKit text view under it (Return, input methods, paste, what the caret's word asks for); the floating panels (model and thinking, context, project, suggestions) |
+| `Wivyn/Composer.swift`, `Wivyn/ComposerInput.swift`, `Wivyn/ComposerPanels.swift` | The composer: the sheet, its tray and foot; the AppKit text view under it (Return, input methods, paste, what the caret's word asks for); the floating panels (model, context, project, suggestions), the thinking scale and the model marks |
+| `Wivyn/Assets.xcassets/Models` | The model makers' own marks as SVG, from [lobe-icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg` 1.102.0, MIT), with arc commands respaced so CoreSVG reads them. Each is its owner's trademark, used only to name that owner's models |
 | `WivynKit/` | A local Swift package with everything testable without a window |
 | `WivynKit/Sources/WivynKit/Markdown.swift` | Markdown into the blocks the typesetter lays out, and the mending of text that is still arriving |
 | `WivynKit/Sources/WivynKit/Core.swift` | The core process: typed `call`, `events`, `close` |

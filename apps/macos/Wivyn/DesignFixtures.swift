@@ -46,6 +46,8 @@ enum DesignFixtures {
       ComposerModel(id: "claude-fable-5-2", label: "Fable 5.2", provider: "anthropic", providerName: "Anthropic", contextWindow: 1_000_000),
       ComposerModel(id: "claude-opus-5-5", label: "Opus 5.5", provider: "anthropic", providerName: "Anthropic", contextWindow: 200_000),
       ComposerModel(id: "claude-haiku-5-5", label: "Haiku 5.5", provider: "anthropic", providerName: "Anthropic", contextWindow: 200_000),
+      ComposerModel(id: "gpt-5", label: "GPT-5", provider: "openai", providerName: "OpenAI", contextWindow: 400_000),
+      ComposerModel(id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", provider: "google", providerName: "Google", contextWindow: 1_000_000),
       ComposerModel(id: "deepseek-reasoner", label: "DeepSeek R1", provider: "deepseek", providerName: "DeepSeek", contextWindow: 64_000),
       ComposerModel(id: "qwen3-coder", label: "Qwen3 Coder", provider: "ollama", providerName: "本机 Ollama", contextWindow: 256_000),
     ]

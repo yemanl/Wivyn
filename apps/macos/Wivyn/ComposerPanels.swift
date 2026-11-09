@@ -139,27 +139,47 @@ func compact(_ tokens: Int) -> String {
 
 // MARK: Model and thinking
 
-/// The thinking level as a wisteria raceme: four buds that grow along the stem and light up one by one.
-struct Raceme: View {
-  let level: Thinking
+/// A model's maker, by its own mark (Assets.xcassets/Models, from lobe-icons). The model's name decides before the
+/// provider does, so Qwen served by Ollama is still Qwen. A maker without a mark here gets its initial.
+struct ModelMark: View {
+  let model: ComposerModel
+  var size: CGFloat = 14
+
+  private static let makers: [(asset: String, keys: [String])] = [
+    ("claude", ["claude", "anthropic"]), ("openai", ["gpt", "openai", "o1", "o3", "o4", "codex"]), ("gemini", ["gemini", "google"]),
+    ("deepseek", ["deepseek"]), ("qwen", ["qwen", "qwq", "tongyi", "dashscope"]), ("grok", ["grok", "xai"]), ("mistral", ["mistral", "codestral", "pixtral"]),
+    ("kimi", ["kimi"]), ("moonshot", ["moonshot"]), ("zhipu", ["glm", "zhipu"]), ("doubao", ["doubao", "volc"]), ("meta", ["llama", "meta"]),
+    ("minimax", ["minimax", "abab"]), ("openrouter", ["openrouter"]), ("ollama", ["ollama"]),
+  ]
+
+  private var asset: String? {
+    for text in [model.id, model.label, model.provider, model.providerName ?? ""].map({ $0.lowercased() }) {
+      // A key matches as a word of the name, so "o3" is not found inside "qwen3-coder-o3x".
+      let words = Set(text.split { !$0.isLetter && !$0.isNumber }.map(String.init))
+      if let maker = Self.makers.first(where: { $0.keys.contains { key in words.contains { $0.hasPrefix(key) } } }) { return maker.asset }
+    }
+    return nil
+  }
 
   var body: some View {
-    HStack(spacing: 2) {
-      ForEach(1..<Thinking.allCases.count, id: \.self) { bud in
-        let size = 2.6 + CGFloat(bud) * 0.6
-        Circle().fill(bud <= level.rawValue ? Palette.wisteria : Palette.line2).frame(width: size, height: size)
+    Group {
+      if let asset {
+        Image("Models/\(asset)").resizable().aspectRatio(contentMode: .fit).foregroundStyle(Palette.ink)
+      } else {
+        Text((model.providerName ?? model.provider).prefix(1).uppercased())
+          .font(.system(size: size * 0.62, weight: .semibold)).foregroundStyle(Palette.ink3)
+          .frame(width: size, height: size).background(Palette.select, in: .rect(cornerRadius: size * 0.28))
       }
     }
-    .animation(.easeOut(duration: 0.15), value: level)
+    .frame(width: size, height: size)
     .accessibilityHidden(true)
   }
 }
 
-/// The models by provider, and under them how long the chosen one thinks.
+/// The models by provider.
 struct ModelPanel: View {
   let models: [ComposerModel]
   let current: ComposerModel?
-  @Binding var thinking: Thinking
   let choose: (ComposerModel) -> Void
 
   /// Providers in the order their first model comes.
@@ -175,89 +195,80 @@ struct ModelPanel: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 1) {
-          ForEach(providers, id: \.name) { provider in
-            PanelLabel(text: provider.name)
-            ForEach(provider.models, id: \.self) { model in
-              PanelRow(action: { choose(model) }) {
-                Text(model.label).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink).lineLimit(1)
-                Spacer(minLength: 12)
-                if let window = model.contextWindow {
-                  Text(compact(window)).font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink4)
-                }
-                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.wisteria)
-                  .opacity(model == current ? 1 : 0)
+    ScrollView {
+      VStack(alignment: .leading, spacing: 1) {
+        ForEach(providers, id: \.name) { provider in
+          PanelLabel(text: provider.name)
+          ForEach(provider.models, id: \.self) { model in
+            PanelRow(selected: model == current, action: { choose(model) }) {
+              ModelMark(model: model, size: 15)
+              Text(model.label).font(.system(size: Metrics.ui, weight: model == current ? .medium : .regular)).foregroundStyle(Palette.ink).lineLimit(1)
+              Spacer(minLength: 16)
+              if let window = model.contextWindow {
+                Text(compact(window)).font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink4)
               }
-              .accessibilityAddTraits(model == current ? .isSelected : [])
             }
+            .accessibilityAddTraits(model == current ? .isSelected : [])
           }
         }
-        .padding(6)
       }
-      .scrollIndicators(.never)
-      .frame(maxHeight: 264)
-      .fixedSize(horizontal: false, vertical: true)
-
-      Hairline()
-
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text("思考").font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2)
-          Text(thinking.note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).lineLimit(1).contentTransition(.opacity)
-        }
-        ThinkingSlider(level: $thinking)
-      }
-      .padding(.horizontal, 14)
-      .padding(.top, 11)
-      .padding(.bottom, 10)
+      .padding(6)
     }
-    .frame(width: 292)
+    .scrollIndicators(.never)
+    .frame(maxHeight: 420)
+    .fixedSize(horizontal: false, vertical: true)
+    .frame(width: 264)
   }
 }
 
-/// Five stops on a stem. The buds grow toward the deep end, the way a raceme fills out; the thumb snaps to them.
-struct ThinkingSlider: View {
+/// How long the model thinks, set where it is read: a five-stop scale on the rail, dragged or clicked, with the level
+/// in a word beside it.
+struct ThinkingDial: View {
   @Binding var level: Thinking
-  private let inset: CGFloat = 9
+  @State private var hovered = false
+  private let width: CGFloat = 62
+  private let inset: CGFloat = 6
 
   var body: some View {
-    GeometryReader { geometry in
-      let step = (geometry.size.width - inset * 2) / CGFloat(Thinking.allCases.count - 1)
-      let x = { (stop: Thinking) in inset + step * CGFloat(stop.rawValue) }
-      ZStack(alignment: .topLeading) {
-        Capsule().fill(Palette.line).frame(width: step * 4, height: 2).offset(x: inset, y: 8)
-        Capsule().fill(Palette.wisteria).frame(width: step * CGFloat(level.rawValue), height: 2).offset(x: inset, y: 8)
-        ForEach(Thinking.allCases) { stop in
-          let size = 4 + CGFloat(stop.rawValue) * 1.2
-          Circle().fill(stop.rawValue <= level.rawValue ? Palette.wisteria : Palette.line2)
-            .frame(width: size, height: size).position(x: x(stop), y: 9)
-          Text(stop.title)
-            .font(.system(size: Metrics.meta, weight: stop == level ? .medium : .regular))
-            .foregroundStyle(stop == level ? Palette.wisteriaInk : Palette.ink4)
-            .position(x: x(stop), y: 30)
-        }
-        Circle().fill(Palette.surface)
-          .overlay(Circle().strokeBorder(Palette.wisteria, lineWidth: 1.5))
-          .shadow(color: Palette.shadow.opacity(0.16), radius: 2, y: 1)
-          .frame(width: 16, height: 16)
-          .position(x: x(level), y: 9)
-      }
-      .contentShape(.rect)
-      .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-        let stop = Int(((value.location.x - inset) / step).rounded())
-        level = Thinking(rawValue: min(max(stop, 0), Thinking.allCases.count - 1)) ?? level
-      })
+    HStack(spacing: 7) {
+      Text("思考").foregroundStyle(Palette.ink4)
+      scale
+      Text(level.title).fontWeight(.medium).foregroundStyle(level == .off ? Palette.ink4 : Palette.wisteriaInk).frame(width: 13)
     }
-    .frame(height: 38)
-    .animation(.snappy(duration: 0.16), value: level)
+    .font(.system(size: Metrics.label))
+    .onHover { hovered = $0 }
+    .help(level.note)
     .accessibilityElement()
     .accessibilityLabel("思考")
     .accessibilityValue(level.title)
     .accessibilityAdjustableAction { direction in
       level = Thinking(rawValue: level.rawValue + (direction == .increment ? 1 : -1)) ?? level
     }
+  }
+
+  private var scale: some View {
+    let step = (width - inset * 2) / CGFloat(Thinking.allCases.count - 1)
+    let x = { (stop: Thinking) in inset + step * CGFloat(stop.rawValue) }
+    return ZStack(alignment: .topLeading) {
+      Capsule().fill(Palette.line2).frame(width: step * 4, height: 1.5).offset(x: inset, y: 11.25)
+      Capsule().fill(Palette.wisteria).frame(width: step * CGFloat(level.rawValue), height: 1.5).offset(x: inset, y: 11.25)
+      ForEach(Thinking.allCases) { stop in
+        Circle().fill(stop.rawValue <= level.rawValue ? Palette.wisteria : Palette.ink4.opacity(0.55))
+          .frame(width: 3, height: 3).position(x: x(stop), y: 12)
+      }
+      Circle().fill(Palette.surface)
+        .overlay(Circle().strokeBorder(Palette.wisteria, lineWidth: 1.5))
+        .frame(width: hovered ? 11 : 9, height: hovered ? 11 : 9)
+        .position(x: x(level), y: 12)
+    }
+    .frame(width: width, height: 24)
+    .contentShape(.rect)
+    .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+      let stop = Int(((value.location.x - inset) / step).rounded())
+      level = Thinking(rawValue: min(max(stop, 0), Thinking.allCases.count - 1)) ?? level
+    })
+    .animation(.snappy(duration: 0.16), value: level)
+    .animation(.easeOut(duration: 0.12), value: hovered)
   }
 }
 
