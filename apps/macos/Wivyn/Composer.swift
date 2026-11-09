@@ -10,6 +10,8 @@ struct Composer: View {
       TextField("和 Wivyn 说点什么…", text: $text, axis: .vertical)
         .textFieldStyle(.plain)
         .font(.system(size: Metrics.body))
+        .lineSpacing(Metrics.bodyLeading)
+        .tracking(Metrics.bodyTracking)
         .foregroundStyle(Palette.ink)
         .lineLimit(1...10)
         .focused($focused)
@@ -21,9 +23,9 @@ struct Composer: View {
         ComposerChip(symbol: nil, title: "Opus 5.5")
         Button {} label: {
           Image(systemName: "arrow.up")
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(text.isEmpty ? Palette.ink4 : .white)
-            .frame(width: 26, height: 26)
+            .frame(width: 24, height: 24)
             .background(text.isEmpty ? Palette.line : Palette.wisteria, in: .circle)
         }
         .buttonStyle(.plain)
@@ -47,12 +49,12 @@ private struct ComposerChip: View {
 
   var body: some View {
     HStack(spacing: 5) {
-      if let symbol { Image(systemName: symbol).font(.system(size: 12)) }
+      if let symbol { Image(systemName: symbol).font(.system(size: Metrics.label)) }
       if let title { Text(title).font(.system(size: Metrics.label)) }
     }
     .foregroundStyle(Palette.ink3)
     .padding(.horizontal, 7)
-    .frame(height: 26)
+    .frame(height: 24)
     .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 6))
     .onHover { hovered = $0 }
   }

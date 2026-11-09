@@ -53,17 +53,17 @@ private struct SidebarAction: View {
   var body: some View {
     HStack(spacing: 9) {
       Image(systemName: symbol)
-        .font(.system(size: 13, weight: .regular))
+        .font(.system(size: Metrics.ui))
         .foregroundStyle(Palette.ink3)
         .frame(width: 18)
-      Text(title).font(.system(size: 13)).foregroundStyle(Palette.ink)
+      Text(title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
       Spacer(minLength: 0)
       if let shortcut, hovered {
         Text(shortcut).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
       }
     }
     .padding(.horizontal, 10)
-    .frame(height: 30)
+    .frame(height: 28)
     .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
     .contentShape(.rect)
     .onHover { hovered = $0 }
@@ -78,7 +78,7 @@ private struct ConversationRow: View {
   var body: some View {
     HStack(spacing: 8) {
       Text(conversation.title)
-        .font(.system(size: 13, weight: selected ? .medium : .regular))
+        .font(.system(size: Metrics.ui, weight: selected ? .medium : .regular))
         .foregroundStyle(selected ? Palette.ink : Palette.ink2)
         .lineLimit(1)
       Spacer(minLength: 4)
@@ -87,7 +87,7 @@ private struct ConversationRow: View {
         .foregroundStyle(Palette.ink4)
     }
     .padding(.horizontal, 10)
-    .frame(height: 30)
+    .frame(height: 28)
     .background(selected ? Palette.select : hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
     .contentShape(.rect)
     .onHover { hovered = $0 }

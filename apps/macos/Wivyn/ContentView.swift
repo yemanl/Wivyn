@@ -50,7 +50,7 @@ struct ContentView: View {
         peeking = false
       } label: {
         Image(systemName: "sidebar.left")
-          .font(.system(size: 14))
+          .font(.system(size: 13))
           .foregroundStyle(Palette.ink3)
           .frame(width: 28, height: 28)
           .contentShape(.rect)
@@ -63,7 +63,7 @@ struct ContentView: View {
 
       // The title lines up with the page below it.
       Text(session.selected?.title ?? "")
-        .font(.system(size: 13, weight: .medium))
+        .font(.system(size: Metrics.ui, weight: .medium))
         .foregroundStyle(Palette.ink2)
         .lineLimit(1)
         .padding(.leading, docked ? sidebarWidth - toggleX - 28 + 14 : 12)

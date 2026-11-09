@@ -11,16 +11,16 @@ struct ConversationView: View {
       if isNew {
         Spacer()
         VStack(spacing: 6) {
-          Text("今天想聊什么？").font(.system(size: 20, weight: .medium)).foregroundStyle(Palette.ink)
+          Text("今天想聊什么？").font(.system(size: Metrics.hero, weight: .medium)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink)
           Text("Wivyn 记得你们之前说过的事。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
         }
-        .padding(.bottom, 24)
+        .padding(.bottom, 20)
         Composer().frame(maxWidth: Metrics.column).padding(.horizontal, 32)
         Spacer()
         Spacer()
       } else {
         ScrollView {
-          LazyVStack(alignment: .leading, spacing: 22) {
+          LazyVStack(alignment: .leading, spacing: 18) {
             ForEach(Block.group(items)) { block in
               switch block {
               case .owner(let message): OwnerMessage(text: message.text)
@@ -84,10 +84,11 @@ private struct OwnerMessage: View {
       Text(reading(text))
         .font(.system(size: Metrics.body))
         .lineSpacing(Metrics.bodyLeading)
+        .tracking(Metrics.bodyTracking)
         .foregroundStyle(Palette.ink)
         .textSelection(.enabled)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
     }
   }
@@ -99,6 +100,7 @@ private struct WivynMessage: View {
     Text(reading(text))
       .font(.system(size: Metrics.body))
       .lineSpacing(Metrics.bodyLeading)
+      .tracking(Metrics.bodyTracking)
       .foregroundStyle(Palette.ink)
       .tint(Palette.wisteriaInk)
       .textSelection(.enabled)
@@ -171,8 +173,8 @@ private struct TraceStep: View {
     case .tool(let tool):
       switch tool.status {
       case .running, .pending: Spinner()
-      case .done: Image(systemName: symbol(tool.contentType)).font(.system(size: 11)).foregroundStyle(Palette.ink3)
-      case .error: Image(systemName: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(Palette.rose)
+      case .done: Image(systemName: symbol(tool.contentType)).font(.system(size: 10.5)).foregroundStyle(Palette.ink3)
+      case .error: Image(systemName: "exclamationmark.circle").font(.system(size: 10.5)).foregroundStyle(Palette.rose)
       }
     default:
       Image(systemName: "sparkle").font(.system(size: 10)).foregroundStyle(Palette.petal)
@@ -190,7 +192,7 @@ private struct TraceStep: View {
         Text(tool.output).font(.system(size: Metrics.meta)).foregroundStyle(tool.status == .error ? Palette.roseInk : Palette.ink4)
       }
     case .reasoning(let reasoning):
-      Text(reasoning.text).font(.system(size: Metrics.label)).lineSpacing(3).foregroundStyle(Palette.ink3).italic(false)
+      Text(reasoning.text).font(.system(size: Metrics.label)).lineSpacing(4).foregroundStyle(Palette.ink3).italic(false)
     default:
       EmptyView()
     }

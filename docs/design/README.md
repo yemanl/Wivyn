@@ -93,7 +93,7 @@ How the scale is built:
 
 Radii are 6 (inline code, navigation), 10 (controls), 12 (rows, the page), 16 (cards) and 24 (the composer). Durations are .12s for feedback, .24s for opening and switching and .36s for entrances, eased `cubic-bezier(.22,1,.36,1)`; loops ease in and out. Two shadows: card `0 10px 30px rgb(60 40 120 / .07)` and pop `0 20px 50px rgb(60 40 120 / .14)`. Lucide icons get an animate-ui-style hover motion (`animate-icon-*`), off under reduced motion. Fonts stay system fonts: Songti SC for the wordmark, SF Mono for code and the dango.
 
-Map these onto the shadcn theme variables (`--background`, `--card`, `--primary`, `--muted`, `--border`, `--ring`, `--destructive` and so on) instead of inventing a parallel set. The agent and the user share one reading size (15px, line-height 1.75). They are told apart by colour only.
+Map these onto the shadcn theme variables (`--background`, `--card`, `--primary`, `--muted`, `--border`, `--ring`, `--destructive` and so on) instead of inventing a parallel set. Type is small, after Linear (WIVYN-95): the agent and the user share one reading size, 13.5pt with about 1.75 leading and 0.15pt tracking; the chrome (sidebar, title) is 12.5, labels 11.5, timestamps 11, the empty-state greeting 17. The reading column is 600pt, about 44 Chinese characters a line. System fonts (SF with PingFang SC). The source of truth is `Metrics` in `Theme.swift`. The agent and the user are told apart by colour only.
 
 ## Banned (墨紫 rules, kept by the owner)
 

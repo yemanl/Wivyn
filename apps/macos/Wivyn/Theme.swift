@@ -55,13 +55,19 @@ enum Palette {
   static let shadow = Color(light: (0.270, 0.040, 296), dark: (0.040, 0.010, 298))
 }
 
-/// Sizes. One reading size for everyone (no dramatic scale); labels are small but legible.
+/// Sizes. Small type, after Linear: one reading size for everyone (no dramatic scale), the chrome half a step under
+/// it, labels and timestamps under that. System fonts throughout (SF with PingFang SC for Chinese).
+/// Chinese wants air: the reading leading comes to about 1.75, and a hair of tracking keeps small CJK from clotting.
+/// The column holds about 44 Chinese characters (or 80 Latin) a line, the comfortable end for reading.
 enum Metrics {
-  static let body: CGFloat = 15
-  static let bodyLeading: CGFloat = 7
-  static let label: CGFloat = 12.5
-  static let meta: CGFloat = 11.5
-  static let column: CGFloat = 700
+  static let body: CGFloat = 13.5
+  static let bodyLeading: CGFloat = 6
+  static let bodyTracking: CGFloat = 0.15
+  static let ui: CGFloat = 12.5
+  static let label: CGFloat = 11.5
+  static let meta: CGFloat = 11
+  static let hero: CGFloat = 17
+  static let column: CGFloat = 600
   static let radius: CGFloat = 12
   static let smallRadius: CGFloat = 8
   static let gutter: CGFloat = 8
