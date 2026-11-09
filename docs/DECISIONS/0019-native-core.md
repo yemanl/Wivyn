@@ -1,0 +1,113 @@
+# ADR-0019: The desktop becomes a native macOS app
+
+Status: proposed, 2026-11-09 (owner discussion; not yet accepted). When accepted it supersedes [ADR-0006](0006-electron-desktop-e2e.md), [ADR-0011](0011-frontend-v2.md), [ADR-0015](0015-naming.md) and [ADR-0017](0017-trellis.md), and amends [ADR-0010](0010-lean-verification.md) and [ADR-0014](0014-v2-architecture.md). The invariants in [AGENTS.md](../../AGENTS.md) that name Electron, plugins and the glossary change with it; that edit is the owner's.
+
+## Context
+
+The goal of this change is the desktop's quality of feel. [PRODUCT](../PRODUCT.md) asks for an app that is light, always at hand and gracefully out of the way, where every state change, panel and message moves smoothly and nothing jumps or stalls, and where the restraint of the type, colour and spacing carries the nobility. Wivyn runs on the owner's Mac only.
+
+Electron caps how far that can go. The window chrome is imitated: the traffic lights overlapped the main card in the first shell. Materials, vibrancy, scrolling physics, text input and menus are web approximations of what macOS gives a native app for free, and each one needs code to keep up with the system. The React layer (about 10k lines in Pergola) was rewritten a month ago and still sits on a library scaffold that [PRODUCT](../PRODUCT.md) and the owner already treat as temporary.
+
+Three earlier choices also make a rewrite bigger than it needs to be, and are cleared out first:
+
+- **A plugin platform for one user.** ADR-0017 made every feature a hot-replaceable Vine with switches, `requires`, `essential`, name-typed apis and contribution points. Nobody else will write Vines; Skills, the shell and MCP already let Wivyn extend itself; and a native interface cannot load plugin UI at run time anyway.
+- **Poetic aliases.** ADR-0015's wisteria names (Heartwood, Pergola, Accord, Trellis, Vine, Tendril, Mien, Hiraeth, Graft, Burgeon, Vesper, Rings) have to be translated back by every reader, including the agent. The brand belongs in what the owner sees, not in module names.
+- **Features beyond the core.** The owner wants the core solid before it grows. Features that are not core are pruned now and grown back later on the same skeleton, so the new app is built against a small, stable protocol.
+
+What does not change: Pi Durable is the only agent runtime; one long-lived core process owns the harness and the only SQLite database; identity, memory and skills are files in `~/.wivyn`; the agent is not gated.
+
+## Decision
+
+### 1. A native macOS app
+
+`apps/desktop` and `apps/pergola` are replaced by `apps/macos`, a SwiftUI app that drops to AppKit where SwiftUI falls short (text input, the transcript if measurements call for it, window behaviour). It renders everything itself and talks to the core only through the protocol. It owns what needs the operating system: starting and watching the core, the folder picker, opening links, the menu bar, shortcuts and windows.
+
+The core is not rewritten. It runs as a child process of the app on a Node runtime bundled inside the app.
+
+### 2. Feel: judged by the owner
+
+The app is accepted when the owner, using it on their Mac, says it feels right. Nothing else signs it off: not a checklist, a test or a measurement. The points below are a starting direction drawn from earlier owner decisions, not acceptance criteria; the owner adds, drops or overrides any of them as they use the app.
+
+- **Native frame.** Real window chrome and toolbar, the system sidebar and its materials, the Linear-like shell already chosen: a title strip with the traffic lights and a sidebar toggle that never moves, a hidden sidebar that peeks on hover and docks on click, an inset main area. The window remembers its size, position and sidebar state.
+- **At hand, then gone.** A global shortcut brings Wivyn forward with the composer focused, and Escape or the same shortcut sends it back. The core is invisible while it works; only a lost connection gets a quiet line.
+- **Keyboard first.** Every command is in the menu bar with a shortcut, and a command palette reaches all of them. The composer is safe with input methods (Chinese first), and takes paste and drag and drop of files and images.
+- **Motion.** Every state change animates with system springs, can be interrupted midway, and follows Reduce Motion. A streaming reply grows in place: no layout jumps, no scroll fights, and selection keeps working while it streams.
+- **Type.** The system font, one comfortable body size for the agent and the owner alike (about 15 pt), separated by colour and position, never by size. Code in the system monospaced font.
+- **Colour.** The 藤雾 palette moves into the asset catalogue as named colours, light only. Light violet is the theme itself, not an accent on neutral grey. No colour is written outside the catalogue.
+- **Own components.** The library scaffold (shadcn, AI Elements, prompt-kit) ends here. Each component is built for Wivyn from system controls and the tokens above, around one generic schema per kind (one confirmation, one tool card), never one design per case.
+- **Speed.** Cold start, idle memory and scrolling a long transcript are measured in the spike against the Electron build, so a claim that the app is faster has numbers behind it. The numbers inform; they do not accept.
+
+Design work happens in the app itself: builds the owner runs and reacts to, changed from their feedback, round after round.
+
+### 3. One channel over stdio
+
+The envelope from ADR-0017 stays: `Call { id, module, method, input }`, `Reply { id, ok, value | code }`, `Event { module, event, payload }`, with the same byte limits and failure codes that never carry a message. It travels as newline-delimited JSON over the child's stdin and stdout; the core logs to stderr or files, never to stdout. The app checks envelope shape and size; the core validates each method's input and output with its zod schema.
+
+`packages/protocol` (formerly Accord) stays the single source of truth for every method and event. Swift types are generated from it (zod → JSON Schema → Swift `Codable`) as part of the build; nobody writes a Swift mirror by hand. A feature touches three places: a core module, its protocol contract and its view.
+
+### 4. Groundwork: a fixed core, plain names, a pruned feature set
+
+**No plugin host.** The dynamic half of Trellis goes: user extensions and `~/.wivyn/extensions`, `~/.wivyn/vines.json`, switches, `requires`, `essential`, hot replacement, Settings → Vines, `@wivyn/vine` as a public API, and the self-written-extension module (Burgeon). Name-typed `use(name)` and contribution points become plain imports and calls. What stays is the shape of a module, because pruned features need it to come back: tools with their `effect` metadata, prompt sections, Pi Durable hooks, wraps and tasks, methods and events, `start` and `stop`. One static module table in a fixed order (context first, then memory); `core/runtime` installs the modules' Pi Durable parts once, opens the harness, starts the modules and dispatches calls. A behaviour that can be turned off, such as automatic titles, is an ordinary setting of its module.
+
+**Plain names.** The glossary is deleted:
+
+| Was | Now |
+| --- | --- |
+| Heartwood | `apps/core`, the core process ("核心服务" in the interface) |
+| Pergola | `apps/macos`, the app |
+| Accord | `packages/protocol` |
+| Trellis | `core/runtime` |
+| Vine | module (`core/modules/<name>`) |
+| Tendril | `tools` |
+| Mien | `context` |
+| Hiraeth | `memory` |
+| Graft | `skills` |
+| Vesper | memory consolidation (pruned) |
+| Burgeon | removed |
+| Rings | the database |
+
+Wivyn stays the product name; external packages (`pi-durable`, `chord`, `pele`) keep theirs; model-facing tool names are already plain. A one-time, idempotent migration at core start renames `rings.sqlite`, the per-module directories under `~/.wivyn/vines/`, and document and task kinds with an old prefix, before anything opens the database. A durability test covers it.
+
+**Pruned, not abandoned.** These leave the tree now and come back later as modules on this skeleton, with the old code as reference only:
+
+| Feature | What it did | Needs from the skeleton |
+| --- | --- | --- |
+| `task` | sub-agents for exploration and parallel work | spawning a child conversation and returning its result (Pi Durable sub-agents) |
+| `changes` | the files each turn changed | wraps on tools with `effect: 'files'`, a turn-end hook |
+| `rewind` | back to just before a message, files and conversation | `changes` |
+| `review` | the Git changes panel | methods and events |
+| consolidation (Vesper) | notes before compaction, daily review into curated memory, Skill drafts | a pre-compaction hook, tasks, a skill-draft write in `skills` |
+| `diagram_check` | Mermaid validation tool (the `pele` seed) | registering a tool |
+
+The removing commit names the last commit that still contains them, and this table is updated with it. Until `changes` and `rewind` return, Git is the only undo for the ungated agent, as ADR-0014 already accepted.
+
+The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`, `mcp`, `web` (from the seed), `processes`, `plan`, `todo`, `ask` and `title`. `pins` and `activity` fold into `conversations`.
+
+### 5. Verification
+
+`pnpm typecheck && pnpm test && pnpm build && pnpm run docs` stays the gate for core and protocol changes; the core's fixture tests already drive it through protocol contracts. The Docker, Xvfb and Playwright desktop suite, the browser preview and its stand-ins go with Electron. The app gets XCTest for the client and transport, and one XCUITest smoke suite for the journeys ADR-0010 lists (send and receive, survive a quit, a visible provider failure, conversation management, memory durability). The cases in which it must run carry over from ADR-0010, reworded for the app and the stdio channel.
+
+### 6. Order of work
+
+1. **Groundwork, still on Electron.** Prune, remove the plugin layer, rename, migrate storage. Only the core and protocol change, and the existing tests guard each step. It is kept short: it exists so the app is built once, against the final protocol.
+2. **Native spike.** `apps/macos` starts the core and runs one journey end to end: the shell, the conversation list, a streaming transcript, the composer with input methods, `@` and `/`. The owner uses it and decides whether native is worth it; the measurements go alongside.
+3. **Build out and switch.** If the owner says go, build the rest of the app screen by screen from their feedback, delete `apps/desktop` and `apps/pergola`, and accept this ADR.
+
+## Open questions
+
+Decided before step 2 and recorded here:
+
+- **Minimum macOS version.** macOS 26 allows Liquid Glass and the current SwiftUI APIs; nothing argues for older versions in a single-user app.
+- **How the transcript renders.** SwiftUI, TextKit 2, or a WKWebView for the transcript alone. Decided by the spike's measurements.
+- **How Node is bundled.** A pinned `node` binary in the app's resources, or a single-executable build of the core.
+- **Code signing and updates** for a personal build.
+
+## Consequences
+
+- Wivyn runs only on macOS.
+- The interface is rewritten again, a month after Frontend v2. Its visual direction (the 藤雾 palette, the backdrop, the Linear-like shell) carries over; its React components and library stack do not.
+- Adding a feature needs a module directory, a line in the module table, a protocol contract and a view; no plugin contract, switch or window registry.
+- Wivyn can no longer extend itself with code at run time; it extends itself with Skills, scripts and MCP servers.
+- The renderer security invariants (sandbox, context isolation, narrow preload) no longer apply because there is no renderer. Provider secrets still stay in the core, and the app never reads the database.
+- GLOSSARY, VINES and the design component stack are deleted or rewritten; historical ADRs keep their old names with a note at the top.
+- Review if Wivyn ever needs to run on another platform or for another user.
