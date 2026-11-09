@@ -15,3 +15,9 @@ data/
 e2e-artifacts/
 .evals/
 .audit/
+
+# Local install of the impeccable design skill (vendored binaries)
+.agents/skills/impeccable/
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
+.impeccable/
