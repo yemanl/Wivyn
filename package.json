@@ -13,6 +13,7 @@
     "test": "node scripts/test.mjs",
     "smoke": "pnpm exec tsx --conditions=development scripts/smoke.ts",
     "eval": "pnpm exec tsx --conditions=development scripts/eval.ts",
+    "swift": "pnpm exec tsx --conditions=development scripts/swift.ts",
     "build": "pnpm -r build",
     "docs": "node scripts/docs.mjs"
   },

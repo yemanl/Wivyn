@@ -4,17 +4,18 @@ What demonstrably exists on `main` today. Update it in the same commit as any ch
 
 ## Now
 
-Wivyn is between frontends ([ADR-0019](DECISIONS/0019-native-core.md)). The core works and is covered by tests; there is **no window** until the native macOS app in `apps/macos` runs.
+Wivyn is between frontends ([ADR-0019](DECISIONS/0019-native-core.md)). The core works and is covered by tests; the native app in `apps/macos` is a first skeleton.
 
 - **The core** (`apps/core`) runs the agent with Pi Durable and SQLite: conversations with durable, idempotent admission, streaming transcripts, cancel, restart recovery, and the modules in [ARCHITECTURE](ARCHITECTURE.md#modules). The agent is not gated.
 - **Models** come from `~/.wivyn/config.json` or the environment, with probes, discovery and compaction settings ([CONFIGURATION](CONFIGURATION.md)).
 - **Memory, Skills, MCP and Web** are files in the home and work without a restart.
 - **The channel** is newline-delimited JSON over the core's stdin and stdout (WIVYN-92). `node apps/core/dist/main.js` runs the core on its own; closing stdin closes it cleanly ([PROTOCOL](PROTOCOL.md#the-channel-wivyn-92)).
+- **The app** (WIVYN-93) starts the core from this checkout, lists its conversations in a window and follows its changes. Its Swift protocol types are generated from `packages/protocol` (`pnpm swift`). There is no transcript or composer yet.
 - **Storage** is `wivyn.sqlite` in the data directory and `~/.wivyn/modules/<name>` per module, both started empty in WIVYN-89; nothing was migrated from `rings.sqlite`.
 
 ## Not there yet
 
-- **The app.** `apps/macos` does not exist. The Electron app was deleted in WIVYN-90; the last commit that has it is `1f27b5e`.
+- **The app's journeys**: the transcript, the composer, settings. The Electron app was deleted in WIVYN-90; the last commit that has it is `1f27b5e`.
 - **Packaging, signing and updates.**
 - **Pruned features**, to return on the same module shape: sub-agents (`task`), per-turn changes and rewind, the Git review panel, memory consolidation, and `diagram_check`. The last commit that has them is `e247d5f` (WIVYN-87).
 
@@ -25,4 +26,4 @@ Wivyn is between frontends ([ADR-0019](DECISIONS/0019-native-core.md)). The core
 
 ## Verification
 
-`pnpm typecheck && pnpm test && pnpm build && pnpm run docs`, plus `pnpm smoke`. There is no desktop E2E until the app's XCUITest suite exists.
+`pnpm typecheck && pnpm test && pnpm build && pnpm run docs`, plus `pnpm smoke`, and for the app `swift test` in `apps/macos/WivynKit` and an `xcodebuild` build. There is no desktop E2E until the app's XCUITest suite exists.

@@ -17,3 +17,9 @@ data/
 .claude/skills/impeccable/
 .claude/agents/impeccable-*.md
 .impeccable/
+
+# Swift and Xcode
+.build/
+.swiftpm/
+xcuserdata/
+DerivedData/

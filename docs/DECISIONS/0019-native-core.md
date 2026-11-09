@@ -43,7 +43,7 @@ Design work happens in the app itself: builds the owner runs and reacts to, chan
 
 The envelope from ADR-0017 stays: `Call { id, module, method, input }`, `Reply { id, ok, value | code }`, `Event { module, event, payload }`, with the same byte limits and failure codes that never carry a message. It travels as newline-delimited JSON over the child's stdin and stdout; the core logs to stderr or files, never to stdout. The app checks envelope shape and size; the core validates each method's input and output with its zod schema.
 
-`packages/protocol` (formerly Accord) stays the single source of truth for every method and event. Swift types are generated from it (zod → JSON Schema → Swift `Codable`) as part of the build; nobody writes a Swift mirror by hand. A feature touches three places: a core module, its protocol contract and its view.
+`packages/protocol` (formerly Accord) stays the single source of truth for every method and event. Swift types are generated from it (zod → JSON Schema → Swift `Codable`) by `pnpm swift` and committed, and a test fails when the committed file is stale; nobody writes a Swift mirror by hand. A feature touches three places: a core module, its protocol contract and its view.
 
 ### 4. Groundwork: a fixed core, plain names, a pruned feature set
 
