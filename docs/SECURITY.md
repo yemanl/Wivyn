@@ -17,7 +17,7 @@ Untrusted model output, websites, project files, downloaded documents, and tool 
 - Production renderer must not call the existing unauthenticated loopback HTTP adapter directly. Prove a private Engine channel (or documented authenticated local IPC) with tests before exposing private conversation data.
 - Playwright E2E on **real Electron** must verify renderer isolation, deterministic Pi Durable persistence, retry safety and process cleanup. Browser-only mock E2E is insufficient.
 
-See [DESKTOP](DESKTOP.md), [E2E](E2E.md), and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md). The actual Electron suite verifies sandbox preferences, absence of Node globals/raw IPC, blocked HTTP, denied geolocation/popups/navigation, rejected extra-window IPC, safe provider errors, idempotency and cleanup. Local renderer assets also pass the secret/runtime bundle scan.
+See DESKTOP, E2E, and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md). The actual Electron suite verifies sandbox preferences, absence of Node globals/raw IPC, blocked HTTP, denied geolocation/popups/navigation, rejected extra-window IPC, safe provider errors, idempotency and cleanup. Local renderer assets also pass the secret/runtime bundle scan.
 
 ## Minimum safeguards before broad tool access
 
@@ -70,7 +70,7 @@ operations to the resolved socket and uses the daemon-bound default builder;
 remote buildx selections/endpoint overrides cannot redirect builds or cleanup.
 The local CLI/configuration/socket remain trusted, including any socket proxy.
 Only synthetic fixture artifacts are exported to unique host folders.
-See [E2E protocol and limits](E2E.md), including consent for any clipboard sentinel
+See E2E protocol and limits, including consent for any clipboard sentinel
 and cleanup limits after SIGKILL/daemon failure.
 
 ## Skills, Vines, MCP and Activity

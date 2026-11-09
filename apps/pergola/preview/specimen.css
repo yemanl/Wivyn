@@ -1,3 +1,0 @@
-/* The specimen's own layout classes live in preview/, which the app's theme does not scan. */
-@import "../src/theme.css";
-@source ".";

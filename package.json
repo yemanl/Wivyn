@@ -9,31 +9,17 @@
     "pnpm": "10.6.0"
   },
   "scripts": {
-    "typecheck": "pnpm -r typecheck && tsc --noEmit -p tests/desktop/tsconfig.json && tsc --noEmit -p tests/renderer/tsconfig.json",
-    "test": "node scripts/test-isolated.mjs && node --test 'scripts/*.test.mjs'",
-    "test:renderer": "tsx --conditions=development --test tests/renderer/*.test.ts",
+    "typecheck": "pnpm -r typecheck",
+    "test": "node scripts/test-isolated.mjs",
     "smoke": "pnpm exec tsx --conditions=development scripts/smoke.ts",
     "eval": "pnpm exec tsx --conditions=development scripts/eval.ts",
     "build": "pnpm -r build",
-    "docs": "node scripts/check-docs.mjs",
-    "bundle-check": "node scripts/check-web-bundle.mjs",
-    "dev:desktop": "pnpm build && electron apps/desktop/dist/main.js",
-    "e2e:desktop": "node scripts/e2e-desktop.mjs",
-    "e2e:isolated": "node scripts/e2e-isolated.mjs"
+    "docs": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
     "@types/node": "22.19.15",
     "@wivyn/accord": "workspace:*",
-    "electron": "44.7.2",
-    "esbuild": "0.27.4",
     "tsx": "4.23.15",
-    "typescript": "5.9.3",
-    "vite": "7.3.1"
-  },
-  "pnpm": {
-    "overrides": {
-      "parse-entities>@types/unist": "3.0.3"
-    }
+    "typescript": "5.9.3"
   }
 }

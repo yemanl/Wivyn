@@ -1,5 +1,15 @@
 # Implementation status
 
+## Electron app deleted (WIVYN-90)
+
+The owner chose to drop the Electron app now rather than keep it working until the native app replaces it ([ADR-0019](DECISIONS/0019-native-core.md#6-order-of-work)). The last commit that has it is `1f27b5e`.
+
+- **Gone:** `apps/desktop` (Electron Main and preload), `apps/pergola` (the React window and its browser preview), the desktop E2E suite and its Docker runner (`tests/desktop`, `tests/isolated`, `scripts/e2e-*`), the renderer regression (`tests/renderer`), the renderer stack and bundle checks, and the DESKTOP, E2E and DESIGN-PREVIEW docs. Electron, Playwright, Vite and esbuild left the root dependencies.
+- **No window** until `apps/macos` runs. Heartwood still expects Electron's parent port in `serve.ts`; the stdio channel replaces it in the native spike.
+- **Unchanged:** Heartwood, Accord (including the `desktop` contract the app will serve), the coding evaluation (its tasks run at their own past commits).
+
+Tests: `pnpm typecheck && pnpm test && pnpm build && pnpm run docs`.
+
 ## No plugin host (WIVYN-88)
 
 Heartwood's module table is fixed ([ADR-0019](DECISIONS/0019-native-core.md)): Trellis makes every built-in module once, starts them all and serves their methods; nothing loads, switches or reloads while it runs.
@@ -317,7 +327,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Capability | State | Evidence |
 | --- | --- | --- |
 | Pinned runtime and tooling | Pi Durable / Pi AI / Chord 1.4.0; Node 22.22.3; pnpm 10.6.0 | Frozen lockfile, installed declarations/source, offline integration tests |
-| Electron desktop | Electron 44.7.2 / Playwright 1.64.1; Engine utilityProcess with Node 24.21.0 | Actual window tests, process cleanup, [E2E](E2E.md) |
+| Electron desktop | Electron 44.7.2 / Playwright 1.64.1; Engine utilityProcess with Node 24.21.0 | Actual window tests, process cleanup, E2E |
 | Durable conversations | Merged PR #22: create, select, rename, archive/restore real ownerless native conversations | Migration, isolation and recovery evidence |
 | Existing-data upgrade | Preserves root public UUID, admissions v1, ordered requests, committed answers and pending work; registry bootstrap is idempotent | Historical `59cff6d` adapter generates real SQLite upgrade fixture; repeated keyless reopen |
 | Request idempotency | Scoped to conversation; identical normalized retries converge; changed payload conflicts | A/B/C reused UUID, concurrent retry and restart tests |
@@ -376,7 +386,7 @@ The WIVYN-29/30/31/32/42 review fixes cover isolation from later home-file addit
 
 The scope is set by [ADR-0010](DECISIONS/0010-lean-verification.md).
 - `pnpm test` runs the Engine, contract, desktop-main, renderer state and lifecycle, and script tests: durable data, safety policies, IPC validation, transcript recovery, and the native-E2E guard.
-- `pnpm e2e:isolated` runs the [desktop smoke suite](E2E.md) on the new UI (WIVYN-12): the security boundary, an answer saved once that survives a full quit, a visible provider failure with no invented answer, conversation create / rename / switch with separate drafts / archive, and every Settings section opening and returning with the draft kept.
+- `pnpm e2e:isolated` runs the desktop smoke suite on the new UI (WIVYN-12): the security boundary, an answer saved once that survives a full quit, a visible provider failure with no invented answer, conversation create / rename / switch with separate drafts / archive, and every Settings section opening and returning with the draft kept.
 
 ## Limits
 

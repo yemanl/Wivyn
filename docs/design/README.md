@@ -1,8 +1,8 @@
 # Desktop UI/UX redesign baseline
 
-> **Partly outdated.** [ADR-0019](../DECISIONS/0019-native-core.md) moves the desktop to a native macOS app. The 藤雾 tokens and the shell direction carry over; the web component stack and the banned-library list apply only to the Electron renderer until it is deleted.
+> **Partly outdated.** [ADR-0019](../DECISIONS/0019-native-core.md) moves the desktop to a native macOS app. The 藤雾 tokens and the shell direction carry over; the web component stack and the banned-library list went with the Electron renderer (WIVYN-90). The palette's exact values are in `apps/pergola/src/theme.css` at commit `1f27b5e`.
 
-Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 pin sorting and canonical styles implemented and validated; T-14 mounted-feature coverage implemented and validated; final independent acceptance remains a merge gate.** It supersedes the temporary MonoCode-inspired shell described in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md).
+Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conversation and T-10 confirmations and T-11 work rows implemented and validated. T-12 feature surfaces implemented and validated; T-13 pin sorting and canonical styles implemented and validated; T-14 mounted-feature coverage implemented and validated; final independent acceptance remains a merge gate.** It supersedes the temporary MonoCode-inspired shell described in DESIGN-PREVIEW.
 
 ## Scope
 
@@ -41,7 +41,7 @@ Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conv
 | Toasts | Sonner | Drop its `next-themes` peer; there is one theme |
 | Markdown and code | Streamdown, shiki, pele | Wivyn's answers as Markdown; code and file views highlighted by shiki's JavaScript engine with a CSS-variables theme from the tokens (granted 2026-10-23); ```mermaid blocks rendered as themed inline SVG by pele with links and images off (granted 2026-10-28, WIVYN-55) |
 
-`apps/pergola` enforces this table through [`apps/pergola/stack.json`](../../apps/pergola/stack.json); see [ADR-0011](../DECISIONS/0011-frontend-v2.md).
+`apps/pergola` enforces this table through `apps/pergola/stack.json`; see [ADR-0011](../DECISIONS/0011-frontend-v2.md).
 
 Dependency rules:
 
@@ -65,7 +65,7 @@ These are visual patterns to reuse where an implemented feature needs them, not 
 
 ## Tokens
 
-**These tokens fix the colour palette only.** The owner chose **藤雾 (Wisteria Mist)** on 2026-10-23 from three prototypes, for the feeling of purple, noble, calm and longing (思念). Component design, detailed layout, spacing and type are not decided yet; when they are designed, they must take every colour from these tokens. The source of truth is [`apps/pergola/src/theme.css`](../../apps/pergola/src/theme.css).
+**These tokens fix the colour palette only.** The owner chose **藤雾 (Wisteria Mist)** on 2026-10-23 from three prototypes, for the feeling of purple, noble, calm and longing (思念). Component design, detailed layout, spacing and type are not decided yet; when they are designed, they must take every colour from these tokens. The source of truth is `apps/pergola/src/theme.css`.
 
 Light theme only. The system font only (SF Pro / PingFang SC), no remote fonts. The whole window sits in a faint wisteria grey so no colour jumps out; ink is violet-black, never pure black; fog blue marks "not yet" states. Every text pair used for reading is at least 4.5:1.
 
@@ -102,7 +102,7 @@ Map these onto the shadcn theme variables (`--background`, `--card`, `--primary`
 
 ## Preserved behaviour
 
-The redesign changes presentation, not truth. Everything listed under "Preserved interaction and truth" in [DESIGN-PREVIEW](../DESIGN-PREVIEW.md) still holds: the IME/composition guard, pending/failed semantics, scroll anchoring, local storage and provider disclosure. The desktop smoke suite runs through `pnpm e2e:isolated`; give controls stable accessible roles and names so its journeys can find them.
+The redesign changes presentation, not truth. Everything listed under "Preserved interaction and truth" in DESIGN-PREVIEW still holds: the IME/composition guard, pending/failed semantics, scroll anchoring, local storage and provider disclosure. The desktop smoke suite runs through `pnpm e2e:isolated`; give controls stable accessible roles and names so its journeys can find them.
 
 ## History
 
@@ -110,4 +110,4 @@ The earlier exploration log (photos, palettes, voided 墨紫 sign-off) stays out
 
 ## Frontend v2 (2026-10)
 
-The previous renderer and its T-7…T-14 application log were deleted on 2026-10-23; they remain in git history before [ADR-0011](../DECISIONS/0011-frontend-v2.md). The rewrite in `apps/pergola` follows this baseline and the rules in its [README](../../apps/pergola/README.md). Its feature list comes from the [product component tree](component-tree.md). The v2 component plan is in [components-v2](components-v2.md).
+The previous renderer and its T-7…T-14 application log were deleted on 2026-10-23; they remain in git history before [ADR-0011](../DECISIONS/0011-frontend-v2.md). The rewrite in `apps/pergola` follows this baseline and the rules in its README. Its feature list comes from the product component tree. The v2 component plan is in components-v2.

@@ -85,13 +85,13 @@ The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`
 
 ### 5. Verification
 
-`pnpm typecheck && pnpm test && pnpm build && pnpm run docs` stays the gate for core and protocol changes; the core's fixture tests already drive it through protocol contracts. The Docker, Xvfb and Playwright desktop suite, the browser preview and its stand-ins go with Electron. The app gets XCTest for the client and transport, and one XCUITest smoke suite for the journeys ADR-0010 lists (send and receive, survive a quit, a visible provider failure, conversation management, memory durability). The cases in which it must run carry over from ADR-0010, reworded for the app and the stdio channel.
+`pnpm typecheck && pnpm test && pnpm build && pnpm run docs` stays the gate for core and protocol changes; the core's fixture tests already drive it through protocol contracts. The Docker, Xvfb and Playwright desktop suite, the browser preview and its stand-ins went with Electron (WIVYN-90). The app gets XCTest for the client and transport, and one XCUITest smoke suite for the journeys ADR-0010 lists (send and receive, survive a quit, a visible provider failure, conversation management, memory durability). The cases in which it must run carry over from ADR-0010, reworded for the app and the stdio channel.
 
 ### 6. Order of work
 
-1. **Groundwork, still on Electron.** Prune, remove the plugin layer, rename, migrate storage. Only the core and protocol change, and the existing tests guard each step. It is kept short: it exists so the app is built once, against the final protocol.
+1. **Groundwork.** Prune, remove the plugin layer, rename, migrate storage. Only the core and protocol change, and the core's tests guard each step. It is kept short: it exists so the app is built once, against the final protocol. After the plugin layer went (WIVYN-88) the owner chose to delete the Electron app at once (WIVYN-90, 2026-11-09) instead of keeping it working through the groundwork; the last commit that has it is `1f27b5e`. Until the native app runs there is no window.
 2. **Native spike.** `apps/macos` starts the core and runs one journey end to end: the shell, the conversation list, a streaming transcript, the composer with input methods, `@` and `/`. The owner uses it and decides whether native is worth it; the measurements go alongside.
-3. **Build out and switch.** If the owner says go, build the rest of the app screen by screen from their feedback, delete `apps/desktop` and `apps/pergola`, and accept this ADR.
+3. **Build out.** Build the rest of the app screen by screen from the owner's feedback, and accept this ADR.
 
 ### 7. Project and dependencies (owner decisions, 2026-11-09)
 

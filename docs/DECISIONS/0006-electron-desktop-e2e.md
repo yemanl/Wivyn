@@ -43,7 +43,7 @@ Earlier [GPUI PoC PR #10](https://github.com/Yeman-sker/Wivyn/pull/10) compiled 
 - [Electron process and security guidance](https://www.electronjs.org/docs/latest/tutorial/security/)
 - [Electron utilityProcess](https://www.electronjs.org/docs/latest/api/utility-process)
 - [Playwright Electron API (experimental)](https://playwright.dev/docs/api/class-electron)
-- [Desktop implementation policy](../DESKTOP.md) and [E2E protocol](../E2E.md)
+- Desktop implementation policy and E2E protocol
 
 ## Implementation compatibility evidence
 
