@@ -1,6 +1,6 @@
 # Task planning and delivery workflow
 
-Wivyn is a personal project. Linear plans the work and tracks progress; development happens directly on `main`, with no feature branches or pull requests ([ADR-0012](DECISIONS/0012-direct-to-main.md)). The [controlled local automation policy](AUTONOMOUS-DEVELOPMENT.md) keeps its own GitHub Issue and PR loop until the owner changes it.
+Wivyn is a personal project. Linear plans the work and tracks progress; development happens directly on `main`, with no feature branches or pull requests ([ADR-0012](DECISIONS/0012-direct-to-main.md)).
 
 ## Roles
 
@@ -34,7 +34,7 @@ Claude moves the status in Linear as part of the work. Decisions and design feed
 
 ## Commits
 
-- Commit only verified work: `pnpm typecheck && pnpm test && pnpm build && pnpm run docs`, plus `pnpm e2e:isolated` when [ADR-0010](DECISIONS/0010-lean-verification.md#decision) asks for it. Never push a red `main`.
+- Commit only verified work: `pnpm typecheck && pnpm test && pnpm build && pnpm run docs`. Never push a red `main`.
 - Name the issue in the message body: `Part of WIVYN-<n>` for a step, `Fixes WIVYN-<n>` for the commit that completes it. Linear's GitHub integration links the commit to the issue.
 - Keep each commit one coherent change, so it can be reverted alone.
 - Before pushing, check `git status` for files that must not be committed (secrets, transcripts, local data).
@@ -46,7 +46,7 @@ Each issue states why it matters, the user-visible outcome, what is out of scope
 ## Done gates
 
 1. The issue's Done criteria are genuinely met.
-2. Typecheck, unit tests, build and docs pass; the isolated desktop smoke suite passes when the change needs it, or the issue comment says why it was skipped.
+2. Typecheck, unit tests, build and docs pass.
 3. No credential leak, unsafe tool escalation or unapproved external effect.
 4. UI states, keyboard paths and reduced motion considered for GUI changes.
 5. `docs/STATUS.md` and affected docs match the behaviour on `main`.

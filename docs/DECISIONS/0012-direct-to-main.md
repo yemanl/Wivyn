@@ -1,6 +1,6 @@
 # ADR-0012: Develop directly on main
 
-Status: owner decision, 2026-10-23. Supersedes the branch and pull request flow of [ADR-0002](0002-documentation-and-tasks.md) and the previous [WORKFLOW](../WORKFLOW.md). [AUTONOMOUS-DEVELOPMENT](../AUTONOMOUS-DEVELOPMENT.md) and its ADRs are unchanged until the owner revises them.
+Status: owner decision, 2026-10-23. Supersedes the branch and pull request flow of [ADR-0002](0002-documentation-and-tasks.md) and the previous [WORKFLOW](../WORKFLOW.md). AUTONOMOUS-DEVELOPMENT (retired 2026-11-09) and its ADRs are unchanged until the owner revises them.
 
 ## Context
 

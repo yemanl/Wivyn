@@ -1,5 +1,7 @@
 # ADR-0009: Exact-head local verification and optional manual Actions
 
+> **Retired, 2026-11-09.** The local development loop (wivyn-loop) is no longer used and its policy page is deleted. Work follows [WORKFLOW](../WORKFLOW.md).
+
 Status: owner-approved decision; takes effect through the linked owner-maintenance PR for Issue #81.
 
 Supersedes the required hosted-CI portion of ADR-0002/ADR-0008 and the prior workflow. Product architecture, trust boundaries and mandatory test coverage remain unchanged.

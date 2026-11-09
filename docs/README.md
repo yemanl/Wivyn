@@ -16,7 +16,6 @@ Start with [ARCHITECTURE](ARCHITECTURE.md) for where things live and [STATUS](ST
 | [STATUS](STATUS.md) | What works on `main` today | Every change to what Wivyn can do |
 | [WORKFLOW](WORKFLOW.md) | Linear issue → commits on `main` → acceptance | The process changes |
 | [EVALS](EVALS.md) | The coding evaluation and baselines | An evaluation changes |
-| [AUTONOMOUS-DEVELOPMENT](AUTONOMOUS-DEVELOPMENT.md) | The local development loop's policy | The loop's policy changes |
 | [REFERENCES](REFERENCES.md) | External sources and version notes | An upstream review |
 | [DECISIONS](DECISIONS/README.md) | Why significant choices were made (ADRs) | A choice is made or reversed |
 | [archive](archive/) | Outdated pages kept for history; do not follow them | A page goes out of date |
@@ -38,7 +37,6 @@ Use Linear as the task backlog and progress tracker; commits on `main` are the i
 - Keep descriptions candid. No benchmark, feature, or test is "done" without evidence.
 - `pnpm run docs` (`scripts/docs.mjs`) verifies required files and local Markdown links.
 
-See [controlled local automation](AUTONOMOUS-DEVELOPMENT.md) for the approved serial controller workflow and role/merge exceptions.
 
 ## Workflow roles
 

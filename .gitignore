@@ -11,7 +11,6 @@ coverage/
 .DS_Store
 data/
 .evals/
-.audit/
 
 # Local install of the impeccable design skill (vendored binaries)
 .agents/skills/impeccable/

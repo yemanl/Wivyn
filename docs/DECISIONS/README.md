@@ -13,9 +13,9 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 
 - [ADR-0007: Proactive task delivery contracts and preflight, superseded](0007-proactive-task-delivery.md)
 
-- [ADR-0008: Controlled local serial development](0008-local-development-loop.md)
+- [ADR-0008: Controlled local serial development](0008-local-development-loop.md), retired
 
-- [ADR-0009: Exact-head local verification and optional manual Actions](0009-local-verification-gates.md)
+- [ADR-0009: Exact-head local verification and optional manual Actions](0009-local-verification-gates.md), retired
 - [ADR-0010: Lean verification, amended by ADR-0019](0010-lean-verification.md)
 - [ADR-0011: Frontend v2, a full renderer rewrite on a fixed stack, superseded by ADR-0019](0011-frontend-v2.md)
 - [ADR-0012: Develop directly on main](0012-direct-to-main.md)
