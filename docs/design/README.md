@@ -72,23 +72,22 @@ How the scale is built:
 - **OKLCH**, so equal steps in lightness look equal (the reason Linear and Evil Martians generate themes in LCH/OKLCH), with **Radix's step roles**: grounds, interactive fills, hairlines, text. Each token has one job.
 - **Both themes stay in the wisteria hues (288–302).** Round 2 tried a warm lilac (hue 325) and a colourless dark; the owner found the first pink and the second an ordinary dark theme with no purple and no character.
   - **Light, 藤雾**: a violet mist, never white. Grounds sit at L 0.93–0.98, softened by lightness rather than by warming the hue, with violet-black ink.
-  - **Dark, 紫夜 (violet night)**: noble and cool. A deep indigo-violet ground with real chroma (≈0.035), so purple is felt everywhere without any saturated field; moon-white text with a lavender cast; a light, cool wisteria accent; and **moonlight**, a faint wisteria light falling on the top of the page (a gradient, so it stays code-native).
+  - **Dark, 漆夜 (lacquer night)**: noble through restraint. A flat ink-violet near-black, like lacquer, with just enough chroma (≈0.024) to read as violet; the words in warm ivory, everything secondary in violet-grey; wisteria muted and kept to a few small marks. No glow or gradient: round 3's saturated indigo ground, lavender text, bright accent and moonlight glow read as cheap, generic "AI" dark mode.
 - The app's accent colour (`Assets.xcassets/AccentColor`) is a pale wisteria, so text selection is a light lilac rather than a heavy purple. Controls that need the full accent take `Palette.wisteria` explicitly.
 - Every reading pair is at least 4.5:1. `ink-4`, used only for timestamps and placeholders, is at least 3.4:1.
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| canvas | `#E9E5F0` | `#0F0D1C` | Window, title strip and sidebar |
-| paper | `#F3F1F8` | `#151325` | The page |
-| surface | `#F8F6FC` | `#1E1C31` | Raised: the composer, popovers |
-| well / hover / select | `#EEEBF5` `#EBE7F4` `#E1DCF2` | `#1A182B` `#221F36` `#2D2948` | Inset area / hover fill / selected row |
-| line-soft / line / line-2 | `#EAE6F1` `#DFD9E9` `#D1CADF` | `#1E1C2F` `#2A283E` `#393751` | Dividers / card borders / control borders |
-| ink | `#282238` | `#E7E4F1` | Reading text, Wivyn's and the owner's words |
-| ink-2 / ink-3 / ink-4 | `#524B62` `#6C657A` `#7F788B` | `#BBB7CC` `#9895AD` `#78758F` | Secondary / labels / timestamps and placeholders |
-| wisteria (hover, pressed) | `#6852AD` (`#5B459C`, `#503C8A`) | `#A090E3` (`#AFA1EE`, `#9181CF`) | The one primary action per view, live work, the spinner |
-| wisteria-soft / wisteria-ink | `#E4DFF8` / `#533F8D` | `#2B2547` / `#C6BBF4` | The owner's words, highlights / accent text, links |
-| petal | `#A08FD0` | `#AF9FDE` | Focus ring, reasoning marks |
-| moonlight | none | `#695CA3` at 22% → 0 | The light on the top of the page |
+| canvas | `#E9E5F0` | `#0A0711` | Window, title strip and sidebar |
+| paper | `#F3F1F8` | `#110E19` | The page |
+| surface | `#F8F6FC` | `#191522` | Raised: the composer, popovers |
+| well / hover / select | `#EEEBF5` `#EBE7F4` `#E1DCF2` | `#15111E` `#1C1725` `#241E31` | Inset area / hover fill / selected row |
+| line-soft / line / line-2 | `#EAE6F1` `#DFD9E9` `#D1CADF` | `#181520` `#24202E` `#332E3F` | Dividers / card borders / control borders |
+| ink | `#282238` | `#E4DFD5` | Reading text, Wivyn's and the owner's words |
+| ink-2 / ink-3 / ink-4 | `#524B62` `#6C657A` `#7F788B` | `#B5B2BD` `#928E9C` `#757080` | Secondary / labels / timestamps and placeholders |
+| wisteria (hover, pressed) | `#6852AD` (`#5B459C`, `#503C8A`) | `#9687C4` (`#A597D1`, `#8778B3`) | The one primary action per view, live work, the spinner |
+| wisteria-soft / wisteria-ink | `#E4DFF8` / `#533F8D` | `#1F1A2B` / `#BEB3E0` | The owner's words, highlights / accent text, links |
+| petal | `#A08FD0` | `#9083B5` | Focus ring, reasoning marks |
 | fog / moss / rose | `#686F92` `#416F52` `#B0455C` | `#A1A9CB` `#84B99C` `#DC8492` | Waiting / done / failed |
 | rose-soft / rose-ink | `#FAE3E6` / `#8E3649` | `#391D23` / `#EFACB5` | Error fill / error text |
 

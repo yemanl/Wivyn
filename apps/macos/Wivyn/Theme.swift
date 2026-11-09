@@ -8,40 +8,40 @@ import SwiftUI
 /// pink (hue 325) and colourless dark greys.
 /// - Light, 藤雾: a violet mist, never white. Grounds at L 0.93–0.98, softened by lightness rather than by warming the
 ///   hue, with violet-black ink.
-/// - Dark, 紫夜 (violet night): a deep indigo-violet ground with real chroma (≈0.035), so the purple is felt
-///   everywhere without any saturated field; moon-white text with a lavender cast; a light, cool wisteria accent; and
-///   a faint moonlight on the page (`Moonlight`). Nearer surfaces are lighter.
+/// - Dark, 漆夜 (lacquer night): a flat ink-violet near-black, like lacquer, with just enough chroma (≈0.024) to read
+///   as violet and no glow or gradient; the words in warm ivory, everything secondary in violet-grey; wisteria muted
+///   and kept to a few small marks. Layers separate by lightness steps of ≈0.03, hairlines do the rest.
 /// Every reading pair is at least 4.5:1; `ink4`, used only for timestamps and placeholders, is at least 3.4:1.
 enum Palette {
   // Grounds, from farthest to nearest.
-  static let canvas = Color(light: (0.928, 0.016, 302), dark: (0.170, 0.032, 288))
-  static let paper = Color(light: (0.962, 0.010, 302), dark: (0.200, 0.036, 288))
-  static let surface = Color(light: (0.976, 0.008, 302), dark: (0.240, 0.040, 288))
+  static let canvas = Color(light: (0.928, 0.016, 302), dark: (0.140, 0.022, 298))
+  static let paper = Color(light: (0.962, 0.010, 302), dark: (0.172, 0.024, 298))
+  static let surface = Color(light: (0.976, 0.008, 302), dark: (0.205, 0.026, 298))
 
   // Interactive fills.
-  static let well = Color(light: (0.945, 0.014, 302), dark: (0.220, 0.038, 288))
-  static let hover = Color(light: (0.935, 0.018, 302), dark: (0.255, 0.042, 288))
-  static let select = Color(light: (0.905, 0.030, 296), dark: (0.300, 0.055, 288))
+  static let well = Color(light: (0.945, 0.014, 302), dark: (0.190, 0.025, 298))
+  static let hover = Color(light: (0.935, 0.018, 302), dark: (0.218, 0.027, 298))
+  static let select = Color(light: (0.905, 0.030, 296), dark: (0.250, 0.036, 298))
 
   // Hairlines.
-  static let lineSoft = Color(light: (0.930, 0.016, 302), dark: (0.240, 0.036, 288))
-  static let line = Color(light: (0.895, 0.022, 302), dark: (0.290, 0.040, 288))
-  static let line2 = Color(light: (0.850, 0.030, 302), dark: (0.350, 0.045, 288))
+  static let lineSoft = Color(light: (0.930, 0.016, 302), dark: (0.205, 0.022, 298))
+  static let line = Color(light: (0.895, 0.022, 302), dark: (0.255, 0.026, 298))
+  static let line2 = Color(light: (0.850, 0.030, 302), dark: (0.315, 0.030, 298))
 
   // Text: reading, secondary, labels, timestamps and placeholders.
-  static let ink = Color(light: (0.270, 0.040, 296), dark: (0.925, 0.018, 296))
-  static let ink2 = Color(light: (0.430, 0.038, 298), dark: (0.790, 0.030, 294))
-  static let ink3 = Color(light: (0.520, 0.034, 300), dark: (0.680, 0.036, 292))
-  static let ink4 = Color(light: (0.585, 0.030, 302), dark: (0.575, 0.040, 290))
+  static let ink = Color(light: (0.270, 0.040, 296), dark: (0.905, 0.014, 85))
+  static let ink2 = Color(light: (0.430, 0.038, 298), dark: (0.770, 0.016, 300))
+  static let ink3 = Color(light: (0.520, 0.034, 300), dark: (0.655, 0.022, 300))
+  static let ink4 = Color(light: (0.585, 0.030, 302), dark: (0.555, 0.026, 300))
 
-  // Wisteria, the accent. In the dark it is light and cool, like the flower under the moon.
-  static let wisteria = Color(light: (0.505, 0.140, 292), dark: (0.700, 0.120, 292))
-  static let wisteriaHover = Color(light: (0.460, 0.135, 292), dark: (0.750, 0.110, 292))
-  static let wisteriaPressed = Color(light: (0.420, 0.125, 292), dark: (0.650, 0.115, 292))
-  static let wisteriaSoft = Color(light: (0.915, 0.034, 296), dark: (0.290, 0.060, 290))
-  static let wisteriaSoftHover = Color(light: (0.895, 0.042, 295), dark: (0.320, 0.068, 290))
-  static let wisteriaInk = Color(light: (0.430, 0.125, 292), dark: (0.820, 0.080, 294))
-  static let petal = Color(light: (0.690, 0.095, 296), dark: (0.740, 0.090, 296))
+  // Wisteria, the accent. In the dark it is muted, used only for small marks.
+  static let wisteria = Color(light: (0.505, 0.140, 292), dark: (0.660, 0.090, 295))
+  static let wisteriaHover = Color(light: (0.460, 0.135, 292), dark: (0.710, 0.085, 295))
+  static let wisteriaPressed = Color(light: (0.420, 0.125, 292), dark: (0.610, 0.088, 295))
+  static let wisteriaSoft = Color(light: (0.915, 0.034, 296), dark: (0.232, 0.034, 298))
+  static let wisteriaSoftHover = Color(light: (0.895, 0.042, 295), dark: (0.260, 0.040, 298))
+  static let wisteriaInk = Color(light: (0.430, 0.125, 292), dark: (0.790, 0.065, 296))
+  static let petal = Color(light: (0.690, 0.095, 296), dark: (0.640, 0.075, 296))
 
   // States: waiting, done, failed.
   static let fog = Color(light: (0.550, 0.055, 275), dark: (0.740, 0.050, 275))
@@ -50,11 +50,9 @@ enum Palette {
   static let roseSoft = Color(light: (0.935, 0.025, 10), dark: (0.270, 0.045, 5))
   static let roseInk = Color(light: (0.460, 0.120, 10), dark: (0.810, 0.080, 10))
 
-  /// The light at the top of the page in the dark theme; nothing in light.
-  static let moonlight = Color(light: (0.962, 0.0, 302), dark: (0.520, 0.110, 290))
 
   /// Shadows and the veil behind a floating panel stay dark in both themes.
-  static let shadow = Color(light: (0.270, 0.040, 296), dark: (0.060, 0.020, 288))
+  static let shadow = Color(light: (0.270, 0.040, 296), dark: (0.040, 0.010, 298))
 }
 
 /// Sizes. One reading size for everyone (no dramatic scale); labels are small but legible.

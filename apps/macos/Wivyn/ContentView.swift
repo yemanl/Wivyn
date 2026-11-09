@@ -77,7 +77,7 @@ struct ContentView: View {
 
   private var page: some View {
     detail
-      .background { ZStack { Palette.paper; Moonlight() } }
+      .background { Palette.paper }
       // A scroll view on macOS draws its content into the toolbar's area for the scroll edge effect; the page clips it
       // so the transcript ends at the card's edge.
       .clipShape(.rect(cornerRadius: Metrics.radius))
