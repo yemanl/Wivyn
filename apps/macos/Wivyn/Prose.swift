@@ -196,6 +196,15 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   // MARK: Selection
 
   /// A selection belongs to the reply being read; leaving it for another clears it, so two replies never both look selected.
+  // A panel floating over this text keeps the arrow.
+  override func mouseMoved(with event: NSEvent) {
+    if PanelCover.covers(event) { NSCursor.arrow.set() } else { super.mouseMoved(with: event) }
+  }
+
+  override func cursorUpdate(with event: NSEvent) {
+    if PanelCover.covers(event) { NSCursor.arrow.set() } else { super.cursorUpdate(with: event) }
+  }
+
   override func resignFirstResponder() -> Bool {
     setSelectedRange(NSRange(location: 0, length: 0))
     return super.resignFirstResponder()

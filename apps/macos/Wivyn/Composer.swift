@@ -18,7 +18,7 @@ struct Composer: View {
   /// The tray runs this far past the reading column on each side.
   static let bleed: CGFloat = 14
 
-  private enum Panel { case project, context, model }
+  private enum Panel { case project, context, model, thinking }
 
   @Environment(Session.self) private var session
   @AppStorage(Thinking.key) private var thinking = Thinking.medium
@@ -81,8 +81,7 @@ struct Composer: View {
   private var sheet: some View {
     VStack(alignment: .leading, spacing: 0) {
       if !attachments.isEmpty { tray }
-      // The two keys stay on the last line however tall the text grows.
-      HStack(alignment: .bottom, spacing: 6) {
+      SheetLayout {
         SheetKey(symbol: "plus", help: "添加文件或图片", action: attach)
         ComposerInput(text: $text, minLines: roomy ? 3 : 1, proxy: proxy, onTrigger: { trigger = $0 }, onKey: key, onPaste: take, onFocus: { focused = $0 })
           .overlay(alignment: .topLeading) {
@@ -91,10 +90,8 @@ struct Composer: View {
                 .frame(height: Prose.lineHeight).allowsHitTesting(false)
             }
           }
-          .padding(.vertical, 3)
         Seal(running: running, ready: ready, action: running ? session.stop : send)
       }
-      .padding(8)
     }
     // The edge is drawn under the sheet's content, so nothing that floats from it is crossed by it.
     .background {
@@ -187,7 +184,12 @@ struct Composer: View {
         }
         if model != nil {
           RailRule()
-          ThinkingDial(level: $thinking).padding(.leading, 7).padding(.trailing, 6)
+          RailButton(active: panel == .thinking, help: "回答前想多久", action: { toggle(.thinking) }) {
+            ThinkingMeter(level: thinking)
+            Text(thinking.title).foregroundStyle(Palette.ink2)
+          }
+          .accessibilityLabel("Thinking \(thinking.title)")
+          .floating(panel == .thinking, edge: .trailing, close: close) { ThinkingPanel(level: $thinking) }
         }
       }
     }
@@ -333,6 +335,7 @@ struct Composer: View {
     case "project": panel = .project
     case "context": panel = .context
     case "model": panel = .model
+    case "thinking": panel = .thinking
     default: break
     }
   }
@@ -408,6 +411,41 @@ private struct AttachmentTile: View {
   }
 }
 
+/// Lays out the sheet's three parts: the attach key, the text, the seal. One line of text sits between the keys. Text
+/// that needs more takes the sheet's full width, and the keys move to a row of their own under it, so nothing is left
+/// empty beside a long draft. Which of the two it is follows from the text and the width alone.
+private struct SheetLayout: Layout {
+  private let key: CGFloat = 28, pad: CGFloat = 8, gap: CGFloat = 6, margin: CGFloat = 10
+
+  /// The text's height when the text has the full width, or nil while one line fits between the keys.
+  private func stacked(_ text: LayoutSubview, width: CGFloat) -> CGFloat? {
+    let between = text.sizeThatFits(ProposedViewSize(width: width - (pad + key + gap) * 2, height: nil)).height
+    if between <= Prose.lineHeight + 0.5 { return nil }
+    return text.sizeThatFits(ProposedViewSize(width: width - margin * 2, height: nil)).height
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width ?? 480
+    guard subviews.count == 3 else { return CGSize(width: width, height: key + pad * 2) }
+    if let height = stacked(subviews[1], width: width) { return CGSize(width: width, height: margin + height + gap + key + pad) }
+    return CGSize(width: width, height: key + pad * 2)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard subviews.count == 3 else { return }
+    let square = ProposedViewSize(width: key, height: key)
+    let keys = bounds.maxY - pad - key
+    subviews[0].place(at: CGPoint(x: bounds.minX + pad, y: keys), proposal: square)
+    subviews[2].place(at: CGPoint(x: bounds.maxX - pad - key, y: keys), proposal: square)
+    if let height = stacked(subviews[1], width: bounds.width) {
+      subviews[1].place(at: CGPoint(x: bounds.minX + margin, y: bounds.minY + margin), proposal: ProposedViewSize(width: bounds.width - margin * 2, height: height))
+    } else {
+      subviews[1].place(at: CGPoint(x: bounds.minX + pad + key + gap, y: bounds.midY - Prose.lineHeight / 2),
+        proposal: ProposedViewSize(width: bounds.width - (pad + key + gap) * 2, height: Prose.lineHeight))
+    }
+  }
+}
+
 /// A quiet control on the rail: its ground only shows under the pointer, or while its panel is open.
 private struct RailButton<Label: View>: View {
   var active = false
@@ -423,7 +461,8 @@ private struct RailButton<Label: View>: View {
         .foregroundStyle(active || hovered ? Palette.ink2 : Palette.ink3)
         .padding(.horizontal, 7)
         .frame(height: 24)
-        .background(active ? Palette.select : hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
+        // The rail lies on `well`, where the plain hover fill would not show.
+        .background(active || hovered ? Palette.select : .clear, in: .rect(cornerRadius: 7))
         .contentShape(.rect)
     }
     .buttonStyle(.plain)

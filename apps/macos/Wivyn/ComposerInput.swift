@@ -61,6 +61,7 @@ struct ComposerInput: NSViewRepresentable {
     view.textContainer?.lineFragmentPadding = 0
     view.typingAttributes = InputView.attributes
     view.insertionPointColor = NSColor(Palette.wisteria)
+    view.selectedTextAttributes = [.backgroundColor: NSColor(Palette.select)]
     view.string = text
     view.setAccessibilityLabel("消息")
     proxy.view = view
@@ -178,6 +179,15 @@ private final class InputView: NSTextView {
 
   override func paste(_ sender: Any?) {
     if onPaste?(.general) != true { pasteAsPlainText(sender) }
+  }
+
+  // A panel floating over this text keeps the arrow.
+  override func mouseMoved(with event: NSEvent) {
+    if PanelCover.covers(event) { NSCursor.arrow.set() } else { super.mouseMoved(with: event) }
+  }
+
+  override func cursorUpdate(with event: NSEvent) {
+    if PanelCover.covers(event) { NSCursor.arrow.set() } else { super.cursorUpdate(with: event) }
   }
 
   override func viewDidMoveToWindow() {

@@ -8,25 +8,19 @@ enum Thinking: Int, CaseIterable, Identifiable {
   static let key = "thinking"
   var id: Self { self }
 
+  /// In English, as the makers name them.
   var title: String {
     switch self {
-    case .off: "关"
-    case .light: "浅"
-    case .medium: "中"
-    case .deep: "深"
-    case .utmost: "极"
+    case .off: "Off"
+    case .light: "Low"
+    case .medium: "Medium"
+    case .deep: "High"
+    case .utmost: "Max"
     }
   }
 
-  var note: String {
-    switch self {
-    case .off: "不思考，直接回答，最快"
-    case .light: "略想一下，日常的问题够用"
-    case .medium: "想清楚再回答"
-    case .deep: "反复推敲，适合难题和大的改动"
-    case .utmost: "不计时间，想到底"
-    }
-  }
+  /// On the scale, where five words must fit.
+  var short: String { self == .medium ? "Med" : title }
 }
 
 // MARK: Floating
@@ -84,37 +78,58 @@ private struct OutsideClick: NSViewRepresentable {
       super.viewDidMoveToWindow()
       stop()
       guard window != nil else { return }
+      PanelCover.panels.append(self)
       monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
         if let self, event.window === window, !bounds.contains(convert(event.locationInWindow, from: nil)) { action?(event) }
         return event
       }
     }
 
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
+
     func stop() {
+      PanelCover.panels.removeAll { $0 === self }
       if let monitor { NSEvent.removeMonitor(monitor) }
       monitor = nil
     }
   }
 }
 
-/// One row of a panel's list.
+/// The panels on screen. A text view lying under one must not show its I-beam through it, so the app's text views ask
+/// here before they set their cursor.
+@MainActor enum PanelCover {
+  fileprivate static var panels: [NSView] = []
+
+  static func covers(_ event: NSEvent) -> Bool {
+    panels.contains { $0.window === event.window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) }
+  }
+}
+
+/// One row of a panel's list. The highlight follows the pointer, as in a menu; the current choice is told by a tick.
 private struct PanelRow<Content: View>: View {
-  var selected = false
+  var current: Bool?
   let action: () -> Void
   @ViewBuilder let content: Content
   @State private var hovered = false
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 8) { content }
-        .padding(.horizontal, 8)
-        .frame(height: 30)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? Palette.select : hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
-        .contentShape(.rect)
+      HStack(spacing: 8) {
+        content
+        if let current {
+          Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Palette.wisteria)
+            .frame(width: 12).opacity(current ? 1 : 0)
+        }
+      }
+      .padding(.horizontal, 8)
+      .frame(height: 30)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(hovered ? Palette.select : .clear, in: .rect(cornerRadius: 7))
+      .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
+    .accessibilityAddTraits(current == true ? .isSelected : [])
   }
 }
 
@@ -200,7 +215,7 @@ struct ModelPanel: View {
         ForEach(providers, id: \.name) { provider in
           PanelLabel(text: provider.name)
           ForEach(provider.models, id: \.self) { model in
-            PanelRow(selected: model == current, action: { choose(model) }) {
+            PanelRow(current: model == current, action: { choose(model) }) {
               ModelMark(model: model, size: 15)
               Text(model.label).font(.system(size: Metrics.ui, weight: model == current ? .medium : .regular)).foregroundStyle(Palette.ink).lineLimit(1)
               Spacer(minLength: 16)
@@ -208,7 +223,6 @@ struct ModelPanel: View {
                 Text(compact(window)).font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink4)
               }
             }
-            .accessibilityAddTraits(model == current ? .isSelected : [])
           }
         }
       }
@@ -217,58 +231,104 @@ struct ModelPanel: View {
     .scrollIndicators(.never)
     .frame(maxHeight: 420)
     .fixedSize(horizontal: false, vertical: true)
-    .frame(width: 264)
+    .frame(width: 276)
   }
 }
 
-/// How long the model thinks, set where it is read: a five-stop scale on the rail, dragged or clicked, with the level
-/// in a word beside it.
-struct ThinkingDial: View {
-  @Binding var level: Thinking
-  @State private var hovered = false
-  private let width: CGFloat = 62
-  private let inset: CGFloat = 6
+/// The thinking level at a glance: four bars that rise like the scale they stand for, lit up to the level.
+struct ThinkingMeter: View {
+  let level: Thinking
 
   var body: some View {
-    HStack(spacing: 7) {
-      Text("思考").foregroundStyle(Palette.ink4)
-      scale
-      Text(level.title).fontWeight(.medium).foregroundStyle(level == .off ? Palette.ink4 : Palette.wisteriaInk).frame(width: 13)
+    HStack(alignment: .bottom, spacing: 2) {
+      ForEach(1..<Thinking.allCases.count, id: \.self) { bar in
+        RoundedRectangle(cornerRadius: 1)
+          .fill(bar <= level.rawValue ? Palette.wisteria : Palette.line2)
+          .frame(width: 3, height: 3 + CGFloat(bar) * 2)
+      }
     }
-    .font(.system(size: Metrics.label))
-    .onHover { hovered = $0 }
-    .help(level.note)
+    .frame(height: 11, alignment: .bottom)
+    .animation(.easeOut(duration: 0.15), value: level)
+    .accessibilityHidden(true)
+  }
+}
+
+/// A scale that widens toward Max, so the track itself says more thinking is more: the wedge fills to the knob, the
+/// five stops are named under it, and the knob snaps to them.
+struct ThinkingPanel: View {
+  @Binding var level: Thinking
+  private let inset: CGFloat = 12
+  private let last = CGFloat(Thinking.allCases.count - 1)
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .firstTextBaseline) {
+        Text("Thinking").font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2)
+        Spacer()
+        Text(level.title).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(level == .off ? Palette.ink3 : Palette.wisteriaInk)
+          .contentTransition(.opacity)
+      }
+      scale
+    }
+    .padding(.horizontal, 14)
+    .padding(.top, 13)
+    .padding(.bottom, 11)
+    .frame(width: 252)
+  }
+
+  private var scale: some View {
+    GeometryReader { geometry in
+      let step = (geometry.size.width - inset * 2) / last
+      let x = { (stop: Thinking) in inset + step * CGFloat(stop.rawValue) }
+      ZStack(alignment: .topLeading) {
+        Wedge().fill(Palette.line2).frame(width: step * last, height: 12).offset(x: inset, y: 4)
+        Wedge().fill(Palette.wisteria).frame(width: step * last, height: 12)
+          .mask(alignment: .leading) { Rectangle().frame(width: step * CGFloat(level.rawValue)) }
+          .offset(x: inset, y: 4)
+        ForEach(Thinking.allCases) { stop in
+          // A notch at each stop, cut in the ground's colour so it shows on the lit and the unlit wedge alike.
+          Rectangle().fill(Palette.surface).frame(width: 1.5, height: 12).position(x: x(stop), y: 10)
+            .opacity(stop == .off || stop == .utmost ? 0 : 1)
+          Text(stop.short)
+            .font(.system(size: 10.5, weight: stop == level ? .semibold : .regular))
+            .foregroundStyle(stop == level ? Palette.ink : Palette.ink4)
+            .position(x: x(stop), y: 34)
+        }
+        Circle().fill(Palette.surface)
+          .overlay(Circle().strokeBorder(Palette.line2, lineWidth: 0.5))
+          .overlay(Circle().fill(Palette.wisteria).frame(width: 6, height: 6))
+          .shadow(color: Palette.shadow.opacity(0.22), radius: 2.5, y: 1)
+          .frame(width: 18, height: 18)
+          .position(x: x(level), y: 10)
+      }
+      .contentShape(.rect)
+      .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+        let stop = Int(((value.location.x - inset) / step).rounded())
+        level = Thinking(rawValue: min(max(stop, 0), Int(last))) ?? level
+      })
+    }
+    .frame(height: 42)
+    .animation(.snappy(duration: 0.18), value: level)
     .accessibilityElement()
-    .accessibilityLabel("思考")
+    .accessibilityLabel("Thinking")
     .accessibilityValue(level.title)
     .accessibilityAdjustableAction { direction in
       level = Thinking(rawValue: level.rawValue + (direction == .increment ? 1 : -1)) ?? level
     }
   }
+}
 
-  private var scale: some View {
-    let step = (width - inset * 2) / CGFloat(Thinking.allCases.count - 1)
-    let x = { (stop: Thinking) in inset + step * CGFloat(stop.rawValue) }
-    return ZStack(alignment: .topLeading) {
-      Capsule().fill(Palette.line2).frame(width: step * 4, height: 1.5).offset(x: inset, y: 11.25)
-      Capsule().fill(Palette.wisteria).frame(width: step * CGFloat(level.rawValue), height: 1.5).offset(x: inset, y: 11.25)
-      ForEach(Thinking.allCases) { stop in
-        Circle().fill(stop.rawValue <= level.rawValue ? Palette.wisteria : Palette.ink4.opacity(0.55))
-          .frame(width: 3, height: 3).position(x: x(stop), y: 12)
-      }
-      Circle().fill(Palette.surface)
-        .overlay(Circle().strokeBorder(Palette.wisteria, lineWidth: 1.5))
-        .frame(width: hovered ? 11 : 9, height: hovered ? 11 : 9)
-        .position(x: x(level), y: 12)
-    }
-    .frame(width: width, height: 24)
-    .contentShape(.rect)
-    .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-      let stop = Int(((value.location.x - inset) / step).rounded())
-      level = Thinking(rawValue: min(max(stop, 0), Thinking.allCases.count - 1)) ?? level
-    })
-    .animation(.snappy(duration: 0.16), value: level)
-    .animation(.easeOut(duration: 0.12), value: hovered)
+/// A track that grows from a hairline at its start to its full height at its end, round at both.
+private struct Wedge: Shape {
+  func path(in rect: CGRect) -> Path {
+    let thin: CGFloat = 1.25, thick = rect.height / 2
+    var path = Path()
+    path.move(to: CGPoint(x: rect.minX + thin, y: rect.midY - thin))
+    path.addLine(to: CGPoint(x: rect.maxX - thick, y: rect.minY))
+    path.addArc(center: CGPoint(x: rect.maxX - thick, y: rect.midY), radius: thick, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+    path.addLine(to: CGPoint(x: rect.minX + thin, y: rect.midY + thin))
+    path.addArc(center: CGPoint(x: rect.minX + thin, y: rect.midY), radius: thin, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+    return path
   }
 }
 
@@ -354,13 +414,11 @@ struct ProjectPanel: View {
       if !recent.isEmpty {
         PanelLabel(text: "项目")
         ForEach(recent, id: \.cwd) { project in
-          PanelRow(action: { choose(project.cwd) }) {
+          PanelRow(current: project.cwd == current?.cwd, action: { choose(project.cwd) }) {
             Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(Palette.ink3).frame(width: 16)
             Text(URL(filePath: project.cwd).lastPathComponent).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink).lineLimit(1)
             Text(abbreviated(project.cwd)).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).lineLimit(1).truncationMode(.head)
             Spacer(minLength: 8)
-            Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.wisteria)
-              .opacity(project.cwd == current?.cwd ? 1 : 0)
           }
         }
         Hairline().padding(.vertical, 5).padding(.horizontal, 8)
