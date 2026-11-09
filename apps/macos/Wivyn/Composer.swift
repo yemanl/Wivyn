@@ -1,13 +1,48 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import WivynKit
 
-/// Where the owner writes. A white sheet with a hairline, the send control inside it.
+/// Where the owner writes: a sheet of letter paper. What goes with the letter lies on it, the words follow, and the
+/// foot is where it is addressed and sealed: the project it is about, how full the context is, who reads it and how
+/// long they think, and the seal that sends it.
 struct Composer: View {
+  let conversation: Conversation
   /// Wivyn's task list rides on the sheet's top edge, so the two read as one object.
   var todos: [Todo] = []
   var placeholder = "和 Wivyn 说点什么…"
+  /// A new conversation opens on a taller sheet: there is nothing above it to read.
+  var roomy = false
+
+  /// The sheet runs this far past the reading column on each side, so its words start where the column's do.
+  static let bleed: CGFloat = 14
+
+  private enum Panel { case project, context, model }
+
+  @Environment(Session.self) private var session
+  @AppStorage(Thinking.key) private var thinking = Thinking.medium
   @State private var text = ""
-  @FocusState private var focused: Bool
+  @State private var attachments: [Attachment] = []
+  @State private var notice: String?
+  @State private var focused = false
+  @State private var dropping = false
+  @State private var panel: Panel?
+  /// The press that closed a panel, which then reaches the panel's own button and must not open it again.
+  @State private var dismissed: (panel: Panel?, press: Int)?
+  @State private var trigger: Trigger?
+  @State private var suggestions: [Suggestion] = []
+  @State private var picked = 0
+  /// Escape puts the suggestions away until the word that raised them is left.
+  @State private var hushed = false
+  @State private var proxy = ComposerProxy()
+
+  private var running: Bool { conversation.turns.last?.status == .pending }
+  private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
+  private var project: ConversationProject? { session.selected?.project }
+  private var model: ComposerModel? {
+    guard let composer = conversation.composer else { return nil }
+    return composer.models.first { $0.id == composer.current && (composer.currentProvider == nil || $0.provider == composer.currentProvider) }
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -15,58 +50,403 @@ struct Composer: View {
         TodoStrip(todos: todos)
         Rectangle().fill(Palette.lineSoft).frame(height: 0.5)
       }
-      sheet.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
+      if !attachments.isEmpty { tray }
+      ComposerInput(text: $text, minLines: roomy ? 3 : 1, proxy: proxy, onTrigger: { trigger = $0 }, onKey: key, onPaste: take, onFocus: { focused = $0 })
+        .overlay(alignment: .topLeading) {
+          if text.isEmpty {
+            Text(placeholder).font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink4)
+              .frame(height: Prose.lineHeight).allowsHitTesting(false)
+          }
+        }
+        .padding(.horizontal, Self.bleed)
+        .padding(.top, 12)
+      foot.padding(8)
     }
-    .background(Palette.surface, in: .rect(cornerRadius: 14))
-    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? Palette.petal : Palette.line2, lineWidth: focused ? 1 : 0.5))
+    // The edge is drawn under the sheet's content, so a panel that opens from the foot is not crossed by it.
+    .background {
+      RoundedRectangle(cornerRadius: 16).fill(Palette.surface)
+      RoundedRectangle(cornerRadius: 16).strokeBorder(focused ? Palette.petal : Palette.line2, lineWidth: focused ? 1 : 0.5)
+    }
+    .overlay { if dropping { landing } }
     .shadow(color: Palette.shadow.opacity(0.05), radius: 12, y: 4)
+    .floating(!suggestions.isEmpty, fill: true, close: { _ in hush() }) {
+      SuggestionPanel(title: trigger?.kind == .command ? "Skill" : "文件 · \(project.map { URL(filePath: $0.cwd).lastPathComponent } ?? "")",
+        suggestions: suggestions, picked: picked, hover: { picked = $0 }, accept: accept)
+    }
+    .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+      for provider in providers {
+        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+          if let url { Task { @MainActor in add([url]) } }
+        }
+      }
+      return true
+    }
+    .task(id: trigger) { await suggest() }
     .animation(.easeOut(duration: 0.15), value: focused)
+    .animation(.easeOut(duration: 0.15), value: dropping)
+    .animation(.easeOut(duration: 0.18), value: attachments.map(\.id))
+    .onAppear(perform: preset)
   }
 
-  private var sheet: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      TextField(placeholder, text: $text, axis: .vertical)
-        .textFieldStyle(.plain)
-        .font(.system(size: Metrics.body))
-        .lineSpacing(Metrics.bodyLeading)
-        .tracking(Metrics.bodyTracking)
-        .foregroundStyle(Palette.ink)
-        .lineLimit(1...10)
-        .focused($focused)
+  // MARK: The tray
 
-      HStack(spacing: 4) {
-        ComposerChip(symbol: "paperclip", title: nil)
-        ComposerChip(symbol: "folder", title: "Wivyn")
-        Spacer()
-        ComposerChip(symbol: nil, title: "Opus 5.5")
-        Button {} label: {
-          Image(systemName: "arrow.up")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(text.isEmpty ? Palette.ink4 : .white)
-            .frame(width: 24, height: 24)
-            .background(text.isEmpty ? Palette.line : Palette.wisteria, in: .circle)
+  private var tray: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      ScrollView(.horizontal) {
+        HStack(spacing: 8) {
+          ForEach(attachments) { attachment in
+            AttachmentTile(attachment: attachment) { attachments.removeAll { $0.id == attachment.id } }
+              .transition(.scale(scale: 0.9).combined(with: .opacity))
+          }
         }
-        .buttonStyle(.plain)
-        .disabled(text.isEmpty)
+        // Room for the remove marks, which sit on the tiles' corners.
+        .padding(.top, 6).padding(.trailing, 6)
       }
+      .scrollIndicators(.never)
+      if let caution {
+        Text(caution).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk)
+      }
+    }
+    .padding(.horizontal, Self.bleed)
+    .padding(.top, 6)
+  }
+
+  /// What the owner should know about what lies on the sheet.
+  private var caution: String? {
+    if let notice { return notice }
+    if let model, conversation.composer?.images == false, attachments.contains(where: { $0.image != nil }) { return "\(model.label) 看不了图片" }
+    return nil
+  }
+
+  private var landing: some View {
+    RoundedRectangle(cornerRadius: 16).fill(Palette.wisteriaSoft.opacity(0.92))
+      .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.petal, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+      .overlay {
+        Label("松手，放在信纸上", systemImage: "arrow.down.to.line")
+          .font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.wisteriaInk)
+      }
+      .transition(.opacity)
+  }
+
+  // MARK: The foot
+
+  private var foot: some View {
+    HStack(spacing: 2) {
+      FootButton(help: "添加文件或图片", action: attach) {
+        Image(systemName: "paperclip").font(.system(size: 13))
+      }
+      .accessibilityLabel("添加文件或图片")
+
+      FootButton(active: panel == .project, help: project?.cwd ?? "选一个项目文件夹，Wivyn 就在里面干活", action: { toggle(.project) }) {
+        Image(systemName: "folder").font(.system(size: 12))
+        if let project {
+          Text(URL(filePath: project.cwd).lastPathComponent)
+          if let branch = project.branch {
+            Text(branch).foregroundStyle(Palette.ink4)
+          }
+        }
+      }
+      .accessibilityLabel(project.map { "项目 \(URL(filePath: $0.cwd).lastPathComponent)" } ?? "选择项目")
+      .floating(panel == .project, close: close) {
+        ProjectPanel(current: project, recent: recent) { session.setProject($0); panel = nil }
+      }
+
+      Spacer(minLength: 8)
+
+      if let context = conversation.composer?.context, context.tokens > 0 {
+        FootButton(active: panel == .context, help: "上下文用了 \(compact(context.tokens))，共 \(compact(context.limit))", action: { toggle(.context) }) {
+          ContextGauge(context: context)
+          Text(context.fraction.formatted(.percent.precision(.fractionLength(0)))).font(.system(size: Metrics.meta).monospacedDigit())
+        }
+        .accessibilityLabel("上下文")
+        .floating(panel == .context, edge: .trailing, close: close) { ContextPanel(context: context) }
+      }
+
+      if let composer = conversation.composer {
+        FootButton(active: panel == .model, help: "模型和思考", action: { toggle(.model) }) {
+          if let model {
+            Text(model.label)
+            Raceme(level: thinking).padding(.leading, 1)
+          } else {
+            Text("还没有模型").foregroundStyle(Palette.roseInk)
+          }
+        }
+        .accessibilityLabel(model.map { "模型 \($0.label)，思考 \(thinking.title)" } ?? "还没有模型")
+        .floating(panel == .model, edge: .trailing, close: close) {
+          ModelPanel(models: composer.models, current: model, thinking: $thinking) { session.choose($0) }
+        }
+      }
+
+      Seal(running: running, ready: ready, action: running ? session.stop : send).padding(.leading, 6)
+    }
+  }
+
+  /// Projects of other conversations, the nearest first.
+  private var recent: [ConversationProject] {
+    var seen = Set<String>()
+    return session.conversations.compactMap(\.project).filter { seen.insert($0.cwd).inserted }
+  }
+
+  private func toggle(_ which: Panel) {
+    if let dismissed, dismissed.panel == which, dismissed.press == NSApp.currentEvent?.eventNumber { return }
+    panel = panel == which ? nil : which
+  }
+
+  private func close(_ press: NSEvent) {
+    dismissed = (panel, press.eventNumber)
+    panel = nil
+  }
+
+  // MARK: Keys and suggestions
+
+  private func key(_ key: ComposerKey) -> Bool {
+    if !suggestions.isEmpty {
+      switch key {
+      case .up: picked = (picked + suggestions.count - 1) % suggestions.count
+      case .down: picked = (picked + 1) % suggestions.count
+      case .enter, .tab: accept(suggestions[picked])
+      case .escape: hush()
+      }
+      return true
+    }
+    switch key {
+    case .enter:
+      if !running { send() }
+      return true
+    case .escape where panel != nil:
+      panel = nil
+      return true
+    default: return false
+    }
+  }
+
+  private func hush() {
+    hushed = true
+    suggestions = []
+  }
+
+  private func suggest() async {
+    guard let trigger else {
+      suggestions = []
+      hushed = false
+      return
+    }
+    guard !hushed else { return }
+    let found: [Suggestion]
+    switch trigger.kind {
+    case .mention:
+      found = await session.files(trigger.query).prefix(7).map { path in
+        let url = URL(filePath: path, relativeTo: nil)
+        return Suggestion(symbol: symbol(for: path), title: url.lastPathComponent, detail: (path as NSString).deletingLastPathComponent, insert: "@\(path)")
+      }
+    case .command:
+      found = conversation.skills.filter { trigger.query.isEmpty || $0.name.localizedCaseInsensitiveContains(trigger.query) }.prefix(7).map {
+        Suggestion(symbol: "sparkle", title: "/\($0.name)", detail: $0.description, insert: "/\($0.name)")
+      }
+    }
+    guard !Task.isCancelled else { return }
+    suggestions = found
+    picked = 0
+  }
+
+  private func accept(_ suggestion: Suggestion) {
+    guard let trigger else { return }
+    proxy.replace(trigger.range, with: suggestion.insert + " ")
+    proxy.focus()
+  }
+
+  // MARK: Sending and attachments
+
+  private func send() {
+    let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard ready, session.send(message) else { return }
+    text = ""
+    attachments = []
+  }
+
+  private func attach() {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = true
+    panel.prompt = "添加"
+    if panel.runModal() == .OK { add(panel.urls) }
+    proxy.focus()
+  }
+
+  /// A paste that is a file or an image lands in the tray; anything else is text for the text view.
+  private func take(_ pasteboard: NSPasteboard) -> Bool {
+    if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+      add(urls)
+      return true
+    }
+    if pasteboard.string(forType: .string) == nil, let image = NSImage(pasteboard: pasteboard) {
+      add(Attachment(name: "粘贴的图片", detail: "", image: image, symbol: "photo"))
+      return true
+    }
+    return false
+  }
+
+  private func add(_ urls: [URL]) {
+    for url in urls {
+      let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isDirectoryKey])
+      let image = values?.contentType?.conforms(to: .image) == true ? NSImage(contentsOf: url) : nil
+      let size = values?.fileSize.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
+      add(Attachment(name: url.lastPathComponent, detail: values?.isDirectory == true ? "文件夹" : size ?? "", image: image,
+        symbol: values?.isDirectory == true ? "folder" : symbol(for: url.lastPathComponent)))
+    }
+  }
+
+  private func add(_ attachment: Attachment) {
+    // The protocol's IMAGE_LIMITS.count.
+    if attachment.image != nil, attachments.count(where: { $0.image != nil }) >= 4 {
+      notice = "一条消息最多带 4 张图片"
+      Task {
+        try? await Task.sleep(for: .seconds(3))
+        notice = nil
+      }
+      return
+    }
+    attachments.append(attachment)
+  }
+
+  /// `-composer <state>` opens the sample on one of the composer's states, for looking at it directly.
+  private func preset() {
+    guard session.design, let state = UserDefaults.standard.string(forKey: "composer") else { return }
+    switch state {
+    case "long": text = "把 CoreCommand 里找 node 的那段拆出来，顺序是：\n1. 先看 WIVYN_NODE\n2. 再看 fnm 固定的那个版本\n3. 都没有就直接报错，别悄悄退回系统的 node\n\n改完跑一遍 WivynKit 的测试，结果贴给我。"
+    case "files": attachments = DesignFixtures.attachments
+    case "mention": text = "这两处重复的逻辑能不能合并：@Comp"
+    case "command": text = "/"
+    case "project": panel = .project
+    case "context": panel = .context
+    case "model": panel = .model
+    default: break
     }
   }
 }
 
-private struct ComposerChip: View {
-  let symbol: String?
-  let title: String?
+/// A file or an image that goes with the message.
+struct Attachment: Identifiable {
+  let id = UUID()
+  let name: String
+  let detail: String
+  let image: NSImage?
+  let symbol: String
+}
+
+/// The icon a file goes by, from its name.
+func symbol(for name: String) -> String {
+  switch (name as NSString).pathExtension.lowercased() {
+  case "swift", "ts", "tsx", "js", "mjs", "py", "rs", "go", "c", "h", "cpp", "sh", "json", "yaml", "yml", "toml", "html", "css", "sql": "chevron.left.forwardslash.chevron.right"
+  case "md", "txt", "rtf": "text.alignleft"
+  case "pdf": "doc.richtext"
+  case "csv", "tsv", "xlsx", "numbers": "tablecells"
+  case "png", "jpg", "jpeg", "gif", "webp", "heic": "photo"
+  case "zip", "gz", "tar": "archivebox"
+  default: "doc"
+  }
+}
+
+/// One thing on the tray: an image as itself, a file as its icon, name and size. Both are the same height.
+private struct AttachmentTile: View {
+  let attachment: Attachment
+  let remove: () -> Void
+  @State private var hovered = false
+  private let side: CGFloat = 48
+
+  var body: some View {
+    Group {
+      if let image = attachment.image {
+        Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: side, height: side).clipShape(.rect(cornerRadius: 9))
+      } else {
+        HStack(spacing: 9) {
+          Image(systemName: attachment.symbol).font(.system(size: 12)).foregroundStyle(Palette.wisteriaInk)
+            .frame(width: 30, height: 30).background(Palette.wisteriaSoft, in: .rect(cornerRadius: 7))
+          VStack(alignment: .leading, spacing: 2) {
+            Text(attachment.name).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+            if !attachment.detail.isEmpty {
+              Text(attachment.detail).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+            }
+          }
+        }
+        .padding(.leading, 9).padding(.trailing, 12)
+        .frame(height: side)
+        .frame(maxWidth: 190)
+        .background(Palette.well, in: .rect(cornerRadius: 9))
+      }
+    }
+    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line, lineWidth: 0.5))
+    .overlay(alignment: .topTrailing) {
+      if hovered {
+        Button(action: remove) {
+          Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(Palette.surface)
+            .frame(width: 16, height: 16).background(Palette.ink2, in: .circle)
+            .overlay(Circle().strokeBorder(Palette.surface, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+        .offset(x: 6, y: -6)
+        .transition(.opacity)
+        .accessibilityLabel("移除 \(attachment.name)")
+      }
+    }
+    .onHover { hovered = $0 }
+    .animation(.easeOut(duration: 0.12), value: hovered)
+    .help(attachment.name)
+  }
+}
+
+/// A quiet control on the sheet's foot: its ground only shows under the pointer, or while its panel is open.
+private struct FootButton<Label: View>: View {
+  var active = false
+  let help: String
+  let action: () -> Void
+  @ViewBuilder let label: Label
   @State private var hovered = false
 
   var body: some View {
-    HStack(spacing: 5) {
-      if let symbol { Image(systemName: symbol).font(.system(size: Metrics.label)) }
-      if let title { Text(title).font(.system(size: Metrics.label)) }
+    Button(action: action) {
+      HStack(spacing: 5) { label }
+        .font(.system(size: Metrics.label))
+        .foregroundStyle(active || hovered ? Palette.ink2 : Palette.ink3)
+        .padding(.horizontal, 7)
+        .frame(height: 26)
+        .background(active ? Palette.select : hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
+        .contentShape(.rect)
     }
-    .foregroundStyle(Palette.ink3)
-    .padding(.horizontal, 7)
-    .frame(height: 24)
-    .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 6))
+    .buttonStyle(.plain)
     .onHover { hovered = $0 }
+    .help(help)
+  }
+}
+
+/// The seal: a rounded square, not a circle. It sends; while Wivyn works it is what stops it.
+private struct Seal: View {
+  let running: Bool
+  let ready: Bool
+  let action: () -> Void
+  @State private var hovered = false
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: running ? "stop.fill" : "arrow.up")
+        .font(.system(size: running ? 9.5 : 12, weight: .semibold))
+        .contentTransition(.symbolEffect(.replace))
+        .foregroundStyle(running ? Palette.wisteriaInk : ready ? Palette.paper : Palette.ink4)
+        .frame(width: 28, height: 28)
+        .background(ground, in: .rect(cornerRadius: 9))
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .disabled(!running && !ready)
+    .onHover { hovered = $0 }
+    .animation(.easeOut(duration: 0.15), value: running)
+    .animation(.easeOut(duration: 0.15), value: ready)
+    .help(running ? "停下这一轮" : "发送（↩）")
+    .accessibilityLabel(running ? "停止" : "发送")
+  }
+
+  private var ground: Color {
+    if running { return hovered ? Palette.wisteriaSoftHover : Palette.wisteriaSoft }
+    if ready { return hovered ? Palette.wisteriaHover : Palette.wisteria }
+    return Palette.well
   }
 }

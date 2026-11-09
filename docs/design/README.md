@@ -121,6 +121,20 @@ Wivyn's work between two messages never floods the column (`TraceView.swift`, `C
 - Output grounds are `well` with no border; boxes are never nested.
 - Answering, starting a plan and retrying are not wired to the core yet.
 
+### The composer
+
+A sheet of letter paper (`Composer.swift`, `ComposerInput.swift`, `ComposerPanels.swift`): what goes with the letter lies on it, the words follow, and the foot is where it is addressed and sealed.
+
+- **The sheet** is `surface` with 16pt corners and runs 14pt past the reading column on each side, so its words start where the column's do. One line when docked, growing to ten and then scrolling; three lines in a new conversation. The edge turns `petal` with the keyboard.
+- **The tray** holds attachments at one height (48pt): an image as itself, a file as an icon on `wisteria-soft`, its name and size. A remove mark shows under the pointer. A drop anywhere on the sheet lands there, and the sheet says so with a dashed `petal` edge.
+- **Keys**: Return sends, Shift+Return is a new line, and Return never sends while an input method composes. Mentions and the leading command are `wisteria-ink`.
+- **Suggestions** float above the sheet at its width: `@` lists the project's files (name, then folder), `/` as the first word lists Skills. ↑↓ move, Return or Tab takes one, Escape puts them away.
+- **The foot**, left to right: attach, the project (folder, name, branch), then the context gauge, the model, and the seal. Controls have no ground until the pointer is on them. All icons are SF Symbols outlines at one weight.
+- **Thinking is a raceme**: four buds beside the model's name that grow along the stem and light up with the level (关, 浅, 中, 深, 极). The model panel lists models by provider with their context windows and, under them, the same raceme as a five-stop slider that snaps.
+- **Context is an open arc**, never a ring (the ring is the task list's), with the percentage. It is `ink-3` while there is room, `fog` once old turns are about to be folded into a summary, `rose` when the window is nearly full; its panel shows the count, a bar with the folding mark, and one sentence.
+- **The seal** is a rounded square, not a circle: `wisteria` with an arrow when there is something to send, `well` when not, and a `wisteria-soft` stop square while Wivyn works.
+- **Panels** are drawn by the app (`surface`, hairline, the pop shadow), stand 8pt above what opened them and close on a press outside or Escape; no system popovers.
+
 ## Banned (墨紫 rules, kept by the owner)
 
 - Gold, amber or "lamp" warmth in any form.

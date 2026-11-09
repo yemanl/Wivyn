@@ -14,7 +14,7 @@ struct ConversationView: View {
           Text("Wivyn 记得你们之前说过的事。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
         }
         .padding(.bottom, 20)
-        Composer().frame(maxWidth: Metrics.column).padding(.horizontal, 32)
+        Composer(conversation: conversation, roomy: true).frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed)
         Spacer()
         Spacer()
       } else {
@@ -39,8 +39,8 @@ struct ConversationView: View {
           .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.bottom)
-        Composer(todos: docked, placeholder: asking ? "回答 Wivyn，或者选一个…" : "和 Wivyn 说点什么…")
-          .frame(maxWidth: Metrics.column).padding(.horizontal, 32).padding(.bottom, 18)
+        Composer(conversation: conversation, todos: docked, placeholder: asking ? "回答 Wivyn，或者选一个…" : "和 Wivyn 说点什么…")
+          .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

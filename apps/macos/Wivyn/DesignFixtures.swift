@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import WivynKit
 
 /// Sample data for designing without a model: launch with `-design YES`. Nothing here reaches the core.
@@ -36,6 +36,45 @@ enum DesignFixtures {
         plan: PlanState(conversationId: conversations[5].conversationId, on: true, ready: "plan-1")), nil)
     default: (Conversation(), nil)
     }
+  }
+
+  // MARK: The composer
+
+  /// The models on offer and how full each sample's context is: roomy, about to be folded, being folded.
+  static func composer(_ index: Int) -> ComposerValue {
+    let models = [
+      ComposerModel(id: "claude-fable-5-2", label: "Fable 5.2", provider: "anthropic", providerName: "Anthropic", contextWindow: 1_000_000),
+      ComposerModel(id: "claude-opus-5-5", label: "Opus 5.5", provider: "anthropic", providerName: "Anthropic", contextWindow: 200_000),
+      ComposerModel(id: "claude-haiku-5-5", label: "Haiku 5.5", provider: "anthropic", providerName: "Anthropic", contextWindow: 200_000),
+      ComposerModel(id: "deepseek-reasoner", label: "DeepSeek R1", provider: "deepseek", providerName: "DeepSeek", contextWindow: 64_000),
+      ComposerModel(id: "qwen3-coder", label: "Qwen3 Coder", provider: "ollama", providerName: "本机 Ollama", contextWindow: 256_000),
+    ]
+    let tokens = [76_400, 21_800, 0, 172_300, 9_600, 131_000][min(index, 5)]
+    let context = ComposerContext(tokens: tokens, reportedTokens: tokens, estimatedTokens: tokens, limit: 200_000,
+      compaction: .init(enabled: true, blockingAt: 184_000, backgroundAt: 170_000), compacting: index == 5)
+    return ComposerValue(conversationId: conversations[min(index, 5)].conversationId, models: models, current: "claude-opus-5-5", currentProvider: "anthropic", context: context, images: true)
+  }
+
+  static let skills = [
+    ("review", "把改动从头到尾看一遍，挑出真问题"), ("commit", "按仓库的习惯写提交信息并提交"), ("release-notes", "从提交里整理一份更新说明"),
+    ("weekly", "把这一周做过的事收成周记"), ("translate", "中英互译，保留术语和语气"),
+  ].map { FileSkill(name: $0.0, description: $0.1, path: "~/.wivyn/skills/\($0.0)/SKILL.md") }
+
+  static let files = [
+    "apps/macos/Wivyn/Composer.swift", "apps/macos/Wivyn/ComposerInput.swift", "apps/macos/Wivyn/ComposerPanels.swift", "apps/macos/Wivyn/CoreCommand.swift",
+    "apps/macos/Wivyn/ConversationView.swift", "apps/macos/Wivyn/Session.swift", "apps/macos/Wivyn/Theme.swift", "apps/core/src/modules/models/composer.test.ts",
+    "apps/core/src/runtime/serve.ts", "packages/protocol/src/modules/models.ts", "docs/STATUS.md", "AGENTS.md",
+  ]
+
+  /// Two files and, where this Mac has them, two of the system's own pictures: the repository ships no imagery.
+  @MainActor static var attachments: [Attachment] {
+    let pictures = ["Big Sur Coastline", "Big Sur Aerial"].compactMap { name in
+      NSImage(contentsOfFile: "/System/Library/Desktop Pictures/.thumbnails/\(name).heic").map { Attachment(name: "\(name).heic", detail: "", image: $0, symbol: "photo") }
+    }
+    return pictures + [
+      Attachment(name: "CoreCommand.swift", detail: "1 KB", image: nil, symbol: symbol(for: "a.swift")),
+      Attachment(name: "11 月账单-招商银行信用卡.csv", detail: "48 KB", image: nil, symbol: symbol(for: "a.csv")),
+    ]
   }
 
   /// Builds items with running numbers, so a sample reads top to bottom as it is written.
