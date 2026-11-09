@@ -1,0 +1,160 @@
+import { mkdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { createModels } from '@earendil-works/pi-ai';
+import { createRegistry, Harness, type Extension, type Wrap } from '@earendil-works/pi-durable';
+import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
+import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
+import { invoke, ModuleError, ModuleNameSchema, type Call, type ModuleEvent } from '@wivyn/protocol';
+import { lockDataDirectory } from './lock.js';
+import { effectOf, type Provides, type Module, type ModuleContext, type ModuleFactory, type ModuleTool } from './module.js';
+
+export type RuntimeOptions = {
+  /** The Wivyn home, `~/.wivyn` by default. */
+  readonly home: string;
+  /** Holds `wivyn.sqlite` and the `engine.lock` that keeps a second the core out. */
+  readonly dataDirectory: string;
+  /** The modules in install order: their sections render in this order, and they start in it. */
+  readonly modules: readonly ModuleFactory[];
+  /**
+   * Modules left out by name, for tests and evaluations that compare a run without one. Not an owner setting: a
+   * behaviour the owner can turn off is a setting of its own module (ADR-0019).
+   */
+  readonly off?: readonly string[];
+  readonly onEvent?: (event: ModuleEvent) => void;
+};
+
+/**
+ * The fixed core (ADR-0019): instantiate the modules once, install their Pi Durable parts into one registry, open the
+ * Harness with the options they provide, start them, dispatch method calls and forward events. Nothing is loaded,
+ * switched or replaced while it runs, and it holds no feature logic.
+ */
+export async function openRuntime({ home, dataDirectory, modules: factories, off = [], onEvent = () => {} }: RuntimeOptions) {
+  const release = await lockDataDirectory(dataDirectory);
+  const registry = createRegistry<ModuleTool>();
+  /** The modules, by name, in install order. */
+  const modules = new Map<string, Module>();
+  const inflight = new Set<Promise<unknown>>();
+  let harness: Harness | undefined;
+  let defined = false;
+  let closing: Promise<void> | undefined;
+
+  function contextFor(self: () => string): ModuleContext {
+    return {
+      home,
+      get directory() {
+        if (!self()) throw new Error('directory_before_factory_returned');
+        return join(home, 'modules', self());
+      },
+      harness() {
+        if (!harness) throw new Error('harness_not_open');
+        return harness;
+      },
+      use: ((name: string) => {
+        if (!defined) throw new Error('use_before_start');
+        const target = modules.get(name);
+        if (!target) throw new ModuleError('unknown_module');
+        return target.api;
+      }) as ModuleContext['use'],
+      has: name => modules.has(name),
+      emit(event, payload) {
+        if (!closing) onEvent({ module: self(), event, payload });
+      },
+      tool: name => registry.snapshot().tools().find(item => item.tool.name === name)?.tool,
+      tools: () => registry.snapshot().tools().map(item => item.tool),
+      contributions: ((point: string) => [...modules.values()].flatMap(module => module.contributes?.[point] !== undefined ? [module.contributes[point]] : [])) as ModuleContext['contributions'],
+    };
+  }
+
+  async function instantiate(factory: ModuleFactory) {
+    let name = '';
+    const module = await factory(contextFor(() => name));
+    if (!ModuleNameSchema.safeParse(module?.name).success) throw new Error('invalid_module_name');
+    name = module.name;
+    return module;
+  }
+
+  /** The one module that provides a Harness option; two that do are refused at open. */
+  function provider<K extends keyof Provides>(key: K): Provides[K] | undefined {
+    for (const module of modules.values()) if (module.provides?.[key]) return module.provides[key];
+    return undefined;
+  }
+
+  function checkFit() {
+    const all = [...modules.values()];
+    for (const key of ['models', 'env'] as const) if (all.filter(module => module.provides?.[key]).length > 1) throw new Error(`duplicate_${key}`);
+    const tasks = all.flatMap(module => (module.tasks ?? []).map(task => task.definition.name));
+    if (new Set(tasks).size !== tasks.length) throw new Error('duplicate_task');
+  }
+
+  /** A module's Pi Durable part. Effect wraps become name wraps over every module's tools with that effect. */
+  function extensionOf(module: Module): Extension<ModuleTool> {
+    const tools = [...modules.values()].flatMap(item => item.tools ?? []);
+    const wraps: Wrap<ModuleTool>[] = (module.wraps ?? []).flatMap(wrap => 'effect' in wrap
+      ? tools.filter(tool => effectOf(tool) === wrap.effect).map(tool => ({ tool: tool.name, wrap: wrap.wrap }))
+      : [wrap]);
+    return {
+      name: module.name,
+      ...(module.tools ? { tools: module.tools } : {}),
+      ...(module.sections ? { sections: module.sections } : {}),
+      ...(module.hooks ? { hooks: module.hooks } : {}),
+      ...(module.tasks ? { tasks: module.tasks } : {}),
+      ...(wraps.length ? { wraps } : {}),
+    };
+  }
+
+  try {
+    // Modules write their files under the home from the start, so a first run creates it.
+    await mkdir(home, { recursive: true });
+    for (const factory of factories) {
+      const module = await instantiate(factory);
+      if (modules.has(module.name)) throw new Error('duplicate_module');
+      if (off.includes(module.name)) { await module.stop?.(); continue; }
+      modules.set(module.name, module);
+    }
+    checkFit();
+    defined = true;
+    for (const module of modules.values()) registry.install(extensionOf(module));
+    const emptyModels = createModels();
+    harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'wivyn.sqlite')), {
+      registry,
+      models: () => provider('models')?.() ?? emptyModels,
+      env: (target, ctx) => provider('env')?.(target, ctx),
+      settings: () => Object.assign({}, ...[...modules.values()].map(module => module.provides?.settings?.() ?? {})),
+      onReport: () => {},
+    }, context);
+    for (const module of modules.values()) await module.start?.();
+    // Every module has started, so each may now work with the others, whatever the install order.
+    for (const module of modules.values()) await module.ready?.();
+  } catch (error) {
+    for (const module of [...modules.values()].reverse()) await Promise.resolve().then(() => module.stop?.()).catch(() => {});
+    await harness?.close(context);
+    await release();
+    throw error;
+  }
+
+  return {
+    /** One method call from the channel; failures are `ModuleError` codes. */
+    call({ module, method, input }: Pick<Call, 'module' | 'method' | 'input'>): Promise<unknown> {
+      if (closing) return Promise.reject(new ModuleError('runtime_unavailable'));
+      const target = modules.get(module);
+      if (!target) return Promise.reject(new ModuleError('unknown_module'));
+      const task = invoke(target.methods ?? {}, method, input);
+      inflight.add(task);
+      void task.catch(() => {}).finally(() => inflight.delete(task));
+      return task;
+    },
+    /** The installed Pi Durable part of a module, as conversations see it. */
+    extension: (name: string) => registry.snapshot().extension(name),
+    /** Refuse new calls, let running ones finish, stop the modules in reverse, then close the Harness and unlock. */
+    close() {
+      closing ??= (async () => {
+        await Promise.allSettled([...inflight]);
+        for (const module of [...modules.values()].reverse()) await Promise.resolve().then(() => module.stop?.()).catch(() => {});
+        await harness!.close(context);
+        await release();
+      })();
+      return closing;
+    },
+  };
+}
+export type Runtime = Awaited<ReturnType<typeof openRuntime>>;

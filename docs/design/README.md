@@ -6,7 +6,7 @@ Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conv
 
 ## Scope
 
-- **Chinese UI.** Every label, button, status, placeholder and message is Simplified Chinese (owner decision, 2026-10-23). Keep technical terms as they are: Wivyn, Agent, MCP, Skill, Web, Token, model names and file paths, and Wivyn's part names from the [glossary](../GLOSSARY.md) (Heartwood, Hiraeth, Vines, Graft …).
+- **Chinese UI.** Every label, button, status, placeholder and message is Simplified Chinese (owner decision, 2026-10-23). Keep technical terms as they are: Wivyn, Agent, MCP, Skill, Web, Token, model names and file paths, and Wivyn's part names from the glossary (deleted in WIVYN-89) (Heartwood, Hiraeth, Vines, Graft …).
 - **Light theme only** (owner decision, 2026-10-23; replaces the earlier dark-only rule). Do not build a dark theme or a theme switcher.
 - **Desktop Electron only.** No mobile or tablet layouts. Do not add breakpoints below the desktop minimum window.
 - **Library-first, then branding.** Build the product from mature component libraries. Deep branding began with WIVYN-48 (2026-10-25): the 小藤团子 mascot, the bud progress glyph and bespoke motion ([BRAND](../BRAND.md#小藤团子-and-the-runtime-wivyn-48-owner-approved-2026-10-25)).

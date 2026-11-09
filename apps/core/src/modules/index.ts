@@ -1,0 +1,28 @@
+import type { ModuleFactory } from '../runtime/module.js';
+import activity from './activity/index.js';
+import ask from './ask/index.js';
+import conversations from './conversations/index.js';
+import skills from './skills/index.js';
+import memory from './memory/index.js';
+import mcp from './mcp/index.js';
+import context from './context/index.js';
+import { modelsModule } from './models/index.js';
+import pins from './pins/index.js';
+import plan from './plan/index.js';
+import processes from './processes/index.js';
+import title from './title/index.js';
+import tools from './tools/index.js';
+import todo from './todo/index.js';
+import web from './web/index.js';
+
+/**
+ * The core modules in install order, which is the order of their prompt sections and tools: Context comes first, so who
+ * Wivyn is opens every prompt, and Memory's memory follows it. Nothing else depends on it: work that needs other
+ * modules running waits for `ready`.
+ */
+export function builtInModules({ env = process.env }: {
+  /** Where Models reads the gateway configuration while `config.json` does not exist. */
+  env?: NodeJS.ProcessEnv;
+} = {}): ModuleFactory[] {
+  return [context, memory, tools, todo, plan, ask, mcp, web, skills, processes, modelsModule({ env }), pins, title, activity, conversations];
+}

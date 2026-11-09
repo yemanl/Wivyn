@@ -10,7 +10,7 @@ Wivyn's parts carried generic names (Engine, computer, context, contracts, rende
 
 ## Decision
 
-Name the parts after the body of an old wisteria rather than its flowers, which read as too sweet: Heartwood (core process), Rings (durable log), Tendril (computer), Mien (context), Hiraeth (memory; the owner chose it over Roots), Graft (skills), Burgeon (self-written extensions), Trellis (plugin host), Vine (plugin), Pergola (desktop interface), Accord (protocol), Vesper (learning loop), Pruning (testing). The [glossary](../GLOSSARY.md) is the single source.
+Name the parts after the body of an old wisteria rather than its flowers, which read as too sweet: Heartwood (core process), Rings (durable log), Tendril (computer), Mien (context), Hiraeth (memory; the owner chose it over Roots), Graft (skills), Burgeon (self-written extensions), Trellis (plugin host), Vine (plugin), Pergola (desktop interface), Accord (protocol), Vesper (learning loop), Pruning (testing). The glossary (deleted in WIVYN-89) is the single source.
 
 Packages and directories are renamed now (`apps/heartwood`, `apps/pergola`, `packages/accord`), as are the core modules and extension names. Model-facing tool names stay plain English, and storage kinds already written keep their names.
 

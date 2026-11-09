@@ -56,17 +56,17 @@ The envelope from ADR-0017 stays: `Call { id, module, method, input }`, `Reply {
 | Heartwood | `apps/core`, the core process ("核心服务" in the interface) |
 | Pergola | `apps/macos`, the app |
 | Accord | `packages/protocol` |
-| Trellis | `core/runtime` |
-| Vine | module (`core/modules/<name>`) |
+| Trellis | `apps/core/src/runtime` |
+| Vine | module (`apps/core/src/modules/<name>`) |
 | Tendril | `tools` |
 | Mien | `context` |
 | Hiraeth | `memory` |
 | Graft | `skills` |
 | Vesper | memory consolidation (pruned) |
 | Burgeon | removed |
-| Rings | the database |
+| Rings | the database (`wivyn.sqlite`) |
 
-Wivyn stays the product name; external packages (`pi-durable`, `chord`, `pele`) keep theirs; model-facing tool names are already plain. A one-time, idempotent migration at core start renames `rings.sqlite`, the per-module directories under `~/.wivyn/vines/`, and document and task kinds with an old prefix, before anything opens the database. A durability test covers it.
+Wivyn stays the product name; external packages (`pi-durable`, `chord`, `pele`) keep theirs; model-facing tool names are already plain. No data is migrated (owner decision, 2026-11-09): the database becomes `wivyn.sqlite` and the per-module directories `~/.wivyn/modules/<name>`, both starting empty, so earlier conversations are left behind in `rings.sqlite`. The identity, memory and skill files keep their paths and carry over untouched. Stored document kinds already had plain names. `packages/vine` is folded into the core as `runtime/module.ts`, since nothing outside the core writes a module.
 
 **Pruned, not abandoned.** These leave the tree now and come back later as modules on this skeleton, with the old code as reference only:
 
@@ -81,7 +81,7 @@ Wivyn stays the product name; external packages (`pi-durable`, `chord`, `pele`) 
 
 They were removed in [WIVYN-87](https://linear.app/yeman/issue/WIVYN-87); the last commit that still contains them is `e247d5f`. Until `changes` and `rewind` return, Git is the only undo for the ungated agent, as ADR-0014 already accepted.
 
-The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`, `mcp`, `web` (from the seed), `processes`, `plan`, `todo`, `ask` and `title`. `pins` and `activity` fold into `conversations`.
+The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`, `mcp`, `web` (from the seed), `processes`, `plan`, `todo`, `ask` and `title`. `pins` and `activity` stay separate modules for now: folding them into `conversations` changes protocol method names, and the native spike redesigns that part of the protocol anyway (polling or pushed events for activity), so they are folded, or not, then.
 
 ### 5. Verification
 

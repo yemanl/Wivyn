@@ -1,75 +1,75 @@
 # Contracts
 
-> **Partly outdated.** [ADR-0019](DECISIONS/0019-native-core.md) keeps the envelope but moves it to stdio, renames `vine` to `module` and generates Swift types from these schemas.
+> **Partly outdated.** [ADR-0019](DECISIONS/0019-native-core.md) keeps the envelope but moves it to stdio, renames `module` to `module` and generates Swift types from these schemas.
 
-Every boundary is a zod schema in [`@wivyn/accord`](../packages/accord/README.md). Schemas are authoritative; this page explains them.
+Every boundary is a zod schema in [`@wivyn/protocol`](../packages/protocol/README.md). Schemas are authoritative; this page explains them.
 
 ## The channel (ADR-0017, WIVYN-77)
 
-Pergola reaches every Vine through one call and one event stream ([wire.ts](../packages/accord/src/wire.ts)):
+The app reaches every module through one call and one event stream ([wire.ts](../packages/protocol/src/wire.ts)):
 
-- `window.wivyn.call(vine, method, input)` resolves to the method's output or rejects with an `Error` whose message is a failure code.
-- `window.wivyn.on(listener)` receives `{ vine, event, payload }` and returns an unsubscribe function.
+- `window.wivyn.call(module, method, input)` resolves to the method's output or rejects with an `Error` whose message is a failure code.
+- `window.wivyn.on(listener)` receives `{ module, event, payload }` and returns an unsubscribe function.
 
-Vine names match `^[a-z][a-z0-9-]{0,39}$`, method and event names `^[a-z][A-Za-z0-9]{0,63}$`, failure codes `^[a-z][a-z0-9_]{0,63}$`. A failure crosses the channel only as its code; messages and stacks stay in the process that raised them.
+Module names match `^[a-z][a-z0-9-]{0,39}$`, method and event names `^[a-z][A-Za-z0-9]{0,63}$`, failure codes `^[a-z][a-z0-9_]{0,63}$`. A failure crosses the channel only as its code; messages and stacks stay in the process that raised them.
 
-Main checks only the envelope: the sender is the main frame of the one app window at the app URL, the call has exactly three arguments, the names are well-formed and the input is at most 262,144 bytes. It knows no Vine's schema. It forwards the call over the private utility-process port with a fresh correlation UUID, allows 64 calls in flight and answers `runtime_unavailable` after 30 seconds. A malformed or oversized message from Heartwood fails every waiting call. Heartwood looks up the Vine and method and validates input before the handler runs and output before it leaves (replies at most 16,000,000 bytes, events at most 1,000,000). Only Main may ask Heartwood to close; Heartwood finishes running calls first.
+Main checks only the envelope: the sender is the main frame of the one app window at the app URL, the call has exactly three arguments, the names are well-formed and the input is at most 262,144 bytes. It knows no module's schema. It forwards the call over the private utility-process port with a fresh correlation UUID, allows 64 calls in flight and answers `runtime_unavailable` after 30 seconds. A malformed or oversized message from the core fails every waiting call. The core looks up the module and method and validates input before the handler runs and output before it leaves (replies at most 16,000,000 bytes, events at most 1,000,000). Only Main may ask the core to close; the core finishes running calls first.
 
-Channel failures: `invalid_call` (bad envelope, in Main), `call_too_large`, `unknown_vine`, `unknown_method`, `invalid_input`, `invalid_output`, `reply_too_large`, `vine_failed` (an unexpected exception), `runtime_unavailable` (Heartwood not running, closing or too slow). Each method adds its own codes below.
+Channel failures: `invalid_call` (bad envelope, in Main), `call_too_large`, `unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`, `reply_too_large`, `module_failed` (an unexpected exception), `runtime_unavailable` (the core not running, closing or too slow). Each method adds its own codes below.
 
-A built-in Vine's methods and events are declared once in `packages/accord/src/vines/<name>.ts` with `defineContract`. A Heartwood Vine serves its contract as a method table with `serve(contract, handlers)`, and Main serves the `desktop` Vine with `implement(contract, handlers)`; Trellis checks every call against the named Vine's table (`unknown_vine`, `unknown_method`, `invalid_input`, `invalid_output`). Pergola calls a contract through `vineClient(contract)` (`createClient` over the window's channel), which validates the input before sending and the reply before returning it, and reads its events with `listen(contract, event, listener)`, which drops a payload that does not match the event's schema. Heartwood's test fixture has a client for every contract Accord exports, under its export name.
+A built-in module's methods and events are declared once in `packages/protocol/src/modules/<name>.ts` with `defineContract`. A core module serves its contract as a method table with `serve(contract, handlers)`, and Main serves the `desktop` module with `implement(contract, handlers)`; the runtime checks every call against the named module's table (`unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`). The app calls a contract through `vineClient(contract)` (`createClient` over the window's channel), which validates the input before sending and the reply before returning it, and reads its events with `listen(contract, event, listener)`, which drops a payload that does not match the event's schema. The core's test fixture has a client for every contract the protocol exports, under its export name.
 
-`models.readiness({})` answers `ready`, `not_configured`, `misconfigured` or `unavailable` (the Harness has closed); Pergola polls it to tell a missing model from a lost Heartwood. `mcp.list({})` lists the servers as `{ name, description, status: 'connected' | 'failed', error? }`.
+`models.readiness({})` answers `ready`, `not_configured`, `misconfigured` or `unavailable` (the Harness has closed); the app polls it to tell a missing model from a lost core. `mcp.list({})` lists the servers as `{ name, description, status: 'connected' | 'failed', error? }`.
 
-| Vine | Served by | Methods | Events |
+| Module | Served by | Methods | Events |
 | --- | --- | --- | --- |
-| `conversations` | Heartwood | `list`, `select`, `create`, `update`, `snapshot`, `submit`, `cancel` | `changed` |
-| `models` | Heartwood | `readiness`, `settings`, `save`, `discover`, `test`, `composer`, `choose` | |
-| `pins` | Heartwood | `read`, `set`, `reorder` | |
-| `activity` | Heartwood | `attach`, `poll`, `detach` | |
-| `ask` | Heartwood | `answer` | |
-| `graft` | Heartwood | `list`, `read` | |
-| `mcp` | Heartwood | `list` | |
-| `hiraeth` | Heartwood | `files`, `read`, `write`, `remove`, `search` | `changed` |
-| `todo` | Heartwood | `read` | `changed` |
-| `plan` | Heartwood | `read`, `set` | `changed` |
-| `processes` | Heartwood | `list`, `output`, `kill` | `changed`, `output` |
-| `tendril` | Heartwood | `files` | |
+| `conversations` | The core | `list`, `select`, `create`, `update`, `snapshot`, `submit`, `cancel` | `changed` |
+| `models` | The core | `readiness`, `settings`, `save`, `discover`, `test`, `composer`, `choose` | |
+| `pins` | The core | `read`, `set`, `reorder` | |
+| `activity` | The core | `attach`, `poll`, `detach` | |
+| `ask` | The core | `answer` | |
+| `skills` | The core | `list`, `read` | |
+| `mcp` | The core | `list` | |
+| `memory` | The core | `files`, `read`, `write`, `remove`, `search` | `changed` |
+| `todo` | The core | `read` | `changed` |
+| `plan` | The core | `read`, `set` | `changed` |
+| `processes` | The core | `list`, `output`, `kill` | `changed`, `output` |
+| `tools` | The core | `files` | |
 | `desktop` | Main | `chooseDirectory`, `openLink` | |
 
 ## Conversations
 
-`list({})` returns `{ conversations, selectedConversationId }`: every registered conversation in stable creation order, including archived ones, and the one the owner last selected (null when none, or when the saved one is no longer registered). Metadata is `{ conversationId, title, createdAt, updatedAt, archived, project }`; titles trim to 1–100 characters. No native ID, tool record or provider setting appears. `select({ conversationId })` saves the selection in Heartwood (`unknown_conversation` if unregistered); a window opens on it.
+`list({})` returns `{ conversations, selectedConversationId }`: every registered conversation in stable creation order, including archived ones, and the one the owner last selected (null when none, or when the saved one is no longer registered). Metadata is `{ conversationId, title, createdAt, updatedAt, archived, project }`; titles trim to 1–100 characters. No native ID, tool record or provider setting appears. `select({ conversationId })` saves the selection in the core (`unknown_conversation` if unregistered); a window opens on it.
 
-`create({ conversationId })` takes a caller-chosen UUID and is idempotent: Heartwood serializes creation and returns the existing metadata for that UUID, including after reopen, without allocating another native conversation. The renderer keeps a creation UUID through an ambiguous reply and reuses it on retry. `update` renames (`{ action: 'rename', conversationId, title }`), archives or restores (`{ action: 'archive', conversationId, archived }`) or binds a project (below). The `changed` event (`{ conversationId }`) follows a creation, an update, an admitted message and an automatic title, so the window re-reads the list at once instead of waiting for its next poll.
+`create({ conversationId })` takes a caller-chosen UUID and is idempotent: the core serializes creation and returns the existing metadata for that UUID, including after reopen, without allocating another native conversation. The renderer keeps a creation UUID through an ambiguous reply and reuses it on retry. `update` renames (`{ action: 'rename', conversationId, title }`), archives or restores (`{ action: 'archive', conversationId, archived }`) or binds a project (below). The `changed` event (`{ conversationId }`) follows a creation, an update, an admitted message and an automatic title, so the window re-reads the list at once instead of waiting for its next poll.
 
-`submit(submission)` admits a message: `{ schemaVersion: 1, requestId, conversationId, message, images? }`, the message trimmed to 1–4000 characters. `images` are what the message shows the model: 1–4 (`IMAGE_LIMITS.count`) of `{ mediaType, data }`, PNG, JPEG, GIF or WebP as base64 of at most 4,500,000 characters each; Pergola fits a pasted image within 2000 pixels a side first. The reply means durable admission only; answers arrive through the snapshot. Admission is idempotent by request ID within a conversation: an identical retry converges on the one admitted turn, including after restart, and the same ID with different text is `request_id_conflict`. Other refusals are `agent_not_configured`, `conversation_archived`, `unknown_conversation` and `images_not_supported` (images for a model that does not see them), all decided before anything is saved.
+`submit(submission)` admits a message: `{ schemaVersion: 1, requestId, conversationId, message, images? }`, the message trimmed to 1–4000 characters. `images` are what the message shows the model: 1–4 (`IMAGE_LIMITS.count`) of `{ mediaType, data }`, PNG, JPEG, GIF or WebP as base64 of at most 4,500,000 characters each; the app fits a pasted image within 2000 pixels a side first. The reply means durable admission only; answers arrive through the snapshot. Admission is idempotent by request ID within a conversation: an identical retry converges on the one admitted turn, including after restart, and the same ID with different text is `request_id_conflict`. Other refusals are `agent_not_configured`, `conversation_archived`, `unknown_conversation` and `images_not_supported` (images for a model that does not see them), all decided before anything is saved.
 
-The ledger keeps only the text. A message's images wait in a file under `~/.wivyn/vines/conversations/waiting` from admission until the model has the message, so a start after a crash in between still sends them, and are deleted then. What the model reads of a message is its text first, then its images, then what the running Vines add at the `conversations.input` point (the files it mentions, from Tendril); the snapshot's owner message keeps the text as typed and counts the images as `images`, and the title and memory read only the typed text. When a reply is lost (`runtime_unavailable`), the renderer reads the snapshot: a saved turn with that request ID settles it, otherwise the draft stays locked and the owner may resend it unchanged, which cannot duplicate it. The renderer keeps unsent drafts only while the window is open.
+The ledger keeps only the text. A message's images wait in a file under `~/.wivyn/modules/conversations/waiting` from admission until the model has the message, so a start after a crash in between still sends them, and are deleted then. What the model reads of a message is its text first, then its images, then what the running modules add at the `conversations.input` point (the files it mentions, from Tools); the snapshot's owner message keeps the text as typed and counts the images as `images`, and the title and memory read only the typed text. When a reply is lost (`runtime_unavailable`), the renderer reads the snapshot: a saved turn with that request ID settles it, otherwise the draft stays locked and the owner may resend it unchanged, which cannot duplicate it. The renderer keeps unsent drafts only while the window is open.
 
 ## Files to mention (WIVYN-73)
 
-`tendril.files({ conversationId, query })` returns `{ root, files }`: the conversation project's files for the owner to mention as `@path`, relative to `root`, at most 50 (`FILE_SEARCH_LIMITS`), best match first. A match has the query's characters in order; those in the file's name, at a word's start and in a row count most, and an empty query returns the shallowest paths. In a Git project the files are Git's, tracked and untracked without the ignored, listed again at most every 10 seconds. A conversation without a project has `root: null` and no files. `unknown_conversation` otherwise.
+`tools.files({ conversationId, query })` returns `{ root, files }`: the conversation project's files for the owner to mention as `@path`, relative to `root`, at most 50 (`FILE_SEARCH_LIMITS`), best match first. A match has the query's characters in order; those in the file's name, at a word's start and in a row count most, and an empty query returns the shallowest paths. In a Git project the files are Git's, tracked and untracked without the ignored, listed again at most every 10 seconds. A conversation without a project has `root: null` and no files. `unknown_conversation` otherwise.
 
-A mention is `@` and what follows up to a space or the next `@`; an `@` right after a Latin letter, a digit or `_.+-` is an email address. On admission Tendril resolves each mention against the conversation's directory, trying the whole text and then each part before a punctuation mark, so `@notes.md，看看` mentions `notes.md`. A text file of at most 100 KB goes to the model whole as `<file path="…">…</file>`, at most ten files and 250 KB a message; a larger or binary file goes as a note to read it with the tools. A mention that is not a file stays plain text.
+A mention is `@` and what follows up to a space or the next `@`; an `@` right after a Latin letter, a digit or `_.+-` is an email address. On admission Tools resolves each mention against the conversation's directory, trying the whole text and then each part before a punctuation mark, so `@notes.md，看看` mentions `notes.md`. A text file of at most 100 KB goes to the model whole as `<file path="…">…</file>`, at most ten files and 250 KB a message; a larger or binary file goes as a note to read it with the tools. A mention that is not a file stays plain text.
 
 ## Conversation projects (WIVYN-26 and WIVYN-41)
 
-`ConversationMetadata.project` is `null | { cwd: string, branch: string | null }`. Legacy absent values parse as null. The cwd is an absolute existing directory, canonicalised by Heartwood. Branch is current display metadata from `git symbolic-ref`, or null for non-repositories, detached HEAD, or unavailable Git.
+`ConversationMetadata.project` is `null | { cwd: string, branch: string | null }`. Legacy absent values parse as null. The cwd is an absolute existing directory, canonicalised by the core. Branch is current display metadata from `git symbolic-ref`, or null for non-repositories, detached HEAD, or unavailable Git.
 
-Binding a project takes two calls: `desktop.chooseDirectory({ defaultPath? })` opens the system picker in Main and returns the chosen path or null, and `conversations.update({ action: 'project', conversationId, cwd })` binds it (`cwd: null` removes the binding). Heartwood resolves the path to a canonical existing directory and refuses anything else. The renderer gains no filesystem access: it can name a directory, which grants nothing a conversation's tools could not already reach.
+Binding a project takes two calls: `desktop.chooseDirectory({ defaultPath? })` opens the system picker in Main and returns the chosen path or null, and `conversations.update({ action: 'project', conversationId, cwd })` binds it (`cwd: null` removes the binding). The core resolves the path to a canonical existing directory and refuses anything else. The renderer gains no filesystem access: it can name a directory, which grants nothing a conversation's tools could not already reach.
 
-Heartwood commits project metadata and native `pi.agent.cwd` atomically in the existing Harness. Missing projects run in the owner's home directory. Existing conversations remain compatible, reconfiguration preserves cwd, and Heartwood exposes no diagnostic HTTP listener. Pi Durable resolves cwd at each tool use. Project selection and clearing therefore reject with `conversation_busy` while any admitted input is pending. A short Engine queue serializes admission through native submit with project mutation, whose pending check and cwd commit share one transaction. Header and Composer controls disable project changes during active or unresolved turns. Relative answer links resolve against the shown conversation's cwd; tilde paths remain home-relative.
+The core commits project metadata and native `pi.agent.cwd` atomically in the existing Harness. Missing projects run in the owner's home directory. Existing conversations remain compatible, reconfiguration preserves cwd, and the core exposes no diagnostic HTTP listener. Pi Durable resolves cwd at each tool use. Project selection and clearing therefore reject with `conversation_busy` while any admitted input is pending. A short Engine queue serializes admission through native submit with project mutation, whose pending check and cwd commit share one transaction. Header and Composer controls disable project changes during active or unresolved turns. Relative answer links resolve against the shown conversation's cwd; tilde paths remain home-relative.
 
 The sidebar groups unpinned live conversations by the full cwd, labels each group with its basename, and puts unbound chats under 日常. Equal basenames remain separate groups with full-path titles. Pins retain ordering and archived conversations remain in 已归档.
 
 ## Transcript v2 (WIVYN-36)
 
-The snapshot (`SnapshotSchema`, `schemaVersion: 2`, defined in [transcript.ts](../packages/accord/src/transcript.ts)) is Heartwood's projection of a conversation's Rings: fork-aware Pi Durable history plus the live `pi.live` document. `conversations.snapshot({ conversationId, page? })` returns it.
+The snapshot (`SnapshotSchema`, `schemaVersion: 2`, defined in [transcript.ts](../packages/protocol/src/transcript.ts)) is the core's projection of a conversation's the database: fork-aware Pi Durable history plus the live `pi.live` document. `conversations.snapshot({ conversationId, page? })` returns it.
 
 - `turns`: the whole admission ledger in order, one `{ requestId, message, status }` per request, `status` one of `pending`, `answered`, `failed`, `cancelled`. The composer reads only this to decide a lost send or stop; it asks for `page: { limit: 0 }`.
 - `items`: one page of the ordered transcript. Every item has `seq` (its position in the whole projection), `requestId` (null when the entry belongs to no admitted request) and `live`. Types: `message` (`role` `owner` or `wivyn`, `text`), `reasoning` (`text`), `tool` (`callId`, `name`, `arguments`, `status` `pending`/`running`/`done`/`error`, `output` text, `truncated`, `details`, `contentType`), `error` (`code: "provider_failed"`, after a failed turn's items) and `partial` (text committed before the owner stopped the turn).
-- `contentType` is decided by Heartwood from the tool's own metadata, never its name: `terminal` when the tool declares `content: 'terminal'` (`bash`), `diff` when `details` carries a `diff` string (`edit`, `write`), `file` when it declares `content: 'file'` (`read`), `search` when it declares `content: 'search'` (`find`, `grep`), otherwise `json` when the output parses as a JSON object or array, else `text`. Every tool call, `ask_owner` included, is a `tool` item; Pergola may show a tool its own way through a Vine's tool view.
+- `contentType` is decided by the core from the tool's own metadata, never its name: `terminal` when the tool declares `content: 'terminal'` (`bash`), `diff` when `details` carries a `diff` string (`edit`, `write`), `file` when it declares `content: 'file'` (`read`), `search` when it declares `content: 'search'` (`find`, `grep`), otherwise `json` when the output parses as a JSON object or array, else `text`. Every tool call, `ask_owner` included, is a `tool` item; the app may show a tool its own way through a module's tool view.
 - Live items come from the in-flight generation and running tool slots; the next read may replace them. Committed items never change `seq`, except that a tool item's status, output and details fill in when its result commits.
 - Paging: without `before`, the newest `limit` items (default 100, at most 200); with `before`, the `limit` items just before that `seq`. `page.before` is the cursor for the next older page, or null at the first item. Each text field and every string inside `arguments`/`details` is capped at 65,536 characters.
 
@@ -83,7 +83,7 @@ Cancel is idempotent by request ID: an already-settled request returns its curre
 
 ## Activity
 
-The `activity` Vine follows one conversation's live work. A window attaches to the conversation it shows; attaching again replaces that window's previous stream.
+The `activity` module follows one conversation's live work. A window attaches to the conversation it shows; attaching again replaces that window's previous stream.
 
 | Method | Input | Output |
 | --- | --- | --- |
@@ -91,11 +91,11 @@ The `activity` Vine follows one conversation's live work. A window attaches to t
 | `poll` | `{ streamId }` | At most eight validated ActivityEvents; `unknown_stream` once detached |
 | `detach` | `{ streamId }` | null after watch cleanup |
 
-The attach handshake pins stream identity before the first poll. Events carry the public conversation UUID, stream UUID, snapshot generation and a monotonic sequence; sequence 1 is an authoritative snapshot and later events are complete bounded projections. Tool names pass through when they are well-formed identifiers (`^[A-Za-z][A-Za-z0-9_-]{0,63}$`) and become `tool` otherwise, so any Vine's tool shows by name. No arguments, tool output, reasoning, prompts, native IDs or diagnostics are serialized. Configured private roots, credentials and obvious path or key patterns are redacted from visible text. Watch overflow, transport failure and gaps require a fresh attachment, never invented replay.
+The attach handshake pins stream identity before the first poll. Events carry the public conversation UUID, stream UUID, snapshot generation and a monotonic sequence; sequence 1 is an authoritative snapshot and later events are complete bounded projections. Tool names pass through when they are well-formed identifiers (`^[A-Za-z][A-Za-z0-9_-]{0,63}$`) and become `tool` otherwise, so any module's tool shows by name. No arguments, tool output, reasoning, prompts, native IDs or diagnostics are serialized. Configured private roots, credentials and obvious path or key patterns are redacted from visible text. Watch overflow, transport failure and gaps require a fresh attachment, never invented replay.
 
 ## Pins (Issue #83)
 
-The `pins` Vine has `read({})`, `set({conversationId, pinned})` and
+The `pins` module has `read({})`, `set({conversationId, pinned})` and
 `reorder({expectedRevision, conversationIds})` (T-13 / Issue #136). `set` takes a
 public UUID and a boolean desired state; there is no toggle. `reorder` requires a
 safe expected revision and a unique full order of the current pinned UUIDs; it
@@ -144,7 +144,7 @@ or composition changes; only confirmed Engine state ranks the actual rows.
 
 A failed first read reports unavailable and disables pin writes. A later failure
 retains the last confirmed presentation with a warning. An ambiguous write keeps
-the captured original UUID and desired boolean, reconciles without replay, and
+The captured original UUID and desired boolean, reconciles without replay, and
 offers only an explicit same-desired-state retry if a subsequent authoritative
 read does not confirm it. While that read is pending, retry stays mounted and
 focusable with guarded `aria-disabled`; the controller also rejects retry calls.
@@ -157,27 +157,27 @@ again. See the acceptance record for execution limits.
 
 ## Ask (WIVYN-40)
 
-An `ask_owner` call is an ordinary `tool` item ([ADR-0016](DECISIONS/0016-ask-owner.md), [ask.ts](../packages/accord/src/ask.ts)). Its `arguments` follow `AskArgumentsSchema`: `question`, optional `detail`, optional `options` (two to four `{ label, description? }`) and optional `allowText` (false only with options). Once answered, the call is `done` and its `details` is `{ answer }`. Pergola's ask Vine reads the card from the item and its turn: open while the call runs and the turn is pending, answered once `details.answer` is there, cancelled when the call failed or the turn settled without an answer.
+An `ask_owner` call is an ordinary `tool` item ([ADR-0016](DECISIONS/0016-ask-owner.md), [ask.ts](../packages/protocol/src/ask.ts)). Its `arguments` follow `AskArgumentsSchema`: `question`, optional `detail`, optional `options` (two to four `{ label, description? }`) and optional `allowText` (false only with options). Once answered, the call is `done` and its `details` is `{ answer }`. The app's ask module reads the card from the item and its turn: open while the call runs and the turn is pending, answered once `details.answer` is there, cancelled when the call failed or the turn settled without an answer.
 
 `ask.answer({conversationId, callId, answer})` saves the answer and wakes the call. It is idempotent: the same answer again returns it, a different one is `answer_conflict`. `unknown_ask` means no call is waiting (never asked, stopped, or not yet resumed after a restart), `invalid_answer` an answer outside the options when only options are allowed, `unknown_conversation` an unregistered conversation. After a lost reply the renderer resends the same answer.
 
 ## Plan (WIVYN-70)
 
-`plan.read({conversationId})` and `plan.set({conversationId, on})` answer `{ conversationId, on, ready }` ([plan.ts](../packages/accord/src/vines/plan.ts)). `on` says the conversation plans first; `ready` is the call ID of the plan Wivyn handed in since planning was turned on, the one the owner can start, else null. `set` refuses while a turn of the conversation is pending (`conversation_busy`) and clears `ready`; `changed` says a conversation's state changed, also when `plan_ready` hands a plan in.
+`plan.read({conversationId})` and `plan.set({conversationId, on})` answer `{ conversationId, on, ready }` ([plan.ts](../packages/protocol/src/modules/plan.ts)). `on` says the conversation plans first; `ready` is the call ID of the plan Wivyn handed in since planning was turned on, the one the owner can start, else null. `set` refuses while a turn of the conversation is pending (`conversation_busy`) and clears `ready`; `changed` says a conversation's state changed, also when `plan_ready` hands a plan in.
 
-A `plan_ready` call is an ordinary `tool` item. Its `arguments` follow `PlanArgumentsSchema`: `plan`, Markdown, and `steps`, one to 50 short sentences, which the plan Vine writes to the task list as pending. The call ends its turn. Pergola's plan card offers 执行 while `on` and `ready` is the call's ID and its turn is over: it sets `on` to false, then sends 按计划执行 as the owner.
+A `plan_ready` call is an ordinary `tool` item. Its `arguments` follow `PlanArgumentsSchema`: `plan`, Markdown, and `steps`, one to 50 short sentences, which the plan module writes to the task list as pending. The call ends its turn. The app's plan card offers 执行 while `on` and `ready` is the call's ID and its turn is over: it sets `on` to false, then sends 按计划执行 as the owner.
 
 ## Background processes (WIVYN-72)
 
-Wivyn starts a background process with `process_start({ command, cwd? })`, reads what it wrote since its last read with `process_output({ id, wait? })` (`wait` seconds, at most 120, for it to exit first) and stops it with `process_kill({ id })` ([processes.ts](../packages/accord/src/vines/processes.ts)). Each result ends with the process's id, how it stands and its command; its details are the `Process`.
+Wivyn starts a background process with `process_start({ command, cwd? })`, reads what it wrote since its last read with `process_output({ id, wait? })` (`wait` seconds, at most 120, for it to exit first) and stops it with `process_kill({ id })` ([processes.ts](../packages/protocol/src/modules/processes.ts)). Each result ends with the process's id, how it stands and its command; its details are the `Process`.
 
-A `Process` is `{ id, command, cwd, status, exitCode, signal, startedAt, endedAt }`. `status` is `running`, `exited` (with its exit code, or the signal that ended it) or `killed` (by Wivyn, the owner or Heartwood closing). Processes belong to the owner's conversation; a subagent's belong to its parent's. A conversation runs at most 8 at once and keeps its 20 latest ended ones; each keeps its latest 256,000 characters of output, plain text with terminal escapes removed.
+A `Process` is `{ id, command, cwd, status, exitCode, signal, startedAt, endedAt }`. `status` is `running`, `exited` (with its exit code, or the signal that ended it) or `killed` (by Wivyn, the owner or the core closing). Processes belong to the owner's conversation; a subagent's belong to its parent's. A conversation runs at most 8 at once and keeps its 20 latest ended ones; each keeps its latest 256,000 characters of output, plain text with terminal escapes removed.
 
 `list({ conversationId })` gives a conversation's processes, newest first. `output({ conversationId, id, after? })` gives the last 64,000 characters after position `after` (from the start without it), `skipped`, the characters between `after` and the text, and `next`, where to read from next; positions count characters since the process started. `kill({ conversationId, id })` ends the process and everything it started, SIGTERM then SIGKILL after two seconds, and answers it. Errors: `unknown_conversation`, `unknown_process`. `changed` says a conversation's process started or ended; `output` says one wrote more, at most four times a second.
 
 ## Models and the composer (WIVYN-39)
 
-The `models` Vine owns model configuration. `settings({})` returns `{ model, modelSource }`; `save(input)` writes `~/.wivyn/config.json` and applies it live. Model input accepts providers with an optional write-only `apiKey`; status replies never carry a key, and their schema rejects one. `discover` and `test` probe a provider without saving (errors are `ModelProbeCode`s such as `auth`, `url`, `timeout`). See [home settings](FILE-CONFIGURATION.md) for file formats and live update semantics.
+The `models` module owns model configuration. `settings({})` returns `{ model, modelSource }`; `save(input)` writes `~/.wivyn/config.json` and applies it live. Model input accepts providers with an optional write-only `apiKey`; status replies never carry a key, and their schema rejects one. `discover` and `test` probe a provider without saving (errors are `ModelProbeCode`s such as `auth`, `url`, `timeout`). See [home settings](FILE-CONFIGURATION.md) for file formats and live update semantics.
 
 `composer({conversationId})` returns the conversation's model controls. `choose({conversationId, modelId, provider?})` changes only that conversation's native `pi.agent.model`; an unknown model is `unknown_model`.
 
@@ -189,4 +189,4 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 
 ## Desktop: opening links (WIVYN-27)
 
-`desktop.openLink({ target, cwd })` is served by Main, not Heartwood. It opens a link from Wivyn's answer outside the window, which itself never navigates. Main reads the target with Accord's `linkTarget` ([open-link.ts](../packages/accord/src/open-link.ts)) and does not trust the renderer's reading: `http`, `https` and `mailto` URLs open in the browser; a `file://` URL, an absolute, `~`-based or relative path (with an optional `:line[:column]` or `#Lline` suffix, which is dropped) opens in a text editor when it names an existing regular file. Relative paths resolve against `cwd`, the shown conversation's project, or the home directory when it is null. Failures are `invalid_link` (any other scheme, an anchor, a protocol-relative URL), `file_unavailable` or `open_failed`. A target is at most 2048 characters.
+`desktop.openLink({ target, cwd })` is served by Main, not the core. It opens a link from Wivyn's answer outside the window, which itself never navigates. Main reads the target with the protocol's `linkTarget` ([open-link.ts](../packages/protocol/src/open-link.ts)) and does not trust the renderer's reading: `http`, `https` and `mailto` URLs open in the browser; a `file://` URL, an absolute, `~`-based or relative path (with an optional `:line[:column]` or `#Lline` suffix, which is dropped) opens in a text editor when it names an existing regular file. Relative paths resolve against `cwd`, the shown conversation's project, or the home directory when it is null. Failures are `invalid_link` (any other scheme, an anchor, a protocol-relative URL), `file_unavailable` or `open_failed`. A target is at most 2048 characters.

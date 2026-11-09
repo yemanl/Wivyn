@@ -16,7 +16,7 @@ If a request conflicts with an invariant below, stop and say so instead of worki
 - The core is a **fixed set of modules, not a plugin platform**: no plugin host, module switches or code extensions loaded at run time. Wivyn extends itself with Skills, scripts and MCP. Parts have **plain industry names, no aliases**; the old wisteria names in code are being removed ([ADR-0019](docs/DECISIONS/0019-native-core.md)).
 - The agent is not gated: writes, shell commands, network access and tool use run without approval. Do not add permission layers, approval flows or capability ceilings.
 - Identity, memory, skills and extensions are files in the Wivyn home (`~/.wivyn`); databases only index them.
-- Only the core process (today `apps/heartwood`) owns and writes the SQLite database. The app never depends on Pi Durable or the schema, and talks to the core only through the protocol package.
+- Only the core process (today `apps/core`) owns and writes the SQLite database. The app never depends on Pi Durable or the schema, and talks to the core only through the protocol package.
 - Provider secrets stay in the core; the app never reads them or the database.
 - Never commit secrets, transcripts, private memories, local SQLite data or prompts with private content.
 - Pin dependency versions. A new framework, database or process manager, and every third-party Swift package, needs the owner's approval.

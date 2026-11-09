@@ -4,7 +4,7 @@
 
 Wivyn is a local-first personal AI agent for the owner's Mac, with strong coding ability. It is being rebuilt as a **native macOS app** ([ADR-0019](docs/DECISIONS/0019-native-core.md)). The Electron app was deleted in WIVYN-90 (the last commit that has it is `1f27b5e`), so there is no window until the native app in `apps/macos` runs; the core and its tests are unchanged. See [Status](docs/STATUS.md).
 
-The core is `apps/heartwood`: Node.js + strict TypeScript, Pi Durable/Pi AI and the only SQLite database. `packages/accord` holds the protocol schemas the app and core share. Model, Skills, Web and MCP settings are files in the Wivyn home ([file configuration](docs/FILE-CONFIGURATION.md)).
+The core is `apps/core`: Node.js + strict TypeScript, Pi Durable/Pi AI and the only SQLite database. `packages/protocol` holds the protocol schemas the app and core share. Model, Skills, Web and MCP settings are files in the Wivyn home ([file configuration](docs/FILE-CONFIGURATION.md)).
 
 ## Wivyn's computer and home ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md))
 
@@ -14,7 +14,7 @@ Wivyn's identity and memory live in plain files in `~/.wivyn` (override with `WI
 
 ## Storage and recovery
 
-Only Heartwood owns `rings.sqlite` and its WAL files in its data directory (`WIVYN_DATA_DIRECTORY`). This private directory contains prompts, answers and runtime records. No v1 database or memory migration runs. Identity, memory and skills live as files in the Wivyn home. Export, retention and secure erasure remain unavailable.
+Only the core owns `wivyn.sqlite` and its WAL files in its data directory (`WIVYN_DATA_DIRECTORY`). This private directory contains prompts, answers and runtime records. No v1 database or memory migration runs. Identity, memory and skills live as files in the Wivyn home. Export, retention and secure erasure remain unavailable.
 
 An exclusive `engine.lock` directory prevents two engine writers. Graceful shutdown aborts an incomplete model call and closes storage before releasing ownership. On restart, configured engines resume pending input from the durable checkpoint; an unfinished model request may be sent again. Committed answers are reused. This is not an exactly-once guarantee for provider requests. SQLite uses upstream WAL with synchronous NORMAL; process-restart tests do not establish power-loss guarantees.
 
@@ -32,6 +32,6 @@ Default tests require no credentials. They use a local deterministic HTTP provid
 
 ## Repository layout
 
-`apps/heartwood` is the core; `packages/accord` the protocol schemas; `packages/vine` the module shape; `packages/evals` and `evals/` the coding evaluation. The flat `scripts/` directory holds verification commands.
+`apps/core` is the core; `packages/protocol` the protocol schemas; `apps/core/src/runtime/module.ts` the module shape; `packages/evals` and `evals/` the coding evaluation. The flat `scripts/` directory holds verification commands.
 
 Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. Linear issues define scope.

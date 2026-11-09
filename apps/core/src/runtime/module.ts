@@ -1,0 +1,121 @@
+import type { Extension, Harness, HarnessOptions, HarnessSettings, ToolRegistration, Wrap } from '@earendil-works/pi-durable';
+import type { Models } from '@earendil-works/pi-ai/models';
+import type { MethodTable } from '@wivyn/protocol';
+
+/**
+ * `runtime/module.ts`: everything a core module is written with (ADR-0019). The core is a fixed set of modules; nothing is
+ * loaded from the home at run time.
+ */
+export { defineDoc, defineDocFamily, defineTool, hook, section, type ConversationId } from '@earendil-works/pi-durable';
+/** The context of a commit or read a Module makes on its own, outside a tool call: in a method, a timer or `start`. */
+export { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+export { Type } from '@earendil-works/pi-ai';
+export { z } from 'zod';
+export { method, ModuleError } from '@wivyn/protocol';
+export { promptFile } from './prompt-file.js';
+
+/**
+ * What a tool may do to files. `files`: it writes only through the conversation's environment, so writes can be
+ * observed. `none`: it never changes files. `unknown`, the default: anything, so turn changes stay conservative.
+ */
+export type Effect = 'none' | 'files' | 'unknown';
+/**
+ * How the transcript shows a tool's output when it is neither a diff nor JSON. `search`: the output is what a search
+ * found, one path or `path:line: text` per line, and the call's `pattern` argument is what it looked for.
+ */
+export type ToolContent = 'terminal' | 'file' | 'search';
+/**
+ * A Pi Durable tool with Wivyn's metadata. `waitsOnOwner`: a call waits for the owner's answer, as `ask_owner` does,
+ * so work that runs on its own, such as a subagent, is not given the tool.
+ */
+export type ModuleTool = ToolRegistration & { readonly effect?: Effect; readonly content?: ToolContent; readonly waitsOnOwner?: boolean };
+/** Wraps every installed tool with this effect, whichever Module registers it, now or after a reload. */
+export type EffectWrap = { readonly effect: Effect; wrap(tool: ModuleTool): ModuleTool };
+
+/**
+ * The apis Modules offer each other, by Module name. A Module with an `api` declares its type beside its code, so
+ * `ctx.use(name)` is typed by the name alone and no Module imports another:
+ * `declare module './module.js' { interface ModuleApis { notes: NotesApi } }`.
+ */
+export interface ModuleApis {}
+
+/**
+ * The points Modules contribute to, by point name, with what a contribution is. The Module that owns a point declares it
+ * beside its code, the same way as an api: `declare module './module.js' { interface ContributionPoints { 'notes.tag': Tagger } }`.
+ */
+export interface ContributionPoints {}
+
+export type ModuleContext = {
+  /** The Wivyn home, `~/.wivyn` by default. */
+  readonly home: string;
+  /**
+   * A user Module's own folder or file. A built-in Module's is `<home>/modules/<name>`, known once its factory has returned;
+   * the Module creates it when it needs it.
+   */
+  readonly directory: string;
+  /** The open Harness. Available once Runtime has opened it, before any `start`. */
+  harness(): Harness;
+  /**
+   * Another Module's `api`, typed by its name in `ModuleApis`; `unknown` for a Module that declares none there. Available
+   * from `start` on, and in methods, hooks and tools.
+   */
+  use<N extends keyof ModuleApis>(name: N): ModuleApis[N];
+  use(name: string): unknown;
+  /** Whether another module is in the core, for one that works with it but does not need it (tests leave some out). */
+  has(name: string): boolean;
+  /** Send an event to the window as `{ module, event, payload }`. */
+  emit(event: string, payload: unknown): void;
+  /** An installed tool with its metadata, whichever Module registers it. */
+  tool(name: string): ModuleTool | undefined;
+  /** Every installed tool with its metadata, in install order, for a Module that picks tools by what they do. */
+  tools(): readonly ModuleTool[];
+  /**
+   * What every module contributes to `point` (see `Module.contributes`), in install order. Typed by the point's name in
+   * `ContributionPoints`.
+   */
+  contributions<P extends keyof ContributionPoints>(point: P): readonly ContributionPoints[P][];
+  contributions(point: string): readonly unknown[];
+};
+
+/** Harness options a Module supplies. `models` and `env` come from one Module each; every Module's `settings` merge. */
+export type Provides = {
+  readonly models?: () => Models;
+  readonly env?: NonNullable<HarnessOptions['env']>;
+  readonly settings?: () => HarnessSettings;
+};
+
+/**
+ * A Module: a Pi Durable extension (the model half) plus methods, an `api` for other Modules, Harness options and a
+ * lifecycle (the host half). Every core module has this shape (ADR-0019).
+ */
+export type Module = Omit<Extension<ModuleTool>, 'wraps'> & {
+  readonly description?: string;
+  readonly wraps?: readonly (Wrap<ModuleTool> | EffectWrap)[];
+  readonly methods?: MethodTable;
+  readonly api?: unknown;
+  readonly provides?: Provides;
+  /**
+   * What this Module adds to points other Modules own, keyed by point, such as `conversations.input`, which adds to what the
+   * model reads of the owner's messages. The owning Module declares the point in `ContributionPoints` and reads every
+   * contribution with `ctx.contributions(point)`, so neither cares which starts first.
+   */
+  readonly contributes?: { readonly [P in keyof ContributionPoints]?: ContributionPoints[P] } & Readonly<Record<string, unknown>>;
+  start?(): void | Promise<void>;
+  /**
+   * Called once every module has started. Work that needs other modules running goes here, such as resuming saved runs,
+   * so it never depends on the install order.
+   */
+  ready?(): void | Promise<void>;
+  stop?(): void | Promise<void>;
+};
+export type ModuleFactory = (context: ModuleContext) => Module | Promise<Module>;
+
+/** Identity that types a Module module's default export: a Module, or a function of the context that returns one. */
+// The factory overload comes first: a function has a `name` too, so it would also match a plain Module.
+export function defineModule(factory: ModuleFactory): ModuleFactory;
+export function defineModule(module: Module): Module;
+export function defineModule(module: Module | ModuleFactory): Module | ModuleFactory {
+  return module;
+}
+
+export const effectOf = (tool: ModuleTool | undefined): Effect => tool?.effect ?? 'unknown';

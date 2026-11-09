@@ -1,10 +1,10 @@
 /**
  * The coding evaluation (WIVYN-57, docs/EVALS.md). Each task in `evals/coding` removes one finished issue's
  * implementation at a pinned commit and hides its tests. Wivyn gets the issue as one message in a fresh export of that
- * tree, through the real Trellis, the built-in Vines and a real model; then the hidden tests decide.
+ * tree, through the real Runtime, the built-in Modules and a real model; then the hidden tests decide.
  *
  *   WIVYN_MODEL_ENABLED=1 WIVYN_MODEL_BASE_URL=… WIVYN_MODEL_ID=… WIVYN_MODEL_API_KEY=… \
- *     pnpm eval [--task a,b] [--repeat 2] [--timeout 20] [--off hiraeth] [--keep]
+ *     pnpm eval [--task a,b] [--repeat 2] [--timeout 20] [--off memory] [--keep]
  *
  * `--off` leaves modules out of every run, to compare Wivyn with and without them; the
  * title module is always left out, so every model request counted is the task's. Results go to the ignored `.evals/<time>/`. Model requests and tokens are counted by a loopback proxy in front of the
@@ -19,8 +19,8 @@ import { dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { SubmissionSchema, TRANSCRIPT_LIMITS, type TranscriptItem, type Turn } from '@wivyn/accord';
-import { openHeartwood, type TestHeartwood } from '../apps/heartwood/src/fixtures/heartwood.js';
+import { SubmissionSchema, TRANSCRIPT_LIMITS, type TranscriptItem, type Turn } from '@wivyn/protocol';
+import { openCore, type TestCore } from '../apps/core/src/fixtures/core.js';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const TASKS = join(repository, 'evals', 'coding');
@@ -100,17 +100,17 @@ async function runTask(task: Task, repetition: number): Promise<EvalResult> {
   await prepareProject(task, project);
   const before = meter.usage();
   const started = Date.now();
-  const heartwood = await openHeartwood(join(root, 'wivyn'), { off, env: { WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: meter.baseUrl, WIVYN_MODEL_ID: model.id, WIVYN_MODEL_API_KEY: model.key } });
+  const core = await openCore(join(root, 'wivyn'), { off, env: { WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: meter.baseUrl, WIVYN_MODEL_ID: model.id, WIVYN_MODEL_API_KEY: model.key } });
   let status: EvalResult['status'];
   let items: TranscriptItem[] = [];
   try {
-    const conversationId = await heartwood.root();
-    await heartwood.conversations.update({ action: 'project', conversationId, cwd: project });
+    const conversationId = await core.root();
+    await core.conversations.update({ action: 'project', conversationId, cwd: project });
     const requestId = randomUUID();
-    await heartwood.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: task.prompt + INSTRUCTIONS }));
-    status = await finish(heartwood, conversationId, requestId);
-    items = await transcript(heartwood, conversationId);
-  } finally { await heartwood.close(); }
+    await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: task.prompt + INSTRUCTIONS }));
+    status = await finish(core, conversationId, requestId);
+    items = await transcript(core, conversationId);
+  } finally { await core.close(); }
   const seconds = (Date.now() - started) / 1000;
   const usage = meter.since(before);
   const answer = items.flatMap(item => item.type === 'message' && item.role === 'wivyn' ? [item.text] : []).join('\n\n');
@@ -132,25 +132,25 @@ async function prepareProject(task: Task, project: string) {
 }
 
 /** The turn's settled status; one still working after the timeout is cancelled. */
-async function finish(heartwood: TestHeartwood, conversationId: string, requestId: string): Promise<EvalResult['status']> {
-  const status = async () => (await heartwood.conversations.snapshot({ conversationId, page: { limit: 0 } })).turns.find(turn => turn.requestId === requestId)?.status ?? 'pending';
+async function finish(core: TestCore, conversationId: string, requestId: string): Promise<EvalResult['status']> {
+  const status = async () => (await core.conversations.snapshot({ conversationId, page: { limit: 0 } })).turns.find(turn => turn.requestId === requestId)?.status ?? 'pending';
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const current = await status();
     if (current !== 'pending') return current;
     await pause(2000);
   }
-  await heartwood.conversations.cancel({ conversationId, requestId });
+  await core.conversations.cancel({ conversationId, requestId });
   for (let i = 0; i < 60 && await status() === 'pending'; i++) await pause(1000);
   return 'timeout';
 }
 
 /** Every transcript item, oldest first. */
-async function transcript(heartwood: TestHeartwood, conversationId: string) {
+async function transcript(core: TestCore, conversationId: string) {
   const pages: TranscriptItem[][] = [];
   let before: number | undefined;
   do {
-    const snapshot = await heartwood.conversations.snapshot({ conversationId, page: { limit: TRANSCRIPT_LIMITS.maxPage, ...before === undefined ? {} : { before } } });
+    const snapshot = await core.conversations.snapshot({ conversationId, page: { limit: TRANSCRIPT_LIMITS.maxPage, ...before === undefined ? {} : { before } } });
     pages.unshift(snapshot.items);
     before = snapshot.page.before ?? undefined;
   } while (before !== undefined);

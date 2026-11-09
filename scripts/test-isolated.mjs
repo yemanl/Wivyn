@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 const home = await mkdtemp(join(tmpdir(), 'wivyn-tests-'));
 try {
   const result = await new Promise((resolve, reject) => {
-    const child = spawn('pnpm', ['exec', 'tsx', '--conditions=development', '--test', 'packages/accord/src/**/*.test.ts', 'apps/heartwood/src/**/*.test.ts'], {
+    const child = spawn('pnpm', ['exec', 'tsx', '--conditions=development', '--test', 'packages/protocol/src/**/*.test.ts', 'apps/core/src/**/*.test.ts'], {
       stdio: 'inherit', env: { ...process.env, WIVYN_HOME: home },
     });
     child.on('error', reject);

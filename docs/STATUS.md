@@ -1,5 +1,16 @@
 # Implementation status
 
+## Plain names (WIVYN-89)
+
+The wisteria glossary is gone ([ADR-0019](DECISIONS/0019-native-core.md#4-groundwork-a-fixed-core-plain-names-a-pruned-feature-set)); GLOSSARY.md is deleted. Older STATUS entries and ADRs keep the names they were written with.
+
+- **Directories:** `apps/heartwood` → `apps/core`, its `trellis/` → `runtime/` and `vines/` → `modules/`; `packages/accord` → `packages/protocol` (`@wivyn/protocol`); `packages/vine` folded into `apps/core/src/runtime/module.ts`.
+- **Code:** Vine → module throughout (`defineModule`, `ModuleContext`, `ModuleError`, `builtInModules`), `openTrellis` → `openRuntime`, the test fixture `openCore`. The channel envelope's `vine` field is now `module`; the codes are `unknown_module` and `module_failed`.
+- **Modules:** tendril → `tools`, mien → `context`, hiraeth → `memory`, graft → `skills`. `pins` and `activity` stay separate until the native spike settles their protocol.
+- **Storage starts fresh, nothing is migrated:** the database is `wivyn.sqlite` and module directories are `~/.wivyn/modules/<name>`. Conversations in an old `rings.sqlite` are not opened. `SOUL.md`, `USER.md`, `MEMORY.md`, `projects/` and `skills/` keep their paths.
+
+Tests: `pnpm typecheck && pnpm test && pnpm build && pnpm run docs`.
+
 ## Electron app deleted (WIVYN-90)
 
 The owner chose to drop the Electron app now rather than keep it working until the native app replaces it ([ADR-0019](DECISIONS/0019-native-core.md#6-order-of-work)). The last commit that has it is `1f27b5e`.
@@ -241,7 +252,7 @@ Not done: settings declared by a user Vine. Sidebar pages came with the memory p
 
 ## Trellis and the built-in Vines (WIVYN-78)
 
-Heartwood is now Trellis plus twelve built-in Vines ([ADR-0017](DECISIONS/0017-trellis.md), [apps/heartwood](../apps/heartwood/README.md)): mien, tendril, ask, mcp, graft, burgeon, changes, models, pins, title, activity and conversations. `agent.ts`, `built-ins.ts`, `provider.ts`, `trellis/host.ts` and `core/` are gone, with no compatibility layer. A user Vine in `~/.wivyn/extensions` has the same shape as a built-in one: it can serve methods and events, read another Vine's api and run `start`/`stop`; a failing new version leaves the old one running. Vines cooperate through tool metadata instead of names: tendril's `write`/`edit` declare `effect: 'files'` and the changes Vine wraps every such tool; any tool without an effect makes a non-Git turn's changes incomplete. `trellis.health` is replaced by `models.readiness`; `trellis.vines` reports each Vine's source; `mcp.list` reports servers separately. Auto titles are an optional Vine, switched off in Settings → Vines since WIVYN-81. Stored document kinds are unchanged; installed extension names are now the Vine names, and every conversation's stored extension list is cleared at start so it runs every installed Vine.
+Heartwood is now Trellis plus twelve built-in Vines ([ADR-0017](DECISIONS/0017-trellis.md), [apps/heartwood](../apps/core/README.md)): mien, tendril, ask, mcp, graft, burgeon, changes, models, pins, title, activity and conversations. `agent.ts`, `built-ins.ts`, `provider.ts`, `trellis/host.ts` and `core/` are gone, with no compatibility layer. A user Vine in `~/.wivyn/extensions` has the same shape as a built-in one: it can serve methods and events, read another Vine's api and run `start`/`stop`; a failing new version leaves the old one running. Vines cooperate through tool metadata instead of names: tendril's `write`/`edit` declare `effect: 'files'` and the changes Vine wraps every such tool; any tool without an effect makes a non-Git turn's changes incomplete. `trellis.health` is replaced by `models.readiness`; `trellis.vines` reports each Vine's source; `mcp.list` reports servers separately. Auto titles are an optional Vine, switched off in Settings → Vines since WIVYN-81. Stored document kinds are unchanged; installed extension names are now the Vine names, and every conversation's stored extension list is cleared at start so it runs every installed Vine.
 
 Known consequence: Pele and Web files seeded before this change keep their old shape, so their tools have no effect and mark non-Git turns incomplete; deleting `~/.wivyn/extensions/pele` or `web` re-seeds the current version. The transcript no longer falls back to the old `wivynFileChanges` tool details.
 
