@@ -118,7 +118,7 @@ private struct Trace: View {
     VStack(alignment: .leading, spacing: 0) {
       Button { open = !expanded } label: {
         HStack(spacing: 6) {
-          if live { ProgressView().controlSize(.mini).tint(Palette.wisteria) }
+          if live { Spinner() }
           Text(live ? "正在处理" : "\(toolCount) 个步骤")
             .font(.system(size: Metrics.label))
             .foregroundStyle(live ? Palette.wisteriaInk : Palette.ink3)
@@ -170,7 +170,7 @@ private struct TraceStep: View {
     switch step {
     case .tool(let tool):
       switch tool.status {
-      case .running, .pending: ProgressView().controlSize(.mini).tint(Palette.wisteria)
+      case .running, .pending: Spinner()
       case .done: Image(systemName: symbol(tool.contentType)).font(.system(size: 11)).foregroundStyle(Palette.ink3)
       case .error: Image(systemName: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(Palette.rose)
       }
