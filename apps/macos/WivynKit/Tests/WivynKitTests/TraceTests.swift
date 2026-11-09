@@ -1,0 +1,88 @@
+import Testing
+@testable import WivynKit
+
+private func tool(
+  _ name: String, _ arguments: [String: JSONValue] = [:], status: TranscriptItem.Tool.Status = .done, live: Bool = false,
+  output: String = "", details: JSONValue? = nil, seq: Int = 0
+) -> TranscriptItem.Tool {
+  .init(seq: seq, live: live, callId: "c\(seq)", name: name, arguments: .object(arguments), status: status, output: output,
+    truncated: false, details: details, contentType: .text)
+}
+
+@Test func aCallThatLostItsResultIsInterruptedNotRunning() {
+  #expect(Step(tool("read", status: .running, live: true)).state == .running)
+  #expect(Step(tool("read", status: .running, live: false)).state == .interrupted)
+  #expect(Step(tool("read", status: .pending, live: false)).state == .interrupted)
+  #expect(Step(tool("ask_owner", status: .running, live: true)).state == .waiting)
+  #expect(Step(tool("bash", status: .error)).state == .failed)
+}
+
+@Test func aFailedCommandSaysItsExitCode() {
+  #expect(Step(tool("bash", status: .error, details: .object(["exitCode": .number(2)]))).meta == [StepMeta("退出 2", .failed)])
+  #expect(Step(tool("bash", status: .error, output: "boom\nCommand exited with code 127")).meta == [StepMeta("退出 127", .failed)])
+  #expect(Step(tool("bash", status: .error, output: "timed out")).meta == [StepMeta("失败", .failed)])
+  #expect(Step(tool("bash", status: .done, details: .object(["exitCode": .number(0)]))).meta.isEmpty)
+}
+
+@Test func diffLinesKeepTheirNumbersAndIndentation() {
+  let lines = DiffLine.parse(" 9 import a\n-10   old()\n+10   new()\n+11 \n   ...\n 40 }")
+  #expect(lines == [
+    DiffLine(kind: .context, number: 9, text: "import a"),
+    DiffLine(kind: .removed, number: 10, text: "  old()"),
+    DiffLine(kind: .added, number: 10, text: "  new()"),
+    DiffLine(kind: .added, number: 11, text: ""),
+    DiffLine(kind: .gap, number: nil, text: ""),
+    DiffLine(kind: .context, number: 40, text: "}"),
+  ])
+  let edit = Step(tool("edit", ["path": .string("a.ts")], details: .object(["diff": .string("-1 a\n+1 b\n+2 c")])))
+  #expect(edit.meta == [StepMeta("+2", .added), StepMeta("−1", .removed)])
+}
+
+@Test func grepHitsGroupByFile() {
+  let hits = SearchHits.parse("src/a.ts:3: console.log(1)\nsrc/a.ts:9:   console.log(2)\nsrc/b.ts:1: x: 1\n…and 4 more lines; narrow the search.")
+  #expect(hits.files.map(\.path) == ["src/a.ts", "src/b.ts"])
+  #expect(hits.files[0].lines == [.init(number: 3, text: "console.log(1)"), .init(number: 9, text: "  console.log(2)")])
+  #expect(hits.files[1].lines == [.init(number: 1, text: "x: 1")])
+  #expect(hits.more == "还有 4 处没有列出")
+  #expect(SearchHits.parse("No lines match foo.").files.isEmpty)
+  #expect(SearchHits.parse("a/b.swift\nc.swift").files.map(\.path) == ["a/b.swift", "c.swift"])
+}
+
+@Test func aRunSaysWhatItDidInOneLine() {
+  let items: [TranscriptItem] = [
+    .reasoning(.init(seq: 0, live: false, text: "先看看")),
+    .tool(tool("read", ["path": .string("a.ts")], seq: 1)),
+    .tool(tool("read", ["path": .string("b.ts")], seq: 2)),
+    .tool(tool("read", ["path": .string("a.ts")], seq: 3)),
+    .tool(tool("grep", ["pattern": .string("x")], seq: 4)),
+    .tool(tool("edit", ["path": .string("a.ts")], seq: 5)),
+    .tool(tool("bash", ["command": .string("pnpm test")], seq: 6)),
+    .tool(tool("bash", ["command": .string("pnpm test")], seq: 7)),
+  ]
+  #expect(Step.summary(items) == "读了 2 个文件，搜索了 1 次，改了 1 个文件，运行了 2 条命令")
+  #expect(Step.summary([.tool(tool("read", ["path": .string("a.ts")], status: .error))]) == "试了 1 步")
+  #expect(Step.summary([.reasoning(.init(seq: 0, live: false, text: "嗯"))]) == "思考了一下")
+}
+
+@Test func questionsAndTodosReadFromTheirArguments() {
+  let ask = Step(tool("ask_owner", [
+    "question": .string("几点出发？"),
+    "options": .array([.object(["label": .string("九点")]), .object(["label": .string("七点"), "description": .string("人少")])]),
+    "allowText": .bool(false),
+  ], details: .object(["answer": .string("七点")])))
+  #expect(ask.question.options.map(\.label) == ["九点", "七点"])
+  #expect(ask.question.allowsText == false)
+  #expect(ask.question.answer == "七点")
+
+  let todo = Step(tool("todo_write", ["todos": .array([
+    .object(["content": .string("一"), "status": .string("completed")]),
+    .object(["content": .string("二"), "status": .string("in_progress")]),
+  ])]))
+  #expect(todo.todos.map(\.status) == [.completed, .inProgress])
+  #expect(todo.meta == [StepMeta("1/2")])
+}
+
+@Test func addressesDropTheirScheme() {
+  #expect(Step.address("https://www.example.com/guide/kamakura?x=1") == "example.com/guide/kamakura")
+  #expect(Step.address("https://example.com/") == "example.com")
+}

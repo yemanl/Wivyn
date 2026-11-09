@@ -103,7 +103,7 @@ The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`
 
 Decided before or during step 2 and recorded here:
 
-- **How the transcript renders.** SwiftUI, TextKit 2, or a WKWebView for the transcript alone. Decided by the spike's measurements.
+- **How the transcript renders.** Decided by the owner on 2026-11-09, ahead of measurements: a reply's words are one TextKit 2 text view (`Prose.swift`), for selection across blocks and for arriving text that is appended without laying the reply out again; the views around it stay SwiftUI. Scrolling a long transcript is still to be measured.
 - **How Node is bundled.** A pinned `node` binary in the app's resources, or a single-executable build of the core.
 - **Code signing and updates** for a personal build.
 

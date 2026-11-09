@@ -114,7 +114,8 @@ struct ContentView: View {
       Text("核心不可用：\(reason)").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     case .running:
-      ConversationView(items: session.transcript, isNew: session.transcript.isEmpty)
+      // A conversation gets its own view, so one never opens at another's scroll position.
+      ConversationView(conversation: session.conversation).id(session.selection)
     }
   }
 }

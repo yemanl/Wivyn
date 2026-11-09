@@ -1,13 +1,31 @@
 import SwiftUI
+import WivynKit
 
 /// Where the owner writes. A white sheet with a hairline, the send control inside it.
 struct Composer: View {
+  /// Wivyn's task list rides on the sheet's top edge, so the two read as one object.
+  var todos: [Todo] = []
+  var placeholder = "和 Wivyn 说点什么…"
   @State private var text = ""
   @FocusState private var focused: Bool
 
   var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if !todos.isEmpty {
+        TodoStrip(todos: todos)
+        Rectangle().fill(Palette.lineSoft).frame(height: 0.5)
+      }
+      sheet.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
+    }
+    .background(Palette.surface, in: .rect(cornerRadius: 14))
+    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? Palette.petal : Palette.line2, lineWidth: focused ? 1 : 0.5))
+    .shadow(color: Palette.shadow.opacity(0.05), radius: 12, y: 4)
+    .animation(.easeOut(duration: 0.15), value: focused)
+  }
+
+  private var sheet: some View {
     VStack(alignment: .leading, spacing: 10) {
-      TextField("和 Wivyn 说点什么…", text: $text, axis: .vertical)
+      TextField(placeholder, text: $text, axis: .vertical)
         .textFieldStyle(.plain)
         .font(.system(size: Metrics.body))
         .lineSpacing(Metrics.bodyLeading)
@@ -32,13 +50,6 @@ struct Composer: View {
         .disabled(text.isEmpty)
       }
     }
-    .padding(.horizontal, 14)
-    .padding(.top, 12)
-    .padding(.bottom, 10)
-    .background(Palette.surface, in: .rect(cornerRadius: 14))
-    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? Palette.petal : Palette.line2, lineWidth: focused ? 1 : 0.5))
-    .shadow(color: Palette.shadow.opacity(0.05), radius: 12, y: 4)
-    .animation(.easeOut(duration: 0.15), value: focused)
   }
 }
 

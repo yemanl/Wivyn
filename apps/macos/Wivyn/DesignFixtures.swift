@@ -18,23 +18,312 @@ enum DesignFixtures {
     )
   }
 
-  static let transcript: [TranscriptItem] = {
-    var seq = 0
-    func next() -> Int { seq += 1; return seq }
-    let tool = { (name: String, path: String, status: TranscriptItem.Tool.Status, output: String, type: ToolContentType) in
-      TranscriptItem.tool(.init(seq: next(), live: status == .running, callId: UUID().uuidString, name: name,
-        arguments: .object(["path": .string(path)]), status: status, output: output, truncated: false, contentType: type))
+  /// What each sample conversation opens on, and the frames that follow while you watch, if any.
+  static func sample(_ index: Int) -> (first: Conversation, script: AsyncStream<Conversation>?) {
+    switch index {
+    case 0: (coding(stage: 0, reply: nil), codingScript())
+    case 1: (Conversation(items: asking, turns: [Turn(requestId: "r1", message: "", status: .pending)]), nil)
+    case 3: (Conversation(items: reading), AsyncStream { continuation in
+        let task = Task {
+          for await item in arriving() { continuation.yield(Conversation(items: reading + [item])) }
+          continuation.finish()
+        }
+        continuation.onTermination = { _ in task.cancel() }
+      })
+    case 4: (Conversation(items: failing, turns: [Turn(requestId: "r1", message: "", status: .cancelled), Turn(requestId: "r2", message: "", status: .failed)]), nil)
+    case 5: (Conversation(items: planning, turns: [Turn(requestId: "r1", message: "", status: .answered)],
+        todos: planSteps.map { Todo(content: $0, status: .pending) },
+        plan: PlanState(conversationId: conversations[5].conversationId, on: true, ready: "plan-1")), nil)
+    default: (Conversation(), nil)
     }
-    return [
-      .message(.init(seq: next(), live: false, role: .owner, text: "核心现在走的是 IPC 通道，我想换成 stdio，原生 app 直接把它当子进程起。帮我看看要改哪些地方，顺便把关闭流程理一下。")),
-      .reasoning(.init(seq: next(), live: false, text: "先看 serve.ts 和 channel 的入口，确认现在谁在写 stdout。日志如果也走 stdout，协议行会被污染，得先把 console 全部改到 stderr。")),
-      tool("read", "apps/core/src/runtime/serve.ts", .done, "142 行", .file),
-      tool("grep", "console.log", .done, "7 处，都在模块启动日志里", .search),
-      tool("bash", "pnpm test", .done, "80 passed", .terminal),
-      .message(.init(seq: next(), live: false, role: .wivyn, text: "改动集中在三处，不大：\n\n1. `main.ts` 在加载核心之前把 `console.log` 指到 stderr。stdout 只留给协议，哪个库启动时多嘴一句都不会弄坏通道。\n2. 新增 `channel.ts`：一行一个 JSON，按行读调用、按行写回复和事件。超过上限的调用直接回 `call_too_large`，不硬解析。\n3. 关闭顺序：stdin 关闭或收到信号后，先等在跑的调用结束，再关运行时、释放锁，最后退出码 0。\n\n测试都过了。你那个“顺便理一下关闭流程”，其实是整件事里最容易出错的部分，下次别说得这么轻描淡写。")),
-      .message(.init(seq: next(), live: false, role: .owner, text: "好，那 app 那边怎么找到 node？")),
-      .reasoning(.init(seq: next(), live: true, text: "开发期可以直接用 fnm 固定的版本……")),
-      tool("read", "apps/macos/Wivyn/CoreCommand.swift", .running, "", .file),
-    ]
+  }
+
+  /// Builds items with running numbers, so a sample reads top to bottom as it is written.
+  private final class Script {
+    var items: [TranscriptItem] = []
+    private var seq: Int { items.count + 1 }
+
+    func owner(_ text: String, _ request: String = "r1") { items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: text))) }
+    func wivyn(_ text: String, _ request: String = "r1") { items.append(.message(.init(seq: seq, requestId: request, live: false, role: .wivyn, text: text))) }
+    func partial(_ text: String, live: Bool, _ request: String = "r1") { items.append(.partial(.init(seq: seq, requestId: request, live: live, text: text))) }
+    func think(_ text: String, live: Bool = false, _ request: String = "r1") { items.append(.reasoning(.init(seq: seq, requestId: request, live: live, text: text))) }
+    func error(_ request: String) { items.append(.error(.init(seq: seq, requestId: request, live: false))) }
+    func tool(
+      _ name: String, _ arguments: [String: JSONValue], _ status: TranscriptItem.Tool.Status = .done, live: Bool? = nil, output: String = "",
+      details: JSONValue? = nil, type: ToolContentType = .text, id: String? = nil, _ request: String = "r1"
+    ) {
+      items.append(.tool(.init(seq: seq, requestId: request, live: live ?? (status == .running), callId: id ?? "call-\(seq)", name: name,
+        arguments: .object(arguments), status: status, output: output, truncated: false, details: details, contentType: type)))
+    }
+  }
+
+  // MARK: 0, a coding run: a settled turn, then one that works while you watch
+
+  private static let serveSource = (1...142).map { "\($0 % 9 == 0 ? "" : "  // serve.ts 第 \($0) 行")" }.joined(separator: "\n")
+  private static let commandDiff = """
+     8   static func development() -> Command {
+     9     let root = URL(filePath: #filePath).deletingLastPathComponent()
+    -10     let node = "/usr/local/bin/node"
+    +10     let pinned = "\\(NSHomeDirectory())/.local/share/fnm/node-versions/v22.22.3/installation/bin/node"
+    +11     let node = ProcessInfo.processInfo.environment["WIVYN_NODE"] ?? pinned
+     12     return Command(executable: node, arguments: [root.appending(path: "core/dist/main.js").path])
+       ...
+     17   }
+    -18   // TODO: find node
+     19 }
+    """
+  private static let buildLog = [
+    "Command line invoked as: xcodebuild -project apps/macos/Wivyn.xcodeproj -scheme Wivyn build",
+    "Resolve Package Graph", "Build description signature: 8f2c1e0b", "SwiftDriver WivynKit normal arm64",
+    "SwiftCompile normal arm64 Compiling Core.swift, Wire.swift", "SwiftDriver Wivyn normal arm64",
+    "SwiftCompile normal arm64 Compiling CoreCommand.swift", "Ld Wivyn.app/Contents/MacOS/Wivyn normal",
+    "CodeSign Wivyn.app", "** BUILD SUCCEEDED ** [14.2 sec]",
+  ]
+  private static let codingTodos = ["看 app 现在怎么起核心", "找到固定版本的 node", "改 CoreCommand.swift", "编译确认"]
+  private static let codingReply = """
+    改好了，现在按这个顺序找：
+
+    1. 环境变量 `WIVYN_NODE`，想临时换版本时用。
+    2. fnm 固定的 `v22.22.3`，就是 `.node-version` 里写的那个。
+
+    两个都没有就直接报错，不去猜系统里的 `node`，免得哪天悄悄跑在一个老版本上。编译过了。正式打包时还是得把 node 放进 app 里，这只管开发期。
+    """
+
+  /// The second turn at `stage`: its tools before that are done, the one at it runs, the rest have not been called.
+  private static func coding(stage: Int, reply: String?, built: Int = 0) -> Conversation {
+    let s = Script()
+    s.owner("核心现在走的是 IPC 通道，我想换成 stdio，原生 app 直接把它当子进程起。帮我看看要改哪些地方，顺便把关闭流程理一下。")
+    s.think("先看 serve.ts 和 channel 的入口，确认现在谁在写 stdout。日志如果也走 stdout，协议行会被污染，得先把 console 全部改到 stderr。")
+    s.tool("read", ["path": .string("apps/core/src/runtime/serve.ts")], output: serveSource, type: .file)
+    s.tool("grep", ["pattern": .string("console\\.log")], output: """
+      apps/core/src/main.ts:12: console.log(`core ${version} starting`)
+      apps/core/src/runtime/runtime.ts:48:   console.log('module', module.name, 'started')
+      apps/core/src/runtime/runtime.ts:91:   console.log('closing', pending.size, 'calls')
+      apps/core/src/modules/mcp/index.ts:31:     console.log('mcp connected', server)
+      """, details: .object(["matches": .number(7)]), type: .search)
+    s.tool("edit", ["path": .string("apps/core/src/main.ts")], output: "Successfully replaced 1 block(s) in apps/core/src/main.ts.",
+      details: .object(["diff": .string(" 1 import { serve } from './runtime/serve.js';\n+2 // stdout 只留给协议\n+3 console.log = console.error;\n 4 ")]), type: .diff)
+    s.tool("write", ["path": .string("apps/core/src/runtime/channel.ts"), "content": .string((1...64).map { "line \($0)" }.joined(separator: "\n"))], output: "Successfully wrote 1840 bytes to apps/core/src/runtime/channel.ts")
+    s.tool("bash", ["command": .string("pnpm test --filter core")], .error, output: """
+       ✓ runtime/channel.test.ts (9)
+       ✗ runtime/runtime.test.ts > closes after pending calls
+         AssertionError: expected exit code 0, got 1
+       Tests  1 failed | 79 passed (80)
+      Command exited with code 1
+      """, details: .object(["exitCode": .number(1)]), type: .terminal)
+    s.think("关闭时锁放得比运行时早，等在跑的调用结束之后再放。")
+    s.tool("edit", ["path": .string("apps/core/src/runtime/serve.ts")], output: "Successfully replaced 1 block(s).",
+      details: .object(["diff": .string(" 88   await pending.settled();\n-89   lock.release();\n 90   await runtime.close();\n+91   lock.release();\n 92   process.exitCode = 0;")]), type: .diff)
+    s.tool("bash", ["command": .string("pnpm test --filter core")], output: " ✓ runtime/channel.test.ts (9)\n ✓ runtime/runtime.test.ts (14)\n Tests  80 passed (80)\n", details: .object(["exitCode": .number(0)]), type: .terminal)
+    s.wivyn("改动集中在三处，不大：\n\n1. `main.ts` 在加载核心之前把 `console.log` 指到 stderr。stdout 只留给协议，哪个库启动时多嘴一句都不会弄坏通道。\n2. 新增 `channel.ts`：一行一个 JSON，按行读调用、按行写回复和事件。超过上限的调用直接回 `call_too_large`，不硬解析。\n3. 关闭顺序：stdin 关闭或收到信号后，先等在跑的调用结束，再关运行时、释放锁，最后退出码 0。\n\n测试都过了。你那个“顺便理一下关闭流程”，其实是整件事里最容易出错的部分，下次别说得这么轻描淡写。")
+
+    s.owner("好，那 app 那边怎么找到 node？", "r2")
+    func status(_ at: Int) -> TranscriptItem.Tool.Status { stage > at ? .done : .running }
+    s.think("开发期可以直接用 fnm 固定的版本，先看 CoreCommand 现在怎么写的。", live: stage == 0, "r2")
+    if stage >= 1 {
+      s.tool("read", ["path": .string("apps/macos/Wivyn/CoreCommand.swift")], status(1), output: stage > 1 ? (1...19).map { "line \($0)" }.joined(separator: "\n") : "", type: .file, "r2")
+    }
+    if stage >= 2 {
+      s.tool("bash", ["command": .string("ls ~/.local/share/fnm/node-versions && cat .node-version")], status(2), output: stage > 2 ? "v20.18.1\nv22.22.3\n22.22.3\n" : "", details: stage > 2 ? .object(["exitCode": .number(0)]) : nil, type: .terminal, "r2")
+    }
+    if stage >= 3 {
+      s.tool("edit", ["path": .string("apps/macos/Wivyn/CoreCommand.swift")], status(3), output: "", details: stage > 3 ? .object(["diff": .string(commandDiff)]) : nil, type: .diff, "r2")
+    }
+    if stage >= 4 {
+      s.tool("bash", ["command": .string("xcodebuild -project apps/macos/Wivyn.xcodeproj -scheme Wivyn build")], status(4),
+        output: buildLog.prefix(stage > 4 ? buildLog.count : built).joined(separator: "\n"), details: stage > 4 ? .object(["exitCode": .number(0)]) : nil, type: .terminal, "r2")
+    }
+    if let reply {
+      if reply == codingReply { s.wivyn(reply, "r2") } else { s.partial(reply, live: true, "r2") }
+    }
+    let done = [0, 0, 1, 2, 3, 4][min(stage, 5)]
+    let todos = codingTodos.enumerated().map { Todo(content: $1, status: $0 < done ? .completed : $0 == done && reply != codingReply ? .inProgress : .pending) }
+    return Conversation(items: s.items, turns: [Turn(requestId: "r1", message: "", status: .answered), Turn(requestId: "r2", message: "", status: reply == codingReply ? .answered : .pending)], todos: todos)
+  }
+
+  private static func codingScript() -> AsyncStream<Conversation> {
+    AsyncStream { continuation in
+      let task = Task {
+        for stage in 1...4 {
+          try? await Task.sleep(for: .seconds(stage == 1 ? 2.2 : 1.8))
+          continuation.yield(coding(stage: stage, reply: nil))
+        }
+        for line in 1...buildLog.count {
+          try? await Task.sleep(for: .milliseconds(450))
+          continuation.yield(coding(stage: 4, reply: nil, built: line))
+        }
+        continuation.yield(coding(stage: 5, reply: nil))
+        try? await Task.sleep(for: .seconds(0.9))
+        var sent = codingReply.startIndex
+        while sent < codingReply.endIndex, !Task.isCancelled {
+          sent = codingReply.index(sent, offsetBy: Int.random(in: 2...14), limitedBy: codingReply.endIndex) ?? codingReply.endIndex
+          continuation.yield(coding(stage: 5, reply: String(codingReply[..<sent]) + (sent < codingReply.endIndex ? "" : " ")))
+          try? await Task.sleep(for: .milliseconds(Int.random(in: 30...110)))
+        }
+        continuation.yield(coding(stage: 5, reply: codingReply))
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+
+  // MARK: 1, looking things up, then a question that waits for the owner
+
+  private static let asking: [TranscriptItem] = {
+    let s = Script()
+    s.owner("周末想去镰仓走一天，帮我排个路线，别太赶。")
+    s.tool("memory_search", ["query": .string("镰仓 旅行 偏好")], output: "2026-05 去过江之岛，嫌人多；喜欢早出门。")
+    s.tool("web_search", ["query": .string("镰仓 一日游 路线 11 月 红叶")], output: """
+      {"provider":"brave","query":"镰仓 一日游","results":[
+      {"title":"镰仓红叶 2026：最佳观赏期与路线","url":"https://www.kamakura-info.jp/autumn/2026","snippet":"今年的见顷预计在 11 月下旬到 12 月上旬。北镰仓的圆觉寺、明月院最早，长谷寺晚间有点灯。"},
+      {"title":"从北镰仓走到长谷：一条不赶的步行路线","url":"https://tabi.example.com/kamakura/walk","snippet":"北镰仓站下车，圆觉寺、建长寺，翻过山到鹤冈八幡宫，下午坐江之电去长谷。全程约 9 公里。"},
+      {"title":"江之电一日券怎么买","url":"https://www.enoden.co.jp/tourism/ticket/noriorikun/","snippet":"800 日元，当天不限次数乘坐，沿线部分寺院和店铺有优惠。"}]}
+      """, type: .json)
+    s.tool("web_fetch", ["url": .string("https://tabi.example.com/kamakura/walk")], output: """
+      {"url":"https://tabi.example.com/kamakura/walk","title":"从北镰仓走到长谷：一条不赶的步行路线","content":"北镰仓站下车就是圆觉寺，开门是早上八点半，赶在旅行团之前进去最安静。出来沿铁路走十分钟到建长寺，从后山的天园步道翻过去，一个小时到鹤冈八幡宫。午饭在小町通解决，下午坐江之电到长谷，看大佛和长谷寺，傍晚在由比滨看海。"}
+      """, type: .json)
+    s.tool("web_fetch", ["url": .string("https://www.kamakura-info.jp/autumn/2026")], .error, output: "HTTP 503 Service Unavailable (https://www.kamakura-info.jp/autumn/2026)")
+    s.wivyn("路线大致有了：北镰仓进，长谷出，中间翻一小段山。只差一件事要你定。")
+    s.tool("ask_owner", [
+      "question": .string("周六几点出门？"),
+      "detail": .string("圆觉寺八点半开门，旅行团一般十点以后到。早去的话上午基本是空的。"),
+      "options": .array([
+        .object(["label": .string("七点出门"), "description": .string("八点半到北镰仓，上午清静，下午四点前能回")]),
+        .object(["label": .string("九点出门"), "description": .string("睡够再走，寺里人多一些，傍晚在由比滨看日落")]),
+      ]),
+    ], .running, id: "ask-1")
+    return s.items
   }()
+
+  // MARK: 4, a turn the owner stopped and a turn that failed
+
+  private static let failing: [TranscriptItem] = {
+    let s = Script()
+    s.owner("妈妈下个月生日，帮我想想送什么。预算一千以内，她喜欢养花。")
+    s.tool("web_search", ["query": .string("送妈妈 生日礼物 园艺 实用")], output: #"{"results":[{"title":"园艺爱好者会用得上的十样东西","url":"https://garden.example.com/gifts","snippet":"一把好剪刀胜过一柜子工具。"}]}"#, type: .json)
+    s.tool("web_fetch", ["url": .string("https://garden.example.com/gifts")], .running, live: false)
+    s.partial("养花的人最缺的往往不是花，而是趁手的工具。可以考虑一把好的修枝剪，比如", live: false)
+    s.owner("等等，她已经有剪刀了。换个方向，想点不是工具的。", "r2")
+    s.think("不是工具，那就往体验和消耗品上想：花苗订阅、园艺课、好的盆。", "r2")
+    s.tool("web_search", ["query": .string("月季 花苗 订阅 配送")], output: #"{"results":[]}"#, type: .json, "r2")
+    s.error("r2")
+    return s.items
+  }()
+
+  // MARK: 5, a plan handed in for the owner to start
+
+  private static let planSteps = ["导出三张卡 11 月的账单为 CSV", "按商户合并重复扣款", "把订阅类支出单独列出来", "生成一页汇总，标出比 10 月多的项目"]
+  private static let planning: [TranscriptItem] = {
+    let s = Script()
+    s.owner("帮我把 11 月的账单理一下，我想知道钱都花哪了。先给我个计划。")
+    s.tool("find", ["pattern": .string("*.csv"), "path": .string("~/Documents/账单")], output: "2026-10/招行.csv\n2026-10/汇总.md\n2026-11/招行.csv\n2026-11/中信.csv", details: .object(["matches": .number(4)]), type: .search)
+    s.tool("read", ["path": .string("~/Documents/账单/2026-10/汇总.md")], output: "# 10 月\n\n餐饮 2,140\n订阅 386\n交通 512\n", type: .file)
+    s.tool("plan_ready", [
+      "plan": .string("照 10 月那份汇总的格式来，这样两个月能直接对比。\n\n- **只读不改**：原始 CSV 不动，结果写到 `2026-11/汇总.md`\n- 交通卡的账单目录里没有，需要你导出一份，或者这个月先不算\n- 订阅单独列，因为 10 月有两笔你说过想退"),
+      "steps": .array(planSteps.map(JSONValue.string)),
+    ], output: "The plan is with the owner. They will start it or ask for changes.", id: "plan-1")
+    return s.items
+  }()
+
+  /// A reply that uses every kind of block, then one that arrives while you watch.
+  static let reading: [TranscriptItem] = [
+    .message(.init(seq: 1, live: false, role: .owner, text: "Swift 6 里的 Mutex 和 actor 到底怎么选？我总是拿不准。")),
+    .message(.init(seq: 2, live: false, role: .wivyn, text: readingReply)),
+    .message(.init(seq: 3, live: false, role: .owner, text: "那给我一个最小的例子，缓存用 Mutex 怎么写。")),
+  ]
+
+  static let readingReply = """
+    先说结论：**保护一小块状态用 `Mutex`，需要异步协作才用 actor**。两者都能消除数据竞争，区别在调用方要不要 `await`。
+
+    ## 什么时候用 Mutex
+
+    `Mutex` 是同步的，拿锁、改值、放锁，一行之内做完。它适合这些情况：
+
+    - 状态很小，比如一个计数器或一张字典
+    - 调用方是同步代码，不想为了读一个值把整条调用链改成 `async`
+      - 典型的例子是 `Sendable` 类里的缓存
+      - 还有回调风格的旧接口
+    - 临界区里没有 `await`
+
+    ## 什么时候用 actor
+
+    1. 状态之间有不变量，要一起改
+    2. 操作本身是异步的，比如边读网络边更新
+    3. 想让编译器替你检查隔离，而不是靠自己记得加锁
+
+    > actor 的每次调用都是一个挂起点。两次 `await` 之间状态可能已经变了，这叫重入，是最常见的坑。
+    >
+    > Mutex 没有这个问题，代价是临界区里不能等待。
+
+    最小的写法是这样：
+
+    ```swift
+    import Synchronization
+
+    final class Counter: Sendable {
+      private let value = Mutex(0)
+
+      // 同步调用，不需要 await
+      func increment() -> Int {
+        value.withLock { $0 += 1; return $0 }
+      }
+    }
+    ```
+
+    放在一起比较：
+
+    | | Mutex | actor |
+    | :-- | :-- | :-- |
+    | 调用方式 | 同步 | `await` |
+    | 重入 | 没有 | 有 |
+    | 临界区里等待 | 不行 | 可以 |
+    | 开销 | 约 20 ns | 一次任务切换 |
+
+    ---
+
+    细节可以看 [SE-0433](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0433-mutex.md)，里面解释了为什么 `Mutex` 是 ~~可复制~~ 不可复制的类型。
+    """
+
+  static let arrivingReply = """
+    可以，核心就是把字典包进 `Mutex`，读和写都走 `withLock`：
+
+    ```swift
+    final class ImageCache: Sendable {
+      private let store = Mutex<[URL: Data]>([:])
+
+      func data(for url: URL) -> Data? {
+        store.withLock { $0[url] }
+      }
+
+      func insert(_ data: Data, for url: URL) {
+        store.withLock { $0[url] = data }
+      }
+    }
+    ```
+
+    有两点要留意：
+
+    1. **不要在 `withLock` 里做慢的事**。下载、解码都放在锁外面，锁里只留一次字典读写。
+    2. 两个线程可能同时发现缓存没命中，各自下载一遍。这通常无害；如果介意，把“正在下载”的任务也存进字典。
+
+    这个类是 `Sendable` 的，可以直接传进任何任务里用，调用方一个 `await` 都不用写。
+    """
+
+  /// The reply as a model sends it: a few characters at a time, in uneven bursts.
+  static func arriving() -> AsyncStream<TranscriptItem> {
+    AsyncStream { continuation in
+      let task = Task {
+        try? await Task.sleep(for: .seconds(1.2))
+        var sent = arrivingReply.startIndex
+        while sent < arrivingReply.endIndex, !Task.isCancelled {
+          sent = arrivingReply.index(sent, offsetBy: Int.random(in: 2...14), limitedBy: arrivingReply.endIndex) ?? arrivingReply.endIndex
+          continuation.yield(.partial(.init(seq: 4, live: true, text: String(arrivingReply[..<sent]))))
+          try? await Task.sleep(for: .milliseconds(Int.random(in: 0...9) == 0 ? 420 : Int.random(in: 30...110)))
+        }
+        continuation.yield(.message(.init(seq: 4, live: false, role: .wivyn, text: arrivingReply)))
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
 }

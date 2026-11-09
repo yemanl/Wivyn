@@ -1,0 +1,295 @@
+import SwiftUI
+import WivynKit
+
+/// Where Wivyn stops for the owner, a question or a plan, there is no card around a card: the words stand on the page
+/// like any of Wivyn's, and only the choices are a raised list, rows parted by hairlines.
+private struct Rows<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    VStack(spacing: 0) {
+      Group(subviews: content) { rows in
+        ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+          if index > 0 { Rectangle().fill(Palette.lineSoft).frame(height: 0.5).padding(.leading, 40) }
+          row
+        }
+      }
+    }
+    .background(Palette.surface, in: .rect(cornerRadius: Metrics.radius))
+    .clipShape(.rect(cornerRadius: Metrics.radius))
+    .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line, lineWidth: 0.5))
+    .shadow(color: Palette.shadow.opacity(0.03), radius: 8, y: 2)
+  }
+}
+
+/// The small line over a question or a plan that says what it is.
+private struct Mark<Lead: View>: View {
+  let text: String
+  @ViewBuilder let lead: Lead
+
+  var body: some View {
+    HStack(spacing: 6) {
+      lead.frame(width: 12)
+      Text(text).font(.system(size: Metrics.meta, weight: .medium)).foregroundStyle(Palette.ink3)
+    }
+  }
+}
+
+/// Waiting, not working: a dot that breathes, where work would turn.
+private struct WaitingDot: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var dim = false
+
+  var body: some View {
+    Circle().fill(Palette.fog).frame(width: 6, height: 6)
+      .opacity(dim ? 0.35 : 1)
+      .animation(reduceMotion ? nil : .easeInOut(duration: 1.1).repeatForever(), value: dim)
+      .onAppear { dim = true }
+  }
+}
+
+/// A settled card is one quiet line: it happened, and it no longer asks for anything.
+private struct Settled: View {
+  let symbol: String
+  let lead: String
+  let text: String
+  var result: String?
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      Image(systemName: symbol).font(.system(size: 10.5)).foregroundStyle(Palette.ink4)
+      Text(lead).foregroundStyle(Palette.ink3)
+      Text(text).foregroundStyle(Palette.ink2).lineLimit(1)
+      if let result {
+        Image(systemName: "arrow.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+        Text(result).fontWeight(.medium).foregroundStyle(Palette.ink).lineLimit(1)
+      }
+    }
+    .font(.system(size: Metrics.label))
+    .frame(minHeight: 22)
+  }
+}
+
+/// `ask_owner`: Wivyn waits here until the owner answers, with one of the choices or, in the composer, in their own words.
+struct AskCard: View {
+  let step: Step
+  /// Not wired to the core yet (`ask.answer`); the choice is kept here so the question can be seen settling.
+  @State private var chosen: String?
+
+  var body: some View {
+    let question = step.question
+    if let answer = question.answer ?? chosen {
+      Settled(symbol: "questionmark.bubble", lead: "问你", text: question.text, result: answer)
+    } else if step.state != .waiting {
+      Settled(symbol: "questionmark.bubble", lead: "问你", text: question.text, result: "没有回答")
+    } else {
+      VStack(alignment: .leading, spacing: 10) {
+        Mark(text: "等你回答") { WaitingDot() }
+        VStack(alignment: .leading, spacing: 3) {
+          Text(question.text).font(.system(size: Metrics.body, weight: .semibold)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink)
+          if let detail = question.detail {
+            Text(detail).font(.system(size: Metrics.body)).lineSpacing(Metrics.bodyLeading).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink2)
+          }
+        }
+        .textSelection(.enabled)
+        if !question.options.isEmpty {
+          Rows {
+            ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
+              OptionRow(index: index + 1, option: option) { withAnimation(.easeOut(duration: 0.24)) { chosen = option.label } }
+            }
+          }
+          .padding(.top, 2)
+        }
+      }
+    }
+  }
+}
+
+private struct OptionRow: View {
+  let index: Int
+  let option: Question.Option
+  let choose: () -> Void
+  @State private var hovered = false
+
+  var body: some View {
+    Button(action: choose) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Text(String(index))
+          .font(.system(size: Metrics.meta, weight: .medium).monospacedDigit())
+          .foregroundStyle(hovered ? Palette.wisteriaInk : Palette.ink3)
+          .frame(width: 18, height: 18)
+          .background(hovered ? Palette.wisteriaSoft : Palette.well, in: .rect(cornerRadius: 5))
+        VStack(alignment: .leading, spacing: 2) {
+          Text(option.label).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.ink)
+          if let description = option.description {
+            Text(description).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
+          }
+        }
+        Spacer(minLength: 8)
+        Text("⌘\(index)").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).opacity(hovered ? 1 : 0)
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 9)
+      .background(hovered ? Palette.hover : .clear)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .keyboardShortcut(KeyEquivalent(Character(String(index))), modifiers: .command)
+    .onHover { hovered = $0 }
+    .animation(.easeOut(duration: 0.12), value: hovered)
+  }
+}
+
+/// `plan_ready`: the plan to read, its steps, and the one action that lets Wivyn begin. Only the plan the core calls
+/// ready can be started; an older one, or one already started, is a line.
+struct PlanCard: View {
+  let step: Step
+  let ready: Bool
+  /// Not wired to the core yet (`plan.set` off, then a message to begin).
+  @State private var started = false
+
+  var body: some View {
+    let plan = step.plan
+    if !ready || started {
+      Settled(symbol: "list.bullet.rectangle", lead: "计划", text: "\(plan.steps.count) 步", result: started ? "已开始" : nil)
+    } else {
+      VStack(alignment: .leading, spacing: 10) {
+        Mark(text: "计划") { Image(systemName: "list.bullet.rectangle").font(.system(size: 10.5)).foregroundStyle(Palette.petal) }
+        Prose(text: plan.text, live: false).padding(.horizontal, -Prose.bleed)
+        Rows {
+          ForEach(Array(plan.steps.enumerated()), id: \.offset) { index, text in
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+              Text("\(index + 1)").font(.system(size: Metrics.meta, weight: .medium).monospacedDigit()).foregroundStyle(Palette.ink4).frame(width: 18)
+              Text(text).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
+              Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+          }
+        }
+        .padding(.top, 2)
+        HStack(spacing: 10) {
+          Text("开始之前只看不改。想调整，直接在下面说。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+          Spacer(minLength: 0)
+          Button { withAnimation(.easeOut(duration: 0.24)) { started = true } } label: {
+            HStack(spacing: 7) {
+              Text("开始执行")
+              Text("⌘↩").font(.system(size: Metrics.meta)).opacity(0.65)
+            }
+          }
+          .buttonStyle(PrimaryButton())
+          .keyboardShortcut(.return, modifiers: .command)
+        }
+      }
+    }
+  }
+}
+
+/// A turn that failed. The core says only that the provider failed, so the line claims no more than that. It is a
+/// line of the transcript, not a banner: the mark is rose, the words are ink.
+struct FailureNote: View {
+  @State private var hovered = false
+
+  var body: some View {
+    HStack(spacing: 7) {
+      Image(systemName: "exclamationmark.circle.fill").font(.system(size: 11)).foregroundStyle(Palette.rose)
+      Text("模型那边出错了，这一轮没有做完。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2)
+      // Not wired yet: it will send the turn's message again.
+      Button {} label: {
+        Text("重试").font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(hovered ? Palette.wisteriaHover : Palette.wisteriaInk).contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .onHover { hovered = $0 }
+    }
+    .frame(minHeight: 22)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// A turn the owner stopped: what was written stays, and this marks where it ends.
+struct StoppedNote: View {
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "stop.circle").font(.system(size: 10.5))
+      Text("你停下了这一轮")
+    }
+    .font(.system(size: Metrics.meta))
+    .foregroundStyle(Palette.ink4)
+  }
+}
+
+/// Wivyn's task list on the composer's top edge: one line with where it stands, the whole list on a click.
+struct TodoStrip: View {
+  let todos: [Todo]
+  @State private var open = false
+  @State private var hovered = false
+
+  private var done: Int { todos.count { $0.status == .completed } }
+  private var current: Todo? { todos.first { $0.status == .inProgress } ?? todos.first { $0.status == .pending } }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Button { open.toggle() } label: {
+        HStack(spacing: 8) {
+          Progress(fraction: Double(done) / Double(max(todos.count, 1)))
+          Text(current?.content ?? "都做完了").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2).lineLimit(1).contentTransition(.opacity)
+          Spacer(minLength: 8)
+          Text("\(done)/\(todos.count)").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink4)
+          Image(systemName: "chevron.up").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+            .rotationEffect(.degrees(open ? 180 : 0)).opacity(open || hovered ? 1 : 0.55)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 32)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .onHover { hovered = $0 }
+      .accessibilityLabel("任务清单，完成 \(done) 项，共 \(todos.count) 项")
+
+      if open {
+        Checklist(todos: todos).padding(.horizontal, 14).padding(.bottom, 11).transition(.opacity)
+      }
+    }
+    .animation(.easeOut(duration: 0.18), value: open)
+    .animation(.easeOut(duration: 0.24), value: todos)
+  }
+}
+
+private struct Progress: View {
+  let fraction: Double
+
+  var body: some View {
+    ZStack {
+      Circle().stroke(Palette.line2, lineWidth: 1.6)
+      Circle().trim(from: 0, to: fraction).stroke(fraction >= 1 ? Palette.moss : Palette.wisteria, style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).rotationEffect(.degrees(-90))
+    }
+    .frame(width: 11, height: 11)
+  }
+}
+
+struct PrimaryButton: ButtonStyle {
+  @State private var hovered = false
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.system(size: Metrics.label, weight: .medium))
+      .foregroundStyle(Palette.paper)
+      .padding(.horizontal, 12)
+      .frame(height: 26)
+      .background(configuration.isPressed ? Palette.wisteriaPressed : hovered ? Palette.wisteriaHover : Palette.wisteria, in: .rect(cornerRadius: 7))
+      .onHover { hovered = $0 }
+  }
+}
+
+struct QuietButton: ButtonStyle {
+  @State private var hovered = false
+  @Environment(\.isEnabled) private var enabled
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.system(size: Metrics.label, weight: .medium))
+      .foregroundStyle(enabled ? Palette.ink2 : Palette.ink4)
+      .padding(.horizontal, 9)
+      .frame(height: 24)
+      .background(configuration.isPressed ? Palette.select : hovered && enabled ? Palette.hover : .clear, in: .rect(cornerRadius: 6))
+      .onHover { hovered = $0 }
+  }
+}

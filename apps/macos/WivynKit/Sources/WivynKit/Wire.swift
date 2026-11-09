@@ -74,6 +74,20 @@ public enum JSONValue: Codable, Hashable, Sendable {
   }
 }
 
+extension JSONValue {
+  public subscript(key: String) -> JSONValue? { if case .object(let object) = self { object[key] } else { nil } }
+  public var string: String? { if case .string(let value) = self { value } else { nil } }
+  public var number: Double? { if case .number(let value) = self { value } else { nil } }
+  public var bool: Bool? { if case .bool(let value) = self { value } else { nil } }
+  public var array: [JSONValue]? { if case .array(let value) = self { value } else { nil } }
+
+  /// A JSON text read as a value, or nil when it is not JSON.
+  public init?(parsing text: String) {
+    guard let value = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) else { return nil }
+    self = value
+  }
+}
+
 struct AnyKey: CodingKey {
   var stringValue: String
   var intValue: Int? { nil }

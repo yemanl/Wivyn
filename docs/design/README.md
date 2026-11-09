@@ -95,6 +95,32 @@ Radii are 6 (inline code, navigation), 10 (controls), 12 (rows, the page), 16 (c
 
 Map these onto the shadcn theme variables (`--background`, `--card`, `--primary`, `--muted`, `--border`, `--ring`, `--destructive` and so on) instead of inventing a parallel set. Type is small, after Linear (WIVYN-95): the agent and the user share one reading size, 13.5pt with about 1.75 leading and 0.15pt tracking; the chrome (sidebar, title) is 12.5, labels 11.5, timestamps 11, the empty-state greeting 17. The reading column is 600pt, about 44 Chinese characters a line. System fonts (SF with PingFang SC). The source of truth is `Metrics` in `Theme.swift`. The agent and the user are told apart by colour only.
 
+### A reply's words
+
+A reply is Markdown set by TextKit 2 in one text view (`apps/macos/Wivyn/Prose.swift`; the sizes live in its `Typesetter`), so a selection runs across paragraphs, lists, code and tables and copies as written.
+
+- **Lines** are a fixed 22pt whatever is on them, so inline code or a symbol never pushes a line down. Paragraphs are 10pt apart, list items 3pt, and code, tables and rules take 14pt.
+- **Headings barely grow** (the owner dislikes enlarged headings in replies): level 1 is 15pt, level 2 is 14.25pt, the rest are the reading size; all are semibold and are set apart by the space above them (22pt, or 18pt from level 3).
+- **Inline code** is SF Mono a step smaller on a rounded `hover` ground. **Links** are `wisteria-ink` with a faint `petal` underline. Strong text is semibold, never a colour.
+- **Lists** hang: markers are `ink-3` and end at one right edge, so "9." and "10." line up. **Quotes** are `ink-2` beside a 2pt `line-2` bar that runs unbroken through the quote.
+- **Code blocks** sit on `well` with a hairline, 12pt SF Mono; long lines scroll sideways and never wrap. The corner names the language and becomes 复制 under the pointer. The highlight is three quiet colours: keywords `wisteria-ink`, strings `moss`, numbers `fog`, comments `ink-4`.
+- **Tables** have hairlines under their rows and nothing else: no box, no column rules. The header is a label (`ink-3`, medium). A table wider than the column scrolls sideways.
+- **Arriving text** is let out at an even pace about a quarter second behind the model, and each new word comes in from clear to ink over 0.3s. Emphasis, code and links that are still open are closed while the text arrives, so their symbols never flash. Under reduced motion the text appears at once.
+
+### Agent work
+
+Wivyn's work between two messages never floods the column (`TraceView.swift`, `Cards.swift`; the reading of a tool call is `WivynKit/Trace.swift`).
+
+- **A run is one line.** While it works the line says what is being done now ("正在运行 pnpm test", with the step's number) and changes in place; settled, it says what was done ("读了 2 个文件，改了 1 个文件，运行了 2 条命令"), counting only steps that finished, with "1 步失败" or "1 步中断" beside it. This replaces the earlier one-row-per-step trace.
+- **The steps are behind it**, 24pt rows: icon, verb, target in SF Mono, and a count at the end (lines, `+2 −1`, matches, `退出 1`). A row opens onto its output on `well`: a terminal (its last 12 lines), a numbered diff with signs and a faint tint, search hits by file, a file with line numbers, web results. Long output shows "还有 N 行" instead of scrolling inside the scroll.
+- **A call that lost its result is 已中断**, never a spinner: only a live item spins.
+- **Live text shimmers**: a band of light crosses the line that says what is being done; nothing else on the page moves. Off under reduced motion.
+- **A question (`ask_owner`) and a plan (`plan_ready`) are not cards.** Their words stand on the page like any of Wivyn's; only the choices are a raised list on `surface`, rows parted by hairlines (options numbered, ⌘1–4; a plan's steps, then 开始执行 ⌘↩). The owner's own words go in the composer, whose placeholder says so; there is no second text field. A waiting question is marked by a `fog` dot that breathes. Answered or started, it folds to one line.
+- **The task list rides on the composer's top edge**, inside the same sheet: a ring, the step under way and `2/4`; the list on a click. It hides while a plan waits, which lists the same steps.
+- **A failed turn** is a line, not a banner: a `rose` mark, the words in `ink-2`, and 重试 as accent text. It says only what the core knows (the provider failed). **A stopped turn** keeps what was written and ends with "你停下了这一轮".
+- Output grounds are `well` with no border; boxes are never nested.
+- Answering, starting a plan and retrying are not wired to the core yet.
+
 ## Banned (墨紫 rules, kept by the owner)
 
 - Gold, amber or "lamp" warmth in any form.

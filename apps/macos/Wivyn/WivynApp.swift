@@ -11,7 +11,12 @@ struct WivynApp: App {
       ContentView()
         .environment(session)
         .task { await session.start() }
-        .onChange(of: appearance, initial: true) { appearance.apply() }
+        // `-look` only decides how the app opens; the owner's choice in Settings still applies after that.
+        .onAppear { (UserDefaults.standard.string(forKey: "look").flatMap(Appearance.init(rawValue:)) ?? appearance).apply() }
+        .onChange(of: appearance) { appearance.apply() }
+        #if DEBUG
+        .task { await Snapshot.takeIfAsked() }
+        #endif
     }
     .windowToolbarStyle(.unifiedCompact)
     .defaultSize(width: 1180, height: 780)
@@ -22,7 +27,7 @@ struct WivynApp: App {
   }
 }
 
-/// The theme the owner picked in Settings. `-appearance light|dark` on the command line overrides it for design review.
+/// The theme the owner picked in Settings. `-look light|dark` on the command line opens the app in that theme for design review.
 enum Appearance: String, CaseIterable, Identifiable {
   case system, light, dark
   static let key = "appearance"
@@ -46,3 +51,28 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
   }
 }
+
+#if DEBUG
+/// `-snapshot <name> [-after <seconds>]` writes the window as `<name>.png` in the app's temporary folder, prints the
+/// path and quits: a design review that needs no screen.
+@MainActor enum Snapshot {
+  static func takeIfAsked() async {
+    guard let name = UserDefaults.standard.string(forKey: "snapshot") else { return }
+    let after = UserDefaults.standard.double(forKey: "after")
+    try? await Task.sleep(for: .seconds(after > 0 ? after : 2))
+    let file = FileManager.default.temporaryDirectory.appending(path: "\(name).png")
+    // The layer tree is drawn rather than the views: `cacheDisplay` leaves out what SwiftUI keeps in layers of its own.
+    if let view = NSApplication.shared.windows.first(where: { $0.contentView != nil })?.contentView?.superview, let layer = view.layer,
+      let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2), pixelsHigh: Int(view.bounds.height * 2),
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+      let context = NSGraphicsContext(bitmapImageRep: bitmap)?.cgContext {
+      context.scaleBy(x: 2, y: 2)
+      if !layer.isGeometryFlipped && view.isFlipped { context.translateBy(x: 0, y: view.bounds.height); context.scaleBy(x: 1, y: -1) }
+      layer.render(in: context)
+      try? bitmap.representation(using: .png, properties: [:])?.write(to: file)
+      print(file.path)
+    }
+    exit(0)
+  }
+}
+#endif
