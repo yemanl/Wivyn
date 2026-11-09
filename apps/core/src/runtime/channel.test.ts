@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { ModuleError, WIRE_LIMITS, type Reply, type WorkerMessage } from '@wivyn/protocol';
-import { startDesktop } from '../serve.js';
+import { startDesktop } from './serve.js';
 import { builtInModules } from '../modules/index.js';
 import { serveChannel, type ParentPort } from './channel.js';
 

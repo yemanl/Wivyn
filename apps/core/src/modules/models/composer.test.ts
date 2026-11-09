@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema, type ModelInput } from '@wivyn/protocol';
-import { openCore, until } from '../../fixtures/core.js';
+import { openCore, until } from '../../testing/core.js';
 import { compactionPolicyFor } from './context.js';
 
 test('compactionPolicyFor scales thresholds with contextWindow and respects user preference', () => {

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { models, SubmissionSchema, type ModelInput } from '@wivyn/protocol';
-import { openCore, until } from '../../fixtures/core.js';
+import { openCore, until } from '../../testing/core.js';
 
 test('model settings persist multi-provider configurations privately, isolate credentials and change the live Harness model', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-model-settings-'));

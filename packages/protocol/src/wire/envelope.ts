@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IMAGE_LIMITS } from './conversation.js';
+import { IMAGE_LIMITS } from '../modules/conversations/schemas.js';
 
 /**
  * The one channel between the app and the Modules (ADR-0017). Main and preload check only these envelopes; each

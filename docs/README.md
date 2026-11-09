@@ -2,21 +2,24 @@
 
 The documentation system is deliberately small, linked, and accountable. A [Linear](https://linear.app/yeman) issue is the executable task; the repository docs are durable product and engineering knowledge.
 
-| Document | Answers | Update trigger |
+Start with [ARCHITECTURE](ARCHITECTURE.md) for where things live and [STATUS](STATUS.md) for what works today.
+
+| Document | Answers | Update when |
 | --- | --- | --- |
-| [PRODUCT](PRODUCT.md) | Why, whom for, scope and principles | Product decision |
-| [ARCHITECTURE](ARCHITECTURE.md) | Boundaries and technical design | Structural change |
-| [FILE-CONFIGURATION](FILE-CONFIGURATION.md) | Model, Graft, Web and MCP home files and v17 settings | File configuration change |
-| [CONTRACTS](CONTRACTS.md) | GUI-engine protocol and deferred extensions | Transport change |
-| [SECURITY](SECURITY.md) | Trust, approvals and data handling | Any new capability/tool |
-| [EVALS](EVALS.md) | Baselines and hill-climbing | Any quality/perf optimization |
-| [DESIGN BASELINE](design/README.md) | Owner-selected redesign reference, tokens, banned elements, component stack (partly outdated) | Visual direction or UI dependency change |
-| [BRAND](BRAND.md) | Wivyn identity, visual behavior | Visual and copy change |
-| [ROADMAP](ROADMAP.md) | Priorities and staged gates (outdated: see ADR-0019 and Linear) | Scope/priority changes |
-| [STATUS](STATUS.md) | What demonstrably exists right now | Every implementation change |
-| [WORKFLOW](WORKFLOW.md) | Linear issue -> commits on main -> acceptance | Process changes |
-| [DECISIONS](DECISIONS/README.md) | Why significant choices were made | New/reversed choice |
-| [REFERENCES](REFERENCES.md) | External sources and version notes | Upstream/API review |
+| [PRODUCT](PRODUCT.md) | What Wivyn is, for whom, and its principles | A product decision |
+| [BRAND](BRAND.md) | Identity, voice and visual behaviour | Visual or copy direction changes |
+| [design](design/README.md) | The visual baseline: the 藤雾 palette and the shell (partly outdated) | Visual direction changes |
+| [ARCHITECTURE](ARCHITECTURE.md) | Processes, the repository map, modules, and where to look | Structure changes |
+| [PROTOCOL](PROTOCOL.md) | Every method and event between the app and the core | A contract changes |
+| [CONFIGURATION](CONFIGURATION.md) | The home files: model, Skills, memory, Web and MCP | A home file changes |
+| [SECURITY](SECURITY.md) | Trust boundaries and data handling (owner-maintained) | A boundary changes |
+| [STATUS](STATUS.md) | What works on `main` today | Every change to what Wivyn can do |
+| [WORKFLOW](WORKFLOW.md) | Linear issue → commits on `main` → acceptance | The process changes |
+| [EVALS](EVALS.md) | The coding evaluation and baselines | An evaluation changes |
+| [AUTONOMOUS-DEVELOPMENT](AUTONOMOUS-DEVELOPMENT.md) | The local development loop's policy | The loop's policy changes |
+| [REFERENCES](REFERENCES.md) | External sources and version notes | An upstream review |
+| [DECISIONS](DECISIONS/README.md) | Why significant choices were made (ADRs) | A choice is made or reversed |
+| [archive](archive/) | Outdated pages kept for history; do not follow them | A page goes out of date |
 
 ## Document lifecycle
 
@@ -25,7 +28,7 @@ The documentation system is deliberately small, linked, and accountable. A [Line
 - **Implemented**: demonstrated on `main` with reproducible validation; update STATUS.
 - **Deprecated**: retain history, point to the superseding decision.
 
-Use Linear as the task backlog and progress tracker; commits on `main` are the implementation record. Do not maintain a second independent task board in docs or GitHub Issues. The [Roadmap](ROADMAP.md) gives priorities, not live completion claims.
+Use Linear as the task backlog and progress tracker; commits on `main` are the implementation record. Do not maintain a second independent task board in docs or GitHub Issues. The [Roadmap](archive/ROADMAP.md) gives priorities, not live completion claims.
 
 ## Change policy
 
@@ -33,7 +36,7 @@ Use Linear as the task backlog and progress tracker; commits on `main` are the i
 - Prefer linking to a canonical document, not duplicating paragraphs across documents.
 - Architectural reversals get a new ADR marked as superseding the previous decision.
 - Keep descriptions candid. No benchmark, feature, or test is "done" without evidence.
-- `node scripts/check-docs.mjs` verifies required files and local Markdown links.
+- `pnpm run docs` (`scripts/docs.mjs`) verifies required files and local Markdown links.
 
 See [controlled local automation](AUTONOMOUS-DEVELOPMENT.md) for the approved serial controller workflow and role/merge exceptions.
 

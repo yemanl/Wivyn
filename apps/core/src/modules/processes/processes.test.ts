@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { SubmissionSchema } from '@wivyn/protocol';
-import { gateway, openCore, settled, streamed, toolCalls, until, type TestCore } from '../../fixtures/core.js';
+import { gateway, openCore, settled, streamed, toolCalls, until, type TestCore } from '../../testing/core.js';
 
 type Body = { messages: { role: string; content: unknown }[] };
 

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { errorCode, SubmissionSchema, type Todo } from '@wivyn/protocol';
-import { gatewayEnv, openCore, type TestCore } from '../../fixtures/core.js';
+import { gatewayEnv, openCore, type TestCore } from '../../testing/core.js';
 import { todoSummary } from './index.js';
 
 const chunk = (delta: object, finish: string | null = null) =>

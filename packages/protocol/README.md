@@ -1,30 +1,13 @@
-# Shared contracts
+# @wivyn/protocol
 
-The protocol holds the zod schemas that every boundary validates: the app ↔ preload ↔ Main ↔ the core. TypeScript types derive from the schemas. The package has no Pi, provider or database imports.
+The zod schemas every call, reply and event between the app and the core is checked against. TypeScript types derive from them; the native app's Swift types will be generated from them ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). The package has no Pi, provider or database imports.
 
-`pnpm test` runs JSON round-trip and rejection tests. `pnpm --filter @wivyn/protocol build` emits JavaScript and declarations into ignored `dist/`. Development reads source through the `development` export condition; compiled consumers use `dist/`.
-
-## The channel
-
-| Module | Contract |
+| Path | Holds |
 | --- | --- |
-| `wire.ts` | The one call/reply/event envelope, the worker messages, byte limits and the `WivynBridge` preload surface |
-| `contract.ts` | `defineContract` for a module's methods and events, `createClient` for callers, `implement` and `ModuleError` for the module that serves it |
-| `modules/<name>.ts` | One contract per built-in module: `conversations`, `models`, `pins`, `activity`, `ask`, `skills`, `mcp`, `trellis` and `desktop` |
+| `src/wire/envelope.ts` | The call/reply/event envelope, byte limits, error codes |
+| `src/wire/contract.ts` | `defineContract` for a module's methods and events, `createClient` for callers, `serve`/`implement` and `ModuleError` for the module that serves it |
+| `src/modules/<name>.ts` | One file per core module: its contract and every schema it uses. Named as in `apps/core/src/modules/` |
+| `src/modules/conversations/` | The largest module, split into `index.ts` (contract), `schemas.ts` (submission, snapshot, metadata, cancel) and `transcript.ts` |
+| `src/modules/desktop.ts` | The one contract the app serves itself: the folder picker and opening links |
 
-## Value schemas
-
-| Module | Contract |
-| --- | --- |
-| `conversation.ts` | Agent readiness, submission, admission, conversation metadata, list and updates, the snapshot |
-| `transcript.ts` | Transcript v2: the turn ledger plus paged items (messages, reasoning, tools with a core-chosen content type, ask, changes, errors) |
-| `activity.ts` | Live activity events and bounded projections; tool names are any well-formed identifier |
-| `conversation-pins.ts` | Pins: desired-state set and revision-bound reorder |
-| `turn-cancel.ts` | Turn cancel outcomes |
-| `ask.ts` | Ask items and answers |
-| `settings.ts` | Write-only model keys, key-free model status, file Skill metadata and module status |
-| `composer.ts` | Composer model choice and context usage |
-| `model-probe.ts` | Model discovery and connection test input and failure codes |
-| `open-link.ts` | Reading link targets, shared by the renderer and Main |
-
-See [contracts](../../docs/CONTRACTS.md).
+`pnpm test` runs round-trip and rejection tests beside each file. Development reads source through the `development` export condition; `pnpm build` emits `dist/`. Every method is described in [PROTOCOL](../../docs/PROTOCOL.md).

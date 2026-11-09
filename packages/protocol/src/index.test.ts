@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CallSchema, IMAGE_LIMITS, ReplySchema, SnapshotSchema, SubmissionSchema, conversations } from './index.js';
-
 const submission = {
   schemaVersion: 1,
   requestId: '0e186b8c-b4e1-46f7-a64d-b47b6f06c311',

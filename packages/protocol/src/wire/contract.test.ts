@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { createClient, defineContract, errorCode, implement, readEvent, ModuleError, type WivynBridge } from './index.js';
+import { createClient, defineContract, errorCode, implement, ModuleError, readEvent, type WivynBridge } from '../index.js';
+import assert from 'node:assert/strict';
 
 const echo = defineContract({
   name: 'echo',

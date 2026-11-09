@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openCore } from '../../fixtures/core.js';
+import { openCore } from '../../testing/core.js';
 import { probeModel } from './probe.js';
 
 test('draft probes use effective environment credentials only at the same endpoint, without persisting or applying', async () => {

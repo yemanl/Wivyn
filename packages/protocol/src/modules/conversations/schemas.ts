@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TurnSchema, TranscriptItemSchema, PageInfoSchema, TRANSCRIPT_LIMITS } from './transcript.js';
+import { PageInfoSchema, TRANSCRIPT_LIMITS, TranscriptItemSchema, TurnSchema } from './transcript.js';
 
 /**
  * Images a message carries: at most `count`, each a format providers take inline, in at most `bytes` characters of
@@ -69,3 +69,15 @@ export const ConversationUpdateSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('project'), conversationId: ConversationIdSchema, cwd: ConversationProjectSchema.shape.cwd.nullable() }),
 ]);
 export type ConversationUpdate = z.infer<typeof ConversationUpdateSchema>;
+
+/** Terminal shape only: text arrives through the snapshot, never through the cancel reply. */
+export const TurnCancelOutcomeSchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('pending') }),
+  z.strictObject({ status: z.literal('answered') }),
+  z.strictObject({ status: z.literal('failed') }),
+  z.strictObject({ status: z.literal('cancelled') }),
+]);
+export type TurnCancelOutcome = z.infer<typeof TurnCancelOutcomeSchema>;
+
+export const TurnCancelInputSchema = z.strictObject({ conversationId: z.uuid(), requestId: z.uuid() });
+export type TurnCancelInput = z.infer<typeof TurnCancelInputSchema>;

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { errorCode, SubmissionSchema } from '@wivyn/protocol';
-import { gateway, openCore, settled, streamed, toolCalls, type TestCore } from '../../fixtures/core.js';
+import { gateway, openCore, settled, streamed, toolCalls, type TestCore } from '../../testing/core.js';
 
 type Body = { messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] };
 

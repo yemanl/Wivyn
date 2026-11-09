@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
-import { outcomes } from '../../fixtures/outcomes.js';
-import { chunk, gateway, openCore, settled } from '../../fixtures/core.js';
+import { outcomes } from '../../testing/outcomes.js';
+import { chunk, gateway, openCore, settled } from '../../testing/core.js';
 
 test('a held provider cannot redirect an admitted turn by changing or clearing its project', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-project-turn-'));

@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { byteLength, IMAGE_LIMITS, SubmissionSchema, WIRE_LIMITS } from './index.js';
+import { test } from 'node:test';
+import { byteLength, IMAGE_LIMITS, SubmissionSchema, WIRE_LIMITS } from '../index.js';
+import assert from 'node:assert/strict';
 
 // The channel refused every message with a real screenshot: its call limit was smaller than one image.
 test('the largest valid message with images fits through the channel', () => {

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { errorCode, SubmissionSchema, type TranscriptItem } from '@wivyn/protocol';
-import { gatewayEnv, openCore, type TestCore } from '../../fixtures/core.js';
+import { gatewayEnv, openCore, type TestCore } from '../../testing/core.js';
 
 const chunk = (delta: object, finish: string | null = null) =>
   `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;

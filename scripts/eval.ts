@@ -20,7 +20,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { SubmissionSchema, TRANSCRIPT_LIMITS, type TranscriptItem, type Turn } from '@wivyn/protocol';
-import { openCore, type TestCore } from '../apps/core/src/fixtures/core.js';
+import { openCore, type TestCore } from '../apps/core/src/testing/core.js';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const TASKS = join(repository, 'evals', 'coding');

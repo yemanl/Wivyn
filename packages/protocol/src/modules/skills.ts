@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { defineContract } from '../contract.js';
-import { FileSkillSchema } from '../settings.js';
-
+import { defineContract } from '../wire/contract.js';
+import { FileSkillSchema } from './models.js';
 /** File Skills in `~/.wivyn/skills`; instructions are read only on request. */
 export const skills = defineContract({
   name: 'skills',

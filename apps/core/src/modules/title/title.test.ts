@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
-import { gateway, openCore, streamed, until, type TestCore } from '../../fixtures/core.js';
+import { gateway, openCore, streamed, until, type TestCore } from '../../testing/core.js';
 import { cleanTitle } from './index.js';
 
 test('cleanTitle keeps one short plain line and rejects nothing left', () => {

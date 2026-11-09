@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { defineContract } from '../contract.js';
-import { ConversationIdSchema } from '../conversation.js';
-
+import { defineContract } from '../wire/contract.js';
+import { ConversationIdSchema } from './conversations/schemas.js';
 /** `files`: the paths one search returns at most. `query`: the characters of a search. */
 export const FILE_SEARCH_LIMITS = { files: 50, query: 200 } as const;
 

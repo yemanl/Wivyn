@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ErrorCodeSchema, type ModuleEvent, type WivynBridge } from './wire.js';
+import { ErrorCodeSchema, type ModuleEvent, type WivynBridge } from './envelope.js';
 
 export type MethodSpec = { input: z.ZodType; output: z.ZodType };
 export type Methods = Record<string, MethodSpec>;

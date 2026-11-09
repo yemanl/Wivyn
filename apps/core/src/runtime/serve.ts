@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ModuleError, type Call } from '@wivyn/protocol';
-import { serveChannel, type ParentPort } from './runtime/channel.js';
-import { openRuntime, type Runtime, type RuntimeOptions } from './runtime/runtime.js';
-import { builtInModules } from './modules/index.js';
+import { serveChannel, type ParentPort } from './channel.js';
+import { openRuntime, type Runtime, type RuntimeOptions } from './runtime.js';
+import { builtInModules } from '../modules/index.js';
 
 type Options = Partial<Pick<RuntimeOptions, 'home' | 'dataDirectory' | 'modules'>> & { port?: ParentPort | undefined };
 

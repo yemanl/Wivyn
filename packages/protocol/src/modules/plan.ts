@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { defineContract } from '../contract.js';
-import { ConversationIdSchema } from '../conversation.js';
+import { defineContract } from '../wire/contract.js';
+import { ConversationIdSchema } from './conversations/schemas.js';
 import { TODO_LIMITS } from './todo.js';
-
 /** The tool Wivyn hands its plan to the owner with, offered only while it plans. */
 export const PLAN_TOOL = 'plan_ready';
 export const PLAN_LIMITS = { plan: 20_000, steps: TODO_LIMITS.items, step: TODO_LIMITS.content } as const;

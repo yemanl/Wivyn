@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { errorCode, SubmissionSchema } from '@wivyn/protocol';
-import { outcomes } from '../../fixtures/outcomes.js';
-import { chunk, gateway, openCore, settled, streamed, until } from '../../fixtures/core.js';
+import { outcomes } from '../../testing/outcomes.js';
+import { chunk, gateway, openCore, settled, streamed, until } from '../../testing/core.js';
 
 /** A gateway that answers, holds the request open, fails, or streams a partial answer and holds. */
 async function fakeGateway() {

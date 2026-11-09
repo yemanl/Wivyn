@@ -9,8 +9,8 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { Harness, defineDoc, createRegistry } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { SubmissionSchema } from '@wivyn/protocol';
-import { outcomes } from '../../fixtures/outcomes.js';
-import { gateway, openCore, streamed, until, type TestCore } from '../../fixtures/core.js';
+import { outcomes } from '../../testing/outcomes.js';
+import { gateway, openCore, streamed, until, type TestCore } from '../../testing/core.js';
 
 /** A gateway that answers `Answer: <last user message>`, and holds any message containing `HOLD` until released. */
 async function fixture() {

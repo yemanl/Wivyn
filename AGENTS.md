@@ -1,6 +1,6 @@
 # Agent instructions for Wivyn
 
-Read this file, then [docs/README.md](docs/README.md) and the README of every package you touch.
+Read this file, then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for where everything lives, and the README of every package you touch.
 
 ## What wins when things conflict
 

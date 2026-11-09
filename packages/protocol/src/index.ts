@@ -1,13 +1,4 @@
-export * from './wire.js';
-export * from './contract.js';
-export * from './settings.js';
-export * from './model-probe.js';
-export * from './composer.js';
-export * from './conversation-pins.js';
-export * from './turn-cancel.js';
-export * from './ask.js';
-export * from './open-link.js';
-export * from './activity.js';
-export * from './conversation.js';
+/** The protocol between the app and the core: the wire envelope, contracts, and one file per core module. */
+export * from './wire/envelope.js';
+export * from './wire/contract.js';
 export * from './modules/index.js';
-export * from './transcript.js';

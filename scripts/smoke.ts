@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { errorCode, SubmissionSchema } from '@wivyn/protocol';
-import { openCore } from '../apps/core/src/fixtures/core.js';
+import { openCore } from '../apps/core/src/testing/core.js';
 
 const directory = await mkdtemp(join(tmpdir(), 'wivyn-smoke-'));
 let core = await openCore(directory);

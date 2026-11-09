@@ -12,7 +12,7 @@ for (const mode of [{ paging: true }, { cursor: true }]) test(`MCP discovery han
   const home = await mkdtemp(join(tmpdir(), 'wivyn-paged-mcp-'));
   const control = join(home, 'control.json'); const calls = join(home, 'calls'); const pid = join(home, 'pid');
   await writeFile(control, JSON.stringify(mode));
-  await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [join(import.meta.dirname, '../../fixtures/mcp-server.mjs'), control, calls, pid] } } }));
+  await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [join(import.meta.dirname, '../../testing/mcp-server.mjs'), control, calls, pid] } } }));
   const host = await openRuntime({ home, dataDirectory: join(home, 'data'), modules: [mcpModule] });
   const extension = host.extension('mcp')!;
   const servers = () => host.call({ module: 'mcp', method: 'list', input: {} }) as Promise<McpServer[]>;

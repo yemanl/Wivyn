@@ -4,7 +4,7 @@
 
 Wivyn is a local-first personal AI agent for the owner's Mac, with strong coding ability. It is being rebuilt as a **native macOS app** ([ADR-0019](docs/DECISIONS/0019-native-core.md)). The Electron app was deleted in WIVYN-90 (the last commit that has it is `1f27b5e`), so there is no window until the native app in `apps/macos` runs; the core and its tests are unchanged. See [Status](docs/STATUS.md).
 
-The core is `apps/core`: Node.js + strict TypeScript, Pi Durable/Pi AI and the only SQLite database. `packages/protocol` holds the protocol schemas the app and core share. Model, Skills, Web and MCP settings are files in the Wivyn home ([file configuration](docs/FILE-CONFIGURATION.md)).
+The core is `apps/core`: Node.js + strict TypeScript, Pi Durable/Pi AI and the only SQLite database. `packages/protocol` holds the protocol schemas the app and core share. Model, Skills, Web and MCP settings are files in the Wivyn home ([file configuration](docs/CONFIGURATION.md)).
 
 ## Wivyn's computer and home ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md))
 
@@ -32,6 +32,12 @@ Default tests require no credentials. They use a local deterministic HTTP provid
 
 ## Repository layout
 
-`apps/core` is the core; `packages/protocol` the protocol schemas; `apps/core/src/runtime/module.ts` the module shape; `packages/evals` and `evals/` the coding evaluation. The flat `scripts/` directory holds verification commands.
+```text
+apps/core/           the core process: runtime/ hosts the modules, modules/<name>/ is each feature
+packages/protocol/   the schemas between the app and the core, one file per module
+evals/               coding evaluation tasks
+scripts/             one file per pnpm command
+docs/                documentation; start with docs/ARCHITECTURE.md
+```
 
-Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. Linear issues define scope.
+[ARCHITECTURE](docs/ARCHITECTURE.md) maps every directory and module and says where to look for a given question. Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. Linear issues define scope.

@@ -1,12 +1,12 @@
-# Contracts
+# Protocol
 
-> **Partly outdated.** [ADR-0019](DECISIONS/0019-native-core.md) keeps the envelope but moves it to stdio, renames `module` to `module` and generates Swift types from these schemas.
+> **Partly outdated.** The method and event descriptions are current. The parts about Electron's Main and preload are not: [ADR-0019](DECISIONS/0019-native-core.md) moves the envelope to the native app's stdio channel and generates Swift types from these schemas.
 
 Every boundary is a zod schema in [`@wivyn/protocol`](../packages/protocol/README.md). Schemas are authoritative; this page explains them.
 
 ## The channel (ADR-0017, WIVYN-77)
 
-The app reaches every module through one call and one event stream ([wire.ts](../packages/protocol/src/wire.ts)):
+The app reaches every module through one call and one event stream ([wire.ts](../packages/protocol/src/wire/envelope.ts)):
 
 - `window.wivyn.call(module, method, input)` resolves to the method's output or rejects with an `Error` whose message is a failure code.
 - `window.wivyn.on(listener)` receives `{ module, event, payload }` and returns an unsubscribe function.
@@ -65,7 +65,7 @@ The sidebar groups unpinned live conversations by the full cwd, labels each grou
 
 ## Transcript v2 (WIVYN-36)
 
-The snapshot (`SnapshotSchema`, `schemaVersion: 2`, defined in [transcript.ts](../packages/protocol/src/transcript.ts)) is the core's projection of a conversation's the database: fork-aware Pi Durable history plus the live `pi.live` document. `conversations.snapshot({ conversationId, page? })` returns it.
+The snapshot (`SnapshotSchema`, `schemaVersion: 2`, defined in [transcript.ts](../packages/protocol/src/modules/conversations/transcript.ts)) is the core's projection of a conversation's the database: fork-aware Pi Durable history plus the live `pi.live` document. `conversations.snapshot({ conversationId, page? })` returns it.
 
 - `turns`: the whole admission ledger in order, one `{ requestId, message, status }` per request, `status` one of `pending`, `answered`, `failed`, `cancelled`. The composer reads only this to decide a lost send or stop; it asks for `page: { limit: 0 }`.
 - `items`: one page of the ordered transcript. Every item has `seq` (its position in the whole projection), `requestId` (null when the entry belongs to no admitted request) and `live`. Types: `message` (`role` `owner` or `wivyn`, `text`), `reasoning` (`text`), `tool` (`callId`, `name`, `arguments`, `status` `pending`/`running`/`done`/`error`, `output` text, `truncated`, `details`, `contentType`), `error` (`code: "provider_failed"`, after a failed turn's items) and `partial` (text committed before the owner stopped the turn).
@@ -157,7 +157,7 @@ again. See the acceptance record for execution limits.
 
 ## Ask (WIVYN-40)
 
-An `ask_owner` call is an ordinary `tool` item ([ADR-0016](DECISIONS/0016-ask-owner.md), [ask.ts](../packages/protocol/src/ask.ts)). Its `arguments` follow `AskArgumentsSchema`: `question`, optional `detail`, optional `options` (two to four `{ label, description? }`) and optional `allowText` (false only with options). Once answered, the call is `done` and its `details` is `{ answer }`. The app's ask module reads the card from the item and its turn: open while the call runs and the turn is pending, answered once `details.answer` is there, cancelled when the call failed or the turn settled without an answer.
+An `ask_owner` call is an ordinary `tool` item ([ADR-0016](DECISIONS/0016-ask-owner.md), [ask.ts](../packages/protocol/src/modules/ask.ts)). Its `arguments` follow `AskArgumentsSchema`: `question`, optional `detail`, optional `options` (two to four `{ label, description? }`) and optional `allowText` (false only with options). Once answered, the call is `done` and its `details` is `{ answer }`. The app's ask module reads the card from the item and its turn: open while the call runs and the turn is pending, answered once `details.answer` is there, cancelled when the call failed or the turn settled without an answer.
 
 `ask.answer({conversationId, callId, answer})` saves the answer and wakes the call. It is idempotent: the same answer again returns it, a different one is `answer_conflict`. `unknown_ask` means no call is waiting (never asked, stopped, or not yet resumed after a restart), `invalid_answer` an answer outside the options when only options are allowed, `unknown_conversation` an unregistered conversation. After a lost reply the renderer resends the same answer.
 
@@ -177,7 +177,7 @@ A `Process` is `{ id, command, cwd, status, exitCode, signal, startedAt, endedAt
 
 ## Models and the composer (WIVYN-39)
 
-The `models` module owns model configuration. `settings({})` returns `{ model, modelSource }`; `save(input)` writes `~/.wivyn/config.json` and applies it live. Model input accepts providers with an optional write-only `apiKey`; status replies never carry a key, and their schema rejects one. `discover` and `test` probe a provider without saving (errors are `ModelProbeCode`s such as `auth`, `url`, `timeout`). See [home settings](FILE-CONFIGURATION.md) for file formats and live update semantics.
+The `models` module owns model configuration. `settings({})` returns `{ model, modelSource }`; `save(input)` writes `~/.wivyn/config.json` and applies it live. Model input accepts providers with an optional write-only `apiKey`; status replies never carry a key, and their schema rejects one. `discover` and `test` probe a provider without saving (errors are `ModelProbeCode`s such as `auth`, `url`, `timeout`). See [home settings](CONFIGURATION.md) for file formats and live update semantics.
 
 `composer({conversationId})` returns the conversation's model controls. `choose({conversationId, modelId, provider?})` changes only that conversation's native `pi.agent.model`; an unknown model is `unknown_model`.
 
@@ -189,4 +189,4 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 
 ## Desktop: opening links (WIVYN-27)
 
-`desktop.openLink({ target, cwd })` is served by Main, not the core. It opens a link from Wivyn's answer outside the window, which itself never navigates. Main reads the target with the protocol's `linkTarget` ([open-link.ts](../packages/protocol/src/open-link.ts)) and does not trust the renderer's reading: `http`, `https` and `mailto` URLs open in the browser; a `file://` URL, an absolute, `~`-based or relative path (with an optional `:line[:column]` or `#Lline` suffix, which is dropped) opens in a text editor when it names an existing regular file. Relative paths resolve against `cwd`, the shown conversation's project, or the home directory when it is null. Failures are `invalid_link` (any other scheme, an anchor, a protocol-relative URL), `file_unavailable` or `open_failed`. A target is at most 2048 characters.
+`desktop.openLink({ target, cwd })` is served by Main, not the core. It opens a link from Wivyn's answer outside the window, which itself never navigates. Main reads the target with the protocol's `linkTarget` ([open-link.ts](../packages/protocol/src/modules/desktop.ts)) and does not trust the renderer's reading: `http`, `https` and `mailto` URLs open in the browser; a `file://` URL, an absolute, `~`-based or relative path (with an optional `:line[:column]` or `#Lline` suffix, which is dropped) opens in a text editor when it names an existing regular file. Relative paths resolve against `cwd`, the shown conversation's project, or the home directory when it is null. Failures are `invalid_link` (any other scheme, an anchor, a protocol-relative URL), `file_unavailable` or `open_failed`. A target is at most 2048 characters.

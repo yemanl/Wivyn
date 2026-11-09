@@ -1,4 +1,4 @@
-# File-backed configuration and modules
+# Configuration
 
 > [ADR-0019](DECISIONS/0019-native-core.md) removed `~/.wivyn/extensions` and `modules.json` (WIVYN-88); the core no longer reads either.
 
@@ -63,7 +63,7 @@ Tool discovery follows every `nextCursor` page; a repeated cursor fails that ser
 
 ## Boundaries and decisions
 
-Settings use the `models`, `skills`, `mcp` and `trellis` modules over the one channel ([contracts](CONTRACTS.md#the-channel-adr-0017-wivyn-77)). Only the core reads files, owns provider objects and writes SQLite. The renderer has no filesystem access.
+Settings use the `models`, `skills`, `mcp` and `trellis` modules over the one channel ([contracts](PROTOCOL.md#the-channel-adr-0017-wivyn-77)). Only the core reads files, owns provider objects and writes SQLite. The renderer has no filesystem access.
 
 HTTP diagnostics reject configured MCP before spawning a process or connecting, and reject home modules before evaluating their modules. They install no home module watcher, file-skill prompt or plugin tools, so files added after startup cannot enter HTTP model requests. Home settings operations require private transport. These restrictions preserve the unauthenticated diagnostic adapter's boundary.
 

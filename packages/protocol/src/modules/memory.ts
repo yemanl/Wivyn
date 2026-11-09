@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { defineContract } from '../contract.js';
-import { ConversationIdSchema } from '../conversation.js';
-
+import { defineContract } from '../wire/contract.js';
+import { ConversationIdSchema } from './conversations/schemas.js';
 const SnippetSchema = z.string().max(600);
 
 /** A paragraph of a memory file that matched: the file and the line the paragraph starts on. */

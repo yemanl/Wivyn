@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { defineContract } from '../contract.js';
-import { ConversationIdSchema } from '../conversation.js';
-
+import { defineContract } from '../wire/contract.js';
+import { ConversationIdSchema } from './conversations/schemas.js';
 /** The tools Wivyn runs background processes with. */
 export const PROCESS_TOOLS = { start: 'process_start', output: 'process_output', kill: 'process_kill' } as const;
 /**

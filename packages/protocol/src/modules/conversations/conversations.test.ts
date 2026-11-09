@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { ConversationMetadataSchema, conversations } from './index.js';
+import { ConversationMetadataSchema, conversations } from '../../index.js';
+import assert from 'node:assert/strict';
 
 test('legacy conversation metadata defaults to unbound and project updates remain strict', () => {
   const conversationId = randomUUID();

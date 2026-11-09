@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { defineContract } from '../contract.js';
-import { AdmissionSchema, ConversationIdSchema, ConversationListSchema, ConversationMetadataSchema, ConversationUpdateSchema, SnapshotSchema, SubmissionSchema } from '../conversation.js';
-import { TranscriptPageSchema } from '../transcript.js';
-import { TurnCancelInputSchema, TurnCancelOutcomeSchema } from '../turn-cancel.js';
+import { defineContract } from '../../wire/contract.js';
+import { AdmissionSchema, ConversationIdSchema, ConversationListSchema, ConversationMetadataSchema, ConversationUpdateSchema, SnapshotSchema, SubmissionSchema, TurnCancelInputSchema, TurnCancelOutcomeSchema } from './schemas.js';
+import { TranscriptPageSchema } from './transcript.js';
 
 const conversation = z.strictObject({ conversationId: ConversationIdSchema });
 
@@ -27,3 +26,6 @@ export const conversations = defineContract({
     changed: conversation,
   },
 });
+
+export * from './schemas.js';
+export * from './transcript.js';

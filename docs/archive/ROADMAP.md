@@ -1,6 +1,6 @@
 # Roadmap and implementation order
 
-> **Outdated.** [ADR-0019](DECISIONS/0019-native-core.md) replaces this plan: groundwork on the core, a native macOS spike, then the switch. Live tasks are in Linear.
+> **Outdated.** [ADR-0019](../DECISIONS/0019-native-core.md) replaces this plan: groundwork on the core, a native macOS spike, then the switch. Live tasks are in Linear.
 
 **Status: planning, not implementation evidence.** Product owner selected **Electron + React + Playwright E2E** as the desktop-first development strategy on 2026-10-14. Pi Durable/Node TypeScript/SQLite remain the Agent core. Track live tasks in [Linear](https://linear.app/yeman).
 
@@ -12,14 +12,14 @@ On 2026-11-07 the owner paused M5 because every new UI-facing feature needed bes
 
 M4 is accepted. The [v3 plan](https://linear.app/yeman/document/v3-调研与开发计划-f4625e1ab3f4) compares OpenClaw, Hermes Agent, Grok Bot, Codex and Claude Code. They share the v2 shape (one long-lived process, a real computer, file context, Skills, plugins); Wivyn's gaps are features, not architecture. The owner set the next stage on 2026-11-05: memory and the coding loop, memory first, because only built memory lets the two reinforce each other. Issues live in Linear milestones *M5* and *M6*.
 
-1. **M5 Hiraeth 2** (WIVYN-57–66, 81): a coding evaluation from past Wivyn issues first (done, WIVYN-57). Then [ADR-0018](DECISIONS/0018-hiraeth-memory.md): memory as files (`USER.md`, `MEMORY.md`, project memory, daily notes), kept by two Vines. `hiraeth` injects them and indexes them with FTS5 for `memory_search`/`session_search`; `vesper` writes notes before compaction, consolidates daily and drafts Skills. A generic switch turns any Vine off (WIVYN-81), and the Hiraeth page is Pergola's first Vine page. Acceptance: a week of real use, and memory on is no worse than off on the coding evaluation.
+1. **M5 Hiraeth 2** (WIVYN-57–66, 81): a coding evaluation from past Wivyn issues first (done, WIVYN-57). Then [ADR-0018](../DECISIONS/0018-hiraeth-memory.md): memory as files (`USER.md`, `MEMORY.md`, project memory, daily notes), kept by two Vines. `hiraeth` injects them and indexes them with FTS5 for `memory_search`/`session_search`; `vesper` writes notes before compaction, consolidates daily and drafts Skills. A generic switch turns any Vine off (WIVYN-81), and the Hiraeth page is Pergola's first Vine page. Acceptance: a week of real use, and memory on is no worse than off on the coding evaluation.
 2. **M6 coding loop** (WIVYN-67–74): todos, sub-agents, rewind on the WIVYN-43 turn baseline, plan-first turns, a review-and-commit panel, background processes, `@file`/image/slash input. Acceptance: Wivyn ships a real multi-file Wivyn issue with them, and the coding eval improves on M5.
 
 Later, unscheduled: proactive work (a new ADR for a cron Vine, `HEARTBEAT.md`, resident mode; the old Inbox and Routines were deleted in WIVYN-75) and reach (a Telegram channel Vine, MCP connector presets, a browser Vine). Invariants are unchanged: Pi Durable only, no permission layer, files as the source of truth.
 
 ## Done: M4 v2 kernel — Wivyn can do real work
 
-Direction set by [ADR-0014](DECISIONS/0014-v2-architecture.md); issues live in Linear milestone *M4 v2 内核：能干活*. Acceptance: Wivyn completes a real coding issue end to end in a real repository.
+Direction set by [ADR-0014](../DECISIONS/0014-v2-architecture.md); issues live in Linear milestone *M4 v2 内核：能干活*. Acceptance: Wivyn completes a real coding issue end to end in a real repository.
 
 1. Governance and focus: ADR-0014, frozen extensions hidden from the UI.
 2. `computer` core: `CodingTools` in every conversation, a fresh data directory; `context` core: `~/.wivyn` identity files and project instructions.
@@ -40,8 +40,8 @@ Inbox, Routines, background tasks, Run now and resident mode were frozen in M4 a
 
 ## Active delivery sequence
 
-1. **Electron Desktop + Playwright E2E foundation (Issue #13 merged in PR #14).** One real Electron window, local renderer, safe preload/Engine process boundary, actual Pi Durable+SQLite backed deterministic model response, quit/restart persistence and stable requestId retry. One command runs Playwright against Electron in hosted CI. **Do not substitute browser-only tests.** See DESKTOP, E2E, and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md).
-2. **Temporary desktop shell, then Agent tools.** [Issue #18](https://github.com/Yeman-sker/Wivyn/issues/18) is complete via merged PR #16 and establishes the temporary MonoCode-inspired Electron baseline. No further UI/UX design in this stage. [Issue #19](https://github.com/Yeman-sker/Wivyn/issues/19) is merged via PR #20: Pi Durable read-only tools, directory authorization and recovery. Merged [Issue #21](https://github.com/Yeman-sker/Wivyn/issues/21) delivers durable independent conversations, legacy migration and private desktop admission recovery; see merged evidence. On 2026-10-21 the owner started the full desktop UI/UX redesign against the [redesign baseline](design/README.md); it runs as ordered owner-queued tasks, one mergeable slice at a time, without weakening capability or reliability gates.
+1. **Electron Desktop + Playwright E2E foundation (Issue #13 merged in PR #14).** One real Electron window, local renderer, safe preload/Engine process boundary, actual Pi Durable+SQLite backed deterministic model response, quit/restart persistence and stable requestId retry. One command runs Playwright against Electron in hosted CI. **Do not substitute browser-only tests.** See DESKTOP, E2E, and [ADR-0006](../DECISIONS/0006-electron-desktop-e2e.md).
+2. **Temporary desktop shell, then Agent tools.** [Issue #18](https://github.com/Yeman-sker/Wivyn/issues/18) is complete via merged PR #16 and establishes the temporary MonoCode-inspired Electron baseline. No further UI/UX design in this stage. [Issue #19](https://github.com/Yeman-sker/Wivyn/issues/19) is merged via PR #20: Pi Durable read-only tools, directory authorization and recovery. Merged [Issue #21](https://github.com/Yeman-sker/Wivyn/issues/21) delivers durable independent conversations, legacy migration and private desktop admission recovery; see merged evidence. On 2026-10-21 the owner started the full desktop UI/UX redesign against the [redesign baseline](../design/README.md); it runs as ordered owner-queued tasks, one mergeable slice at a time, without weakening capability or reliability gates.
 3. **Desktop lifecycle and distribution.** Bundle and install Electron plus Engine without requiring system Node or a dev server; OS-specific signing/notarization, updater, menus/tray/shortcuts by separate Issues.
 4. **Streaming and status delivery.** Define an app-owned cursor/reconcile protocol before adding token stream or tool cards; preserve Pi Durable restart semantics.
 5. **Restricted tools and explicit approvals.** Build on Issue #19 read-only grants; separately design per-action approval records, deny-by-default side-effect execution, cancellation/recovery and OS-level filesystem isolation before writable or hostile-workspace tools. No uncontrolled side effects.
@@ -56,11 +56,11 @@ Inbox, Routines, background tasks, Run now and resident mode were frozen in M4 a
 - No user-facing multi-session, tools, memory, streaming or package release claim without real code and E2E evidence.
 - **Performance-first later:** profile total process-tree RAM, idle CPU and long-chat responsiveness on real hardware. Revisit native UI only when measured cost outweighs E2E/migration risks; Pi Durable stays.
 
-See [STATUS](STATUS.md) for implemented capabilities and [WORKFLOW](WORKFLOW.md) for how Codex PRs are reviewed.
+See [STATUS](STATUS-LOG.md) for implemented capabilities and [WORKFLOW](../WORKFLOW.md) for how Codex PRs are reviewed.
 
 ## P1-002 and P1-003
 
-The multi-conversation baseline is merged PR #22. Memory modules #28 (Session store), #30 (native read-only extension) and #29 (standalone UI) are merged prerequisites. Issue #27 integrates them through private v3 IPC and the existing Electron shell, with real native cross-conversation recall/restart/edit/delete and sticky HTTP privacy tests. See [actual integration status](STATUS.md) and evidence. Issue #27 is merged via PR #31; parent #23 is closed.
+The multi-conversation baseline is merged PR #22. Memory modules #28 (Session store), #30 (native read-only extension) and #29 (standalone UI) are merged prerequisites. Issue #27 integrates them through private v3 IPC and the existing Electron shell, with real native cross-conversation recall/restart/edit/delete and sticky HTTP privacy tests. See [actual integration status](STATUS-LOG.md) and evidence. Issue #27 is merged via PR #31; parent #23 is closed.
 
 P1-003 follows frozen mode B in [Issue #32](https://github.com/Yeman-sker/Wivyn/issues/32): default-on disclosed, switchable automatic persistence without per-memory approval. Reviewed modules #38/#39/#37 are merged; Issue #36 connects them to Engine/Desktop and real Electron acceptance. Model writes, embeddings/vector search, cloud sync, personality, writable workspace tools and framework replacements are outside P1-002D. Deletion is active recall removal, not forensic erasure.
 

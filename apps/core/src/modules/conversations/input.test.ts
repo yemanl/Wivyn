@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { errorCode, SubmissionSchema, type ModelInput } from '@wivyn/protocol';
-import { gateway, openCore, settled, streamed } from '../../fixtures/core.js';
+import { gateway, openCore, settled, streamed } from '../../testing/core.js';
 import { inputOf, waitingImages } from './input.js';
 
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';

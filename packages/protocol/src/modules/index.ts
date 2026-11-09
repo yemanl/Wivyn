@@ -1,13 +1,14 @@
-export { activity } from './activity.js';
-export { ask } from './ask.js';
-export { conversations } from './conversations.js';
-export { desktop } from './desktop.js';
-export { skills } from './skills.js';
-export { memory, MemoryFileSchema, MemoryHitSchema, SessionHitSchema, type MemoryFile, type MemoryHit, type SessionHit } from './memory.js';
-export { mcp } from './mcp.js';
-export { models } from './models.js';
-export { pins } from './pins.js';
-export { plan, PLAN_LIMITS, PLAN_TOOL, PlanArgumentsSchema, PlanStateSchema, type PlanArguments, type PlanState } from './plan.js';
-export { PROCESS_LIMITS, PROCESS_TOOLS, processes, ProcessIdSchema, ProcessOutputSchema, ProcessSchema, type Process, type ProcessOutput } from './processes.js';
-export { FILE_SEARCH_LIMITS, tools } from './tools.js';
-export { todo, TODO_LIMITS, TODO_TOOL, TodoListSchema, TodoSchema, type Todo } from './todo.js';
+// One entry per module the app calls, named as in apps/core/src/modules; `desktop` is served by the app itself.
+export * from './memory.js';
+export * from './tools.js';
+export * from './todo.js';
+export * from './plan.js';
+export * from './ask.js';
+export * from './mcp.js';
+export * from './skills.js';
+export * from './processes.js';
+export * from './models.js';
+export * from './pins.js';
+export * from './activity.js';
+export * from './conversations/index.js';
+export * from './desktop.js';

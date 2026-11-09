@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { errorCode, SubmissionSchema } from '@wivyn/protocol';
-import { chunk, gateway, openCore, settled, streamed, until } from '../../fixtures/core.js';
+import { chunk, gateway, openCore, settled, streamed, until } from '../../testing/core.js';
 import { localDay, memoryPaths, projectKey } from './paths.js';
 
 const LESSON = 'Run pnpm verify before every commit.';
