@@ -51,6 +51,13 @@ enum Palette {
   static let roseInk = Color(light: (0.460, 0.120, 10), dark: (0.810, 0.080, 10))
 
 
+  /// A project's seal: one of a few muted hues, picked by its name, so each project keeps a colour of its own.
+  static func seal(_ name: String) -> Color {
+    let hues: [Double] = [292, 262, 232, 196, 155, 68, 18]
+    let hue = hues[Int(name.unicodeScalars.reduce(UInt32(0)) { ($0 &* 31) &+ $1.value } % UInt32(hues.count))]
+    return Color(light: (0.60, 0.085, hue), dark: (0.64, 0.075, hue))
+  }
+
   /// Shadows and the veil behind a floating panel stay dark in both themes.
   static let shadow = Color(light: (0.270, 0.040, 296), dark: (0.040, 0.010, 298))
 }
@@ -73,10 +80,16 @@ enum Metrics {
   static let gutter: CGFloat = 8
   static let sidebarRow: CGFloat = 28
   static let sidebarInset: CGFloat = 10
-  static let sidebarIndent: CGFloat = 28
   static let sidebarSectionGap: CGFloat = 18
   static let sidebarAccessory: CGFloat = 20
   static let sidebarChevron: CGFloat = 8
+}
+
+/// The second voice: a serif for the few words that name things (section labels, project names, seals), against the
+/// sans everything else is set in. Songti for Chinese labels, New York for names.
+enum Typeface {
+  static func label(_ size: CGFloat) -> Font { .custom("STSongti-SC-Bold", size: size) }
+  static func name(_ size: CGFloat, weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight, design: .serif) }
 }
 
 extension Color {

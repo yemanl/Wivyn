@@ -30,11 +30,17 @@ final class Session {
   /// Pinned conversations, in the owner's order.
   private(set) var pins: [ConversationId] = []
   /// Conversations with a run going, their own or a subagent's.
-  private(set) var working: Set<ConversationId> = []
+  private(set) var working: Set<ConversationId> = [] {
+    didSet { finished.formUnion(oldValue.subtracting(working).filter { $0 != selection }) }
+  }
+  /// Runs that ended while the owner was looking elsewhere, until they open the conversation. The app keeps this
+  /// itself, so it does not outlast a launch, and it cannot tell an answer from a failure.
+  private(set) var finished: Set<ConversationId> = []
   private(set) var conversation = Conversation()
   var selection: ConversationId? {
     didSet {
       guard selection != oldValue else { return }
+      if let selection { finished.remove(selection) }
       Task { await loadTranscript() }
       // The core keeps the selection, so the app opens where the owner left it.
       if let selection, let core { Task { try? await core.call(Modules.Conversations.Select.self, .init(conversationId: selection)) } }
@@ -57,6 +63,12 @@ final class Session {
       projects = DesignFixtures.projects
       pins = DesignFixtures.pins
       working = DesignFixtures.working
+      finished = DesignFixtures.finished
+      // The background sample ends after a while, so the bud can be watched opening.
+      Task {
+        try? await Task.sleep(for: .seconds(10))
+        working.remove(DesignFixtures.conversations[5].conversationId)
+      }
       // `-conversation 3` opens on another sample, for looking at one screen directly.
       selection = conversations[min(UserDefaults.standard.integer(forKey: "conversation"), conversations.count - 1)].conversationId
       phase = .running
@@ -93,6 +105,10 @@ final class Session {
   func newConversation(cwd: String? = nil) {
     searching = false
     query = ""
+    // Already on a blank conversation for this folder: another would only add an empty row. The core names a new
+    // conversation "Conversation" until its first message; the sample data says 新对话.
+    if let selected, ["Conversation", "新对话"].contains(selected.title), selected.project?.cwd == cwd,
+      conversation.turns.isEmpty, conversation.items.isEmpty { return }
     let id = UUID().uuidString.lowercased()
     if design {
       let now = Date().formatted(.iso8601)
@@ -110,10 +126,29 @@ final class Session {
     }
   }
 
-  var recentConversations: [ConversationMetadata] {
-    let live = conversations.filter { !$0.archived }
-    return pins.compactMap { id in live.first { $0.conversationId == id } }
-      + live.filter { !pins.contains($0.conversationId) }.sorted { $0.updatedAt > $1.updatedAt }
+  /// Each conversation has one row in the sidebar, in its own group: a listed project's under the project, the rest
+  /// loose. A pinned one stays where it lives and rises to the top of that group, in the owner's order.
+  var looseConversations: [ConversationMetadata] {
+    let listed = Set(projects.map(\.cwd))
+    return pinnedFirst(conversations.filter { !$0.archived && !listed.contains($0.project?.cwd ?? "") })
+  }
+
+  func conversations(in project: SidebarProject) -> [ConversationMetadata] {
+    pinnedFirst(conversations.filter { !$0.archived && $0.project?.cwd == project.cwd })
+  }
+
+  private func pinnedFirst(_ group: [ConversationMetadata]) -> [ConversationMetadata] {
+    pins.compactMap { id in group.first { $0.conversationId == id } }
+      + group.filter { !pins.contains($0.conversationId) }.sorted { $0.updatedAt > $1.updatedAt }
+  }
+
+  var finishedConversations: [ConversationMetadata] {
+    conversations.filter { finished.contains($0.conversationId) && !$0.archived }.sorted { $0.updatedAt > $1.updatedAt }
+  }
+
+  /// Conversations with a run going, newest first.
+  var workingConversations: [ConversationMetadata] {
+    conversations.filter { working.contains($0.conversationId) }.sorted { $0.updatedAt > $1.updatedAt }
   }
 
   func updateProject(_ change: ProjectUpdate) {

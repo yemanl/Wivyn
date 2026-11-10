@@ -34,6 +34,9 @@ enum DesignFixtures {
   /// The coding sample works while you watch; the bills sample stands for a run left going in the background.
   static let working: Set<ConversationId> = [conversations[0].conversationId, conversations[5].conversationId]
 
+  /// One run that ended while the owner was elsewhere.
+  static let finished: Set<ConversationId> = [conversations[4].conversationId]
+
   /// What each sample conversation opens on, and the frames that follow while you watch, if any.
   static func sample(_ index: Int) -> (first: Conversation, script: AsyncStream<Conversation>?) {
     switch index {
