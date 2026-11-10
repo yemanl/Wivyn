@@ -31,10 +31,10 @@ struct MemoryPage: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line2, lineWidth: 0.5))
         .shadow(color: Palette.shadow.opacity(0.14), radius: 18, y: 8)
         .padding(.bottom, 20)
-        .transition(.opacity.combined(with: .offset(y: 8)))
+        .transition(.mist(blur: 6, scale: 0.96, y: 8))
       }
     }
-    .animation(.spring(duration: 0.3, bounce: 0.15), value: store.removed?.file.path)
+    .animation(Motion.spring(0.3) ?? Motion.leave, value: store.removed?.file.path)
     .alert("记忆操作未完成", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
       Button("好", role: .cancel) { store.notice = nil }
     } message: { Text(store.notice ?? "") }
@@ -49,8 +49,6 @@ struct MemoryPage: View {
 
 private struct MemoryList: View {
   @Environment(Session.self) private var session
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Namespace private var space
   @State private var older = false
   private var store: MemoryStore { session.memory }
 
@@ -95,12 +93,11 @@ private struct MemoryList: View {
             MemoryRow(file: file)
           }
         }
+        .modifier(SlipTrack())
         .padding(.horizontal, 10).padding(.bottom, 14)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: store.selection)
       }
       .scrollIndicators(.never)
     }
-    .environment(\.selectionSpace, space)
   }
 
   private func label(_ text: String) -> some View {
@@ -112,8 +109,6 @@ private struct MemoryList: View {
 private struct MemoryRow: View {
   let file: MemoryFile
   @Environment(Session.self) private var session
-  @Environment(\.selectionSpace) private var space
-  @State private var hovered = false
 
   var body: some View {
     let store = session.memory
@@ -127,14 +122,11 @@ private struct MemoryRow: View {
         else if let limit = file.limit, file.size > limit { Circle().fill(Palette.fog).frame(width: 5, height: 5).help("比 Wivyn 平时带得下的长") }
       }
       .padding(.horizontal, 9).frame(height: Metrics.sidebarRow)
-      .background {
-        if selected, let space { SelectionSlip().matchedGeometryEffect(id: "selection", in: space) }
-        else if hovered { RoundedRectangle(cornerRadius: 7).fill(Palette.hover) }
-      }
+      .modifier(Haze(active: !selected, instant: true))
+      .slipMark(selected ? file.path : nil)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }
@@ -307,7 +299,6 @@ private struct HitRow: View {
   let snippet: String
   let query: String
   let open: () -> Void
-  @State private var hovered = false
 
   /// The snippet with the words that matched picked out.
   private var marked: AttributedString {
@@ -335,10 +326,9 @@ private struct HitRow: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, 14).padding(.vertical, 10)
-      .background(hovered ? Palette.hover.opacity(0.5) : .clear)
+      .modifier(Haze(radius: 0, instant: true))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
   }
 }

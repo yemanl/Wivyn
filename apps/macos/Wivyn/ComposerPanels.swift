@@ -48,11 +48,12 @@ private struct Floating<Panel: View>: ViewModifier {
             .shadow(color: Palette.shadow.opacity(0.14), radius: 22, y: 10)
             .background(OutsideClick(action: close))
             .padding(.bottom, 8)
-            .transition(.opacity.combined(with: .offset(y: 4)))
+            // It grows out of the control that raised it, and only fades when put away.
+            .transition(.asymmetric(insertion: .mist(blur: 6, scale: 0.96, y: 5), removal: .opacity))
         }
       }
     }
-    .animation(.easeOut(duration: 0.14), value: open)
+    .animation(open ? Motion.reveal ?? Motion.leave : Motion.leave, value: open)
   }
 }
 
@@ -110,7 +111,6 @@ private struct PanelRow<Content: View>: View {
   var current: Bool?
   let action: () -> Void
   @ViewBuilder let content: Content
-  @State private var hovered = false
 
   var body: some View {
     Button(action: action) {
@@ -124,11 +124,10 @@ private struct PanelRow<Content: View>: View {
       .padding(.horizontal, 8)
       .frame(height: 30)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(hovered ? Palette.select : .clear, in: .rect(cornerRadius: 7))
+      .modifier(Haze(instant: true))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
     .accessibilityAddTraits(current == true ? .isSelected : [])
   }
 }
@@ -254,7 +253,7 @@ struct ThinkingMeter: View {
       }
     }
     .frame(height: 11, alignment: .bottom)
-    .animation(.easeOut(duration: 0.15), value: level)
+    .animation(Motion.hoverOut, value: level)
     .accessibilityHidden(true)
   }
 }
@@ -314,7 +313,7 @@ struct ThinkingPanel: View {
       })
     }
     .frame(height: 42)
-    .animation(.snappy(duration: 0.18), value: level)
+    .animation(Motion.spring(0.24) ?? Motion.leave, value: level)
     .accessibilityElement()
     .accessibilityLabel("Thinking")
     .accessibilityValue(level.title)
@@ -362,7 +361,7 @@ struct ContextGauge: View {
     }
     .rotationEffect(.degrees(135))
     .frame(width: 11, height: 11)
-    .animation(.easeOut(duration: 0.3), value: context.tokens)
+    .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
   }
 }
 
@@ -491,7 +490,8 @@ struct SuggestionPanel: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
-        .background(index == picked ? Palette.select : .clear, in: .rect(cornerRadius: 7))
+        // The pick moves with the arrow keys as well as the pointer, so the haze is held on it.
+        .modifier(Haze(forced: index == picked, active: index == picked, instant: true))
         .contentShape(.rect)
         .onHover { if $0 { hover(index) } }
         .onTapGesture { accept(suggestion) }

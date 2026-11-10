@@ -6,10 +6,6 @@ import WivynKit
 /// unless a form is open over the page, which Escape closes first.
 struct SettingsNav: View {
   @Environment(Session.self) private var session
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Namespace private var selectionSpace
-  @State private var hovered = false
-
   var body: some View {
     VStack(spacing: 1) {
       Button { session.back() } label: {
@@ -21,23 +17,22 @@ struct SettingsNav: View {
         }
         .padding(.horizontal, Metrics.sidebarInset)
         .frame(height: Metrics.sidebarRow)
-        .background(hovered ? Palette.hover : Palette.well, in: .rect(cornerRadius: 7))
+        .modifier(Haze())
+        .background(Palette.well, in: .rect(cornerRadius: 7))
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      .onHover { hovered = $0 }
       .keyboardShortcut(session.settings.draft == nil ? .cancelAction : nil)
       .padding(.top, 6)
 
       GroupLabel(title: "设置")
-      ForEach(SettingsSection.allCases.filter { session.design || $0 != .web }) { section in
+      ForEach(SettingsSection.allCases.filter { session.design || ($0 != .web && $0 != .motion) }) { section in
         SidebarAction(title: section.title, symbol: section.symbol, shortcut: nil, selected: session.section == section) { session.section = section }
       }
       Spacer(minLength: 0)
     }
+    .modifier(SlipTrack())
     .padding(.horizontal, Metrics.sidebarInset)
-    .environment(\.selectionSpace, selectionSpace)
-    .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: session.section)
   }
 }
 
@@ -52,11 +47,12 @@ struct SettingsPages: View {
       case .skills: SkillSettings()
       case .mcp: McpSettings()
       case .web: WebSettingsPage()
+      case .motion: MotionLab()
       }
     }
     .id(session.section)
     .transition(.opacity)
-    .animation(.easeOut(duration: 0.15), value: session.section)
+    .animation(Motion.leave, value: session.section)
   }
 }
 
@@ -167,64 +163,6 @@ struct SettingsRow<Control: View>: View {
   }
 }
 
-/// A few choices side by side; the chosen one is a slip that slides between them, as the selection does in the sidebar.
-struct Choice<Value: Hashable, Label: View>: View {
-  let options: [Value]
-  @Binding var selection: Value
-  @ViewBuilder let label: (Value) -> Label
-  @Namespace private var space
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  var body: some View {
-    HStack(spacing: 2) {
-      ForEach(options, id: \.self) { option in
-        Button { selection = option } label: {
-          label(option)
-            .font(.system(size: Metrics.label, weight: option == selection ? .medium : .regular))
-            .foregroundStyle(option == selection ? Palette.ink : Palette.ink3)
-            .padding(.horizontal, 10)
-            .frame(height: 22)
-            .background { if option == selection { SelectionSlip().matchedGeometryEffect(id: "choice", in: space) } }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(option == selection ? .isSelected : [])
-      }
-    }
-    .padding(2)
-    .background(Palette.well, in: .rect(cornerRadius: 9))
-    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
-    .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: selection)
-  }
-}
-
-/// A line of text to fill in. The ring turns wisteria while it has the caret, rose when what is in it will not do.
-struct Field: View {
-  let prompt: String
-  @Binding var text: String
-  var secret = false
-  var mono = false
-  var invalid = false
-  @FocusState private var focused: Bool
-
-  var body: some View {
-    Group {
-      if secret { SecureField("", text: $text, prompt: placeholder) } else { TextField("", text: $text, prompt: placeholder) }
-    }
-    .textFieldStyle(.plain)
-    .font(.system(size: Metrics.ui, design: mono ? .monospaced : .default))
-    .foregroundStyle(Palette.ink)
-    .focused($focused)
-    .padding(.horizontal, 9)
-    .frame(height: 28)
-    .background(Palette.paper, in: .rect(cornerRadius: 7))
-    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(invalid ? Palette.rose : focused ? Palette.wisteria : Palette.line2, lineWidth: focused || invalid ? 1 : 0.5))
-    .animation(.easeOut(duration: 0.12), value: focused)
-  }
-
-  private var placeholder: Text { Text(prompt).foregroundStyle(Palette.ink4) }
-}
-
 /// A labelled field in a form.
 struct Labeled<Content: View>: View {
   let label: String
@@ -281,25 +219,6 @@ extension Banner where Action == EmptyView {
   init(symbol: String, text: String, tone: Color = Palette.fog) { self.init(symbol: symbol, text: text, tone: tone) { EmptyView() } }
 }
 
-/// A form that stands over the page it belongs to, on a veil. Escape and a click on the veil put it away.
-struct Sheet<Content: View>: View {
-  let close: () -> Void
-  @ViewBuilder var content: Content
-
-  var body: some View {
-    ZStack {
-      Palette.shadow.opacity(0.16).onTapGesture(perform: close)
-      content
-        .background(Palette.surface, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line2, lineWidth: 0.5))
-        .shadow(color: Palette.shadow.opacity(0.18), radius: 30, y: 14)
-        .padding(24)
-    }
-    .background { Button("关闭", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
-    .transition(.opacity)
-  }
-}
-
 /// The page when there is nothing on it yet: what belongs here, and the way to get the first one.
 struct EmptyNote<Action: View>: View {
   let title: String
@@ -315,14 +234,6 @@ struct EmptyNote<Action: View>: View {
     .frame(maxWidth: .infinity)
     .padding(.vertical, 34).padding(.horizontal, 24)
     .background(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line2, style: StrokeStyle(lineWidth: 0.5, dash: [4, 3])))
-  }
-}
-
-/// A switch in the app's own colours.
-struct Switch: View {
-  @Binding var isOn: Bool
-  var body: some View {
-    Toggle("", isOn: $isOn).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Palette.wisteria)
   }
 }
 

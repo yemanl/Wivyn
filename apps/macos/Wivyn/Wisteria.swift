@@ -34,7 +34,7 @@ struct WisteriaPage<Content: View>: View {
     .onContinuousHover { phase in
       if case .active(let point) = phase { light.pointer = point } else { light.pointer = nil }
     }
-    .animation(.easeInOut(duration: 0.35), value: mood == nil)
+    .animation(Motion.enter, value: mood == nil)
   }
 }
 

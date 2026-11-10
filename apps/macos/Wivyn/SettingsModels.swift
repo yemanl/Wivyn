@@ -30,10 +30,7 @@ struct ModelSettingsPage: View {
         }
       }
     }
-    .overlay {
-      if store.draft != nil { Sheet(close: { store.draft = nil }) { ProviderForm() } }
-    }
-    .animation(.easeOut(duration: 0.16), value: store.draft != nil)
+    .sheet(store.draft != nil, close: { store.draft = nil }) { ProviderForm() }
     .onAppear {
       // `-sheet provider` opens the sample on the form, part way through adding a provider.
       guard session.design, UserDefaults.standard.string(forKey: "sheet") == "provider", store.draft == nil else { return }
@@ -93,7 +90,7 @@ private struct ProviderSection: View {
       }
     }
     .padding(.bottom, 24)
-    .animation(.snappy(duration: 0.22), value: open)
+    .animation(Motion.reveal, value: open)
   }
 }
 
@@ -182,7 +179,7 @@ private struct ModelRow: View {
       }
     }
     .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14)
-    .transition(.opacity)
+    .transition(.mist(blur: 5, y: -4))
   }
 }
 
@@ -197,10 +194,7 @@ private struct NumberField: View {
       .font(.system(size: Metrics.ui).monospacedDigit())
       .foregroundStyle(Palette.ink)
       .focused($focused)
-      .padding(.horizontal, 9)
-      .frame(height: 28)
-      .background(Palette.paper, in: .rect(cornerRadius: 7))
-      .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(invalid ? Palette.rose : focused ? Palette.wisteria : Palette.line2, lineWidth: focused || invalid ? 1 : 0.5))
+      .modifier(FieldRing(lit: focused, invalid: invalid))
   }
 }
 
@@ -374,7 +368,6 @@ private struct FoundRow: View {
   let id: String
   let model: ConfiguredModel?
   let toggle: () -> Void
-  @State private var hovered = false
 
   var body: some View {
     Button(action: toggle) {
@@ -390,11 +383,10 @@ private struct FoundRow: View {
       }
       .padding(.horizontal, 8)
       .frame(height: 28)
-      .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 6))
+      .modifier(Haze(radius: 6, instant: true))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
     .accessibilityAddTraits(model == nil ? [] : .isSelected)
   }
 }

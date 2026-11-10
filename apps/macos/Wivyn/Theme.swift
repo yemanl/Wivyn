@@ -43,6 +43,9 @@ enum Palette {
   static let wisteriaInk = Color(light: (0.430, 0.125, 292), dark: (0.790, 0.065, 296))
   static let petal = Color(light: (0.690, 0.095, 296), dark: (0.640, 0.075, 296))
 
+  // The thumb of a switch: white by day, ivory like the words at night.
+  static let thumb = Color(light: (0.995, 0.003, 302), dark: (0.905, 0.014, 85))
+
   // States: waiting, done, failed.
   static let fog = Color(light: (0.550, 0.055, 275), dark: (0.740, 0.050, 275))
   static let moss = Color(light: (0.500, 0.070, 155), dark: (0.740, 0.070, 160))

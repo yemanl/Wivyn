@@ -95,7 +95,7 @@ struct AskCard: View {
         if !question.options.isEmpty {
           Rows {
             ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
-              OptionRow(index: index + 1, option: option) { withAnimation(.easeOut(duration: 0.24)) { chosen = option.label } }
+              OptionRow(index: index + 1, option: option) { withAnimation(Motion.reveal ?? Motion.leave) { chosen = option.label } }
             }
           }
           .padding(.top, 2)
@@ -130,13 +130,13 @@ private struct OptionRow: View {
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 9)
-      .background(hovered ? Palette.hover : .clear)
+      .modifier(Haze(radius: 0, instant: true))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .keyboardShortcut(KeyEquivalent(Character(String(index))), modifiers: .command)
     .onHover { hovered = $0 }
-    .animation(.easeOut(duration: 0.12), value: hovered)
+    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
   }
 }
 
@@ -171,7 +171,7 @@ struct PlanCard: View {
         HStack(spacing: 10) {
           Text("开始之前只看不改。想调整，直接在下面说。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
           Spacer(minLength: 0)
-          Button { withAnimation(.easeOut(duration: 0.24)) { started = true } } label: {
+          Button { withAnimation(Motion.reveal ?? Motion.leave) { started = true } } label: {
             HStack(spacing: 7) {
               Text("开始执行")
               Text("⌘↩").font(.system(size: Metrics.meta)).opacity(0.65)
@@ -247,11 +247,11 @@ struct TodoStrip: View {
       .accessibilityLabel("任务清单，完成 \(done) 项，共 \(todos.count) 项")
 
       if open {
-        Checklist(todos: todos).padding(.horizontal, 14).padding(.bottom, 11).transition(.opacity)
+        Checklist(todos: todos).padding(.horizontal, 14).padding(.bottom, 11).transition(.mist(blur: 5, y: 4))
       }
     }
-    .animation(.easeOut(duration: 0.18), value: open)
-    .animation(.easeOut(duration: 0.24), value: todos)
+    .animation(Motion.reveal ?? Motion.leave, value: open)
+    .animation(Motion.reveal ?? Motion.leave, value: todos)
   }
 }
 
@@ -264,32 +264,5 @@ private struct Progress: View {
       Circle().trim(from: 0, to: fraction).stroke(fraction >= 1 ? Palette.moss : Palette.wisteria, style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).rotationEffect(.degrees(-90))
     }
     .frame(width: 11, height: 11)
-  }
-}
-
-struct PrimaryButton: ButtonStyle {
-  @State private var hovered = false
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(.system(size: Metrics.label, weight: .medium))
-      .foregroundStyle(Palette.paper)
-      .padding(.horizontal, 12)
-      .frame(height: 26)
-      .background(configuration.isPressed ? Palette.wisteriaPressed : hovered ? Palette.wisteriaHover : Palette.wisteria, in: .rect(cornerRadius: 7))
-      .onHover { hovered = $0 }
-  }
-}
-
-struct QuietButton: ButtonStyle {
-  @State private var hovered = false
-  @Environment(\.isEnabled) private var enabled
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(.system(size: Metrics.label, weight: .medium))
-      .foregroundStyle(enabled ? Palette.ink2 : Palette.ink4)
-      .padding(.horizontal, 9)
-      .frame(height: 24)
-      .background(configuration.isPressed ? Palette.select : hovered && enabled ? Palette.hover : .clear, in: .rect(cornerRadius: 6))
-      .onHover { hovered = $0 }
   }
 }

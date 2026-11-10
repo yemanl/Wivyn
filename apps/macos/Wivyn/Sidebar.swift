@@ -2,20 +2,12 @@ import AppKit
 import SwiftUI
 import WivynKit
 
-extension EnvironmentValues {
-  /// Where the selection's fill lives, so it slides from row to row instead of jumping.
-  @Entry var selectionSpace: Namespace.ID?
-}
-
 /// One row per conversation. From the top: search and a new conversation, what Wivyn is working on or has ready,
 /// then each project's conversations and the loose ones under 最近, pinned ones first within their group. Search also finds archived history.
 struct Sidebar: View {
   @Environment(Session.self) private var session
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Namespace private var selectionSpace
 
   private var hasNow: Bool { !session.workingConversations.isEmpty || !session.finishedConversations.isEmpty }
-  private func motion(_ animation: Animation) -> Animation? { reduceMotion ? nil : animation }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -24,7 +16,7 @@ struct Sidebar: View {
           if session.searching { SearchField() } else { SearchRest() }
           IconButton(symbol: "square.and.pencil", help: "新对话（⌘N）") { session.newConversation() }
         }
-        if hasNow { NowLine().transition(.opacity.combined(with: .offset(y: -6))) }
+        if hasNow { NowLine().transition(.mist(blur: 5, y: -6)) }
       }
       .padding(.horizontal, Metrics.sidebarInset)
       .padding(.top, 6)
@@ -33,12 +25,12 @@ struct Sidebar: View {
         LazyVStack(spacing: 1, pinnedViews: []) {
           if session.searching && !session.query.isEmpty { results } else { groups }
         }
+        // The slip is drawn once, behind the rows, and stretches from one to the next.
+        .modifier(SlipTrack())
         .padding(.horizontal, Metrics.sidebarInset)
         .padding(.bottom, 8)
-        .animation(motion(.spring(duration: 0.32, bounce: 0.15)), value: session.conversations.map(\.conversationId))
-        .animation(motion(.spring(duration: 0.32, bounce: 0.15)), value: session.pins)
-        .animation(motion(.snappy(duration: 0.22)), value: session.selection)
-        .animation(motion(.snappy(duration: 0.22)), value: session.place)
+        .animation(Motion.reveal, value: session.conversations.map(\.conversationId))
+        .animation(Motion.reveal, value: session.pins)
       }
       .scrollIndicators(.never)
 
@@ -46,6 +38,7 @@ struct Sidebar: View {
         SidebarAction(title: "记忆", symbol: "books.vertical", shortcut: nil, selected: session.place == .memory) { session.openMemory() }
         SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { session.openSettings() }
       }
+      .modifier(SlipTrack())
       .padding(.horizontal, Metrics.sidebarInset)
       .padding(.bottom, 10)
     }
@@ -56,8 +49,7 @@ struct Sidebar: View {
         .clipShape(.rect(bottomLeadingRadius: Metrics.radius, bottomTrailingRadius: Metrics.radius))
         .allowsHitTesting(false)
     }
-    .environment(\.selectionSpace, selectionSpace)
-    .animation(motion(.spring(duration: 0.34, bounce: 0.2)), value: hasNow)
+    .animation(Motion.reveal, value: hasNow)
     .alert("项目操作未完成", isPresented: Binding(get: { session.sidebarError != nil }, set: { if !$0 { session.sidebarError = nil } })) {
       Button("好", role: .cancel) { session.sidebarError = nil }
     } message: { Text(session.sidebarError ?? "") }
@@ -113,8 +105,6 @@ struct Sidebar: View {
 /// there; with several, each click goes to the next.
 private struct NowLine: View {
   @Environment(Session.self) private var session
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var hovered = false
 
   var body: some View {
     let working = session.workingConversations
@@ -128,19 +118,19 @@ private struct NowLine: View {
           Bud(open: working.isEmpty)
           Text(shown.title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink2).lineLimit(1)
             .id(shown.conversationId)
-            .transition(.push(from: .bottom))
+            .transition(.asymmetric(insertion: .mist(blur: 4, y: 6), removal: .mist(blur: 4, y: -6)))
           Spacer(minLength: 4)
           if let note { Text(note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).fixedSize() }
         }
         .padding(.horizontal, Metrics.sidebarInset)
         .frame(height: Metrics.sidebarRow)
-        .background(hovered ? Palette.hover : Palette.well)
+        .modifier(Haze())
+        .background(Palette.well)
         .clipShape(.rect(cornerRadius: 7))
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      .onHover { hovered = $0 }
-      .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.15), value: shown.conversationId)
+      .animation(Motion.spring(0.3) ?? Motion.leave, value: shown.conversationId)
       .help(working.isEmpty ? "已经停下，等你看" : "正在进行")
       .accessibilityLabel((working.isEmpty ? "等你看：" : "正在进行：") + shown.title + (pool.count > 1 ? "，共 \(pool.count) 件" : ""))
     }
@@ -186,7 +176,6 @@ private struct ProjectSection: View {
   @State private var showAll = false
   private enum Control { case disclosure, menu, create }
   @FocusState private var focus: Control?
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var expanded: Bool { session.expandedProjects.contains(project.cwd) }
   private var name: String { URL(filePath: project.cwd).lastPathComponent }
@@ -273,8 +262,8 @@ private struct ProjectSection: View {
         }
       }
     }
-    .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.2), value: expanded)
-    .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.2), value: showAll)
+    .animation(Motion.reveal, value: expanded)
+    .animation(Motion.reveal, value: showAll)
   }
 
   private var menu: some View {
@@ -353,7 +342,6 @@ private struct SearchField: View {
 /// Search at rest: it looks like the field it becomes.
 private struct SearchRest: View {
   @Environment(Session.self) private var session
-  @State private var hovered = false
   @State private var nudges = 0
 
   var body: some View {
@@ -368,11 +356,12 @@ private struct SearchRest: View {
       }
       .padding(.horizontal, Metrics.sidebarInset)
       .frame(height: Metrics.sidebarRow)
-      .background(hovered ? Palette.hover : Palette.well, in: .rect(cornerRadius: 7))
+      .modifier(Haze())
+      .background(Palette.well, in: .rect(cornerRadius: 7))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0; if $0 { nudges += 1 } }
+    .onHover { if $0 { nudges += 1 } }
   }
 }
 
@@ -391,10 +380,10 @@ private struct IconButton: View {
         .foregroundStyle(hovered ? Palette.wisteriaHover : Palette.wisteria)
         .symbolEffect(.bounce.up.byLayer, value: nudges)
         .frame(width: Metrics.sidebarRow, height: Metrics.sidebarRow)
-        .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
+        .modifier(Haze())
         .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(Squish(small: true))
     .onHover { hovered = $0; if $0 { nudges += 1 } }
     .help(help)
     .accessibilityLabel(help)
@@ -408,7 +397,6 @@ struct SidebarAction: View {
   /// The page this row opens is the one showing: it carries the slip a selected conversation does.
   var selected = false
   let action: () -> Void
-  @Environment(\.selectionSpace) private var selectionSpace
   @State private var hovered = false
   @State private var nudges = 0
 
@@ -427,24 +415,13 @@ struct SidebarAction: View {
       }
       .padding(.horizontal, Metrics.sidebarInset)
       .frame(height: Metrics.sidebarRow)
-      .background {
-        if selected, let selectionSpace { SelectionSlip().matchedGeometryEffect(id: "selection", in: selectionSpace) }
-        else if hovered { RoundedRectangle(cornerRadius: 7).fill(Palette.hover) }
-      }
+      .modifier(Haze(active: !selected, instant: true))
+      .slipMark(selected ? title : nil)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0; if $0 { nudges += 1 } }
     .accessibilityAddTraits(selected ? .isSelected : [])
-  }
-}
-
-/// What is open is a slip of paper lifted off the mist, not a tinted bar.
-struct SelectionSlip: View {
-  var body: some View {
-    RoundedRectangle(cornerRadius: 7).fill(Palette.surface)
-      .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.line2, lineWidth: 0.5))
-      .shadow(color: Palette.shadow.opacity(0.10), radius: 3, y: 1)
   }
 }
 
@@ -492,7 +469,6 @@ private struct ConversationRow: View {
   private var selected: Bool { session.selection == id && session.place == .conversation }
   private var working: Bool { session.working.contains(id) }
   private var finished: Bool { session.finished.contains(id) }
-  @Environment(\.selectionSpace) private var selectionSpace
 
   var body: some View {
     HStack(spacing: 8) {
@@ -518,13 +494,8 @@ private struct ConversationRow: View {
     .padding(.leading, Metrics.sidebarInset)
     .padding(.trailing, 6)
     .frame(height: Metrics.sidebarRow)
-    .background {
-      if selected, let selectionSpace {
-        SelectionSlip().matchedGeometryEffect(id: "selection", in: selectionSpace)
-      } else if hovered {
-        RoundedRectangle(cornerRadius: 7).fill(Palette.hover)
-      }
-    }
+    .modifier(Haze(active: !selected, instant: true))
+    .slipMark(selected ? id : nil)
     .contentShape(.rect)
     .onHover { hovered = $0 }
     .onTapGesture { session.selection = id }

@@ -39,9 +39,9 @@ struct ContentView: View {
     .toolbar(removing: .title)
     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     .tint(Palette.wisteria)
-    .animation(.smooth(duration: 0.22), value: docked)
-    .animation(.smooth(duration: 0.18), value: peeking)
-    .animation(.smooth(duration: 0.2), value: session.place)
+    .animation(Motion.reveal, value: docked)
+    .animation(Motion.reveal ?? Motion.leave, value: peeking)
+    .animation(Motion.leave, value: session.place)
   }
 
   private var titleStrip: some View {
@@ -50,13 +50,9 @@ struct ContentView: View {
         docked.toggle()
         peeking = false
       } label: {
-        Image(systemName: "sidebar.left")
-          .font(.system(size: 13))
-          .foregroundStyle(Palette.ink3)
-          .frame(width: 28, height: 28)
-          .contentShape(.rect)
+        Image(systemName: "sidebar.left").font(.system(size: 13))
       }
-      .buttonStyle(StripButtonStyle())
+      .buttonStyle(KeyButton())
       .keyboardShortcut("s", modifiers: [.command, .control])
       .help(docked ? "收起侧栏" : "停靠侧栏")
       .onHover { if $0 && !docked { peeking = true } }
@@ -142,14 +138,5 @@ struct ContentView: View {
     case (.failed, _): .withered
     case (.running, .conversation): session.conversation.items.isEmpty ? .alive : nil
     }
-  }
-}
-
-private struct StripButtonStyle: ButtonStyle {
-  @State private var hovered = false
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .background(configuration.isPressed ? Palette.select : hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
-      .onHover { hovered = $0 }
   }
 }

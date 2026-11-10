@@ -141,7 +141,7 @@ private struct CodeBlock: View {
     .buttonStyle(.plain)
     .padding(5)
     .opacity(hovered || language != nil ? 1 : 0)
-    .animation(.easeOut(duration: 0.12), value: hovered)
+    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
   }
 }
 

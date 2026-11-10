@@ -70,9 +70,9 @@ struct Composer: View {
       return true
     }
     .task(id: trigger) { await suggest() }
-    .animation(.easeOut(duration: 0.15), value: focused)
-    .animation(.easeOut(duration: 0.15), value: dropping)
-    .animation(.easeOut(duration: 0.18), value: attachments.map(\.id))
+    .animation(Motion.hoverOut, value: focused)
+    .animation(Motion.hoverOut, value: dropping)
+    .animation(Motion.reveal ?? Motion.leave, value: attachments.map(\.id))
     .onAppear(perform: preset)
   }
 
@@ -90,7 +90,7 @@ struct Composer: View {
                 .frame(height: Prose.lineHeight).allowsHitTesting(false)
             }
           }
-        Seal(running: running, ready: ready, action: running ? session.stop : send)
+        SendSeal(running: running, ready: ready, action: running ? session.stop : send)
       }
     }
     // The edge is drawn under the sheet's content, so nothing that floats from it is crossed by it.
@@ -106,7 +106,7 @@ struct Composer: View {
         HStack(spacing: 8) {
           ForEach(attachments) { attachment in
             AttachmentTile(attachment: attachment) { attachments.removeAll { $0.id == attachment.id } }
-              .transition(.scale(scale: 0.9).combined(with: .opacity))
+              .transition(.mist(blur: 4, scale: 0.9))
           }
         }
         // Room for the remove marks, which sit on the tiles' corners.
@@ -411,7 +411,7 @@ private struct AttachmentTile: View {
       }
     }
     .onHover { hovered = $0 }
-    .animation(.easeOut(duration: 0.12), value: hovered)
+    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .help(attachment.name)
   }
 }
@@ -463,15 +463,15 @@ private struct RailButton<Label: View>: View {
     Button(action: action) {
       HStack(spacing: 5) { label }
         .font(.system(size: Metrics.label))
-        .foregroundStyle(active || hovered ? Palette.ink2 : Palette.ink3)
+        .foregroundStyle(active || hovered ? Palette.wisteriaInk : Palette.ink3)
         .padding(.horizontal, 7)
         .frame(height: 24)
-        // The rail lies on `well`, where the plain hover fill would not show.
-        .background(active || hovered ? Palette.select : .clear, in: .rect(cornerRadius: 7))
+        .modifier(Haze(forced: active))
         .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(Squish())
     .onHover { hovered = $0 }
+    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .help(help)
   }
 }
@@ -486,52 +486,11 @@ private struct SheetKey: View {
   let symbol: String
   let help: String
   let action: () -> Void
-  @State private var hovered = false
 
   var body: some View {
-    Button(action: action) {
-      Image(systemName: symbol).font(.system(size: 13, weight: .medium))
-        .foregroundStyle(hovered ? Palette.ink2 : Palette.ink3)
-        .frame(width: 28, height: 28)
-        .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 8))
-        .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .onHover { hovered = $0 }
-    .help(help)
-    .accessibilityLabel(help)
-  }
-}
-
-/// The seal: a rounded square, not a circle. It sends; while Wivyn works it is what stops it.
-private struct Seal: View {
-  let running: Bool
-  let ready: Bool
-  let action: () -> Void
-  @State private var hovered = false
-
-  var body: some View {
-    Button(action: action) {
-      Image(systemName: running ? "stop.fill" : "arrow.up")
-        .font(.system(size: running ? 9.5 : 12, weight: .semibold))
-        .contentTransition(.symbolEffect(.replace))
-        .foregroundStyle(running ? Palette.wisteriaInk : ready ? Palette.paper : Palette.ink4)
-        .frame(width: 28, height: 28)
-        .background(ground, in: .rect(cornerRadius: 8))
-        .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .disabled(!running && !ready)
-    .onHover { hovered = $0 }
-    .animation(.easeOut(duration: 0.15), value: running)
-    .animation(.easeOut(duration: 0.15), value: ready)
-    .help(running ? "停下这一轮" : "发送（↩）")
-    .accessibilityLabel(running ? "停止" : "发送")
-  }
-
-  private var ground: Color {
-    if running { return hovered ? Palette.wisteriaSoftHover : Palette.wisteriaSoft }
-    if ready { return hovered ? Palette.wisteriaHover : Palette.wisteria }
-    return Palette.well
+    Button(action: action) { Image(systemName: symbol) }
+      .buttonStyle(KeyButton())
+      .help(help)
+      .accessibilityLabel(help)
   }
 }

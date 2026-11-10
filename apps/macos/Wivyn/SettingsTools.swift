@@ -14,7 +14,7 @@ struct SkillSettings: View {
     Group {
       if let skill = store.skill { SkillPage(skill: skill) } else { list }
     }
-    .animation(.easeOut(duration: 0.15), value: store.skill?.name)
+    .animation(Motion.leave, value: store.skill?.name)
     .onAppear {
       // `-skill <name>` opens the sample on one Skill.
       if session.design, let name = UserDefaults.standard.string(forKey: "skill"), let skill = store.skills.first(where: { $0.name == name }) { store.open(skill) }
@@ -59,7 +59,7 @@ private struct SkillRow: View {
         Image(systemName: "chevron.right").font(.system(size: Metrics.sidebarChevron, weight: .semibold)).foregroundStyle(Palette.ink4).opacity(hovered ? 1 : 0.5)
       }
       .padding(.horizontal, 14).padding(.vertical, 10)
-      .background(hovered ? Palette.hover.opacity(0.5) : .clear)
+      .modifier(Haze(radius: 0, instant: true))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -156,8 +156,7 @@ struct McpSettings: View {
         }
       }
     }
-    .overlay { if pasting { Sheet(close: { pasting = false }) { PasteForm { pasting = false } } } }
-    .animation(.easeOut(duration: 0.16), value: pasting)
+    .sheet(pasting, close: { pasting = false }) { PasteForm { pasting = false } }
     .onAppear { if session.design, UserDefaults.standard.string(forKey: "sheet") == "mcp" { pasting = true } }
   }
 }

@@ -107,6 +107,20 @@ A reply is Markdown set by TextKit 2 in one text view (`apps/macos/Wivyn/Prose.s
 - **Tables** have hairlines under their rows and nothing else: no box, no column rules. The header is a label (`ink-3`, medium). A table wider than the column scrolls sideways.
 - **Arriving text** is let out at an even pace about a quarter second behind the model, and each new word comes in from clear to ink over 0.3s. Emphasis, code and links that are still open are closed while the text arrives, so their symbols never flash. Under reduced motion the text appears at once.
 
+### Motion
+
+Every animation takes one of the steps in `apps/macos/Wivyn/Motion.swift`; the controls built on them are in `Controls.swift`. The owner chose these on the sample page (`-page settings -section motion`), which shows each control in each state and can slow them down.
+
+- **Four steps.** Feedback (hover, press, focus): in over 80ms, out over 160ms. Settling and revealing are springs without bounce (0.2–0.38s). Leaving is a 120ms fade; a page's own words enter over 360ms. Loops (the spinner, the bud, the shimmer, the wisteria) are outside these. Under Reduce Motion the springs are off and the fades stay.
+- **Things come into focus, they do not slide in** (`Mist`): out of focus and a little small, then sharp, as a symbol is replaced. A form over a page, a floating panel, a step's output, a line that replaces another and the tick of a checked field all arrive this way. Behind a form the page steps back (0.985) and blurs.
+- **The selection stretches** (`SlipTrack`): the slip of paper behind the selected row or segment does not travel as a piece. The edge ahead arrives first (0.2s), the other follows (0.38s), and it never bounces. Too far to stretch across (six times its own length), it fades out here and in there. The sidebar, settings, memory, a `Choice` and the `Switch` all move this way.
+- **Hover is wisteria mist** (`Haze`), not a grey fill: a 7% veil over the control and a denser pool under the pointer that follows it, as the light on the wisteria plate does. Pressed, the veil thickens. In a list it arrives at once and fades as the pointer leaves. Quiet buttons and keys take `wisteria-ink` while hovered.
+- **Buttons give when pressed**: 0.97, a small key 0.94, and spring back with the one small bounce in the app (0.15). A primary button stands off the page on a shadow, rises under the pointer and lies flat when pressed.
+- **The switch** is a slip in a well, a choice of two shrunk down: on, the well fills with wisteria and the mark on the slip turns from ○ to |. Held, the slip leans toward where it is going.
+- **A field** grows a halo out of its ring when it takes the caret; its prompt steps aside, and drifts off as the first letter is typed. Found wrong, it turns `rose` and shakes its head once.
+- **The seal** is one block of ink in two sizes: sending, it draws in to the small stop square, a ring spreads from its frame, and a stroke of light walks the frame while Wivyn works; when the turn ends the ink floods back and the arrow comes out of the mist.
+- Not built: a focus ring that follows the keyboard onto buttons (the switch has one); the specimens show how it is to look.
+
 ### Agent work
 
 Wivyn's work between two messages never floods the column (`TraceView.swift`, `Cards.swift`; the reading of a tool call is `WivynKit/Trace.swift`).

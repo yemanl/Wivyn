@@ -33,7 +33,7 @@ struct StartPage: View {
         .foregroundStyle(Palette.ink4).padding(.bottom, 14)
         .accessibilityHidden(true)
     }
-    .onAppear { withAnimation(.easeOut(duration: 0.5)) { arrived = true } }
+    .onAppear { withAnimation(Motion.enter) { arrived = true } }
   }
 
   /// The conversation the owner was in last, other than this blank one.
@@ -71,7 +71,8 @@ private struct Resume: View {
       .font(.system(size: Metrics.label))
       .padding(.horizontal, 10)
       .frame(height: 26)
-      .background(hovered ? Palette.hover : Palette.paper.opacity(0.7), in: .rect(cornerRadius: 7))
+      .modifier(Haze())
+      .background(Palette.paper.opacity(0.7), in: .rect(cornerRadius: 7))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -99,7 +100,7 @@ struct StartingPage: View {
     }
     .task {
       try? await Task.sleep(for: .seconds(6))
-      withAnimation(.easeOut(duration: 0.4)) { slow = true }
+      withAnimation(Motion.enter) { slow = true }
     }
   }
 }

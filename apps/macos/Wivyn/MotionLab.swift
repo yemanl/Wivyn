@@ -1,0 +1,356 @@
+import SwiftUI
+
+/// The motion sample page (`-design YES -page settings -section motion`): the app's own controls (`Controls.swift`,
+/// `Motion.swift`) in every state, with a bar at the foot that slows them down and changes the candidates the owner
+/// has not settled (bounce, the squeeze on press). A run of tool calls is seen in a conversation instead
+/// (`-conversation 0`), where it works while you watch.
+struct MotionLab: View {
+  @State private var tuning = Motion.tuning
+
+  var body: some View {
+    SettingsPage(title: "动效样板", note: "每个控件的每个状态。底下那条调速度、弹性和按压，改完再碰一下控件就生效。") {
+      SettingsGroup(title: "按钮") {
+        ButtonSpecimens()
+        SealSpecimen()
+      }
+      SettingsGroup(title: "开关") { SwitchSpecimens() }
+      SettingsGroup(title: "分段选择和输入框") {
+        ChoiceSpecimen()
+        FieldSpecimens()
+      }
+      SettingsGroup(title: "列表") { RowSpecimens() }
+      SettingsGroup(title: "浮层") {
+        PanelSpecimen()
+        SheetSpecimen()
+      }
+      SettingsGroup(title: "小反馈") { FeedbackSpecimens() }
+      Color.clear.frame(height: 40)
+    }
+    .safeAreaInset(edge: .bottom) { TuningBar(tuning: $tuning) }
+    .onChange(of: tuning) { Motion.tuning = tuning }
+    .onDisappear { Motion.tuning = Motion.Tuning() }
+  }
+}
+
+private struct TuningBar: View {
+  @Binding var tuning: Motion.Tuning
+
+  var body: some View {
+    HStack(spacing: 16) {
+      knob("速度") { Choice(options: [1.0, 4, 10], selection: $tuning.slow) { Text($0 == 1 ? "1×" : $0 == 4 ? "¼×" : "⅒×") } }
+      knob("弹性") { Choice(options: [0.0, 0.15, 0.35], selection: $tuning.bounce) { Text($0 == 0 ? "不弹" : $0 == 0.15 ? "克制" : "活泼") } }
+      knob("按压缩放") { Switch(isOn: $tuning.squish) }
+    }
+    .padding(.horizontal, 14).padding(.vertical, 9)
+    .background(Palette.surface, in: .rect(cornerRadius: 12))
+    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.line2, lineWidth: 0.5))
+    .shadow(color: Palette.shadow.opacity(0.14), radius: 18, y: 8)
+    .padding(.bottom, 14)
+  }
+
+  private func knob(_ title: String, @ViewBuilder control: () -> some View) -> some View {
+    HStack(spacing: 8) {
+      Text(title).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
+      control()
+    }
+  }
+}
+
+/// One sample on the card: what it is, what to look for, and the thing itself.
+private struct Specimen<Content: View>: View {
+  let title: String
+  let note: String
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
+      Text(note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+      content.padding(.top, 10)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 14).padding(.vertical, 13)
+  }
+}
+
+private struct Caption: View {
+  let text: String
+  init(_ text: String) { self.text = text }
+  var body: some View { Text(text).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4) }
+}
+
+private func sample(_ caption: String, @ViewBuilder control: () -> some View) -> some View {
+  VStack(alignment: .leading, spacing: 8) {
+    control().frame(minHeight: 20)
+    Caption(caption)
+  }
+}
+
+// MARK: Buttons
+
+private struct ButtonSpecimens: View {
+  var body: some View {
+    Specimen(title: "三种按钮，五个状态", note: "前五列是定格，最后一列上手。悬停是一层藤雾：整块薄薄一层，指针底下更浓的一团跟着指针走，字也染上藤色；按下雾变浓。主要按钮悬停时浮起一点，按下贴平。") {
+      Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 14) {
+        GridRow {
+          Caption("")
+          ForEach(ControlState.allCases) { Caption($0.rawValue) }
+          Caption("上手")
+        }
+        ForEach(ButtonKind.allCases) { kind in
+          GridRow {
+            Caption(kind.rawValue)
+            ForEach(ControlState.allCases) { state in
+              button(kind).buttonStyle(Pressable(kind: kind, forced: state)).disabled(state == .disabled).allowsHitTesting(false)
+            }
+            button(kind).buttonStyle(Pressable(kind: kind))
+          }
+        }
+      }
+    }
+  }
+
+  private func button(_ kind: ButtonKind) -> some View {
+    Button {} label: {
+      switch kind {
+      case .primary: Text("保存")
+      case .quiet: Text("取消")
+      case .key: Image(systemName: "paperclip")
+      }
+    }
+  }
+}
+
+private struct SealSpecimen: View {
+  @State private var running = false
+  @State private var turn: Task<Void, Never>?
+
+  var body: some View {
+    Specimen(title: "发送印章", note: "一块印泥，两种大小：发出去时它缩成中间的停止方块，留下的印框上有一段光沿边走；这一轮结束，印泥涨回来，箭头从雾里显出。按下的瞬间印框外晕开一圈。") {
+      HStack(alignment: .top, spacing: 34) {
+        sample("上手：点它，两秒多后这一轮结束") {
+          SendSeal(running: running, ready: true) {
+            turn?.cancel()
+            running.toggle()
+            guard running else { return }
+            turn = Task {
+              try? await Task.sleep(for: .seconds(2.4 * Motion.slow.squareRoot()))
+              if !Task.isCancelled { running = false }
+            }
+          }
+        }
+        sample("没字可发") { SendSeal(running: false, ready: false) {} }
+      }
+    }
+  }
+}
+
+// MARK: Switch, choice, field
+
+private struct SwitchSpecimens: View {
+  @State private var slip = true
+  @State private var bloom = false
+
+  var body: some View {
+    Specimen(title: "开关", note: "纸片款是应用里在用的：分段选择缩成两格，开了槽里灌满藤色，纸片上的记号从 ○ 变成 |。花苞款留着对照：关着是空槽里一粒苞，开了涨成满的一朵。走法都和选中纸片一样，前缘先到、拉长、不回弹；按住时朝要去的那边探出一点。") {
+      HStack(alignment: .top, spacing: 40) {
+        sample("纸片款（在用）") { Switch(isOn: $slip) }
+        sample("花苞款") { Switch(isOn: $bloom, look: .bloom) }
+      }
+    }
+  }
+}
+
+private struct ChoiceSpecimen: View {
+  @State private var size = "中"
+
+  var body: some View {
+    Specimen(title: "分段选择", note: "纸片不是整块平移：朝着去的那一边先到，后面那边慢半拍跟上，中途被拉长，到了再收拢，不回弹。字色跟着淡过去，字重不变，所以不抖。从「小」直接点「特大」最明显。") {
+      Choice(options: ["小", "中", "大", "特大"], selection: $size) { Text($0) }
+    }
+  }
+}
+
+private struct FieldSpecimens: View {
+  @State private var text = ""
+  @State private var verdict: Bool?
+
+  var body: some View {
+    Specimen(title: "输入框", note: "点进去：光晕从描边里晕开，提示字让出一步；开始打字，提示字向右淡走。填完按回车：以 https:// 开头算对，对勾从雾里显出来；不对就摇头，转玫红。再改字，判断就收回。") {
+      HStack(spacing: 14) {
+        Field(prompt: "https://…", text: $text, invalid: verdict == false, valid: verdict == true)
+          .onSubmit { verdict = text.hasPrefix("https://") }
+          .onChange(of: text) { verdict = nil }
+        Field(prompt: "", text: .constant("定格：有光标"), lit: true).allowsHitTesting(false)
+        Field(prompt: "", text: .constant("定格：不对"), invalid: true).allowsHitTesting(false)
+      }
+    }
+  }
+}
+
+// MARK: Rows
+
+private struct RowSpecimens: View {
+  @State private var selection = 1
+  private let titles = ["重排侧边栏的分组", "紫藤背景的呼吸节奏", "输入区的附件预览", "记忆页的搜索", "核心进程的重启"]
+
+  var body: some View {
+    Specimen(title: "列表行", note: "选中的纸片和分段选择是同一种走法：朝着去的那边先到，另一边跟上，中途拉长，不回弹；隔得太远就这边淡出、那边淡入。悬停的藤雾立刻到、离开时淡出。") {
+      VStack(spacing: 1) {
+        ForEach(titles.indices, id: \.self) { index in
+          Button { selection = index } label: {
+            Text(titles[index]).font(.system(size: Metrics.ui)).foregroundStyle(selection == index ? Palette.ink : Palette.ink2).lineLimit(1)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.horizontal, Metrics.sidebarInset)
+              .frame(height: Metrics.sidebarRow)
+              .modifier(Haze(active: selection != index, instant: true))
+              .slipMark(selection == index ? index : nil)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      .modifier(SlipTrack())
+      .padding(6)
+      .frame(width: 248)
+      .background(Palette.canvas, in: .rect(cornerRadius: 10))
+      .animation(Motion.hoverOut, value: selection)
+    }
+  }
+}
+
+// MARK: Panels
+
+private struct PanelSpecimen: View {
+  @State private var open = false
+  @State private var picked = "Fable 5.2"
+  private let models = ["Fable 5.2", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]
+
+  var body: some View {
+    Specimen(title: "浮出的面板", note: "从触发它的按钮那一角显影出来（0.96 → 1），不弹；收回只淡出，比出来快一倍。") {
+      Button { open.toggle() } label: {
+        HStack(spacing: 5) {
+          Text(picked)
+          Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold))
+        }
+      }
+      .buttonStyle(Pressable(kind: .quiet, forced: open ? .hover : nil))
+      .overlay(alignment: .bottomLeading) {
+        if open {
+          VStack(spacing: 1) {
+            ForEach(models, id: \.self) { model in
+              Button {
+                picked = model
+                open = false
+              } label: {
+                HStack {
+                  Text(model).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
+                  Spacer(minLength: 8)
+                  if model == picked { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Palette.wisteria) }
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .modifier(Haze(radius: 6, instant: true))
+                .contentShape(.rect)
+              }
+              .buttonStyle(.plain)
+            }
+          }
+          .padding(4)
+          .frame(width: 168)
+          .background(Palette.surface, in: .rect(cornerRadius: 10))
+          .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line2, lineWidth: 0.5))
+          .shadow(color: Palette.shadow.opacity(0.16), radius: 20, y: 8)
+          .offset(y: -30)
+          .transition(.asymmetric(insertion: .mist(blur: 6, scale: 0.96, y: 5), removal: .opacity))
+        }
+      }
+      .animation(open ? Motion.reveal ?? Motion.leave : Motion.leave, value: open)
+    }
+  }
+}
+
+private struct SheetSpecimen: View {
+  @State private var open = false
+  @State private var name = ""
+  private let providers = ["Anthropic", "OpenRouter", "本机 Ollama"]
+
+  var body: some View {
+    Specimen(title: "盖在页面上的表单", note: "不是一张卡片滑进来：后面的页面退后一步、失焦，表单从雾里对上焦（和复制的对勾同一种显影）。关掉时页面先回来，表单散开。点幕布也能关。") {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack {
+          Text("服务商").font(Typeface.label(Metrics.label)).tracking(1).foregroundStyle(Palette.ink3)
+          Spacer()
+          Button("添加服务商") { open = true }.buttonStyle(PrimaryButton())
+        }
+        .padding(.bottom, 10)
+        ForEach(providers, id: \.self) { provider in
+          HStack {
+            Text(provider).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
+            Spacer()
+            Text("已连接").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+          }
+          .frame(height: 34)
+          if provider != providers.last { Hairline() }
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(16)
+      .frame(maxWidth: .infinity).frame(height: 236)
+      .sheet(open, close: { open = false }) {
+        VStack(alignment: .leading, spacing: 12) {
+          Text("添加服务商").font(Typeface.name(Metrics.body)).foregroundStyle(Palette.ink)
+          Field(prompt: "名字", text: $name)
+          HStack {
+            Spacer()
+            Button("取消") { open = false }.buttonStyle(QuietButton())
+            Button("保存") { open = false }.buttonStyle(PrimaryButton())
+          }
+        }
+        .padding(16)
+        .frame(width: 280)
+      }
+      .background(Palette.paper, in: .rect(cornerRadius: 10))
+      .clipShape(.rect(cornerRadius: 10))
+      .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 0.5))
+    }
+  }
+}
+
+// MARK: Small feedback
+
+private struct FeedbackSpecimens: View {
+  @State private var copied = false
+  @State private var count = 76_400
+
+  var body: some View {
+    Specimen(title: "复制和数字", note: "复制后图标换成对勾，一秒半后换回来；数字变的时候逐位滚，不整块闪。") {
+      HStack(spacing: 28) {
+        Button {
+          copied = true
+          Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+          }
+        } label: {
+          Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 12, weight: .medium))
+            .contentTransition(.symbolEffect(.replace))
+            .foregroundStyle(copied ? Palette.moss : Palette.ink3)
+            .frame(width: 28, height: 28)
+            .contentShape(.rect)
+        }
+        .buttonStyle(Squish(small: true))
+        .animation(Motion.hoverOut, value: copied)
+
+        HStack(spacing: 8) {
+          Button { count -= 1_300 } label: { Image(systemName: "minus") }.buttonStyle(KeyButton())
+          Text(count.formatted()).font(.system(size: Metrics.ui).monospacedDigit()).foregroundStyle(Palette.ink)
+            .contentTransition(.numericText(value: Double(count)))
+            .frame(width: 60)
+          Button { count += 1_300 } label: { Image(systemName: "plus") }.buttonStyle(KeyButton())
+        }
+        .animation(Motion.spring(0.3) ?? Motion.leave, value: count)
+      }
+    }
+  }
+}
