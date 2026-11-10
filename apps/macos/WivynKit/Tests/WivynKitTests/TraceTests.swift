@@ -18,9 +18,9 @@ private func tool(
 }
 
 @Test func aFailedCommandSaysItsExitCode() {
-  #expect(Step(tool("bash", status: .error, details: .object(["exitCode": .number(2)]))).meta == [StepMeta("退出 2", .failed)])
-  #expect(Step(tool("bash", status: .error, output: "boom\nCommand exited with code 127")).meta == [StepMeta("退出 127", .failed)])
-  #expect(Step(tool("bash", status: .error, output: "timed out")).meta == [StepMeta("失败", .failed)])
+  #expect(Step(tool("bash", status: .error, details: .object(["exitCode": .number(2)]))).meta == [StepMeta("exit 2", .failed)])
+  #expect(Step(tool("bash", status: .error, output: "boom\nCommand exited with code 127")).meta == [StepMeta("exit 127", .failed)])
+  #expect(Step(tool("bash", status: .error, output: "timed out")).meta == [StepMeta("failed", .failed)])
   #expect(Step(tool("bash", status: .done, details: .object(["exitCode": .number(0)]))).meta.isEmpty)
 }
 
@@ -43,7 +43,7 @@ private func tool(
   #expect(hits.files.map(\.path) == ["src/a.ts", "src/b.ts"])
   #expect(hits.files[0].lines == [.init(number: 3, text: "console.log(1)"), .init(number: 9, text: "  console.log(2)")])
   #expect(hits.files[1].lines == [.init(number: 1, text: "x: 1")])
-  #expect(hits.more == "还有 4 处没有列出")
+  #expect(hits.more == "4 more matches not listed")
   #expect(SearchHits.parse("No lines match foo.").files.isEmpty)
   #expect(SearchHits.parse("a/b.swift\nc.swift").files.map(\.path) == ["a/b.swift", "c.swift"])
 }
@@ -59,9 +59,9 @@ private func tool(
     .tool(tool("bash", ["command": .string("pnpm test")], seq: 6)),
     .tool(tool("bash", ["command": .string("pnpm test")], seq: 7)),
   ]
-  #expect(Step.summary(items) == "读了 2 个文件，搜索了 1 次，改了 1 个文件，运行了 2 条命令")
-  #expect(Step.summary([.tool(tool("read", ["path": .string("a.ts")], status: .error))]) == "试了 1 步")
-  #expect(Step.summary([.reasoning(.init(seq: 0, live: false, text: "嗯"))]) == "思考了一下")
+  #expect(Step.summary(items) == "Read 2 files, searched once, edited 1 file, ran 2 commands")
+  #expect(Step.summary([.tool(tool("read", ["path": .string("a.ts")], status: .error))]) == "Tried 1 step")
+  #expect(Step.summary([.reasoning(.init(seq: 0, live: false, text: "嗯"))]) == "Thought it over")
 }
 
 @Test func questionsAndTodosReadFromTheirArguments() {

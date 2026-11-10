@@ -2,14 +2,16 @@ import SwiftUI
 import WivynKit
 
 /// A run of reasoning and tool calls between two messages, on one line: while it works the line says what is being
-/// done now and changes in place; once settled it says what was done. The steps are behind it, one compact row each,
-/// and a row opens onto its output. Nothing here grows the transcript unless the owner asks.
+/// done now and changes in place; once settled it says what was done, after a small pile of tiles, one for each of
+/// the last steps. Opened, the pile comes apart, each tile going to the head of its own row, and the run becomes a
+/// shallow well; a row opens onto its output. Nothing here grows the transcript unless the owner asks.
+/// The words of a run are English (verbs, counts, states): they sit among paths and commands.
 struct TraceView: View {
   let steps: [TranscriptItem]
   /// `-expand YES` opens every trace and step, for looking at them all in one screenshot.
   static let expanded = UserDefaults.standard.bool(forKey: "expand")
   @State private var open = TraceView.expanded
-  @State private var hovered = false
+  @Namespace private var space
 
   private var tools: [Step] { steps.compactMap { if case .tool(let tool) = $0 { Step(tool) } else { nil } } }
   private var running: Step? { tools.last { $0.state == .running } }
@@ -17,64 +19,87 @@ struct TraceView: View {
   private var live: Bool { running != nil || thinking }
   private var failed: Int { tools.count { $0.state == .failed } }
   private var interrupted: Int { tools.count { $0.state == .interrupted } }
+  /// The steps that have ended, the last few of them: what the pile on the closed line is made of.
+  private var pile: [Step] { tools.filter { $0.state != .running && $0.state != .waiting }.suffix(5) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Button { open.toggle() } label: { header }
         .buttonStyle(.plain)
-        .onHover { hovered = $0 }
         .accessibilityLabel(open ? "收起步骤" : "展开步骤")
 
       if open {
         VStack(alignment: .leading, spacing: 0) {
-          ForEach(steps, id: \.seq) { step in
+          ForEach(Array(steps.enumerated()), id: \.element.seq) { order, step in
             switch step {
-            case .tool(let tool): StepRow(step: Step(tool))
+            case .tool(let tool): StepRow(step: Step(tool), order: order, space: space)
             case .reasoning(let reasoning): ReasoningRow(text: reasoning.text)
             default: EmptyView()
             }
           }
         }
-        .padding(.top, 6)
+        .padding(.horizontal, 4).padding(.bottom, 4)
         .transition(.opacity)
       }
     }
-    .animation(.easeOut(duration: 0.18), value: open)
+    .background(Palette.well.opacity(open ? 1 : 0), in: .rect(cornerRadius: 10))
+    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line.opacity(open ? 1 : 0), lineWidth: 0.5))
+    .clipShape(.rect(cornerRadius: 10))
+    // The line's own inset is taken back, so closed its words start where the reply's do.
+    .padding(.horizontal, -8)
+    .animation(open ? Motion.spring(0.34) ?? Motion.leave : Motion.spring(0.24) ?? Motion.leave, value: open)
+    .animation(Motion.spring(0.32) ?? Motion.leave, value: pile.map(\.tool.seq))
+    .animation(Motion.spring(0.32) ?? Motion.leave, value: live)
   }
 
   private var header: some View {
-    HStack(spacing: 6) {
-      if live { Spinner() }
-      Text(title)
-        .font(.system(size: Metrics.label))
-        .foregroundStyle(live ? Palette.wisteriaInk : hovered ? Palette.ink2 : Palette.ink3)
-        .lineLimit(1)
-        .truncationMode(.middle)
-        .contentTransition(.opacity)
-        .animation(.easeOut(duration: 0.24), value: title)
-        .modifier(Shimmer(on: live))
-      if live, tools.count > 1 {
-        Text("第 \(tools.count) 步").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink4)
+    HStack(spacing: 8) {
+      if live && !open { Spinner().frame(width: 18, height: 18).transition(.mist(blur: 3, scale: 0.5)) }
+      if !open && !pile.isEmpty {
+        // Overlapped only as far as each tile's margin, so every symbol stays whole.
+        HStack(spacing: -3) {
+          ForEach(pile, id: \.tool.seq) { step in
+            StepTile(step: step).matchedGeometryEffect(id: step.tool.seq, in: space).zIndex(-Double(step.tool.seq))
+              .transition(.mist(blur: 3, scale: 0.5))
+          }
+        }
       }
-      if !live, failed > 0 {
-        Text("\(failed) 步失败").font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk)
+      ZStack(alignment: .leading) {
+        Text(title)
+          .font(.system(size: Metrics.ui, weight: .medium))
+          .foregroundStyle(live ? Palette.wisteriaInk : Palette.ink2)
+          .lineLimit(1)
+          .truncationMode(.middle)
+          .id(title)
+          .transition(.asymmetric(insertion: .mist(blur: 4, y: 6), removal: .mist(blur: 4, y: -6)))
       }
-      if !live, interrupted > 0 {
-        Text("\(interrupted) 步中断").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+      .animation(Motion.spring(0.3) ?? Motion.leave, value: title)
+      .modifier(Shimmer(on: live))
+      Spacer(minLength: 12)
+      Group {
+        if live, tools.count > 1 {
+          Text("step \(tools.count)").foregroundStyle(Palette.ink4).contentTransition(.numericText(value: Double(tools.count)))
+        }
+        if !live, failed > 0 { Text("\(failed) failed").foregroundStyle(Palette.roseInk) }
+        if !live, interrupted > 0 { Text("\(interrupted) interrupted").foregroundStyle(Palette.ink4) }
+        if !live, tools.count > 1 { Text("\(tools.count) steps").foregroundStyle(Palette.ink4) }
       }
+      .font(.system(size: Metrics.meta, design: .monospaced))
+      .animation(Motion.spring(0.3) ?? Motion.leave, value: tools.count)
       Image(systemName: "chevron.right")
         .font(.system(size: 8.5, weight: .semibold))
         .foregroundStyle(Palette.ink4)
         .rotationEffect(.degrees(open ? 90 : 0))
-        .opacity(open || hovered ? 1 : 0.55)
     }
-    .frame(height: 22)
+    .padding(.horizontal, 8)
+    .frame(height: 32)
+    .modifier(Haze(radius: 9))
     .contentShape(.rect)
   }
 
   private var title: String {
     if let running { return [running.doing, running.shortTarget].filter { !$0.isEmpty }.joined(separator: " ") }
-    if thinking { return "正在思考" }
+    if thinking { return "Thinking" }
     return Step.summary(steps)
   }
 }
@@ -102,62 +127,25 @@ private struct Shimmer: ViewModifier {
   }
 }
 
-/// One tool call: what, to what, and how it ended. It opens onto its output when it has any.
-private struct StepRow: View {
+/// What kind of step it was and how it stands, on a small tile: the same tile in the pile on the closed line and at
+/// the head of its row.
+private struct StepTile: View {
   let step: Step
-  @State private var open = TraceView.expanded
-  @State private var hovered = false
-
-  private var hasBody: Bool {
-    switch step.kind {
-    case .todo: !step.todos.isEmpty
-    case .edit: !step.diff.isEmpty || !step.tool.output.isEmpty
-    case .write: step.tool.arguments["content"]?.string?.isEmpty == false
-    default: !step.tool.output.isEmpty
-    }
-  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Button { open.toggle() } label: {
-        HStack(spacing: 7) {
-          icon.frame(width: 14)
-          Text(step.verb).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2).fixedSize()
-          Text(step.target)
-            .font(.system(size: Metrics.label - 0.5, design: .monospaced))
-            .foregroundStyle(Palette.ink3)
-            .lineLimit(1)
-            .truncationMode(.middle)
-          Spacer(minLength: 8)
-          ForEach(Array(step.meta.enumerated()), id: \.offset) { _, meta in
-            Text(meta.text).font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(color(meta.tone)).fixedSize()
-          }
-        }
-        .padding(.horizontal, 6)
-        .frame(height: 24)
-        .background(hovered && hasBody ? Palette.hover : .clear, in: .rect(cornerRadius: 6))
-        .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .disabled(!hasBody)
-      .onHover { hovered = $0 }
-
-      if open && hasBody {
-        StepBody(step: step).padding(.leading, 27).padding(.trailing, 6).padding(.top, 2).padding(.bottom, 8).transition(.opacity)
+    Group {
+      switch step.state {
+      case .running: Spinner(size: 10)
+      case .waiting: Image(systemName: "ellipsis").foregroundStyle(Palette.fog)
+      case .failed: Image(systemName: "exclamationmark").foregroundStyle(Palette.rose)
+      case .interrupted: Image(systemName: "minus").foregroundStyle(Palette.ink4)
+      case .done: Image(systemName: symbol).foregroundStyle(Palette.wisteriaInk)
       }
     }
-    .padding(.horizontal, -6)
-    .animation(.easeOut(duration: 0.16), value: open)
-  }
-
-  @ViewBuilder private var icon: some View {
-    switch step.state {
-    case .running: Spinner(size: 10)
-    case .waiting: Image(systemName: "ellipsis").font(.system(size: 10)).foregroundStyle(Palette.fog)
-    case .failed: Image(systemName: "exclamationmark.circle").font(.system(size: 10.5)).foregroundStyle(Palette.rose)
-    case .interrupted: Image(systemName: "minus.circle").font(.system(size: 10.5)).foregroundStyle(Palette.ink4)
-    case .done: Image(systemName: symbol).font(.system(size: 10.5)).foregroundStyle(Palette.ink3)
-    }
+    .font(.system(size: 9.5, weight: .medium))
+    .frame(width: 18, height: 18)
+    .background(Palette.surface, in: .rect(cornerRadius: 5.5))
+    .overlay(RoundedRectangle(cornerRadius: 5.5).strokeBorder(Palette.line2, lineWidth: 0.5))
   }
 
   private var symbol: String {
@@ -177,6 +165,67 @@ private struct StepRow: View {
   }
 }
 
+/// One tool call: its tile, what was done to what, and how it ended. It opens onto its output when it has any.
+private struct StepRow: View {
+  let step: Step
+  /// Its place in the run: the rows come into focus one after another as the run opens.
+  let order: Int
+  let space: Namespace.ID
+  @State private var open = TraceView.expanded
+  @State private var shown = false
+
+  private var hasBody: Bool {
+    switch step.kind {
+    case .todo: !step.todos.isEmpty
+    case .edit: !step.diff.isEmpty || !step.tool.output.isEmpty
+    case .write: step.tool.arguments["content"]?.string?.isEmpty == false
+    default: !step.tool.output.isEmpty
+    }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Button { open.toggle() } label: {
+        HStack(spacing: 8) {
+          StepTile(step: step).matchedGeometryEffect(id: step.tool.seq, in: space)
+          Group {
+            Text(step.state == .running ? step.doing : step.verb).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2).fixedSize()
+            Text(step.target)
+              .font(.system(size: Metrics.label - 0.5, design: .monospaced))
+              .foregroundStyle(Palette.ink3)
+              .lineLimit(1)
+              .truncationMode(.middle)
+            Spacer(minLength: 8)
+            ForEach(Array(step.meta.enumerated()), id: \.offset) { _, meta in
+              Text(meta.text).font(.system(size: Metrics.meta, design: .monospaced)).foregroundStyle(color(meta.tone)).fixedSize()
+            }
+            Image(systemName: "chevron.right").font(.system(size: 7.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+              .rotationEffect(.degrees(open ? 90 : 0))
+              .opacity(hasBody ? 1 : 0)
+          }
+          .modifier(Mist(blur: shown ? 0 : 4, y: shown ? 0 : -5, opacity: shown ? 1 : 0))
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 28)
+        .modifier(Haze(active: hasBody, instant: true))
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      // Not `disabled`, which greys the label: a step without output is no lesser, it just does not open.
+      .allowsHitTesting(hasBody)
+
+      if open && hasBody {
+        StepBody(step: step).padding(.leading, 30).padding(.trailing, 4).padding(.top, 2).padding(.bottom, 6)
+          .transition(.mist(blur: 5, y: -4))
+      }
+    }
+    .animation(Motion.reveal ?? Motion.leave, value: open)
+    .onAppear {
+      withAnimation((Motion.spring(0.32) ?? Motion.leave).delay(Double(min(order, 8)) * 0.045 * Motion.slow)) { shown = true }
+    }
+  }
+}
+
 private func color(_ tone: StepMeta.Tone) -> Color {
   switch tone {
   case .quiet: Palette.ink4
@@ -191,8 +240,8 @@ private struct ReasoningRow: View {
   @State private var open = false
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 7) {
-      Image(systemName: "sparkle").font(.system(size: 9.5)).foregroundStyle(Palette.petal).frame(width: 14)
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      Image(systemName: "sparkle").font(.system(size: 9.5)).foregroundStyle(Palette.petal).frame(width: 18)
       Text(text)
         .font(.system(size: Metrics.label))
         .lineSpacing(4)
@@ -201,7 +250,7 @@ private struct ReasoningRow: View {
         .textSelection(.enabled)
       Spacer(minLength: 0)
     }
-    .padding(.vertical, 4)
+    .padding(.vertical, 5).padding(.horizontal, 4)
     .contentShape(.rect)
     .onTapGesture { open.toggle() }
   }
@@ -249,7 +298,7 @@ private struct Listing: View {
       if let prompt {
         Text("$ ").foregroundStyle(Palette.ink4) + Text(prompt).foregroundStyle(Palette.ink2)
       }
-      if tail && hidden > 0 { more(hidden, "前面还有") }
+      if tail && hidden > 0 { more(hidden, "earlier") }
       ScrollView(.horizontal) {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
           ForEach(Array(shown.enumerated()), id: \.offset) { index, line in
@@ -260,12 +309,12 @@ private struct Listing: View {
           }
         }
       }
-      if !tail && hidden > 0 { more(hidden, "还有") }
+      if !tail && hidden > 0 { more(hidden, "more") }
     }
   }
 
-  private func more(_ count: Int, _ lead: String) -> some View {
-    Button { all = true } label: { Text("\(lead) \(count) 行").foregroundStyle(Palette.wisteriaInk).contentShape(.rect) }.buttonStyle(.plain)
+  private func more(_ count: Int, _ which: String) -> some View {
+    Button { all = true } label: { Text("\(count) \(which) \(count == 1 ? "line" : "lines")").foregroundStyle(Palette.wisteriaInk).contentShape(.rect) }.buttonStyle(.plain)
   }
 }
 
@@ -313,7 +362,7 @@ private struct Hits: View {
   var body: some View {
     let files = all ? hits.files : Array(hits.files.prefix(limit))
     Inset {
-      if hits.files.isEmpty { Text("没有找到").foregroundStyle(Palette.ink4) }
+      if hits.files.isEmpty { Text("No matches").foregroundStyle(Palette.ink4) }
       ForEach(Array(files.enumerated()), id: \.offset) { _, file in
         VStack(alignment: .leading, spacing: 3) {
           Text(file.path).foregroundStyle(Palette.ink2).lineLimit(1).truncationMode(.middle)
@@ -327,7 +376,7 @@ private struct Hits: View {
         .padding(.bottom, file.lines.isEmpty ? 0 : 3)
       }
       if !all && hits.files.count > limit {
-        Button { all = true } label: { Text("还有 \(hits.files.count - limit) 个文件").foregroundStyle(Palette.wisteriaInk) }.buttonStyle(.plain)
+        Button { all = true } label: { Text("\(hits.files.count - limit) more \(hits.files.count - limit == 1 ? "file" : "files")").foregroundStyle(Palette.wisteriaInk) }.buttonStyle(.plain)
       }
       if let more = hits.more { Text(more).foregroundStyle(Palette.ink4) }
     }
@@ -394,8 +443,10 @@ private struct Inset<Content: View>: View {
       .padding(.horizontal, padded ? 10 : 0)
       .padding(.vertical, padded ? 8 : 0)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(Palette.well, in: .rect(cornerRadius: Metrics.smallRadius))
+      // The run it belongs to is a well already, so the output lies on paper inside it.
+      .background(Palette.paper, in: .rect(cornerRadius: Metrics.smallRadius))
       .clipShape(.rect(cornerRadius: Metrics.smallRadius))
+      .overlay(RoundedRectangle(cornerRadius: Metrics.smallRadius).strokeBorder(Palette.line, lineWidth: 0.5))
   }
 }
 

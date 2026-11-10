@@ -125,14 +125,15 @@ Every animation takes one of the steps in `apps/macos/Wivyn/Motion.swift`; the c
 
 Wivyn's work between two messages never floods the column (`TraceView.swift`, `Cards.swift`; the reading of a tool call is `WivynKit/Trace.swift`).
 
-- **A run is one line.** While it works the line says what is being done now ("正在运行 pnpm test", with the step's number) and changes in place; settled, it says what was done ("读了 2 个文件，改了 1 个文件，运行了 2 条命令"), counting only steps that finished, with "1 步失败" or "1 步中断" beside it. This replaces the earlier one-row-per-step trace.
-- **The steps are behind it**, 24pt rows: icon, verb, target in SF Mono, and a count at the end (lines, `+2 −1`, matches, `退出 1`). A row opens onto its output on `well`: a terminal (its last 12 lines), a numbered diff with signs and a faint tint, search hits by file, a file with line numbers, web results. Long output shows "还有 N 行" instead of scrolling inside the scroll.
-- **A call that lost its result is 已中断**, never a spinner: only a live item spins.
+- **A run is one line, in English.** The owner asked for the words of a run (verbs, counts, states) in English: they sit among paths and commands. While it works the line says what is being done now ("Running pnpm test", with `step 4`) and changes in place, each line coming out of the mist as the last leaves; settled, it says what was done ("Read 2 files, edited 1 file, ran 2 commands"), counting only steps that finished, with `1 failed` or `1 interrupted` beside it. This replaces the earlier one-row-per-step trace.
+- **The last steps are a pile of tiles** at the head of the closed line, one 18pt tile a step with the step's symbol (a `rose` mark for one that failed); they gather there as the run works. Opened, the pile comes apart and each tile goes to the head of its own row, and the run becomes a shallow `well` with a hairline.
+- **The steps are behind it**, 28pt rows that come into focus one after another: tile, verb, target in SF Mono, and a count at the end (`610 lines`, `+2 −1`, `3 matches`, `exit 1`). A row with output opens onto it, on `paper` inside the run's well: a terminal (its last 12 lines), a numbered diff with signs and a faint tint, search hits by file, a file with line numbers, web results. Long output shows "7 more lines" instead of scrolling inside the scroll.
+- **A call that lost its result is `interrupted`**, never a spinner: only a live item spins.
 - **Live text shimmers**: a band of light crosses the line that says what is being done; nothing else on the page moves. Off under reduced motion.
 - **A question (`ask_owner`) and a plan (`plan_ready`) are not cards.** Their words stand on the page like any of Wivyn's; only the choices are a raised list on `surface`, rows parted by hairlines (options numbered, ⌘1–4; a plan's steps, then 开始执行 ⌘↩). The owner's own words go in the composer, whose placeholder says so; there is no second text field. A waiting question is marked by a `fog` dot that breathes. Answered or started, it folds to one line.
 - **The task list rides on the composer's top edge**, inside the same sheet: a ring, the step under way and `2/4`; the list on a click. It hides while a plan waits, which lists the same steps.
 - **A failed turn** is a line, not a banner: a `rose` mark, the words in `ink-2`, and 重试 as accent text. It says only what the core knows (the provider failed). **A stopped turn** keeps what was written and ends with "你停下了这一轮".
-- Output grounds are `well` with no border; boxes are never nested.
+- An output lies on `paper` with a hairline inside the run's `well`; nothing is nested deeper than that.
 - Answering, starting a plan and retrying are not wired to the core yet.
 
 ### The composer
