@@ -15,6 +15,10 @@ struct SkillSettings: View {
       if let skill = store.skill { SkillPage(skill: skill) } else { list }
     }
     .animation(.easeOut(duration: 0.15), value: store.skill?.name)
+    .onAppear {
+      // `-skill <name>` opens the sample on one Skill.
+      if session.design, let name = UserDefaults.standard.string(forKey: "skill"), let skill = store.skills.first(where: { $0.name == name }) { store.open(skill) }
+    }
   }
 
   private var list: some View {

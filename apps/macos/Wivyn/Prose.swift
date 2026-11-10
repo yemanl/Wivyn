@@ -170,6 +170,15 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     return ceil(manager.usageBoundsForTextContainer.maxY)
   }
 
+  /// SwiftUI asks for the height at several widths and may ask about a narrow one last; the words are set for the
+  /// width the view actually gets, not for the last one asked about.
+  override func setFrameSize(_ size: NSSize) {
+    super.setFrameSize(size)
+    guard size.width > 0, let container = textContainer, container.size.width != size.width else { return }
+    container.size = CGSize(width: size.width, height: 0)
+    placeBlocks()
+  }
+
   /// Puts each code block and table over the room its attachment takes.
   private func placeBlocks() {
     guard let storage = textStorage, let manager = textLayoutManager else { return }
