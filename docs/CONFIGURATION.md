@@ -14,6 +14,10 @@ Settings shows the effective configuration and its source, with file configurati
 
 Private v19 adds fixed `model_discover` and `model_test` requests, with 16,384-byte requests and 65,536-byte replies. Sender checks, strict schemas, correlation and reply-kind checks apply. The core rejects redirects, bounds HTTP response bodies to 262,144 bytes and requests to 10 seconds, and accepts JSON replies or completed SSE replies (including multiline `data:` fields joined within each event for LF and CRLF). Discovery validates the catalog shape and deduplicates IDs. Fixed errors distinguish authentication, model, URL, network, timeout, unsupported discovery, invalid response and missing credentials. Provider response bodies never reach the renderer.
 
+## Sidebar projects
+
+`~/.wivyn/projects.json` is written by the core through `conversations.project` (WIVYN-97), atomically with mode 0600. It is an array of `{ cwd, pinned, lastUsedAt, hidden }`. Canonical directories distinguish projects even when their folder names match. Existing conversation bindings seed missing entries. Hidden entries keep removed projects out of the sidebar while preserving their files and conversation bindings; adding the folder again restores its entry. Invalid saved data is reported rather than replaced. Expanding a project is a native app preference, stored in UserDefaults, not in this file.
+
 ## Skills
 
 Skills live at `~/.wivyn/skills/<name>/SKILL.md`. Valid files are available by default. The prompt includes names, descriptions and paths, and `read` loads full instructions on demand. The agent can create and edit files using its ordinary computer tools. The Skills tab lists metadata and reads instructions when a row opens. Files are scanned on each read; editing and deleting them takes effect without a settings switch or content fingerprint.

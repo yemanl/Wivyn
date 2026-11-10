@@ -54,13 +54,24 @@ export type Snapshot = z.infer<typeof SnapshotSchema>;
 export const ConversationIdSchema = SubmissionSchema.shape.conversationId;
 export const ConversationTitleSchema = z.string().trim().min(1).max(100);
 export const ConversationProjectSchema = z.strictObject({ cwd: z.string().min(1).max(4096).regex(/^(?:\/|[A-Za-z]:[\\/])/).refine(value => !/[\x00-\x1f]/.test(value)), branch: z.string().min(1).max(1024).nullable() });
+/** A persistent sidebar entry; conversation membership is still its canonical cwd. */
+export const SidebarProjectSchema = z.strictObject({
+  cwd: ConversationProjectSchema.shape.cwd, pinned: z.boolean(), lastUsedAt: z.iso.datetime(),
+});
+export const ProjectUpdateSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('add'), cwd: ConversationProjectSchema.shape.cwd }),
+  z.strictObject({ action: z.literal('remove'), cwd: ConversationProjectSchema.shape.cwd }),
+  z.strictObject({ action: z.literal('pin'), cwd: ConversationProjectSchema.shape.cwd, pinned: z.boolean() }),
+]);
+export type SidebarProject = z.infer<typeof SidebarProjectSchema>;
+export type ProjectUpdate = z.infer<typeof ProjectUpdateSchema>;
 export const ConversationMetadataSchema = z.strictObject({
   conversationId: ConversationIdSchema, title: ConversationTitleSchema,
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(), archived: z.boolean(),
   project: ConversationProjectSchema.nullable().default(null),
 });
 /** Every registered conversation in registry order, the one the owner last selected, and those that are working now. */
-export const ConversationListSchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema), selectedConversationId: ConversationIdSchema.nullable(), working: z.array(ConversationIdSchema) });
+export const ConversationListSchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema), selectedConversationId: ConversationIdSchema.nullable(), working: z.array(ConversationIdSchema), projects: z.array(SidebarProjectSchema) });
 export type ConversationList = z.infer<typeof ConversationListSchema>;
 export type ConversationMetadata = z.infer<typeof ConversationMetadataSchema>;
 export const ConversationUpdateSchema = z.discriminatedUnion('action', [

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineContract } from '../../wire/contract.js';
-import { AdmissionSchema, ConversationIdSchema, ConversationListSchema, ConversationMetadataSchema, ConversationUpdateSchema, SnapshotSchema, SubmissionSchema, TurnCancelInputSchema, TurnCancelOutcomeSchema } from './schemas.js';
+import { AdmissionSchema, ConversationIdSchema, ConversationListSchema, ConversationMetadataSchema, ConversationUpdateSchema, ConversationProjectSchema, ProjectUpdateSchema, SidebarProjectSchema, SnapshotSchema, SubmissionSchema, TurnCancelInputSchema, TurnCancelOutcomeSchema } from './schemas.js';
 import { TranscriptPageSchema } from './transcript.js';
 
 const conversation = z.strictObject({ conversationId: ConversationIdSchema });
@@ -15,7 +15,8 @@ export const conversations = defineContract({
   methods: {
     list: { input: z.strictObject({}), output: ConversationListSchema },
     select: { input: conversation, output: z.null() },
-    create: { input: conversation, output: ConversationMetadataSchema },
+    create: { input: conversation.extend({ cwd: ConversationProjectSchema.shape.cwd.optional() }), output: ConversationMetadataSchema },
+    project: { input: ProjectUpdateSchema, output: z.array(SidebarProjectSchema) },
     update: { input: ConversationUpdateSchema, output: ConversationMetadataSchema },
     snapshot: { input: conversation.extend({ page: TranscriptPageSchema.optional() }), output: SnapshotSchema },
     submit: { input: SubmissionSchema, output: AdmissionSchema },
@@ -24,6 +25,7 @@ export const conversations = defineContract({
   events: {
     /** The list changed: created, renamed, archived, a new turn, a new title, a conversation started or stopped working. */
     changed: conversation,
+    projectsChanged: z.strictObject({}),
   },
 });
 

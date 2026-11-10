@@ -775,20 +775,23 @@ public struct ConversationList: Codable, Hashable, Sendable {
   public var conversations: [WivynKit.ConversationMetadata]
   public var selectedConversationId: WivynKit.ConversationId?
   public var working: [WivynKit.ConversationId]
+  public var projects: [WivynKit.SidebarProject]
 
-  public init(conversations: [WivynKit.ConversationMetadata], selectedConversationId: WivynKit.ConversationId? = nil, working: [WivynKit.ConversationId]) {
+  public init(conversations: [WivynKit.ConversationMetadata], selectedConversationId: WivynKit.ConversationId? = nil, working: [WivynKit.ConversationId], projects: [WivynKit.SidebarProject]) {
     self.conversations = conversations
     self.selectedConversationId = selectedConversationId
     self.working = working
+    self.projects = projects
   }
 
-  enum CodingKeys: String, CodingKey { case conversations; case selectedConversationId; case working }
+  enum CodingKeys: String, CodingKey { case conversations; case selectedConversationId; case working; case projects }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     conversations = try container.decode([WivynKit.ConversationMetadata].self, forKey: .conversations)
     selectedConversationId = try container.decodeIfPresent(WivynKit.ConversationId.self, forKey: .selectedConversationId)
     working = try container.decode([WivynKit.ConversationId].self, forKey: .working)
+    projects = try container.decode([WivynKit.SidebarProject].self, forKey: .projects)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -796,6 +799,7 @@ public struct ConversationList: Codable, Hashable, Sendable {
     try container.encode(conversations, forKey: .conversations)
     try container.encode(selectedConversationId, forKey: .selectedConversationId)
     try container.encode(working, forKey: .working)
+    try container.encode(projects, forKey: .projects)
   }
 }
 
@@ -1585,6 +1589,107 @@ public struct ProcessOutput: Codable, Hashable, Sendable {
   }
 }
 
+public enum ProjectUpdate: Codable, Hashable, Sendable {
+  case add(Add)
+  case remove(Remove)
+  case pin(Pin)
+
+  private enum TagKey: String, CodingKey { case action = "action" }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: TagKey.self)
+    switch try container.decode(String.self, forKey: .action) {
+    case "add": self = .add(try Add(from: decoder))
+    case "remove": self = .remove(try Remove(from: decoder))
+    case "pin": self = .pin(try Pin(from: decoder))
+    case let other: throw DecodingError.dataCorruptedError(forKey: .action, in: container, debugDescription: "Unknown action \(other)")
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    switch self {
+    case .add(let value): try value.encode(to: encoder)
+    case .remove(let value): try value.encode(to: encoder)
+    case .pin(let value): try value.encode(to: encoder)
+    }
+  }
+
+  public var cwd: String {
+    switch self {
+    case .add(let value): value.cwd
+    case .remove(let value): value.cwd
+    case .pin(let value): value.cwd
+    }
+  }
+
+  public struct Add: Codable, Hashable, Sendable {
+    public var cwd: String
+
+    public init(cwd: String) {
+      self.cwd = cwd
+    }
+
+    enum CodingKeys: String, CodingKey { case action; case cwd }
+
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      cwd = try container.decode(String.self, forKey: .cwd)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("add", forKey: .action)
+      try container.encode(cwd, forKey: .cwd)
+    }
+  }
+
+  public struct Remove: Codable, Hashable, Sendable {
+    public var cwd: String
+
+    public init(cwd: String) {
+      self.cwd = cwd
+    }
+
+    enum CodingKeys: String, CodingKey { case action; case cwd }
+
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      cwd = try container.decode(String.self, forKey: .cwd)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("remove", forKey: .action)
+      try container.encode(cwd, forKey: .cwd)
+    }
+  }
+
+  public struct Pin: Codable, Hashable, Sendable {
+    public var cwd: String
+    public var pinned: Bool
+
+    public init(cwd: String, pinned: Bool) {
+      self.cwd = cwd
+      self.pinned = pinned
+    }
+
+    enum CodingKeys: String, CodingKey { case action; case cwd; case pinned }
+
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      cwd = try container.decode(String.self, forKey: .cwd)
+      pinned = try container.decode(Bool.self, forKey: .pinned)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("pin", forKey: .action)
+      try container.encode(cwd, forKey: .cwd)
+      try container.encode(pinned, forKey: .pinned)
+    }
+  }
+}
+
 public struct ProviderInput: Codable, Hashable, Sendable {
   public var id: String
   public var name: String
@@ -1707,6 +1812,34 @@ public struct SessionHit: Codable, Hashable, Sendable {
   public enum Role: String, Codable, Hashable, Sendable, CaseIterable {
     case owner = "owner"
     case wivyn = "wivyn"
+  }
+}
+
+public struct SidebarProject: Codable, Hashable, Sendable {
+  public var cwd: String
+  public var pinned: Bool
+  public var lastUsedAt: String
+
+  public init(cwd: String, pinned: Bool, lastUsedAt: String) {
+    self.cwd = cwd
+    self.pinned = pinned
+    self.lastUsedAt = lastUsedAt
+  }
+
+  enum CodingKeys: String, CodingKey { case cwd; case pinned; case lastUsedAt }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    cwd = try container.decode(String.self, forKey: .cwd)
+    pinned = try container.decode(Bool.self, forKey: .pinned)
+    lastUsedAt = try container.decode(String.self, forKey: .lastUsedAt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(cwd, forKey: .cwd)
+    try container.encode(pinned, forKey: .pinned)
+    try container.encode(lastUsedAt, forKey: .lastUsedAt)
   }
 }
 
@@ -2478,23 +2611,34 @@ public enum Modules {
 
       public struct Input: Codable, Hashable, Sendable {
         public var conversationId: WivynKit.ConversationId
+        public var cwd: String?
 
-        public init(conversationId: WivynKit.ConversationId) {
+        public init(conversationId: WivynKit.ConversationId, cwd: String? = nil) {
           self.conversationId = conversationId
+          self.cwd = cwd
         }
 
-        enum CodingKeys: String, CodingKey { case conversationId }
+        enum CodingKeys: String, CodingKey { case conversationId; case cwd }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
+          cwd = try container.decodeIfPresent(String.self, forKey: .cwd)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(conversationId, forKey: .conversationId)
+          try container.encodeIfPresent(cwd, forKey: .cwd)
         }
       }
+    }
+
+    public enum Project: Method {
+      public static let module = "conversations"
+      public static let method = "project"
+      public typealias Input = WivynKit.ProjectUpdate
+      public typealias Output = [WivynKit.SidebarProject]
     }
 
     public enum Update: Method {
@@ -2594,6 +2738,12 @@ public enum Modules {
           try container.encode(conversationId, forKey: .conversationId)
         }
       }
+    }
+
+    public enum ProjectsChangedEvent: Event {
+      public static let module = "conversations"
+      public static let event = "projectsChanged"
+      public typealias Payload = Empty
     }
   }
 

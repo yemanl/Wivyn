@@ -2,12 +2,10 @@ import AppKit
 import SwiftUI
 import WivynKit
 
-/// Three blocks: what you can start, the conversations, and settings at the foot. The conversations come pinned first,
-/// then by when they last moved; archived ones wait folded at the end. Searching swaps the groups for one flat list.
+/// Projects are durable entrances; Recents includes every live conversation. Search also finds archived history.
 struct Sidebar: View {
   @Environment(Session.self) private var session
   @Environment(\.openSettings) private var openSettings
-  @State private var showArchived = false
 
   var body: some View {
     VStack(spacing: 0) {
@@ -19,51 +17,64 @@ struct Sidebar: View {
         SidebarAction(title: "收件箱", symbol: "tray", shortcut: nil) {}
         SidebarAction(title: "记忆", symbol: "books.vertical", shortcut: nil) {}
       }
-      .padding(.horizontal, 10)
+      .padding(.horizontal, Metrics.sidebarInset)
       .padding(.top, 6)
 
       ScrollView {
         LazyVStack(spacing: 1, pinnedViews: []) {
           if session.searching && !session.query.isEmpty { results } else { groups }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, Metrics.sidebarInset)
         .padding(.bottom, 8)
       }
       .scrollIndicators(.never)
 
       SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { openSettings() }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, Metrics.sidebarInset)
         .padding(.bottom, 10)
+    }
+    .alert("项目操作未完成", isPresented: Binding(get: { session.sidebarError != nil }, set: { if !$0 { session.sidebarError = nil } })) {
+      Button("好", role: .cancel) { session.sidebarError = nil }
+    } message: { Text(session.sidebarError ?? "") }
+  }
+
+  private var groups: some View {
+    Group {
+      HStack {
+        GroupLabel(title: "项目")
+        Button("添加项目", systemImage: "plus", action: pickProject)
+          .labelStyle(.iconOnly)
+          .buttonStyle(.plain)
+          .font(.system(size: Metrics.ui))
+          .foregroundStyle(Palette.ink3)
+          .frame(width: Metrics.sidebarRow, height: Metrics.sidebarRow)
+          .help("添加项目文件夹")
+          .padding(.top, Metrics.sidebarSectionGap)
+      }
+      ForEach(session.projects, id: \.cwd) { project in ProjectRow(project: project) }
+      if session.projects.isEmpty {
+        Text("添加文件夹，把相关对话放在一起")
+          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Metrics.sidebarInset).padding(.vertical, Metrics.gutter)
+      }
+      GroupLabel(title: "最近")
+      rows(session.recentConversations)
+      if session.recentConversations.isEmpty {
+        Text("从一段新对话开始")
+          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Metrics.sidebarInset).padding(.vertical, Metrics.gutter)
+      }
     }
   }
 
-  @ViewBuilder private var groups: some View {
-    let grouped = ConversationGroups(session.conversations, pins: session.pins)
-    ForEach(grouped.sections, id: \.title) { section in
-      GroupLabel(title: section.title)
-      rows(section.conversations)
-    }
-    if !grouped.archived.isEmpty {
-      Button { showArchived.toggle() } label: {
-        HStack(spacing: 4) {
-          Text("已归档")
-          Image(systemName: "chevron.right")
-            .font(.system(size: 8, weight: .semibold))
-            .rotationEffect(.degrees(showArchived ? 90 : 0))
-          Spacer(minLength: 0)
-          Text("\(grouped.archived.count)").monospacedDigit()
-        }
-        .font(.system(size: Metrics.meta, weight: .medium))
-        .foregroundStyle(Palette.ink4)
-        .padding(.horizontal, 10)
-        .padding(.top, 18)
-        .padding(.bottom, 4)
-        .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .animation(.smooth(duration: 0.18), value: showArchived)
-      if showArchived { rows(grouped.archived) }
-    }
+  private func pickProject() {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.prompt = "添加项目"
+    if panel.runModal() == .OK, let url = panel.url { session.updateProject(.add(.init(cwd: url.path))) }
   }
 
   @ViewBuilder private var results: some View {
@@ -74,36 +85,7 @@ struct Sidebar: View {
 
   private func rows(_ conversations: [ConversationMetadata]) -> some View {
     ForEach(conversations, id: \.conversationId) { conversation in
-      ConversationRow(conversation: conversation)
-    }
-  }
-}
-
-/// The owner's conversations as the sidebar lists them: the pinned in their order, the rest by the day they last moved.
-struct ConversationGroups {
-  struct Section { let title: String; let conversations: [ConversationMetadata] }
-  private(set) var sections: [Section] = []
-  private(set) var archived: [ConversationMetadata] = []
-
-  init(_ all: [ConversationMetadata], pins: [ConversationId], now: Date = .now, calendar: Calendar = .current) {
-    let live = all.filter { !$0.archived }
-    let pinned = pins.compactMap { id in live.first { $0.conversationId == id } }
-    archived = all.filter(\.archived).sorted { $0.updatedAt > $1.updatedAt }
-    let rest = live.filter { !pins.contains($0.conversationId) }.sorted { $0.updatedAt > $1.updatedAt }
-    let today = calendar.startOfDay(for: now)
-    let week = calendar.date(byAdding: .day, value: -7, to: today) ?? today
-    let buckets: [(String, (Date) -> Bool)] = [
-      ("今天", { $0 >= today }),
-      ("昨天", { calendar.isDateInYesterday($0) }),
-      ("过去 7 天", { $0 >= week }),
-      ("更早", { _ in true }),
-    ]
-    var left = rest
-    if !pinned.isEmpty { sections.append(Section(title: "置顶", conversations: pinned)) }
-    for (title, holds) in buckets {
-      let taken = left.filter { holds((try? Date($0.updatedAt, strategy: .iso8601)) ?? .distantPast) }
-      left.removeAll { item in taken.contains { $0.conversationId == item.conversationId } }
-      if !taken.isEmpty { sections.append(Section(title: title, conversations: taken)) }
+      ConversationRow(conversation: conversation, showsPin: true)
     }
   }
 }
@@ -117,6 +99,114 @@ extension ConversationMetadata {
   }
 }
 
+private struct ProjectRow: View {
+  let project: SidebarProject
+  @Environment(Session.self) private var session
+  @State private var hovered = false
+  @State private var showAll = false
+  private enum Control { case disclosure, menu, create }
+  @FocusState private var focus: Control?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var expanded: Bool { session.expandedProjects.contains(project.cwd) }
+  private var name: String { URL(filePath: project.cwd).lastPathComponent }
+  private var conversations: [ConversationMetadata] {
+    session.conversations.filter { !$0.archived && $0.project?.cwd == project.cwd }.sorted { $0.updatedAt > $1.updatedAt }
+  }
+
+  var body: some View {
+    VStack(spacing: 1) {
+      HStack(spacing: Metrics.gutter) {
+        Button {
+          if expanded { session.expandedProjects.remove(project.cwd); showAll = false }
+          else { session.expandedProjects.insert(project.cwd) }
+        } label: {
+          HStack(spacing: Metrics.gutter) {
+            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+              .font(.system(size: Metrics.sidebarChevron, weight: .semibold))
+              .foregroundStyle(Palette.ink3)
+              .frame(width: Metrics.gutter)
+            Image(systemName: expanded ? "folder.fill" : "folder")
+              .font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink3)
+            Text(name).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
+              .lineLimit(1)
+            Spacer(minLength: 0)
+          }
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .focused($focus, equals: .disclosure)
+        .accessibilityLabel(name)
+        .accessibilityValue(expanded ? "已展开" : "已收起")
+        .help(project.cwd)
+
+        HStack(spacing: Metrics.gutter) {
+          Menu { menu } label: {
+            Image(systemName: "ellipsis").frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
+          }
+          .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+          .focused($focus, equals: .menu)
+          .accessibilityLabel("\(name) 的更多操作")
+          Button {
+            session.expandedProjects.insert(project.cwd)
+            session.newConversation(cwd: project.cwd)
+          } label: {
+            Image(systemName: "square.and.pencil").frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
+          }
+          .buttonStyle(.plain)
+          .focused($focus, equals: .create)
+          .help("在 \(name) 中新建对话")
+          .accessibilityLabel("在 \(name) 中新建对话")
+        }
+        .font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink3)
+        .opacity(hovered || focus != nil ? 1 : 0)
+      }
+      .padding(.horizontal, Metrics.sidebarInset)
+      .frame(height: Metrics.sidebarRow)
+      .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: Metrics.smallRadius))
+      .onHover { hovered = $0 }
+      .contextMenu { menu }
+
+      if expanded {
+        ForEach(showAll ? conversations : Array(conversations.prefix(5)), id: \.conversationId) { conversation in
+          ConversationRow(conversation: conversation).padding(.leading, Metrics.sidebarIndent)
+        }
+        if conversations.isEmpty {
+          Text("还没有对话")
+            .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, Metrics.sidebarIndent + Metrics.sidebarInset)
+            .frame(height: Metrics.sidebarRow)
+        }
+        if conversations.count > 5 {
+          Button(showAll ? "收起显示" : "展开显示") { showAll.toggle() }
+            .buttonStyle(.plain)
+            .font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, Metrics.sidebarIndent + Metrics.sidebarInset)
+            .frame(height: Metrics.sidebarRow)
+        }
+      }
+    }
+    .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: expanded)
+    .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: showAll)
+  }
+
+  private var menu: some View {
+    Group {
+      Button(project.pinned ? "取消置顶" : "置顶", systemImage: project.pinned ? "pin.slash" : "pin") {
+        session.updateProject(.pin(.init(cwd: project.cwd, pinned: !project.pinned)))
+      }
+      Button("在访达中显示", systemImage: "folder") {
+        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: project.cwd)])
+      }
+      Divider()
+      Button("移除项目", systemImage: "xmark") { session.updateProject(.remove(.init(cwd: project.cwd))) }
+        .help("只移除侧边栏入口，保留文件夹和对话")
+    }
+  }
+}
+
 private struct GroupLabel: View {
   let title: String
   var body: some View {
@@ -124,8 +214,8 @@ private struct GroupLabel: View {
       .font(.system(size: Metrics.meta, weight: .medium))
       .foregroundStyle(Palette.ink4)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, 10)
-      .padding(.top, 18)
+      .padding(.horizontal, Metrics.sidebarInset)
+      .padding(.top, Metrics.sidebarSectionGap)
       .padding(.bottom, 4)
   }
 }
@@ -160,8 +250,8 @@ private struct SearchField: View {
       .buttonStyle(.plain)
       .help("结束搜索（Esc）")
     }
-    .padding(.horizontal, 10)
-    .frame(height: 28)
+    .padding(.horizontal, Metrics.sidebarInset)
+    .frame(height: Metrics.sidebarRow)
     .background(Palette.select, in: .rect(cornerRadius: 7))
     .onAppear { focused = true }
   }
@@ -192,8 +282,8 @@ private struct SidebarAction: View {
           Text(shortcut).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
         }
       }
-      .padding(.horizontal, 10)
-      .frame(height: 28)
+      .padding(.horizontal, Metrics.sidebarInset)
+      .frame(height: Metrics.sidebarRow)
       .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
       .contentShape(.rect)
     }
@@ -202,10 +292,13 @@ private struct SidebarAction: View {
   }
 }
 
-/// One conversation: its title, and at the end its time, a turning mark while it works, or on hover its menu.
+/// A conversation title, its working or pinned mark, and a menu on hover or keyboard focus.
 private struct ConversationRow: View {
   let conversation: ConversationMetadata
+  var showsPin = false
   @Environment(Session.self) private var session
+  @FocusState private var rowFocused: Bool
+  @FocusState private var menuFocused: Bool
   @State private var hovered = false
   @State private var draft = ""
   @FocusState private var editing: Bool
@@ -235,13 +328,19 @@ private struct ConversationRow: View {
         trailing
       }
     }
-    .padding(.leading, 10)
+    .padding(.leading, Metrics.sidebarInset)
     .padding(.trailing, 6)
-    .frame(height: 28)
+    .frame(height: Metrics.sidebarRow)
     .background(selected ? Palette.select : hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
     .contentShape(.rect)
     .onHover { hovered = $0 }
     .onTapGesture { session.selection = id }
+    .focusable(session.renaming != id)
+    .focused($rowFocused)
+    .onKeyPress(.return) { session.selection = id; return .handled }
+    .onKeyPress(.space) { session.selection = id; return .handled }
+    .accessibilityAction { session.selection = id }
+    .help(conversation.title + " · " + RelativeTime.short(conversation.updatedAt) + (conversation.archived ? " · 已归档" : ""))
     .contextMenu { ConversationMenu(conversation: conversation) }
     .accessibilityElement(children: .combine)
     .accessibilityValue(working ? "进行中" : "")
@@ -251,7 +350,7 @@ private struct ConversationRow: View {
   @ViewBuilder private var trailing: some View {
     HStack(spacing: 6) {
       if working { Spinner(size: 10).help("正在进行") }
-      if hovered {
+      if hovered || rowFocused || menuFocused {
         Menu { ConversationMenu(conversation: conversation) } label: {
           Image(systemName: "ellipsis")
             .font(.system(size: 11, weight: .medium))
@@ -263,14 +362,15 @@ private struct ConversationRow: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .focused($menuFocused)
         .help("更多")
-      } else if !working {
-        Text(RelativeTime.short(conversation.updatedAt))
-          .font(.system(size: Metrics.meta).monospacedDigit())
-          .foregroundStyle(Palette.ink4)
+      } else if showsPin && session.pins.contains(id) {
+        Image(systemName: "pin.fill")
+          .font(.system(size: Metrics.meta))
+          .foregroundStyle(Palette.ink3)
       }
     }
-    // The menu button carries its own inset; the time and the mark line up with it.
+    // Reserve the same trailing space so hovering never shifts the title.
     .padding(.trailing, hovered ? 0 : 4)
     .frame(minWidth: 20, alignment: .trailing)
   }

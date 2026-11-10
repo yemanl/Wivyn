@@ -1,9 +1,11 @@
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AgentDoc, configure, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
 import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, ModuleError, type ConversationMetadata, type ConversationUpdate, type MessageImage, type Submission, type TranscriptPage, type Turn } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { inputOf, waitingImages } from './input.js';
 import { projectBranch, projectDirectory } from './project.js';
+import { projectList } from './projects.js';
 import { Admissions, DEFAULT_TITLE, LedgerSchema, newEntry, Registry, RegistrySchema, Selection, type Entry, type Inherited } from './registry.js';
 import { messagesOf, projectTranscript, transcriptPage, turnStatus, type ConversationMessage, type Request } from './transcript.js';
 
@@ -63,6 +65,7 @@ declare module '../../runtime/module.js' {
  * reply was lost is resent unchanged, and start-up resubmits whatever the ledger holds.
  */
 export default defineModule(ctx => {
+  const projects = projectList(join(ctx.home, 'projects.json'));
   const firstMessage = new Set<(conversationId: string, message: string) => void>();
   let mutations = Promise.resolve();
   let creations = Promise.resolve();
@@ -336,27 +339,37 @@ export default defineModule(ctx => {
       onFirstMessage: listener => { firstMessage.add(listener); return () => firstMessage.delete(listener); },
     } satisfies ConversationsApi,
     methods: serve(conversations, {
-      async list() {
+      list: () => serialize(async () => {
         const entries = await owned();
         const selected = (await harness().snapshot(Selection, context))?.conversationId;
         return ConversationListSchema.parse({
           conversations: await Promise.all(entries.map(async entry => ({ ...publicEntry(entry), project: entry.project ? { cwd: entry.project.cwd, branch: await projectBranch(entry.project.cwd) } : null }))),
+          projects: await projects.list(entries.map(publicEntry)),
           selectedConversationId: entries.some(entry => entry.conversationId === selected) ? selected : null,
           working: entries.filter(entry => working.has(entry.conversationId)).map(entry => entry.conversationId),
         });
-      },
-      async select({ conversationId }) {
-        await find(conversationId);
+      }),
+      project: input => serialize(async () => {
+        const result = await projects.update(input, (await owned()).map(publicEntry));
+        ctx.emit('projectsChanged', {});
+        return result;
+      }),
+      select: ({ conversationId }) => serialize(async () => {
+        const { entry } = await find(conversationId);
+        if (entry.project) await projects.touch(entry.project.cwd, (await owned()).map(publicEntry));
         await harness().commit(async tx => { (await tx.doc(Selection)).conversationId = conversationId; }, context);
+        if (entry.project) ctx.emit('projectsChanged', {});
         return null;
-      },
-      create: ({ conversationId }) => serialize(async () => {
+      }),
+      create: ({ conversationId, cwd: requestedCwd }) => serialize(async () => {
         const existing = (await registry()).conversations.find(item => item.conversationId === conversationId);
         if (existing) return publicEntry(existing);
-        const entry = newEntry(conversationId);
+        const cwd = requestedCwd === undefined ? null : await projectDirectory(requestedCwd);
+        const entry = { ...newEntry(conversationId), project: cwd ? { cwd, branch: null } : null };
         const model = models().modelFor(undefined);
         await harness().createConversation({ ownership: { kind: 'ownerless' }, ...(model ? { agent: { model } } : {}), init: async (tx, nativeId) => {
           (await tx.doc(Admissions, nativeId)).conversationId = conversationId;
+          if (cwd) await configure(tx, nativeId, { cwd });
           const index = await tx.doc(Registry);
           RegistrySchema.parse(index);
           index.conversations.push({ ...entry, nativeId });

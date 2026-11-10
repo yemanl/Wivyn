@@ -6,7 +6,7 @@ The native macOS app ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). It 
 | --- | --- |
 | `Wivyn.xcodeproj` | The app target. Its sources are the synchronized folder `Wivyn/`, so adding a file needs no project edit |
 | `Wivyn/` | The app: `WivynApp.swift` (entry), `Session.swift` (the live connection and what the window shows), `CoreCommand.swift` (how the core is started), `Theme.swift` (the 藤雾 tokens every view takes its colours and sizes from), the views, and `DesignFixtures.swift` |
-| `Wivyn/Sidebar.swift` | The sidebar: actions, search, the conversations grouped (pinned, then by day, archived folded) with their working mark, and the row menu that pins, renames and archives |
+| `Wivyn/Sidebar.swift` | The sidebar: actions, search (including archived history), expandable projects with five recent chats and project menus, and all live conversations under 最近 (pinned first). Project rows create bound conversations; chat menus pin, rename and archive. Expanded folders survive relaunch |
 | `Wivyn/Prose.swift`, `Wivyn/ProseBlocks.swift` | A reply's words: the TextKit 2 text view with its typesetter, and the code block and table views that stand in it |
 | `Wivyn/TraceView.swift`, `Wivyn/Cards.swift` | A run of tool calls as one line with its steps and their output behind it; the question and plan cards, the failed and stopped notes, the task list on the composer |
 | `WivynKit/Sources/WivynKit/Trace.swift` | A tool call as the trace reads it: its kind, state, target and counts, and its output parsed (diff, search hits, web results) |

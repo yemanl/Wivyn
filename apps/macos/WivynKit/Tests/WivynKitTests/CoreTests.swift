@@ -43,3 +43,24 @@ private func startCore() throws -> (Core, URL) {
   #expect(!FileManager.default.fileExists(atPath: root.appending(path: "data/engine.lock").path))
   await #expect(throws: CoreError("core_exited")) { try await core.call(Modules.Conversations.List.self) }
 }
+
+@Test func projectSidebarCallsKeepHistoryAndCreateBoundConversations() async throws {
+  let (core, root) = try startCore()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "project")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let projects = try await core.call(Modules.Conversations.Project.self, .add(.init(cwd: folder.path)))
+  let cwd = try #require(projects.first?.cwd)
+  #expect(projects.count == 1)
+  let created = try await core.call(Modules.Conversations.Create.self, .init(conversationId: UUID().uuidString.lowercased(), cwd: cwd))
+  #expect(created.project?.cwd == cwd)
+  let pinned = try await core.call(Modules.Conversations.Project.self, .pin(.init(cwd: cwd, pinned: true)))
+  #expect(pinned.first?.pinned == true)
+  #expect(try await core.call(Modules.Conversations.List.self).projects == pinned)
+  #expect(try await core.call(Modules.Conversations.Project.self, .remove(.init(cwd: cwd))).isEmpty)
+  let list = try await core.call(Modules.Conversations.List.self)
+  #expect(list.projects.isEmpty)
+  #expect(list.conversations.contains { $0.conversationId == created.conversationId && $0.project?.cwd == cwd })
+  #expect(FileManager.default.fileExists(atPath: folder.path))
+  #expect(await core.close() == 0)
+}

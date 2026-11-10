@@ -22,6 +22,11 @@ final class Session {
   private(set) var phase = Phase.starting
   private(set) var readiness: AgentReadiness?
   private(set) var conversations: [ConversationMetadata] = []
+  private(set) var projects: [SidebarProject] = []
+  var sidebarError: String?
+  var expandedProjects = Set(UserDefaults.standard.stringArray(forKey: "sidebar.expandedProjects") ?? []) {
+    didSet { if !design { UserDefaults.standard.set(Array(expandedProjects), forKey: "sidebar.expandedProjects") } }
+  }
   /// Pinned conversations, in the owner's order.
   private(set) var pins: [ConversationId] = []
   /// Conversations with a run going, their own or a subagent's.
@@ -49,6 +54,7 @@ final class Session {
   func start() async {
     if design {
       conversations = DesignFixtures.conversations
+      projects = DesignFixtures.projects
       pins = DesignFixtures.pins
       working = DesignFixtures.working
       // `-conversation 3` opens on another sample, for looking at one screen directly.
@@ -63,7 +69,9 @@ final class Session {
       readiness = try await core.call(Modules.Models.Readiness.self)
       selection = try await reload() ?? conversations.first(where: { !$0.archived })?.conversationId
       phase = .running
-      for await _ in core.events(Modules.Conversations.ChangedEvent.self) { try? await reload() }
+      for await event in core.events() where event.module == "conversations" && ["changed", "projectsChanged"].contains(event.event) {
+        _ = try? await reload()
+      }
       phase = .failed("核心已退出")
     } catch {
       phase = .failed(String(describing: error))
@@ -73,6 +81,7 @@ final class Session {
   @discardableResult private func reload() async throws -> ConversationId? {
     guard let core else { return nil }
     let list = try await core.call(Modules.Conversations.List.self)
+    projects = list.projects
     conversations = list.conversations
     working = Set(list.working)
     pins = (try? await core.call(Modules.Pins.Read.self))?.conversationIds ?? pins
@@ -81,21 +90,63 @@ final class Session {
 
   // MARK: The sidebar
 
-  func newConversation() {
+  func newConversation(cwd: String? = nil) {
     searching = false
     query = ""
     let id = UUID().uuidString.lowercased()
     if design {
       let now = Date().formatted(.iso8601)
-      conversations.append(ConversationMetadata(conversationId: id, title: "新对话", createdAt: now, updatedAt: now, archived: false))
+      conversations.append(ConversationMetadata(conversationId: id, title: "新对话", createdAt: now, updatedAt: now, archived: false, project: cwd.map { ConversationProject(cwd: $0, branch: nil) }))
       selection = id
       return
     }
     guard let core else { return }
     Task {
-      guard let created = try? await core.call(Modules.Conversations.Create.self, .init(conversationId: id)) else { return }
-      if !conversations.contains(where: { $0.conversationId == id }) { conversations.append(created) }
-      selection = id
+      do {
+        let created = try await core.call(Modules.Conversations.Create.self, .init(conversationId: id, cwd: cwd))
+        if !conversations.contains(where: { $0.conversationId == id }) { conversations.append(created) }
+        selection = id
+      } catch { projectError(error) }
+    }
+  }
+
+  var recentConversations: [ConversationMetadata] {
+    let live = conversations.filter { !$0.archived }
+    return pins.compactMap { id in live.first { $0.conversationId == id } }
+      + live.filter { !pins.contains($0.conversationId) }.sorted { $0.updatedAt > $1.updatedAt }
+  }
+
+  func updateProject(_ change: ProjectUpdate) {
+    if design {
+      switch change {
+      case .add(let value):
+        if !projects.contains(where: { $0.cwd == value.cwd }) {
+          projects.append(SidebarProject(cwd: value.cwd, pinned: false, lastUsedAt: Date().formatted(.iso8601)))
+        }
+        expandedProjects.insert(value.cwd)
+      case .remove(let value): projects.removeAll { $0.cwd == value.cwd }
+      case .pin(let value):
+        if let index = projects.firstIndex(where: { $0.cwd == value.cwd }) { projects[index].pinned = value.pinned }
+      }
+      projects.sort { $0.pinned != $1.pinned ? $0.pinned : $0.lastUsedAt > $1.lastUsedAt }
+      return
+    }
+    guard let core else { return }
+    Task {
+      do {
+        projects = try await core.call(Modules.Conversations.Project.self, change)
+        if case .add = change, let added = projects.first(where: { $0.cwd == URL(filePath: change.cwd).resolvingSymlinksInPath().path }) {
+          expandedProjects.insert(added.cwd)
+        }
+      } catch { projectError(error) }
+    }
+  }
+
+  private func projectError(_ error: Error) {
+    switch (error as? CoreError)?.code {
+    case "invalid_project": sidebarError = "文件夹已移动或无法访问，请重新选择项目文件夹。"
+    case "conversation_busy": sidebarError = "这段对话仍在运行，结束后再切换项目。"
+    default: sidebarError = "项目操作未完成，请重试。"
     }
   }
 
@@ -131,7 +182,7 @@ final class Session {
   private func update(_ change: ConversationUpdate) {
     guard !design, let core else { return }
     Task {
-      if (try? await core.call(Modules.Conversations.Update.self, change)) == nil { try? await reload() }
+      if (try? await core.call(Modules.Conversations.Update.self, change)) == nil { _ = try? await reload() }
     }
   }
 
@@ -187,7 +238,7 @@ final class Session {
     }
   }
 
-  /// Sending, stopping and changing the project are not wired to the core yet: on sample data they play out a turn, so
+  /// Sending and stopping are not wired to the core yet: on sample data they play out a turn, so
   /// the composer can be felt; live, they do nothing and the draft stays.
   @discardableResult func send(_ text: String) -> Bool {
     guard design else { return false }
@@ -212,7 +263,20 @@ final class Session {
   }
 
   func setProject(_ cwd: String?) {
-    guard design, let index = conversations.firstIndex(where: { $0.conversationId == selection }) else { return }
-    conversations[index].project = cwd.map { ConversationProject(cwd: $0, branch: nil) }
+    guard let id = selection, let index = conversations.firstIndex(where: { $0.conversationId == id }) else { return }
+    if design {
+      conversations[index].project = cwd.map { ConversationProject(cwd: $0, branch: nil) }
+      if let cwd { updateProject(.add(.init(cwd: cwd))) }
+      return
+    }
+    guard let core else { return }
+    Task {
+      do {
+        let updated = try await core.call(Modules.Conversations.Update.self, .project(.init(conversationId: id, cwd: cwd)))
+        if let index = conversations.firstIndex(where: { $0.conversationId == id }) { conversations[index] = updated }
+        try await reload()
+        if selection == id { await loadTranscript() }
+      } catch { projectError(error) }
+    }
   }
 }

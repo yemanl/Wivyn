@@ -13,13 +13,22 @@ enum DesignFixtures {
     ("东京公寓的租约条款", "2026-11-03T08:20:00Z", nil),
     ("WWDC 笔记：SwiftUI 新布局", "2026-10-21T14:10:00Z", nil),
     ("旧版 Electron 外壳的退役清单", "2026-10-12T11:00:00Z", "/Users/yem/Developer/Wivyn"),
+    ("优化侧边栏的项目布局", "2026-11-09T12:00:00Z", "/Users/yem/Developer/Wivyn"),
+    ("项目内新建对话", "2026-11-08T12:00:00Z", "/Users/yem/Developer/Wivyn"),
+    ("重启后保留展开状态", "2026-11-07T12:00:00Z", "/Users/yem/Developer/Wivyn"),
+    ("检查长标题在窄侧边栏中的截断与悬停提示", "2026-11-06T12:00:00Z", "/Users/yem/Developer/Wivyn"),
   ].enumerated().map { index, entry in
     ConversationMetadata(
-      conversationId: "00000000-0000-4000-8000-00000000000\(index)", title: entry.0,
+      conversationId: "00000000-0000-4000-8000-\(String(format: "%012d", index))", title: entry.0,
       createdAt: entry.1, updatedAt: entry.1, archived: index == 8,
       project: entry.2.map { ConversationProject(cwd: $0, branch: "main") }
     )
   }
+
+  static let projects = [
+    SidebarProject(cwd: "/Users/yem/Developer/Wivyn", pinned: true, lastUsedAt: "2026-11-09T12:40:00Z"),
+    SidebarProject(cwd: "/Users/yem/Developer/Snoozy", pinned: false, lastUsedAt: "2026-11-08T12:40:00Z"),
+  ]
 
   static let pins = [conversations[3].conversationId]
   /// The coding sample works while you watch; the bills sample stands for a run left going in the background.

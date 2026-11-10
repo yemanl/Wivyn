@@ -151,6 +151,7 @@ struct Composer: View {
           Text("项目").foregroundStyle(Palette.ink4)
         }
       }
+      .disabled(session.working.contains(session.selection ?? ""))
       .accessibilityLabel(project.map { "项目 \(URL(filePath: $0.cwd).lastPathComponent)" } ?? "选择项目")
       .floating(panel == .project, close: close) {
         ProjectPanel(current: project, recent: recent) { session.setProject($0); panel = nil }
@@ -199,8 +200,7 @@ struct Composer: View {
 
   /// Projects of other conversations, the nearest first.
   private var recent: [ConversationProject] {
-    var seen = Set<String>()
-    return session.conversations.compactMap(\.project).filter { seen.insert($0.cwd).inserted }
+    session.projects.map { ConversationProject(cwd: $0.cwd, branch: nil) }
   }
 
   private func toggle(_ which: Panel) {

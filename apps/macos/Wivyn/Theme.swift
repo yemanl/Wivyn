@@ -71,6 +71,12 @@ enum Metrics {
   static let radius: CGFloat = 12
   static let smallRadius: CGFloat = 8
   static let gutter: CGFloat = 8
+  static let sidebarRow: CGFloat = 28
+  static let sidebarInset: CGFloat = 10
+  static let sidebarIndent: CGFloat = 28
+  static let sidebarSectionGap: CGFloat = 18
+  static let sidebarAccessory: CGFloat = 20
+  static let sidebarChevron: CGFloat = 8
 }
 
 extension Color {
