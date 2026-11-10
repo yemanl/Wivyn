@@ -42,6 +42,7 @@ struct Sidebar: View {
       .padding(.horizontal, Metrics.sidebarInset)
       .padding(.bottom, 10)
     }
+    .focusEffectDisabled()
     .animation(Motion.reveal, value: hasNow)
     .alert("项目操作未完成", isPresented: Binding(get: { session.sidebarError != nil }, set: { if !$0 { session.sidebarError = nil } })) {
       Button("好", role: .cancel) { session.sidebarError = nil }
