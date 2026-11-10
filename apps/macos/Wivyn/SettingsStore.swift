@@ -1,0 +1,443 @@
+import AppKit
+import Observation
+import WivynKit
+
+enum SettingsSection: String, CaseIterable, Identifiable {
+  case appearance, models, skills, mcp, web
+  var id: Self { self }
+
+  var title: String {
+    switch self {
+    case .appearance: "外观"
+    case .models: "模型"
+    case .skills: "Skills"
+    case .mcp: "MCP"
+    case .web: "联网"
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .appearance: "circle.lefthalf.filled"
+    case .models: "sparkles"
+    case .skills: "wand.and.stars"
+    case .mcp: "point.3.connected.trianglepath.dotted"
+    case .web: "globe"
+    }
+  }
+}
+
+/// A provider being added or changed. Nothing of it reaches the core until it is saved.
+struct ProviderDraft: Equatable {
+  var id: String
+  var name = ""
+  var baseUrl = ""
+  /// Empty keeps the saved Key, which the core allows only while the address stays the same.
+  var apiKey = ""
+  var models: [ConfiguredModel] = []
+  /// The address the saved Key belongs to; nil for a provider that is new.
+  var savedBaseUrl: String?
+  var hasKey = false
+
+  var isNew: Bool { savedBaseUrl == nil }
+  /// A changed address needs its own Key: the core will not send a saved Key somewhere else.
+  var needsKey: Bool { apiKey.isEmpty && (!hasKey || savedBaseUrl != baseUrl.trimmingCharacters(in: .whitespaces)) }
+  var ready: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && URL(string: baseUrl)?.host() != nil && !needsKey && !models.isEmpty }
+}
+
+/// How a probe of a provider stands: fetching its models, or trying one of them.
+enum Probe: Equatable {
+  case idle, running, passed
+  /// One of the core's probe codes (`ModelProbeCode`), or whatever else went wrong.
+  case failed(String)
+
+  /// The codes in words: what happened and what to do about it.
+  var words: String? {
+    guard case .failed(let code) = self else { return nil }
+    return switch code {
+    case "auth": "Key 不对，或者没有这个模型的权限。"
+    case "model": "这家没有这个模型，检查一下模型 ID。"
+    case "url": "地址不对。要 https，本机服务可以用 http://localhost。"
+    case "network": "连不上这个地址，看看网络或代理。"
+    case "timeout": "等了 10 秒没有回音。"
+    case "unsupported": "这家不支持列出模型，手动填模型 ID 就行。"
+    case "invalid_response": "对方回的不是预期的格式，地址可能少了 /v1。"
+    case "key_required": "需要 Key。本机服务没有 Key 的话随便填一个。"
+    case "runtime_unavailable": "核心还没准备好，稍后再试。"
+    default: "没成功：\(code)"
+    }
+  }
+}
+
+/// What the settings pages show and change. On sample data it changes itself; live, every change goes through the core.
+@MainActor @Observable
+final class SettingsStore {
+  @ObservationIgnored private unowned let session: Session
+  init(session: Session) { self.session = session }
+
+  private var core: Core? { session.core }
+  private var design: Bool { session.design }
+
+  // MARK: Models
+
+  private(set) var models: ModelStatusValue?
+  private(set) var source = ModelSettings.ModelSource.none
+  private(set) var loaded = false
+  /// A change the core refused, in its own words.
+  var notice: String?
+  var draft: ProviderDraft?
+  private(set) var found: [String]?
+  private(set) var discovery = Probe.idle
+  private(set) var trial = Probe.idle
+  /// The thinking level each reasoning model starts on, by `provider/model`.
+  /// Sample data only for now: the core has no setting for it yet (WIVYN-98).
+  var thinking: [String: Thinking] = [:]
+
+  // MARK: Skills, MCP, web
+
+  private(set) var skills: [FileSkill] = []
+  /// The Skill being read, with its instructions once they arrive.
+  private(set) var skill: FileSkill?
+  private(set) var servers: [McpServer] = []
+  /// How many tools each connected server offers. Sample data only for now.
+  private(set) var tools: [String: Int] = [:]
+  /// `mcp.json` changed since the core read it.
+  private(set) var mcpStale = false
+  var web = WebSettings()
+  private var savedWeb = WebSettings()
+  var webSaved: Bool { web == savedWeb }
+
+  func load() {
+    if design {
+      guard !loaded else { return }
+      models = DesignFixtures.models
+      source = .file
+      thinking = ["anthropic/claude-opus-5-5": .deep, "openai/gpt-5": .medium, "deepseek/deepseek-reasoner": .utmost]
+      skills = DesignFixtures.skillFiles
+      servers = DesignFixtures.servers
+      tools = DesignFixtures.serverTools
+      web = WebSettings(provider: .brave, apiKey: "", hasKey: true)
+      savedWeb = web
+      loaded = true
+      return
+    }
+    guard let core else { return }
+    Task {
+      if let settings = try? await core.call(Modules.Models.Settings.self) {
+        models = settings.model
+        source = settings.modelSource
+      }
+      skills = (try? await core.call(Modules.Skills.List.self, .init())) ?? []
+      servers = (try? await core.call(Modules.Mcp.List.self)) ?? []
+      loaded = true
+    }
+  }
+
+  // MARK: Changing models
+
+  /// Every change is the whole configuration saved again; a provider's Key is left out, which keeps the saved one.
+  private func save(_ change: (inout ModelInput) -> Void) async -> Bool {
+    var input = ModelInput(
+      providers: (models?.providers ?? []).map { ProviderInput(id: $0.id, name: $0.name, baseUrl: $0.baseUrl, enabled: $0.enabled, models: $0.models) },
+      defaultModel: models?.defaultModel ?? DefaultModelRef(provider: "", modelId: ""),
+      compaction: models?.compaction ?? CompactionPreference(enabled: true, thresholdPercent: .v85)
+    )
+    change(&input)
+    // The default has to be a model that is still there and enabled.
+    let usable = input.providers.filter(\.enabled)
+    if !usable.contains(where: { $0.id == input.defaultModel.provider && $0.models.contains { $0.id == input.defaultModel.modelId } }),
+      let first = usable.first(where: { !$0.models.isEmpty }) {
+      input.defaultModel = DefaultModelRef(provider: first.id, modelId: first.models[0].id)
+    }
+    notice = nil
+    if design {
+      let known = Set((models?.providers ?? []).filter(\.configured).map(\.id))
+      models = ModelStatusValue(
+        providers: input.providers.map { ProviderStatus(id: $0.id, name: $0.name, baseUrl: $0.baseUrl, enabled: $0.enabled, models: $0.models, configured: $0.apiKey != nil || known.contains($0.id)) },
+        defaultModel: input.defaultModel, compaction: input.compaction, configured: true)
+      return true
+    }
+    guard let core else { return false }
+    do {
+      let settings = try await core.call(Modules.Models.Save.self, input)
+      models = settings.model
+      source = settings.modelSource
+      return true
+    } catch {
+      notice = "没能保存：\((error as? CoreError)?.code ?? error.localizedDescription)"
+      return false
+    }
+  }
+
+  func setDefault(provider: String, model: String) {
+    Task { _ = await save { $0.defaultModel = DefaultModelRef(provider: provider, modelId: model) } }
+  }
+
+  func setCompaction(_ compaction: CompactionPreference) {
+    Task { _ = await save { $0.compaction = compaction } }
+  }
+
+  func update(_ model: ConfiguredModel, in provider: String) {
+    Task {
+      _ = await save { input in
+        guard let p = input.providers.firstIndex(where: { $0.id == provider }), let m = input.providers[p].models.firstIndex(where: { $0.id == model.id }) else { return }
+        input.providers[p].models[m] = model
+      }
+    }
+  }
+
+  func remove(model: String, from provider: String) {
+    Task {
+      _ = await save { input in
+        guard let p = input.providers.firstIndex(where: { $0.id == provider }) else { return }
+        input.providers[p].models.removeAll { $0.id == model }
+        // An enabled provider must keep a model; one left with none rests until it gets one again.
+        if input.providers[p].models.isEmpty { input.providers[p].enabled = false }
+      }
+    }
+  }
+
+  func setEnabled(_ enabled: Bool, provider: String) {
+    Task { _ = await save { input in if let p = input.providers.firstIndex(where: { $0.id == provider }) { input.providers[p].enabled = enabled } } }
+  }
+
+  func remove(provider: String) {
+    Task { _ = await save { $0.providers.removeAll { $0.id == provider } } }
+  }
+
+  // MARK: A provider's draft
+
+  func addProvider() {
+    start(ProviderDraft(id: ""))
+  }
+
+  func edit(_ provider: ProviderStatus) {
+    start(ProviderDraft(id: provider.id, name: provider.name, baseUrl: provider.baseUrl, models: provider.models, savedBaseUrl: provider.baseUrl, hasKey: provider.configured))
+  }
+
+  private func start(_ draft: ProviderDraft) {
+    self.draft = draft
+    found = nil
+    discovery = .idle
+    trial = .idle
+  }
+
+  /// A probe answers for the draft it was asked about; one that comes back after the draft moved on is dropped.
+  private func probe(_ modelId: String) -> ModelProbeInput? {
+    guard let draft else { return nil }
+    return ModelProbeInput(provider: draft.name.isEmpty ? "provider" : draft.name, baseUrl: draft.baseUrl.trimmingCharacters(in: .whitespaces), modelId: modelId, apiKey: draft.apiKey.isEmpty ? nil : draft.apiKey)
+  }
+
+  func discover() {
+    guard let input = probe(""), let asked = draft else { return }
+    discovery = .running
+    Task {
+      let result: Result<[String], Error>
+      if design {
+        try? await Task.sleep(for: .seconds(0.9))
+        result = asked.baseUrl.contains("localhost") ? .failure(CoreError("network")) : .success(DesignFixtures.discovered(asked.baseUrl))
+      } else if let core {
+        do { result = .success(try await core.call(Modules.Models.Discover.self, input)) } catch { result = .failure(error) }
+      } else { return }
+      guard draft?.baseUrl == asked.baseUrl, draft?.apiKey == asked.apiKey else { return }
+      switch result {
+      case .success(let ids):
+        found = ids
+        discovery = .passed
+      case .failure(let error): discovery = .failed((error as? CoreError)?.code ?? error.localizedDescription)
+      }
+    }
+  }
+
+  func test() {
+    guard let model = draft?.models.first, let input = probe(model.id), let asked = draft else { return }
+    trial = .running
+    Task {
+      var failure: String?
+      if design {
+        try? await Task.sleep(for: .seconds(1.1))
+      } else if let core {
+        do { _ = try await core.call(Modules.Models.Test.self, input) } catch { failure = (error as? CoreError)?.code ?? error.localizedDescription }
+      }
+      guard draft?.baseUrl == asked.baseUrl, draft?.apiKey == asked.apiKey else { return }
+      trial = failure.map(Probe.failed) ?? .passed
+    }
+  }
+
+  /// A change to where the draft points makes what was found there, and any test of it, stale.
+  func draftMoved() {
+    found = nil
+    discovery = .idle
+    trial = .idle
+  }
+
+  func toggle(found id: String) {
+    guard draft != nil else { return }
+    if let index = draft!.models.firstIndex(where: { $0.id == id }) { draft!.models.remove(at: index) }
+    else if draft!.models.count < 64 { draft!.models.append(ModelDefaults.model(id)) }
+    trial = .idle
+  }
+
+  func saveDraft() {
+    guard var draft, draft.ready else { return }
+    draft.name = draft.name.trimmingCharacters(in: .whitespaces)
+    draft.baseUrl = draft.baseUrl.trimmingCharacters(in: .whitespaces)
+    if draft.id.isEmpty {
+      // The id only has to be stable and unique; it is made from the name once and never shown.
+      let slug = draft.name.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) && $0.isASCII ? String($0) : "-" }.joined()
+        .split(separator: "-").joined(separator: "-")
+      let taken = Set((models?.providers ?? []).map(\.id))
+      let base = slug.isEmpty ? "provider" : String(slug.prefix(80))
+      draft.id = ([base] + (2...99).map { "\(base)-\($0)" }).first { !taken.contains($0) } ?? UUID().uuidString
+    }
+    let entry = ProviderInput(id: draft.id, name: draft.name, baseUrl: draft.baseUrl, enabled: true, apiKey: draft.apiKey.isEmpty ? nil : draft.apiKey, models: draft.models)
+    Task {
+      let saved = await save { input in
+        if let index = input.providers.firstIndex(where: { $0.id == entry.id }) { input.providers[index] = entry } else { input.providers.append(entry) }
+      }
+      if saved { self.draft = nil }
+    }
+  }
+
+  // MARK: Skills
+
+  func open(_ skill: FileSkill?) {
+    self.skill = skill
+    guard let skill, skill.instructions == nil else { return }
+    if design {
+      self.skill?.instructions = DesignFixtures.skillInstructions(skill.name)
+      return
+    }
+    guard let core else { return }
+    Task {
+      if let read = try? await core.call(Modules.Skills.Read.self, .init(name: skill.name)), self.skill?.name == skill.name { self.skill = read }
+    }
+  }
+
+  /// A Skill is a file Wivyn writes with its ordinary tools, so asking for one is a conversation.
+  func askForSkill() {
+    session.draft = "帮我写一个 Skill，放在 ~/.wivyn/skills 里。我想让它做的事是："
+    session.newConversation()
+  }
+
+  // MARK: MCP and web (sample data only until the core can write them, WIVYN-98)
+
+  /// The servers named in a pasted configuration: the `mcpServers` object every MCP README gives, or its inside.
+  static func servers(in text: String) -> [String]? {
+    guard let value = JSONValue(parsing: text), case .object(let object) = value["mcpServers"] ?? value, !object.isEmpty else { return nil }
+    let valid = object.allSatisfy { _, server in server["command"]?.string != nil || server["url"]?.string != nil }
+    return valid ? object.keys.sorted() : nil
+  }
+
+  func addServers(_ text: String) {
+    guard design, let names = Self.servers(in: text) else { return }
+    for name in names where !servers.contains(where: { $0.name == name }) { pending.append(name) }
+    mcpStale = true
+  }
+
+  /// Servers written to `mcp.json` that the running core has not connected yet.
+  private(set) var pending: [String] = []
+
+  func removeServer(_ name: String) {
+    guard design else { return }
+    servers.removeAll { $0.name == name }
+    pending.removeAll { $0 == name }
+    mcpStale = true
+  }
+
+  func restartCore() {
+    mcpStale = false
+    if design {
+      servers += pending.map { McpServer(name: $0, description: "", status: .connected) }
+      for name in pending { tools[name] = 6 }
+    }
+    pending = []
+    loaded = design
+    session.restart()
+  }
+
+  func saveWeb() {
+    guard design else { return }
+    if !web.apiKey.isEmpty { web.hasKey = true }
+    web.apiKey = ""
+    savedWeb = web
+  }
+}
+
+/// Where `web_search` looks things up (`~/.wivyn/web.json`).
+struct WebSettings: Equatable {
+  enum Provider: String, CaseIterable, Identifiable {
+    case brave, tavily, exa, searxng
+    var id: Self { self }
+    var title: String {
+      switch self {
+      case .brave: "Brave"
+      case .tavily: "Tavily"
+      case .exa: "Exa"
+      case .searxng: "SearXNG"
+      }
+    }
+  }
+
+  var provider = Provider.brave
+  var apiKey = ""
+  var baseUrl = ""
+  var hasKey = false
+}
+
+/// What a model can take, guessed from its name when the provider only gives the name. The same guess the core makes
+/// (`inferModelCapabilities` in packages/protocol/src/modules/models.ts); the owner can correct every number.
+enum ModelDefaults {
+  static func model(_ id: String) -> ConfiguredModel {
+    let name = id.lowercased()
+    let words = Set(name.split { !$0.isLetter && !$0.isNumber }.map(String.init))
+    let has = { (keys: [String]) in keys.contains { name.contains($0) } }
+    let reasoning = !words.isDisjoint(with: ["o1", "o3", "o4", "r1", "qwq", "reasoner", "thinking"]) || has(["deepseek-r1", "kimi-k2"])
+    let images = !words.isDisjoint(with: ["vl", "vision", "4o", "claude", "gemini", "pixtral", "llava", "o3", "o4"]) || has(["gpt-5", "gpt-4.1", "grok-4", "glm-4v", "glm-4.5v"])
+    let window = has(["1m", "gemini-2.5", "gemini-2.0", "gemini-1.5", "gpt-4.1"]) ? 1_000_000
+      : has(["grok", "qwen3-coder"]) ? 256_000
+      : has(["claude", "o1", "o3", "o4", "codex", "200k"]) ? 200_000
+      : has(["64k", "deepseek"]) ? 64_000
+      : has(["32k"]) ? 32_768 : 128_000
+    let output = window <= 32_768 ? 4_096 : reasoning || window >= 200_000 ? 16_384 : 8_192
+    return ConfiguredModel(id: id, contextWindow: window, maxTokens: output, reasoning: reasoning, images: images)
+  }
+}
+
+/// The services most people start from, so an address never has to be typed.
+enum ProviderPreset: String, CaseIterable, Identifiable {
+  case openai, anthropic, google, deepseek, openrouter, moonshot, dashscope, zhipu, ollama
+  var id: Self { self }
+
+  var name: String {
+    switch self {
+    case .openai: "OpenAI"
+    case .anthropic: "Anthropic"
+    case .google: "Google"
+    case .deepseek: "DeepSeek"
+    case .openrouter: "OpenRouter"
+    case .moonshot: "Moonshot"
+    case .dashscope: "阿里百炼"
+    case .zhipu: "智谱"
+    case .ollama: "Ollama"
+    }
+  }
+
+  /// Each one's OpenAI-compatible endpoint, the only protocol the core speaks.
+  var baseUrl: String {
+    switch self {
+    case .openai: "https://api.openai.com/v1"
+    case .anthropic: "https://api.anthropic.com/v1"
+    case .google: "https://generativelanguage.googleapis.com/v1beta/openai"
+    case .deepseek: "https://api.deepseek.com/v1"
+    case .openrouter: "https://openrouter.ai/api/v1"
+    case .moonshot: "https://api.moonshot.cn/v1"
+    case .dashscope: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    case .zhipu: "https://open.bigmodel.cn/api/paas/v4"
+    case .ollama: "http://localhost:11434/v1"
+    }
+  }
+
+  /// A stand-in the model marks know, so a preset shows its maker's mark.
+  var mark: ComposerModel { ComposerModel(id: rawValue == "dashscope" ? "qwen" : rawValue == "google" ? "gemini" : rawValue == "anthropic" ? "claude" : rawValue, label: name, provider: rawValue, providerName: name) }
+}

@@ -25,13 +25,13 @@ struct WivynApp: App {
       CommandGroup(replacing: .newItem) {
         Button("新对话") { session.newConversation() }.keyboardShortcut("n")
       }
+      // Settings are a page of the one window, not a window of their own.
+      CommandGroup(replacing: .appSettings) {
+        Button("设置…") { session.openSettings() }.keyboardShortcut(",")
+      }
       CommandGroup(after: .textEditing) {
         Button("搜索对话") { session.searching = true }.keyboardShortcut("k")
       }
-    }
-
-    Settings {
-      SettingsView()
     }
   }
 }
@@ -51,7 +51,7 @@ enum Appearance: String, CaseIterable, Identifiable {
   }
 
   /// Set on the application rather than through SwiftUI's preferred colour scheme, which does not return a window to
-  /// the system appearance once set, and would miss the Settings window.
+  /// the system appearance once set.
   func apply() {
     NSApplication.shared.appearance = switch self {
     case .system: nil

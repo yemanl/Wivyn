@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import WivynKit
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
   /// Where the selection's fill lives, so it slides from row to row instead of jumping.
   @Entry var selectionSpace: Namespace.ID?
 }
@@ -11,7 +11,6 @@ private extension EnvironmentValues {
 /// then each project's conversations and the loose ones under 最近, pinned ones first within their group. Search also finds archived history.
 struct Sidebar: View {
   @Environment(Session.self) private var session
-  @Environment(\.openSettings) private var openSettings
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var selectionSpace
 
@@ -39,12 +38,13 @@ struct Sidebar: View {
         .animation(motion(.spring(duration: 0.32, bounce: 0.15)), value: session.conversations.map(\.conversationId))
         .animation(motion(.spring(duration: 0.32, bounce: 0.15)), value: session.pins)
         .animation(motion(.snappy(duration: 0.22)), value: session.selection)
+        .animation(motion(.snappy(duration: 0.22)), value: session.place)
       }
       .scrollIndicators(.never)
 
       VStack(spacing: 1) {
-        SidebarAction(title: "记忆", symbol: "books.vertical", shortcut: nil) {}
-        SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { openSettings() }
+        SidebarAction(title: "记忆", symbol: "books.vertical", shortcut: nil, selected: session.place == .memory) { session.openMemory() }
+        SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { session.openSettings() }
       }
       .padding(.horizontal, Metrics.sidebarInset)
       .padding(.bottom, 10)
@@ -285,6 +285,7 @@ private struct ProjectSection: View {
       Button("在访达中显示", systemImage: "folder") {
         NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: project.cwd)])
       }
+      Button("项目记忆", systemImage: "books.vertical") { session.openMemory(project: project.cwd) }
       Divider()
       Button("添加项目…", systemImage: "plus") { pickProject(session) }
       Button("移除项目", systemImage: "xmark") { session.updateProject(.remove(.init(cwd: project.cwd))) }
@@ -293,7 +294,7 @@ private struct ProjectSection: View {
   }
 }
 
-private struct GroupLabel: View {
+struct GroupLabel: View {
   let title: String
   var body: some View {
     Text(title)
@@ -400,11 +401,14 @@ private struct IconButton: View {
   }
 }
 
-private struct SidebarAction: View {
+struct SidebarAction: View {
   let title: String
   let symbol: String
   let shortcut: String?
+  /// The page this row opens is the one showing: it carries the slip a selected conversation does.
+  var selected = false
   let action: () -> Void
+  @Environment(\.selectionSpace) private var selectionSpace
   @State private var hovered = false
   @State private var nudges = 0
 
@@ -423,16 +427,29 @@ private struct SidebarAction: View {
       }
       .padding(.horizontal, Metrics.sidebarInset)
       .frame(height: Metrics.sidebarRow)
-      .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 7))
+      .background {
+        if selected, let selectionSpace { SelectionSlip().matchedGeometryEffect(id: "selection", in: selectionSpace) }
+        else if hovered { RoundedRectangle(cornerRadius: 7).fill(Palette.hover) }
+      }
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0; if $0 { nudges += 1 } }
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+/// What is open is a slip of paper lifted off the mist, not a tinted bar.
+struct SelectionSlip: View {
+  var body: some View {
+    RoundedRectangle(cornerRadius: 7).fill(Palette.surface)
+      .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.line2, lineWidth: 0.5))
+      .shadow(color: Palette.shadow.opacity(0.10), radius: 3, y: 1)
   }
 }
 
 /// A shortcut drawn as the key it is.
-private struct Keycap: View {
+struct Keycap: View {
   let text: String
   var body: some View {
     Text(text)
@@ -472,7 +489,7 @@ private struct ConversationRow: View {
   @FocusState private var editing: Bool
 
   private var id: ConversationId { conversation.conversationId }
-  private var selected: Bool { session.selection == id }
+  private var selected: Bool { session.selection == id && session.place == .conversation }
   private var working: Bool { session.working.contains(id) }
   private var finished: Bool { session.finished.contains(id) }
   @Environment(\.selectionSpace) private var selectionSpace
@@ -503,11 +520,7 @@ private struct ConversationRow: View {
     .frame(height: Metrics.sidebarRow)
     .background {
       if selected, let selectionSpace {
-        // The open conversation is a slip of paper lifted off the mist, not a tinted bar.
-        RoundedRectangle(cornerRadius: 7).fill(Palette.surface)
-          .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.line2, lineWidth: 0.5))
-          .shadow(color: Palette.shadow.opacity(0.10), radius: 3, y: 1)
-          .matchedGeometryEffect(id: "selection", in: selectionSpace)
+        SelectionSlip().matchedGeometryEffect(id: "selection", in: selectionSpace)
       } else if hovered {
         RoundedRectangle(cornerRadius: 7).fill(Palette.hover)
       }

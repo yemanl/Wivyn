@@ -141,7 +141,7 @@ private struct PanelLabel: View {
   }
 }
 
-private struct Hairline: View {
+struct Hairline: View {
   var body: some View { Rectangle().fill(Palette.lineSoft).frame(height: 0.5) }
 }
 
@@ -195,6 +195,7 @@ struct ModelMark: View {
 struct ModelPanel: View {
   let models: [ComposerModel]
   let current: ComposerModel?
+  let manage: () -> Void
   let choose: (ComposerModel) -> Void
 
   /// Providers in the order their first model comes.
@@ -224,6 +225,11 @@ struct ModelPanel: View {
               }
             }
           }
+        }
+        Hairline().padding(.vertical, 5).padding(.horizontal, 8)
+        PanelRow(action: manage) {
+          Image(systemName: "slider.horizontal.3").font(.system(size: 11.5)).foregroundStyle(Palette.ink3).frame(width: 15)
+          Text("管理模型…").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
         }
       }
       .padding(6)

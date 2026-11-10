@@ -19,7 +19,7 @@ struct ContentView: View {
       VStack(spacing: 0) {
         titleStrip
         HStack(spacing: 0) {
-          if docked { Sidebar().frame(width: sidebarWidth).transition(.move(edge: .leading)) }
+          if docked { sidebar.frame(width: sidebarWidth).transition(.move(edge: .leading)) }
           page
         }
       }
@@ -41,6 +41,7 @@ struct ContentView: View {
     .tint(Palette.wisteria)
     .animation(.smooth(duration: 0.22), value: docked)
     .animation(.smooth(duration: 0.18), value: peeking)
+    .animation(.smooth(duration: 0.2), value: session.place)
   }
 
   private var titleStrip: some View {
@@ -62,7 +63,7 @@ struct ContentView: View {
       .padding(.leading, toggleX)
 
       // The title lines up with the page below it.
-      Text(session.selected?.title ?? "")
+      Text(title)
         .font(.system(size: Metrics.ui, weight: .medium))
         .foregroundStyle(Palette.ink2)
         .lineLimit(1)
@@ -91,7 +92,7 @@ struct ContentView: View {
       Palette.shadow.opacity(0.06)
         .onHover { if $0 { peeking = false } }
         .onTapGesture { peeking = false }
-      Sidebar()
+      sidebar
         .frame(width: sidebarWidth)
         .frame(maxHeight: .infinity)
         .background(Palette.canvas, in: .rect(cornerRadius: Metrics.radius))
@@ -105,12 +106,28 @@ struct ContentView: View {
     .padding(.top, strip)
   }
 
+  /// Settings take the sidebar for their sections, as Linear's do; everywhere else it lists the conversations.
+  @ViewBuilder private var sidebar: some View {
+    if session.place == .settings { SettingsNav().transition(.opacity) } else { Sidebar().transition(.opacity) }
+  }
+
+  private var title: String {
+    switch session.place {
+    case .conversation: session.selected?.title ?? ""
+    case .memory: "记忆"
+    case .settings: "设置 · " + session.section.title
+    }
+  }
+
   private var detail: some View {
     WisteriaPage(mood: mood) {
-      switch session.phase {
-      case .starting: StartingPage()
-      case .failed(let failure): FailedPage(failure: failure)
-      case .running:
+      switch (session.phase, session.place) {
+      // 外观 needs no core, so settings stay open whatever the core is doing; their other sections say so themselves.
+      case (_, .settings): SettingsPages()
+      case (.starting, _): StartingPage()
+      case (.failed(let failure), _): FailedPage(failure: failure)
+      case (.running, .memory): MemoryPage()
+      case (.running, .conversation):
         // A conversation gets its own view, so one never opens at another's scroll position.
         ConversationView(conversation: session.conversation).id(session.selection)
       }
@@ -119,10 +136,11 @@ struct ContentView: View {
 
   /// The wisteria hangs over a page with nothing to read on it, and its state is the core's.
   private var mood: WisteriaMood? {
-    switch session.phase {
-    case .starting: .growing
-    case .failed: .withered
-    case .running: session.conversation.items.isEmpty ? .alive : nil
+    switch (session.phase, session.place) {
+    case (_, .settings), (.running, .memory): nil
+    case (.starting, _): .growing
+    case (.failed, _): .withered
+    case (.running, .conversation): session.conversation.items.isEmpty ? .alive : nil
     }
   }
 }

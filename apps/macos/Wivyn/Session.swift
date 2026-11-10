@@ -14,6 +14,9 @@ struct Conversation {
   var skills: [FileSkill] = []
 }
 
+/// What the page shows: a conversation, the memory page, or settings, which also take the sidebar.
+enum Place { case conversation, memory, settings }
+
 /// The app's live connection to the core and what the window shows from it.
 @MainActor @Observable
 final class Session {
@@ -43,8 +46,19 @@ final class Session {
   /// itself, so it does not outlast a launch, and it cannot tell an answer from a failure.
   private(set) var finished: Set<ConversationId> = []
   private(set) var conversation = Conversation()
+  private(set) var place = Place.conversation
+  /// The settings section last looked at; settings open there again.
+  var section = SettingsSection(rawValue: UserDefaults.standard.string(forKey: "settings.section") ?? "") ?? .appearance {
+    didSet { if !design { UserDefaults.standard.set(section.rawValue, forKey: "settings.section") } }
+  }
+  /// Words for the next composer to open with, put there by a page that sends the owner off to ask for something.
+  var draft: String?
+  @ObservationIgnored private(set) lazy var settings = SettingsStore(session: self)
+  @ObservationIgnored private(set) lazy var memory = MemoryStore(session: self)
   var selection: ConversationId? {
     didSet {
+      // Choosing a conversation leaves memory or settings, also when it is the one already open.
+      place = .conversation
       guard selection != oldValue else { return }
       if let selection { finished.remove(selection) }
       Task { await loadTranscript() }
@@ -56,7 +70,7 @@ final class Session {
   var searching = false
   var query = ""
   var renaming: ConversationId?
-  private var core: Core?
+  private(set) var core: Core?
   /// Sample data instead of a core: `-design YES`.
   let design = UserDefaults.standard.bool(forKey: "design")
   private var arriving: Task<Void, Never>?
@@ -80,6 +94,13 @@ final class Session {
       selection = conversations[min(UserDefaults.standard.integer(forKey: "conversation"), conversations.count - 1)].conversationId
       // `-page new|starting|failed|lost` opens on a page that has no transcript; a restart from there comes up.
       switch restarted ? nil : UserDefaults.standard.string(forKey: "page") {
+      // `-page settings -section models|skills|mcp|web` and `-page memory` open on a second-level page.
+      case "settings":
+        phase = .running
+        openSettings(UserDefaults.standard.string(forKey: "section").flatMap(SettingsSection.init(rawValue:)))
+      case "memory":
+        phase = .running
+        openMemory()
       case "starting": return
       case "failed": phase = .failed(.init(lost: false, detail: "The file “node” doesn’t exist."))
       case "lost": phase = .failed(.init(lost: true, detail: "core_exited"))
@@ -102,15 +123,31 @@ final class Session {
       for await event in core.events() where event.module == "conversations" && ["changed", "projectsChanged"].contains(event.event) {
         _ = try? await reload()
       }
-      phase = .failed(.init(lost: true, detail: "core_exited"))
+      // A core that was replaced on purpose ends its events too; only the current one going away is a loss.
+      if self.core === core { phase = .failed(.init(lost: true, detail: "core_exited")) }
     } catch {
       phase = .failed(.init(lost: readiness != nil, detail: (error as? CoreError)?.code ?? error.localizedDescription))
     }
   }
 
-  /// Starts the core again after it failed. Conversations live in the core's database, so nothing is lost by it.
+  // MARK: Places
+
+  func openSettings(_ section: SettingsSection? = nil) {
+    if let section { self.section = section }
+    place = .settings
+    settings.load()
+  }
+
+  func openMemory(project: String? = nil) {
+    place = .memory
+    memory.load(project: project)
+  }
+
+  func back() { place = .conversation }
+
+  /// Starts the core again: after it failed, or because a setting it reads only at startup changed. Conversations
+  /// live in the core's database, so nothing is lost by it.
   func restart() {
-    guard case .failed = phase else { return }
     phase = .starting
     restarted = true
     readiness = nil
@@ -138,6 +175,7 @@ final class Session {
   func newConversation(cwd: String? = nil) {
     searching = false
     query = ""
+    place = .conversation
     // Already on a blank conversation for this folder: another would only add an empty row. The core names a new
     // conversation "Conversation" until its first message; the sample data says 新对话.
     if let selected, ["Conversation", "新对话"].contains(selected.title), selected.project?.cwd == cwd,

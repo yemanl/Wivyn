@@ -181,7 +181,7 @@ struct Composer: View {
         }
         .accessibilityLabel(model.map { "模型 \($0.label)" } ?? "还没有模型")
         .floating(panel == .model, edge: .trailing, close: close) {
-          ModelPanel(models: composer.models, current: model) { session.choose($0); panel = nil }
+          ModelPanel(models: composer.models, current: model, manage: { panel = nil; session.openSettings(.models) }) { session.choose($0); panel = nil }
         }
         if model != nil {
           RailRule()
@@ -326,6 +326,11 @@ struct Composer: View {
 
   /// `-composer <state>` opens the sample on one of the composer's states, for looking at it directly.
   private func preset() {
+    // A page that sent the owner here to ask for something left the first words.
+    if let draft = session.draft {
+      text = draft
+      session.draft = nil
+    }
     guard session.design, let state = UserDefaults.standard.string(forKey: "composer") else { return }
     switch state {
     case "long": text = "把 CoreCommand 里找 node 的那段拆出来，顺序是：\n1. 先看 WIVYN_NODE\n2. 再看 fnm 固定的那个版本\n3. 都没有就直接报错，别悄悄退回系统的 node\n\n改完跑一遍 WivynKit 的测试，结果贴给我。"
