@@ -58,6 +58,23 @@ enum Palette {
     return Color(light: (0.60, 0.085, hue), dark: (0.64, 0.075, hue))
   }
 
+  /// The inks of the wisteria plate (`Wisteria.swift`), at full strength; the page draws them faint and the light
+  /// brings them up. Tones 2–7 are blossom from haze to heart, 8 and 9 leaves, `g` the specks the night photograph
+  /// had: ivory in the dark, like the words there, and plain blossom by day.
+  static func bloom(_ tone: Character, dark: Bool) -> NSColor {
+    let step = Double(min(7, max(2, tone.wholeNumberValue ?? 4)) - 2) / 5
+    let value: Color.OKLCH = switch (tone, dark) {
+    case ("8", false): (0.640, 0.050, 155)
+    case ("9", false): (0.540, 0.060, 155)
+    case ("8", true): (0.400, 0.040, 160)
+    case ("9", true): (0.500, 0.050, 160)
+    case ("g", true): (0.840, 0.050, 85)
+    case (_, false): (0.760 - 0.340 * step, 0.055 + 0.085 * step, 296 - 4 * step)
+    case (_, true): (0.300 + 0.380 * step, 0.035 + 0.055 * step, 298 - 3 * step)
+    }
+    return .oklch(value)
+  }
+
   /// Shadows and the veil behind a floating panel stay dark in both themes.
   static let shadow = Color(light: (0.270, 0.040, 296), dark: (0.040, 0.010, 298))
 }
@@ -78,6 +95,8 @@ enum Metrics {
   static let radius: CGFloat = 12
   static let smallRadius: CGFloat = 8
   static let gutter: CGFloat = 8
+  /// How far down a page without a transcript the wisteria hangs; the words begin there.
+  static let fold: CGFloat = 0.52
   static let sidebarRow: CGFloat = 28
   static let sidebarInset: CGFloat = 10
   static let sidebarSectionGap: CGFloat = 18
