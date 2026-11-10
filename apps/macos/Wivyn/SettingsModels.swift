@@ -234,8 +234,13 @@ private struct ProviderForm: View {
   private var store: SettingsStore { session.settings }
 
   var body: some View {
-    @Bindable var store = session.settings
-    if let draft = Binding($store.draft) {
+    let store = session.settings
+    if let current = store.draft {
+      // The closing animation can still read its fields after the store clears the draft.
+      let draft = Binding(get: { store.draft ?? current }, set: {
+        guard store.draft != nil else { return }
+        store.draft = $0
+      })
       VStack(alignment: .leading, spacing: 0) {
         Text(draft.wrappedValue.isNew ? "添加服务商" : "编辑 \(draft.wrappedValue.name)").font(Typeface.display(17)).tracking(0.5).foregroundStyle(Palette.ink)
           .padding(.bottom, 16)
