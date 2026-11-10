@@ -42,13 +42,6 @@ struct Sidebar: View {
       .padding(.horizontal, Metrics.sidebarInset)
       .padding(.bottom, 10)
     }
-    // 藤雾: the mist gathers at the foot of the sidebar.
-    .background(alignment: .bottom) {
-      LinearGradient(colors: [Palette.petal.opacity(0), Palette.petal.opacity(0.16)], startPoint: .top, endPoint: .bottom)
-        .frame(height: 260)
-        .clipShape(.rect(bottomLeadingRadius: Metrics.radius, bottomTrailingRadius: Metrics.radius))
-        .allowsHitTesting(false)
-    }
     .animation(Motion.reveal, value: hasNow)
     .alert("项目操作未完成", isPresented: Binding(get: { session.sidebarError != nil }, set: { if !$0 { session.sidebarError = nil } })) {
       Button("好", role: .cancel) { session.sidebarError = nil }

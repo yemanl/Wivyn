@@ -31,7 +31,7 @@ struct ContentView: View {
         if peeking { peek }
       }
     }
-    .background(Palette.canvas)
+    .background { canvas }
     .ignoresSafeArea()
     // An empty, invisible compact toolbar sets the title bar's height, so the traffic lights sit centred in the strip;
     // the strip itself is drawn above.
@@ -42,6 +42,15 @@ struct ContentView: View {
     .animation(Motion.reveal, value: docked)
     .animation(Motion.reveal ?? Motion.leave, value: peeking)
     .animation(Motion.leave, value: session.place)
+  }
+
+  /// The mist belongs to the canvas, so it continues under the page's inset and rounded corners.
+  private var canvas: some View {
+    Palette.canvas.overlay(alignment: .bottom) {
+      LinearGradient(colors: [Palette.petal.opacity(0), Palette.petal.opacity(0.16)], startPoint: .top, endPoint: .bottom)
+        .frame(height: 260)
+        .allowsHitTesting(false)
+    }
   }
 
   private var titleStrip: some View {
@@ -91,7 +100,7 @@ struct ContentView: View {
       sidebar
         .frame(width: sidebarWidth)
         .frame(maxHeight: .infinity)
-        .background(Palette.canvas, in: .rect(cornerRadius: Metrics.radius))
+        .background { canvas.clipShape(.rect(cornerRadius: Metrics.radius)) }
         .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line2, lineWidth: 0.5))
         .shadow(color: Palette.shadow.opacity(0.12), radius: 24, x: 4, y: 8)
         .padding(.leading, Metrics.gutter)
