@@ -105,8 +105,10 @@ enum Metrics {
 }
 
 /// The second voice: a serif for the few words that name things (section labels, project names, seals), against the
-/// sans everything else is set in. Songti for Chinese labels, New York for names.
+/// sans everything else is set in. Songti for Chinese labels, New York for names. `display` is the one large line a
+/// page without a transcript may have.
 enum Typeface {
+  static func display(_ size: CGFloat) -> Font { .custom("STSongti-SC-Regular", size: size) }
   static func label(_ size: CGFloat) -> Font { .custom("STSongti-SC-Bold", size: size) }
   static func name(_ size: CGFloat, weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight, design: .serif) }
 }

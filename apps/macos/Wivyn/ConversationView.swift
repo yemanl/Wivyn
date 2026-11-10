@@ -8,15 +8,7 @@ struct ConversationView: View {
   var body: some View {
     VStack(spacing: 0) {
       if conversation.items.isEmpty {
-        Spacer()
-        VStack(spacing: 6) {
-          Text("今天想聊什么？").font(.system(size: Metrics.hero, weight: .medium)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink)
-          Text("Wivyn 记得你们之前说过的事。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
-        }
-        .padding(.bottom, 20)
-        Composer(conversation: conversation, roomy: true).frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed)
-        Spacer()
-        Spacer()
+        StartPage(conversation: conversation)
       } else {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 18) {

@@ -17,7 +17,13 @@ struct Conversation {
 /// The app's live connection to the core and what the window shows from it.
 @MainActor @Observable
 final class Session {
-  enum Phase { case starting, running, failed(String) }
+  enum Phase { case starting, running, failed(Failure) }
+
+  /// Why there is no core: it never came up, or it was running and went away.
+  struct Failure {
+    var lost: Bool
+    var detail: String
+  }
 
   private(set) var phase = Phase.starting
   private(set) var readiness: AgentReadiness?
@@ -54,6 +60,7 @@ final class Session {
   /// Sample data instead of a core: `-design YES`.
   let design = UserDefaults.standard.bool(forKey: "design")
   private var arriving: Task<Void, Never>?
+  private var restarted = false
 
   var selected: ConversationMetadata? { conversations.first { $0.conversationId == selection } }
 
@@ -71,7 +78,18 @@ final class Session {
       }
       // `-conversation 3` opens on another sample, for looking at one screen directly.
       selection = conversations[min(UserDefaults.standard.integer(forKey: "conversation"), conversations.count - 1)].conversationId
-      phase = .running
+      // `-page new|starting|failed|lost` opens on a page that has no transcript; a restart from there comes up.
+      switch restarted ? nil : UserDefaults.standard.string(forKey: "page") {
+      case "starting": return
+      case "failed": phase = .failed(.init(lost: false, detail: "The file “node” doesn’t exist."))
+      case "lost": phase = .failed(.init(lost: true, detail: "core_exited"))
+      case "new":
+        phase = .running
+        newConversation()
+      default:
+        if restarted { try? await Task.sleep(for: .seconds(2.4)) }
+        phase = .running
+      }
       return
     }
     guard core == nil else { return }
@@ -84,9 +102,24 @@ final class Session {
       for await event in core.events() where event.module == "conversations" && ["changed", "projectsChanged"].contains(event.event) {
         _ = try? await reload()
       }
-      phase = .failed("核心已退出")
+      phase = .failed(.init(lost: true, detail: "core_exited"))
     } catch {
-      phase = .failed(String(describing: error))
+      phase = .failed(.init(lost: readiness != nil, detail: (error as? CoreError)?.code ?? error.localizedDescription))
+    }
+  }
+
+  /// Starts the core again after it failed. Conversations live in the core's database, so nothing is lost by it.
+  func restart() {
+    guard case .failed = phase else { return }
+    phase = .starting
+    restarted = true
+    readiness = nil
+    let old = core
+    core = nil
+    Task {
+      // The old process may still be going down; it is asked to close and not waited for.
+      Task { await old?.close() }
+      await start()
     }
   }
 

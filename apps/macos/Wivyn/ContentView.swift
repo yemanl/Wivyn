@@ -105,17 +105,24 @@ struct ContentView: View {
     .padding(.top, strip)
   }
 
-  @ViewBuilder private var detail: some View {
+  private var detail: some View {
+    WisteriaPage(mood: mood) {
+      switch session.phase {
+      case .starting: StartingPage()
+      case .failed(let failure): FailedPage(failure: failure)
+      case .running:
+        // A conversation gets its own view, so one never opens at another's scroll position.
+        ConversationView(conversation: session.conversation).id(session.selection)
+      }
+    }
+  }
+
+  /// The wisteria hangs over a page with nothing to read on it, and its state is the core's.
+  private var mood: WisteriaMood? {
     switch session.phase {
-    case .starting:
-      ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
-    case .failed(let reason):
-      // The core is invisible while it works; only losing it earns a quiet line.
-      Text("核心不可用：\(reason)").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    case .running:
-      // A conversation gets its own view, so one never opens at another's scroll position.
-      ConversationView(conversation: session.conversation).id(session.selection)
+    case .starting: .growing
+    case .failed: .withered
+    case .running: session.conversation.items.isEmpty ? .alive : nil
     }
   }
 }
