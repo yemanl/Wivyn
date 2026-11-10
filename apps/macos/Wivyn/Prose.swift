@@ -266,11 +266,14 @@ final class ProseFragment: NSTextLayoutFragment {
 
     for line in textLineFragments {
       line.attributedString.enumerateAttribute(.proseCode, in: line.characterRange) { value, range, _ in
-        guard value != nil else { return }
+        guard value != nil, let font = line.attributedString.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont else { return }
         let start = line.locationForCharacter(at: range.location).x
         let endsLine = NSMaxRange(range) >= NSMaxRange(line.characterRange)
         let end = endsLine ? line.typographicBounds.width : line.locationForCharacter(at: NSMaxRange(range)).x - Prose.chipGap
-        let origin = CGPoint(x: point.x + line.typographicBounds.minX, y: point.y + line.typographicBounds.midY)
+        let lift = line.attributedString.attribute(.baselineOffset, at: range.location, effectiveRange: nil) as? CGFloat ?? 0
+        // Centre on the code's capital height above its baseline; the line box includes unrelated leading.
+        let centre = line.typographicBounds.minY + line.glyphOrigin.y - lift - font.capHeight / 2
+        let origin = CGPoint(x: point.x + line.typographicBounds.minX, y: point.y + centre)
         let chip = CGRect(x: origin.x + start - 3, y: origin.y - 9, width: end - start + 6, height: 18)
         context.addPath(CGPath(roundedRect: chip, cornerWidth: 4.5, cornerHeight: 4.5, transform: nil))
       }
