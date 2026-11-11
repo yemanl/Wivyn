@@ -42,6 +42,9 @@ enum Palette {
   static let wisteriaSoftHover = Color(light: (0.895, 0.042, 295), dark: (0.260, 0.040, 298))
   static let wisteriaInk = Color(light: (0.430, 0.125, 292), dark: (0.790, 0.065, 296))
   static let petal = Color(light: (0.690, 0.095, 296), dark: (0.640, 0.075, 296))
+  /// The ink sealed in the title's ends: the one place the dark theme lets wisteria run deep, and the light it holds.
+  static let mist = Color(light: (0.560, 0.150, 292), dark: (0.600, 0.180, 293))
+  static let glow = Color(light: (0.760, 0.090, 296), dark: (0.880, 0.075, 300))
 
   // The thumb of a switch: white by day, ivory like the words at night.
   static let thumb = Color(light: (0.995, 0.003, 302), dark: (0.905, 0.014, 85))
@@ -98,6 +101,8 @@ enum Metrics {
   static let radius: CGFloat = 12
   static let smallRadius: CGFloat = 8
   static let gutter: CGFloat = 8
+  /// A square key's side (`KeyButton`).
+  static let key: CGFloat = 28
   /// How far down a page without a transcript the wisteria hangs; the words begin there.
   static let fold: CGFloat = 0.52
   static let sidebarRow: CGFloat = 28

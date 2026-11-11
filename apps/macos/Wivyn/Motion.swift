@@ -32,6 +32,8 @@ import SwiftUI
   /// A pressed thing let go: the one place a little bounce belongs.
   static var release: Animation? { spring(0.3, bounce: bounce) }
   static var reveal: Animation? { spring(0.28) }
+  /// A window control settles after the system's full-screen transition, with enough time to read the move.
+  static var windowControl: Animation? { reduce ? nil : .easeInOut(duration: 0.36).speed(1 / slow) }
   /// The two edges of a stretching slip: the one ahead, and the one that follows.
   static var ahead: Animation? { spring(0.2) }
   static var behind: Animation? { spring(0.38) }
@@ -249,7 +251,7 @@ private struct PressableLabel: View {
       .font(.system(size: kind == .key ? 13 : Metrics.label, weight: .medium))
       .foregroundStyle(ink(hovered))
       .padding(.horizontal, kind == .key ? 0 : kind == .primary ? 12 : 9)
-      .frame(width: kind == .key ? 28 : nil, height: kind == .key ? 28 : kind == .primary ? 26 : 24)
+      .frame(width: kind == .key ? Metrics.key : nil, height: kind == .key ? Metrics.key : kind == .primary ? 26 : 24)
       .background(kind == .primary ? (pressed ? Palette.wisteriaPressed : hovered ? Palette.wisteriaHover : Palette.wisteria) : .clear, in: .rect(cornerRadius: radius))
       .modifier(Haze(radius: radius, pressed: pressed, forced: forced == .hover, active: kind != .primary && enabled))
       .shadow(color: Palette.shadow.opacity(lifted ? (pressed ? 0 : hovered ? 0.30 : 0.18) : 0), radius: pressed ? 0 : hovered ? 5 : 1.5, y: pressed ? 0 : hovered ? 2.5 : 1)

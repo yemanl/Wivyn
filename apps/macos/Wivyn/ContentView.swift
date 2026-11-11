@@ -11,8 +11,9 @@ struct ContentView: View {
 
   private let strip: CGFloat = 40
   private let sidebarWidth: CGFloat = 248
-  /// Clear of the traffic lights, so the toggle never moves.
-  private let toggleX: CGFloat = 86
+  @State private var windowControlsEnd: CGFloat?
+
+  private var toggleInset: CGFloat { (windowControlsEnd ?? 0) + Metrics.gutter }
 
   var body: some View {
     ZStack(alignment: .topLeading) {
@@ -33,11 +34,6 @@ struct ContentView: View {
     }
     .background { canvas }
     .ignoresSafeArea()
-    // An empty, invisible compact toolbar sets the title bar's height, so the traffic lights sit centred in the strip;
-    // the strip itself is drawn above.
-    .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }.sharedBackgroundVisibility(.hidden) }
-    .toolbar(removing: .title)
-    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     .tint(Palette.wisteria)
     .animation(Motion.reveal, value: docked)
     .animation(Motion.reveal ?? Motion.leave, value: peeking)
@@ -65,20 +61,39 @@ struct ContentView: View {
       .keyboardShortcut("s", modifiers: [.command, .control])
       .help(docked ? "收起侧栏" : "停靠侧栏")
       .onHover { if $0 && !docked { peeking = true } }
-      .padding(.leading, toggleX)
+      .padding(.leading, toggleInset)
+      .opacity(windowControlsEnd == nil ? 0 : 1)
 
-      // The title lines up with the page below it.
+      Spacer(minLength: 0)
+    }
+    .overlay {
+      // Centred on the whole strip, keeping clear of the toggle by the same amount on both sides.
+      let clearance = toggleInset + Metrics.key + Metrics.gutter
+      titleLabel.frame(maxWidth: .infinity).padding(.horizontal, clearance).allowsHitTesting(false)
+    }
+    .frame(height: strip)
+    .background(Palette.canvas)
+    .background {
+      WindowControlsOccupancy { end in
+        let initial = windowControlsEnd == nil
+        withAnimation(initial ? nil : Motion.windowControl) { windowControlsEnd = end }
+      }
+    }
+    .gesture(WindowDragGesture())
+    .allowsWindowActivationEvents(true)
+  }
+
+  /// A conversation's title carries what it is doing; memory and settings have only their names.
+  @ViewBuilder private var titleLabel: some View {
+    if session.place == .conversation {
+      if !title.isEmpty { ConversationTitle(title: title, activity: session.titleActivity).transition(.opacity) }
+    } else {
       Text(title)
         .font(.system(size: Metrics.ui, weight: .medium))
         .foregroundStyle(Palette.ink2)
         .lineLimit(1)
-        .padding(.leading, docked ? sidebarWidth - toggleX - 28 + 14 : 12)
-      Spacer(minLength: 0)
+        .transition(.opacity)
     }
-    .frame(height: strip)
-    .background(Palette.canvas)
-    .gesture(WindowDragGesture())
-    .allowsWindowActivationEvents(true)
   }
 
   private var page: some View {

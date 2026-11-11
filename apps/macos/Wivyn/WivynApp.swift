@@ -18,7 +18,7 @@ struct WivynApp: App {
         .task { await Snapshot.takeIfAsked() }
         #endif
     }
-    .windowToolbarStyle(.unifiedCompact)
+    .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1180, height: 780)
     .commands {
       // One window, one Wivyn: ⌘N starts a conversation rather than a window.
