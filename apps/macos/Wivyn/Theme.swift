@@ -119,6 +119,14 @@ enum Typeface {
   static func display(_ size: CGFloat) -> Font { .custom("STSongti-SC-Regular", size: size) }
   static func label(_ size: CGFloat) -> Font { .custom("STSongti-SC-Bold", size: size) }
   static func name(_ size: CGFloat, weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight, design: .serif) }
+  /// The open conversation's title: Songti for the Chinese, New York for the Latin, so a mixed title is all serif.
+  static let title: Font = {
+    let size: CGFloat = 13.5
+    let songti = NSFont(name: "STSongti-SC-Regular", size: size)?.fontDescriptor
+    let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? NSFont.systemFont(ofSize: size).fontDescriptor
+    let descriptor = songti.map { serif.addingAttributes([.cascadeList: [$0]]) } ?? serif
+    return Font(NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size))
+  }()
 }
 
 extension Color {

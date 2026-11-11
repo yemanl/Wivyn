@@ -56,7 +56,7 @@ static float fbm(float2 p) {
 
   // Light gathers in a thin crescent along each curved end, and in one faint glint inside it.
   float crescent = exp(-pow(end / 0.2, 2.0)) * (0.5 + 0.5 * n);
-  float2 glintAt = float2(0.5 + 0.06 * sin(phase * 0.7), 0.44);
+  float2 glintAt = float2(0.95 + 0.06 * sin(phase * 0.7), 0.45);
   float glint = exp(-length((float2(end, uv.y) - glintAt) / float2(0.09, 0.07)) * 2.0) * (0.55 + 0.45 * sin(phase * 1.3 + (fromLeft < fromRight ? 0.0 : 2.1)));
   half3 tone = mix(ink.rgb, glow.rgb, half(saturate(crescent * 1.4 + 0.5 * mist * mist)));
   tone = mix(tone, glow.rgb, half(saturate(glint)));

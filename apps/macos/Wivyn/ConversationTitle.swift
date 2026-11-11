@@ -14,11 +14,12 @@ extension Session {
   }
 }
 
-/// The open conversation's title: a lacquer capsule with wisteria ink sealed in its two ends and the words clear in
-/// the middle. Thinking, the ink curls slowly and reaches a little further in; replying, it flows along the inside of
-/// the rim from left to right; when the run ends it draws back into the ends and stills. A failed run drains it grey.
-/// Nothing bounces: every change is a slow ease. Under Reduce Motion, or in a background window, each state is held
-/// as a still picture.
+/// The open conversation's title: a lacquer shuttle whose two ends draw out into points, like the start and finish of
+/// a brush stroke, with wisteria ink sealed in them and the words clear in the middle, set in Songti with New York for
+/// Latin. Thinking, the ink curls and the points stretch and sway a little, out of step; replying, the ink flows along
+/// the inside of the rim from left to right and the right point reaches ahead; when the run ends both draw back and
+/// still. A failed run drains it grey. Nothing bounces: every change is a slow ease. Under Reduce Motion, or in a
+/// background window, each state is held as a still picture.
 struct ConversationTitle: View {
   let title: String
   let activity: TitleActivity
@@ -30,12 +31,12 @@ struct ConversationTitle: View {
 
   private static let height: CGFloat = 26
   /// Room for the ink at each end, clear of the words.
-  private static let seal: CGFloat = 40
+  private static let seal: CGFloat = 50
 
   var body: some View {
     let still = reduceMotion || !appearsActive
     TimelineView(.animation(paused: still || (stretch.activity.atRest && settled))) { timeline in
-      capsule(still ? stretch.still : stretch.levels(at: timeline.date))
+      plate(still ? stretch.still : stretch.levels(at: timeline.date))
     }
     .onChange(of: activity, initial: true) { _, activity in
       guard activity != stretch.activity else { return }
@@ -53,11 +54,12 @@ struct ConversationTitle: View {
     .accessibilityValue(activity.spoken)
   }
 
-  private func capsule(_ levels: Levels) -> some View {
+  private func plate(_ levels: Levels) -> some View {
     let strength = colorScheme == .dark ? 1.0 : 0.7
+    let shape = TitleShape(levels)
     return Text(title)
-      .font(.system(size: Metrics.ui, weight: .medium))
-      .tracking(0.3)
+      .font(Typeface.title)
+      .tracking(1)
       .foregroundStyle(Palette.ink)
       .lineLimit(1)
       .truncationMode(.tail)
@@ -67,33 +69,33 @@ struct ConversationTitle: View {
       .padding(.horizontal, Self.seal)
       .frame(height: Self.height)
       .background {
-        // The ink's light, just showing past the rim at each end.
+        // The ink's light, just showing past each point.
         HStack {
-          Circle().fill(Palette.mist)
+          Ellipse().fill(Palette.mist).frame(width: 26, height: 16)
           Spacer(minLength: 0)
-          Circle().fill(Palette.mist)
+          Ellipse().fill(Palette.mist).frame(width: 26, height: 16)
         }
-        .blur(radius: 9)
-        .opacity((0.22 + 0.2 * levels.stir) * (1 - levels.grey))
+        .blur(radius: 8)
+        .opacity((0.2 + 0.22 * levels.stir) * (1 - levels.grey))
       }
       .background {
-        Capsule().fill(Palette.paper)
+        shape.fill(Palette.paper)
           .visualEffect { content, proxy in
             content.colorEffect(ShaderLibrary.titleMist(
               .float2(proxy.size), .float(levels.phase), .float(levels.stir), .float(levels.flow), .float(levels.grey),
               .float(strength), .color(Palette.mist), .color(Palette.glow)))
           }
       }
-      .overlay { Capsule().strokeBorder(rim(levels), lineWidth: 0.75) }
+      .overlay { shape.strokeBorder(rim(levels), lineWidth: 0.75) }
       .overlay {
-        // A lacquer surface catches a little light along its top edge.
-        Capsule().strokeBorder(LinearGradient(colors: [Palette.glow.opacity(0.14), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.75)
+        // Lacquer catches a little light along its top edge.
+        shape.strokeBorder(LinearGradient(colors: [Palette.glow.opacity(0.16), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.75)
       }
       .overlay {
         // Replying, a gleam travels the rim with the ink inside it.
         if levels.flow > 0.01 {
           let at = (levels.phase * 0.22).truncatingRemainder(dividingBy: 1.3) - 0.15
-          Capsule().strokeBorder(
+          shape.strokeBorder(
             LinearGradient(stops: [.init(color: .clear, location: at - 0.14), .init(color: Palette.glow, location: at), .init(color: .clear, location: at + 0.14)], startPoint: .leading, endPoint: .trailing),
             lineWidth: 0.75
           )
@@ -186,5 +188,65 @@ private struct Stretch {
       flow: ease(target.flow, from.flow, target.flow > from.flow ? 0.6 : 1.0),
       grey: ease(target.grey, from.grey, 0.6)
     )
+  }
+}
+
+/// Flat along the words, and at each end drawn out into a fine point the way a brush stroke ends: full at the shoulder,
+/// then hollowing to the tip. The upper flank comes in sooner than the lower, so each point flicks a little, and the
+/// two points can reach out and lift, each on its own, which is what makes the outline move.
+private struct TitleShape: InsettableShape {
+  var reach: (left: CGFloat, right: CGFloat)
+  var lift: (left: CGFloat, right: CGFloat)
+  var inset: CGFloat = 0
+  /// How long each end takes to come to its point at rest.
+  static let taper: CGFloat = 34
+  /// The room each point keeps to reach into.
+  static let margin: CGFloat = 6
+
+  init(_ levels: Levels) {
+    let t = levels.phase
+    // Out of step, so the two ends never move as one; a reply draws the right point ahead.
+    reach = (CGFloat(2.6 * levels.stir * (0.5 + 0.5 * sin(t * 0.9))), CGFloat(2.6 * levels.stir * (0.5 + 0.5 * sin(t * 0.9 + 1.4)) + 3 * levels.flow))
+    // At rest the left point sits a hair high and the right a hair low, so the line has a flow to it.
+    lift = (CGFloat(0.8 + 1.4 * levels.stir * sin(t * 0.7)), CGFloat(-0.8 - 1.4 * levels.stir * sin(t * 0.7 + 1.1)))
+  }
+
+  func inset(by amount: CGFloat) -> TitleShape {
+    var shape = self
+    shape.inset += amount
+    return shape
+  }
+
+  func path(in rect: CGRect) -> Path {
+    let half = rect.height / 2
+    let shoulder = TitleShape.margin + TitleShape.taper
+    // The half-height at `s` along the taper, 0 at the tip and 1 at the shoulder, where it meets the flat sides level.
+    func flank(_ s: CGFloat, hollow: CGFloat) -> CGFloat {
+      let smooth = s * s * (3 - 2 * s)
+      return max(0, half * pow(smooth, hollow) - inset)
+    }
+    func end(_ side: CGFloat) -> (top: [CGPoint], bottom: [CGPoint]) {
+      let reach = side < 0 ? self.reach.left : self.reach.right, lift = side < 0 ? self.lift.left : self.lift.right
+      let tipX = side < 0 ? rect.minX + TitleShape.margin - reach : rect.maxX - TitleShape.margin + reach
+      let shoulderX = side < 0 ? rect.minX + shoulder : rect.maxX - shoulder
+      var top: [CGPoint] = [], bottom: [CGPoint] = []
+      for step in 0...28 {
+        let s = CGFloat(step) / 28
+        let x = tipX + (shoulderX - tipX) * s
+        // The point lifts; the lift fades out toward the shoulder so the sides stay level.
+        let centre = rect.midY - lift * (1 - s) * (1 - s)
+        top.append(CGPoint(x: x, y: centre - flank(s, hollow: 0.42)))
+        bottom.append(CGPoint(x: x, y: centre + flank(s, hollow: 0.56)))
+      }
+      return (top, bottom)
+    }
+    let left = end(-1), right = end(1)
+    // One outline: `addLines` would start a new subpath for each run, so the points are joined one by one.
+    let outline = left.top + right.top.reversed() + right.bottom + left.bottom.reversed()
+    var path = Path()
+    path.move(to: outline[0])
+    for point in outline.dropFirst() { path.addLine(to: point) }
+    path.closeSubpath()
+    return path
   }
 }
