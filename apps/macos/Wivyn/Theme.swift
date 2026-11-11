@@ -119,12 +119,15 @@ enum Typeface {
   static func display(_ size: CGFloat) -> Font { .custom("STSongti-SC-Regular", size: size) }
   static func label(_ size: CGFloat) -> Font { .custom("STSongti-SC-Bold", size: size) }
   static func name(_ size: CGFloat, weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight, design: .serif) }
-  /// The open conversation's title: Songti for the Chinese, New York for the Latin, so a mixed title is all serif.
+  /// The open conversation's title, in the voice of the tagline under the wisteria: New York italic for the Latin, and
+  /// for the Chinese, which has no italic, Kaiti, the hand that plays italic's part in Chinese setting. Kaiti's
+  /// characters sit small on the body, so it is drawn a little larger to stand level with the Latin.
   static let title: Font = {
     let size: CGFloat = 12.5
-    let songti = NSFont(name: "STSongti-SC-Regular", size: size)?.fontDescriptor
     let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? NSFont.systemFont(ofSize: size).fontDescriptor
-    let descriptor = songti.map { serif.addingAttributes([.cascadeList: [$0]]) } ?? serif
+    let italic = serif.withSymbolicTraits(.italic)
+    let kaiti = NSFont(name: "STKaitiSC-Regular", size: size)?.fontDescriptor.withMatrix(AffineTransform(scale: 1.05))
+    let descriptor = kaiti.map { italic.addingAttributes([.cascadeList: [$0]]) } ?? italic
     return Font(NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size))
   }()
 }

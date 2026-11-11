@@ -15,8 +15,8 @@ extension Session {
 }
 
 /// The open conversation's title: a lacquer shuttle whose two ends draw out into points, like the start and finish of
-/// a brush stroke, with wisteria ink sealed in them and the words clear in the middle, set in Songti with New York for
-/// Latin. Thinking, the ink curls and the points stretch and sway a little, out of step; replying, the ink flows along
+/// a brush stroke, with wisteria ink sealed in them and the words clear in the middle, set in New York italic with Kaiti
+/// for Chinese. Thinking, the ink curls and the points stretch and sway a little, out of step; replying, the ink flows along
 /// the inside of the rim from left to right and the right point reaches ahead; when the run ends both draw back and
 /// still. A failed run drains it grey. Nothing bounces: every change is a slow ease. Under Reduce Motion, or in a
 /// background window, each state is held as a still picture.
@@ -59,7 +59,7 @@ struct ConversationTitle: View {
     let shape = TitleShape(levels)
     return Text(title)
       .font(Typeface.title)
-      .tracking(0.8)
+      .tracking(0.5)
       .foregroundStyle(Palette.ink)
       .lineLimit(1)
       .truncationMode(.tail)
