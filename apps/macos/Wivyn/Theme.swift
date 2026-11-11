@@ -119,17 +119,22 @@ enum Typeface {
   static func display(_ size: CGFloat) -> Font { .custom("STSongti-SC-Regular", size: size) }
   static func label(_ size: CGFloat) -> Font { .custom("STSongti-SC-Bold", size: size) }
   static func name(_ size: CGFloat, weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight, design: .serif) }
-  /// The open conversation's title, in the voice of the tagline under the wisteria: New York italic for the Latin, and
-  /// for the Chinese, which has no italic, Kaiti, the hand that plays italic's part in Chinese setting. Kaiti's
-  /// characters sit small on the body, so it is drawn a little larger to stand level with the Latin.
-  static let title: Font = {
-    let size: CGFloat = 12.5
+  /// The italic voice, after the tagline under the wisteria: New York italic for the Latin, and for the Chinese, which
+  /// has no italic, Kaiti, the hand that plays italic's part in Chinese setting. Kaiti's characters sit small on the
+  /// body, so it is drawn a little larger to stand level with the Latin. Figures are old-style, as in a book.
+  /// The conversation title and the sidebar's project names speak in it.
+  static func italic(_ size: CGFloat) -> Font { Font(italicFont(size)) }
+
+  static func italicFont(_ size: CGFloat) -> NSFont {
     let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? NSFont.systemFont(ofSize: size).fontDescriptor
-    let italic = serif.withSymbolicTraits(.italic)
+    let figures: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberCaseType, .selectorIdentifier: kLowerCaseNumbersSelector]
+    let italic = serif.withSymbolicTraits(.italic).addingAttributes([.featureSettings: [figures]])
     let kaiti = NSFont(name: "STKaitiSC-Regular", size: size)?.fontDescriptor.withMatrix(AffineTransform(scale: 1.05))
     let descriptor = kaiti.map { italic.addingAttributes([.cascadeList: [$0]]) } ?? italic
-    return Font(NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size))
-  }()
+    return NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size)
+  }
+
+  static let title = italic(12.5)
 }
 
 extension Color {

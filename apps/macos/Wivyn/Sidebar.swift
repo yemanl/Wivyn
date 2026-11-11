@@ -184,7 +184,7 @@ private struct ProjectSection: View {
         } label: {
           HStack(spacing: 7) {
             Seal(name: name)
-            Text(name).font(Typeface.name(Metrics.body)).foregroundStyle(Palette.ink)
+            Text(name).font(Typeface.italic(14)).tracking(0.2).foregroundStyle(Palette.ink)
               .lineLimit(1)
             // A closed project always says so; an open one only offers to close when pointed at.
             Image(systemName: "chevron.right")
@@ -193,7 +193,7 @@ private struct ProjectSection: View {
               .rotationEffect(.degrees(expanded ? 90 : 0))
               .opacity(!expanded || hovered || focus != nil ? 1 : 0)
             if !expanded, !conversations.isEmpty {
-              Text("\(conversations.count)").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+              Text("\(conversations.count)").font(Typeface.italic(Metrics.ui)).foregroundStyle(Palette.ink4)
             }
             Spacer(minLength: 0)
           }
@@ -438,13 +438,46 @@ struct Keycap: View {
 private struct Seal: View {
   let name: String
   var body: some View {
-    Text(name.prefix(1).uppercased())
-      .font(Typeface.name(10.5, weight: .bold))
-      .foregroundStyle(Palette.paper)
-      .frame(width: 17, height: 17)
-      .background(Palette.seal(name), in: .rect(cornerRadius: 5))
+    let hue = Palette.seal(name)
+    // A seal pressed lightly: the initial in the italic voice inside a hairline frame, the ink barely on the paper.
+    Initial(letter: String(name.prefix(1).uppercased()), font: Typeface.italicFont(11.5))
+      .fill(hue)
+      .frame(width: 18, height: 18)
+      .background(hue.opacity(0.1), in: .rect(cornerRadius: 5))
+      .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(hue.opacity(0.55), lineWidth: 0.75))
       .accessibilityHidden(true)
   }
+}
+
+/// A letter drawn from its glyph's outline and centred on its ink. Set as text it is centred on its advance, and an
+/// italic letter leans out past that to the right, so it would sit visibly off the middle of its seal.
+private struct Initial: Shape {
+  /// The letter's outline, its ink centred on the origin.
+  private let outline: Path
+
+  init(letter: String, font: NSFont) {
+    let line = CTLineCreateWithAttributedString(NSAttributedString(string: letter, attributes: [.font: font]))
+    let glyphs = CGMutablePath()
+    for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+      // A Chinese initial comes from the cascade, so each run draws with its own font.
+      let runFont = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+      let count = CTRunGetGlyphCount(run)
+      var ids = [CGGlyph](repeating: 0, count: count), positions = [CGPoint](repeating: .zero, count: count)
+      CTRunGetGlyphs(run, CFRange(location: 0, length: count), &ids)
+      CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
+      for (glyph, position) in zip(ids, positions) {
+        if let path = CTFontCreatePathForGlyph(runFont, glyph, nil) {
+          glyphs.addPath(path, transform: CGAffineTransform(translationX: position.x, y: position.y))
+        }
+      }
+    }
+    // Glyphs are drawn y-up; the view is y-down.
+    let flipped = Path(glyphs).applying(CGAffineTransform(scaleX: 1, y: -1))
+    let ink = flipped.boundingRect
+    outline = flipped.applying(CGAffineTransform(translationX: -ink.midX, y: -ink.midY))
+  }
+
+  func path(in rect: CGRect) -> Path { outline.applying(CGAffineTransform(translationX: rect.midX, y: rect.midY)) }
 }
 
 /// A conversation title, its bud while Wivyn works on it, and a menu on hover or keyboard focus.
