@@ -4,7 +4,14 @@ import SwiftUI
 /// The title strip is content, not an NSToolbar. Only the standard window buttons belong to AppKit.
 /// Measure their occupied area in the strip's coordinates, including movements of their ancestors.
 struct WindowControlsOccupancy: NSViewRepresentable {
-  var changed: (CGFloat) -> Void
+  /// Where the buttons end, and the line through their middle. In full screen they leave the strip: nothing ends
+  /// there, and the middle is unknown.
+  struct Occupancy: Equatable {
+    var end: CGFloat
+    var middle: CGFloat?
+  }
+
+  var changed: (Occupancy) -> Void
 
   func makeNSView(context: Context) -> Probe { Probe(changed: changed) }
 
@@ -16,12 +23,12 @@ struct WindowControlsOccupancy: NSViewRepresentable {
   static func dismantleNSView(_ view: Probe, coordinator: ()) { view.stop() }
 
   final class Probe: NSView {
-    var changed: (CGFloat) -> Void
-    private var last: CGFloat?
+    var changed: (Occupancy) -> Void
+    private var last: Occupancy?
     private var scheduled = false
     private var changingFullScreen = false
 
-    init(changed: @escaping (CGFloat) -> Void) {
+    init(changed: @escaping (Occupancy) -> Void) {
       self.changed = changed
       super.init(frame: .zero)
     }
@@ -110,15 +117,13 @@ struct WindowControlsOccupancy: NSViewRepresentable {
     private func measure() {
       guard !changingFullScreen, let window, bounds.width > 0 else { return }
       // Full-screen controls live in the system's retracting bar. Revealing it must not push our strip around.
-      let end = window.styleMask.contains(.fullScreen) ? 0 : controls(in: window)
+      let frames = window.styleMask.contains(.fullScreen) ? [] : controls(in: window)
         .filter { !$0.isHiddenOrHasHiddenAncestor && $0.alphaValue > 0 }
         .map { convert($0.bounds, from: $0) }
-        .filter { $0.intersects(bounds) }
-        .map(\.maxX)
-        .max() ?? 0
-      guard last != end else { return }
-      last = end
-      changed(end)
+      let occupancy = Occupancy(end: frames.filter { $0.intersects(bounds) }.map(\.maxX).max() ?? 0, middle: frames.first?.midY)
+      guard last != occupancy else { return }
+      last = occupancy
+      changed(occupancy)
     }
   }
 }

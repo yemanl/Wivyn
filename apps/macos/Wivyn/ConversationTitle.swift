@@ -29,9 +29,9 @@ struct ConversationTitle: View {
   @State private var stretch = Stretch()
   @State private var settled = true
 
-  private static let height: CGFloat = 26
+  private static let height: CGFloat = 21
   /// Room for the ink at each end, clear of the words.
-  private static let seal: CGFloat = 50
+  private static let seal: CGFloat = 40
 
   var body: some View {
     let still = reduceMotion || !appearsActive
@@ -59,7 +59,7 @@ struct ConversationTitle: View {
     let shape = TitleShape(levels)
     return Text(title)
       .font(Typeface.title)
-      .tracking(1)
+      .tracking(0.8)
       .foregroundStyle(Palette.ink)
       .lineLimit(1)
       .truncationMode(.tail)
@@ -71,9 +71,9 @@ struct ConversationTitle: View {
       .background {
         // The ink's light, just showing past each point.
         HStack {
-          Ellipse().fill(Palette.mist).frame(width: 26, height: 16)
+          Ellipse().fill(Palette.mist).frame(width: 22, height: 13)
           Spacer(minLength: 0)
-          Ellipse().fill(Palette.mist).frame(width: 26, height: 16)
+          Ellipse().fill(Palette.mist).frame(width: 22, height: 13)
         }
         .blur(radius: 8)
         .opacity((0.2 + 0.22 * levels.stir) * (1 - levels.grey))
@@ -199,9 +199,9 @@ private struct TitleShape: InsettableShape {
   var lift: (left: CGFloat, right: CGFloat)
   var inset: CGFloat = 0
   /// How long each end takes to come to its point at rest.
-  static let taper: CGFloat = 34
+  static let taper: CGFloat = 27
   /// The room each point keeps to reach into.
-  static let margin: CGFloat = 6
+  static let margin: CGFloat = 5
 
   init(_ levels: Levels) {
     let t = levels.phase

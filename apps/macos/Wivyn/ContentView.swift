@@ -9,7 +9,10 @@ struct ContentView: View {
   @State private var docked = true
   @State private var peeking = false
 
-  private let strip: CGFloat = 40
+  /// As tall as twice the line through the window buttons, so they, the toggle and the title share one middle line.
+  /// Before the first measurement, and in full screen where the buttons leave, it keeps the height it had.
+  private var strip: CGFloat { windowControlsMiddle.map { $0 * 2 } ?? 28 }
+  @State private var windowControlsMiddle: CGFloat?
   private let sidebarWidth: CGFloat = 248
   @State private var windowControlsEnd: CGFloat?
 
@@ -74,9 +77,10 @@ struct ContentView: View {
     .frame(height: strip)
     .background(Palette.canvas)
     .background {
-      WindowControlsOccupancy { end in
+      WindowControlsOccupancy { occupancy in
         let initial = windowControlsEnd == nil
-        withAnimation(initial ? nil : Motion.windowControl) { windowControlsEnd = end }
+        if let middle = occupancy.middle { windowControlsMiddle = middle }
+        withAnimation(initial ? nil : Motion.windowControl) { windowControlsEnd = occupancy.end }
       }
     }
     .gesture(WindowDragGesture())
