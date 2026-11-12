@@ -22,7 +22,6 @@ struct Composer: View {
 
   @Environment(Session.self) private var session
   @AppStorage(Thinking.key) private var thinking = Thinking.medium
-  @State private var attachments: [Attachment] = []
   @State private var attachmentNotice: String?
   @State private var focused = false
   @State private var dropping = false
@@ -37,6 +36,7 @@ struct Composer: View {
   @State private var proxy = ComposerProxy()
 
   private var text: String { session.draftText(for: session.selection) }
+  private var attachments: [Attachment] { session.attachments(for: session.selection) }
   private var textBinding: Binding<String> {
     let targetId = session.selection
     return Binding(
@@ -117,7 +117,7 @@ struct Composer: View {
     ScrollView(.horizontal) {
       HStack(spacing: 8) {
         ForEach(attachments) { attachment in
-          AttachmentTile(attachment: attachment) { attachments.removeAll { $0.id == attachment.id } }
+          AttachmentTile(attachment: attachment) { session.removeAttachment(attachment.id, for: session.selection) }
             .transition(.mist(blur: 4, scale: 0.9))
         }
       }
@@ -304,8 +304,8 @@ struct Composer: View {
   // MARK: Sending and attachments
 
   private func send() {
-    guard ready, session.send(hasAttachments: !attachments.isEmpty) else { return }
-    if session.design { attachments = [] }
+    guard ready else { return }
+    _ = session.send(hasAttachments: !attachments.isEmpty)
   }
 
   private func attach() {
@@ -349,7 +349,7 @@ struct Composer: View {
       }
       return
     }
-    attachments.append(attachment)
+    session.appendAttachment(attachment, for: session.selection)
   }
 
   /// `-composer <state>` opens the sample on one of the composer's states, for looking at it directly.
@@ -363,7 +363,7 @@ struct Composer: View {
     switch state {
     case "long":
       session.setDraftText("把 CoreCommand 里找 node 的那段拆出来，顺序是：\n1. 先看 WIVYN_NODE\n2. 再看 fnm 固定的那个版本\n3. 都没有就直接报错，别悄悄退回系统的 node\n\n改完跑一遍 WivynKit 的测试，结果贴给我。", for: session.selection)
-    case "files": attachments = DesignFixtures.attachments
+    case "files": session.setAttachments(DesignFixtures.attachments, for: session.selection)
     case "mention": session.setDraftText("这两处重复的逻辑能不能合并：@Comp", for: session.selection)
     case "command": session.setDraftText("/", for: session.selection)
     case "project": panel = .project

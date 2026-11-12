@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Synchronization
 
@@ -36,7 +37,10 @@ public final class Core: Sendable {
   private struct State {
     var pending: [String: @Sendable (Result<Data, CoreError>) -> Void] = [:]
     var listeners: [UUID: AsyncStream<RawEvent>.Continuation] = [:]
+    var exitWaiters: [@Sendable (Int32) -> Void] = []
+    var terminationStatus: Int32?
     var buffer = Data()
+    var stderrBuffer = Data()
     var exited = false
   }
 
@@ -44,31 +48,49 @@ public final class Core: Sendable {
   private let input: FileHandle
   private let state = Mutex(State())
   private let writing = Mutex(())
-  private let exit: AsyncStream<Int32>
+
+  public var processIdentifier: Int32 { process.processIdentifier }
+
+  /// Recent non-warning stderr lines emitted by the core, useful when startup fails closed (`runtime_unavailable`).
+  public var recentLog: String {
+    let raw = state.withLock { String(decoding: $0.stderrBuffer, as: UTF8.self) }
+    return raw
+      .split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty && !$0.contains("ExperimentalWarning") && !$0.contains("trace-warnings") }
+      .suffix(4)
+      .joined(separator: "\n")
+  }
 
   public init(_ command: Command) throws {
     let process = Foundation.Process()
-    let stdin = Pipe(), stdout = Pipe()
+    let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
     process.executableURL = command.executable
     process.arguments = command.arguments
     process.environment = command.environment
     process.currentDirectoryURL = command.directory
     process.standardInput = stdin
     process.standardOutput = stdout
-    process.standardError = FileHandle.standardError
+    process.standardError = stderr
     self.process = process
     self.input = stdin.fileHandleForWriting
 
-    let (exit, exited) = AsyncStream.makeStream(of: Int32.self, bufferingPolicy: .bufferingNewest(1))
-    self.exit = exit
     stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
       let data = handle.availableData
       // The end of stdout, not the exit, fails what is still waiting: replies written just before exit may be unread.
       if data.isEmpty { handle.readabilityHandler = nil; self?.fail() } else { self?.receive(data) }
     }
-    process.terminationHandler = { process in
-      exited.yield(process.terminationStatus)
-      exited.finish()
+    stderr.fileHandleForReading.readabilityHandler = { [weak self] handle in
+      let data = handle.availableData
+      if data.isEmpty {
+        handle.readabilityHandler = nil
+      } else {
+        try? FileHandle.standardError.write(contentsOf: data)
+        self?.recordStderr(data)
+      }
+    }
+    process.terminationHandler = { [weak self] process in
+      self?.recordTermination(process.terminationStatus)
     }
     try process.run()
   }
@@ -118,12 +140,51 @@ public final class Core: Sendable {
       .compactMap { try? JSONDecoder().decode(EventPayload<E.Payload>.self, from: $0.line).payload }
   }
 
-  /// Closes stdin so the core finishes running calls and stops, and returns its exit status.
+  /// Closes stdin so the core finishes running calls and stops, and returns its exit status. Safe to await from
+  /// multiple callers concurrently; escalates to SIGTERM/SIGKILL if the child does not exit within `gracePeriod`.
   @discardableResult
-  public func close() async -> Int32 {
+  public func close(gracePeriod: Duration = .seconds(3)) async -> Int32 {
     try? writing.withLock { _ in try input.close() }
-    for await status in exit { return status }
-    return process.terminationStatus
+    if let status = state.withLock({ $0.terminationStatus }) { return status }
+
+    let process = self.process
+    let watchdog = Task.detached {
+      try? await Task.sleep(for: gracePeriod)
+      guard !Task.isCancelled, process.isRunning else { return }
+      process.terminate()
+      try? await Task.sleep(for: .seconds(1))
+      guard !Task.isCancelled, process.isRunning else { return }
+      _ = Darwin.kill(process.processIdentifier, SIGKILL)
+    }
+    defer { watchdog.cancel() }
+
+    return await withCheckedContinuation { continuation in
+      let existing: Int32? = state.withLock { state in
+        if let status = state.terminationStatus { return status }
+        state.exitWaiters.append { continuation.resume(returning: $0) }
+        return nil
+      }
+      if let existing { continuation.resume(returning: existing) }
+    }
+  }
+
+  private func recordStderr(_ data: Data) {
+    state.withLock { state in
+      state.stderrBuffer.append(data)
+      if state.stderrBuffer.count > 4_096 {
+        state.stderrBuffer.removeFirst(state.stderrBuffer.count - 4_096)
+      }
+    }
+  }
+
+  private func recordTermination(_ status: Int32) {
+    let waiters: [@Sendable (Int32) -> Void] = state.withLock { state in
+      state.terminationStatus = status
+      let pendingWaiters = state.exitWaiters
+      state.exitWaiters.removeAll()
+      return pendingWaiters
+    }
+    for waiter in waiters { waiter(status) }
   }
 
   private func receive(_ data: Data) {

@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct WivynApp: App {
+  @NSApplicationDelegateAdaptor(AppLifecycleDelegate.self) private var appDelegate
   @State private var session = Session()
   @AppStorage(Appearance.key) private var appearance = Appearance.system
 
@@ -12,7 +13,10 @@ struct WivynApp: App {
         .environment(session)
         .task { await session.start() }
         // `-look` only decides how the app opens; the owner's choice in Settings still applies after that.
-        .onAppear { (UserDefaults.standard.string(forKey: "look").flatMap(Appearance.init(rawValue:)) ?? appearance).apply() }
+        .onAppear {
+          appDelegate.session = session
+          (UserDefaults.standard.string(forKey: "look").flatMap(Appearance.init(rawValue:)) ?? appearance).apply()
+        }
         .onChange(of: appearance) { appearance.apply() }
         #if DEBUG
         .task { await Snapshot.takeIfAsked() }
@@ -33,6 +37,22 @@ struct WivynApp: App {
         Button("搜索对话") { session.searching = true }.keyboardShortcut("k")
       }
     }
+  }
+}
+
+@MainActor
+final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
+  weak var session: Session?
+  private var shuttingDown = false
+
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard !shuttingDown, let session, !session.design else { return .terminateNow }
+    shuttingDown = true
+    Task { @MainActor in
+      await session.shutdown()
+      sender.reply(toApplicationShouldTerminate: true)
+    }
+    return .terminateLater
   }
 }
 

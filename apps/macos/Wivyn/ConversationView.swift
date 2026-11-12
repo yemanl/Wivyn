@@ -11,37 +11,63 @@ struct ConversationView: View {
   }
 
   var body: some View {
+    let blocks = Block.group(conversation.items, turns: conversation.turns)
     VStack(spacing: 0) {
       if conversation.items.isEmpty {
         StartPage(conversation: conversation)
       } else {
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 18) {
-            ForEach(Block.group(conversation.items, turns: conversation.turns)) { block in
-              switch block {
-              case .owner(let message): OwnerMessage(text: message.text)
-              case .wivyn(let message): Prose(text: message.text, live: message.live).padding(.horizontal, -Prose.bleed)
-              case .trace(let steps): TraceView(steps: steps)
-              case .ask(let tool): AskCard(step: Step(tool))
-              case .plan(let tool): PlanCard(step: Step(tool), ready: conversation.plan?.ready == tool.callId)
-              case .failed(_, let requestId):
-                FailureNote(canRetry: !busy) { session.retryFailedTurn(requestId) }
-              case .stopped: StoppedNote()
+        ScrollViewReader { reader in
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+              if conversation.hasMoreHistory || conversation.isLoadingOlder {
+                OlderHistoryHeader(loading: conversation.isLoadingOlder) {
+                  let anchorId = blocks.first?.id
+                  Task { @MainActor in
+                    let loaded = await session.loadOlderHistory()
+                    guard loaded, let anchorId else { return }
+                    withTransaction(Transaction(animation: nil)) {
+                      reader.scrollTo(anchorId, anchor: .top)
+                    }
+                    await Task.yield()
+                    withTransaction(Transaction(animation: nil)) {
+                      reader.scrollTo(anchorId, anchor: .top)
+                    }
+                  }
+                }
+                .id("older-history-header")
+              }
+              ForEach(blocks) { block in
+                blockView(block)
+                  .id(block.id)
               }
             }
+            .frame(maxWidth: Metrics.column)
+            .padding(.horizontal, 32)
+            .padding(.top, 28)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
           }
-          .frame(maxWidth: Metrics.column)
-          .padding(.horizontal, 32)
-          .padding(.top, 28)
-          .padding(.bottom, 24)
-          .frame(maxWidth: .infinity)
+          .defaultScrollAnchor(.bottom)
         }
-        .defaultScrollAnchor(.bottom)
         Composer(conversation: conversation, todos: docked, placeholder: asking ? "回答 Wivyn，或者选一个…" : "和 Wivyn 说点什么…")
           .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  @ViewBuilder
+  private func blockView(_ block: Block) -> some View {
+    switch block {
+    case .owner(let message): OwnerMessage(text: message.text)
+    case .wivyn(let message): Prose(text: message.text, live: message.live).padding(.horizontal, -Prose.bleed)
+    case .trace(let steps): TraceView(steps: steps)
+    case .ask(let tool): AskCard(step: Step(tool))
+    case .plan(let tool): PlanCard(step: Step(tool), ready: conversation.plan?.ready == tool.callId)
+    case .failed(_, let requestId):
+      FailureNote(canRetry: !busy) { session.retryFailedTurn(requestId) }
+    case .stopped: StoppedNote()
+    }
   }
 }
 
@@ -116,5 +142,31 @@ private struct OwnerMessage: View {
         .padding(.vertical, 8)
         .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
     }
+  }
+}
+
+private struct OlderHistoryHeader: View {
+  let loading: Bool
+  let action: () -> Void
+
+  var body: some View {
+    HStack {
+      Spacer(minLength: 0)
+      if loading {
+        HStack(spacing: 6) {
+          Spinner(size: 10)
+          Text("正在加载更早的消息…")
+            .font(.system(size: Metrics.label))
+            .foregroundStyle(Palette.ink3)
+        }
+        .frame(height: 26)
+      } else {
+        Button("加载更早的消息", action: action)
+          .buttonStyle(QuietButton())
+          .accessibilityIdentifier("conversation.loadOlder")
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.bottom, 4)
   }
 }

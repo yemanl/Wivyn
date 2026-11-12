@@ -1,5 +1,125 @@
 import Foundation
 
+/// Guards async Core replies and background streams against stale connections or conversation switches.
+public struct SessionGenerationFence: Equatable, Sendable {
+  public struct Token: Equatable, Sendable {
+    public let connection: Int
+    public let selection: Int
+    public let conversationId: ConversationId?
+
+    public init(connection: Int, selection: Int, conversationId: ConversationId?) {
+      self.connection = connection
+      self.selection = selection
+      self.conversationId = conversationId
+    }
+  }
+
+  public private(set) var connection = 0
+  public private(set) var selection = 0
+  public private(set) var conversationId: ConversationId?
+
+  public init() {}
+
+  @discardableResult
+  public mutating func advanceConnection() -> Int {
+    connection += 1
+    selection += 1
+    return connection
+  }
+
+  @discardableResult
+  public mutating func select(_ id: ConversationId?) -> Token {
+    selection += 1
+    conversationId = id
+    return token()
+  }
+
+  @discardableResult
+  public mutating func advanceSelection() -> Token {
+    selection += 1
+    return token()
+  }
+
+  public func token() -> Token {
+    Token(connection: connection, selection: selection, conversationId: conversationId)
+  }
+
+  public func acceptsConnection(_ generation: Int) -> Bool {
+    connection == generation
+  }
+
+  public func accepts(_ token: Token) -> Bool {
+    connection == token.connection && selection == token.selection && conversationId == token.conversationId
+  }
+}
+
+/// Serializes `Core` child process startup, shutdown and restart so two `Core` processes never contend for the same
+/// `data/engine.lock` directory across rapid repeated restarts.
+@MainActor
+public final class CoreSupervisor {
+  private let makeCommand: @MainActor () -> Core.Command
+  public private(set) var current: Core?
+  private var closing: [Core] = []
+
+  public init(command: @escaping @MainActor () -> Core.Command) {
+    self.makeCommand = command
+  }
+
+  /// Closes any previous `Core` instances completely before spawning and returning a fresh `Core` for `generation`.
+  /// Returns `nil` if `isCurrent(generation)` becomes false while waiting for older processes to exit.
+  public func openNext(
+    generation: Int,
+    gracePeriod: Duration = .seconds(3),
+    isCurrent: @MainActor (Int) -> Bool
+  ) async throws -> Core? {
+    if let active = current {
+      current = nil
+      if !closing.contains(where: { $0 === active }) {
+        closing.append(active)
+      }
+    }
+    await drainClosing(gracePeriod: gracePeriod)
+    guard !Task.isCancelled, isCurrent(generation) else { return nil }
+    let spawned = try Core(makeCommand())
+    current = spawned
+    return spawned
+  }
+
+  /// Detaches the active `Core` immediately so subsequent `openNext` calls wait for its exit before spawning.
+  @discardableResult
+  public func detachCurrent() -> Core? {
+    guard let active = current else { return nil }
+    current = nil
+    if !closing.contains(where: { $0 === active }) {
+      closing.append(active)
+    }
+    return active
+  }
+
+  /// Marks `target` (or `current` when nil) as closing and waits for all closing `Core` processes to terminate.
+  public func close(_ target: Core? = nil, gracePeriod: Duration = .seconds(3)) async {
+    if let target {
+      if current === target { current = nil }
+      if !closing.contains(where: { $0 === target }) {
+        closing.append(target)
+      }
+    } else if let active = current {
+      current = nil
+      if !closing.contains(where: { $0 === active }) {
+        closing.append(active)
+      }
+    }
+    await drainClosing(gracePeriod: gracePeriod)
+  }
+
+  private func drainClosing(gracePeriod: Duration) async {
+    while let next = closing.first {
+      _ = await next.close(gracePeriod: gracePeriod)
+      closing.removeAll { $0 === next }
+    }
+  }
+}
+
 /// Validates one attached `activity` stream by conversation, stream identity, snapshot generation and monotonic `seq`.
 public struct ActivityStreamTracker: Equatable, Sendable {
   public enum PollOutcome: Equatable, Sendable {
@@ -53,26 +173,71 @@ public struct ActivityStreamTracker: Equatable, Sendable {
 }
 
 /// Merges authoritative `conversations.snapshot` pages with bounded live `activity` projections without duplicating
-/// committed messages or retaining stale provisional text.
+/// committed messages, dropping previously paginated older pages, or retaining stale provisional text.
 public struct TranscriptState: Equatable, Sendable {
   public private(set) var turns: [Turn] = []
   public private(set) var snapshotItems: [TranscriptItem] = []
   public private(set) var before: Int?
+  public private(set) var isLoadingOlder = false
   public private(set) var progress: Snapshot.Progress?
   public private(set) var activity: ActivityProjection?
 
   public init() {}
 
+  public var hasMoreHistory: Bool { before != nil }
+
   public mutating func apply(snapshot: Snapshot) {
     turns = snapshot.turns
-    snapshotItems = snapshot.items
-    before = snapshot.page.before
+    if let firstIncoming = snapshot.items.first {
+      let olderPrefix = snapshotItems.filter { !$0.live && $0.seq < firstIncoming.seq }
+      if let lastOlder = olderPrefix.last, lastOlder.seq + 1 == firstIncoming.seq {
+        snapshotItems = olderPrefix + snapshot.items
+      } else {
+        snapshotItems = snapshot.items
+        before = snapshot.page.before
+        isLoadingOlder = false
+      }
+    } else {
+      snapshotItems = []
+      before = snapshot.page.before
+      isLoadingOlder = false
+    }
     progress = snapshot.progress
     if !snapshot.turns.contains(where: { $0.status == .pending }) {
       activity = nil
     } else {
       activity?.provisional = nil
     }
+  }
+
+  public mutating func beginLoadingOlder() -> Int? {
+    guard !isLoadingOlder, let cursor = before else { return nil }
+    isLoadingOlder = true
+    return cursor
+  }
+
+  public mutating func cancelLoadingOlder() {
+    isLoadingOlder = false
+  }
+
+  @discardableResult
+  public mutating func applyOlderPage(_ older: Snapshot, requestedBefore: Int) -> Bool {
+    guard isLoadingOlder, requestedBefore == before else {
+      isLoadingOlder = false
+      return false
+    }
+    isLoadingOlder = false
+    if older.turns.count >= turns.count {
+      turns = older.turns
+    }
+    let firstExistingSeq = snapshotItems.first?.seq ?? requestedBefore
+    let prepend = older.items.filter { !$0.live && $0.seq < firstExistingSeq }
+    if let lastPrepend = prepend.last, let firstExisting = snapshotItems.first, lastPrepend.seq + 1 != firstExisting.seq {
+      return false
+    }
+    snapshotItems = prepend + snapshotItems
+    before = older.page.before
+    return !prepend.isEmpty || older.page.before != requestedBefore
   }
 
   public mutating func apply(activity projection: ActivityProjection) {
@@ -206,6 +371,7 @@ public struct PendingSubmission: Equatable, Sendable {
   public let requestId: String
   public let conversationId: ConversationId
   public let rawText: String
+  public let attachmentIds: [UUID]
   public let submission: Submission
   public let clearsDraft: Bool
   public let sourceFailedRequestId: String?
@@ -214,6 +380,7 @@ public struct PendingSubmission: Equatable, Sendable {
     requestId: String = UUID().uuidString.lowercased(),
     conversationId: ConversationId,
     rawText: String,
+    attachmentIds: [UUID] = [],
     submission: Submission,
     clearsDraft: Bool = true,
     sourceFailedRequestId: String? = nil
@@ -221,6 +388,7 @@ public struct PendingSubmission: Equatable, Sendable {
     self.requestId = requestId
     self.conversationId = conversationId
     self.rawText = rawText
+    self.attachmentIds = attachmentIds
     self.submission = submission
     self.clearsDraft = clearsDraft
     self.sourceFailedRequestId = sourceFailedRequestId
@@ -252,7 +420,17 @@ public struct ConversationSubmissionState: Equatable, Sendable {
     }
   }
 
-  public mutating func beginSend(conversationId: ConversationId) -> PendingSubmission? {
+  public mutating func invalidateUnconfirmedAttachmentDraftIfNeeded(currentAttachmentIds: [UUID]) {
+    if let unconfirmed, unconfirmed.attachmentIds != currentAttachmentIds {
+      self.unconfirmed = nil
+      if notice?.action == .retrySend { notice = nil }
+    }
+  }
+
+  public mutating func beginSend(
+    conversationId: ConversationId,
+    attachmentIds: [UUID] = []
+  ) -> PendingSubmission? {
     guard inFlight == nil else { return nil }
     let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return nil }
@@ -261,11 +439,16 @@ public struct ConversationSubmissionState: Equatable, Sendable {
       return nil
     }
     let attempt: PendingSubmission
-    if let unconfirmed, unconfirmed.conversationId == conversationId, unconfirmed.submission.message == trimmed {
+    if let unconfirmed,
+      unconfirmed.conversationId == conversationId,
+      unconfirmed.submission.message == trimmed,
+      unconfirmed.attachmentIds == attachmentIds
+    {
       attempt = PendingSubmission(
         requestId: unconfirmed.requestId,
         conversationId: conversationId,
         rawText: draftText,
+        attachmentIds: attachmentIds,
         submission: unconfirmed.submission,
         clearsDraft: true
       )
@@ -275,6 +458,7 @@ public struct ConversationSubmissionState: Equatable, Sendable {
         requestId: requestId,
         conversationId: conversationId,
         rawText: draftText,
+        attachmentIds: attachmentIds,
         submission: Submission(requestId: requestId, conversationId: conversationId, message: trimmed),
         clearsDraft: true
       )
@@ -312,7 +496,8 @@ public struct ConversationSubmissionState: Equatable, Sendable {
     return attempt
   }
 
-  public mutating func confirmAdmission(_ attempt: PendingSubmission) {
+  @discardableResult
+  public mutating func confirmAdmission(_ attempt: PendingSubmission) -> Set<UUID> {
     if inFlight?.requestId == attempt.requestId { inFlight = nil }
     if unconfirmed?.requestId == attempt.requestId { unconfirmed = nil }
     if let failedId = attempt.sourceFailedRequestId, unconfirmedRetries[failedId]?.requestId == attempt.requestId {
@@ -322,6 +507,7 @@ public struct ConversationSubmissionState: Equatable, Sendable {
     if attempt.clearsDraft, draftText == attempt.rawText {
       draftText = ""
     }
+    return attempt.clearsDraft ? Set(attempt.attachmentIds) : []
   }
 
   public mutating func refuse(_ attempt: PendingSubmission, code: String, readiness: AgentReadiness?) {
@@ -345,17 +531,24 @@ public struct ConversationSubmissionState: Equatable, Sendable {
       : ComposerNotice(message: "没收到核心回执，草稿已保留；点发送会用同一请求安全重试，不会重复执行。", action: .retrySend)
   }
 
-  public mutating func reconcile(turns: [Turn]) {
+  @discardableResult
+  public mutating func reconcile(turns: [Turn], coreConnected: Bool = true) -> Set<UUID> {
     let admitted = Set(turns.map(\.requestId))
-    if let unconfirmed, admitted.contains(unconfirmed.requestId) {
-      confirmAdmission(unconfirmed)
+    var clearedAttachments: Set<UUID> = []
+    if let unconfirmed {
+      if admitted.contains(unconfirmed.requestId) {
+        clearedAttachments.formUnion(confirmAdmission(unconfirmed))
+      } else if coreConnected, notice?.action == .restartCore {
+        notice = ComposerNotice(message: "核心已恢复，上次发送尚未入库；点发送会用原请求安全重试。", action: .retrySend)
+      }
     }
     for (_, retry) in unconfirmedRetries where admitted.contains(retry.requestId) {
-      confirmAdmission(retry)
+      clearedAttachments.formUnion(confirmAdmission(retry))
     }
     if let cancelling = cancellingRequestId, turns.first(where: { $0.requestId == cancelling })?.status != .pending {
       cancellingRequestId = nil
     }
+    return clearedAttachments
   }
 
   public static func isUncertainSubmitError(_ code: String) -> Bool {
