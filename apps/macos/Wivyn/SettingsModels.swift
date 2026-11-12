@@ -104,7 +104,6 @@ private struct ModelRow: View {
   @State private var hovered = false
   @State private var edit: ConfiguredModel?
   private var store: SettingsStore { session.settings }
-  private var key: String { "\(provider.id)/\(model.id)" }
   private var opened: Bool { open == model.id }
 
   var body: some View {
@@ -119,9 +118,10 @@ private struct ModelRow: View {
           Button("设为默认") { store.setDefault(provider: provider.id, model: model.id) }.buttonStyle(QuietButton())
         } else {
           if model.reasoning {
+            let level = Thinking(model.thinking)
             HStack(spacing: 5) {
-              ThinkingMeter(level: session.design ? store.thinking[key] ?? .medium : .utmost)
-              if session.design { Text((store.thinking[key] ?? .medium).title).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3) }
+              ThinkingMeter(level: level)
+              Text(level.title).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
             }
             .help("会先思考再回答")
           }
@@ -158,15 +158,30 @@ private struct ModelRow: View {
         Labeled(label: "单次最多输出", note: "tokens") { NumberField(value: draft.maxTokens, invalid: !valid) }.frame(width: 120)
       }
       HStack(spacing: 18) {
-        HStack(spacing: 7) { Switch(isOn: draft.reasoning); Text("会思考").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2) }
+        HStack(spacing: 7) {
+          Switch(isOn: Binding(
+            get: { draft.wrappedValue.reasoning },
+            set: { on in
+              draft.wrappedValue.reasoning = on
+              draft.wrappedValue.thinking = on ? (draft.wrappedValue.thinking ?? .medium) : nil
+            }
+          ))
+          Text("会思考").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2)
+        }
         HStack(spacing: 7) { Switch(isOn: draft.images); Text("能看图").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2) }
         Spacer(minLength: 0)
       }
       // The level this model starts a conversation on; the composer can still turn it up or down for one message.
-      if draft.wrappedValue.reasoning, session.design {
+      if draft.wrappedValue.reasoning {
         HStack(spacing: 10) {
           Text("思考强度").font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2)
-          Choice(options: Thinking.allCases, selection: Binding(get: { store.thinking[key] ?? .medium }, set: { store.thinking[key] = $0 })) { Text($0.title) }
+          Choice(
+            options: Thinking.allCases,
+            selection: Binding(
+              get: { Thinking(draft.wrappedValue.thinking) },
+              set: { draft.wrappedValue.thinking = $0.protocolLevel }
+            )
+          ) { Text($0.title) }
           Text("这个模型开口前想多久").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
         }
       }

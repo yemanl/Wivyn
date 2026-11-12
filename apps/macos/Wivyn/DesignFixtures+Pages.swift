@@ -8,15 +8,15 @@ extension DesignFixtures {
   static let models = ModelStatusValue(
     providers: [
       ProviderStatus(id: "anthropic", name: "Anthropic", baseUrl: "https://api.anthropic.com/v1", enabled: true, models: [
-        ConfiguredModel(id: "claude-fable-5-2", label: "Fable 5.2", contextWindow: 1_000_000, maxTokens: 64_000, reasoning: true, images: true),
-        ConfiguredModel(id: "claude-opus-5-5", label: "Opus 5.5", contextWindow: 200_000, maxTokens: 32_000, reasoning: true, images: true),
+        ConfiguredModel(id: "claude-fable-5-2", label: "Fable 5.2", contextWindow: 1_000_000, maxTokens: 64_000, reasoning: true, thinking: .medium, images: true),
+        ConfiguredModel(id: "claude-opus-5-5", label: "Opus 5.5", contextWindow: 200_000, maxTokens: 32_000, reasoning: true, thinking: .high, images: true),
         ConfiguredModel(id: "claude-haiku-5-5", label: "Haiku 5.5", contextWindow: 200_000, maxTokens: 16_384, reasoning: false, images: true),
       ], configured: true),
       ProviderStatus(id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", enabled: true, models: [
-        ConfiguredModel(id: "gpt-5", label: "GPT-5", contextWindow: 400_000, maxTokens: 32_000, reasoning: true, images: true),
+        ConfiguredModel(id: "gpt-5", label: "GPT-5", contextWindow: 400_000, maxTokens: 32_000, reasoning: true, thinking: .medium, images: true),
       ], configured: true),
       ProviderStatus(id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", enabled: true, models: [
-        ConfiguredModel(id: "deepseek-reasoner", label: "DeepSeek R1", contextWindow: 64_000, maxTokens: 8_192, reasoning: true, images: false),
+        ConfiguredModel(id: "deepseek-reasoner", label: "DeepSeek R1", contextWindow: 64_000, maxTokens: 8_192, reasoning: true, thinking: .max, images: false),
       ], configured: false),
       ProviderStatus(id: "ollama", name: "本机 Ollama", baseUrl: "http://localhost:11434/v1", enabled: false, models: [
         ConfiguredModel(id: "qwen3-coder", contextWindow: 256_000, maxTokens: 16_384, reasoning: false, images: false),
@@ -73,13 +73,11 @@ extension DesignFixtures {
   }
 
   static let servers: [McpServer] = [
-    McpServer(name: "linear", description: "读写 Linear 的 issue、项目和评论", status: .connected),
-    McpServer(name: "github", description: "仓库、PR 和 Actions", status: .connected),
+    McpServer(name: "linear", description: "读写 Linear 的 issue、项目和评论", status: .connected, tools: 42),
+    McpServer(name: "github", description: "仓库、PR 和 Actions", status: .connected, tools: 31),
     McpServer(name: "notion", description: "", status: .failed, error: "spawn npx ENOENT：找不到 npx。核心启动时的 PATH 里没有 Node，把 command 换成绝对路径试试。"),
-    McpServer(name: "playwright", description: "开一个浏览器，点页面、截图", status: .connected),
+    McpServer(name: "playwright", description: "开一个浏览器，点页面、截图", status: .connected, tools: 18),
   ]
-
-  static let serverTools = ["linear": 42, "github": 31, "playwright": 18]
 
   // MARK: Memory
 

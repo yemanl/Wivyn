@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import type { WebSettingsValue } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
 import web from './index.js';
 
@@ -29,6 +30,13 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
             { title: 'Result Two', url: 'https://example.com/two', description: 'Second snippet' },
           ],
         },
+      }));
+      return;
+    }
+    if (url.pathname === '/searx/search' && url.searchParams.get('format') === 'json') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({
+        results: [{ title: 'SearX Result', url: 'https://example.org/searx', content: 'Local instance snippet' }],
       }));
       return;
     }
@@ -58,21 +66,74 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
       assert.equal(parsedFetch.content, 'Hello\n\nReadable paragraph.');
       assert.equal(parsedFetch.content.includes('alert(1)'), false);
 
+      const initialSettings = await host.call({ module: 'web', method: 'settings', input: {} }) as WebSettingsValue;
+      assert.deepEqual(initialSettings, { provider: 'brave', configured: false, source: 'none' });
+
       const unconfigured = await searchTool.execute({ query: 'wivyn' }, api, BACKGROUND_CONTEXT);
       assert.equal(unconfigured.isError, true);
       assert.match((unconfigured.output?.[0] as { text: string }).text, /web\.json/);
 
-      await writeFile(join(home, 'web.json'), JSON.stringify({
+      const savedBrave = await host.call({
+        module: 'web',
+        method: 'save',
+        input: {
+          provider: 'brave',
+          apiKey: 'synthetic-brave-key',
+          baseUrl: `http://127.0.0.1:${address.port}/search`,
+        },
+      }) as WebSettingsValue;
+      assert.equal(JSON.stringify(savedBrave).includes('synthetic-brave-key'), false);
+      assert.deepEqual(savedBrave, {
         provider: 'brave',
-        apiKey: 'synthetic-brave-key',
+        configured: true,
+        source: 'file',
         baseUrl: `http://127.0.0.1:${address.port}/search`,
-      }));
+      });
+      assert.equal((await stat(join(home, 'web.json'))).mode & 0o777, 0o600);
+
+      // Re-saving same provider & baseUrl without apiKey keeps the saved key; switching provider requires a new key.
+      const keptBrave = await host.call({
+        module: 'web',
+        method: 'save',
+        input: {
+          provider: 'brave',
+          baseUrl: `http://127.0.0.1:${address.port}/search`,
+        },
+      }) as WebSettingsValue;
+      assert.equal(keptBrave.configured, true);
+      await assert.rejects(
+        host.call({ module: 'web', method: 'save', input: { provider: 'tavily' } }),
+        /key_required/,
+      );
+
       const searched = await searchTool.execute({ query: 'wivyn', limit: 1 }, api, BACKGROUND_CONTEXT);
       assert.equal(searched.isError, undefined);
       assert.deepEqual(JSON.parse((searched.output?.[0] as { text: string }).text), {
         provider: 'brave',
         query: 'wivyn',
         results: [{ title: 'Result One', url: 'https://example.com/one', snippet: 'First snippet' }],
+      });
+
+      const savedSearx = await host.call({
+        module: 'web',
+        method: 'save',
+        input: {
+          provider: 'searxng',
+          baseUrl: `http://127.0.0.1:${address.port}/searx/`,
+        },
+      }) as WebSettingsValue;
+      assert.deepEqual(savedSearx, {
+        provider: 'searxng',
+        configured: true,
+        source: 'file',
+        baseUrl: `http://127.0.0.1:${address.port}/searx/`,
+      });
+      const searxSearched = await searchTool.execute({ query: 'wivyn', limit: 1 }, api, BACKGROUND_CONTEXT);
+      assert.equal(searxSearched.isError, undefined);
+      assert.deepEqual(JSON.parse((searxSearched.output?.[0] as { text: string }).text), {
+        provider: 'searxng',
+        query: 'wivyn',
+        results: [{ title: 'SearX Result', url: 'https://example.org/searx', snippet: 'Local instance snippet' }],
       });
     } finally {
       await host.close();

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { ComposerValueSchema, inferModelCapabilities, models, skills } from '../index.js';
+import { ComposerValueSchema, inferModelCapabilities, mcp, models, skills, web } from '../index.js';
 import assert from 'node:assert/strict';
 
 test('model settings accept keys on the way in and never on the way out', () => {
@@ -39,6 +39,18 @@ test('the composer model choice is strict and bounded, and its value carries no 
   assert.ok(models.methods.choose.input.safeParse(input).success);
   assert.equal(models.methods.choose.input.safeParse({ ...input, apiKey: 'synthetic' }).success, false);
   assert.equal(models.methods.choose.input.safeParse({ ...input, modelId: '' }).success, false);
-  const value = ComposerValueSchema.parse({ conversationId, models: [{ id: 'second', label: 'second', provider: 'gateway', providerName: 'Gateway', contextWindow: 128_000 }], current: 'second', currentProvider: 'gateway', context: null, images: false });
+  const value = ComposerValueSchema.parse({ conversationId, models: [{ id: 'second', label: 'second', provider: 'gateway', providerName: 'Gateway', contextWindow: 128_000, reasoning: true }], current: 'second', currentProvider: 'gateway', thinking: 'high', context: null, images: false });
   assert.equal(models.methods.composer.output.safeParse({ ...value, apiKey: 'synthetic' }).success, false);
+  assert.ok(models.methods.thinking.input.safeParse({ conversationId, thinking: 'max' }).success);
+  assert.equal(models.methods.thinking.input.safeParse({ conversationId, thinking: 'extreme' }).success, false);
+});
+
+test('mcp and web contracts enforce strict bounds and never return web API keys', () => {
+  assert.ok(mcp.methods.save.input.safeParse({ json: '{"fixture":{"command":"node"}}' }).success);
+  assert.equal(mcp.methods.remove.input.safeParse({ name: '../bad' }).success, false);
+  assert.ok(web.methods.save.input.safeParse({ provider: 'brave', apiKey: 'synthetic-key' }).success);
+  assert.equal(web.methods.save.input.safeParse({ provider: 'searxng' }).success, false, 'searxng requires baseUrl');
+  assert.equal(web.methods.save.input.safeParse({ provider: 'searxng', baseUrl: 'http://remote.example/search' }).success, false);
+  assert.ok(web.methods.save.input.safeParse({ provider: 'searxng', baseUrl: 'https://search.example' }).success);
+  assert.equal(web.methods.settings.output.safeParse({ provider: 'brave', configured: true, source: 'file', apiKey: 'leak' }).success, false);
 });

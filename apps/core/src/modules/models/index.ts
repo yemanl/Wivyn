@@ -1,5 +1,5 @@
 import { LiveDoc } from '@earendil-works/pi-durable';
-import { ComposerValueSchema, models, serve, ModuleError, type AgentReadiness, type ModelProbeInput } from '@wivyn/protocol';
+import { ComposerValueSchema, models, serve, ModuleError, ThinkingLevelSchema, type AgentReadiness, type ModelProbeInput, type ThinkingLevel } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule, type ModuleFactory } from '../../runtime/module.js';
 import { openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
@@ -29,10 +29,12 @@ export type ModelsApi = {
   complete(request: CompletionRequest): Promise<string | undefined>;
   /** The model a conversation should use: its saved choice while that model still exists, otherwise the default. */
   modelFor(saved: ModelRef | undefined): ModelRef | undefined;
+  /** The thinking level for `model`: `'off'` when the model does not reason, `saved` when given, otherwise the model's configured default (`'medium'`). */
+  thinkingFor(model: ModelRef | undefined, saved?: ThinkingLevel): ThinkingLevel;
   /** Whether `model` sees images, so a message to it may carry them. */
   seesImages(model: ModelRef | undefined): boolean;
-  /** Called after the owner saves a new configuration. */
-  onChange(listener: () => Promise<void>): void;
+  /** Called after the owner saves a new configuration, with each `provider/model`'s previous default thinking level. */
+  onChange(listener: (previousThinking: ReadonlyMap<string, ThinkingLevel>) => Promise<void>): void;
 };
 
 declare module '../../runtime/module.js' {
@@ -48,7 +50,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
     const file = await openConfigFile(ctx.home, env);
     let current = file.configuration();
     let closed = false;
-    const listeners: (() => Promise<void>)[] = [];
+    const listeners: ((previousThinking: ReadonlyMap<string, ThinkingLevel>) => Promise<void>)[] = [];
     const readiness = (): AgentReadiness => closed ? 'unavailable' : current.readiness;
     const conversations = () => ctx.use('conversations');
     const settings = () => ({ model: file.status(), modelSource: file.source() });
@@ -61,20 +63,28 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
     }
 
     const seesImages = (ref: ModelRef | undefined) => Boolean(ref && current.models.getModel(ref.provider, ref.modelId)?.input.includes('image'));
+    const thinkingFor = (ref: ModelRef | undefined, saved?: ThinkingLevel): ThinkingLevel => {
+      const resolved = ref && current.models.getModel(ref.provider, ref.modelId);
+      if (!resolved?.reasoning) return 'off';
+      return saved ?? current.thinking.get(`${resolved.provider}/${resolved.id}`) ?? 'medium';
+    };
 
     async function composer(conversationId: string) {
       const conversation = await conversations().resolve(conversationId);
       const agent = await conversation.agent(context);
       const model = agent.model && current.models.getModel(agent.model.provider, agent.model.modelId);
       const live = await ctx.harness().snapshot(LiveDoc, conversation.id, context);
+      const savedThinking = ThinkingLevelSchema.safeParse(agent.thinkingLevel);
       return ComposerValueSchema.parse({
         conversationId,
         models: current.models.getModels().map(item => ({
           id: item.id, label: item.name, provider: item.provider,
-          providerName: current.models.getProvider(item.provider)?.name ?? item.provider, contextWindow: item.contextWindow,
+          providerName: current.models.getProvider(item.provider)?.name ?? item.provider,
+          contextWindow: item.contextWindow, reasoning: item.reasoning,
         })),
         current: agent.model?.modelId ?? null,
         currentProvider: agent.model?.provider ?? null,
+        thinking: thinkingFor(agent.model, savedThinking.success ? savedThinking.data : undefined),
         context: model ? contextUsage(await conversation.context(context), model.contextWindow, Boolean(live?.compactions?.length), current.compaction) : null,
         images: seesImages(agent.model),
       });
@@ -97,6 +107,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           return result.content.map(block => block.type === 'text' ? block.text : '').join('');
         },
         modelFor: saved => saved && current.models.getModel(saved.provider, saved.modelId) ? saved : current.model,
+        thinkingFor,
         seesImages,
         onChange: listener => { listeners.push(listener); },
       } satisfies ModelsApi,
@@ -104,18 +115,26 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
         readiness: async () => readiness(),
         settings: async () => settings(),
         async save(input) {
+          const previousThinking = new Map(current.thinking);
           current = await file.save(input);
-          for (const listener of listeners) await listener();
+          for (const listener of listeners) await listener(previousThinking);
           return settings();
         },
         discover: input => probe(input, 'model_discover'),
         test: async input => { await probe(input, 'model_test'); return null; },
         composer: ({ conversationId }) => composer(conversationId),
-        async choose({ conversationId, modelId, provider }) {
+        async choose({ conversationId, modelId, provider, thinking }) {
           const conversation = await conversations().resolve(conversationId);
           const model = provider ? current.models.getModel(provider, modelId) : current.models.getModels().find(item => item.id === modelId);
           if (!model) throw new ModuleError('unknown_model');
-          await conversation.configure({ model: { provider: model.provider, modelId: model.id } }, context);
+          const ref = { provider: model.provider, modelId: model.id };
+          await conversation.configure({ model: ref, thinkingLevel: thinkingFor(ref, thinking) }, context);
+          return composer(conversationId);
+        },
+        async thinking({ conversationId, thinking }) {
+          const conversation = await conversations().resolve(conversationId);
+          const agent = await conversation.agent(context);
+          await conversation.configure({ thinkingLevel: thinkingFor(agent.model, thinking) }, context);
           return composer(conversationId);
         },
       }),

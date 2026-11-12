@@ -139,6 +139,7 @@ final class Session {
       guard let self, self.fence.acceptsConnection(generation) else { return }
       self.working.remove(DesignFixtures.conversations[5].conversationId)
     }
+    let activePlace = place
     // `-conversation 3` opens on another sample, for looking at one screen directly.
     selection = conversations[min(UserDefaults.standard.integer(forKey: "conversation"), conversations.count - 1)].conversationId
     // `-page new|starting|failed|lost` opens on a page that has no transcript; a restart from there comes up.
@@ -158,6 +159,7 @@ final class Session {
       newConversation()
     default:
       if restarted {
+        if activePlace != .conversation { place = activePlace }
         try? await Task.sleep(for: .seconds(2.4))
         guard fence.acceptsConnection(generation) else { return }
       }
@@ -184,13 +186,19 @@ final class Session {
         ?? conversations.first(where: { !$0.archived })?.conversationId
       guard isCurrentConnection(spawned, generation) else { return }
 
+      let activePlace = place
       if selection == restoredSelection {
         let token = fence.select(selection)
         beginConversationSubscription(preserveVisible: true, token: token)
       } else {
         selection = restoredSelection
       }
+      if activePlace != .conversation {
+        place = activePlace
+      }
       phase = .running
+      if place == .settings { settings.load() }
+      else if place == .memory { memory.load() }
 
       for await event in spawned.events() {
         guard isCurrentConnection(spawned, generation) else { break }
@@ -1306,6 +1314,10 @@ final class Session {
     if design {
       conversation.composer?.current = model.id
       conversation.composer?.currentProvider = model.provider
+      let configuredThinking = settings.models?.providers
+        .first { $0.id == model.provider }?
+        .models.first { $0.id == model.id }?.thinking
+      conversation.composer?.thinking = model.reasoning == false ? .off : (configuredThinking ?? .medium)
       return
     }
     let token = fence.token()
@@ -1313,6 +1325,24 @@ final class Session {
     Task { [weak self] in
       guard let self else { return }
       if let composer = try? await activeCore.call(Modules.Models.Choose.self, .init(conversationId: conversationId, modelId: model.id, provider: model.provider)),
+        self.isCurrent(activeCore, token)
+      {
+        self.conversation.composer = composer
+      }
+    }
+  }
+
+  func setThinking(_ level: Thinking) {
+    if design {
+      conversation.composer?.thinking = level.protocolLevel
+      return
+    }
+    let token = fence.token()
+    guard let activeCore = core, let conversationId = token.conversationId else { return }
+    conversation.composer?.thinking = level.protocolLevel
+    Task { [weak self] in
+      guard let self else { return }
+      if let composer = try? await activeCore.call(Modules.Models.Thinking.self, .init(conversationId: conversationId, thinking: level.protocolLevel)),
         self.isCurrent(activeCore, token)
       {
         self.conversation.composer = composer

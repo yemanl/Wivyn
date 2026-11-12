@@ -127,10 +127,11 @@ struct McpSettings: View {
 
   var body: some View {
     SettingsPage(title: "MCP", note: "接到 Wivyn 身上的外部工具。它需要时会自己去翻有哪些能用，不会把所有工具都塞进每次对话。") {
-      // Writing `mcp.json` is the core's to do and it cannot yet (WIVYN-98); until then the file is opened instead.
-      if session.design { Button("粘贴配置") { pasting = true }.buttonStyle(PrimaryButton()) }
-      else { Button("打开 mcp.json") { NSWorkspace.shared.open(URL(filePath: NSHomeDirectory() + "/.wivyn/mcp.json")) }.buttonStyle(QuietButton()) }
+      Button("粘贴配置") { pasting = true }.buttonStyle(PrimaryButton())
     } content: {
+      if let notice = store.mcpNotice {
+        Banner(symbol: "exclamationmark.triangle", text: notice, tone: Palette.rose).padding(.bottom, 18)
+      }
       if store.mcpStale {
         Banner(symbol: "arrow.clockwise", text: "配置改了。核心启动时才读它，重启一下才生效，对话都还在。") {
           Button("重启核心") { store.restartCore() }.buttonStyle(QuietButton())
@@ -139,25 +140,39 @@ struct McpSettings: View {
       }
       if store.servers.isEmpty, store.pending.isEmpty, store.loaded {
         EmptyNote(title: "还没有接 MCP", note: "MCP 的说明里通常有一段 JSON 配置，\n整段贴进来就行。") {
-          if session.design { Button("粘贴配置") { pasting = true }.buttonStyle(PrimaryButton()) }
+          Button("粘贴配置") { pasting = true }.buttonStyle(PrimaryButton())
         }
-      } else {
+      } else if !store.servers.isEmpty || !store.pending.isEmpty {
         SettingsGroup {
-          ForEach(store.servers, id: \.name) { server in ServerRow(server: server, tools: store.tools[server.name]) }
-          ForEach(store.pending, id: \.self) { name in
-            HStack(spacing: 10) {
-              Circle().strokeBorder(Palette.fog, lineWidth: 1.2).frame(width: 7, height: 7)
-              Text(name).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.ink2)
-              Spacer()
-              Text("重启后连接").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-            }
-            .padding(.horizontal, 14).frame(height: 44)
-          }
+          ForEach(store.servers, id: \.name) { server in ServerRow(server: server, tools: server.tools) }
+          ForEach(store.pending, id: \.self) { name in PendingServerRow(name: name) }
         }
       }
     }
     .sheet(pasting, close: { pasting = false }) { PasteForm { pasting = false } }
     .onAppear { if session.design, UserDefaults.standard.string(forKey: "sheet") == "mcp" { pasting = true } }
+  }
+}
+
+private struct PendingServerRow: View {
+  let name: String
+  @Environment(Session.self) private var session
+  @State private var hovered = false
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Circle().strokeBorder(Palette.fog, lineWidth: 1.2).frame(width: 7, height: 7)
+      Text(name).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.ink2)
+      Spacer()
+      if hovered {
+        Button("移除") { session.settings.removeServer(name) }.buttonStyle(QuietButton())
+      } else {
+        Text("重启后连接").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+      }
+    }
+    .padding(.horizontal, 14).frame(height: 44)
+    .contentShape(.rect)
+    .onHover { hovered = $0 }
   }
 }
 
@@ -177,7 +192,7 @@ private struct ServerRow: View {
           if !server.description.isEmpty { Text(server.description).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineLimit(1) }
         }
         Spacer(minLength: 8)
-        if hovered, session.design {
+        if hovered {
           Button("移除") { session.settings.removeServer(server.name) }.buttonStyle(QuietButton())
         } else if server.status == .connected {
           if let tools { Text("\(tools) 个工具").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink3) }
@@ -254,13 +269,19 @@ private struct PasteForm: View {
 
 // MARK: 联网
 
-/// Where `web_search` looks things up. Sample data only until the core can read and write `web.json` for the app (WIVYN-98).
+/// Where `web_search` looks things up (`~/.wivyn/web.json`).
 struct WebSettingsPage: View {
   @Environment(Session.self) private var session
 
   var body: some View {
     @Bindable var store = session.settings
     SettingsPage(title: "联网", note: "Wivyn 查资料用的搜索服务。读网页不用配，开箱就能用。") {
+      if store.webSource == .environment {
+        Banner(symbol: "terminal", text: "现在的搜索 Key 来自环境变量。在这里保存一次，就会写进 web.json，以后以文件为准。").padding(.bottom, 18)
+      }
+      if let notice = store.webNotice {
+        Banner(symbol: "exclamationmark.triangle", text: notice, tone: Palette.rose).padding(.bottom, 18)
+      }
       SettingsGroup(title: "搜索") {
         SettingsRow(title: "用哪家搜") {
           Choice(options: WebSettings.Provider.allCases, selection: $store.web.provider) { Text($0.title) }
@@ -270,14 +291,15 @@ struct WebSettingsPage: View {
             Field(prompt: "https://…", text: $store.web.baseUrl, mono: true).frame(width: 280)
           }
         } else {
-          SettingsRow(title: "Key", note: store.web.hasKey ? "已保存，不会回显。" : "去 \(store.web.provider.title) 的控制台要一个。") {
-            Field(prompt: store.web.hasKey ? "已保存，留空就沿用" : "贴在这里", text: $store.web.apiKey, secret: true, mono: true).frame(width: 280)
+          SettingsRow(title: "Key", note: store.hasSavedWebKey ? "已保存，不会回显。" : "去 \(store.web.provider.title) 的控制台要一个。") {
+            Field(prompt: store.hasSavedWebKey ? "已保存，留空就沿用" : "贴在这里", text: $store.web.apiKey, secret: true, mono: true).frame(width: 280)
           }
         }
       }
       HStack {
         Spacer()
-        Button("保存") { store.saveWeb() }.buttonStyle(PrimaryButton()).disabled(store.webSaved).opacity(store.webSaved ? 0.45 : 1)
+        Button("保存") { store.saveWeb() }.buttonStyle(PrimaryButton())
+          .disabled(!store.canSaveWeb).opacity(!store.canSaveWeb ? 0.45 : 1)
       }
       .padding(.top, -10).padding(.bottom, 24)
 

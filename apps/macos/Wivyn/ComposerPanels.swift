@@ -2,11 +2,30 @@ import AppKit
 import SwiftUI
 import WivynKit
 
-/// How long Wivyn thinks before it answers. Kept by the app for now: the core has no setting for it yet.
+/// How long Wivyn thinks before it answers, kept per model in `config.json` and per conversation in the core.
 enum Thinking: Int, CaseIterable, Identifiable {
   case off, light, medium, deep, utmost
-  static let key = "thinking"
   var id: Self { self }
+
+  init(_ level: ThinkingLevel?) {
+    switch level {
+    case .off: self = .off
+    case .low: self = .light
+    case .medium, nil: self = .medium
+    case .high: self = .deep
+    case .max: self = .utmost
+    }
+  }
+
+  var protocolLevel: ThinkingLevel {
+    switch self {
+    case .off: .off
+    case .light: .low
+    case .medium: .medium
+    case .deep: .high
+    case .utmost: .max
+    }
+  }
 
   /// In English, as the makers name them.
   var title: String {

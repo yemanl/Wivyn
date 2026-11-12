@@ -93,9 +93,6 @@ final class SettingsStore {
   private(set) var found: [String]?
   private(set) var discovery = Probe.idle
   private(set) var trial = Probe.idle
-  /// The thinking level each reasoning model starts on, by `provider/model`.
-  /// Sample data only for now: the core has no setting for it yet (WIVYN-98).
-  var thinking: [String: Thinking] = [:]
 
   // MARK: Skills, MCP, web
 
@@ -103,36 +100,54 @@ final class SettingsStore {
   /// The Skill being read, with its instructions once they arrive.
   private(set) var skill: FileSkill?
   private(set) var servers: [McpServer] = []
-  /// How many tools each connected server offers. Sample data only for now.
-  private(set) var tools: [String: Int] = [:]
   /// `mcp.json` changed since the core read it.
   private(set) var mcpStale = false
+  var mcpNotice: String?
   var web = WebSettings()
   private var savedWeb = WebSettings()
+  private(set) var webSource = WebSettingsValue.Source.none
+  var webNotice: String?
   var webSaved: Bool { web == savedWeb }
+  /// Whether the currently selected provider can reuse the already-saved API key on disk.
+  var hasSavedWebKey: Bool {
+    web.provider != .searxng && savedWeb.hasKey && savedWeb.provider == web.provider
+      && savedWeb.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines) == web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+  var canSaveWeb: Bool {
+    guard !webSaved else { return false }
+    if web.provider == .searxng {
+      let trimmed = web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased() else { return false }
+      return scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host))
+    }
+    return !web.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || hasSavedWebKey
+  }
 
   func load() {
     if design {
       guard !loaded else { return }
       models = DesignFixtures.models
       source = .file
-      thinking = ["anthropic/claude-opus-5-5": .deep, "openai/gpt-5": .medium, "deepseek/deepseek-reasoner": .utmost]
       skills = DesignFixtures.skillFiles
       servers = DesignFixtures.servers
-      tools = DesignFixtures.serverTools
       web = WebSettings(provider: .brave, apiKey: "", hasKey: true)
       savedWeb = web
+      webSource = .file
       loaded = true
       return
     }
     guard let core else { return }
+    let projectCwd = session.selected?.project?.cwd
     Task {
       if let settings = try? await core.call(Modules.Models.Settings.self) {
         models = settings.model
         source = settings.modelSource
       }
-      skills = (try? await core.call(Modules.Skills.List.self, .init())) ?? []
+      skills = (try? await core.call(Modules.Skills.List.self, .init(cwd: projectCwd))) ?? []
       servers = (try? await core.call(Modules.Mcp.List.self)) ?? []
+      if let webStatus = try? await core.call(Modules.Web.Settings.self) {
+        applyWeb(webStatus)
+      }
       loaded = true
     }
   }
@@ -314,8 +329,9 @@ final class SettingsStore {
       return
     }
     guard let core else { return }
+    let projectCwd = session.selected?.project?.cwd
     Task {
-      if let read = try? await core.call(Modules.Skills.Read.self, .init(name: skill.name)), self.skill?.name == skill.name { self.skill = read }
+      if let read = try? await core.call(Modules.Skills.Read.self, .init(name: skill.name, cwd: projectCwd)), self.skill?.name == skill.name { self.skill = read }
     }
   }
 
@@ -325,47 +341,122 @@ final class SettingsStore {
     session.newConversation()
   }
 
-  // MARK: MCP and web (sample data only until the core can write them, WIVYN-98)
+  // MARK: MCP and web
 
   /// The servers named in a pasted configuration: the `mcpServers` object every MCP README gives, or its inside.
   static func servers(in text: String) -> [String]? {
     guard let value = JSONValue(parsing: text), case .object(let object) = value["mcpServers"] ?? value, !object.isEmpty else { return nil }
-    let valid = object.allSatisfy { _, server in server["command"]?.string != nil || server["url"]?.string != nil }
+    let valid = object.allSatisfy { name, server in
+      guard !name.isEmpty, name.count <= 64,
+        name.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_" || $0 == "-" })
+      else { return false }
+      if let command = server["command"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty { return true }
+      if let rawUrl = server["url"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+        let url = URL(string: rawUrl), ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil { return true }
+      return false
+    }
     return valid ? object.keys.sorted() : nil
   }
 
   func addServers(_ text: String) {
-    guard design, let names = Self.servers(in: text) else { return }
-    for name in names where !servers.contains(where: { $0.name == name }) { pending.append(name) }
-    mcpStale = true
+    guard let names = Self.servers(in: text) else { return }
+    mcpNotice = nil
+    if design {
+      for name in names where !servers.contains(where: { $0.name == name }) && !pending.contains(name) { pending.append(name) }
+      mcpStale = true
+      return
+    }
+    guard let core else { return }
+    Task {
+      do {
+        let updated = try await core.call(Modules.Mcp.Save.self, .init(json: text))
+        servers = updated.servers
+        pending = updated.pending
+        mcpStale = updated.stale
+      } catch {
+        mcpNotice = "没能写入 mcp.json：\((error as? CoreError)?.code ?? error.localizedDescription)"
+      }
+    }
   }
 
   /// Servers written to `mcp.json` that the running core has not connected yet.
   private(set) var pending: [String] = []
 
   func removeServer(_ name: String) {
-    guard design else { return }
-    servers.removeAll { $0.name == name }
-    pending.removeAll { $0 == name }
-    mcpStale = true
+    mcpNotice = nil
+    if design {
+      servers.removeAll { $0.name == name }
+      pending.removeAll { $0 == name }
+      mcpStale = true
+      return
+    }
+    guard let core else { return }
+    Task {
+      do {
+        let updated = try await core.call(Modules.Mcp.Remove.self, .init(name: name))
+        servers = updated.servers
+        pending = updated.pending
+        mcpStale = updated.stale
+      } catch {
+        mcpNotice = "没能移除：\((error as? CoreError)?.code ?? error.localizedDescription)"
+      }
+    }
   }
 
   func restartCore() {
     mcpStale = false
+    mcpNotice = nil
     if design {
-      servers += pending.map { McpServer(name: $0, description: "", status: .connected) }
-      for name in pending { tools[name] = 6 }
+      servers += pending.map { McpServer(name: $0, description: "", status: .connected, tools: 6) }
     }
     pending = []
     loaded = design
     session.restart()
   }
 
+  private func applyWeb(_ status: WebSettingsValue) {
+    webSource = status.source
+    let provider = WebSettings.Provider(status.provider)
+    let loadedWeb = WebSettings(
+      provider: provider,
+      apiKey: "",
+      baseUrl: status.baseUrl ?? "",
+      hasKey: provider != .searxng && status.configured
+    )
+    web = loadedWeb
+    savedWeb = loadedWeb
+  }
+
   func saveWeb() {
-    guard design else { return }
-    if !web.apiKey.isEmpty { web.hasKey = true }
-    web.apiKey = ""
-    savedWeb = web
+    guard canSaveWeb else { return }
+    webNotice = nil
+    if design {
+      web.baseUrl = web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+      if web.provider == .searxng {
+        web.hasKey = false
+      } else if !web.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        web.hasKey = true
+      }
+      web.apiKey = ""
+      savedWeb = web
+      return
+    }
+    guard let core else { return }
+    let trimmedKey = web.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedUrl = web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+    let input = WebInput(
+      provider: web.provider.protocolProvider,
+      apiKey: web.provider == .searxng || trimmedKey.isEmpty ? nil : trimmedKey,
+      baseUrl: trimmedUrl.isEmpty ? nil : trimmedUrl
+    )
+    Task {
+      do {
+        let saved = try await core.call(Modules.Web.Save.self, input)
+        applyWeb(saved)
+      } catch {
+        webNotice = "没能保存：\((error as? CoreError)?.code ?? error.localizedDescription)"
+      }
+    }
   }
 }
 
@@ -374,6 +465,12 @@ struct WebSettings: Equatable {
   enum Provider: String, CaseIterable, Identifiable {
     case brave, tavily, exa, searxng
     var id: Self { self }
+    init(_ protocolProvider: WebProvider) {
+      self = Provider(rawValue: protocolProvider.rawValue) ?? .brave
+    }
+    var protocolProvider: WebProvider {
+      WebProvider(rawValue: rawValue) ?? .brave
+    }
     var title: String {
       switch self {
       case .brave: "Brave"
@@ -405,7 +502,7 @@ enum ModelDefaults {
       : has(["64k", "deepseek"]) ? 64_000
       : has(["32k"]) ? 32_768 : 128_000
     let output = window <= 32_768 ? 4_096 : reasoning || window >= 200_000 ? 16_384 : 8_192
-    return ConfiguredModel(id: id, contextWindow: window, maxTokens: output, reasoning: reasoning, images: images)
+    return ConfiguredModel(id: id, contextWindow: window, maxTokens: output, reasoning: reasoning, thinking: reasoning ? .medium : nil, images: images)
   }
 }
 

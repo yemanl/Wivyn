@@ -77,7 +77,8 @@ final class MemoryStore {
       if let project, let file = files.first(where: { $0.kind == .project && $0.project == project }) { select(file.path) }
       else if selected == nil, let first = files.first { select(first.path) }
     }
-    guard watching == nil, !session.design, let core = session.core else { return }
+    guard !session.design, let core = session.core else { return }
+    watching?.cancel()
     watching = Task { [weak self] in
       for await _ in core.events(Modules.Memory.ChangedEvent.self) { await self?.changed() }
       self?.watching = nil

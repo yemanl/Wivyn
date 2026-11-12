@@ -24,17 +24,18 @@ Channel failures: `invalid_call` (a line that is not a well-formed call but name
 
 A built-in module's methods and events are declared once in `packages/protocol/src/modules/<name>.ts` with `defineContract`. A core module serves its contract as a method table with `serve(contract, handlers)`, and the app implements the `desktop` contract itself; the runtime checks every call against the named module's table (`unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`). `createClient(contract, transport)` gives typed calls that validate the input before sending and the reply before returning it; `readEvent` narrows an event to one of a contract's events. The core's tests use a client for every contract the protocol exports, under its export name; the native app uses Swift types generated from the same schemas (`pnpm swift`, [apps/macos](../apps/macos/README.md)).
 
-`models.readiness({})` answers `ready`, `not_configured`, `misconfigured` or `unavailable` (the Harness has closed); the app polls it to tell a missing model from a lost core. `mcp.list({})` lists the servers as `{ name, description, status: 'connected' | 'failed', error? }`. `conversations.list({})` also names the conversations that are `working`: those with a live run of their own or of a subagent's, read from Pi Durable's task graph. Each one that starts or stops working sends `changed`.
+`models.readiness({})` answers `ready`, `not_configured`, `misconfigured` or `unavailable` (the Harness has closed); the app polls it to tell a missing model from a lost core. `mcp.list({})` lists the servers as `{ name, description, status: 'connected' | 'failed', tools?, error? }`. `conversations.list({})` also names the conversations that are `working`: those with a live run of their own or of a subagent's, read from Pi Durable's task graph. Each one that starts or stops working sends `changed`.
 
 | Module | Served by | Methods | Events |
 | --- | --- | --- | --- |
 | `conversations` | The core | `list`, `select`, `create`, `project`, `update`, `snapshot`, `submit`, `cancel` | `changed`, `projectsChanged` |
-| `models` | The core | `readiness`, `settings`, `save`, `discover`, `test`, `composer`, `choose` | |
+| `models` | The core | `readiness`, `settings`, `save`, `discover`, `test`, `composer`, `choose`, `thinking` | |
 | `pins` | The core | `read`, `set`, `reorder` | |
 | `activity` | The core | `attach`, `poll`, `detach` | |
 | `ask` | The core | `answer` | |
 | `skills` | The core | `list`, `read` | |
-| `mcp` | The core | `list` | |
+| `mcp` | The core | `list`, `save`, `remove` | |
+| `web` | The core | `settings`, `save` | |
 | `memory` | The core | `files`, `read`, `write`, `remove`, `search` | `changed` |
 | `todo` | The core | `read` | `changed` |
 | `plan` | The core | `read`, `set` | `changed` |
@@ -186,9 +187,9 @@ A `Process` is `{ id, command, cwd, status, exitCode, signal, startedAt, endedAt
 
 The `models` module owns model configuration. `settings({})` returns `{ model, modelSource }`; `save(input)` writes `~/.wivyn/config.json` and applies it live. Model input accepts providers with an optional write-only `apiKey`; status replies never carry a key, and their schema rejects one. `discover` and `test` probe a provider without saving (errors are `ModelProbeCode`s such as `auth`, `url`, `timeout`). See [home settings](CONFIGURATION.md) for file formats and live update semantics.
 
-`composer({conversationId})` returns the conversation's model controls. `choose({conversationId, modelId, provider?})` changes only that conversation's native `pi.agent.model`; an unknown model is `unknown_model`.
+`composer({conversationId})` returns the conversation's model controls. `choose({conversationId, modelId, provider?, thinking?})` changes that conversation's native `pi.agent.model` (and resets `pi.agent.thinkingLevel` to the chosen model's default or explicit `thinking`); an unknown model is `unknown_model`. `thinking({conversationId, thinking})` changes only that conversation's `pi.agent.thinkingLevel` (`off`, `low`, `medium`, `high` or `max`).
 
-The value contains `conversationId`, configured `models` with `id`, `label`, and `provider`, nullable `current`, and nullable `context`. It never includes credentials, provider objects, transcripts, or native IDs. The gateway catalog contains the default and optional additional IDs from the same model configuration. Selection uses Pi Durable configure, persists in SQLite, survives startup and extension refresh, and falls back to the default when the configured catalog removes it. An already prepared generation retains its captured model. Composer disables model changes during an active turn.
+The value contains `conversationId`, configured `models` with `id`, `label`, `provider` and optional `reasoning`, nullable `current` and `currentProvider`, optional `thinking`, nullable `context`, and `images`. It never includes credentials, provider objects, transcripts, or native IDs. The gateway catalog contains the default and optional additional IDs from the same model configuration. Selection uses Pi Durable configure, persists in SQLite, survives startup and extension refresh, and falls back to the default when the configured catalog removes it. An already prepared generation retains its captured model. Composer disables model changes during an active turn.
 
 Context reads the active fork-aware native `conversation.context()`. `reportedTokens` is the newest applicable provider usage total after the latest head marker, or null. `estimatedTokens` sums Pi AI's message estimator after that report, or across all active messages if no report exists. `tokens` is their sum. This matches the pinned Pi Durable 1.2.0 compaction estimator, rather than lifetime spend or transcript-page size. `limit` is the actual configured runtime model window, currently the gateway adapter's conservative 32,768. Runtime defaults determine `compaction.enabled`, `blockingAt`, and nullable `backgroundAt`; `compacting` comes from `pi.live.compactions`. Threshold distance is an estimate, not a countdown guarantee. Pi also requires a compressible prefix and keeps recent content. The current default background threshold is negative for a 32k gateway window, which the UI displays as already reached. Newly rendered prompt changes can alter the next preparation's estimate.
 

@@ -11,10 +11,10 @@ import { openCore, until } from '../../testing/core.js';
 test('model settings persist multi-provider configurations privately, isolate credentials and change the live Harness model', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-model-settings-'));
   const home = join(directory, 'home');
-  const calls: { model: string; authorization: string | undefined }[] = [];
+  const calls: { model: string; authorization: string | undefined; reasoningEffort: string | undefined }[] = [];
   const server = createServer(async (request, response) => {
     let body = ''; for await (const chunk of request) body += chunk;
-    const input = JSON.parse(body); calls.push({ model: input.model, authorization: request.headers.authorization });
+    const input = JSON.parse(body); calls.push({ model: input.model, authorization: request.headers.authorization, reasoningEffort: input.reasoning_effort });
     const packet = (delta: object, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'settings', object: 'chat.completion.chunk', created: 1, model: input.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     response.end(packet({ role: 'assistant', content: `Model ${input.model}` }, null) + packet({}, 'stop') + 'data: [DONE]\n\n');
@@ -29,7 +29,7 @@ test('model settings persist multi-provider configurations privately, isolate cr
     const input: ModelInput = {
       providers: [
         { id: 'local-a', name: 'Local A', baseUrl, enabled: true, apiKey: keyA, models: [{ id: 'first', contextWindow: 64_000, maxTokens: 8_192, reasoning: false, images: false }] },
-        { id: 'local-b', name: 'Local B', baseUrl, enabled: true, apiKey: keyB, models: [{ id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, images: true }] },
+        { id: 'local-b', name: 'Local B', baseUrl, enabled: true, apiKey: keyB, models: [{ id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, thinking: 'high', images: true }] },
       ],
       defaultModel: { provider: 'local-a', modelId: 'first' },
       compaction: { enabled: true, thresholdPercent: 85 },
@@ -49,10 +49,16 @@ test('model settings persist multi-provider configurations privately, isolate cr
       providers: input.providers.map(p => ({ ...p, apiKey: undefined })),
       defaultModel: { provider: 'local-b', modelId: 'second' },
     });
-    await core.models.choose({ conversationId: id, modelId: 'second', provider: 'local-b' });
+    const switchedComposer = await core.models.choose({ conversationId: id, modelId: 'second', provider: 'local-b' });
+    assert.equal(switchedComposer.thinking, 'high');
     await send('second');
     assert.deepEqual(calls.map(call => call.model), ['first', 'second']);
     assert.deepEqual(calls.map(call => call.authorization), [`Bearer ${keyA}`, `Bearer ${keyB}`]);
+    assert.deepEqual(calls.map(call => call.reasoningEffort), [undefined, 'high']);
+    const lowered = await core.models.thinking({ conversationId: id, thinking: 'low' });
+    assert.equal(lowered.thinking, 'low');
+    await send('second-low');
+    assert.equal(calls.at(-1)?.reasoningEffort, 'low');
     await assert.rejects(core.models.save({
       ...input,
       providers: [{ ...input.providers[0]!, baseUrl: `http://127.0.0.1:${address.port}/v2`, apiKey: undefined }],
@@ -62,9 +68,15 @@ test('model settings persist multi-provider configurations privately, isolate cr
     core = await openCore(directory);
     assert.equal(await core.models.readiness({}), 'ready');
     assert.equal((await core.models.settings({})).model?.defaultModel.modelId, 'second');
+    assert.equal((await core.models.settings({})).model?.providers[1]?.models[0]?.thinking, 'high');
+    assert.equal((await core.models.composer({ conversationId: id })).thinking, 'low');
     await send('reopened');
     assert.equal(calls.at(-1)?.model, 'second');
     assert.equal(calls.at(-1)?.authorization, `Bearer ${keyB}`);
+    assert.equal(calls.at(-1)?.reasoningEffort, 'low');
+    await core.models.thinking({ conversationId: id, thinking: 'off' });
+    await send('second-off');
+    assert.equal(calls.at(-1)?.reasoningEffort, undefined);
     assert.equal(models.methods.settings.output.safeParse({ ...result, model: { ...result.model!, providers: input.providers } }).success, false);
   } finally { await core.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); await rm(directory, { recursive: true, force: true }); }
 });

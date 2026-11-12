@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AgentDoc, configure, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
-import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, ModuleError, type ConversationMetadata, type ConversationUpdate, type MessageImage, type Submission, type TranscriptPage, type Turn } from '@wivyn/protocol';
+import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, ModuleError, ThinkingLevelSchema, type ConversationMetadata, type ConversationUpdate, type MessageImage, type Submission, type ThinkingLevel, type TranscriptPage, type Turn } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { inputOf, waitingImages } from './input.js';
 import { projectBranch, projectDirectory } from './project.js';
@@ -156,20 +156,31 @@ export default defineModule(ctx => {
    * model Models picks for it. All of them are configured before the first submit starts scheduling. A child keeps the
    * agent its Module gave it and is driven by that Module, so it is left alone.
    */
-  async function configureAll() {
+  async function configureAll(previousThinking?: ReadonlyMap<string, ThinkingLevel>) {
     const handles: Conversation[] = [];
     for (const entry of await owned()) {
       const { conversation } = await find(entry.conversationId);
       if ((await ledger(conversation)).conversationId !== entry.conversationId) throw new Error('invalid_ledger_mapping');
-      await configureOne(conversation);
+      await configureOne(conversation, previousThinking);
       handles.push(conversation);
     }
     return handles;
   }
-  async function configureOne(conversation: Conversation) {
+  async function configureOne(conversation: Conversation, previousThinking?: ReadonlyMap<string, ThinkingLevel>) {
     const agent = await harness().snapshot(AgentDoc, conversation.id, context);
     const model = models().modelFor(agent?.model);
-    const change = { ...(agent?.extensions ? { extensions: null } : {}), ...(agent?.tools ? { tools: null } : {}), ...(model && model !== agent?.model ? { model } : {}) };
+    const switchedModel = Boolean(model && (model.provider !== agent?.model?.provider || model.modelId !== agent?.model?.modelId));
+    const parsedThinking = ThinkingLevelSchema.safeParse(agent?.thinkingLevel);
+    const savedThinking = parsedThinking.success ? parsedThinking.data : undefined;
+    const previousDefault = agent?.model ? previousThinking?.get(`${agent.model.provider}/${agent.model.modelId}`) : undefined;
+    const followsDefault = switchedModel || savedThinking === undefined || (previousDefault !== undefined && savedThinking === previousDefault);
+    const thinkingLevel = models().thinkingFor(model, followsDefault ? undefined : savedThinking);
+    const change = {
+      ...(agent?.extensions ? { extensions: null } : {}),
+      ...(agent?.tools ? { tools: null } : {}),
+      ...(switchedModel && model ? { model } : {}),
+      ...(model && thinkingLevel !== agent?.thinkingLevel ? { thinkingLevel } : {}),
+    };
     if (Object.keys(change).length) await conversation.configure(change, context);
   }
 
@@ -402,7 +413,8 @@ export default defineModule(ctx => {
         const cwd = requestedCwd === undefined ? null : await projectDirectory(requestedCwd);
         const entry = { ...newEntry(conversationId), project: cwd ? { cwd, branch: null } : null };
         const model = models().modelFor(undefined);
-        await harness().createConversation({ ownership: { kind: 'ownerless' }, ...(model ? { agent: { model } } : {}), init: async (tx, nativeId) => {
+        const thinkingLevel = models().thinkingFor(model);
+        await harness().createConversation({ ownership: { kind: 'ownerless' }, ...(model ? { agent: { model, thinkingLevel } } : {}), init: async (tx, nativeId) => {
           (await tx.doc(Admissions, nativeId)).conversationId = conversationId;
           if (cwd) await configure(tx, nativeId, { cwd });
           const index = await tx.doc(Registry);
@@ -431,7 +443,7 @@ export default defineModule(ctx => {
     async start() {
       await bootstrap();
       await configureAll();
-      models().onChange(async () => { await configureAll(); });
+      models().onChange(async previousThinking => { await configureAll(previousThinking); });
       graph = await harness().watchTaskGraph(context);
       await track(graph.value.tasks);
       graph.start(value => track(value.tasks));

@@ -21,7 +21,6 @@ struct Composer: View {
   private enum Panel { case project, context, model, thinking }
 
   @Environment(Session.self) private var session
-  @AppStorage(Thinking.key) private var thinking = Thinking.medium
   @State private var attachmentNotice: String?
   @State private var focused = false
   @State private var dropping = false
@@ -65,6 +64,10 @@ struct Composer: View {
   private var model: ComposerModel? {
     guard let composer = conversation.composer else { return nil }
     return composer.models.first { $0.id == composer.current && (composer.currentProvider == nil || $0.provider == composer.currentProvider) }
+  }
+  private var thinking: Thinking { Thinking(conversation.composer?.thinking) }
+  private var thinkingBinding: Binding<Thinking> {
+    Binding(get: { thinking }, set: { session.setThinking($0) })
   }
 
   var body: some View {
@@ -262,14 +265,14 @@ struct Composer: View {
         .floating(panel == .model, edge: .trailing, close: close) {
           ModelPanel(models: composer.models, current: model, manage: { panel = nil; session.openSettings(.models) }) { session.choose($0); panel = nil }
         }
-        if model != nil {
+        if let model, model.reasoning != false {
           RailRule()
           RailButton(active: panel == .thinking, help: "回答前想多久", action: { toggle(.thinking) }) {
             ThinkingMeter(level: thinking)
             Text(thinking.title).foregroundStyle(Palette.ink2)
           }
           .accessibilityLabel("Thinking \(thinking.title)")
-          .floating(panel == .thinking, edge: .trailing, close: close) { ThinkingPanel(level: $thinking) }
+          .floating(panel == .thinking, edge: .trailing, close: close) { ThinkingPanel(level: thinkingBinding) }
         }
       }
     }

@@ -26,7 +26,7 @@ struct SettingsNav: View {
       .padding(.top, 6)
 
       GroupLabel(title: "设置")
-      ForEach(SettingsSection.allCases.filter { session.design || ($0 != .web && $0 != .motion) }) { section in
+      ForEach(SettingsSection.allCases.filter { session.design || $0 != .motion }) { section in
         SidebarAction(title: section.title, symbol: section.symbol, shortcut: nil, selected: session.section == section) { session.section = section }
       }
       Spacer(minLength: 0)

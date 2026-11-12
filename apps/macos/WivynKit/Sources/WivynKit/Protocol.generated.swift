@@ -661,16 +661,18 @@ public struct ComposerModel: Codable, Hashable, Sendable {
   public var provider: String
   public var providerName: String?
   public var contextWindow: Int?
+  public var reasoning: Bool?
 
-  public init(id: String, label: String, provider: String, providerName: String? = nil, contextWindow: Int? = nil) {
+  public init(id: String, label: String, provider: String, providerName: String? = nil, contextWindow: Int? = nil, reasoning: Bool? = nil) {
     self.id = id
     self.label = label
     self.provider = provider
     self.providerName = providerName
     self.contextWindow = contextWindow
+    self.reasoning = reasoning
   }
 
-  enum CodingKeys: String, CodingKey { case id; case label; case provider; case providerName; case contextWindow }
+  enum CodingKeys: String, CodingKey { case id; case label; case provider; case providerName; case contextWindow; case reasoning }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -679,6 +681,7 @@ public struct ComposerModel: Codable, Hashable, Sendable {
     provider = try container.decode(String.self, forKey: .provider)
     providerName = try container.decodeIfPresent(String.self, forKey: .providerName)
     contextWindow = try container.decodeIfPresent(Int.self, forKey: .contextWindow)
+    reasoning = try container.decodeIfPresent(Bool.self, forKey: .reasoning)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -688,6 +691,7 @@ public struct ComposerModel: Codable, Hashable, Sendable {
     try container.encode(provider, forKey: .provider)
     try container.encodeIfPresent(providerName, forKey: .providerName)
     try container.encodeIfPresent(contextWindow, forKey: .contextWindow)
+    try container.encodeIfPresent(reasoning, forKey: .reasoning)
   }
 }
 
@@ -696,19 +700,21 @@ public struct ComposerValue: Codable, Hashable, Sendable {
   public var models: [WivynKit.ComposerModel]
   public var current: String?
   public var currentProvider: String?
+  public var thinking: WivynKit.ThinkingLevel?
   public var context: WivynKit.ComposerContext?
   public var images: Bool
 
-  public init(conversationId: String, models: [WivynKit.ComposerModel], current: String? = nil, currentProvider: String? = nil, context: WivynKit.ComposerContext? = nil, images: Bool) {
+  public init(conversationId: String, models: [WivynKit.ComposerModel], current: String? = nil, currentProvider: String? = nil, thinking: WivynKit.ThinkingLevel? = nil, context: WivynKit.ComposerContext? = nil, images: Bool) {
     self.conversationId = conversationId
     self.models = models
     self.current = current
     self.currentProvider = currentProvider
+    self.thinking = thinking
     self.context = context
     self.images = images
   }
 
-  enum CodingKeys: String, CodingKey { case conversationId; case models; case current; case currentProvider; case context; case images }
+  enum CodingKeys: String, CodingKey { case conversationId; case models; case current; case currentProvider; case thinking; case context; case images }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -716,6 +722,7 @@ public struct ComposerValue: Codable, Hashable, Sendable {
     models = try container.decode([WivynKit.ComposerModel].self, forKey: .models)
     current = try container.decodeIfPresent(String.self, forKey: .current)
     currentProvider = try container.decodeIfPresent(String.self, forKey: .currentProvider)
+    thinking = try container.decodeIfPresent(WivynKit.ThinkingLevel.self, forKey: .thinking)
     context = try container.decodeIfPresent(WivynKit.ComposerContext.self, forKey: .context)
     images = try container.decode(Bool.self, forKey: .images)
   }
@@ -726,6 +733,7 @@ public struct ComposerValue: Codable, Hashable, Sendable {
     try container.encode(models, forKey: .models)
     try container.encode(current, forKey: .current)
     try container.encodeIfPresent(currentProvider, forKey: .currentProvider)
+    try container.encodeIfPresent(thinking, forKey: .thinking)
     try container.encode(context, forKey: .context)
     try container.encode(images, forKey: .images)
   }
@@ -737,18 +745,20 @@ public struct ConfiguredModel: Codable, Hashable, Sendable {
   public var contextWindow: Int
   public var maxTokens: Int
   public var reasoning: Bool
+  public var thinking: WivynKit.ThinkingLevel?
   public var images: Bool
 
-  public init(id: String, label: String? = nil, contextWindow: Int, maxTokens: Int, reasoning: Bool, images: Bool) {
+  public init(id: String, label: String? = nil, contextWindow: Int, maxTokens: Int, reasoning: Bool, thinking: WivynKit.ThinkingLevel? = nil, images: Bool) {
     self.id = id
     self.label = label
     self.contextWindow = contextWindow
     self.maxTokens = maxTokens
     self.reasoning = reasoning
+    self.thinking = thinking
     self.images = images
   }
 
-  enum CodingKeys: String, CodingKey { case id; case label; case contextWindow; case maxTokens; case reasoning; case images }
+  enum CodingKeys: String, CodingKey { case id; case label; case contextWindow; case maxTokens; case reasoning; case thinking; case images }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -757,6 +767,7 @@ public struct ConfiguredModel: Codable, Hashable, Sendable {
     contextWindow = try container.decode(Int.self, forKey: .contextWindow)
     maxTokens = try container.decode(Int.self, forKey: .maxTokens)
     reasoning = try container.decode(Bool.self, forKey: .reasoning)
+    thinking = try container.decodeIfPresent(WivynKit.ThinkingLevel.self, forKey: .thinking)
     images = try container.decode(Bool.self, forKey: .images)
   }
 
@@ -767,6 +778,7 @@ public struct ConfiguredModel: Codable, Hashable, Sendable {
     try container.encode(contextWindow, forKey: .contextWindow)
     try container.encode(maxTokens, forKey: .maxTokens)
     try container.encode(reasoning, forKey: .reasoning)
+    try container.encodeIfPresent(thinking, forKey: .thinking)
     try container.encode(images, forKey: .images)
   }
 }
@@ -1129,26 +1141,57 @@ public struct FileSkill: Codable, Hashable, Sendable {
   }
 }
 
+public struct McpMutation: Codable, Hashable, Sendable {
+  public var servers: [WivynKit.McpServer]
+  public var pending: [String]
+  public var stale: Bool
+
+  public init(servers: [WivynKit.McpServer], pending: [String], stale: Bool) {
+    self.servers = servers
+    self.pending = pending
+    self.stale = stale
+  }
+
+  enum CodingKeys: String, CodingKey { case servers; case pending; case stale }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    servers = try container.decode([WivynKit.McpServer].self, forKey: .servers)
+    pending = try container.decode([String].self, forKey: .pending)
+    stale = try container.decode(Bool.self, forKey: .stale)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(servers, forKey: .servers)
+    try container.encode(pending, forKey: .pending)
+    try container.encode(stale, forKey: .stale)
+  }
+}
+
 public struct McpServer: Codable, Hashable, Sendable {
   public var name: String
   public var description: String
   public var status: Status
+  public var tools: Int?
   public var error: String?
 
-  public init(name: String, description: String, status: Status, error: String? = nil) {
+  public init(name: String, description: String, status: Status, tools: Int? = nil, error: String? = nil) {
     self.name = name
     self.description = description
     self.status = status
+    self.tools = tools
     self.error = error
   }
 
-  enum CodingKeys: String, CodingKey { case name; case description; case status; case error }
+  enum CodingKeys: String, CodingKey { case name; case description; case status; case tools; case error }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     name = try container.decode(String.self, forKey: .name)
     description = try container.decode(String.self, forKey: .description)
     status = try container.decode(Status.self, forKey: .status)
+    tools = try container.decodeIfPresent(Int.self, forKey: .tools)
     error = try container.decodeIfPresent(String.self, forKey: .error)
   }
 
@@ -1157,6 +1200,7 @@ public struct McpServer: Codable, Hashable, Sendable {
     try container.encode(name, forKey: .name)
     try container.encode(description, forKey: .description)
     try container.encode(status, forKey: .status)
+    try container.encodeIfPresent(tools, forKey: .tools)
     try container.encodeIfPresent(error, forKey: .error)
   }
 
@@ -1955,6 +1999,14 @@ public struct Submission: Codable, Hashable, Sendable {
   }
 }
 
+public enum ThinkingLevel: String, Codable, Hashable, Sendable, CaseIterable {
+  case off = "off"
+  case low = "low"
+  case medium = "medium"
+  case high = "high"
+  case max = "max"
+}
+
 public struct Todo: Codable, Hashable, Sendable {
   public var content: String
   public var status: Status
@@ -2456,6 +2508,81 @@ public enum TurnCancelOutcome: Codable, Hashable, Sendable {
   }
 }
 
+public typealias WebBaseUrl = String
+
+public struct WebInput: Codable, Hashable, Sendable {
+  public var provider: WivynKit.WebProvider
+  public var apiKey: String?
+  public var baseUrl: WivynKit.WebBaseUrl?
+
+  public init(provider: WivynKit.WebProvider, apiKey: String? = nil, baseUrl: WivynKit.WebBaseUrl? = nil) {
+    self.provider = provider
+    self.apiKey = apiKey
+    self.baseUrl = baseUrl
+  }
+
+  enum CodingKeys: String, CodingKey { case provider; case apiKey; case baseUrl }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    provider = try container.decode(WivynKit.WebProvider.self, forKey: .provider)
+    apiKey = try container.decodeIfPresent(String.self, forKey: .apiKey)
+    baseUrl = try container.decodeIfPresent(WivynKit.WebBaseUrl.self, forKey: .baseUrl)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(provider, forKey: .provider)
+    try container.encodeIfPresent(apiKey, forKey: .apiKey)
+    try container.encodeIfPresent(baseUrl, forKey: .baseUrl)
+  }
+}
+
+public enum WebProvider: String, Codable, Hashable, Sendable, CaseIterable {
+  case brave = "brave"
+  case tavily = "tavily"
+  case exa = "exa"
+  case searxng = "searxng"
+}
+
+public struct WebSettingsValue: Codable, Hashable, Sendable {
+  public var provider: WivynKit.WebProvider
+  public var configured: Bool
+  public var source: Source
+  public var baseUrl: WivynKit.WebBaseUrl?
+
+  public init(provider: WivynKit.WebProvider, configured: Bool, source: Source, baseUrl: WivynKit.WebBaseUrl? = nil) {
+    self.provider = provider
+    self.configured = configured
+    self.source = source
+    self.baseUrl = baseUrl
+  }
+
+  enum CodingKeys: String, CodingKey { case provider; case configured; case source; case baseUrl }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    provider = try container.decode(WivynKit.WebProvider.self, forKey: .provider)
+    configured = try container.decode(Bool.self, forKey: .configured)
+    source = try container.decode(Source.self, forKey: .source)
+    baseUrl = try container.decodeIfPresent(WivynKit.WebBaseUrl.self, forKey: .baseUrl)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(provider, forKey: .provider)
+    try container.encode(configured, forKey: .configured)
+    try container.encode(source, forKey: .source)
+    try container.encodeIfPresent(baseUrl, forKey: .baseUrl)
+  }
+
+  public enum Source: String, Codable, Hashable, Sendable, CaseIterable {
+    case file = "file"
+    case environment = "environment"
+    case none = "none"
+  }
+}
+
 public enum Modules {
   public enum Activity {
     public enum Attach: Method {
@@ -2830,6 +2957,58 @@ public enum Modules {
       public typealias Input = Empty
       public typealias Output = [WivynKit.McpServer]
     }
+
+    public enum Save: Method {
+      public static let module = "mcp"
+      public static let method = "save"
+      public typealias Output = WivynKit.McpMutation
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var json: String
+
+        public init(json: String) {
+          self.json = json
+        }
+
+        enum CodingKeys: String, CodingKey { case json }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          json = try container.decode(String.self, forKey: .json)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(json, forKey: .json)
+        }
+      }
+    }
+
+    public enum Remove: Method {
+      public static let module = "mcp"
+      public static let method = "remove"
+      public typealias Output = WivynKit.McpMutation
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var name: String
+
+        public init(name: String) {
+          self.name = name
+        }
+
+        enum CodingKeys: String, CodingKey { case name }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          name = try container.decode(String.self, forKey: .name)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(name, forKey: .name)
+        }
+      }
+    }
   }
 
   public enum Memory {
@@ -3095,20 +3274,23 @@ public enum Modules {
         public var conversationId: String
         public var modelId: String
         public var provider: String?
+        public var thinking: WivynKit.ThinkingLevel?
 
-        public init(conversationId: String, modelId: String, provider: String? = nil) {
+        public init(conversationId: String, modelId: String, provider: String? = nil, thinking: WivynKit.ThinkingLevel? = nil) {
           self.conversationId = conversationId
           self.modelId = modelId
           self.provider = provider
+          self.thinking = thinking
         }
 
-        enum CodingKeys: String, CodingKey { case conversationId; case modelId; case provider }
+        enum CodingKeys: String, CodingKey { case conversationId; case modelId; case provider; case thinking }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           conversationId = try container.decode(String.self, forKey: .conversationId)
           modelId = try container.decode(String.self, forKey: .modelId)
           provider = try container.decodeIfPresent(String.self, forKey: .provider)
+          thinking = try container.decodeIfPresent(WivynKit.ThinkingLevel.self, forKey: .thinking)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -3116,6 +3298,37 @@ public enum Modules {
           try container.encode(conversationId, forKey: .conversationId)
           try container.encode(modelId, forKey: .modelId)
           try container.encodeIfPresent(provider, forKey: .provider)
+          try container.encodeIfPresent(thinking, forKey: .thinking)
+        }
+      }
+    }
+
+    public enum Thinking: Method {
+      public static let module = "models"
+      public static let method = "thinking"
+      public typealias Output = WivynKit.ComposerValue
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var conversationId: String
+        public var thinking: WivynKit.ThinkingLevel
+
+        public init(conversationId: String, thinking: WivynKit.ThinkingLevel) {
+          self.conversationId = conversationId
+          self.thinking = thinking
+        }
+
+        enum CodingKeys: String, CodingKey { case conversationId; case thinking }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          conversationId = try container.decode(String.self, forKey: .conversationId)
+          thinking = try container.decode(WivynKit.ThinkingLevel.self, forKey: .thinking)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(conversationId, forKey: .conversationId)
+          try container.encode(thinking, forKey: .thinking)
         }
       }
     }
@@ -3586,6 +3799,22 @@ public enum Modules {
           try container.encode(files, forKey: .files)
         }
       }
+    }
+  }
+
+  public enum Web {
+    public enum Settings: Method {
+      public static let module = "web"
+      public static let method = "settings"
+      public typealias Input = Empty
+      public typealias Output = WivynKit.WebSettingsValue
+    }
+
+    public enum Save: Method {
+      public static let module = "web"
+      public static let method = "save"
+      public typealias Input = WivynKit.WebInput
+      public typealias Output = WivynKit.WebSettingsValue
     }
   }
 }

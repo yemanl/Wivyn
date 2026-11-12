@@ -7,12 +7,17 @@ export const ModelBaseUrlSchema = z.url().max(2048).refine(value => {
   return !url.username && !url.password && !url.search && !url.hash && (url.protocol === 'https:' || url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
 });
 
+export const ThinkingLevelSchema = z.enum(['off', 'low', 'medium', 'high', 'max']);
+export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
+
 export const ConfiguredModelSchema = z.strictObject({
   id: z.string().trim().min(1).max(200),
   label: z.string().trim().min(1).max(200).optional(),
   contextWindow: z.number().int().min(4_096).max(4_000_000),
   maxTokens: z.number().int().min(256).max(256_000),
   reasoning: z.boolean().default(false),
+  /** Default thinking level when a conversation picks this reasoning model. */
+  thinking: ThinkingLevelSchema.optional(),
   /** The model sees images, so a message may carry them. */
   images: z.boolean().default(false),
 }).refine(value => value.maxTokens < value.contextWindow);
@@ -90,7 +95,13 @@ export const FileSkillSchema = z.strictObject({
   scope: z.enum(['global', 'project']).optional(),
   commands: z.array(z.string().max(100)).max(64).optional(),
 });
-export const McpServerSchema = z.strictObject({ name: z.string().max(200), description: z.string().max(2000), status: z.enum(['connected', 'failed']), error: z.string().max(500).optional() });
+export const McpServerSchema = z.strictObject({
+  name: z.string().max(200),
+  description: z.string().max(2000),
+  status: z.enum(['connected', 'failed']),
+  tools: z.number().int().nonnegative().optional(),
+  error: z.string().max(500).optional(),
+});
 /** The model half of Settings; Skills come from Skills. */
 export const ModelSettingsSchema = z.strictObject({ model: ModelStatusSchema, modelSource: z.enum(['file', 'environment', 'none']) });
 export type ModelSettings = z.infer<typeof ModelSettingsSchema>;
@@ -113,6 +124,7 @@ export const ComposerModelSchema = z.strictObject({
   provider: z.string().min(1).max(100),
   providerName: z.string().min(1).max(100).optional(),
   contextWindow: z.number().int().min(4_096).max(4_000_000).optional(),
+  reasoning: z.boolean().optional(),
 });
 const tokens = z.number().int().nonnegative().safe();
 export const ComposerContextSchema = z.strictObject({
@@ -125,6 +137,7 @@ export const ComposerValueSchema = z.strictObject({
   models: z.array(ComposerModelSchema).max(256),
   current: z.string().min(1).max(200).nullable(),
   currentProvider: z.string().min(1).max(100).nullable().optional(),
+  thinking: ThinkingLevelSchema.optional(),
   context: ComposerContextSchema.nullable(),
   /** Whether the conversation's model sees images, so a message may carry them. */
   images: z.boolean(),
@@ -143,6 +156,7 @@ export const models = defineContract({
     discover: { input: ModelProbeInputSchema, output: z.array(z.string().min(1).max(200)).max(256) },
     test: { input: ModelProbeInputSchema.refine(value => value.modelId.length > 0), output: z.null() },
     composer: { input: conversation, output: ComposerValueSchema },
-    choose: { input: conversation.extend({ modelId: z.string().min(1).max(200), provider: z.string().min(1).max(100).optional() }), output: ComposerValueSchema },
+    choose: { input: conversation.extend({ modelId: z.string().min(1).max(200), provider: z.string().min(1).max(100).optional(), thinking: ThinkingLevelSchema.optional() }), output: ComposerValueSchema },
+    thinking: { input: conversation.extend({ thinking: ThinkingLevelSchema }), output: ComposerValueSchema },
   },
 });

@@ -62,18 +62,18 @@ enum DesignFixtures {
   /// The models on offer and how full each sample's context is: roomy, about to be folded, being folded.
   static func composer(_ index: Int) -> ComposerValue {
     let models = [
-      ComposerModel(id: "claude-fable-5-2", label: "Fable 5.2", provider: "anthropic", providerName: "Anthropic", contextWindow: 1_000_000),
-      ComposerModel(id: "claude-opus-5-5", label: "Opus 5.5", provider: "anthropic", providerName: "Anthropic", contextWindow: 200_000),
-      ComposerModel(id: "claude-haiku-5-5", label: "Haiku 5.5", provider: "anthropic", providerName: "Anthropic", contextWindow: 200_000),
-      ComposerModel(id: "gpt-5", label: "GPT-5", provider: "openai", providerName: "OpenAI", contextWindow: 400_000),
-      ComposerModel(id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", provider: "google", providerName: "Google", contextWindow: 1_000_000),
-      ComposerModel(id: "deepseek-reasoner", label: "DeepSeek R1", provider: "deepseek", providerName: "DeepSeek", contextWindow: 64_000),
-      ComposerModel(id: "qwen3-coder", label: "Qwen3 Coder", provider: "ollama", providerName: "本机 Ollama", contextWindow: 256_000),
+      ComposerModel(id: "claude-fable-5-2", label: "Fable 5.2", provider: "anthropic", providerName: "Anthropic", contextWindow: 1_000_000, reasoning: true),
+      ComposerModel(id: "claude-opus-5-5", label: "Opus 5.5", provider: "anthropic", providerName: "Anthropic", contextWindow: 200_000, reasoning: true),
+      ComposerModel(id: "claude-haiku-5-5", label: "Haiku 5.5", provider: "anthropic", providerName: "Anthropic", contextWindow: 200_000, reasoning: false),
+      ComposerModel(id: "gpt-5", label: "GPT-5", provider: "openai", providerName: "OpenAI", contextWindow: 400_000, reasoning: true),
+      ComposerModel(id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", provider: "google", providerName: "Google", contextWindow: 1_000_000, reasoning: true),
+      ComposerModel(id: "deepseek-reasoner", label: "DeepSeek R1", provider: "deepseek", providerName: "DeepSeek", contextWindow: 64_000, reasoning: true),
+      ComposerModel(id: "qwen3-coder", label: "Qwen3 Coder", provider: "ollama", providerName: "本机 Ollama", contextWindow: 256_000, reasoning: false),
     ]
     let tokens = [76_400, 21_800, 0, 172_300, 9_600, 131_000][min(index, 5)]
     let context = ComposerContext(tokens: tokens, reportedTokens: tokens, estimatedTokens: tokens, limit: 200_000,
       compaction: .init(enabled: true, blockingAt: 184_000, backgroundAt: 170_000), compacting: index == 5)
-    return ComposerValue(conversationId: conversations[min(index, 5)].conversationId, models: models, current: "claude-opus-5-5", currentProvider: "anthropic", context: context, images: true)
+    return ComposerValue(conversationId: conversations[min(index, 5)].conversationId, models: models, current: "claude-opus-5-5", currentProvider: "anthropic", thinking: .high, context: context, images: true)
   }
 
   static let skills = [

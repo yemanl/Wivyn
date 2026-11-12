@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { createModels, createProvider } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import type { Models } from '@earendil-works/pi-ai/models';
-import { ModelInputSchema, ModuleError, type AgentReadiness, type CompactionPreference, type ModelInput, type ModelStatus } from '@wivyn/protocol';
+import { ModelInputSchema, ModuleError, type AgentReadiness, type CompactionPreference, type ModelInput, type ModelStatus, type ThinkingLevel } from '@wivyn/protocol';
 import { ModelProbeError } from './probe.js';
 
 export const GATEWAY_CONTEXT_WINDOW = 32_768;
@@ -18,6 +18,7 @@ export type ProviderConfiguration = {
   readiness: AgentReadiness;
   model: { provider: string; modelId: string } | undefined;
   compaction: CompactionPreference;
+  thinking: ReadonlyMap<string, ThinkingLevel>;
 };
 
 /** Where the configuration came from: an input, or the reason there is none to use. */
@@ -25,11 +26,12 @@ type Source = ModelInput | 'not_configured' | 'misconfigured';
 
 export function providerConfiguration(input: Source): ProviderConfiguration {
   const models = createModels();
-  if (input === 'not_configured' || input === 'misconfigured') return { models, readiness: input, model: undefined, compaction: DEFAULT_COMPACTION };
+  const thinking = new Map<string, ThinkingLevel>();
+  if (input === 'not_configured' || input === 'misconfigured') return { models, readiness: input, model: undefined, compaction: DEFAULT_COMPACTION, thinking };
   const enabled = input.providers.filter(item => item.enabled);
   const defaultProvider = enabled.find(item => item.id === input.defaultModel.provider);
-  if (!defaultProvider || !defaultProvider.models.some(item => item.id === input.defaultModel.modelId)) return { models, readiness: 'misconfigured', model: undefined, compaction: input.compaction };
-  if (!defaultProvider.apiKey?.trim()) return { models, readiness: 'not_configured', model: undefined, compaction: input.compaction };
+  if (!defaultProvider || !defaultProvider.models.some(item => item.id === input.defaultModel.modelId)) return { models, readiness: 'misconfigured', model: undefined, compaction: input.compaction, thinking };
+  if (!defaultProvider.apiKey?.trim()) return { models, readiness: 'not_configured', model: undefined, compaction: input.compaction, thinking };
   const baseApi = openAICompletionsApi();
   // A provider redirect must never carry the key to another host.
   const api = {
@@ -42,6 +44,9 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
     const key = item.apiKey?.trim();
     if (!key) continue;
     const baseUrl = new URL(item.baseUrl).href;
+    for (const model of item.models) {
+      thinking.set(`${item.id}/${model.id}`, model.reasoning ? (model.thinking ?? 'medium') : 'off');
+    }
     models.setProvider(createProvider({
       id: item.id,
       name: item.name,
@@ -54,7 +59,7 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
       api,
     }));
   }
-  return { models, readiness: 'ready', model: { ...input.defaultModel }, compaction: input.compaction };
+  return { models, readiness: 'ready', model: { ...input.defaultModel }, compaction: input.compaction, thinking };
 }
 
 /**
