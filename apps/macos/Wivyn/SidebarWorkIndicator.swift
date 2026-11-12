@@ -8,7 +8,8 @@ final class SidebarWorkClock {
   @ObservationIgnored private var elapsed = 0.0
   @ObservationIgnored private var started = Date.now
   @ObservationIgnored private var cachedTime: TimeInterval?
-  @ObservationIgnored private var cachedPath: CGPath?
+  @ObservationIgnored private var cachedReduced = false
+  @ObservationIgnored private var cachedFrame: SidebarWorkGeometry.Frame?
 
   func setRunning(_ running: Bool, at date: Date = .now) {
     guard running != isRunning else { return }
@@ -17,13 +18,15 @@ final class SidebarWorkClock {
     isRunning = running
   }
 
-  func path(at date: Date, reduced: Bool) -> CGPath {
+  func frame(at date: Date, reduced: Bool) -> SidebarWorkGeometry.Frame {
     let time = reduced ? 0 : elapsed + (isRunning ? max(0, date.timeIntervalSince(started)) : 0)
-    if time == cachedTime, let cachedPath { return cachedPath }
-    let path = SidebarWorkGeometry.path(at: time, scale: Metrics.sidebarWorkScale, minimumWidth: Metrics.sidebarWorkHairline)
+    if time == cachedTime, reduced == cachedReduced, let cachedFrame { return cachedFrame }
+    let frame = SidebarWorkGeometry.frame(at: time, scale: Metrics.sidebarWorkScale,
+      minimumWidth: Metrics.sidebarWorkHairline, sheenLength: reduced ? 0 : Metrics.sidebarWorkSheenLength)
     cachedTime = time
-    cachedPath = path
-    return path
+    cachedReduced = reduced
+    cachedFrame = frame
+    return frame
   }
 }
 
@@ -44,10 +47,21 @@ struct SidebarWorkIndicator: View {
           .transition(.opacity)
       } else {
         TimelineView(.animation(paused: !visible || !clock.isRunning || reduceMotion)) { timeline in
-          let path = clock.path(at: timeline.date, reduced: reduceMotion)
+          let frame = clock.frame(at: timeline.date, reduced: reduceMotion)
           Canvas { context, size in
             context.translateBy(x: size.width / 2, y: size.height / 2 + Metrics.sidebarWorkBaseline)
-            context.fill(Path(path), with: .color(Palette.wisteriaInk))
+            context.fill(Path(frame.path), with: .color(Palette.wisteriaInk))
+            for light in frame.sheen {
+              let shading = GraphicsContext.Shading.linearGradient(Self.sheen, startPoint: light.start, endPoint: light.end)
+              context.drawLayer { halo in
+                halo.opacity = light.opacity * 0.38
+                halo.addFilter(.blur(radius: Metrics.sidebarWorkSheenBlur))
+                halo.fill(Path(light.path), with: shading)
+              }
+              var ink = context
+              ink.opacity = light.opacity
+              ink.fill(Path(light.path), with: shading)
+            }
           }
         }
         .transition(.opacity)
@@ -61,4 +75,13 @@ struct SidebarWorkIndicator: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(open ? "等你看" : "进行中")
   }
+
+  private static let sheen = Gradient(stops: [
+    .init(color: Palette.sidebarWorkLight.opacity(0), location: 0),
+    .init(color: Palette.sidebarWorkLight.opacity(0.55), location: 0.32),
+    .init(color: Palette.sidebarWorkLight, location: 0.64),
+    .init(color: Palette.sidebarWorkSilver, location: 0.78),
+    .init(color: Palette.sidebarWorkLight.opacity(0.85), location: 0.90),
+    .init(color: Palette.sidebarWorkLight.opacity(0), location: 1),
+  ])
 }

@@ -45,6 +45,9 @@ enum Palette {
   /// The ink sealed in the title's ends: the one place the dark theme lets wisteria run deep, and the light it holds.
   static let mist = Color(light: (0.560, 0.150, 292), dark: (0.600, 0.180, 293))
   static let glow = Color(light: (0.760, 0.090, 296), dark: (0.880, 0.075, 300))
+  /// A narrow silver reflection with a violet tail, carried only by the working sidebar vine.
+  static let sidebarWorkLight = Color(light: (0.720, 0.125, 290), dark: (0.800, 0.110, 290))
+  static let sidebarWorkSilver = Color(light: (0.950, 0.025, 285), dark: (0.975, 0.022, 285))
 
   // The thumb of a switch: white by day, ivory like the words at night.
   static let thumb = Color(light: (0.995, 0.003, 302), dark: (0.905, 0.014, 85))
@@ -115,6 +118,8 @@ enum Metrics {
   static let sidebarWorkScale = 0.094
   static let sidebarWorkHairline = 0.82
   static let sidebarWorkBaseline: CGFloat = 1
+  static let sidebarWorkSheenLength = 0.28
+  static let sidebarWorkSheenBlur: CGFloat = 0.7
 }
 
 /// The second voice: a serif for the few words that name things (section labels, project names, seals), against the

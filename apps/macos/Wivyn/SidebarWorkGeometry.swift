@@ -12,6 +12,17 @@ enum SidebarWorkGeometry {
     let points: [Point]
     let pressure: Pressure
     var growth = 1.0
+    var lightDelay = 0.0
+  }
+  struct Sheen {
+    let path: CGPath
+    let start: CGPoint
+    let end: CGPoint
+    let opacity: Double
+  }
+  struct Frame {
+    let path: CGPath
+    let sheen: [Sheen]
   }
 
   static func strands(at time: TimeInterval) -> [Strand] {
@@ -31,8 +42,8 @@ enum SidebarWorkGeometry {
     let right = petal(rightPetal, root: upper[9], growth: growth[1], time: t)
     let left = petal(leftPetal, root: upper[9], growth: growth[2], time: t, reversed: true)
     let pendant = petal(terminal, root: right[9], growth: growth[3], time: t)
-    for (points, g) in [(upper, growth[0]), (left, growth[2]), (right, growth[1]), (pendant, growth[3])] where g > 0.0001 {
-      result.append(Strand(points: points, pressure: .petal, growth: g))
+    for (index, petal) in [(upper, growth[0]), (left, growth[2]), (right, growth[1]), (pendant, growth[3])].enumerated() where petal.1 > 0.0001 {
+      result.append(Strand(points: petal.0, pressure: .petal, growth: petal.1, lightDelay: 0.58 + Double(index) * 0.075))
     }
     return result
   }
@@ -40,7 +51,12 @@ enum SidebarWorkGeometry {
   /// Filled outlines preserve the pressure and tapered tips. The optical floor keeps the fine petals legible at
   /// sidebar size; closing petals lose ink as well as width, so they never leave a dot at the attachment.
   static func path(at time: TimeInterval, scale: Double, minimumWidth: Double) -> CGPath {
+    frame(at: time, scale: scale, minimumWidth: minimumWidth, sheenLength: 0).path
+  }
+
+  static func frame(at time: TimeInterval, scale: Double, minimumWidth: Double, sheenLength: Double) -> Frame {
     let path = CGMutablePath()
+    var sheen: [Sheen] = []
     for strand in strands(at: time) {
       let points = sample(strand.points)
       let profile = pressureProfiles[strand.pressure.rawValue]
@@ -61,8 +77,56 @@ enum SidebarWorkGeometry {
       }
       path.addLines(between: left + right.reversed())
       path.closeSubpath()
+      if sheenLength > 0, let light = light(on: points, left: left, right: right, strand: strand,
+        time: time, scale: scale, length: sheenLength) {
+        sheen.append(light)
+      }
     }
-    return path
+    return Frame(path: path, sheen: sheen)
+  }
+
+  /// Trim the actual pressure outline by arc length. The light follows the strand through its bends, including
+  /// while it deforms; the returning line travels the same physical direction and the petals receive it later.
+  private static func light(on points: [Point], left: [CGPoint], right: [CGPoint], strand: Strand,
+    time: Double, scale: Double, length: Double) -> Sheen? {
+    let cycle = time / (duration / 2) - strand.lightDelay
+    let phase = cycle - floor(cycle)
+    func ease(_ t: Double) -> Double { let u = min(1, max(0, t)); return u * u * (3 - 2 * u) }
+    let strength = strand.pressure == .returning ? 0.68 : 1
+    let opacity = ease(phase / 0.12) * ease((1 - phase) / 0.12) * strength * min(1, strand.growth / 0.25)
+    guard opacity > 0.001 else { return nil }
+
+    var distances = [0.0]
+    for i in 1..<points.count {
+      let step = points[i] - points[i - 1]
+      distances.append(distances[i - 1] + hypot(step.x, step.y))
+    }
+    guard let total = distances.last, total * scale > 1 else { return nil }
+    let reverse = strand.pressure == .returning
+    let head = reverse ? 1 - phase : phase
+    let low = max(0, head - length * (reverse ? 0.22 : 0.78)) * total
+    let high = min(1, head + length * (reverse ? 0.78 : 0.22)) * total
+
+    func section(at distance: Double) -> (left: CGPoint, right: CGPoint) {
+      if distance <= 0 { return (left[0], right[0]) }
+      if distance >= total { return (left[left.count - 1], right[right.count - 1]) }
+      let i = distances.firstIndex(where: { $0 > distance })!
+      let u = (distance - distances[i - 1]) / (distances[i] - distances[i - 1])
+      func blend(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u) }
+      return (blend(left[i - 1], left[i]), blend(right[i - 1], right[i]))
+    }
+    let a = section(at: low), b = section(at: high)
+    var rimA = [a.left], rimB = [a.right]
+    for i in points.indices where distances[i] > low && distances[i] < high {
+      rimA.append(left[i]); rimB.append(right[i])
+    }
+    rimA.append(b.left); rimB.append(b.right)
+    let mask = CGMutablePath()
+    mask.addLines(between: rimA + rimB.reversed())
+    mask.closeSubpath()
+    let start = CGPoint(x: (a.left.x + a.right.x) / 2, y: (a.left.y + a.right.y) / 2)
+    let end = CGPoint(x: (b.left.x + b.right.x) / 2, y: (b.left.y + b.right.y) / 2)
+    return Sheen(path: mask, start: reverse ? end : start, end: reverse ? start : end, opacity: opacity)
   }
 
   private static func petal(_ points: [Point], root: Point, growth: Double, time: Double, reversed: Bool = false) -> [Point] {
