@@ -174,6 +174,7 @@ private struct OwnerMessage: View {
             .tracking(Metrics.bodyTracking)
             .foregroundStyle(Palette.ink)
             .textSelection(.enabled)
+            .accessibilityIdentifier("transcript.owner")
         }
       }
       .padding(.horizontal, 12)

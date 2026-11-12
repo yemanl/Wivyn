@@ -87,6 +87,7 @@ private struct ModelSetupPrompt: View {
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
     .accessibilityLabel("配置模型")
+    .accessibilityIdentifier("start.configureModel")
   }
 }
 

@@ -54,6 +54,7 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       .cursor: NSCursor.pointingHand,
     ]
     view.textLayoutManager?.delegate = view
+    view.setAccessibilityIdentifier("transcript.wivyn")
     return view
   }
 

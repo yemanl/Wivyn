@@ -240,7 +240,10 @@ struct FailureNote: View {
   var body: some View {
     HStack(spacing: 7) {
       Image(systemName: "exclamationmark.circle.fill").font(.system(size: 11)).foregroundStyle(Palette.rose)
-      Text("模型那边出错了，这一轮没有做完。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2)
+      Text("模型那边出错了，这一轮没有做完。")
+        .font(.system(size: Metrics.label))
+        .foregroundStyle(Palette.ink2)
+        .accessibilityIdentifier("transcript.failureNote")
       Button(action: retry) {
         Text("重试")
           .font(.system(size: Metrics.label, weight: .medium))
@@ -251,6 +254,7 @@ struct FailureNote: View {
       .disabled(!canRetry)
       .onHover { hovered = $0 }
       .accessibilityLabel("重试失败轮次")
+      .accessibilityIdentifier("transcript.retryFailedTurn")
     }
     .frame(minHeight: 22)
   }
@@ -262,6 +266,7 @@ struct StoppedNote: View {
     HStack(spacing: 6) {
       Image(systemName: "stop.circle").font(.system(size: 10.5))
       Text("你停下了这一轮")
+        .accessibilityIdentifier("transcript.stoppedNote")
     }
     .font(.system(size: Metrics.meta))
     .foregroundStyle(Palette.ink4)

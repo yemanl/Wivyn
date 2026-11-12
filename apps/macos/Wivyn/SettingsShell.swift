@@ -24,10 +24,12 @@ struct SettingsNav: View {
       .buttonStyle(.plain)
       .keyboardShortcut(session.settings.draft == nil ? .cancelAction : nil)
       .padding(.top, 6)
+      .accessibilityIdentifier("settings.back")
 
       GroupLabel(title: "设置")
       ForEach(SettingsSection.allCases.filter { session.design || $0 != .motion }) { section in
         SidebarAction(title: section.title, symbol: section.symbol, shortcut: nil, selected: session.section == section) { session.section = section }
+          .accessibilityIdentifier("settings.section.\(section.rawValue)")
       }
       Spacer(minLength: 0)
     }

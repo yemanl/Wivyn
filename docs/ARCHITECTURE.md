@@ -24,6 +24,7 @@ apps/core/                  the core process
   src/testing/              test helpers: openCore, a fake model gateway, an MCP server
 apps/macos/                 the native app
   Wivyn.xcodeproj, Wivyn/   the app target and its sources
+  WivynUITests/             XCUITest smoke suite over the real app and core
   WivynKit/                 local Swift package: the core process, typed calls, generated protocol types
 packages/protocol/
   src/wire/                 the envelope (envelope.ts) and contracts (contract.ts)
@@ -54,7 +55,7 @@ In install order, which is the order of their prompt sections and tools:
 | `plan` | Plan mode: only tools that change nothing, then `plan_ready` hands the plan in | `plan.ts` |
 | `ask` | `ask_owner`, a question the owner answers durably | `ask.ts` |
 | `mcp` | MCP servers from `mcp.json`, with deferred tool discovery | `mcp.ts` |
-| `web` | `web_fetch` and `web_search` | none |
+| `web` | `web_fetch`, `web_search`, and web search settings (`web.json`) | `web.ts` |
 | `skills` | File Skills from `~/.wivyn/skills` and a project's `.agents/skills` | `skills.ts` |
 | `processes` | Background processes: `process_start`, `process_output`, `process_kill` | `processes.ts` |
 | `models` | Model configuration, readiness, discovery and probes; provides the models to the harness | `models.ts` |

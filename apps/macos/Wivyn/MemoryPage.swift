@@ -157,8 +157,10 @@ private struct MemoryFileView: View {
             Button("取消") { store.cancel() }.buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
             Button("保存") { store.save() }.buttonStyle(PrimaryButton()).keyboardShortcut("s")
               .disabled(!store.dirty).opacity(store.dirty ? 1 : 0.45)
+              .accessibilityIdentifier("memory.save")
           } else {
             Button("编辑") { store.edit() }.buttonStyle(QuietButton()).keyboardShortcut("e")
+              .accessibilityIdentifier("memory.edit")
             Menu {
               Button("在访达中显示", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: file.path)]) }.disabled(!file.written)
               Divider()
@@ -197,6 +199,7 @@ private struct MemoryFileView: View {
           .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(writing ? Palette.wisteria : Palette.line2, lineWidth: writing ? 1 : 0.5))
           .frame(maxWidth: Metrics.column + 28)
           .padding(.horizontal, 18).padding(.bottom, 20)
+          .accessibilityIdentifier("memory.editor")
           .onAppear { writing = true }
       } else {
         ScrollView {

@@ -64,6 +64,7 @@ struct ComposerInput: NSViewRepresentable {
     view.selectedTextAttributes = [.backgroundColor: NSColor(Palette.select)]
     view.string = text
     view.setAccessibilityLabel("消息")
+    view.setAccessibilityIdentifier("composer.input")
     proxy.view = view
     return scroll
   }

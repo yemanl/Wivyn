@@ -36,8 +36,10 @@ final class Session {
   private(set) var conversations: [ConversationMetadata] = []
   private(set) var projects: [SidebarProject] = []
   var sidebarError: String?
-  var expandedProjects = Set(UserDefaults.standard.stringArray(forKey: "sidebar.expandedProjects") ?? []) {
-    didSet { if !design { UserDefaults.standard.set(Array(expandedProjects), forKey: "sidebar.expandedProjects") } }
+  private static var isolatedTest: Bool { ProcessInfo.processInfo.environment["WIVYN_ISOLATED_TEST"] == "1" }
+
+  var expandedProjects = Session.isolatedTest ? Set<String>() : Set(UserDefaults.standard.stringArray(forKey: "sidebar.expandedProjects") ?? []) {
+    didSet { if !design, !Self.isolatedTest { UserDefaults.standard.set(Array(expandedProjects), forKey: "sidebar.expandedProjects") } }
   }
   /// Pinned conversations, in the owner's order.
   private(set) var pins: [ConversationId] = []
@@ -51,8 +53,8 @@ final class Session {
   private(set) var conversation = Conversation()
   private(set) var place = Place.conversation
   /// The settings section last looked at; settings open there again.
-  var section = SettingsSection(rawValue: UserDefaults.standard.string(forKey: "settings.section") ?? "") ?? .appearance {
-    didSet { if !design { UserDefaults.standard.set(section.rawValue, forKey: "settings.section") } }
+  var section = Session.isolatedTest ? .appearance : (SettingsSection(rawValue: UserDefaults.standard.string(forKey: "settings.section") ?? "") ?? .appearance) {
+    didSet { if !design, !Self.isolatedTest { UserDefaults.standard.set(section.rawValue, forKey: "settings.section") } }
   }
   /// Words for the next composer to open with, put there by a page that sends the owner off to ask for something.
   var draft: String?

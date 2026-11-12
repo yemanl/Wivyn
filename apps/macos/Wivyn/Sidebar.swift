@@ -15,6 +15,7 @@ struct Sidebar: View {
         HStack(spacing: 4) {
           if session.searching { SearchField() } else { SearchRest() }
           IconButton(symbol: "square.and.pencil", help: "新对话（⌘N）") { session.newConversation() }
+            .accessibilityIdentifier("sidebar.newConversation")
         }
         if hasNow { NowLine().transition(.mist(blur: 5, y: -6)) }
       }
@@ -36,7 +37,9 @@ struct Sidebar: View {
 
       VStack(spacing: 1) {
         SidebarAction(title: "记忆", symbol: "books.vertical", shortcut: nil, selected: session.place == .memory) { session.openMemory() }
+          .accessibilityIdentifier("sidebar.memory")
         SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { session.openSettings() }
+          .accessibilityIdentifier("sidebar.settings")
       }
       .modifier(SlipTrack())
       .padding(.horizontal, Metrics.sidebarInset)
@@ -534,8 +537,10 @@ private struct ConversationRow: View {
     .help(conversation.title + " · " + RelativeTime.short(conversation.updatedAt) + (conversation.archived ? " · 已归档" : ""))
     .contextMenu { ConversationMenu(conversation: conversation) }
     .accessibilityElement(children: .combine)
+    .accessibilityLabel(conversation.title)
     .accessibilityValue(working ? "进行中" : finished ? "等你看" : "")
-    .accessibilityAddTraits(selected ? .isSelected : [])
+    .accessibilityAddTraits((session.renaming == id ? AccessibilityTraits() : .isButton).union(selected ? .isSelected : []))
+    .accessibilityIdentifier("sidebar.conversation.\(id)")
   }
 
   @ViewBuilder private var trailing: some View {

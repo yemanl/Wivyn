@@ -189,12 +189,17 @@ struct Field: View {
   var valid = false
   /// Held as if it had the caret, for a specimen.
   var lit = false
+  var accessibilityId: String? = nil
   @FocusState private var focused: Bool
 
   var body: some View {
     HStack(spacing: 6) {
       Group {
-        if secret { SecureField("", text: $text) } else { TextField("", text: $text) }
+        if secret {
+          SecureField("", text: $text).optionalAccessibilityIdentifier(accessibilityId)
+        } else {
+          TextField("", text: $text).optionalAccessibilityIdentifier(accessibilityId)
+        }
       }
       .textFieldStyle(.plain)
       .font(.system(size: Metrics.ui, design: mono ? .monospaced : .default))
@@ -247,6 +252,11 @@ struct Sheet<Content: View>: View {
 }
 
 extension View {
+  @ViewBuilder
+  func optionalAccessibilityIdentifier(_ id: String?) -> some View {
+    if let id { accessibilityIdentifier(id) } else { self }
+  }
+
   /// The page under a `Sheet`: it steps back and goes out of focus while the sheet is up.
   func recedes(_ back: Bool) -> some View {
     scaleEffect(back ? 0.985 : 1).blur(radius: back ? 3 : 0)
@@ -305,6 +315,7 @@ struct SendSeal: View {
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .help(running ? "停下这一轮" : "发送（↩）")
     .accessibilityLabel(running ? "停止" : "发送")
+    .accessibilityIdentifier("composer.seal")
   }
 }
 

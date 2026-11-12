@@ -11,7 +11,9 @@ struct ModelSettingsPage: View {
 
   var body: some View {
     SettingsPage(title: "模型", note: "Wivyn 用谁的脑子想事情。Key 只存在这台 Mac 上，不会回显。") {
-      Button("添加服务商") { store.addProvider() }.buttonStyle(PrimaryButton())
+      Button("添加服务商") { store.addProvider() }
+        .buttonStyle(PrimaryButton())
+        .accessibilityIdentifier("models.addProvider")
     } content: {
       if store.source == .environment {
         Banner(symbol: "terminal", text: "现在的模型来自环境变量。在这里保存一次，就会写进 config.json，以后以文件为准。").padding(.bottom, 18)
@@ -26,7 +28,9 @@ struct ModelSettingsPage: View {
         CompactionGroup(compaction: models.compaction)
       } else if store.loaded {
         EmptyNote(title: "还没有模型", note: "添加一家服务商，贴上 Key，Wivyn 就能开口了。\n支持所有 OpenAI 兼容的接口，包括本机的 Ollama。") {
-          Button("添加服务商") { store.addProvider() }.buttonStyle(PrimaryButton())
+          Button("添加服务商") { store.addProvider() }
+            .buttonStyle(PrimaryButton())
+            .accessibilityIdentifier("models.emptyAddProvider")
         }
       }
     }
@@ -257,11 +261,11 @@ private struct ProviderForm: View {
         VStack(alignment: .leading, spacing: 14) {
           if draft.wrappedValue.isNew { presets(draft) }
           HStack(alignment: .top, spacing: 12) {
-            Labeled(label: "名称") { Field(prompt: "怎么称呼这家", text: draft.name) }.frame(width: 150)
-            Labeled(label: "地址", note: "OpenAI 兼容接口") { Field(prompt: "https://…/v1", text: draft.baseUrl, mono: true) }
+            Labeled(label: "名称") { Field(prompt: "怎么称呼这家", text: draft.name, accessibilityId: "provider.name") }.frame(width: 150)
+            Labeled(label: "地址", note: "OpenAI 兼容接口") { Field(prompt: "https://…/v1", text: draft.baseUrl, mono: true, accessibilityId: "provider.baseUrl") }
           }
           Labeled(label: "Key", note: keyNote(draft.wrappedValue)) {
-            Field(prompt: draft.wrappedValue.hasKey && !draft.wrappedValue.needsKey ? "已保存，留空就沿用" : "sk-…", text: draft.apiKey, secret: true, mono: true)
+            Field(prompt: draft.wrappedValue.hasKey && !draft.wrappedValue.needsKey ? "已保存，留空就沿用" : "sk-…", text: draft.apiKey, secret: true, mono: true, accessibilityId: "provider.apiKey")
           }
           models(draft)
         }
@@ -276,8 +280,10 @@ private struct ProviderForm: View {
           }
           .buttonStyle(QuietButton()).disabled(draft.wrappedValue.models.isEmpty || draft.wrappedValue.needsKey || store.trial == .running)
           .help("用第一个选中的模型说一句话，确认真的通")
+          .accessibilityIdentifier("provider.test")
           if store.trial == .passed {
             Label("通了，\(draft.wrappedValue.models.first?.id ?? "") 有回音", systemImage: "checkmark").font(.system(size: Metrics.meta)).foregroundStyle(Palette.moss)
+              .accessibilityIdentifier("provider.testPassed")
           } else if let words = store.trial.words {
             Text(words).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk).lineLimit(2)
           }
@@ -285,6 +291,7 @@ private struct ProviderForm: View {
           Button("取消") { store.draft = nil }.buttonStyle(QuietButton())
           Button("保存") { store.saveDraft() }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
             .disabled(!draft.wrappedValue.ready).opacity(draft.wrappedValue.ready ? 1 : 0.45)
+            .accessibilityIdentifier("provider.save")
         }
       }
       .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
@@ -347,6 +354,7 @@ private struct ProviderForm: View {
           }
           .buttonStyle(QuietButton()).disabled(URL(string: draft.wrappedValue.baseUrl)?.host() == nil || draft.wrappedValue.needsKey || store.discovery == .running)
           .background(Palette.well, in: .rect(cornerRadius: 6))
+          .accessibilityIdentifier("provider.discover")
           if let words = store.discovery.words { Text(words).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk).lineLimit(2) }
           Spacer(minLength: 0)
           if listed.count > 10 { Field(prompt: "筛一下", text: $filter).frame(width: 130) }
@@ -365,13 +373,14 @@ private struct ProviderForm: View {
           .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line, lineWidth: 0.5))
         }
         HStack(spacing: 8) {
-          Field(prompt: "或者手动填模型 ID", text: $manual, mono: true)
+          Field(prompt: "或者手动填模型 ID", text: $manual, mono: true, accessibilityId: "provider.manualModel")
           Button("加上") {
             store.toggle(found: manual.trimmingCharacters(in: .whitespaces))
             manual = ""
           }
           .buttonStyle(QuietButton())
           .disabled(manual.trimmingCharacters(in: .whitespaces).isEmpty || chosen.contains { $0.id == manual.trimmingCharacters(in: .whitespaces) })
+          .accessibilityIdentifier("provider.addManualModel")
         }
       }
     }
@@ -403,5 +412,6 @@ private struct FoundRow: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(model == nil ? [] : .isSelected)
+    .accessibilityIdentifier("provider.found.\(id)")
   }
 }

@@ -4,7 +4,7 @@ What demonstrably exists on `main` today. Update it in the same commit as any ch
 
 ## Now
 
-Wivyn is between frontends ([ADR-0019](DECISIONS/0019-native-core.md)). The core works and is covered by tests; the native app in `apps/macos` is a first skeleton.
+Wivyn runs as a native macOS app over the core ([ADR-0019](DECISIONS/0019-native-core.md); the Electron app was deleted in WIVYN-90, with `1f27b5e` as the last commit that had it). Both `apps/core` and `apps/macos` run end to end in real mode (`-design NO`) as well as sample mode (`-design YES`), covered by protocol fixture tests, `WivynKit` stdio integration tests and the `WivynUITests` XCUITest smoke suite (WIVYN-104); final acceptance of the live app's feel rests with the owner.
 
 - **The core** (`apps/core`) runs the agent with Pi Durable and SQLite: conversations with durable, idempotent admission, streaming transcripts, cancel, restart recovery, and the modules in [ARCHITECTURE](ARCHITECTURE.md#modules). The agent is not gated.
 - **Models** come from `~/.wivyn/config.json` or the environment, with probes, discovery and compaction settings ([CONFIGURATION](CONFIGURATION.md)).
@@ -20,11 +20,12 @@ Wivyn is between frontends ([ADR-0019](DECISIONS/0019-native-core.md)). The core
 - **Sidebar focus** (WIVYN-97) keeps selection and hover feedback without the system focus halo on its rows and controls; keyboard actions, search and inline renaming still work.
 - **Provider forms** keep their fields readable during dismissal and ignore late field writes after cancellation or a successful save, so closing the form does not force-unwrap a cleared draft (WIVYN-98).
 - **Storage** is `wivyn.sqlite` in the data directory and `~/.wivyn/modules/<name>` per module, both started empty in WIVYN-89; nothing was migrated from `rings.sqlite`.
+- **Native UI smoke suite** (WIVYN-104): `WivynUITests` (`WivynSmokeUITests.swift`, system `XCTest` only) launches the real `Wivyn.app` (`UITest` bundle `app.wivyn.Wivyn.uitest` so it never disturbs a running daily `Wivyn.app`) and real `Core` child process against an isolated loopback OpenAI-compatible fixture server in temporary `WIVYN_HOME`, `WIVYN_DATA_DIRECTORY` and `WIVYN_CWD` directories, exercising first-run model setup, streaming replies, cancelling an in-flight turn, visible provider failure and retry, conversation creation and switching, `USER.md` memory editing, and full recovery across app quit and relaunch.
 
 ## Not there yet
 
-- **Native acceptance & smoke suite** (WIVYN-104): XCUITest smoke target and live-mode acceptance. The Electron app was deleted in WIVYN-90; the last commit that has it is `1f27b5e`.
-- **Packaging, signing and updates.**
+- **Owner live-app acceptance** ([ADR-0019](DECISIONS/0019-native-core.md#2-feel-judged-by-the-owner)): automated gates and the native XCUITest smoke suite pass, while signing off the daily interactive feel and closing WIVYN-104 belongs to the owner using the running app.
+- **Packaging, signing and updates** (bundling `node` and `apps/core` inside `Wivyn.app`; today development builds spawn the checkout's `apps/core/dist/main.js`).
 - **Pruned features**, to return on the same module shape: sub-agents (`task`), per-turn changes and rewind, the Git review panel, memory consolidation, and `diagram_check`. The last commit that has them is `e247d5f` (WIVYN-87).
 
 ## Known outdated docs
@@ -34,4 +35,4 @@ Wivyn is between frontends ([ADR-0019](DECISIONS/0019-native-core.md)). The core
 
 ## Verification
 
-`pnpm typecheck && pnpm test && pnpm build && pnpm run docs`, plus `pnpm smoke`, and for the app `swift test` in `apps/macos/WivynKit` and an `xcodebuild` build. There is no desktop E2E until the app's XCUITest suite exists.
+`pnpm typecheck && pnpm test && pnpm build && pnpm run docs`, plus `pnpm smoke`, and for the native app `(cd apps/macos/WivynKit && swift test)`, `xcodebuild -project apps/macos/Wivyn.xcodeproj -scheme Wivyn build`, and `xcodebuild -project apps/macos/Wivyn.xcodeproj -scheme Wivyn -destination 'platform=macOS' test`.
