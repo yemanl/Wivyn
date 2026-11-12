@@ -6,8 +6,15 @@ import WivynKit
 /// Hidden, it leaves no rail; hovering the toggle or the left edge brings it out floating, and clicking docks it.
 struct ContentView: View {
   @Environment(Session.self) private var session
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.appearsActive) private var appearsActive
   @State private var docked = true
   @State private var peeking = false
+  @State private var workClock = SidebarWorkClock()
+
+  private var animateWork: Bool {
+    (docked || peeking) && session.place != .settings && !session.workingConversations.isEmpty && appearsActive && !reduceMotion
+  }
 
   /// As tall as twice the line through the window buttons, so they, the toggle and the title share one middle line.
   /// Before the first measurement, and in full screen where the buttons leave, it keeps the height it had.
@@ -38,6 +45,10 @@ struct ContentView: View {
     .background { canvas }
     .ignoresSafeArea()
     .tint(Palette.wisteria)
+    .environment(workClock)
+    .onAppear { workClock.setRunning(animateWork) }
+    .onChange(of: animateWork, initial: true) { _, running in workClock.setRunning(running) }
+    .onDisappear { workClock.setRunning(false) }
     .animation(Motion.reveal, value: docked)
     .animation(Motion.reveal ?? Motion.leave, value: peeking)
     .animation(Motion.leave, value: session.place)

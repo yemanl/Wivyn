@@ -109,7 +109,7 @@ private struct NowLine: View {
         session.selection = shown.conversationId
       } label: {
         HStack(spacing: 8) {
-          Bud(open: working.isEmpty)
+          SidebarWorkIndicator(open: working.isEmpty)
           Text(shown.title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink2).lineLimit(1)
             .id(shown.conversationId)
             .transition(.asymmetric(insertion: .mist(blur: 4, y: 6), removal: .mist(blur: 4, y: -6)))
@@ -480,7 +480,7 @@ private struct Initial: Shape {
   func path(in rect: CGRect) -> Path { outline.applying(CGAffineTransform(translationX: rect.midX, y: rect.midY)) }
 }
 
-/// A conversation title, its bud while Wivyn works on it, and a menu on hover or keyboard focus.
+/// A conversation title, its woven vine while Wivyn works on it, and a menu on hover or keyboard focus.
 private struct ConversationRow: View {
   let conversation: ConversationMetadata
   /// The project it belongs to, where the row is shown away from it.
@@ -540,7 +540,7 @@ private struct ConversationRow: View {
 
   @ViewBuilder private var trailing: some View {
     HStack(spacing: 6) {
-      if working || finished { Bud(open: !working).help(working ? "正在进行" : "已经停下，等你看") }
+      if working || finished { SidebarWorkIndicator(open: !working).help(working ? "正在进行" : "已经停下，等你看") }
       if hovered || rowFocused || menuFocused {
         Menu { ConversationMenu(conversation: conversation) } label: {
           Image(systemName: "ellipsis")

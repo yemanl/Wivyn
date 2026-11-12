@@ -110,6 +110,11 @@ enum Metrics {
   static let sidebarSectionGap: CGFloat = 18
   static let sidebarAccessory: CGFloat = 20
   static let sidebarChevron: CGFloat = 8
+  /// The authored vine fits the 28 pt row without clipping; its hairline is reinforced for the small mark.
+  static let sidebarWorkWidth: CGFloat = 24
+  static let sidebarWorkScale = 0.094
+  static let sidebarWorkHairline = 0.82
+  static let sidebarWorkBaseline: CGFloat = 1
 }
 
 /// The second voice: a serif for the few words that name things (section labels, project names, seals), against the
