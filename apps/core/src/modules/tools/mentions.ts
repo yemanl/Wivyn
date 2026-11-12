@@ -1,12 +1,12 @@
-import { open, stat } from 'node:fs/promises';
+import { open, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { FILE_SEARCH_LIMITS } from '@wivyn/protocol';
 import type { InputPart } from '../conversations/index.js';
 import { filesUnder } from './search.js';
 
-/** `files`: the mentions of one message attached at most. `bytes`: the bytes of one file attached whole. `total`: of all. */
-export const MENTION_LIMITS = { files: 10, bytes: 100_000, total: 250_000 } as const;
+/** `files`: the mentions/attachments of one message attached at most. `bytes`: the bytes of one file attached whole. `total`: of all. */
+export const MENTION_LIMITS = { files: 10, bytes: 100_000, total: 250_000, directoryEntries: 50 } as const;
 /** How long a project's file list serves searches before it is listed again. */
 const LIST_MS = 10_000;
 
@@ -30,24 +30,77 @@ export function pathsOf(mention: string): string[] {
 const where = (cwd: string, path: string) => resolve(cwd, path.startsWith('~/') ? `${homedir()}${path.slice(1)}` : path);
 const sizeOf = (bytes: number) => bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
+async function readAttachedFile(path: string, file: string, size: number, room: number): Promise<{ part: InputPart; bytes: number }> {
+  const tag = `<file path=${JSON.stringify(path)}`;
+  const limit = Math.min(MENTION_LIMITS.bytes, room);
+  if (size > limit) return { part: { type: 'text', text: `${tag} omitted="${sizeOf(size)}, too large to attach; read the parts you need" />` }, bytes: 0 };
+  const handle = await open(file).catch(() => undefined);
+  if (!handle) return { part: { type: 'text', text: `${tag} omitted="not found or unreadable" />` }, bytes: 0 };
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(size), 0, size, 0);
+    const content = buffer.subarray(0, bytesRead);
+    if (content.includes(0)) return { part: { type: 'text', text: `${tag} omitted="binary file; read it with your tools if you need it" />` }, bytes: 0 };
+    return { part: { type: 'text', text: `${tag}>\n${content.toString('utf8')}\n</file>` }, bytes: bytesRead };
+  } finally { await handle.close(); }
+}
+
+async function attachExplicit(path: string, target: string, room: number): Promise<{ part: InputPart; bytes: number }> {
+  const info = await stat(target).catch(() => undefined);
+  if (info?.isFile()) return readAttachedFile(path, target, info.size, room);
+  if (info?.isDirectory()) {
+    const entries = await readdir(target, { withFileTypes: true }).catch(() => undefined);
+    if (!entries) return { part: { type: 'text', text: `<directory path=${JSON.stringify(path)} omitted="unreadable directory" />` }, bytes: 0 };
+    const sorted = [...entries].sort((a, b) => a.name.localeCompare(b.name));
+    const shown = sorted.slice(0, MENTION_LIMITS.directoryEntries).map(entry => entry.isDirectory() ? `${entry.name}/` : entry.name);
+    const extra = sorted.length > MENTION_LIMITS.directoryEntries ? ` truncated="${sorted.length - MENTION_LIMITS.directoryEntries} more"` : '';
+    return {
+      part: { type: 'text', text: `<directory path=${JSON.stringify(path)} entries=${JSON.stringify(shown.join(', '))}${extra} note="directory attached; inspect or read files inside with your tools" />` },
+      bytes: 0,
+    };
+  }
+  return { part: { type: 'text', text: `<file path=${JSON.stringify(path)} omitted="not found or unreadable" />` }, bytes: 0 };
+}
+
 /** One mention as the model reads it: the file whole, or why it is left for the model to read itself. */
-async function attach(cwd: string, mention: string, room: number): Promise<{ part: InputPart; bytes: number } | undefined> {
+async function attach(cwd: string, mention: string, room: number, seen: Set<string>): Promise<{ part: InputPart; bytes: number } | undefined> {
   for (const path of pathsOf(mention)) {
     const file = where(cwd, path);
     const info = await stat(file).catch(() => undefined);
     if (!info?.isFile()) continue;
-    const tag = `<file path=${JSON.stringify(path)}`;
-    const limit = Math.min(MENTION_LIMITS.bytes, room);
-    if (info.size > limit) return { part: { type: 'text', text: `${tag} omitted="${sizeOf(info.size)}, too large to attach; read the parts you need" />` }, bytes: 0 };
-    const handle = await open(file);
-    try {
-      const { buffer, bytesRead } = await handle.read(Buffer.alloc(info.size), 0, info.size, 0);
-      const content = buffer.subarray(0, bytesRead);
-      if (content.includes(0)) return { part: { type: 'text', text: `${tag} omitted="binary file; read it with your tools if you need it" />` }, bytes: 0 };
-      return { part: { type: 'text', text: `${tag}>\n${content.toString('utf8')}\n</file>` }, bytes: bytesRead };
-    } finally { await handle.close(); }
+    if (seen.has(file)) return undefined;
+    seen.add(file);
+    return readAttachedFile(path, file, info.size, room);
   }
   return undefined;
+}
+
+/**
+ * Explicit tray file/directory attachments plus inline `@` mentions, deduplicated by resolved target path.
+ * Explicit attachments include directories and missing-path notes; inline `@` mentions that are not files stay plain text.
+ */
+export async function attachContext(message: string, files: readonly string[], cwd: string): Promise<InputPart[]> {
+  const parts: InputPart[] = [];
+  const seen = new Set<string>();
+  let room: number = MENTION_LIMITS.total;
+  for (const raw of files) {
+    if (parts.length === MENTION_LIMITS.files) break;
+    const path = raw.trim();
+    if (!path) continue;
+    const target = where(cwd, path);
+    if (seen.has(target)) continue;
+    seen.add(target);
+    const attached = await attachExplicit(path, target, room);
+    parts.push(attached.part);
+    room -= attached.bytes;
+  }
+  for (const mention of mentionsIn(message)) {
+    if (parts.length === MENTION_LIMITS.files) break;
+    const attached = await attach(cwd, mention, room, seen);
+    if (!attached) continue;
+    parts.push(attached.part);
+    room -= attached.bytes;
+  }
+  return parts;
 }
 
 /**
@@ -55,16 +108,7 @@ async function attach(cwd: string, mention: string, room: number): Promise<{ par
  * read it. A mention that is not a file stays plain text. Paths resolve against the conversation's directory.
  */
 export async function attachMentions(message: string, cwd: string): Promise<InputPart[]> {
-  const parts: InputPart[] = [];
-  let room: number = MENTION_LIMITS.total;
-  for (const mention of mentionsIn(message)) {
-    if (parts.length === MENTION_LIMITS.files) break;
-    const attached = await attach(cwd, mention, room);
-    if (!attached) continue;
-    parts.push(attached.part);
-    room -= attached.bytes;
-  }
-  return parts;
+  return attachContext(message, [], cwd);
 }
 
 /**

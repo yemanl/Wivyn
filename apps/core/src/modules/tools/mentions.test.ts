@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { attachMentions, MENTION_LIMITS, mentionsIn, pathsOf, rankFiles } from './mentions.js';
+import { attachContext, attachMentions, MENTION_LIMITS, mentionsIn, pathsOf, rankFiles } from './mentions.js';
 
 test('a mention runs from @ to a space or the next @, each once, and an email address is none', () => {
   assert.deepEqual(mentionsIn('@a.ts 和 @src/b.ts，还有 @a.ts'), ['a.ts', 'src/b.ts，还有']);
@@ -27,6 +27,32 @@ test('a mentioned small text file is attached whole, a large or binary one as a 
     ]);
     assert.deepEqual(await attachMentions('no mentions here', cwd), []);
   } finally { await rm(cwd, { recursive: true, force: true }); }
+});
+
+test('explicit attached paths handle spaces, Chinese names, external files, directories and deduplicate with @mentions', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-attach-'));
+  const cwd = join(root, 'project');
+  const outside = join(root, '外部 文件夹');
+  try {
+    await mkdir(join(cwd, '文档 草稿'), { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(cwd, '文档 草稿', '设计 说明.md'), '# 设计\n内容');
+    await writeFile(join(cwd, 'src.ts'), 'export const x = 2;');
+    const externalFile = join(outside, '会议 纪要.txt');
+    await writeFile(externalFile, 'EXTERNAL_NOTE');
+    const parts = await attachContext(
+      '请结合 @src.ts 一起看',
+      ['文档 草稿/设计 说明.md', externalFile, '文档 草稿', 'src.ts', '不存在 的文件.md'],
+      cwd,
+    );
+    assert.deepEqual(parts.map(part => part.type === 'text' ? part.text : part.type), [
+      '<file path="文档 草稿/设计 说明.md">\n# 设计\n内容\n</file>',
+      `<file path=${JSON.stringify(externalFile)}>\nEXTERNAL_NOTE\n</file>`,
+      '<directory path="文档 草稿" entries="设计 说明.md" note="directory attached; inspect or read files inside with your tools" />',
+      '<file path="src.ts">\nexport const x = 2;\n</file>',
+      '<file path="不存在 的文件.md" omitted="not found or unreadable" />',
+    ]);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test('files rank by their name first, then by where the query falls, and an empty query shows the shallowest', () => {

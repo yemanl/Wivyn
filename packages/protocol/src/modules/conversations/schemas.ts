@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PageInfoSchema, TRANSCRIPT_LIMITS, TranscriptItemSchema, TurnSchema } from './transcript.js';
+import { AttachmentPathSchema, FILE_ATTACHMENT_LIMITS, PageInfoSchema, TRANSCRIPT_LIMITS, TranscriptItemSchema, TurnSchema } from './transcript.js';
 
 /**
  * Images a message carries: at most `count`, each a format providers take inline, in at most `bytes` characters of
@@ -13,15 +13,21 @@ export const MessageImageSchema = z.strictObject({
 export type MessageImage = z.infer<typeof MessageImageSchema>;
 
 /**
- * A message from the owner, and the images it shows, for a model that sees images. A request ID admits one message:
- * sending it again with the same text returns the first admission.
+ * A message from the owner, the images it shows, and the non-image file or directory paths attached to it. At least one
+ * of `message`, `images` or `files` must be non-empty. A request ID admits one submission: sending it again unchanged
+ * returns the first admission.
  */
 export const SubmissionSchema = z.strictObject({
   schemaVersion: z.literal(1),
   requestId: z.uuid().brand<'RequestId'>(),
   conversationId: z.uuid().brand<'ConversationId'>(),
-  message: z.string().trim().min(1).max(4_000),
+  message: z.string().trim().max(4_000),
   images: z.array(MessageImageSchema).min(1).max(IMAGE_LIMITS.count).optional(),
+  files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
+}).superRefine((value, ctx) => {
+  if (!value.message && !value.images?.length && !value.files?.length) {
+    ctx.addIssue({ code: 'custom', path: ['message'], message: 'Submission requires a message, images, or files' });
+  }
 });
 export type Submission = z.infer<typeof SubmissionSchema>;
 

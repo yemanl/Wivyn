@@ -12,6 +12,11 @@ export const TRANSCRIPT_LIMITS = {
   text: 65_536,
 } as const;
 
+/** Non-image file or directory paths explicitly attached to an owner message. */
+export const FILE_ATTACHMENT_LIMITS = { count: 10, path: 4_096 } as const;
+export const AttachmentPathSchema = z.string().trim().min(1).max(FILE_ATTACHMENT_LIMITS.path).refine(value => !/[\x00-\x1f]/.test(value));
+export type AttachmentPath = z.infer<typeof AttachmentPathSchema>;
+
 const RequestIdSchema = z.uuid();
 /** Position of an item in the whole projection; stable for committed items, so it doubles as the page cursor. */
 const SeqSchema = z.number().int().nonnegative();
@@ -23,8 +28,15 @@ export const ToolContentTypeSchema = z.enum(['terminal', 'diff', 'file', 'search
 export type ToolContentType = z.infer<typeof ToolContentTypeSchema>;
 
 export const TranscriptItemSchema = z.discriminatedUnion('type', [
-  /** `images`: how many images an owner's message showed the model. */
-  z.strictObject({ ...base, type: z.literal('message'), role: z.enum(['owner', 'wivyn']), text: TextSchema, images: z.number().int().positive().optional() }),
+  /** `images`: how many images an owner's message showed the model; `files`: paths explicitly attached with it. */
+  z.strictObject({
+    ...base,
+    type: z.literal('message'),
+    role: z.enum(['owner', 'wivyn']),
+    text: TextSchema,
+    images: z.number().int().positive().optional(),
+    files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
+  }),
   z.strictObject({ ...base, type: z.literal('reasoning'), text: TextSchema }),
   z.strictObject({
     ...base, type: z.literal('tool'), callId: z.string().min(1).max(256), name: z.string().min(1).max(256),
@@ -41,6 +53,8 @@ export type TranscriptItem = z.infer<typeof TranscriptItemSchema>;
 export const TurnSchema = z.strictObject({
   requestId: RequestIdSchema,
   message: z.string(),
+  images: z.number().int().positive().optional(),
+  files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
   status: z.enum(['pending', 'answered', 'failed', 'cancelled']),
 });
 export type Turn = z.infer<typeof TurnSchema>;

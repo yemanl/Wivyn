@@ -1348,19 +1348,22 @@ final class Session {
     if design {
       let text = draftText(for: targetId).trimmingCharacters(in: .whitespacesAndNewlines)
       guard !text.isEmpty || includesAttachments else { return false }
+      let imageCount = currentAttachments.count(where: \.isImage)
+      let fileNames = currentAttachments.filter { !$0.isImage }.map(\.name)
       setDraftText("", for: targetId)
       setAttachments([], for: targetId)
       setComposerNotice(nil, for: targetId)
-      playSampleTurn(message: text.isEmpty ? "（附件）" : text, for: targetId)
+      playSampleTurn(
+        message: text,
+        images: imageCount > 0 ? imageCount : nil,
+        files: fileNames.isEmpty ? nil : fileNames,
+        for: targetId
+      )
       return true
     }
 
     guard let conversationId = targetId else { return false }
-    if includesAttachments {
-      submissions[conversationId, default: .init()].notice = ComposerNotice(message: "附件发送将在下一步接入，请先移除附件后再发送文字。")
-      return false
-    }
-    guard !conversation.turns.contains(where: { $0.status == .pending }) else { return false }
+    guard !conversation.turns.contains(where: { $0.status == .pending }), !isSubmitting(conversationId) else { return false }
     guard let activeCore = core, case .running = phase else {
       submissions[conversationId, default: .init()].notice = ComposerNotice(
         message: "核心当前不可用，草稿已保留；重新启动后再发送。",
@@ -1368,9 +1371,44 @@ final class Session {
       )
       return false
     }
+
+    let attachmentIds = currentAttachments.map(\.id)
+    if let reused = submissions[conversationId, default: .init()].resumeUnconfirmedSendIfMatching(
+      conversationId: conversationId,
+      attachmentIds: attachmentIds
+    ) {
+      Task { [weak self] in await self?.submitAttempt(reused, on: activeCore) }
+      return true
+    }
+
+    let prepared: PreparedAttachments
+    if !currentAttachments.isEmpty {
+      let currentModelLabel = conversation.composer.flatMap { comp in
+        comp.models.first { $0.id == comp.current && (comp.currentProvider == nil || $0.provider == comp.currentProvider) }?.label
+      }
+      do {
+        prepared = try AttachmentPreparation.prepare(
+          currentAttachments,
+          projectCwd: selected?.project?.cwd,
+          imagesSupported: conversation.composer?.images,
+          modelLabel: currentModelLabel
+        )
+      } catch let error as AttachmentPreparationError {
+        submissions[conversationId, default: .init()].notice = error.composerNotice
+        return false
+      } catch {
+        submissions[conversationId, default: .init()].notice = ComposerNotice(message: "附件准备失败，草稿已保留。")
+        return false
+      }
+    } else {
+      prepared = PreparedAttachments()
+    }
+
     guard let attempt = submissions[conversationId, default: .init()].beginSend(
       conversationId: conversationId,
-      attachmentIds: currentAttachments.map(\.id)
+      attachmentIds: attachmentIds,
+      images: prepared.images,
+      files: prepared.files
     ) else {
       return false
     }
@@ -1393,7 +1431,12 @@ final class Session {
         guard case .message(let message) = item, message.role == .owner else { return nil }
         return message.text
       }.first ?? "重试上一轮"
-      playSampleTurn(message: targetTurn?.message ?? fallbackMessage, for: conversationId)
+      playSampleTurn(
+        message: targetTurn?.message ?? fallbackMessage,
+        images: targetTurn?.images,
+        files: targetTurn?.files,
+        for: conversationId
+      )
       return
     }
 
@@ -1408,18 +1451,25 @@ final class Session {
     guard let attempt = submissions[conversationId, default: .init()].beginRetryFailedTurn(
       conversationId: conversationId,
       failedRequestId: turn.requestId,
-      message: turn.message
+      message: turn.message,
+      imagesCount: turn.images,
+      files: turn.files
     ) else { return }
     Task { [weak self] in await self?.submitAttempt(attempt, on: activeCore) }
   }
 
-  private func playSampleTurn(message: String, for conversationId: ConversationId?) {
+  private func playSampleTurn(
+    message: String,
+    images: Int? = nil,
+    files: [String]? = nil,
+    for conversationId: ConversationId?
+  ) {
     arriving?.cancel()
     let request = UUID().uuidString.lowercased()
     let seq = (conversation.items.last?.seq ?? 0) + 1
     let token = fence.token()
-    conversation.items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: message)))
-    conversation.turns.append(Turn(requestId: request, message: message, status: .pending))
+    conversation.items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: message, images: images, files: files)))
+    conversation.turns.append(Turn(requestId: request, message: message, images: images, files: files, status: .pending))
     arriving = Task { [weak self] in
       try? await Task.sleep(for: .seconds(4))
       guard !Task.isCancelled, let self, self.selection == conversationId, self.fence.accepts(token),

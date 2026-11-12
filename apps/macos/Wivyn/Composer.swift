@@ -187,7 +187,7 @@ struct Composer: View {
   private var activeNotice: ComposerNotice? {
     if let sessionNotice = session.composerNotice(for: session.selection) { return sessionNotice }
     if let attachmentNotice { return ComposerNotice(message: attachmentNotice) }
-    if let model, conversation.composer?.images == false, attachments.contains(where: { $0.image != nil }) {
+    if let model, conversation.composer?.images == false, attachments.contains(where: \.isImage) {
       return ComposerNotice(message: "\(model.label) 看不了图片", action: .configureModel)
     }
     return nil
@@ -365,6 +365,8 @@ struct Composer: View {
 
   private func attach() {
     let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = true
     panel.allowsMultipleSelection = true
     panel.prompt = "添加"
     if panel.runModal() == .OK { add(panel.urls) }
@@ -373,38 +375,37 @@ struct Composer: View {
 
   /// A paste that is a file or an image lands in the tray; anything else is text for the text view.
   private func take(_ pasteboard: NSPasteboard) -> Bool {
-    if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
-      add(urls)
-      return true
+    guard let pasted = ComposerAttachment.fromPasteboard(pasteboard), !pasted.isEmpty else {
+      return false
     }
-    if pasteboard.string(forType: .string) == nil, let image = NSImage(pasteboard: pasteboard) {
-      add(Attachment(name: "粘贴的图片", detail: "", image: image, symbol: "photo"))
-      return true
-    }
-    return false
+    for item in pasted { add(item) }
+    return true
   }
 
   private func add(_ urls: [URL]) {
     for url in urls {
-      let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isDirectoryKey])
-      let image = values?.contentType?.conforms(to: .image) == true ? NSImage(contentsOf: url) : nil
-      let size = values?.fileSize.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
-      add(Attachment(name: url.lastPathComponent, detail: values?.isDirectory == true ? "文件夹" : size ?? "", image: image,
-        symbol: values?.isDirectory == true ? "folder" : symbol(for: url.lastPathComponent)))
+      add(ComposerAttachment.fromURL(url))
     }
   }
 
   private func add(_ attachment: Attachment) {
-    // The protocol's IMAGE_LIMITS.count.
-    if attachment.image != nil, attachments.count(where: { $0.image != nil }) >= 4 {
-      attachmentNotice = "一条消息最多带 4 张图片"
-      Task {
-        try? await Task.sleep(for: .seconds(3))
-        attachmentNotice = nil
-      }
+    if attachment.isImage, attachments.count(where: \.isImage) >= AttachmentLimits.maxImages {
+      showTemporaryNotice("一条消息最多带 \(AttachmentLimits.maxImages) 张图片")
+      return
+    }
+    if !attachment.isImage, attachments.count(where: { !$0.isImage }) >= AttachmentLimits.maxFiles {
+      showTemporaryNotice("一条消息最多附带 \(AttachmentLimits.maxFiles) 个文件或文件夹")
       return
     }
     session.appendAttachment(attachment, for: session.selection)
+  }
+
+  private func showTemporaryNotice(_ message: String) {
+    attachmentNotice = message
+    Task {
+      try? await Task.sleep(for: .seconds(3))
+      if attachmentNotice == message { attachmentNotice = nil }
+    }
   }
 
   /// `-composer <state>` opens the sample on one of the composer's states, for looking at it directly.
@@ -431,25 +432,11 @@ struct Composer: View {
 }
 
 /// A file or an image that goes with the message.
-struct Attachment: Identifiable {
-  let id = UUID()
-  let name: String
-  let detail: String
-  let image: NSImage?
-  let symbol: String
-}
+typealias Attachment = ComposerAttachment
 
 /// The icon a file goes by, from its name.
 func symbol(for name: String) -> String {
-  switch (name as NSString).pathExtension.lowercased() {
-  case "swift", "ts", "tsx", "js", "mjs", "py", "rs", "go", "c", "h", "cpp", "sh", "json", "yaml", "yml", "toml", "html", "css", "sql": "chevron.left.forwardslash.chevron.right"
-  case "md", "txt", "rtf": "text.alignleft"
-  case "pdf": "doc.richtext"
-  case "csv", "tsv", "xlsx", "numbers": "tablecells"
-  case "png", "jpg", "jpeg", "gif", "webp", "heic": "photo"
-  case "zip", "gz", "tar": "archivebox"
-  default: "doc"
-  }
+  fileSymbol(for: name)
 }
 
 /// One thing on the tray: an image as itself, a file as its icon, name and size. Both are the same height.

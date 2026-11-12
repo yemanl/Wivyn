@@ -59,7 +59,7 @@ struct ConversationView: View {
   @ViewBuilder
   private func blockView(_ block: Block) -> some View {
     switch block {
-    case .owner(let message): OwnerMessage(text: message.text)
+    case .owner(let message): OwnerMessage(message: message)
     case .wivyn(let message): Prose(text: message.text, live: message.live).padding(.horizontal, -Prose.bleed)
     case .trace(let steps): TraceView(steps: steps)
     case .ask(let tool): AskCard(step: Step(tool))
@@ -137,22 +137,68 @@ enum Block: Identifiable {
   }
 }
 
-/// The owner's words: the same size as Wivyn's, set apart by a quiet tinted ground on the right.
+/// The owner's words and any attached images/files: set apart by a quiet tinted ground on the right.
 private struct OwnerMessage: View {
-  let text: String
+  let message: TranscriptItem.Message
+
+  private var imageCount: Int { message.images ?? 0 }
+  private var files: [String] { message.files ?? [] }
+  private var hasAttachments: Bool { imageCount > 0 || !files.isEmpty }
+
   var body: some View {
     HStack {
       Spacer(minLength: 80)
-      Text(text)
-        .font(.system(size: Metrics.body))
-        .lineSpacing(Metrics.bodyLeading)
-        .tracking(Metrics.bodyTracking)
-        .foregroundStyle(Palette.ink)
-        .textSelection(.enabled)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
+      VStack(alignment: .trailing, spacing: 6) {
+        if hasAttachments {
+          HStack(spacing: 6) {
+            if imageCount > 0 {
+              attachmentBadge(symbol: "photo", label: "\(imageCount) 张图片", helpText: nil)
+            }
+            ForEach(Array(files.enumerated()), id: \.offset) { _, path in
+              let isFolder = path.hasSuffix("/")
+              let cleaned = isFolder && path != "/" ? String(path.dropLast()) : path
+              let leaf = URL(filePath: cleaned).lastPathComponent
+              let display = leaf.isEmpty ? path : leaf
+              attachmentBadge(
+                symbol: isFolder ? "folder" : fileSymbol(for: display),
+                label: display,
+                helpText: path
+              )
+            }
+          }
+        }
+        if !message.text.isEmpty {
+          Text(message.text)
+            .font(.system(size: Metrics.body))
+            .lineSpacing(Metrics.bodyLeading)
+            .tracking(Metrics.bodyTracking)
+            .foregroundStyle(Palette.ink)
+            .textSelection(.enabled)
+        }
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 8)
+      .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
     }
+  }
+
+  private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {
+    HStack(spacing: 4) {
+      Image(systemName: symbol)
+        .font(.system(size: 10.5))
+        .foregroundStyle(Palette.wisteriaInk)
+      Text(label)
+        .font(.system(size: Metrics.meta, weight: .medium))
+        .foregroundStyle(Palette.ink2)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .frame(maxWidth: 160)
+    }
+    .padding(.horizontal, 7)
+    .padding(.vertical, 3.5)
+    .background(Palette.surface.opacity(0.76), in: .rect(cornerRadius: 6))
+    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line, lineWidth: 0.5))
+    .help(helpText ?? label)
   }
 }
 

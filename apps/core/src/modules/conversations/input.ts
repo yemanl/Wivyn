@@ -15,6 +15,7 @@ export type InputPart = { type: 'text'; text: string } | { type: 'image'; data: 
 export type InputContribution = (input: {
   conversationId: string;
   message: string;
+  files: readonly string[];
   /** The project's directory; null for a conversation without one, which works in the owner's home. */
   cwd: string | null;
 }) => Promise<readonly InputPart[]>;
@@ -25,12 +26,14 @@ declare module '../../runtime/module.js' {
 }
 
 /**
- * What the model reads of an owner's message: the typed text first, then its images, then what each Module adds. Only
- * the text when nothing is added. Whatever reads a message back takes its first block as what the owner typed.
+ * What the model reads of an owner's message: the typed text first (when non-empty), then its images, then what each
+ * Module adds. Text alone stays plain text; attachment-only sends omit the empty text block so providers accept them.
  */
-export function inputOf(message: string, images: readonly MessageImage[], added: readonly InputPart[][]) {
+export function inputOf(message: string, images: readonly MessageImage[], added: readonly InputPart[][], files: readonly string[] = []) {
   const parts: InputPart[] = [...images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mediaType })), ...added.flat()];
-  return parts.length ? [{ type: 'text' as const, text: message }, ...parts] : message;
+  if (message) return parts.length ? [{ type: 'text' as const, text: message }, ...parts] : message;
+  if (parts.length) return parts;
+  return files.length ? [{ type: 'text' as const, text: files.map(path => `<file path=${JSON.stringify(path)} />`).join('\n') }] : message;
 }
 
 const ImagesSchema = z.array(MessageImageSchema);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CallSchema, IMAGE_LIMITS, ReplySchema, SnapshotSchema, SubmissionSchema, conversations } from './index.js';
+import { CallSchema, FILE_ATTACHMENT_LIMITS, IMAGE_LIMITS, ReplySchema, SnapshotSchema, SubmissionSchema, conversations } from './index.js';
 const submission = {
   schemaVersion: 1,
   requestId: '0e186b8c-b4e1-46f7-a64d-b47b6f06c311',
@@ -15,12 +15,17 @@ test('submission survives JSON roundtrip and rejects malformed inputs', () => {
   }
 });
 
-test('a message carries a few images of a format providers take inline, as bounded base64', () => {
+test('a message carries images and attached file paths, including attachment-only sends', () => {
   const image = { mediaType: 'image/png', data: 'iVBORw0KGgo=' };
   assert.ok(SubmissionSchema.safeParse({ ...submission, images: [image] }).success);
+  assert.ok(SubmissionSchema.safeParse({ ...submission, message: ' ', images: [image] }).success);
+  assert.ok(SubmissionSchema.safeParse({ ...submission, message: '', files: ['docs/中文 笔记.md', '/tmp/外部 文件.txt'] }).success);
   for (const images of [[], Array(IMAGE_LIMITS.count + 1).fill(image), [{ ...image, mediaType: 'image/bmp' }], [{ ...image, data: 'not base64!' }],
     [{ ...image, data: 'A'.repeat(IMAGE_LIMITS.bytes + 4) }], [{ ...image, name: 'shot.png' }]]) {
     assert.equal(SubmissionSchema.safeParse({ ...submission, images }).success, false);
+  }
+  for (const files of [[], [' '], ['bad\x00path.txt'], ['a\nb.txt'], ['x'.repeat(FILE_ATTACHMENT_LIMITS.path + 1)], Array(FILE_ATTACHMENT_LIMITS.count + 1).fill('a.txt')]) {
+    assert.equal(SubmissionSchema.safeParse({ ...submission, files }).success, false);
   }
 });
 

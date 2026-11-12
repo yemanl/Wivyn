@@ -555,6 +555,8 @@ public struct AskArguments: Codable, Hashable, Sendable {
   }
 }
 
+public typealias AttachmentPath = String
+
 public struct CompactionPreference: Codable, Hashable, Sendable {
   public var enabled: Bool
   public var thresholdPercent: ThresholdPercent
@@ -1921,15 +1923,17 @@ public struct Submission: Codable, Hashable, Sendable {
   public var conversationId: WivynKit.ConversationId
   public var message: String
   public var images: [WivynKit.MessageImage]?
+  public var files: [WivynKit.AttachmentPath]?
 
-  public init(requestId: String, conversationId: WivynKit.ConversationId, message: String, images: [WivynKit.MessageImage]? = nil) {
+  public init(requestId: String, conversationId: WivynKit.ConversationId, message: String, images: [WivynKit.MessageImage]? = nil, files: [WivynKit.AttachmentPath]? = nil) {
     self.requestId = requestId
     self.conversationId = conversationId
     self.message = message
     self.images = images
+    self.files = files
   }
 
-  enum CodingKeys: String, CodingKey { case schemaVersion; case requestId; case conversationId; case message; case images }
+  enum CodingKeys: String, CodingKey { case schemaVersion; case requestId; case conversationId; case message; case images; case files }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1937,6 +1941,7 @@ public struct Submission: Codable, Hashable, Sendable {
     conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
     message = try container.decode(String.self, forKey: .message)
     images = try container.decodeIfPresent([WivynKit.MessageImage].self, forKey: .images)
+    files = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .files)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -1946,6 +1951,7 @@ public struct Submission: Codable, Hashable, Sendable {
     try container.encode(conversationId, forKey: .conversationId)
     try container.encode(message, forKey: .message)
     try container.encodeIfPresent(images, forKey: .images)
+    try container.encodeIfPresent(files, forKey: .files)
   }
 }
 
@@ -2058,17 +2064,19 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
     public var role: Role
     public var text: String
     public var images: Int?
+    public var files: [WivynKit.AttachmentPath]?
 
-    public init(seq: Int, requestId: String? = nil, live: Bool, role: Role, text: String, images: Int? = nil) {
+    public init(seq: Int, requestId: String? = nil, live: Bool, role: Role, text: String, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil) {
       self.seq = seq
       self.requestId = requestId
       self.live = live
       self.role = role
       self.text = text
       self.images = images
+      self.files = files
     }
 
-    enum CodingKeys: String, CodingKey { case seq; case requestId; case live; case type; case role; case text; case images }
+    enum CodingKeys: String, CodingKey { case seq; case requestId; case live; case type; case role; case text; case images; case files }
 
     public init(from decoder: any Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -2078,6 +2086,7 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
       role = try container.decode(Role.self, forKey: .role)
       text = try container.decode(String.self, forKey: .text)
       images = try container.decodeIfPresent(Int.self, forKey: .images)
+      files = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .files)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -2089,6 +2098,7 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
       try container.encode(role, forKey: .role)
       try container.encode(text, forKey: .text)
       try container.encodeIfPresent(images, forKey: .images)
+      try container.encodeIfPresent(files, forKey: .files)
     }
 
     public enum Role: String, Codable, Hashable, Sendable, CaseIterable {
@@ -2289,20 +2299,26 @@ public struct TranscriptPage: Codable, Hashable, Sendable {
 public struct Turn: Codable, Hashable, Sendable {
   public var requestId: String
   public var message: String
+  public var images: Int?
+  public var files: [WivynKit.AttachmentPath]?
   public var status: Status
 
-  public init(requestId: String, message: String, status: Status) {
+  public init(requestId: String, message: String, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil, status: Status) {
     self.requestId = requestId
     self.message = message
+    self.images = images
+    self.files = files
     self.status = status
   }
 
-  enum CodingKeys: String, CodingKey { case requestId; case message; case status }
+  enum CodingKeys: String, CodingKey { case requestId; case message; case images; case files; case status }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     requestId = try container.decode(String.self, forKey: .requestId)
     message = try container.decode(String.self, forKey: .message)
+    images = try container.decodeIfPresent(Int.self, forKey: .images)
+    files = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .files)
     status = try container.decode(Status.self, forKey: .status)
   }
 
@@ -2310,6 +2326,8 @@ public struct Turn: Codable, Hashable, Sendable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(requestId, forKey: .requestId)
     try container.encode(message, forKey: .message)
+    try container.encodeIfPresent(images, forKey: .images)
+    try container.encodeIfPresent(files, forKey: .files)
     try container.encode(status, forKey: .status)
   }
 

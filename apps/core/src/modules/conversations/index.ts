@@ -106,18 +106,32 @@ export default defineModule(ctx => {
   /** The conversation's admitted requests, oldest first, with how each settled and the entry its message is in. */
   async function requests(conversation: Conversation): Promise<Request[]> {
     const stored = await ledger(conversation);
-    return conversation.commit(async tx => Promise.all(stored.requests.map(async ({ requestId, message, inherited }) => {
-      if (inherited) return { requestId, message, status: inherited.status, entry: inherited.entry as EntryId };
+    return conversation.commit(async tx => Promise.all(stored.requests.map(async ({ requestId, message, images, files, inherited }) => {
+      if (inherited) return { requestId, message, images, files, status: inherited.status, entry: inherited.entry as EntryId };
       const record = await tx.submissionByRequest(conversation.id, requestId);
-      return { requestId, message, status: turnStatus(record), entry: record?.type === 'input' ? record.entry : undefined };
+      return { requestId, message, images, files, status: turnStatus(record), entry: record?.type === 'input' ? record.entry : undefined };
     })), context);
   }
   const waiting = waitingImages(() => ctx.directory);
   /** What the model reads of a message: its text, its images and what the Modules add for it. */
-  async function contentOf(entry: Entry, message: string, images: readonly MessageImage[]) {
+  async function contentOf(entry: Entry, message: string, images: readonly MessageImage[], files: readonly string[]) {
     const added = await Promise.all(ctx.contributions('conversations.input').map(contribute =>
-      contribute({ conversationId: entry.conversationId, message, cwd: entry.project?.cwd ?? null }).then(parts => [...parts], () => [])));
-    return inputOf(message, images, added);
+      contribute({ conversationId: entry.conversationId, message, files, cwd: entry.project?.cwd ?? null }).then(parts => [...parts], () => [])));
+    return inputOf(message, images, added, files);
+  }
+  function sameFiles(left: readonly string[] | undefined, right: readonly string[] | undefined) {
+    const a = left ?? [];
+    const b = right ?? [];
+    return a.length === b.length && a.every((file, index) => file === b[index]);
+  }
+  function sameSubmission(existing: { message: string; images?: number | undefined; files?: string[] | undefined }, input: Submission) {
+    return existing.message === input.message
+      && (existing.images ?? 0) === (input.images?.length ?? 0)
+      && sameFiles(existing.files, input.files);
+  }
+  function titleSeed(input: Submission) {
+    if (input.message) return input.message;
+    return [...(input.files ?? []), ...(input.images?.length ? [`${input.images.length} image(s)`] : [])].join(', ');
   }
   function requireReady() {
     const readiness = models().readiness();
@@ -169,7 +183,13 @@ export default defineModule(ctx => {
     // The last entry before the message; a fork includes the entry it is made at.
     const at = (await conversation.entries({ maxEntryId: (cut.entry - 1) as EntryId }, 1, undefined, context)).items[0]?.id;
     // Requests that never reached the history (stopped while queued) have nothing to carry over.
-    const kept = all.slice(0, index).flatMap(({ requestId, message, status, entry }) => entry === undefined ? [] : [{ requestId, message, inherited: { entry, status: status as Inherited['status'] } }]);
+    const kept = all.slice(0, index).flatMap(({ requestId, message, images, files, status, entry }) => entry === undefined ? [] : [{
+      requestId,
+      message,
+      ...(images ? { images } : {}),
+      ...(files?.length ? { files } : {}),
+      inherited: { entry, status: status as Inherited['status'] },
+    }]);
     const entry = { ...newEntry(randomUUID()), title: ConversationTitleSchema.parse(title), project: source.project ?? null };
     const init = async (tx: Tx, nativeId: Conversation['id']) => {
       const created = await tx.doc(Admissions, nativeId);
@@ -221,8 +241,10 @@ export default defineModule(ctx => {
     requireReady();
     const { entry, conversation } = await find(input.conversationId);
     if (input.images && !models().seesImages((await conversation.agent(context)).model)) throw new ModuleError('images_not_supported');
+    const prior = (await ledger(conversation)).requests.find(request => request.requestId === input.requestId);
+    if (prior && !sameSubmission(prior, input)) throw new ModuleError('request_id_conflict');
     let first = false;
-    if (input.images) await waiting.keep(input.requestId, input.images);
+    if (input.images && !prior) await waiting.keep(input.requestId, input.images);
     try {
       await conversation.commit(async tx => {
         const doc = await tx.doc(Admissions, conversation.id);
@@ -231,24 +253,30 @@ export default defineModule(ctx => {
         RegistrySchema.parse(index);
         const entry = index.conversations.find(item => item.conversationId === input.conversationId)!;
         const existing = doc.requests.find(request => request.requestId === input.requestId);
-        if (existing && existing.message !== input.message) throw new ModuleError('request_id_conflict');
+        if (existing && !sameSubmission(existing, input)) throw new ModuleError('request_id_conflict');
         if (existing) return;
         if (entry.archived) throw new ModuleError('conversation_archived');
         first = doc.requests.length === 0 && entry.title === DEFAULT_TITLE;
-        doc.requests.push({ requestId: input.requestId, message: input.message });
+        doc.requests.push({
+          requestId: input.requestId,
+          message: input.message,
+          ...(input.images?.length ? { images: input.images.length } : {}),
+          ...(input.files?.length ? { files: input.files } : {}),
+        });
         entry.updatedAt = new Date().toISOString();
       }, context);
     } catch (error) {
-      await waiting.drop(input.requestId);
+      if (!prior) await waiting.drop(input.requestId);
       throw error;
     }
     // A message the model already has is not read again: Pi Durable admits a request ID once.
     if (!await submitted(conversation, input.requestId)) {
-      await conversation.submit({ type: 'input', content: await contentOf(entry, input.message, input.images ?? []), requestId: input.requestId }, context);
+      await conversation.submit({ type: 'input', content: await contentOf(entry, input.message, input.images ?? [], input.files ?? []), requestId: input.requestId }, context);
     }
     await waiting.drop(input.requestId);
     changed(input.conversationId);
-    if (first) for (const listener of firstMessage) listener(input.conversationId, input.message);
+    const seed = titleSeed(input);
+    if (first && seed) for (const listener of firstMessage) listener(input.conversationId, seed);
     return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
   }
   const submitted = async (conversation: Conversation, requestId: string) =>
@@ -306,12 +334,19 @@ export default defineModule(ctx => {
       rootOf,
       list: async () => (await owned()).map(publicEntry),
       async messages(conversationId, after) {
-        const entries = await entriesOf((await find(conversationId, true)).conversation, after);
-        return { messages: messagesOf(entries), last: entries.at(-1)?.id ?? after };
+        const { conversation } = await find(conversationId, true);
+        const [entries, admitted] = await Promise.all([entriesOf(conversation, after), requests(conversation)]);
+        return { messages: messagesOf(entries, admitted), last: entries.at(-1)?.id ?? after };
       },
       ids: async tx => (tx ? RegistrySchema.parse(await tx.doc(Registry)) : await registry()).conversations.filter(entry => !entry.parent).map(entry => entry.conversationId),
       requestIds: async conversationId => (await ledger((await find(conversationId, true)).conversation)).requests.map(request => request.requestId),
-      turns: async conversationId => (await requests((await find(conversationId, true)).conversation)).map(({ requestId, message, status }) => ({ requestId, message, status })),
+      turns: async conversationId => (await requests((await find(conversationId, true)).conversation)).map(({ requestId, message, images, files, status }) => ({
+        requestId,
+        message,
+        ...(images ? { images } : {}),
+        ...(files?.length ? { files } : {}),
+        status,
+      })),
       fork: (conversationId, requestId, title) => serialize(() => fork(conversationId, requestId, title)),
       async child(tx, native, { parent, title, requestId, message }) {
         const index = await tx.doc(Registry);
@@ -413,7 +448,7 @@ export default defineModule(ctx => {
         for (const request of (await ledger(conversation)).requests) {
           if (request.inherited || await submitted(conversation, request.requestId)) continue;
           const images = await waiting.read(request.requestId);
-          await conversation.submit({ type: 'input', content: await contentOf(entry, request.message, images), requestId: request.requestId }, context);
+          await conversation.submit({ type: 'input', content: await contentOf(entry, request.message, images, request.files ?? []), requestId: request.requestId }, context);
         }
       }
       // Every message is in; what still waits belonged to one that was never admitted.

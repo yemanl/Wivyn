@@ -7,8 +7,15 @@ type Item = TranscriptItem extends infer T ? T extends TranscriptItem ? Omit<T, 
 type ToolItem = Extract<Item, { type: 'tool' }>;
 type Block = { type: string; text?: string; thinking?: string; redacted?: boolean; id?: string; name?: string; arguments?: unknown };
 
-/** An admitted request: its message, how its turn settled, and the entry its message is in once placed. */
-export type Request = { requestId: string; message: string; status: Turn['status']; entry: EntryId | undefined };
+/** An admitted request: its message, attachments, how its turn settled, and the entry its message is in once placed. */
+export type Request = {
+  requestId: string;
+  message: string;
+  images?: number | undefined;
+  files?: string[] | undefined;
+  status: Turn['status'];
+  entry: EntryId | undefined;
+};
 
 /** Settled turn state of an admitted request. An aborted settlement is a cancellation, not a provider failure. */
 export function turnStatus(record: SubmissionRecord | undefined): Turn['status'] {
@@ -41,21 +48,27 @@ export function contentType(tool: ModuleTool | undefined, details: JsonValue | n
 
 const contentText = (content: string | readonly Block[]) => typeof content === 'string'
   ? content : content.map(block => block.type === 'text' ? block.text ?? '' : '[image]').join('\n');
-/** What the owner typed: the first block of a message the Modules added to (see `inputOf`). */
-const typedText = (content: string | readonly Block[]) => typeof content === 'string' ? content : content[0]?.type === 'text' ? content[0].text ?? '' : '';
+/** What the owner typed: the first block of a message the Modules added to (see `inputOf`), excluding synthesized attachment blocks. */
+const typedText = (content: string | readonly Block[]) => {
+  if (typeof content === 'string') return content;
+  const first = content[0]?.type === 'text' ? content[0].text ?? '' : '';
+  return first.startsWith('<file path="') || first.startsWith('<directory path="') ? '' : first;
+};
 const imagesIn = (content: string | readonly Block[]) => typeof content === 'string' ? 0 : content.filter(block => block.type === 'image').length;
 
 /** One message the owner or Wivyn wrote: the entry it is in, so a reader can continue after it, and its time. */
 export type ConversationMessage = { readonly entry: number; readonly role: 'owner' | 'wivyn'; readonly text: string; readonly at: string };
 
 /** The owner's and Wivyn's text in `entries`, oldest first; tool calls, their output and reasoning are left out. */
-export function messagesOf(entries: readonly EntryRecord[]): ConversationMessage[] {
+export function messagesOf(entries: readonly EntryRecord[], requests?: readonly Request[]): ConversationMessage[] {
+  const byEntry = requests ? new Map(requests.flatMap(request => request.entry === undefined ? [] : [[request.entry, request] as const])) : undefined;
   const messages: ConversationMessage[] = [];
   for (const entry of entries) {
     for (const message of entry.model ?? []) {
       const at = new Date(message.timestamp).toISOString();
       if (entry.kind === 'pi.user' && message.role === 'user') {
-        const text = typedText(message.content as string | Block[]).trim();
+        const raw = byEntry?.has(entry.id) ? byEntry.get(entry.id)!.message : typedText(message.content as string | Block[]);
+        const text = raw.trim();
         if (text) messages.push({ entry: entry.id, role: 'owner', text, at });
       } else if (entry.kind === 'pi.assistant' && message.role === 'assistant') {
         const text = (message.content as Block[]).flatMap(block => block.type === 'text' && block.text ? [block.text] : []).join('\n\n').trim();
@@ -77,7 +90,13 @@ export function projectTranscript({ entries, live, requests, tool: toolNamed }: 
   requests: readonly Request[];
   tool: (name: string) => ModuleTool | undefined;
 }): { turns: Turn[]; items: TranscriptItem[] } {
-  const turns = requests.map(({ requestId, message, status }) => ({ requestId, message, status }));
+  const turns: Turn[] = requests.map(({ requestId, message, images, files, status }) => ({
+    requestId,
+    message,
+    ...(images ? { images } : {}),
+    ...(files?.length ? { files } : {}),
+    status,
+  }));
   const status = new Map(turns.map(turn => [turn.requestId, turn.status]));
   const requestOf = new Map(requests.flatMap(request => request.entry === undefined ? [] : [[request.entry, request.requestId] as const]));
 
@@ -118,10 +137,20 @@ export function projectTranscript({ entries, live, requests, tool: toolNamed }: 
       if (entry.kind === 'pi.user' && message.role === 'user') {
         closeTurn();
         current = requestOf.get(entry.id) ?? null;
+        const turn = turns.find(item => item.requestId === current);
         const content = message.content as string | Block[];
-        const text = turns.find(turn => turn.requestId === current)?.message ?? typedText(content);
-        const images = imagesIn(content);
-        items.push({ type: 'message', role: 'owner', requestId: current, live: false, text: clip(text), ...(images ? { images } : {}) });
+        const text = turn ? turn.message : typedText(content);
+        const images = turn?.images ?? imagesIn(content);
+        const files = turn?.files;
+        items.push({
+          type: 'message',
+          role: 'owner',
+          requestId: current,
+          live: false,
+          text: clip(text),
+          ...(images ? { images } : {}),
+          ...(files?.length ? { files } : {}),
+        });
       } else if (entry.kind === 'pi.assistant' && message.role === 'assistant') {
         assistant(message.content as Block[], message.stopReason === 'aborted', false);
       } else if (entry.kind === 'pi.tool-result' && message.role === 'toolResult') {

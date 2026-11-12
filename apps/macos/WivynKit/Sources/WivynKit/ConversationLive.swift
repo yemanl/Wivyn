@@ -317,7 +317,15 @@ public struct TranscriptState: Equatable, Sendable {
     var result = snapshotItems
     var nextSeq = (result.last?.seq ?? -1) + 1
     for turn in tailTurns {
-      result.append(.message(.init(seq: nextSeq, requestId: turn.requestId, live: false, role: .owner, text: turn.message)))
+      result.append(.message(.init(
+        seq: nextSeq,
+        requestId: turn.requestId,
+        live: false,
+        role: .owner,
+        text: turn.message,
+        images: turn.images,
+        files: turn.files
+      )))
       nextSeq += 1
       if turn.status == .failed {
         result.append(.error(.init(seq: nextSeq, requestId: turn.requestId, live: false)))
@@ -647,42 +655,62 @@ public struct ConversationSubmissionState: Equatable, Sendable {
     }
   }
 
-  public mutating func beginSend(
+  public mutating func resumeUnconfirmedSendIfMatching(
     conversationId: ConversationId,
     attachmentIds: [UUID] = []
   ) -> PendingSubmission? {
     guard inFlight == nil else { return nil }
     let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return nil }
+    guard trimmed.count <= Self.maxMessageCharacters,
+      let unconfirmed,
+      unconfirmed.conversationId == conversationId,
+      unconfirmed.submission.message == trimmed,
+      unconfirmed.attachmentIds == attachmentIds
+    else { return nil }
+    let attempt = PendingSubmission(
+      requestId: unconfirmed.requestId,
+      conversationId: conversationId,
+      rawText: draftText,
+      attachmentIds: attachmentIds,
+      submission: unconfirmed.submission,
+      clearsDraft: true
+    )
+    inFlight = attempt
+    notice = nil
+    return attempt
+  }
+
+  public mutating func beginSend(
+    conversationId: ConversationId,
+    attachmentIds: [UUID] = [],
+    images: [MessageImage] = [],
+    files: [String] = []
+  ) -> PendingSubmission? {
+    guard inFlight == nil else { return nil }
+    let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty || !images.isEmpty || !files.isEmpty else { return nil }
     if trimmed.count > Self.maxMessageCharacters {
       notice = ComposerNotice(message: "单条消息最多 4,000 个字符（当前 \(trimmed.count) 字），请缩短后发送。")
       return nil
     }
-    let attempt: PendingSubmission
-    if let unconfirmed,
-      unconfirmed.conversationId == conversationId,
-      unconfirmed.submission.message == trimmed,
-      unconfirmed.attachmentIds == attachmentIds
-    {
-      attempt = PendingSubmission(
-        requestId: unconfirmed.requestId,
-        conversationId: conversationId,
-        rawText: draftText,
-        attachmentIds: attachmentIds,
-        submission: unconfirmed.submission,
-        clearsDraft: true
-      )
-    } else {
-      let requestId = UUID().uuidString.lowercased()
-      attempt = PendingSubmission(
+    if let reused = resumeUnconfirmedSendIfMatching(conversationId: conversationId, attachmentIds: attachmentIds) {
+      return reused
+    }
+    let requestId = UUID().uuidString.lowercased()
+    let attempt = PendingSubmission(
+      requestId: requestId,
+      conversationId: conversationId,
+      rawText: draftText,
+      attachmentIds: attachmentIds,
+      submission: Submission(
         requestId: requestId,
         conversationId: conversationId,
-        rawText: draftText,
-        attachmentIds: attachmentIds,
-        submission: Submission(requestId: requestId, conversationId: conversationId, message: trimmed),
-        clearsDraft: true
-      )
-    }
+        message: trimmed,
+        images: images.isEmpty ? nil : images,
+        files: files.isEmpty ? nil : files
+      ),
+      clearsDraft: true
+    )
     inFlight = attempt
     notice = nil
     return attempt
@@ -691,11 +719,19 @@ public struct ConversationSubmissionState: Equatable, Sendable {
   public mutating func beginRetryFailedTurn(
     conversationId: ConversationId,
     failedRequestId: String,
-    message: String
+    message: String,
+    imagesCount: Int? = nil,
+    files: [String]? = nil
   ) -> PendingSubmission? {
     guard inFlight == nil else { return nil }
     let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return nil }
+    let normalizedFiles = (files?.isEmpty == false) ? files : nil
+    guard !trimmed.isEmpty || normalizedFiles != nil else {
+      if (imagesCount ?? 0) > 0 {
+        notice = ComposerNotice(message: "这条仅图片消息无法直接自动重发，请重新添加图片发送。")
+      }
+      return nil
+    }
     let attempt: PendingSubmission
     if let existing = unconfirmedRetries[failedRequestId], existing.conversationId == conversationId {
       attempt = existing
@@ -706,7 +742,12 @@ public struct ConversationSubmissionState: Equatable, Sendable {
         requestId: requestId,
         conversationId: conversationId,
         rawText: message,
-        submission: Submission(requestId: requestId, conversationId: conversationId, message: trimmed),
+        submission: Submission(
+          requestId: requestId,
+          conversationId: conversationId,
+          message: trimmed,
+          files: normalizedFiles
+        ),
         clearsDraft: false,
         sourceFailedRequestId: failedRequestId
       )
