@@ -1,0 +1,384 @@
+import Foundation
+
+/// Validates one attached `activity` stream by conversation, stream identity, snapshot generation and monotonic `seq`.
+public struct ActivityStreamTracker: Equatable, Sendable {
+  public enum PollOutcome: Equatable, Sendable {
+    case unchanged
+    case updated(ActivityProjection)
+    case resyncRequired
+  }
+
+  public let conversationId: ConversationId
+  public let streamId: String
+  public private(set) var snapshotGeneration: String?
+  public private(set) var lastSeq = 0
+  public private(set) var projection: ActivityProjection?
+
+  public init(conversationId: ConversationId, streamId: String) {
+    self.conversationId = conversationId
+    self.streamId = streamId
+  }
+
+  public mutating func apply(_ events: [ActivityEvent]) -> PollOutcome {
+    guard !events.isEmpty else { return .unchanged }
+    var changed = false
+    for event in events {
+      guard event.conversationId == conversationId, event.streamId == streamId else { continue }
+      switch event {
+      case .snapshot(let snapshot):
+        guard lastSeq == 0 else {
+          projection = nil
+          return .resyncRequired
+        }
+        lastSeq = 1
+        snapshotGeneration = snapshot.snapshotGeneration
+        projection = snapshot.projection
+        changed = true
+      case .update(let update):
+        guard lastSeq >= 1, update.snapshotGeneration == snapshotGeneration, update.seq == lastSeq + 1 else {
+          projection = nil
+          return .resyncRequired
+        }
+        lastSeq = update.seq
+        projection = update.projection
+        changed = true
+      case .resyncRequired:
+        projection = nil
+        return .resyncRequired
+      }
+    }
+    guard changed, let projection else { return .unchanged }
+    return .updated(projection)
+  }
+}
+
+/// Merges authoritative `conversations.snapshot` pages with bounded live `activity` projections without duplicating
+/// committed messages or retaining stale provisional text.
+public struct TranscriptState: Equatable, Sendable {
+  public private(set) var turns: [Turn] = []
+  public private(set) var snapshotItems: [TranscriptItem] = []
+  public private(set) var before: Int?
+  public private(set) var progress: Snapshot.Progress?
+  public private(set) var activity: ActivityProjection?
+
+  public init() {}
+
+  public mutating func apply(snapshot: Snapshot) {
+    turns = snapshot.turns
+    snapshotItems = snapshot.items
+    before = snapshot.page.before
+    progress = snapshot.progress
+    if !snapshot.turns.contains(where: { $0.status == .pending }) {
+      activity = nil
+    } else {
+      activity?.provisional = nil
+    }
+  }
+
+  public mutating func apply(activity projection: ActivityProjection) {
+    let hasPendingInSnapshot = turns.contains { $0.status == .pending }
+    let hasUnsettledPendingInActivity = projection.requests.contains { request in
+      guard case .pending(let pending) = request else { return false }
+      return turns.first { $0.requestId == pending.requestId }.map { $0.status == .pending } ?? true
+    }
+    guard hasPendingInSnapshot || hasUnsettledPendingInActivity else {
+      activity = nil
+      return
+    }
+    activity = projection
+  }
+
+  public mutating func clearActivity() {
+    activity = nil
+  }
+
+  public var isWorking: Bool {
+    turns.contains { $0.status == .pending } || progress?.state == .working
+  }
+
+  public var items: [TranscriptItem] {
+    var merged = itemsWithUnplacedTailTurns()
+    guard let activity, [.running, .tools, .retrying].contains(activity.status),
+      let provisional = activity.provisional, !provisional.text.isEmpty,
+      !provisional.truncated, !provisional.text.contains("[redacted]"),
+      let requestId = activePendingRequestId(for: activity)
+    else { return merged }
+
+    let hasSettledOutput = merged.contains { item in
+      guard item.requestId == requestId, !item.live else { return false }
+      switch item {
+      case .message(let message): return message.role == .wivyn
+      case .partial, .error: return true
+      case .reasoning, .tool: return false
+      }
+    }
+    guard !hasSettledOutput else { return merged }
+
+    if let lastIndex = merged.indices.last, case .message(let last) = merged[lastIndex], last.role == .wivyn, last.live {
+      if provisional.text.count > last.text.count, provisional.text.hasPrefix(last.text) {
+        var updated = last
+        updated.text = provisional.text
+        merged[lastIndex] = .message(updated)
+      }
+      return merged
+    }
+
+    let hasLiveItemForTurn = merged.contains { item in
+      if case .message(let message) = item { return message.role == .wivyn && message.live && message.requestId == requestId }
+      return false
+    }
+    if !hasLiveItemForTurn {
+      let nextSeq = (merged.last?.seq ?? -1) + 1
+      merged.append(.message(.init(seq: nextSeq, requestId: requestId, live: true, role: .wivyn, text: provisional.text)))
+    }
+    return merged
+  }
+
+  /// Admitted tail turns whose `pi.user` entry has not been placed into `entries` yet (or that were cancelled/failed
+  /// while queued) still belong in the visible transcript without touching older turns before `before`.
+  private func itemsWithUnplacedTailTurns() -> [TranscriptItem] {
+    guard !turns.isEmpty else { return snapshotItems }
+    let tailTurns: ArraySlice<Turn>
+    if let lastPlacedRequestId = snapshotItems.reversed().compactMap(\.requestId).first,
+      let lastPlacedIndex = turns.lastIndex(where: { $0.requestId == lastPlacedRequestId })
+    {
+      tailTurns = turns[(lastPlacedIndex + 1)...]
+    } else if snapshotItems.isEmpty, before == nil {
+      tailTurns = turns[...]
+    } else {
+      return snapshotItems
+    }
+    guard !tailTurns.isEmpty else { return snapshotItems }
+    var result = snapshotItems
+    var nextSeq = (result.last?.seq ?? -1) + 1
+    for turn in tailTurns {
+      result.append(.message(.init(seq: nextSeq, requestId: turn.requestId, live: false, role: .owner, text: turn.message)))
+      nextSeq += 1
+      if turn.status == .failed {
+        result.append(.error(.init(seq: nextSeq, requestId: turn.requestId, live: false)))
+        nextSeq += 1
+      }
+    }
+    return result
+  }
+
+  private func activePendingRequestId(for projection: ActivityProjection) -> String? {
+    if let pending = turns.last(where: { $0.status == .pending }) { return pending.requestId }
+    for request in projection.requests.reversed() {
+      if case .pending(let pending) = request {
+        if let known = turns.first(where: { $0.requestId == pending.requestId }), known.status != .pending { continue }
+        return pending.requestId
+      }
+    }
+    return nil
+  }
+}
+
+/// An actionable prompt shown on the composer when a submission or turn operation needs owner attention.
+public struct ComposerNotice: Equatable, Sendable {
+  public enum Action: Equatable, Sendable {
+    case configureModel
+    case unarchive
+    case retrySend
+    case restartCore
+
+    public var label: String {
+      switch self {
+      case .configureModel: "配置模型"
+      case .unarchive: "取消归档"
+      case .retrySend: "重试发送"
+      case .restartCore: "重新启动"
+      }
+    }
+  }
+
+  public var message: String
+  public var action: Action?
+
+  public init(message: String, action: Action? = nil) {
+    self.message = message
+    self.action = action
+  }
+}
+
+/// One captured submission attempt pinned to a stable `requestId` until durable admission or definitive refusal.
+public struct PendingSubmission: Equatable, Sendable {
+  public let requestId: String
+  public let conversationId: ConversationId
+  public let rawText: String
+  public let submission: Submission
+  public let clearsDraft: Bool
+  public let sourceFailedRequestId: String?
+
+  public init(
+    requestId: String = UUID().uuidString.lowercased(),
+    conversationId: ConversationId,
+    rawText: String,
+    submission: Submission,
+    clearsDraft: Bool = true,
+    sourceFailedRequestId: String? = nil
+  ) {
+    self.requestId = requestId
+    self.conversationId = conversationId
+    self.rawText = rawText
+    self.submission = submission
+    self.clearsDraft = clearsDraft
+    self.sourceFailedRequestId = sourceFailedRequestId
+  }
+}
+
+/// Tracks draft ownership, in-flight submission deduplication, lost-ACK idempotent retries, and active failure reruns
+/// for one conversation.
+public struct ConversationSubmissionState: Equatable, Sendable {
+  public static let maxMessageCharacters = 4_000
+
+  public var draftText = ""
+  public private(set) var inFlight: PendingSubmission?
+  public private(set) var unconfirmed: PendingSubmission?
+  public private(set) var unconfirmedRetries: [String: PendingSubmission] = [:]
+  public var cancellingRequestId: String?
+  public var notice: ComposerNotice?
+
+  public init() {}
+
+  public var isSubmitting: Bool { inFlight != nil }
+
+  public mutating func setDraftText(_ text: String) {
+    draftText = text
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let unconfirmed, unconfirmed.submission.message != trimmed {
+      self.unconfirmed = nil
+      if notice?.action == .retrySend { notice = nil }
+    }
+  }
+
+  public mutating func beginSend(conversationId: ConversationId) -> PendingSubmission? {
+    guard inFlight == nil else { return nil }
+    let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    if trimmed.count > Self.maxMessageCharacters {
+      notice = ComposerNotice(message: "单条消息最多 4,000 个字符（当前 \(trimmed.count) 字），请缩短后发送。")
+      return nil
+    }
+    let attempt: PendingSubmission
+    if let unconfirmed, unconfirmed.conversationId == conversationId, unconfirmed.submission.message == trimmed {
+      attempt = PendingSubmission(
+        requestId: unconfirmed.requestId,
+        conversationId: conversationId,
+        rawText: draftText,
+        submission: unconfirmed.submission,
+        clearsDraft: true
+      )
+    } else {
+      let requestId = UUID().uuidString.lowercased()
+      attempt = PendingSubmission(
+        requestId: requestId,
+        conversationId: conversationId,
+        rawText: draftText,
+        submission: Submission(requestId: requestId, conversationId: conversationId, message: trimmed),
+        clearsDraft: true
+      )
+    }
+    inFlight = attempt
+    notice = nil
+    return attempt
+  }
+
+  public mutating func beginRetryFailedTurn(
+    conversationId: ConversationId,
+    failedRequestId: String,
+    message: String
+  ) -> PendingSubmission? {
+    guard inFlight == nil else { return nil }
+    let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    let attempt: PendingSubmission
+    if let existing = unconfirmedRetries[failedRequestId], existing.conversationId == conversationId {
+      attempt = existing
+    } else {
+      var requestId = UUID().uuidString.lowercased()
+      while requestId == failedRequestId { requestId = UUID().uuidString.lowercased() }
+      attempt = PendingSubmission(
+        requestId: requestId,
+        conversationId: conversationId,
+        rawText: message,
+        submission: Submission(requestId: requestId, conversationId: conversationId, message: trimmed),
+        clearsDraft: false,
+        sourceFailedRequestId: failedRequestId
+      )
+    }
+    inFlight = attempt
+    notice = nil
+    return attempt
+  }
+
+  public mutating func confirmAdmission(_ attempt: PendingSubmission) {
+    if inFlight?.requestId == attempt.requestId { inFlight = nil }
+    if unconfirmed?.requestId == attempt.requestId { unconfirmed = nil }
+    if let failedId = attempt.sourceFailedRequestId, unconfirmedRetries[failedId]?.requestId == attempt.requestId {
+      unconfirmedRetries.removeValue(forKey: failedId)
+    }
+    notice = nil
+    if attempt.clearsDraft, draftText == attempt.rawText {
+      draftText = ""
+    }
+  }
+
+  public mutating func refuse(_ attempt: PendingSubmission, code: String, readiness: AgentReadiness?) {
+    if inFlight?.requestId == attempt.requestId { inFlight = nil }
+    if unconfirmed?.requestId == attempt.requestId { unconfirmed = nil }
+    if let failedId = attempt.sourceFailedRequestId, unconfirmedRetries[failedId]?.requestId == attempt.requestId {
+      unconfirmedRetries.removeValue(forKey: failedId)
+    }
+    notice = Self.notice(for: code, readiness: readiness)
+  }
+
+  public mutating func markUncertain(_ attempt: PendingSubmission, coreLost: Bool) {
+    if inFlight?.requestId == attempt.requestId { inFlight = nil }
+    if let failedId = attempt.sourceFailedRequestId {
+      unconfirmedRetries[failedId] = attempt
+    } else {
+      unconfirmed = attempt
+    }
+    notice = coreLost
+      ? ComposerNotice(message: "核心连接中断，草稿已保留；重新启动后点发送会用原请求安全重试。", action: .restartCore)
+      : ComposerNotice(message: "没收到核心回执，草稿已保留；点发送会用同一请求安全重试，不会重复执行。", action: .retrySend)
+  }
+
+  public mutating func reconcile(turns: [Turn]) {
+    let admitted = Set(turns.map(\.requestId))
+    if let unconfirmed, admitted.contains(unconfirmed.requestId) {
+      confirmAdmission(unconfirmed)
+    }
+    for (_, retry) in unconfirmedRetries where admitted.contains(retry.requestId) {
+      confirmAdmission(retry)
+    }
+    if let cancelling = cancellingRequestId, turns.first(where: { $0.requestId == cancelling })?.status != .pending {
+      cancellingRequestId = nil
+    }
+  }
+
+  public static func isUncertainSubmitError(_ code: String) -> Bool {
+    ["core_exited", "runtime_unavailable", "invalid_reply", "module_failed", "reply_too_large"].contains(code)
+  }
+
+  public static func notice(for code: String, readiness: AgentReadiness?) -> ComposerNotice {
+    switch code {
+    case "agent_not_configured":
+      if readiness == .misconfigured {
+        return ComposerNotice(message: "模型设置不完整或暂不可用，请检查模型配置。", action: .configureModel)
+      }
+      return ComposerNotice(message: "还没有配置模型，先添加服务商和模型就能开始聊。", action: .configureModel)
+    case "conversation_archived":
+      return ComposerNotice(message: "这段对话已归档，取消归档后才能继续发送。", action: .unarchive)
+    case "images_not_supported":
+      return ComposerNotice(message: "当前模型看不了图片，请切换支持图片的模型或移除图片。", action: .configureModel)
+    case "unknown_conversation":
+      return ComposerNotice(message: "找不到这段对话，请新建或切换对话后再试。")
+    case "conversation_busy":
+      return ComposerNotice(message: "当前对话仍在忙碌，请稍候再试。")
+    default:
+      return ComposerNotice(message: "发送未完成（\(code)），草稿已保留。")
+    }
+  }
+}

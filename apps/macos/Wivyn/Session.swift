@@ -60,10 +60,15 @@ final class Session {
       // Choosing a conversation leaves memory or settings, also when it is the one already open.
       place = .conversation
       guard selection != oldValue else { return }
-      if let selection { finished.remove(selection) }
-      Task { await loadTranscript() }
+      if let selection {
+        finished.remove(selection)
+        consumePendingDraft(into: selection)
+      }
+      beginConversationSubscription()
       // The core keeps the selection, so the app opens where the owner left it.
-      if let selection, let core { Task { try? await core.call(Modules.Conversations.Select.self, .init(conversationId: selection)) } }
+      if let selection, let core {
+        Task { try? await core.call(Modules.Conversations.Select.self, .init(conversationId: selection)) }
+      }
     }
   }
   /// The sidebar's search and the row being renamed, here so the menu bar's commands reach them.
@@ -73,7 +78,17 @@ final class Session {
   private(set) var core: Core?
   /// Sample data instead of a core: `-design YES`.
   let design = UserDefaults.standard.bool(forKey: "design")
+
   private var arriving: Task<Void, Never>?
+  private var subscriptionTask: Task<Void, Never>?
+  private var activeStream: (core: Core, streamId: String)?
+  private var transcriptGeneration = 0
+  private var transcriptState = TranscriptState()
+  private var submissions: [ConversationId: ConversationSubmissionState] = [:]
+  private var fallbackSubmission = ConversationSubmissionState()
+  private var pollWaiter: (id: UUID, continuation: CheckedContinuation<Void, Never>)?
+  private var pendingPollWake = false
+  private var needsSnapshotRefresh = false
   private var restarted = false
 
   var selected: ConversationMetadata? { conversations.first { $0.conversationId == selection } }
@@ -118,15 +133,58 @@ final class Session {
       let core = try Core(CoreCommand.development())
       self.core = core
       readiness = try await core.call(Modules.Models.Readiness.self)
-      selection = try await reload() ?? conversations.first(where: { !$0.archived })?.conversationId
+      let restoredSelection = try await reload(from: core) ?? conversations.first(where: { !$0.archived })?.conversationId
+      if selection == restoredSelection {
+        beginConversationSubscription()
+      } else {
+        selection = restoredSelection
+      }
       phase = .running
-      for await event in core.events() where event.module == "conversations" && ["changed", "projectsChanged"].contains(event.event) {
-        _ = try? await reload()
+      for await event in core.events() {
+        guard self.core === core else { break }
+        await handleCoreEvent(event, from: core)
       }
       // A core that was replaced on purpose ends its events too; only the current one going away is a loss.
-      if self.core === core { phase = .failed(.init(lost: true, detail: "core_exited")) }
+      if self.core === core {
+        releaseSubscription(detachFrom: nil)
+        phase = .failed(.init(lost: true, detail: "core_exited"))
+      }
     } catch {
+      releaseSubscription(detachFrom: nil)
       phase = .failed(.init(lost: readiness != nil, detail: (error as? CoreError)?.code ?? error.localizedDescription))
+    }
+  }
+
+  private func handleCoreEvent(_ event: Core.RawEvent, from core: Core) async {
+    if event.module == "conversations", ["changed", "projectsChanged"].contains(event.event) {
+      _ = try? await reload(from: core)
+      if let payload = event.decode(Modules.Conversations.ChangedEvent.self),
+        payload.conversationId == selection
+      {
+        wakePoll(refreshSnapshot: true)
+      }
+      return
+    }
+    if let payload = event.decode(Modules.Todo.ChangedEvent.self),
+      payload.conversationId == selection
+    {
+      let generation = transcriptGeneration
+      if let todos = try? await core.call(Modules.Todo.Read.self, .init(conversationId: payload.conversationId)),
+        isCurrent(core, payload.conversationId, generation)
+      {
+        conversation.todos = todos.todos
+      }
+      return
+    }
+    if let payload = event.decode(Modules.Plan.ChangedEvent.self),
+      payload.conversationId == selection
+    {
+      let generation = transcriptGeneration
+      if let plan = try? await core.call(Modules.Plan.Read.self, .init(conversationId: payload.conversationId)),
+        isCurrent(core, payload.conversationId, generation)
+      {
+        conversation.plan = plan
+      }
     }
   }
 
@@ -153,20 +211,47 @@ final class Session {
     readiness = nil
     let old = core
     core = nil
+    releaseSubscription(detachFrom: old)
     Task {
-      // The old process may still be going down; it is asked to close and not waited for.
-      Task { await old?.close() }
+      await old?.close()
       await start()
     }
   }
 
-  @discardableResult private func reload() async throws -> ConversationId? {
-    guard let core else { return nil }
-    let list = try await core.call(Modules.Conversations.List.self)
+  func refreshModels() async {
+    guard !design, let activeCore = core else { return }
+    let latestReadiness = try? await activeCore.call(Modules.Models.Readiness.self)
+    guard self.core === activeCore else { return }
+    if let latestReadiness {
+      readiness = latestReadiness
+      if latestReadiness == .ready {
+        for id in submissions.keys where submissions[id]?.notice?.action == .configureModel {
+          submissions[id]?.notice = nil
+        }
+        if fallbackSubmission.notice?.action == .configureModel {
+          fallbackSubmission.notice = nil
+        }
+      }
+    }
+    if let conversationId = selection {
+      let generation = transcriptGeneration
+      if let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId)),
+        isCurrent(activeCore, conversationId, generation)
+      {
+        conversation.composer = composer
+      }
+    }
+  }
+
+  @discardableResult private func reload(from targetCore: Core? = nil) async throws -> ConversationId? {
+    guard let activeCore = targetCore ?? core else { return nil }
+    let list = try await activeCore.call(Modules.Conversations.List.self)
+    let latestPins = (try? await activeCore.call(Modules.Pins.Read.self))?.conversationIds
+    guard self.core === activeCore else { return nil }
     projects = list.projects
     conversations = list.conversations
     working = Set(list.working)
-    pins = (try? await core.call(Modules.Pins.Read.self))?.conversationIds ?? pins
+    if let latestPins { pins = latestPins }
     return list.selectedConversationId
   }
 
@@ -175,26 +260,47 @@ final class Session {
   func newConversation(cwd: String? = nil) {
     searching = false
     query = ""
+    let initialDraft = draft
+    draft = nil
     place = .conversation
     // Already on a blank conversation for this folder: another would only add an empty row. The core names a new
     // conversation "Conversation" until its first message; the sample data says 新对话.
     if let selected, ["Conversation", "新对话"].contains(selected.title), selected.project?.cwd == cwd,
-      conversation.turns.isEmpty, conversation.items.isEmpty { return }
+      conversation.turns.isEmpty, conversation.items.isEmpty
+    {
+      if let initialDraft { setDraftText(initialDraft, for: selected.conversationId) }
+      return
+    }
     let id = UUID().uuidString.lowercased()
+    if let initialDraft {
+      submissions[id, default: .init()].setDraftText(initialDraft)
+    }
     if design {
       let now = Date().formatted(.iso8601)
       conversations.append(ConversationMetadata(conversationId: id, title: "新对话", createdAt: now, updatedAt: now, archived: false, project: cwd.map { ConversationProject(cwd: $0, branch: nil) }))
       selection = id
       return
     }
-    guard let core else { return }
+    guard let activeCore = core else {
+      if let initialDraft { draft = initialDraft }
+      return
+    }
     Task {
       do {
-        let created = try await core.call(Modules.Conversations.Create.self, .init(conversationId: id, cwd: cwd))
+        let created = try await activeCore.call(Modules.Conversations.Create.self, .init(conversationId: id, cwd: cwd))
+        guard self.core === activeCore else { return }
         if !conversations.contains(where: { $0.conversationId == id }) { conversations.append(created) }
         selection = id
-      } catch { projectError(error) }
+      } catch {
+        projectError(error)
+      }
     }
+  }
+
+  private func consumePendingDraft(into id: ConversationId) {
+    guard let pending = draft else { return }
+    draft = nil
+    submissions[id, default: .init()].setDraftText(pending)
   }
 
   /// Each conversation has one row in the sidebar, in its own group: a listed project's under the project, the rest
@@ -237,10 +343,12 @@ final class Session {
       projects.sort { $0.pinned != $1.pinned ? $0.pinned : $0.lastUsedAt > $1.lastUsedAt }
       return
     }
-    guard let core else { return }
+    guard let activeCore = core else { return }
     Task {
       do {
-        projects = try await core.call(Modules.Conversations.Project.self, change)
+        let updated = try await activeCore.call(Modules.Conversations.Project.self, change)
+        guard self.core === activeCore else { return }
+        projects = updated
         if case .add = change, let added = projects.first(where: { $0.cwd == URL(filePath: change.cwd).resolvingSymlinksInPath().path }) {
           expandedProjects.insert(added.cwd)
         }
@@ -262,9 +370,11 @@ final class Session {
       if pinned { pins.append(id) }
       return
     }
-    guard let core else { return }
+    guard let activeCore = core else { return }
     Task {
-      if let result = try? await core.call(Modules.Pins.Set.self, .init(conversationId: id, pinned: pinned)) { pins = result.conversationIds }
+      if let result = try? await activeCore.call(Modules.Pins.Set.self, .init(conversationId: id, pinned: pinned)), self.core === activeCore {
+        pins = result.conversationIds
+      }
     }
   }
 
@@ -279,6 +389,9 @@ final class Session {
   func archive(_ id: ConversationId, _ archived: Bool) {
     guard let index = conversations.firstIndex(where: { $0.conversationId == id }) else { return }
     conversations[index].archived = archived
+    if !archived, submissions[id]?.notice?.action == .unarchive {
+      submissions[id]?.notice = nil
+    }
     // An archived conversation leaves the pins, as it leaves the list.
     if archived, pins.contains(id) { setPinned(id, false) }
     update(.archive(.init(conversationId: id, archived: archived)))
@@ -286,42 +399,269 @@ final class Session {
 
   /// The row changes at once; the core's reply, or its changed event, has the last word.
   private func update(_ change: ConversationUpdate) {
-    guard !design, let core else { return }
+    guard !design, let activeCore = core else { return }
     Task {
-      if (try? await core.call(Modules.Conversations.Update.self, change)) == nil { _ = try? await reload() }
+      if (try? await activeCore.call(Modules.Conversations.Update.self, change)) == nil, self.core === activeCore {
+        _ = try? await reload(from: activeCore)
+      }
     }
   }
 
-  private func loadTranscript() async {
-    guard let selection else { conversation = Conversation(); return }
-    if design {
-      arriving?.cancel()
-      let sample = DesignFixtures.sample(conversations.firstIndex { $0.conversationId == selection } ?? 0)
-      let index = conversations.firstIndex { $0.conversationId == selection } ?? 0
-      let dress = { (frame: Conversation) in
-        var frame = frame
-        frame.composer = DesignFixtures.composer(index)
-        frame.skills = DesignFixtures.skills
-        return frame
-      }
-      conversation = dress(sample.first)
-      if let script = sample.script {
-        arriving = Task {
-          for await frame in script where !Task.isCancelled { conversation = dress(frame) }
-        }
-      }
+  // MARK: Live conversation subscription & snapshot calibration
+
+  private func isCurrent(_ targetCore: Core, _ conversationId: ConversationId, _ generation: Int) -> Bool {
+    self.core === targetCore && self.selection == conversationId && self.transcriptGeneration == generation
+  }
+
+  private func releaseSubscription(detachFrom fallbackCore: Core?) {
+    arriving?.cancel()
+    arriving = nil
+    subscriptionTask?.cancel()
+    subscriptionTask = nil
+    if let waiter = pollWaiter {
+      pollWaiter = nil
+      waiter.continuation.resume()
+    }
+    pendingPollWake = false
+    needsSnapshotRefresh = false
+    if let stream = activeStream {
+      activeStream = nil
+      let targetCore = fallbackCore ?? stream.core
+      let streamId = stream.streamId
+      Task { try? await targetCore.call(Modules.Activity.Detach.self, .init(streamId: streamId)) }
+    }
+  }
+
+  private func beginConversationSubscription() {
+    transcriptGeneration += 1
+    let generation = transcriptGeneration
+    releaseSubscription(detachFrom: nil)
+    transcriptState = TranscriptState()
+    guard let conversationId = selection else {
+      conversation = Conversation()
       return
     }
-    guard let core else { return }
-    let snapshot = try? await core.call(Modules.Conversations.Snapshot.self, .init(conversationId: selection))
-    let todos = try? await core.call(Modules.Todo.Read.self, .init(conversationId: selection))
-    let plan = try? await core.call(Modules.Plan.Read.self, .init(conversationId: selection))
-    let composer = try? await core.call(Modules.Models.Composer.self, .init(conversationId: selection))
-    let skills = try? await core.call(Modules.Skills.List.self, .init(conversationId: selection))
-    conversation = Conversation(items: snapshot?.items ?? [], turns: snapshot?.turns ?? [], todos: todos?.todos ?? [], plan: plan, composer: composer, skills: skills ?? [])
+    if design {
+      loadDesignTranscript(for: conversationId, generation: generation)
+      return
+    }
+    conversation = Conversation()
+    guard let activeCore = core else { return }
+    subscriptionTask = Task { [weak self] in
+      await self?.runLiveConversation(core: activeCore, conversationId: conversationId, generation: generation)
+    }
   }
 
-  // MARK: The composer
+  private func loadDesignTranscript(for conversationId: ConversationId, generation: Int) {
+    let index = conversations.firstIndex { $0.conversationId == conversationId } ?? 0
+    let sample = DesignFixtures.sample(index)
+    let dress = { (frame: Conversation) in
+      var frame = frame
+      frame.composer = DesignFixtures.composer(index)
+      frame.skills = DesignFixtures.skills
+      return frame
+    }
+    conversation = dress(sample.first)
+    if let script = sample.script {
+      arriving = Task { [weak self] in
+        for await frame in script where !Task.isCancelled {
+          guard let self, self.selection == conversationId, self.transcriptGeneration == generation else { break }
+          self.conversation = dress(frame)
+        }
+      }
+    }
+  }
+
+  private func runLiveConversation(core activeCore: Core, conversationId: ConversationId, generation: Int) async {
+    let snapshot = try? await activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId))
+    let todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
+    let plan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
+    let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId))
+    let skills = try? await activeCore.call(Modules.Skills.List.self, .init(conversationId: conversationId))
+    guard !Task.isCancelled, isCurrent(activeCore, conversationId, generation) else { return }
+
+    if let snapshot {
+      transcriptState.apply(snapshot: snapshot)
+      submissions[conversationId, default: .init()].reconcile(turns: snapshot.turns)
+    }
+    conversation = Conversation(
+      items: transcriptState.items,
+      turns: transcriptState.turns,
+      todos: todos?.todos ?? [],
+      plan: plan,
+      composer: composer,
+      skills: skills ?? []
+    )
+
+    while !Task.isCancelled, isCurrent(activeCore, conversationId, generation) {
+      do {
+        let attached = try await activeCore.call(Modules.Activity.Attach.self, .init(conversationId: conversationId))
+        guard !Task.isCancelled, isCurrent(activeCore, conversationId, generation) else {
+          _ = try? await activeCore.call(Modules.Activity.Detach.self, .init(streamId: attached.streamId))
+          return
+        }
+        activeStream = (activeCore, attached.streamId)
+        var tracker = ActivityStreamTracker(conversationId: conversationId, streamId: attached.streamId)
+
+        while !Task.isCancelled, isCurrent(activeCore, conversationId, generation) {
+          let events = try await activeCore.call(Modules.Activity.Poll.self, .init(streamId: attached.streamId))
+          guard !Task.isCancelled, isCurrent(activeCore, conversationId, generation) else { break }
+
+          switch tracker.apply(events) {
+          case .unchanged:
+            if needsSnapshotRefresh {
+              needsSnapshotRefresh = false
+              await calibrateSnapshot(core: activeCore, conversationId: conversationId, generation: generation)
+            }
+          case .updated(let projection):
+            needsSnapshotRefresh = false
+            transcriptState.apply(activity: projection)
+            conversation.items = transcriptState.items
+            await calibrateSnapshot(core: activeCore, conversationId: conversationId, generation: generation)
+          case .resyncRequired:
+            needsSnapshotRefresh = false
+            activeStream = nil
+            _ = try? await activeCore.call(Modules.Activity.Detach.self, .init(streamId: attached.streamId))
+            transcriptState.clearActivity()
+            await calibrateSnapshot(core: activeCore, conversationId: conversationId, generation: generation)
+            break
+          }
+
+          guard activeStream?.streamId == attached.streamId else { break }
+          if events.count >= 8 { continue }
+          await waitForNextPoll(transcriptState.isWorking ? .milliseconds(60) : .milliseconds(250))
+        }
+      } catch {
+        guard !Task.isCancelled, isCurrent(activeCore, conversationId, generation) else { return }
+        let code = (error as? CoreError)?.code
+        if code == "core_exited" || code == "unknown_conversation" { return }
+        if let stream = activeStream {
+          activeStream = nil
+          if code != "unknown_stream" {
+            _ = try? await activeCore.call(Modules.Activity.Detach.self, .init(streamId: stream.streamId))
+          }
+        }
+        transcriptState.clearActivity()
+        await calibrateSnapshot(core: activeCore, conversationId: conversationId, generation: generation)
+        await waitForNextPoll(.milliseconds(250))
+      }
+    }
+  }
+
+  private func calibrateSnapshot(core activeCore: Core, conversationId: ConversationId, generation: Int) async {
+    let wasWorking = transcriptState.isWorking
+    guard let snapshot = try? await activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId)),
+      isCurrent(activeCore, conversationId, generation)
+    else { return }
+
+    transcriptState.apply(snapshot: snapshot)
+    submissions[conversationId, default: .init()].reconcile(turns: snapshot.turns)
+    conversation.turns = transcriptState.turns
+    conversation.items = transcriptState.items
+
+    if wasWorking, !transcriptState.isWorking {
+      let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId))
+      let todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
+      let plan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
+      let latestReadiness = try? await activeCore.call(Modules.Models.Readiness.self)
+      guard isCurrent(activeCore, conversationId, generation) else { return }
+      if let composer { conversation.composer = composer }
+      if let todos { conversation.todos = todos.todos }
+      conversation.plan = plan
+      if let latestReadiness { readiness = latestReadiness }
+    }
+  }
+
+  private func wakePoll(refreshSnapshot: Bool = false) {
+    if refreshSnapshot { needsSnapshotRefresh = true }
+    if let waiter = pollWaiter {
+      pollWaiter = nil
+      waiter.continuation.resume()
+    } else {
+      pendingPollWake = true
+    }
+  }
+
+  private func waitForNextPoll(_ duration: Duration) async {
+    if pendingPollWake {
+      pendingPollWake = false
+      return
+    }
+    let waitId = UUID()
+    let timer = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: duration)
+      guard !Task.isCancelled else { return }
+      self?.resumeWaiter(id: waitId)
+    }
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        pollWaiter = (waitId, continuation)
+      }
+    } onCancel: {
+      Task { @MainActor [weak self] in self?.resumeWaiter(id: waitId) }
+    }
+    timer.cancel()
+    pendingPollWake = false
+  }
+
+  private func resumeWaiter(id: UUID) {
+    guard let waiter = pollWaiter, waiter.id == id else { return }
+    pollWaiter = nil
+    waiter.continuation.resume()
+  }
+
+  // MARK: The composer & turn lifecycle
+
+  func draftText(for id: ConversationId?) -> String {
+    guard let id else { return fallbackSubmission.draftText }
+    return submissions[id]?.draftText ?? ""
+  }
+
+  func setDraftText(_ text: String, for id: ConversationId?) {
+    guard let id else {
+      fallbackSubmission.setDraftText(text)
+      return
+    }
+    submissions[id, default: .init()].setDraftText(text)
+  }
+
+  func composerNotice(for id: ConversationId?) -> ComposerNotice? {
+    guard let id else { return fallbackSubmission.notice }
+    return submissions[id]?.notice
+  }
+
+  func setComposerNotice(_ notice: ComposerNotice?, for id: ConversationId?) {
+    guard let id else {
+      fallbackSubmission.notice = notice
+      return
+    }
+    submissions[id, default: .init()].notice = notice
+  }
+
+  func isSubmitting(_ id: ConversationId?) -> Bool {
+    guard let id else { return fallbackSubmission.isSubmitting }
+    return submissions[id]?.isSubmitting ?? false
+  }
+
+  func isCancelling(_ id: ConversationId?) -> Bool {
+    guard let id else { return fallbackSubmission.cancellingRequestId != nil }
+    return submissions[id]?.cancellingRequestId != nil
+  }
+
+  func performNoticeAction(_ action: ComposerNotice.Action) {
+    switch action {
+    case .configureModel:
+      openSettings(.models)
+    case .unarchive:
+      if let id = selection {
+        archive(id, false)
+      }
+    case .retrySend:
+      send()
+    case .restartCore:
+      restart()
+    }
+  }
 
   /// Files of the conversation's project for an `@` mention, best match first.
   func files(_ query: String) async -> [String] {
@@ -336,36 +676,185 @@ final class Session {
       conversation.composer?.currentProvider = model.provider
       return
     }
-    guard let core, let selection else { return }
+    guard let activeCore = core, let conversationId = selection else { return }
+    let generation = transcriptGeneration
     Task {
-      if let composer = try? await core.call(Modules.Models.Choose.self, .init(conversationId: selection, modelId: model.id, provider: model.provider)) {
+      if let composer = try? await activeCore.call(Modules.Models.Choose.self, .init(conversationId: conversationId, modelId: model.id, provider: model.provider)),
+        isCurrent(activeCore, conversationId, generation)
+      {
         conversation.composer = composer
       }
     }
   }
 
-  /// Sending and stopping are not wired to the core yet: on sample data they play out a turn, so
-  /// the composer can be felt; live, they do nothing and the draft stays.
-  @discardableResult func send(_ text: String) -> Bool {
-    guard design else { return false }
-    arriving?.cancel()
-    let request = UUID().uuidString
-    let seq = (conversation.items.last?.seq ?? 0) + 1
-    conversation.items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: text)))
-    conversation.turns.append(Turn(requestId: request, message: text, status: .pending))
-    arriving = Task {
-      try? await Task.sleep(for: .seconds(4))
-      guard !Task.isCancelled, let turn = conversation.turns.lastIndex(where: { $0.requestId == request }) else { return }
-      conversation.items.append(.message(.init(seq: seq + 1, requestId: request, live: false, role: .wivyn, text: "样张里没有模型，这句只是让这一轮有个收尾。")))
-      conversation.turns[turn].status = .answered
+  @discardableResult func send(hasAttachments: Bool = false) -> Bool {
+    let targetId = selection
+    if design {
+      let text = draftText(for: targetId).trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !text.isEmpty || hasAttachments else { return false }
+      setDraftText("", for: targetId)
+      setComposerNotice(nil, for: targetId)
+      playSampleTurn(message: text.isEmpty ? "（附件）" : text, for: targetId)
+      return true
     }
+
+    guard let conversationId = targetId else { return false }
+    if hasAttachments {
+      submissions[conversationId, default: .init()].notice = ComposerNotice(message: "附件发送将在下一步接入，请先移除附件后再发送文字。")
+      return false
+    }
+    guard !conversation.turns.contains(where: { $0.status == .pending }) else { return false }
+    guard let activeCore = core, case .running = phase else {
+      submissions[conversationId, default: .init()].notice = ComposerNotice(
+        message: "核心当前不可用，草稿已保留；重新启动后再发送。",
+        action: .restartCore
+      )
+      return false
+    }
+    guard let attempt = submissions[conversationId, default: .init()].beginSend(conversationId: conversationId) else {
+      return false
+    }
+    Task { await submitAttempt(attempt, on: activeCore) }
     return true
   }
 
-  func stop() {
-    guard design, let turn = conversation.turns.lastIndex(where: { $0.status == .pending }) else { return }
+  func retryFailedTurn(_ failedRequestId: String? = nil) {
+    guard let conversationId = selection else { return }
+    guard !conversation.turns.contains(where: { $0.status == .pending }), !isSubmitting(conversationId) else { return }
+
+    let targetTurn: Turn? = if let failedRequestId {
+      conversation.turns.first { $0.requestId == failedRequestId && $0.status == .failed }
+    } else {
+      conversation.turns.last { $0.status == .failed }
+    }
+
+    if design {
+      let fallbackMessage = conversation.items.reversed().compactMap { item -> String? in
+        guard case .message(let message) = item, message.role == .owner else { return nil }
+        return message.text
+      }.first ?? "重试上一轮"
+      playSampleTurn(message: targetTurn?.message ?? fallbackMessage, for: conversationId)
+      return
+    }
+
+    guard let turn = targetTurn else { return }
+    guard let activeCore = core, case .running = phase else {
+      submissions[conversationId, default: .init()].notice = ComposerNotice(
+        message: "核心当前不可用，请重新启动后再重试。",
+        action: .restartCore
+      )
+      return
+    }
+    guard let attempt = submissions[conversationId, default: .init()].beginRetryFailedTurn(
+      conversationId: conversationId,
+      failedRequestId: turn.requestId,
+      message: turn.message
+    ) else { return }
+    Task { await submitAttempt(attempt, on: activeCore) }
+  }
+
+  private func playSampleTurn(message: String, for conversationId: ConversationId?) {
     arriving?.cancel()
-    conversation.turns[turn].status = .cancelled
+    let request = UUID().uuidString.lowercased()
+    let seq = (conversation.items.last?.seq ?? 0) + 1
+    let generation = transcriptGeneration
+    conversation.items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: message)))
+    conversation.turns.append(Turn(requestId: request, message: message, status: .pending))
+    arriving = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(4))
+      guard !Task.isCancelled, let self, self.selection == conversationId, self.transcriptGeneration == generation,
+        let turn = self.conversation.turns.lastIndex(where: { $0.requestId == request })
+      else { return }
+      self.conversation.items.append(.message(.init(seq: seq + 1, requestId: request, live: false, role: .wivyn, text: "样张里没有模型，这句只是让这一轮有个收尾。")))
+      self.conversation.turns[turn].status = .answered
+    }
+  }
+
+  private func submitAttempt(_ attempt: PendingSubmission, on activeCore: Core) async {
+    let conversationId = attempt.conversationId
+    let generation = transcriptGeneration
+    do {
+      _ = try await activeCore.call(Modules.Conversations.Submit.self, attempt.submission)
+      submissions[conversationId, default: .init()].confirmAdmission(attempt)
+      if self.core === activeCore {
+        working.insert(conversationId)
+        if selection == conversationId {
+          await calibrateSnapshot(core: activeCore, conversationId: conversationId, generation: generation)
+          wakePoll(refreshSnapshot: true)
+        }
+      }
+    } catch {
+      let code = (error as? CoreError)?.code ?? error.localizedDescription
+      if ConversationSubmissionState.isUncertainSubmitError(code) {
+        if self.core === activeCore,
+          let snapshot = try? await activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId)),
+          snapshot.turns.contains(where: { $0.requestId == attempt.requestId })
+        {
+          submissions[conversationId, default: .init()].confirmAdmission(attempt)
+          if isCurrent(activeCore, conversationId, generation) {
+            transcriptState.apply(snapshot: snapshot)
+            conversation.turns = transcriptState.turns
+            conversation.items = transcriptState.items
+            wakePoll(refreshSnapshot: true)
+          }
+          return
+        }
+        let lost = code == "core_exited" || self.core !== activeCore
+        submissions[conversationId, default: .init()].markUncertain(attempt, coreLost: lost)
+      } else {
+        if code == "agent_not_configured", self.core === activeCore {
+          readiness = (try? await activeCore.call(Modules.Models.Readiness.self)) ?? readiness
+        }
+        let currentReadiness = self.core === activeCore ? readiness : nil
+        submissions[conversationId, default: .init()].refuse(attempt, code: code, readiness: currentReadiness)
+      }
+    }
+  }
+
+  func stop() {
+    if design {
+      guard let turn = conversation.turns.lastIndex(where: { $0.status == .pending }) else { return }
+      arriving?.cancel()
+      conversation.turns[turn].status = .cancelled
+      return
+    }
+    guard let conversationId = selection,
+      let turn = conversation.turns.last(where: { $0.status == .pending }),
+      submissions[conversationId]?.cancellingRequestId != turn.requestId
+    else { return }
+    guard let activeCore = core, case .running = phase else {
+      submissions[conversationId, default: .init()].notice = ComposerNotice(
+        message: "核心连接中断，无法发送停止请求。",
+        action: .restartCore
+      )
+      return
+    }
+    submissions[conversationId, default: .init()].cancellingRequestId = turn.requestId
+    let generation = transcriptGeneration
+    Task {
+      do {
+        _ = try await activeCore.call(
+          Modules.Conversations.Cancel.self,
+          .init(conversationId: conversationId, requestId: turn.requestId)
+        )
+        submissions[conversationId]?.cancellingRequestId = nil
+        if isCurrent(activeCore, conversationId, generation) {
+          await calibrateSnapshot(core: activeCore, conversationId: conversationId, generation: generation)
+          wakePoll(refreshSnapshot: true)
+        }
+      } catch {
+        submissions[conversationId]?.cancellingRequestId = nil
+        let code = (error as? CoreError)?.code ?? error.localizedDescription
+        if code == "core_exited" || self.core !== activeCore {
+          submissions[conversationId, default: .init()].notice = ComposerNotice(
+            message: "核心连接中断，停止请求未能确认。",
+            action: .restartCore
+          )
+        } else {
+          submissions[conversationId, default: .init()].notice = ComposerNotice(message: "没能停下这一轮（\(code)）。")
+        }
+      }
+    }
   }
 
   func setProject(_ cwd: String?) {
@@ -375,13 +864,14 @@ final class Session {
       if let cwd { updateProject(.add(.init(cwd: cwd))) }
       return
     }
-    guard let core else { return }
+    guard let activeCore = core else { return }
     Task {
       do {
-        let updated = try await core.call(Modules.Conversations.Update.self, .project(.init(conversationId: id, cwd: cwd)))
+        let updated = try await activeCore.call(Modules.Conversations.Update.self, .project(.init(conversationId: id, cwd: cwd)))
+        guard self.core === activeCore else { return }
         if let index = conversations.firstIndex(where: { $0.conversationId == id }) { conversations[index] = updated }
-        try await reload()
-        if selection == id { await loadTranscript() }
+        try await reload(from: activeCore)
+        if selection == id { beginConversationSubscription() }
       } catch { projectError(error) }
     }
   }

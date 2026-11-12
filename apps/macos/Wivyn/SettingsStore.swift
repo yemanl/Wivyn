@@ -166,6 +166,7 @@ final class SettingsStore {
       let settings = try await core.call(Modules.Models.Save.self, input)
       models = settings.model
       source = settings.modelSource
+      await session.refreshModels()
       return true
     } catch {
       notice = "没能保存：\((error as? CoreError)?.code ?? error.localizedDescription)"

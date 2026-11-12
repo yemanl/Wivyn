@@ -22,9 +22,8 @@ struct Composer: View {
 
   @Environment(Session.self) private var session
   @AppStorage(Thinking.key) private var thinking = Thinking.medium
-  @State private var text = ""
   @State private var attachments: [Attachment] = []
-  @State private var notice: String?
+  @State private var attachmentNotice: String?
   @State private var focused = false
   @State private var dropping = false
   @State private var panel: Panel?
@@ -37,8 +36,20 @@ struct Composer: View {
   @State private var hushed = false
   @State private var proxy = ComposerProxy()
 
-  private var running: Bool { conversation.turns.last?.status == .pending }
-  private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
+  private var text: String { session.draftText(for: session.selection) }
+  private var textBinding: Binding<String> {
+    let targetId = session.selection
+    return Binding(
+      get: { session.draftText(for: targetId) },
+      set: { session.setDraftText($0, for: targetId) }
+    )
+  }
+  private var running: Bool { conversation.turns.contains { $0.status == .pending } }
+  private var submitting: Bool { session.isSubmitting(session.selection) }
+  private var cancelling: Bool { session.isCancelling(session.selection) }
+  private var ready: Bool {
+    !submitting && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
+  }
   private var project: ConversationProject? { session.selected?.project }
   private var model: ComposerModel? {
     guard let composer = conversation.composer else { return nil }
@@ -81,16 +92,18 @@ struct Composer: View {
   private var sheet: some View {
     VStack(alignment: .leading, spacing: 0) {
       if !attachments.isEmpty { tray }
+      if let activeNotice { noticeRow(activeNotice) }
       SheetLayout {
         SheetKey(symbol: "plus", help: "添加文件或图片", action: attach)
-        ComposerInput(text: $text, minLines: roomy ? 3 : 1, proxy: proxy, onTrigger: { trigger = $0 }, onKey: key, onPaste: take, onFocus: { focused = $0 })
+        ComposerInput(text: textBinding, minLines: roomy ? 3 : 1, proxy: proxy, onTrigger: { trigger = $0 }, onKey: key, onPaste: take, onFocus: { focused = $0 })
           .overlay(alignment: .topLeading) {
             if text.isEmpty {
               Text(placeholder).font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink4)
                 .frame(height: Prose.lineHeight).allowsHitTesting(false)
             }
           }
-        SendSeal(running: running, ready: ready, action: running ? session.stop : send)
+        SendSeal(running: running || submitting, ready: ready, action: running ? { if !cancelling { session.stop() } } : send)
+          .disabled(submitting || cancelling)
       }
     }
     // The edge is drawn under the sheet's content, so nothing that floats from it is crossed by it.
@@ -101,30 +114,47 @@ struct Composer: View {
   }
 
   private var tray: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ScrollView(.horizontal) {
-        HStack(spacing: 8) {
-          ForEach(attachments) { attachment in
-            AttachmentTile(attachment: attachment) { attachments.removeAll { $0.id == attachment.id } }
-              .transition(.mist(blur: 4, scale: 0.9))
-          }
+    ScrollView(.horizontal) {
+      HStack(spacing: 8) {
+        ForEach(attachments) { attachment in
+          AttachmentTile(attachment: attachment) { attachments.removeAll { $0.id == attachment.id } }
+            .transition(.mist(blur: 4, scale: 0.9))
         }
-        // Room for the remove marks, which sit on the tiles' corners.
-        .padding(.top, 6).padding(.trailing, 6)
       }
-      .scrollIndicators(.never)
-      if let caution {
-        Text(caution).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk)
-      }
+      // Room for the remove marks, which sit on the tiles' corners.
+      .padding(.top, 6).padding(.trailing, 6)
     }
+    .scrollIndicators(.never)
     .padding(.horizontal, 10)
     .padding(.top, 4)
   }
 
+  private func noticeRow(_ notice: ComposerNotice) -> some View {
+    HStack(spacing: 8) {
+      Text(notice.message)
+        .font(.system(size: Metrics.meta))
+        .foregroundStyle(Palette.roseInk)
+        .fixedSize(horizontal: false, vertical: true)
+      Spacer(minLength: 4)
+      if let action = notice.action {
+        Button(action.label) { session.performNoticeAction(action) }
+          .font(.system(size: Metrics.meta, weight: .medium))
+          .foregroundStyle(Palette.wisteriaInk)
+          .buttonStyle(.plain)
+      }
+    }
+    .padding(.horizontal, 12)
+    .padding(.top, attachments.isEmpty ? 8 : 6)
+    .padding(.bottom, 2)
+  }
+
   /// What the owner should know about what lies on the sheet.
-  private var caution: String? {
-    if let notice { return notice }
-    if let model, conversation.composer?.images == false, attachments.contains(where: { $0.image != nil }) { return "\(model.label) 看不了图片" }
+  private var activeNotice: ComposerNotice? {
+    if let sessionNotice = session.composerNotice(for: session.selection) { return sessionNotice }
+    if let attachmentNotice { return ComposerNotice(message: attachmentNotice) }
+    if let model, conversation.composer?.images == false, attachments.contains(where: { $0.image != nil }) {
+      return ComposerNotice(message: "\(model.label) 看不了图片", action: .configureModel)
+    }
     return nil
   }
 
@@ -227,7 +257,7 @@ struct Composer: View {
     }
     switch key {
     case .enter:
-      if !running { send() }
+      if !running, !submitting { send() }
       return true
     case .escape where panel != nil:
       panel = nil
@@ -274,10 +304,8 @@ struct Composer: View {
   // MARK: Sending and attachments
 
   private func send() {
-    let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard ready, session.send(message) else { return }
-    text = ""
-    attachments = []
+    guard ready, session.send(hasAttachments: !attachments.isEmpty) else { return }
+    if session.design { attachments = [] }
   }
 
   private func attach() {
@@ -314,10 +342,10 @@ struct Composer: View {
   private func add(_ attachment: Attachment) {
     // The protocol's IMAGE_LIMITS.count.
     if attachment.image != nil, attachments.count(where: { $0.image != nil }) >= 4 {
-      notice = "一条消息最多带 4 张图片"
+      attachmentNotice = "一条消息最多带 4 张图片"
       Task {
         try? await Task.sleep(for: .seconds(3))
-        notice = nil
+        attachmentNotice = nil
       }
       return
     }
@@ -328,15 +356,16 @@ struct Composer: View {
   private func preset() {
     // A page that sent the owner here to ask for something left the first words.
     if let draft = session.draft {
-      text = draft
+      session.setDraftText(draft, for: session.selection)
       session.draft = nil
     }
     guard session.design, let state = UserDefaults.standard.string(forKey: "composer") else { return }
     switch state {
-    case "long": text = "把 CoreCommand 里找 node 的那段拆出来，顺序是：\n1. 先看 WIVYN_NODE\n2. 再看 fnm 固定的那个版本\n3. 都没有就直接报错，别悄悄退回系统的 node\n\n改完跑一遍 WivynKit 的测试，结果贴给我。"
+    case "long":
+      session.setDraftText("把 CoreCommand 里找 node 的那段拆出来，顺序是：\n1. 先看 WIVYN_NODE\n2. 再看 fnm 固定的那个版本\n3. 都没有就直接报错，别悄悄退回系统的 node\n\n改完跑一遍 WivynKit 的测试，结果贴给我。", for: session.selection)
     case "files": attachments = DesignFixtures.attachments
-    case "mention": text = "这两处重复的逻辑能不能合并：@Comp"
-    case "command": text = "/"
+    case "mention": session.setDraftText("这两处重复的逻辑能不能合并：@Comp", for: session.selection)
+    case "command": session.setDraftText("/", for: session.selection)
     case "project": panel = .project
     case "context": panel = .context
     case "model": panel = .model

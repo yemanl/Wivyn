@@ -26,6 +26,11 @@ public final class Core: Sendable {
     public let module: String
     public let event: String
     let line: Data
+
+    public func decode<E: Event>(_ type: E.Type) -> E.Payload? {
+      guard module == E.module, event == E.event else { return nil }
+      return try? JSONDecoder().decode(EventPayload<E.Payload>.self, from: line).payload
+    }
   }
 
   private struct State {

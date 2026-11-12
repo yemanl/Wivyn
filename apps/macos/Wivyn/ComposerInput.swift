@@ -75,6 +75,7 @@ struct ComposerInput: NSViewRepresentable {
     view.onFocus = onFocus
     // The text changed from outside (sent, or a sample filled in): the caret goes to its end.
     if view.string != text {
+      if view.hasMarkedText() { view.unmarkText() }
       view.string = text
       view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
       context.coordinator.refresh(view)

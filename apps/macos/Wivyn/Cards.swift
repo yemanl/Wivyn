@@ -188,21 +188,26 @@ struct PlanCard: View {
 /// A turn that failed. The core says only that the provider failed, so the line claims no more than that. It is a
 /// line of the transcript, not a banner: the mark is rose, the words are ink.
 struct FailureNote: View {
+  var canRetry = true
+  var retry: () -> Void = {}
   @State private var hovered = false
 
   var body: some View {
     HStack(spacing: 7) {
       Image(systemName: "exclamationmark.circle.fill").font(.system(size: 11)).foregroundStyle(Palette.rose)
       Text("模型那边出错了，这一轮没有做完。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2)
-      // Not wired yet: it will send the turn's message again.
-      Button {} label: {
-        Text("重试").font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(hovered ? Palette.wisteriaHover : Palette.wisteriaInk).contentShape(.rect)
+      Button(action: retry) {
+        Text("重试")
+          .font(.system(size: Metrics.label, weight: .medium))
+          .foregroundStyle(!canRetry ? Palette.ink4 : hovered ? Palette.wisteriaHover : Palette.wisteriaInk)
+          .contentShape(.rect)
       }
       .buttonStyle(.plain)
+      .disabled(!canRetry)
       .onHover { hovered = $0 }
+      .accessibilityLabel("重试失败轮次")
     }
     .frame(minHeight: 22)
-    .accessibilityElement(children: .combine)
   }
 }
 

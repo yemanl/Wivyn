@@ -25,6 +25,9 @@ struct StartPage: View {
       .opacity(arrived ? 1 : 0)
       .offset(y: arrived || reduceMotion ? 0 : 6)
       Composer(conversation: conversation, roomy: true).frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed)
+      if needsModelSetup {
+        ModelSetupPrompt(misconfigured: session.readiness == .misconfigured).padding(.top, 12).opacity(arrived ? 1 : 0)
+      }
       if let last { Resume(conversation: last).padding(.top, 12).opacity(arrived ? 1 : 0) }
     }
     .overlay(alignment: .bottom) {
@@ -34,6 +37,12 @@ struct StartPage: View {
         .accessibilityHidden(true)
     }
     .onAppear { withAnimation(Motion.enter) { arrived = true } }
+  }
+
+  private var needsModelSetup: Bool {
+    !session.design
+      && (session.readiness == .notConfigured || session.readiness == .misconfigured)
+      && session.composerNotice(for: session.selection) == nil
   }
 
   /// The conversation the owner was in last, other than this blank one.
@@ -50,6 +59,34 @@ struct StartPage: View {
     case 18..<23: "晚上好。今天还想做点什么？"
     default: "夜深了。想聊点什么？"
     }
+  }
+}
+
+private struct ModelSetupPrompt: View {
+  let misconfigured: Bool
+  @Environment(Session.self) private var session
+  @State private var hovered = false
+
+  var body: some View {
+    Button {
+      session.openSettings(.models)
+    } label: {
+      HStack(spacing: 7) {
+        Image(systemName: "sparkles").font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.wisteria)
+        Text(misconfigured ? "模型配置不完整，点这里检查设置" : "还没有配置模型，先添加一个服务商就能开始聊")
+          .foregroundStyle(Palette.ink2)
+        Text("配置模型").fontWeight(.medium).foregroundStyle(hovered ? Palette.wisteriaHover : Palette.wisteriaInk)
+      }
+      .font(.system(size: Metrics.label))
+      .padding(.horizontal, 11)
+      .frame(height: 28)
+      .modifier(Haze())
+      .background(Palette.paper.opacity(0.75), in: .rect(cornerRadius: 7))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .onHover { hovered = $0 }
+    .accessibilityLabel("配置模型")
   }
 }
 

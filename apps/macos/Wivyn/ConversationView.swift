@@ -4,6 +4,11 @@ import WivynKit
 /// The reading column and the composer under it.
 struct ConversationView: View {
   let conversation: Conversation
+  @Environment(Session.self) private var session
+
+  private var busy: Bool {
+    conversation.turns.contains { $0.status == .pending } || session.isSubmitting(session.selection)
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -19,7 +24,8 @@ struct ConversationView: View {
               case .trace(let steps): TraceView(steps: steps)
               case .ask(let tool): AskCard(step: Step(tool))
               case .plan(let tool): PlanCard(step: Step(tool), ready: conversation.plan?.ready == tool.callId)
-              case .failed: FailureNote()
+              case .failed(_, let requestId):
+                FailureNote(canRetry: !busy) { session.retryFailedTurn(requestId) }
               case .stopped: StoppedNote()
               }
             }
@@ -59,7 +65,7 @@ enum Block: Identifiable {
   case trace([TranscriptItem])
   case ask(TranscriptItem.Tool)
   case plan(TranscriptItem.Tool)
-  case failed(Int)
+  case failed(Int, String?)
   case stopped(Int)
 
   var id: String {
@@ -67,7 +73,7 @@ enum Block: Identifiable {
     case .owner(let message), .wivyn(let message): "m\(message.seq)"
     case .trace(let steps): "t\(steps.first?.seq ?? 0)"
     case .ask(let tool), .plan(let tool): "c\(tool.callId)"
-    case .failed(let seq): "f\(seq)"
+    case .failed(let seq, _): "f\(seq)"
     case .stopped(let seq): "s\(seq)"
     }
   }
@@ -83,7 +89,7 @@ enum Block: Identifiable {
       case .reasoning, .tool:
         if case .trace(let steps) = blocks.last { blocks[blocks.count - 1] = .trace(steps + [item]) } else { blocks.append(.trace([item])) }
       case .partial(let partial): blocks.append(.wivyn(.init(seq: partial.seq, live: partial.live, role: .wivyn, text: partial.text)))
-      case .error: blocks.append(.failed(item.seq))
+      case .error(let error): blocks.append(.failed(error.seq, error.requestId))
       }
       // A stopped turn is marked after its last item.
       if let request = item.requestId, cancelled.contains(request), index + 1 == items.count || items[index + 1].requestId != request {
