@@ -493,3 +493,113 @@ private func waitUntil(
   #expect(finalTranscript.turns[2].requestId == activeRetry.requestId)
   #expect(await core.close() == 0)
 }
+
+@Test func transcriptBlockKeepsLiveWorkAcrossPreTokenInterToolAndAskPhases() {
+  let req = "req-live-1"
+  let owner = TranscriptItem.message(.init(seq: 0, requestId: req, live: false, role: .owner, text: "帮我检查一下"))
+  let pendingTurn = Turn(requestId: req, message: "帮我检查一下", status: .pending)
+  let answeredTurn = Turn(requestId: req, message: "帮我检查一下", status: .answered)
+
+  // 1. Pre-first-token / non-streamed reasoning: live thinking trace appears immediately with stable id "t1".
+  let preTokenBlocks = TranscriptBlock.group([owner], turns: [pendingTurn])
+  #expect(preTokenBlocks.map(\.id) == ["m0", "t1"])
+  if case .trace(let id, let steps, let turnThinking) = preTokenBlocks.last {
+    #expect(id == "t1")
+    #expect(steps.isEmpty)
+    #expect(turnThinking == true)
+  } else {
+    Issue.record("Expected live thinking trace immediately after owner message")
+  }
+
+  // 2. First tool arrives at seq 1 -> trace keeps exact same "t1" identity (preserving AgentWorkClock).
+  let runningRead = TranscriptItem.tool(.init(
+    seq: 1,
+    requestId: req,
+    live: true,
+    callId: "call-1",
+    name: "read",
+    arguments: .object(["path": .string("Session.swift")]),
+    status: .running,
+    output: "",
+    truncated: false,
+    contentType: .file
+  ))
+  let duringToolBlocks = TranscriptBlock.group([owner, runningRead], turns: [pendingTurn])
+  #expect(duringToolBlocks.map(\.id) == ["m0", "t1"])
+
+  // 3. Tool settles (`status: .done, live: false`) while turn is still `.pending` waiting on next LLM step -> stays live!
+  let doneRead = TranscriptItem.tool(.init(
+    seq: 1,
+    requestId: req,
+    live: false,
+    callId: "call-1",
+    name: "read",
+    arguments: .object(["path": .string("Session.swift")]),
+    status: .done,
+    output: "1: import Foundation",
+    truncated: false,
+    contentType: .file
+  ))
+  let interToolBlocks = TranscriptBlock.group([owner, doneRead], turns: [pendingTurn])
+  #expect(interToolBlocks.map(\.id) == ["m0", "t1"])
+  if case .trace(let id, let steps, let turnThinking) = interToolBlocks.last {
+    #expect(id == "t1")
+    #expect(steps.count == 1)
+    #expect(turnThinking == true)
+  } else {
+    Issue.record("Expected inter-tool trace to stay live with turnThinking == true")
+  }
+
+  // 4. `ask_owner` pauses the turn -> preceding trace settles (`turnThinking == false`) and no fake trace follows AskCard.
+  let waitingAsk = TranscriptItem.tool(.init(
+    seq: 2,
+    requestId: req,
+    live: true,
+    callId: "ask-1",
+    name: "ask_owner",
+    arguments: .object(["question": .string("要先跑测试吗？")]),
+    status: .running,
+    output: "",
+    truncated: false,
+    contentType: .text
+  ))
+  let pausedBlocks = TranscriptBlock.group([owner, doneRead, waitingAsk], turns: [pendingTurn])
+  #expect(pausedBlocks.map(\.id) == ["m0", "t1", "cask-1"])
+  if case .trace(_, _, let turnThinking) = pausedBlocks[1] {
+    #expect(turnThinking == false)
+  } else {
+    Issue.record("Expected trace before waiting ask_owner to settle")
+  }
+
+  // 5. Once owner confirms answer while turn remains `.pending`, live thinking trace resumes at "t3" below AskCard.
+  let resumedBlocks = TranscriptBlock.group(
+    [owner, doneRead, waitingAsk],
+    turns: [pendingTurn],
+    confirmedAnswers: ["ask-1": "好的"]
+  )
+  #expect(resumedBlocks.map(\.id) == ["m0", "t1", "cask-1", "t3"])
+  if case .trace(let id, let steps, let turnThinking) = resumedBlocks.last {
+    #expect(id == "t3")
+    #expect(steps.isEmpty)
+    #expect(turnThinking == true)
+  } else {
+    Issue.record("Expected resumed thinking trace after answering ask_owner")
+  }
+
+  // 6. Visible reply begins streaming -> trace settles (`turnThinking == false`) while Prose streams.
+  let streamingReply = TranscriptItem.message(.init(seq: 3, requestId: req, live: true, role: .wivyn, text: "已修复"))
+  let replyingBlocks = TranscriptBlock.group(
+    [owner, doneRead, waitingAsk, streamingReply],
+    turns: [pendingTurn],
+    confirmedAnswers: ["ask-1": "好的"]
+  )
+  #expect(replyingBlocks.map(\.id) == ["m0", "t1", "cask-1", "m3"])
+  if case .trace(_, _, let turnThinking) = replyingBlocks[1] {
+    #expect(turnThinking == false)
+  }
+
+  // 7. Turn without tools settles cleanly with no trace block once reply arrives.
+  let directReply = TranscriptItem.message(.init(seq: 1, requestId: req, live: false, role: .wivyn, text: "你好！"))
+  let directSettledBlocks = TranscriptBlock.group([owner, directReply], turns: [answeredTurn])
+  #expect(directSettledBlocks.map(\.id) == ["m0", "m1"])
+}

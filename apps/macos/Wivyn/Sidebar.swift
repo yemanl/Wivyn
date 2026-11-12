@@ -497,7 +497,7 @@ private struct ConversationRow: View {
 
   private var id: ConversationId { conversation.conversationId }
   private var selected: Bool { session.selection == id && session.place == .conversation }
-  private var working: Bool { session.working.contains(id) }
+  private var working: Bool { session.isConversationWorking(id) }
   private var finished: Bool { session.finished.contains(id) }
 
   var body: some View {

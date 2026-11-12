@@ -11,7 +11,11 @@ struct ConversationView: View {
   }
 
   var body: some View {
-    let blocks = Block.group(conversation.items, turns: conversation.turns)
+    let blocks = TranscriptBlock.group(
+      conversation.items,
+      turns: conversation.turns,
+      confirmedAnswers: session.confirmedAnswers(for: session.selection)
+    )
     VStack(spacing: 0) {
       if conversation.items.isEmpty {
         StartPage(conversation: conversation)
@@ -57,11 +61,11 @@ struct ConversationView: View {
   }
 
   @ViewBuilder
-  private func blockView(_ block: Block) -> some View {
+  private func blockView(_ block: TranscriptBlock) -> some View {
     switch block {
     case .owner(let message): OwnerMessage(message: message)
     case .wivyn(let message): Prose(text: message.text, live: message.live).padding(.horizontal, -Prose.bleed)
-    case .trace(let steps): TraceView(steps: steps)
+    case .trace(_, let steps, let turnThinking): TraceView(steps: steps, turnThinking: turnThinking)
     case .ask(let tool): AskCard(step: Step(tool))
     case .plan(let tool):
       PlanCard(
@@ -91,49 +95,6 @@ private extension ConversationView {
     guard let waiting = session.waitingAsk else { return "和 Wivyn 说点什么…" }
     guard waiting.question.allowsText else { return "请从上面的选项里选一个回答…" }
     return waiting.question.options.isEmpty ? "直接输入你的回答…" : "回答 Wivyn，或者选一个…"
-  }
-}
-
-/// What stands in the column. Consecutive reasoning and tool items read as one trace between two messages; a question
-/// and a plan wait on the owner, so each is a card of its own; a failed or stopped turn says so where it ends.
-enum Block: Identifiable {
-  case owner(TranscriptItem.Message)
-  case wivyn(TranscriptItem.Message)
-  case trace([TranscriptItem])
-  case ask(TranscriptItem.Tool)
-  case plan(TranscriptItem.Tool)
-  case failed(Int, String?)
-  case stopped(Int)
-
-  var id: String {
-    switch self {
-    case .owner(let message), .wivyn(let message): "m\(message.seq)"
-    case .trace(let steps): "t\(steps.first?.seq ?? 0)"
-    case .ask(let tool), .plan(let tool): "c\(tool.callId)"
-    case .failed(let seq, _): "f\(seq)"
-    case .stopped(let seq): "s\(seq)"
-    }
-  }
-
-  static func group(_ items: [TranscriptItem], turns: [Turn]) -> [Block] {
-    let cancelled = Set(turns.filter { $0.status == .cancelled }.map(\.requestId))
-    var blocks: [Block] = []
-    for (index, item) in items.enumerated() {
-      switch item {
-      case .message(let message): blocks.append(message.role == .owner ? .owner(message) : .wivyn(message))
-      case .tool(let tool) where StepKind(tool: tool.name) == .ask: blocks.append(.ask(tool))
-      case .tool(let tool) where StepKind(tool: tool.name) == .plan: blocks.append(.plan(tool))
-      case .reasoning, .tool:
-        if case .trace(let steps) = blocks.last { blocks[blocks.count - 1] = .trace(steps + [item]) } else { blocks.append(.trace([item])) }
-      case .partial(let partial): blocks.append(.wivyn(.init(seq: partial.seq, live: partial.live, role: .wivyn, text: partial.text)))
-      case .error(let error): blocks.append(.failed(error.seq, error.requestId))
-      }
-      // A stopped turn is marked after its last item.
-      if let request = item.requestId, cancelled.contains(request), index + 1 == items.count || items[index + 1].requestId != request {
-        blocks.append(.stopped(item.seq))
-      }
-    }
-    return blocks
   }
 }
 

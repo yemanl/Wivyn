@@ -75,5 +75,6 @@ struct AgentWorkIndicator: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Agent 运行中")
+    .accessibilityIdentifier("trace.liveIndicator")
   }
 }

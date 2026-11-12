@@ -12,9 +12,11 @@ extension Session {
     case .message(let message) where message.role == .wivyn && message.live: return .replying
     default: break
     }
+    // Waiting on `ask_owner` is waiting on the owner, not active thinking.
+    if waitingAsk != nil { return .idle }
     let turn = conversation.turns.last
     if turn?.status == .failed { return .failed }
-    return turn?.status == .pending || (selection.map { working.contains($0) } ?? false) ? .thinking : .idle
+    return turn?.status == .pending || (selection.map { isConversationWorking($0) } ?? false) ? .thinking : .idle
   }
 }
 

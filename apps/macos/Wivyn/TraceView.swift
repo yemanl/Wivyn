@@ -8,6 +8,7 @@ import WivynKit
 /// The words of a run are English (verbs, counts, states): they sit among paths and commands.
 struct TraceView: View {
   let steps: [TranscriptItem]
+  var turnThinking = false
   /// `-expand YES` opens every trace and step, for looking at them all in one screenshot.
   static let expanded = UserDefaults.standard.bool(forKey: "expand")
   @State private var open = TraceView.expanded
@@ -17,12 +18,15 @@ struct TraceView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var space
 
+  private var hasSteps: Bool { !steps.isEmpty }
+  private var isExpanded: Bool { open && hasSteps }
   private var tools: [Step] { steps.compactMap { if case .tool(let tool) = $0 { Step(tool) } else { nil } } }
   private var running: Step? { tools.last { $0.state == .running } }
-  private var thinking: Bool { if case .reasoning(let reasoning) = steps.last { reasoning.live } else { false } }
+  private var lastReasoningLive: Bool { if case .reasoning(let reasoning) = steps.last { reasoning.live } else { false } }
+  private var thinking: Bool { lastReasoningLive || (turnThinking && running == nil) }
   private var live: Bool { running != nil || thinking }
   /// A new live step acknowledges a state change; streamed text alone does not retrigger the particles.
-  private var activity: Int? { running?.tool.seq ?? (thinking ? steps.last?.seq : nil) }
+  private var activity: Int? { running?.tool.seq ?? (thinking ? (steps.last?.seq ?? -1) : nil) }
   private var failed: Int { tools.count { $0.state == .failed } }
   private var interrupted: Int { tools.count { $0.state == .interrupted } }
   /// The steps that have ended, the last few of them: what the pile on the closed line is made of.
@@ -30,17 +34,19 @@ struct TraceView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Button { open.toggle() } label: { header }
+      Button { if hasSteps { open.toggle() } } label: { header }
         .buttonStyle(.plain)
-        .accessibilityLabel(open ? "收起步骤" : "展开步骤")
+        .allowsHitTesting(hasSteps)
+        .accessibilityLabel(isExpanded ? "收起步骤" : "展开步骤")
         .accessibilityValue(title)
 
-      if open {
+      if isExpanded {
         VStack(alignment: .leading, spacing: 0) {
           ForEach(Array(steps.enumerated()), id: \.element.seq) { order, step in
             switch step {
             case .tool(let tool): StepRow(step: Step(tool), order: order, space: space, active: running?.tool.seq == tool.seq)
-            case .reasoning(let reasoning): ReasoningRow(text: reasoning.text, active: reasoning.live && running == nil)
+            case .reasoning(let reasoning) where !reasoning.text.isEmpty:
+              ReasoningRow(text: reasoning.text, active: reasoning.live && running == nil)
             default: EmptyView()
             }
           }
@@ -50,7 +56,7 @@ struct TraceView: View {
       }
     }
     .backgroundPreferenceValue(TraceActivityAnchors.self) { anchors in
-      if open && live {
+      if isExpanded && live {
         GeometryReader { area in
           if let source = anchors["source"], let destination = anchors["active"] {
             TraceActivityFlow(source: area[source], destination: area[destination])
@@ -59,12 +65,12 @@ struct TraceView: View {
         .transition(.opacity)
       }
     }
-    .background(Palette.well.opacity(open ? 1 : 0), in: .rect(cornerRadius: Metrics.traceRadius))
-    .overlay(RoundedRectangle(cornerRadius: Metrics.traceRadius).strokeBorder(Palette.line.opacity(open ? 1 : 0), lineWidth: 0.5))
+    .background(Palette.well.opacity(isExpanded ? 1 : 0), in: .rect(cornerRadius: Metrics.traceRadius))
+    .overlay(RoundedRectangle(cornerRadius: Metrics.traceRadius).strokeBorder(Palette.line.opacity(isExpanded ? 1 : 0), lineWidth: 0.5))
     .clipShape(.rect(cornerRadius: Metrics.traceRadius))
     // The line's own inset is taken back, so closed its words start where the reply's do.
     .padding(.horizontal, -8)
-    .animation(open ? Motion.spring(0.34) ?? Motion.leave : Motion.spring(0.24) ?? Motion.leave, value: open)
+    .animation(isExpanded ? Motion.spring(0.34) ?? Motion.leave : Motion.spring(0.24) ?? Motion.leave, value: isExpanded)
     .animation(Motion.spring(0.32) ?? Motion.leave, value: pile.map(\.tool.seq))
     .animation(Motion.spring(0.32) ?? Motion.leave, value: live)
     .environment(clock)
@@ -85,7 +91,7 @@ struct TraceView: View {
           .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { ["source": $0] }
           .transition(.mist(blur: 3, scale: 0.5))
       }
-      if !open && !pile.isEmpty {
+      if !isExpanded && !pile.isEmpty {
         // Overlapped only as far as each tile's margin, so every symbol stays whole.
         HStack(spacing: -3) {
           ForEach(pile, id: \.tool.seq) { step in
@@ -119,11 +125,12 @@ struct TraceView: View {
       Image(systemName: "chevron.right")
         .font(.system(size: 8.5, weight: .semibold))
         .foregroundStyle(Palette.ink4)
-        .rotationEffect(.degrees(open ? 90 : 0))
+        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+        .opacity(hasSteps ? 1 : 0)
     }
     .padding(.horizontal, 8)
     .frame(height: Metrics.traceHeader)
-    .modifier(Haze(radius: 9))
+    .modifier(Haze(radius: 9, active: hasSteps))
     .contentShape(.rect)
   }
 

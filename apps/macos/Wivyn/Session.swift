@@ -45,7 +45,7 @@ final class Session {
   private(set) var pins: [ConversationId] = []
   /// Conversations with a run going, their own or a subagent's.
   private(set) var working: Set<ConversationId> = [] {
-    didSet { finished.formUnion(oldValue.subtracting(working).filter { $0 != selection }) }
+    didSet { finished.formUnion(oldValue.subtracting(working).filter { $0 != selection || place != .conversation }) }
   }
   /// Runs that ended while the owner was looking elsewhere, until they open the conversation. The app keeps this
   /// itself, so it does not outlast a launch, and it cannot tell an answer from a failure.
@@ -64,9 +64,11 @@ final class Session {
     didSet {
       // Choosing a conversation leaves memory or settings, also when it is the one already open.
       place = .conversation
-      guard selection != oldValue else { return }
       if let selection {
         finished.remove(selection)
+      }
+      guard selection != oldValue else { return }
+      if let selection {
         consumePendingDraft(into: selection)
       }
       let token = fence.select(selection)
@@ -184,8 +186,24 @@ final class Session {
       readiness = latestReadiness
       hadConnectedCore = true
 
-      let restoredSelection = try await reload(from: spawned, connectionGeneration: generation)
-        ?? conversations.first(where: { !$0.archived })?.conversationId
+      let persistedSelection = try await reload(from: spawned, connectionGeneration: generation)
+      guard isCurrentConnection(spawned, generation) else { return }
+      var restoredSelection: ConversationId? = if let persistedSelection,
+        conversations.contains(where: { $0.conversationId == persistedSelection && !$0.archived })
+      {
+        persistedSelection
+      } else {
+        conversations.filter { !$0.archived }.max(by: { $0.updatedAt < $1.updatedAt })?.conversationId
+      }
+      if restoredSelection == nil {
+        let freshId = UUID().uuidString.lowercased()
+        if let created = try? await spawned.call(Modules.Conversations.Create.self, .init(conversationId: freshId, cwd: nil)),
+          isCurrentConnection(spawned, generation)
+        {
+          if !conversations.contains(where: { $0.conversationId == freshId }) { conversations.append(created) }
+          restoredSelection = freshId
+        }
+      }
       guard isCurrentConnection(spawned, generation) else { return }
 
       let activePlace = place
@@ -307,6 +325,9 @@ final class Session {
 
   func back() {
     place = .conversation
+    if let selection {
+      finished.remove(selection)
+    }
     if !design, core != nil, selection != nil {
       needsStateRefresh = true
       wakePoll(refreshSnapshot: true)
@@ -479,9 +500,14 @@ final class Session {
     conversations.filter { finished.contains($0.conversationId) && !$0.archived }.sorted { $0.updatedAt > $1.updatedAt }
   }
 
+  func isConversationWorking(_ id: ConversationId) -> Bool {
+    if id == selection, waitingAsk != nil { return false }
+    return working.contains(id) || isSubmitting(id)
+  }
+
   /// Conversations with a run going, newest first.
   var workingConversations: [ConversationMetadata] {
-    conversations.filter { working.contains($0.conversationId) }.sorted { $0.updatedAt > $1.updatedAt }
+    conversations.filter { !$0.archived && isConversationWorking($0.conversationId) }.sorted { $0.updatedAt > $1.updatedAt }
   }
 
   func updateProject(_ change: ProjectUpdate) {
@@ -560,6 +586,13 @@ final class Session {
     // An archived conversation leaves the pins, as it leaves the list.
     if archived, pins.contains(id) { setPinned(id, false) }
     update(.archive(.init(conversationId: id, archived: archived)))
+    if archived, selection == id, !searching {
+      if let next = conversations.filter({ !$0.archived && $0.conversationId != id }).max(by: { $0.updatedAt < $1.updatedAt })?.conversationId {
+        selection = next
+      } else {
+        newConversation()
+      }
+    }
   }
 
   /// The row changes at once; the core's reply, or its changed event, has the last word.
@@ -716,7 +749,6 @@ final class Session {
           case .updated(let projection):
             needsSnapshotRefresh = false
             transcriptState.apply(activity: projection)
-            syncTranscriptView()
             await calibrateSnapshot(core: activeCore, token: token)
           case .resyncRequired:
             needsSnapshotRefresh = false
@@ -772,7 +804,10 @@ final class Session {
     needsStateRefresh = false
     guard let snapshot = try? await activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId)),
       isCurrent(activeCore, token)
-    else { return }
+    else {
+      if isCurrent(activeCore, token) { syncTranscriptView() }
+      return
+    }
 
     transcriptState.apply(snapshot: snapshot)
     let cleared = submissions[conversationId, default: .init()].reconcile(turns: snapshot.turns, coreConnected: true)
@@ -805,6 +840,9 @@ final class Session {
       }
       if let composer { conversation.composer = composer }
       if let latestReadiness { readiness = latestReadiness }
+      if settled {
+        _ = try? await reload(from: activeCore, connectionGeneration: token.connection)
+      }
     }
   }
 
@@ -975,6 +1013,11 @@ final class Session {
   var waitingAsk: WaitingAsk? {
     let confirmed = selection.flatMap { interactions[$0]?.confirmedAnswers } ?? [:]
     return WaitingAsk.current(in: conversation.items, confirmedAnswers: confirmed)
+  }
+
+  func confirmedAnswers(for id: ConversationId? = nil) -> [String: String] {
+    guard let target = id ?? selection else { return [:] }
+    return interactions[target]?.confirmedAnswers ?? [:]
   }
 
   func confirmedAnswer(for callId: String, in id: ConversationId? = nil) -> String? {
@@ -1502,6 +1545,7 @@ final class Session {
     let token = fence.token()
     conversation.items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: message, images: images, files: files)))
     conversation.turns.append(Turn(requestId: request, message: message, images: images, files: files, status: .pending))
+    if let conversationId { working.insert(conversationId) }
     arriving = Task { [weak self] in
       try? await Task.sleep(for: .seconds(4))
       guard !Task.isCancelled, let self, self.selection == conversationId, self.fence.accepts(token),
@@ -1509,6 +1553,7 @@ final class Session {
       else { return }
       self.conversation.items.append(.message(.init(seq: seq + 1, requestId: request, live: false, role: .wivyn, text: "样张里没有模型，这句只是让这一轮有个收尾。")))
       self.conversation.turns[turn].status = .answered
+      if let conversationId { self.working.remove(conversationId) }
     }
   }
 
@@ -1567,6 +1612,7 @@ final class Session {
       guard let turn = conversation.turns.lastIndex(where: { $0.status == .pending }) else { return }
       arriving?.cancel()
       conversation.turns[turn].status = .cancelled
+      if let selection { working.remove(selection) }
       for index in conversation.items.indices {
         if case .tool(var tool) = conversation.items[index], tool.live {
           tool.live = false

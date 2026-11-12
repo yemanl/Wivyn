@@ -359,3 +359,94 @@ public struct SearchHits: Equatable, Sendable {
     return hits
   }
 }
+
+/// What stands in the reading column. Consecutive reasoning and tool items read as one trace between two messages; a
+/// question and a plan wait on the owner, so each is a card of its own; a failed or stopped turn says so where it
+/// ends. While a turn is pending (not paused on `ask_owner`, not already streaming visible reply prose), its active
+/// trace stays live across pre-first-token waits, non-streamed reasoning, and inter-tool thinking gaps, keeping one
+/// stable `"t<seq>"` identity so `AgentWorkClock` never resets mid-run.
+public enum TranscriptBlock: Identifiable, Equatable, Sendable {
+  case owner(TranscriptItem.Message)
+  case wivyn(TranscriptItem.Message)
+  case trace(id: String, steps: [TranscriptItem], turnThinking: Bool)
+  case ask(TranscriptItem.Tool)
+  case plan(TranscriptItem.Tool)
+  case failed(Int, String?)
+  case stopped(Int)
+
+  public var id: String {
+    switch self {
+    case .owner(let message), .wivyn(let message): "m\(message.seq)"
+    case .trace(let id, _, _): id
+    case .ask(let tool), .plan(let tool): "c\(tool.callId)"
+    case .failed(let seq, _): "f\(seq)"
+    case .stopped(let seq): "s\(seq)"
+    }
+  }
+
+  public static func group(
+    _ items: [TranscriptItem],
+    turns: [Turn],
+    confirmedAnswers: [String: String] = [:]
+  ) -> [TranscriptBlock] {
+    let cancelled = Set(turns.filter { $0.status == .cancelled }.map(\.requestId))
+    var blocks: [TranscriptBlock] = []
+    for (index, item) in items.enumerated() {
+      switch item {
+      case .message(let message):
+        blocks.append(message.role == .owner ? .owner(message) : .wivyn(message))
+      case .tool(let tool) where StepKind(tool: tool.name) == .ask:
+        blocks.append(.ask(tool))
+      case .tool(let tool) where StepKind(tool: tool.name) == .plan:
+        blocks.append(.plan(tool))
+      case .reasoning, .tool:
+        if case .trace(let id, let steps, _) = blocks.last {
+          blocks[blocks.count - 1] = .trace(id: id, steps: steps + [item], turnThinking: false)
+        } else {
+          blocks.append(.trace(id: "t\(item.seq)", steps: [item], turnThinking: false))
+        }
+      case .partial(let partial):
+        blocks.append(.wivyn(.init(seq: partial.seq, live: partial.live, role: .wivyn, text: partial.text)))
+      case .error(let error):
+        blocks.append(.failed(error.seq, error.requestId))
+      }
+      // A stopped turn is marked after its last item.
+      if let request = item.requestId, cancelled.contains(request),
+        index + 1 == items.count || items[index + 1].requestId != request
+      {
+        blocks.append(.stopped(item.seq))
+      }
+    }
+
+    if let activeTurn = turns.last(where: { $0.status == .pending }),
+      items.contains(where: { $0.requestId == activeTurn.requestId }),
+      WaitingAsk.current(in: items, confirmedAnswers: confirmedAnswers) == nil,
+      !isStreamingVisibleReply(items.last),
+      !isTerminalError(items.last)
+    {
+      if case .trace(let id, let steps, _) = blocks.last,
+        steps.last?.requestId == activeTurn.requestId
+      {
+        blocks[blocks.count - 1] = .trace(id: id, steps: steps, turnThinking: true)
+      } else {
+        let nextSeq = (items.last?.seq ?? -1) + 1
+        blocks.append(.trace(id: "t\(nextSeq)", steps: [], turnThinking: true))
+      }
+    }
+
+    return blocks
+  }
+
+  private static func isStreamingVisibleReply(_ item: TranscriptItem?) -> Bool {
+    switch item {
+    case .message(let message): message.role == .wivyn && message.live
+    case .partial(let partial): partial.live
+    default: false
+    }
+  }
+
+  private static func isTerminalError(_ item: TranscriptItem?) -> Bool {
+    if case .error = item { return true }
+    return false
+  }
+}

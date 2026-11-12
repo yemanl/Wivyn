@@ -24,8 +24,8 @@ final class WivynSmokeUITests: XCTestCase {
     try FileManager.default.createDirectory(at: cwdDir, withIntermediateDirectories: true)
 
     gateway = try UILoopbackGateway(replies: [
-      // Turn 1: Streaming answer in conversation 1
-      UILoopbackGateway.streamedAnswer("第一段流式回复", "已完成。", delayMs: 25),
+      // Turn 1: Hold TTFT briefly so XCUITest verifies the live AgentWorkIndicator, then stream answer
+      UILoopbackGateway.streamedAnswer("第一段流式回复", "已完成。", initialWaitMs: 900, delayMs: 25),
       // Turn 2: In-flight stream held open until the owner clicks Stop
       .hangAfter(partialText: "正在写到一半…"),
       // Turn 3: Deterministic provider failure (401 skips SDK retry backoff)
@@ -110,11 +110,20 @@ final class WivynSmokeUITests: XCTestCase {
     backButton.click()
     XCTAssertTrue(waitUntil(timeout: 5) { !configureButton.exists }, "Setup prompt should disappear once model is ready")
 
-    // 2. Send first message and verify streaming reply settles in transcript.
+    // 2. Send first message and verify live AgentWorkIndicator appears before first token, then settles with reply.
     sendMessage("TURN-1", in: app)
+    let liveIndicator = app.descendants(matching: .any)["trace.liveIndicator"]
+    XCTAssertTrue(
+      liveIndicator.waitForExistence(timeout: 5),
+      "Expected in-conversation AgentWorkIndicator during pre-first-token live thinking"
+    )
     XCTAssertTrue(
       waitForReply(containing: "第一段流式回复已完成。", in: app, timeout: 10),
       "Expected first streaming reply to settle in transcript"
+    )
+    XCTAssertTrue(
+      waitUntil(timeout: 5) { !liveIndicator.exists },
+      "Expected AgentWorkIndicator to retire once the turn settles"
     )
 
     // 3. Send second message, stop while streaming, and verify StoppedNote.
@@ -320,7 +329,7 @@ final class WivynSmokeUITests: XCTestCase {
 
 private final class UILoopbackGateway: Sendable {
   enum TurnReply: Sendable {
-    case chunks([String], delayMs: UInt64 = 0)
+    case chunks([String], initialWaitMs: UInt64 = 0, delayMs: UInt64 = 0)
     case hangAfter(partialText: String)
     case httpError(status: Int, body: String)
   }
@@ -466,7 +475,8 @@ private final class UILoopbackGateway: Sendable {
         fd: fd,
         string: "HTTP/1.1 \(status) Error\r\nContent-Type: application/json\r\nContent-Length: \(errBody.utf8.count)\r\nConnection: close\r\n\r\n\(errBody)"
       )
-    case .chunks(let chunks, let delayMs):
+    case .chunks(let chunks, let initialWaitMs, let delayMs):
+      if initialWaitMs > 0 { usleep(useconds_t(initialWaitMs * 1_000)) }
       guard writeAll(
         fd: fd,
         string: "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
@@ -549,10 +559,10 @@ private final class UILoopbackGateway: Sendable {
     #"data: {"id":"offline","object":"chat.completion.chunk","created":1,"model":"offline","choices":[{"index":0,"delta":{},"finish_reason":"\#(reason)"}]}"# + "\n\n"
   }
 
-  static func streamedAnswer(_ parts: String..., delayMs: UInt64 = 0) -> TurnReply {
+  static func streamedAnswer(_ parts: String..., initialWaitMs: UInt64 = 0, delayMs: UInt64 = 0) -> TurnReply {
     var chunks = parts.enumerated().map { index, part in sseText(part, role: index == 0) }
     chunks.append(sseFinish("stop"))
     chunks.append(sseDone)
-    return .chunks(chunks, delayMs: delayMs)
+    return .chunks(chunks, initialWaitMs: initialWaitMs, delayMs: delayMs)
   }
 }
