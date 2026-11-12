@@ -19,6 +19,8 @@ struct Prose: NSViewRepresentable {
 
   func updateNSView(_ view: ProseView, context: Context) { view.show(text, live: live) }
 
+  static func dismantleNSView(_ view: ProseView, coordinator: ()) { view.stop() }
+
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseView, context: Context) -> CGSize? {
     let width = proposal.width ?? Metrics.column + Prose.bleed * 2
     return CGSize(width: width, height: nsView.height(for: width))
@@ -48,7 +50,6 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     view.textContainer?.lineFragmentPadding = Prose.bleed
     view.textContainer?.widthTracksTextView = false
     view.linkTextAttributes = [
-      .foregroundColor: NSColor(Palette.wisteriaInk),
       .underlineStyle: NSUnderlineStyle.single.rawValue,
       .underlineColor: NSColor(Palette.petal).withAlphaComponent(0.55),
       .cursor: NSCursor.pointingHand,
@@ -60,9 +61,20 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
 
   // MARK: Showing text
 
+  func stop() {
+    clock?.invalidate()
+    clock = nil
+  }
+
   func show(_ text: String, live: Bool) {
+    let wasLive = self.live
     self.live = live
-    guard text != target || !started else { return }
+    if text == target && started {
+      if wasLive && !live && shown == target.utf16.count && clock == nil {
+        render(fading: false)
+      }
+      return
+    }
     let continues = started && text.utf16.prefix(shown).elementsEqual(target.utf16.prefix(shown))
     target = text
     // What is already there when the reply is first seen is not typed out again.
@@ -91,32 +103,42 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
         credit -= Double(step)
         let from = String.Index(utf16Offset: shown, in: target)
         shown = (target.index(from, offsetBy: step, limitedBy: target.endIndex) ?? target.endIndex).utf16Offset(in: target)
-        render(fading: true)
+        render(fading: true, at: now)
       }
     }
     paintFades(at: now)
     if shown == target.utf16.count && fades.isEmpty {
-      clock?.invalidate()
-      clock = nil
+      stop()
+      if !live { render(fading: false) }
     }
   }
 
-  private func render(fading: Bool) {
+  private func render(fading: Bool, at now: CFTimeInterval = CACurrentMediaTime()) {
     guard let storage = textStorage, let content = textContentStorage else { return }
     let prefix = String(target[..<String.Index(utf16Offset: shown, in: target)])
     let next = typesetter.set(Markdown.parse(prefix, live: live || shown < target.utf16.count))
 
     // Only what differs from the text on screen is replaced, so the layout above the change is kept.
+    // Compare against canonical `.proseInk` so active fade alphas in `storage` do not force re-layout.
     let same = ((storage.string as NSString).commonPrefix(with: next.string, options: .literal) as NSString).length
     var keep = 0
     while keep < same {
       var old = NSRange(), new = NSRange()
       let before = storage.attributes(at: keep, effectiveRange: &old), after = next.attributes(at: keep, effectiveRange: &new)
-      guard (before as NSDictionary).isEqual(to: after) else { break }
+      guard Self.sameUnfadedAttributes(before, after) else { break }
       keep = min(same, NSMaxRange(old), NSMaxRange(new))
     }
     content.performEditingTransaction {
       storage.replaceCharacters(in: NSRange(keep..<storage.length), with: next.attributedSubstring(from: NSRange(keep..<next.length)))
+      if !fading {
+        for fade in fades {
+          let preserved = NSIntersectionRange(fade.range, NSRange(0..<min(keep, storage.length)))
+          guard preserved.length > 0 else { continue }
+          storage.enumerateAttribute(.proseInk, in: preserved) { value, subrange, _ in
+            if let base = value as? NSColor { storage.addAttribute(.foregroundColor, value: base, range: subrange) }
+          }
+        }
+      }
     }
 
     // A block that grew in place (a code block still being written) keeps its view; the line is laid out again only when it needs a new height.
@@ -128,28 +150,58 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       }
     }
 
-    fades.removeAll { $0.range.location >= same }
-    if fading && same < next.length { fades.append((NSRange(same..<next.length), CACurrentMediaTime())) }
+    if fading {
+      fades = fades.compactMap { fade in
+        guard fade.range.location < same else { return nil }
+        let clampedLength = min(fade.range.length, same - fade.range.location)
+        return clampedLength > 0 ? (NSRange(location: fade.range.location, length: clampedLength), fade.began) : nil
+      }
+      if same < next.length { fades.append((NSRange(same..<next.length), now)) }
+    } else {
+      fades.removeAll()
+      if shown == target.utf16.count { stop() }
+    }
     invalidateIntrinsicContentSize()
   }
 
+  private static func sameUnfadedAttributes(_ a: [NSAttributedString.Key: Any], _ b: [NSAttributedString.Key: Any]) -> Bool {
+    var lhs = a, rhs = b
+    if let base = lhs[.proseInk] { lhs[.foregroundColor] = base }
+    if let base = rhs[.proseInk] { rhs[.foregroundColor] = base }
+    return (lhs as NSDictionary).isEqual(to: rhs)
+  }
+
   /// New words come in from clear to ink over a moment, which is what makes arriving text feel poured, not typed.
+  /// Driven through `NSTextStorage` inside `performEditingTransaction` because AppKit's TextKit 2 surface cache
+  /// (`_NSTextRenderingSurfacesGroupView`) does not redraw already-ended paragraph fragments on `NSTextLayoutManager`
+  /// rendering-attribute changes alone.
   private func paintFades(at now: CFTimeInterval) {
-    guard let manager = textLayoutManager, let length = textStorage?.length else { return }
-    let ink = NSColor(Palette.ink)
+    guard let storage = textStorage, let content = textContentStorage else { return }
+    let length = storage.length
+    guard length > 0, !fades.isEmpty else {
+      fades.removeAll()
+      return
+    }
     effectiveAppearance.performAsCurrentDrawingAppearance {
-      for fade in fades {
-        let range = NSIntersectionRange(fade.range, NSRange(0..<length))
-        guard range.length > 0, let range = textRange(range) else { continue }
-        let progress = (now - fade.began) / 0.3
-        if progress >= 1 {
-          manager.removeRenderingAttribute(.foregroundColor, for: range)
-        } else {
-          manager.addRenderingAttribute(.foregroundColor, value: ink.withAlphaComponent(progress * (2 - progress)), for: range)
+      content.performEditingTransaction {
+        for fade in fades {
+          let range = NSIntersectionRange(fade.range, NSRange(0..<length))
+          guard range.length > 0 else { continue }
+          let progress = (now - fade.began) / 0.3
+          storage.enumerateAttribute(.proseInk, in: range) { value, subrange, _ in
+            guard let base = value as? NSColor else { return }
+            if progress >= 1 {
+              storage.addAttribute(.foregroundColor, value: base, range: subrange)
+            } else {
+              let t = max(0, progress)
+              let alpha = t * (2 - t)
+              storage.addAttribute(.foregroundColor, value: base.withAlphaComponent(base.alphaComponent * alpha), range: subrange)
+            }
+          }
         }
       }
     }
-    fades.removeAll { now - $0.began >= 0.3 }
+    fades.removeAll { now - $0.began >= 0.3 || $0.range.location >= length }
     needsDisplay = true
   }
 
@@ -237,6 +289,8 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
 }
 
 extension NSAttributedString.Key {
+  /// Canonical unfaded text colour, preserved while `.foregroundColor` fades from clear to full ink.
+  static let proseInk = NSAttributedString.Key("wivyn.ink")
   /// On inline code: the fragment draws a rounded ground behind it.
   static let proseCode = NSAttributedString.Key("wivyn.code")
   /// On a quoted paragraph: one flag per enclosing quote, true where the quote goes on into the next block.
@@ -353,9 +407,11 @@ final class ProseFragment: NSTextLayoutFragment {
     let out = NSMutableAttributedString()
     if block.leadsItem, let item = block.list.last {
       let marker = item.ordered ? "\(item.ordinal)." : "•"
+      let markerInk = NSColor(Palette.ink3)
       out.append(NSAttributedString(string: "\t\(marker)\t", attributes: [
         .font: NSFont.monospacedDigitSystemFont(ofSize: Typesetter.size, weight: .regular),
-        .foregroundColor: NSColor(Palette.ink3),
+        .foregroundColor: markerInk,
+        .proseInk: markerInk,
         .baselineOffset: Typesetter.lift,
       ]))
     }
@@ -400,9 +456,11 @@ final class ProseFragment: NSTextLayoutFragment {
       let weight = intent.contains(.stronglyEmphasized) ? .semibold : weight
       var font = code ? NSFont.monospacedSystemFont(ofSize: Typesetter.codeSize, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
       if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+      let ink = NSColor(intent.contains(.strikethrough) ? Palette.ink3 : run.link != nil ? Palette.wisteriaInk : color)
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font,
-        .foregroundColor: NSColor(intent.contains(.strikethrough) ? Palette.ink3 : color),
+        .foregroundColor: ink,
+        .proseInk: ink,
         .kern: code ? 0 : Metrics.bodyTracking,
         .baselineOffset: Typesetter.lift,
       ]
