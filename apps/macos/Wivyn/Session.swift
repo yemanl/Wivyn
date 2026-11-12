@@ -104,6 +104,8 @@ final class Session {
   private var interactions: [ConversationId: ConversationInteractionState] = [:]
   private var attachmentDrafts: [ConversationId: [Attachment]] = [:]
   private var fallbackAttachments: [Attachment] = []
+  private var thinkingClock = 0
+  private var pendingThinking: [ConversationId: (seq: Int, level: ThinkingLevel)] = [:]
   private var pollWaiter: (id: UUID, continuation: CheckedContinuation<Void, Never>)?
   private var pendingPollWake = false
   private var needsSnapshotRefresh = false
@@ -395,9 +397,10 @@ final class Session {
     }
     if let conversationId = selection {
       let token = fence.token()
-      if let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId)),
+      if var composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId)),
         isCurrent(activeCore, token)
       {
+        if let pending = pendingThinking[conversationId] { composer.thinking = pending.level }
         conversation.composer = composer
       }
     }
@@ -838,7 +841,10 @@ final class Session {
           plan: plan
         )
       }
-      if let composer { conversation.composer = composer }
+      if var composer {
+        if let pending = pendingThinking[conversationId] { composer.thinking = pending.level }
+        conversation.composer = composer
+      }
       if let latestReadiness { readiness = latestReadiness }
       if settled {
         _ = try? await reload(from: activeCore, connectionGeneration: token.connection)
@@ -1367,6 +1373,8 @@ final class Session {
     }
     let token = fence.token()
     guard let activeCore = core, let conversationId = token.conversationId else { return }
+    thinkingClock &+= 1
+    pendingThinking[conversationId] = nil
     Task { [weak self] in
       guard let self else { return }
       if let composer = try? await activeCore.call(Modules.Models.Choose.self, .init(conversationId: conversationId, modelId: model.id, provider: model.provider)),
@@ -1378,18 +1386,25 @@ final class Session {
   }
 
   func setThinking(_ level: Thinking) {
+    let target = level.protocolLevel
     if design {
-      conversation.composer?.thinking = level.protocolLevel
+      guard conversation.composer?.thinking != target else { return }
+      conversation.composer?.thinking = target
       return
     }
     let token = fence.token()
     guard let activeCore = core, let conversationId = token.conversationId else { return }
-    conversation.composer?.thinking = level.protocolLevel
+    guard conversation.composer?.thinking != target else { return }
+    thinkingClock &+= 1
+    let seq = thinkingClock
+    pendingThinking[conversationId] = (seq, target)
+    conversation.composer?.thinking = target
     Task { [weak self] in
       guard let self else { return }
-      if let composer = try? await activeCore.call(Modules.Models.Thinking.self, .init(conversationId: conversationId, thinking: level.protocolLevel)),
-        self.isCurrent(activeCore, token)
-      {
+      let composer = try? await activeCore.call(Modules.Models.Thinking.self, .init(conversationId: conversationId, thinking: target))
+      guard self.pendingThinking[conversationId]?.seq == seq else { return }
+      self.pendingThinking[conversationId] = nil
+      if let composer, self.isCurrent(activeCore, token) {
         self.conversation.composer = composer
       }
     }

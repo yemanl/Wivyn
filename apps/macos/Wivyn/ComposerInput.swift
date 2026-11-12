@@ -33,6 +33,8 @@ struct ComposerInput: NSViewRepresentable {
   var minLines = 1
   let proxy: ComposerProxy
   var onTrigger: (Trigger?) -> Void
+  /// Whether an input method is actively holding uncommitted marked text in the view.
+  var onCompose: (Bool) -> Void = { _ in }
   /// Returns whether the composer took the key; otherwise the text view does what it always does.
   var onKey: (ComposerKey) -> Bool
   var onPaste: (NSPasteboard) -> Bool
@@ -40,7 +42,7 @@ struct ComposerInput: NSViewRepresentable {
 
   static let maxLines = 10
 
-  func makeCoordinator() -> Coordinator { Coordinator(self) }
+  func makeCoordinator() -> Coordinator { Coordinator(self, initialText: text) }
 
   func makeNSView(context: Context) -> NSScrollView {
     let scroll = InputView.scrollableTextView()
@@ -57,12 +59,17 @@ struct ComposerInput: NSViewRepresentable {
     view.allowsUndo = true
     view.isAutomaticQuoteSubstitutionEnabled = false
     view.isAutomaticDashSubstitutionEnabled = false
-    view.textContainerInset = .zero
+    // Natural 16pt line fragments + 3pt top/bottom inset center glyphs and caret on the 22pt line.
+    view.textContainerInset = NSSize(width: 0, height: Metrics.bodyLeading / 2)
     view.textContainer?.lineFragmentPadding = 0
     view.typingAttributes = InputView.attributes
     view.insertionPointColor = NSColor(Palette.wisteria)
     view.selectedTextAttributes = [.backgroundColor: NSColor(Palette.select)]
+    view.onCompose = { [weak coordinator = context.coordinator] active in
+      coordinator?.reportComposing(active)
+    }
     view.string = text
+    context.coordinator.refresh(view)
     view.setAccessibilityLabel("消息")
     view.setAccessibilityIdentifier("composer.input")
     proxy.view = view
@@ -74,34 +81,55 @@ struct ComposerInput: NSViewRepresentable {
     guard let view = scroll.documentView as? InputView else { return }
     view.onPaste = onPaste
     view.onFocus = onFocus
-    // The text changed from outside (sent, or a sample filled in): the caret goes to its end.
-    if view.string != text {
+    // Only replace the view's text when `text` changed from outside (sent, switched conversation, or preset),
+    // never wiping uncommitted IME marked text during unrelated SwiftUI state updates.
+    if text != context.coordinator.syncedText {
+      context.coordinator.syncedText = text
+      view.suppressComposeCallback = true
       if view.hasMarkedText() { view.unmarkText() }
       view.string = text
+      view.suppressComposeCallback = false
       view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+      context.coordinator.reportComposing(false)
       context.coordinator.refresh(view)
     }
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
     guard let width = proposal.width, width > 0, width.isFinite else { return nil }
+    let view = nsView.documentView as? InputView
+    let live = (view?.hasMarkedText() == true) ? (view?.string ?? text) : text
     // A last empty line has nothing to measure, so it is given a space.
-    let measured = NSAttributedString(string: text.isEmpty || text.hasSuffix("\n") ? text + " " : text, attributes: InputView.attributes)
+    // `boundingRect` spans `16 + (N - 1) * 22`; adding `Metrics.bodyLeading` (6) recovers `22 * N`.
+    let measured = NSAttributedString(string: live.isEmpty || live.hasSuffix("\n") ? live + " " : live, attributes: InputView.attributes)
       .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin]).height
-    let lines = min(max((measured / Prose.lineHeight).rounded(), CGFloat(minLines)), CGFloat(Self.maxLines))
+    let lines = min(max(((measured + Metrics.bodyLeading) / Prose.lineHeight).rounded(), CGFloat(minLines)), CGFloat(Self.maxLines))
     return CGSize(width: width, height: lines * Prose.lineHeight)
   }
 
   @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
     var parent: ComposerInput
+    var syncedText: String
+    private var lastComposing = false
     private static let marks = try? NSRegularExpression(pattern: #"@[^\s@]+|\A/[\w-]+"#)
 
-    init(_ parent: ComposerInput) { self.parent = parent }
+    init(_ parent: ComposerInput, initialText: String) {
+      self.parent = parent
+      self.syncedText = initialText
+    }
 
     func textDidChange(_ notification: Notification) {
       guard let view = notification.object as? NSTextView else { return }
+      syncedText = view.string
       parent.text = view.string
+      reportComposing(view.hasMarkedText())
       refresh(view)
+    }
+
+    func reportComposing(_ active: Bool) {
+      guard active != lastComposing else { return }
+      lastComposing = active
+      DispatchQueue.main.async { [parent] in parent.onCompose(active) }
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
@@ -164,16 +192,35 @@ struct ComposerInput: NSViewRepresentable {
 private final class InputView: NSTextView {
   var onPaste: ((NSPasteboard) -> Bool)?
   var onFocus: ((Bool) -> Void)?
+  var onCompose: ((Bool) -> Void)?
+  var suppressComposeCallback = false
 
-  /// The reading size on the transcript's fixed line, so a draft and the message it becomes are set alike.
+  /// Natural 16pt line fragments with `Metrics.bodyLeading` (6pt) between lines and 3pt top/bottom container inset:
+  /// every line still steps by 22pt (`Prose.lineHeight`), while both the glyphs and the caret sit optically centred.
   static var attributes: [NSAttributedString.Key: Any] {
     let style = NSMutableParagraphStyle()
-    style.minimumLineHeight = Prose.lineHeight
-    style.maximumLineHeight = Prose.lineHeight
+    style.lineSpacing = Metrics.bodyLeading
     return [
       .font: NSFont.systemFont(ofSize: Metrics.body), .foregroundColor: NSColor(Palette.ink), .paragraphStyle: style,
-      .kern: Metrics.bodyTracking, .baselineOffset: 1.5,
+      .kern: Metrics.bodyTracking,
     ]
+  }
+
+  override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+    super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+    if !suppressComposeCallback { onCompose?(hasMarkedText()) }
+    invalidateIntrinsicContentSize()
+  }
+
+  override func unmarkText() {
+    super.unmarkText()
+    if !suppressComposeCallback { onCompose?(hasMarkedText()) }
+    invalidateIntrinsicContentSize()
+  }
+
+  override func insertText(_ string: Any, replacementRange: NSRange) {
+    super.insertText(string, replacementRange: replacementRange)
+    if !suppressComposeCallback { onCompose?(hasMarkedText()) }
   }
 
   // Drops belong to the whole sheet, which shows where they land; the text view would insert a file's path instead.

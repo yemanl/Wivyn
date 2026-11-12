@@ -23,6 +23,7 @@ struct Composer: View {
   @Environment(Session.self) private var session
   @State private var attachmentNotice: String?
   @State private var focused = false
+  @State private var composing = false
   @State private var dropping = false
   @State private var panel: Panel?
   /// The press that closed a panel, which then reaches the panel's own button and must not open it again.
@@ -95,6 +96,7 @@ struct Composer: View {
       return true
     }
     .task(id: trigger) { await suggest() }
+    .onChange(of: session.selection) { composing = false }
     .animation(Motion.hoverOut, value: focused)
     .animation(Motion.hoverOut, value: dropping)
     .animation(Motion.reveal ?? Motion.leave, value: attachments.map(\.id))
@@ -112,13 +114,22 @@ struct Composer: View {
       if let activeNotice { noticeRow(activeNotice) }
       SheetLayout {
         SheetKey(symbol: "plus", help: "添加文件或图片", action: attach)
-        ComposerInput(text: textBinding, minLines: roomy ? 3 : 1, proxy: proxy, onTrigger: { trigger = $0 }, onKey: key, onPaste: take, onFocus: { focused = $0 })
-          .overlay(alignment: .topLeading) {
-            if text.isEmpty {
-              Text(placeholder).font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink4)
-                .frame(height: Prose.lineHeight).allowsHitTesting(false)
-            }
+        ComposerInput(
+          text: textBinding,
+          minLines: roomy ? 3 : 1,
+          proxy: proxy,
+          onTrigger: { trigger = $0 },
+          onCompose: { composing = $0 },
+          onKey: key,
+          onPaste: take,
+          onFocus: { focused = $0 }
+        )
+        .overlay(alignment: .topLeading) {
+          if text.isEmpty && !composing {
+            Text(placeholder).font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink4)
+              .frame(height: Prose.lineHeight).allowsHitTesting(false)
           }
+        }
         SendSeal(
           running: sealRunning,
           ready: ready,
@@ -252,10 +263,25 @@ struct Composer: View {
       Spacer(minLength: 8)
 
       if let composer = conversation.composer {
-        RailButton(active: panel == .model, help: "换一个模型", action: { toggle(.model) }) {
+        RailButton(active: panel == .model, help: model?.label ?? "换一个模型", action: { toggle(.model) }) {
           if let model {
+            let parts = ModelNameParts(model.label)
+            let capped = ModelPanel.inlineTextWidth(for: model) > 220
             ModelMark(model: model, size: 13)
-            Text(model.label).foregroundStyle(Palette.ink2)
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+              if let ns = parts.namespace {
+                Text(ns + "/")
+                  .foregroundStyle(Palette.ink4)
+                  .lineLimit(1)
+                  .truncationMode(.middle)
+              }
+              Text(parts.name)
+                .foregroundStyle(Palette.ink2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .layoutPriority(1)
+            }
+            .frame(width: capped ? 220 : nil, alignment: .leading)
             Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .semibold)).foregroundStyle(Palette.ink4)
           } else {
             Text("还没有模型").foregroundStyle(Palette.roseInk)
@@ -267,9 +293,12 @@ struct Composer: View {
         }
         if let model, model.reasoning != false {
           RailRule()
-          RailButton(active: panel == .thinking, help: "回答前想多久", action: { toggle(.thinking) }) {
+          RailButton(active: panel == .thinking, help: "回答前想多久（\(thinking.title) · \(thinking.note)）", action: { toggle(.thinking) }) {
             ThinkingMeter(level: thinking)
-            Text(thinking.title).foregroundStyle(Palette.ink2)
+            ZStack(alignment: .leading) {
+              Text("High").hidden()
+              Text(thinking.short).foregroundStyle(Palette.ink2)
+            }
           }
           .accessibilityLabel("Thinking \(thinking.title)")
           .floating(panel == .thinking, edge: .trailing, close: close) { ThinkingPanel(level: thinkingBinding) }

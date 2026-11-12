@@ -68,6 +68,8 @@ enum DesignFixtures {
       ComposerModel(id: "gpt-5", label: "GPT-5", provider: "openai", providerName: "OpenAI", contextWindow: 400_000, reasoning: true),
       ComposerModel(id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", provider: "google", providerName: "Google", contextWindow: 1_000_000, reasoning: true),
       ComposerModel(id: "deepseek-reasoner", label: "DeepSeek R1", provider: "deepseek", providerName: "DeepSeek", contextWindow: 64_000, reasoning: true),
+      ComposerModel(id: "antigravity/gemini-3.8-flash", label: "antigravity/gemini-3.8-flash", provider: "magpie", providerName: "Magpie", contextWindow: 1_000_000, reasoning: true),
+      ComposerModel(id: "openrouter/anthropic/claude-3-7-sonnet-20250219:thinking", label: "openrouter/anthropic/claude-3-7-sonnet-20250219:thinking", provider: "magpie", providerName: "Magpie", contextWindow: 200_000, reasoning: true),
       ComposerModel(id: "qwen3-coder", label: "Qwen3 Coder", provider: "ollama", providerName: "本机 Ollama", contextWindow: 256_000, reasoning: false),
     ]
     let tokens = [76_400, 21_800, 0, 172_300, 9_600, 131_000][min(index, 5)]
