@@ -73,18 +73,22 @@ private struct Settled: View {
 /// `ask_owner`: Wivyn waits here until the owner answers, with one of the choices or, in the composer, in their own words.
 struct AskCard: View {
   let step: Step
-  /// Not wired to the core yet (`ask.answer`); the choice is kept here so the question can be seen settling.
-  @State private var chosen: String?
+  @Environment(Session.self) private var session
 
   var body: some View {
+    let callId = step.tool.callId
     let question = step.question
-    if let answer = question.answer ?? chosen {
+    let confirmedAnswer = question.answer ?? session.confirmedAnswer(for: callId)
+    let answering = session.isAnsweringAsk(callId)
+    let errorMessage = session.askError(for: callId)
+
+    if let answer = confirmedAnswer {
       Settled(symbol: "questionmark.bubble", lead: "问你", text: question.text, result: answer)
     } else if step.state != .waiting {
       Settled(symbol: "questionmark.bubble", lead: "问你", text: question.text, result: "没有回答")
     } else {
       VStack(alignment: .leading, spacing: 10) {
-        Mark(text: "等你回答") { WaitingDot() }
+        Mark(text: answering ? "正在提交回答…" : "等你回答") { WaitingDot() }
         VStack(alignment: .leading, spacing: 3) {
           Text(question.text).font(.system(size: Metrics.body, weight: .semibold)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink)
           if let detail = question.detail {
@@ -95,10 +99,20 @@ struct AskCard: View {
         if !question.options.isEmpty {
           Rows {
             ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
-              OptionRow(index: index + 1, option: option) { withAnimation(Motion.reveal ?? Motion.leave) { chosen = option.label } }
+              OptionRow(index: index + 1, option: option, disabled: answering) {
+                session.answerAsk(callId: callId, answer: option.label)
+              }
             }
           }
           .padding(.top, 2)
+        }
+        if !question.allowsText {
+          Text("请从上方选项中选择一个回答。")
+            .font(.system(size: Metrics.meta))
+            .foregroundStyle(Palette.ink4)
+        }
+        if let errorMessage {
+          CardErrorLine(text: errorMessage)
         }
       }
     }
@@ -108,6 +122,7 @@ struct AskCard: View {
 private struct OptionRow: View {
   let index: Int
   let option: Question.Option
+  var disabled = false
   let choose: () -> Void
   @State private var hovered = false
 
@@ -116,27 +131,29 @@ private struct OptionRow: View {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
         Text(String(index))
           .font(.system(size: Metrics.meta, weight: .medium).monospacedDigit())
-          .foregroundStyle(hovered ? Palette.wisteriaInk : Palette.ink3)
+          .foregroundStyle(hovered && !disabled ? Palette.wisteriaInk : Palette.ink3)
           .frame(width: 18, height: 18)
-          .background(hovered ? Palette.wisteriaSoft : Palette.well, in: .rect(cornerRadius: 5))
+          .background(hovered && !disabled ? Palette.wisteriaSoft : Palette.well, in: .rect(cornerRadius: 5))
         VStack(alignment: .leading, spacing: 2) {
-          Text(option.label).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.ink)
+          Text(option.label).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(disabled ? Palette.ink3 : Palette.ink)
           if let description = option.description {
             Text(description).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
           }
         }
         Spacer(minLength: 8)
-        Text("⌘\(index)").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).opacity(hovered ? 1 : 0)
+        Text("⌘\(index)").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).opacity(hovered && !disabled ? 1 : 0)
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 9)
-      .modifier(Haze(radius: 0, instant: true))
+      .modifier(Haze(radius: 0, active: !disabled, instant: true))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .disabled(disabled)
     .keyboardShortcut(KeyEquivalent(Character(String(index))), modifiers: .command)
     .onHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
+    .accessibilityIdentifier("ask.option.\(index)")
   }
 }
 
@@ -145,12 +162,17 @@ private struct OptionRow: View {
 struct PlanCard: View {
   let step: Step
   let ready: Bool
-  /// Not wired to the core yet (`plan.set` off, then a message to begin).
-  @State private var started = false
+  var busy = false
+  @Environment(Session.self) private var session
 
   var body: some View {
+    let callId = step.tool.callId
     let plan = step.plan
-    if !ready || started {
+    let started = session.wasPlanStarted(callId: callId)
+    let starting = session.isStartingPlan(callId)
+    let errorMessage = session.planError(for: callId)
+
+    if !ready {
       Settled(symbol: "list.bullet.rectangle", lead: "计划", text: "\(plan.steps.count) 步", result: started ? "已开始" : nil)
     } else {
       VStack(alignment: .leading, spacing: 10) {
@@ -168,19 +190,42 @@ struct PlanCard: View {
           }
         }
         .padding(.top, 2)
+        if let errorMessage {
+          CardErrorLine(text: errorMessage)
+        }
         HStack(spacing: 10) {
           Text("开始之前只看不改。想调整，直接在下面说。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
           Spacer(minLength: 0)
-          Button { withAnimation(Motion.reveal ?? Motion.leave) { started = true } } label: {
+          Button { session.startPlan(callId: callId) } label: {
             HStack(spacing: 7) {
-              Text("开始执行")
-              Text("⌘↩").font(.system(size: Metrics.meta)).opacity(0.65)
+              Text(starting ? "正在开始…" : "开始执行")
+              if !starting {
+                Text("⌘↩").font(.system(size: Metrics.meta)).opacity(0.65)
+              }
             }
           }
           .buttonStyle(PrimaryButton())
+          .disabled(busy || starting)
           .keyboardShortcut(.return, modifiers: .command)
+          .accessibilityIdentifier("plan.start")
         }
       }
+    }
+  }
+}
+
+private struct CardErrorLine: View {
+  let text: String
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "exclamationmark.circle.fill")
+        .font(.system(size: 10.5))
+        .foregroundStyle(Palette.rose)
+      Text(text)
+        .font(.system(size: Metrics.meta))
+        .foregroundStyle(Palette.roseInk)
+        .fixedSize(horizontal: false, vertical: true)
     }
   }
 }

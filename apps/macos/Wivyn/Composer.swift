@@ -47,8 +47,19 @@ struct Composer: View {
   private var running: Bool { conversation.turns.contains { $0.status == .pending } }
   private var submitting: Bool { session.isSubmitting(session.selection) }
   private var cancelling: Bool { session.isCancelling(session.selection) }
+  private var waitingAsk: WaitingAsk? { session.waitingAsk }
+  private var answeringAsk: Bool { session.isAnsweringAsk(for: session.selection) }
+  private var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var hasInput: Bool { !trimmedText.isEmpty || !attachments.isEmpty }
+  private var canAnswerInComposer: Bool {
+    guard let waitingAsk else { return false }
+    return waitingAsk.question.allowsText && hasInput
+  }
   private var ready: Bool {
-    !submitting && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
+    if waitingAsk != nil {
+      return canAnswerInComposer && !answeringAsk && !submitting
+    }
+    return !submitting && hasInput
   }
   private var project: ConversationProject? { session.selected?.project }
   private var model: ComposerModel? {
@@ -90,8 +101,11 @@ struct Composer: View {
   // MARK: The sheet
 
   private var sheet: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    let answeringViaSeal = waitingAsk != nil && canAnswerInComposer
+    let sealRunning = answeringViaSeal ? (answeringAsk || submitting) : (running || submitting)
+    return VStack(alignment: .leading, spacing: 0) {
       if !attachments.isEmpty { tray }
+      if let waitingAsk { askAssociationRow(waitingAsk) }
       if let activeNotice { noticeRow(activeNotice) }
       SheetLayout {
         SheetKey(symbol: "plus", help: "添加文件或图片", action: attach)
@@ -102,8 +116,12 @@ struct Composer: View {
                 .frame(height: Prose.lineHeight).allowsHitTesting(false)
             }
           }
-        SendSeal(running: running || submitting, ready: ready, action: running ? { if !cancelling { session.stop() } } : send)
-          .disabled(submitting || cancelling)
+        SendSeal(
+          running: sealRunning,
+          ready: ready,
+          action: (running && !answeringViaSeal) ? { if !cancelling { session.stop() } } : send
+        )
+        .disabled(submitting || cancelling || answeringAsk)
       }
     }
     // The edge is drawn under the sheet's content, so nothing that floats from it is crossed by it.
@@ -111,6 +129,23 @@ struct Composer: View {
       RoundedRectangle(cornerRadius: 14).fill(Palette.surface).shadow(color: Palette.shadow.opacity(0.07), radius: 3, y: 1)
       RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? Palette.petal : Palette.line2, lineWidth: focused ? 1 : 0.5)
     }
+  }
+
+  private func askAssociationRow(_ ask: WaitingAsk) -> some View {
+    HStack(spacing: 6) {
+      Image(systemName: "questionmark.bubble")
+        .font(.system(size: 10.5))
+        .foregroundStyle(ask.question.allowsText ? Palette.wisteriaInk : Palette.ink3)
+      Text(ask.question.allowsText ? "正在回答：\(ask.question.text)" : "请在上方选项中回答：\(ask.question.text)")
+        .font(.system(size: Metrics.meta))
+        .foregroundStyle(ask.question.allowsText ? Palette.ink2 : Palette.ink3)
+        .lineLimit(1)
+      Spacer(minLength: 4)
+    }
+    .padding(.horizontal, 12)
+    .padding(.top, attachments.isEmpty ? 8 : 6)
+    .padding(.bottom, 2)
+    .accessibilityIdentifier("composer.answeringQuestion")
   }
 
   private var tray: some View {
@@ -144,7 +179,7 @@ struct Composer: View {
       }
     }
     .padding(.horizontal, 12)
-    .padding(.top, attachments.isEmpty ? 8 : 6)
+    .padding(.top, (attachments.isEmpty && waitingAsk == nil) ? 8 : 4)
     .padding(.bottom, 2)
   }
 
@@ -186,6 +221,20 @@ struct Composer: View {
       .floating(panel == .project, close: close) {
         ProjectPanel(current: project, recent: recent) { session.setProject($0); panel = nil }
       }
+
+      RailRule()
+      let planOn = conversation.plan?.on == true
+      RailButton(
+        active: planOn,
+        help: planOn ? "已开启计划模式：Wivyn 先只读调研并交出计划，点此关闭" : "开启计划模式：先做计划，等你确认再动手",
+        action: { session.setPlanMode(!planOn) }
+      ) {
+        Image(systemName: "list.bullet.rectangle").font(.system(size: 11))
+        Text("计划")
+      }
+      .disabled(running || submitting || session.isUpdatingPlan(session.selection))
+      .accessibilityLabel(planOn ? "计划模式，已开启" : "计划模式，已关闭")
+      .accessibilityIdentifier("composer.planMode")
 
       if let context = conversation.composer?.context, context.tokens > 0 {
         RailRule()
@@ -257,7 +306,13 @@ struct Composer: View {
     }
     switch key {
     case .enter:
-      if !running, !submitting { send() }
+      if waitingAsk != nil {
+        if !submitting, !answeringAsk, hasInput {
+          _ = session.send(hasAttachments: !attachments.isEmpty)
+        }
+      } else if !running, !submitting {
+        send()
+      }
       return true
     case .escape where panel != nil:
       panel = nil

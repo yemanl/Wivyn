@@ -49,7 +49,7 @@ struct ConversationView: View {
           }
           .defaultScrollAnchor(.bottom)
         }
-        Composer(conversation: conversation, todos: docked, placeholder: asking ? "回答 Wivyn，或者选一个…" : "和 Wivyn 说点什么…")
+        Composer(conversation: conversation, todos: docked, placeholder: composerPlaceholder)
           .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
       }
     }
@@ -63,7 +63,12 @@ struct ConversationView: View {
     case .wivyn(let message): Prose(text: message.text, live: message.live).padding(.horizontal, -Prose.bleed)
     case .trace(let steps): TraceView(steps: steps)
     case .ask(let tool): AskCard(step: Step(tool))
-    case .plan(let tool): PlanCard(step: Step(tool), ready: conversation.plan?.ready == tool.callId)
+    case .plan(let tool):
+      PlanCard(
+        step: Step(tool),
+        ready: session.isPlanActionable(callId: tool.callId),
+        busy: busy
+      )
     case .failed(_, let requestId):
       FailureNote(canRetry: !busy) { session.retryFailedTurn(requestId) }
     case .stopped: StoppedNote()
@@ -72,14 +77,20 @@ struct ConversationView: View {
 }
 
 private extension ConversationView {
-  /// The task list while there is work left. A plan that waits for the owner already lists its steps.
+  /// The task list while there is work left (or while a running turn finishes its final completed step). A plan that
+  /// waits for the owner already lists its steps.
   var docked: [Todo] {
-    conversation.plan?.ready == nil && conversation.todos.contains { $0.status != .completed } ? conversation.todos : []
+    let hasOpenPlan = conversation.plan?.on == true && conversation.plan?.ready != nil
+    let hasIncomplete = conversation.todos.contains { $0.status != .completed }
+    let finishingRun = !conversation.todos.isEmpty && conversation.turns.contains { $0.status == .pending }
+    return !hasOpenPlan && (hasIncomplete || finishingRun) ? conversation.todos : []
   }
 
-  /// Whether Wivyn waits for an answer: then the composer is where the owner's own words go.
-  var asking: Bool {
-    conversation.items.contains { if case .tool(let tool) = $0 { Step(tool).state == .waiting } else { false } }
+  /// Placeholder reflecting whether Wivyn waits on `ask_owner` and whether free-text answers are allowed.
+  var composerPlaceholder: String {
+    guard let waiting = session.waitingAsk else { return "和 Wivyn 说点什么…" }
+    guard waiting.question.allowsText else { return "请从上面的选项里选一个回答…" }
+    return waiting.question.options.isEmpty ? "直接输入你的回答…" : "回答 Wivyn，或者选一个…"
   }
 }
 
