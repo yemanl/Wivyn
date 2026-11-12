@@ -11,12 +11,18 @@ struct TraceView: View {
   /// `-expand YES` opens every trace and step, for looking at them all in one screenshot.
   static let expanded = UserDefaults.standard.bool(forKey: "expand")
   @State private var open = TraceView.expanded
+  @State private var clock = AgentWorkClock()
+  @State private var visible = false
+  @Environment(\.appearsActive) private var appearsActive
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var space
 
   private var tools: [Step] { steps.compactMap { if case .tool(let tool) = $0 { Step(tool) } else { nil } } }
   private var running: Step? { tools.last { $0.state == .running } }
   private var thinking: Bool { if case .reasoning(let reasoning) = steps.last { reasoning.live } else { false } }
   private var live: Bool { running != nil || thinking }
+  /// A new live step acknowledges a state change; streamed text alone does not retrigger the particles.
+  private var activity: Int? { running?.tool.seq ?? (thinking ? steps.last?.seq : nil) }
   private var failed: Int { tools.count { $0.state == .failed } }
   private var interrupted: Int { tools.count { $0.state == .interrupted } }
   /// The steps that have ended, the last few of them: what the pile on the closed line is made of.
@@ -27,13 +33,14 @@ struct TraceView: View {
       Button { open.toggle() } label: { header }
         .buttonStyle(.plain)
         .accessibilityLabel(open ? "收起步骤" : "展开步骤")
+        .accessibilityValue(title)
 
       if open {
         VStack(alignment: .leading, spacing: 0) {
           ForEach(Array(steps.enumerated()), id: \.element.seq) { order, step in
             switch step {
-            case .tool(let tool): StepRow(step: Step(tool), order: order, space: space)
-            case .reasoning(let reasoning): ReasoningRow(text: reasoning.text)
+            case .tool(let tool): StepRow(step: Step(tool), order: order, space: space, active: running?.tool.seq == tool.seq)
+            case .reasoning(let reasoning): ReasoningRow(text: reasoning.text, active: reasoning.live && running == nil)
             default: EmptyView()
             }
           }
@@ -42,19 +49,42 @@ struct TraceView: View {
         .transition(.opacity)
       }
     }
-    .background(Palette.well.opacity(open ? 1 : 0), in: .rect(cornerRadius: 10))
-    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line.opacity(open ? 1 : 0), lineWidth: 0.5))
-    .clipShape(.rect(cornerRadius: 10))
+    .backgroundPreferenceValue(TraceActivityAnchors.self) { anchors in
+      if open && live {
+        GeometryReader { area in
+          if let source = anchors["source"], let destination = anchors["active"] {
+            TraceActivityFlow(source: area[source], destination: area[destination])
+          }
+        }
+        .transition(.opacity)
+      }
+    }
+    .background(Palette.well.opacity(open ? 1 : 0), in: .rect(cornerRadius: Metrics.traceRadius))
+    .overlay(RoundedRectangle(cornerRadius: Metrics.traceRadius).strokeBorder(Palette.line.opacity(open ? 1 : 0), lineWidth: 0.5))
+    .clipShape(.rect(cornerRadius: Metrics.traceRadius))
     // The line's own inset is taken back, so closed its words start where the reply's do.
     .padding(.horizontal, -8)
     .animation(open ? Motion.spring(0.34) ?? Motion.leave : Motion.spring(0.24) ?? Motion.leave, value: open)
     .animation(Motion.spring(0.32) ?? Motion.leave, value: pile.map(\.tool.seq))
     .animation(Motion.spring(0.32) ?? Motion.leave, value: live)
+    .environment(clock)
+    .onAppear { visible = true }
+    .onDisappear { visible = false; clock.setRunning(false) }
+    .onChange(of: visible && live && appearsActive && !reduceMotion, initial: true) { _, active in
+      clock.setRunning(active)
+    }
+    .onChange(of: activity, initial: true) { _, step in
+      if step != nil && !reduceMotion { clock.trigger() }
+    }
   }
 
   private var header: some View {
     HStack(spacing: 8) {
-      if live && !open { Spinner().frame(width: 18, height: 18).transition(.mist(blur: 3, scale: 0.5)) }
+      if live {
+        AgentWorkIndicator().frame(width: Metrics.traceMark, height: Metrics.traceMark)
+          .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { ["source": $0] }
+          .transition(.mist(blur: 3, scale: 0.5))
+      }
       if !open && !pile.isEmpty {
         // Overlapped only as far as each tile's margin, so every symbol stays whole.
         HStack(spacing: -3) {
@@ -92,7 +122,7 @@ struct TraceView: View {
         .rotationEffect(.degrees(open ? 90 : 0))
     }
     .padding(.horizontal, 8)
-    .frame(height: 32)
+    .frame(height: Metrics.traceHeader)
     .modifier(Haze(radius: 9))
     .contentShape(.rect)
   }
@@ -104,21 +134,23 @@ struct TraceView: View {
   }
 }
 
-/// A band of light that crosses live text, so work reads as under way without anything moving on the page.
+/// A band of light crosses live text on the trace's own clock.
 private struct Shimmer: ViewModifier {
   let on: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var crossed = false
+  @Environment(AgentWorkClock.self) private var clock
 
   func body(content: Content) -> some View {
     content.overlay {
       if on && !reduceMotion {
-        GeometryReader { area in
-          LinearGradient(colors: [.clear, Palette.paper.opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing)
-            .frame(width: 56)
-            .offset(x: crossed ? area.size.width : -56)
-            .animation(.linear(duration: 1.7).repeatForever(autoreverses: false), value: crossed)
-            .onAppear { crossed = true }
+        TimelineView(.animation(paused: !clock.isRunning)) { timeline in
+          let phase = AgentParticleGeometry.wrap(clock.time(at: timeline.date) - 0.2,
+            duration: Metrics.traceFlowPeriod) / Metrics.traceFlowPeriod
+          GeometryReader { area in
+            LinearGradient(colors: [.clear, Palette.agentFlowSilver.opacity(0.60), .clear], startPoint: .leading, endPoint: .trailing)
+              .frame(width: Metrics.traceGleamWidth)
+              .offset(x: (area.size.width + Metrics.traceGleamWidth) * phase - Metrics.traceGleamWidth)
+          }
         }
         .mask(content)
         .allowsHitTesting(false)
@@ -135,7 +167,9 @@ private struct StepTile: View {
   var body: some View {
     Group {
       switch step.state {
-      case .running: Spinner(size: 10)
+      case .running:
+        Image(systemName: symbol).foregroundStyle(Palette.wisteriaInk)
+          .overlay { TraceToolSheen().mask(Image(systemName: symbol)) }
       case .waiting: Image(systemName: "ellipsis").foregroundStyle(Palette.fog)
       case .failed: Image(systemName: "exclamationmark").foregroundStyle(Palette.rose)
       case .interrupted: Image(systemName: "minus").foregroundStyle(Palette.ink4)
@@ -143,9 +177,11 @@ private struct StepTile: View {
       }
     }
     .font(.system(size: 9.5, weight: .medium))
-    .frame(width: 18, height: 18)
-    .background(Palette.surface, in: .rect(cornerRadius: 5.5))
-    .overlay(RoundedRectangle(cornerRadius: 5.5).strokeBorder(Palette.line2, lineWidth: 0.5))
+    .frame(width: Metrics.traceMark, height: Metrics.traceMark)
+    .background(step.state == .running ? Palette.wisteriaSoft : Palette.surface,
+      in: .rect(cornerRadius: Metrics.traceTileRadius))
+    .overlay(RoundedRectangle(cornerRadius: Metrics.traceTileRadius)
+      .strokeBorder(step.state == .running ? Palette.petal.opacity(0.65) : Palette.line2, lineWidth: 0.5))
   }
 
   private var symbol: String {
@@ -171,6 +207,7 @@ private struct StepRow: View {
   /// Its place in the run: the rows come into focus one after another as the run opens.
   let order: Int
   let space: Namespace.ID
+  var active = false
   @State private var open = TraceView.expanded
   @State private var shown = false
 
@@ -188,11 +225,13 @@ private struct StepRow: View {
       Button { open.toggle() } label: {
         HStack(spacing: 8) {
           StepTile(step: step).matchedGeometryEffect(id: step.tool.seq, in: space)
+            .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { active ? ["active": $0] : [:] }
           Group {
-            Text(step.state == .running ? step.doing : step.verb).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2).fixedSize()
+            Text(step.state == .running ? step.doing : step.verb).font(.system(size: Metrics.label, weight: .medium))
+              .foregroundStyle(active ? Palette.wisteriaInk : Palette.ink2).fixedSize()
             Text(step.target)
               .font(.system(size: Metrics.label - 0.5, design: .monospaced))
-              .foregroundStyle(Palette.ink3)
+              .foregroundStyle(active ? Palette.wisteriaInk : Palette.ink3)
               .lineLimit(1)
               .truncationMode(.middle)
             Spacer(minLength: 8)
@@ -206,7 +245,13 @@ private struct StepRow: View {
           .modifier(Mist(blur: shown ? 0 : 4, y: shown ? 0 : -5, opacity: shown ? 1 : 0))
         }
         .padding(.horizontal, 4)
-        .frame(height: 28)
+        .frame(height: Metrics.traceRow)
+        .background {
+          if active {
+            LinearGradient(colors: [Palette.wisteriaSoft.opacity(0.6), Palette.wisteriaSoft.opacity(0)],
+              startPoint: .leading, endPoint: .trailing).padding(.leading, 30)
+          }
+        }
         .modifier(Haze(active: hasBody, instant: true))
         .contentShape(.rect)
       }
@@ -237,11 +282,16 @@ private func color(_ tone: StepMeta.Tone) -> Color {
 /// A thought among the steps: three lines, and all of it on a click.
 private struct ReasoningRow: View {
   let text: String
+  var active = false
   @State private var open = false
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Image(systemName: "sparkle").font(.system(size: 9.5)).foregroundStyle(Palette.petal).frame(width: 18)
+      Image(systemName: "sparkle").font(.system(size: 9.5))
+        .foregroundStyle(active ? Palette.wisteriaInk : Palette.petal)
+        .frame(width: Metrics.traceMark, height: Metrics.traceMark)
+        .background(Palette.well)
+        .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { active ? ["active": $0] : [:] }
       Text(text)
         .font(.system(size: Metrics.label))
         .lineSpacing(4)

@@ -49,6 +49,19 @@ enum Palette {
   static let sidebarWorkLight = Color(light: (0.720, 0.125, 290), dark: (0.800, 0.110, 290))
   static let sidebarWorkSilver = Color(light: (0.950, 0.025, 285), dark: (0.975, 0.022, 285))
 
+  /// Agent grains: deep violet by day, cold violet with silver highlights by night.
+  static func agentBody(dark: Bool, layer: Int) -> NSColor {
+    .oklch(dark ? (0.65 + Double(layer) * 0.080, 0.105, 294) : (0.365 + Double(layer) * 0.022, 0.14, 292))
+  }
+  static func agentRim(dark: Bool) -> NSColor {
+    .oklch(dark ? (0.89, 0.065, 287) : (0.59, 0.135, 290))
+  }
+  static func agentSilver(dark: Bool) -> NSColor {
+    .oklch(dark ? (0.995, 0.009, 285) : (0.935, 0.032, 286))
+  }
+  static let agentFlowLight = Color(light: (0.720, 0.125, 290), dark: (0.800, 0.110, 290))
+  static let agentFlowSilver = Color(light: (0.950, 0.025, 285), dark: (0.975, 0.022, 285))
+
   // The thumb of a switch: white by day, ivory like the words at night.
   static let thumb = Color(light: (0.995, 0.003, 302), dark: (0.905, 0.014, 85))
 
@@ -120,6 +133,19 @@ enum Metrics {
   static let sidebarWorkBaseline: CGFloat = 1
   static let sidebarWorkSheenLength = 0.28
   static let sidebarWorkSheenBlur: CGFloat = 0.7
+  /// The optical drawing overflows the existing title slot without displacing the words.
+  static let agentMarkSide: CGFloat = 24
+  static let agentOpticalSide: CGFloat = 36
+  static let traceMark: CGFloat = 18
+  static let traceHeader: CGFloat = 32
+  static let traceRow: CGFloat = 28
+  static let traceRadius: CGFloat = 10
+  static let traceTileRadius: CGFloat = 5.5
+  static let traceFlowHairline: CGFloat = 0.45
+  static let traceFlowGrains = 30
+  static let traceGleamWidth: CGFloat = 56
+  static let traceFlowPeriod = 5.4
+  static let traceFlowDelay = 0.4
 }
 
 /// The second voice: a serif for the few words that name things (section labels, project names, seals), against the
