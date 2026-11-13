@@ -1,7 +1,5 @@
 # Protocol
 
-> Method descriptions that mention a window, Main or the renderer were written for the Electron app; the methods themselves are current. The native app replaces those parts ([ADR-0019](DECISIONS/0019-native-core.md)).
-
 Every boundary is a zod schema in [`@wivyn/protocol`](../packages/protocol/README.md). Schemas are authoritative; this page explains them.
 
 ## The channel (WIVYN-92)
@@ -47,11 +45,11 @@ A built-in module's methods and events are declared once in `packages/protocol/s
 
 `list({})` returns `{ conversations, selectedConversationId, working, projects }`: every registered conversation in stable creation order, including archived ones, and the one the owner last selected (null when none, or when the saved one is no longer registered). Metadata is `{ conversationId, title, createdAt, updatedAt, archived, project }`; titles trim to 1–100 characters. No native ID, tool record or provider setting appears. `select({ conversationId })` saves the selection in the core (`unknown_conversation` if unregistered); a window opens on it.
 
-`create({ conversationId, cwd? })` takes a caller-chosen UUID and is idempotent: the core serializes creation and returns the existing metadata for that UUID, including after reopen, without allocating another native conversation. An optional cwd is canonicalized and committed with native `pi.agent.cwd` during creation, so the first turn uses that folder. An idempotent retry returns the existing conversation, even if a different cwd is supplied. The renderer keeps a creation UUID through an ambiguous reply and reuses it on retry. `update` renames (`{ action: 'rename', conversationId, title }`), archives or restores (`{ action: 'archive', conversationId, archived }`) or binds a project (below). The `changed` event (`{ conversationId }`) follows a creation, an update, an admitted message and an automatic title, so the window re-reads the list at once instead of waiting for its next poll.
+`create({ conversationId, cwd? })` takes a caller-chosen UUID and is idempotent: the core serializes creation and returns the existing metadata for that UUID, including after reopen, without allocating another native conversation. An optional cwd is canonicalized and committed with native `pi.agent.cwd` during creation, so the first turn uses that folder. An idempotent retry returns the existing conversation, even if a different cwd is supplied. The app keeps a creation UUID through an ambiguous reply and reuses it on retry. `update` renames (`{ action: 'rename', conversationId, title }`), archives or restores (`{ action: 'archive', conversationId, archived }`) or binds a project (below). The `changed` event (`{ conversationId }`) follows a creation, an update, an admitted message and an automatic title, so the app re-reads the list at once instead of waiting for its next poll.
 
 `submit(submission)` admits a message: `{ schemaVersion: 1, requestId, conversationId, message, images?, files? }`, the message trimmed to 0–4000 characters, with at least one of `message`, `images` or `files` non-empty. `images` are what the message shows the model: 1–4 (`IMAGE_LIMITS.count`) of `{ mediaType, data }`, PNG, JPEG, GIF or WebP as base64 of at most 4,500,000 characters each; the app fits a pasted or attached image within 2000 pixels a side first. `files` are 1–10 (`FILE_ATTACHMENT_LIMITS.count`) non-image file or directory paths attached on the composer (project-relative inside the bound project, canonical absolute otherwise, up to 4,096 characters without control characters). The reply means durable admission only; answers arrive through the snapshot. Admission is idempotent by request ID within a conversation: an identical retry converges on the one admitted turn, including after restart, and the same ID with different text, image count or attached file paths is `request_id_conflict`. Other refusals are `agent_not_configured`, `conversation_archived`, `unknown_conversation` and `images_not_supported` (images for a model that does not see them), all decided before anything is saved.
 
-The ledger keeps the text, image count and attached file paths. A message's images wait in a file under `~/.wivyn/modules/conversations/waiting` from admission until the model has the message, so a start after a crash in between still sends them, and are deleted then. What the model reads of a message is its typed text first (omitted when empty on an attachment-only send so providers receive no empty text block), then its images, then what the running modules add at the `conversations.input` point (explicit `files` and `@`-mentioned files, deduplicated by resolved path, from Tools); the snapshot's owner message keeps the text as typed, counts the images as `images` and lists explicit attachments as `files`, and memory reads only the typed text. When a reply is lost (`runtime_unavailable`), the renderer reads the snapshot: a saved turn with that request ID settles it, otherwise the draft stays locked and the owner may resend it unchanged, which cannot duplicate it. The renderer keeps unsent drafts only while the window is open.
+The ledger keeps the text, image count and attached file paths. A message's images wait in a file under `~/.wivyn/modules/conversations/waiting` from admission until the model has the message, so a start after a crash in between still sends them, and are deleted then. What the model reads of a message is its typed text first (omitted when empty on an attachment-only send so providers receive no empty text block), then its images, then what the running modules add at the `conversations.input` point (explicit `files` and `@`-mentioned files, deduplicated by resolved path, from Tools); the snapshot's owner message keeps the text as typed, counts the images as `images` and lists explicit attachments as `files`, and memory reads only the typed text. When a reply is lost (`runtime_unavailable`), the app reads the snapshot: a saved turn with that request ID settles it, otherwise the draft stays locked and the owner may resend it unchanged, which cannot duplicate it. The app keeps unsent drafts only while the session is open.
 
 ## Files to mention (WIVYN-73)
 
@@ -63,9 +61,9 @@ A mention is `@` and what follows up to a space or the next `@`; an `@` right af
 
 `ConversationMetadata.project` is `null | { cwd: string, branch: string | null }`. Legacy absent values parse as null. The cwd is an absolute existing directory, canonicalised by the core. Branch is current display metadata from `git symbolic-ref`, or null for non-repositories, detached HEAD, or unavailable Git.
 
-Binding a project takes two calls: `desktop.chooseDirectory({ defaultPath? })` opens the system picker in Main and returns the chosen path or null, and `conversations.update({ action: 'project', conversationId, cwd })` binds it (`cwd: null` removes the binding). The core resolves the path to a canonical existing directory and refuses anything else. The renderer gains no filesystem access: it can name a directory, which grants nothing a conversation's tools could not already reach.
+Binding a project takes two steps: `desktop.chooseDirectory({ defaultPath? })` opens the macOS folder picker in the app and returns the chosen path or null, and `conversations.update({ action: 'project', conversationId, cwd })` binds it (`cwd: null` removes the binding). The core resolves the path to a canonical existing directory and refuses anything else.
 
-The core commits project metadata and native `pi.agent.cwd` atomically in the existing Harness. Missing projects run in the owner's home directory. Existing conversations remain compatible, reconfiguration preserves cwd, and the core exposes no diagnostic HTTP listener. Pi Durable resolves cwd at each tool use. Project selection and clearing therefore reject with `conversation_busy` while any admitted input is pending. A short Engine queue serializes admission through native submit with project mutation, whose pending check and cwd commit share one transaction. Header and Composer controls disable project changes during active or unresolved turns. Relative answer links resolve against the shown conversation's cwd; tilde paths remain home-relative.
+The core commits project metadata and native `pi.agent.cwd` atomically in the existing Harness. Missing projects run in the owner's home directory. Existing conversations remain compatible, reconfiguration preserves cwd, and the core exposes no diagnostic HTTP listener. Pi Durable resolves cwd at each tool use. Project selection and clearing therefore reject with `conversation_busy` while any admitted input is pending. A short core queue serializes admission through native submit with project mutation, whose pending check and cwd commit share one transaction. Header and Composer controls disable project changes during active or unresolved turns. Relative answer links resolve against the shown conversation's cwd; tilde paths remain home-relative.
 
 The native sidebar (WIVYN-97) has 项目 and 最近. Projects are keyed by canonical full cwd, with the basename as their label and the full path as a tooltip. An expanded project shows its five most recently updated live conversations, with 展开显示 for the rest. 最近 includes all live conversations, including project conversations, with conversation pins first. There is no archive section; title/project-folder search still includes archived conversations and offers 取消归档.
 
@@ -87,7 +85,7 @@ Each read projects the whole history; caching the committed projection is a foll
 
 `conversations.cancel({conversationId, requestId})` cancels a conversation's outstanding generation and returns `{ requestId, outcome }`. Stopping is conversation-scoped, matching what the runtime can actually abort: the live turn is aborted through Pi Durable and every queued, not-yet-started input of the same conversation is withdrawn. Cancelling never retracts saved messages; each affected request settles durably as `unanswered` with reason `aborted`, which the snapshot reports as `{status: "cancelled", partial}`. Cancel replies carry status only (`pending`/`answered`/`failed`/`cancelled`) — partial text and answers travel through the snapshot, never through the cancel reply.
 
-Cancel is idempotent by request ID: an already-settled request returns its current terminal status without native work, an unknown conversation is `unknown_conversation`, and a request outside the admission ledger is `unknown_request`. A lost cancel leaves the turn running and can simply be repeated. The request stays unsettled only for work the abort cannot reach (task-owned reference requests), and the renderer then keeps verifying by request ID. Calls run concurrently, so an abort that waits for idle never stalls admission.
+Cancel is idempotent by request ID: an already-settled request returns its current terminal status without native work, an unknown conversation is `unknown_conversation`, and a request outside the admission ledger is `unknown_request`. A lost cancel leaves the turn running and can simply be repeated. The request stays unsettled only for work the abort cannot reach (task-owned reference requests), and the app then keeps verifying by request ID. Calls run concurrently, so an abort that waits for idle never stalls admission.
 
 ## Activity
 
@@ -114,7 +112,7 @@ The revision is a nonnegative safe integer; the UUID array is unique and bounded
 to 32. Failures are `unknown_conversation`, `capacity`, `pins_conflict`,
 `pins_unavailable` or `runtime_unavailable`. Pins have no model operation.
 
-The Engine's version-1 native Session document `wivyn.conversation-pins` is the
+The core's version-1 native Session document `wivyn.conversation-pins` is the
 only authority. An absent document reads as revision zero and no pins without
 creating a document. A write checks the ordinary conversation registry and
 validates all saved pins in the native transaction. Unknown UUIDs, hidden task
@@ -125,55 +123,53 @@ remain possible. A real change increments revision once; a repeated desired
 state returns the current revision. Registry/admission documents, timestamps,
 archive flags, messages and native/public mappings keep their existing formats.
 
-Pin reads and writes share a short Engine queue. A reconciliation read issued
-after a mutation reply or timeout waits for earlier mutation processing. Renderer
-mutation epochs, read ordering and revisions fence stale replies. Rendering uses
+Pin reads and writes share a short core queue. A reconciliation read issued
+after a mutation reply or timeout waits for earlier mutation processing. Client
+mutation epochs, read ordering and revisions fence stale replies. Presentation uses
 only confirmed state: pinned rows first and original registry order inside each
 set until an explicit reorder selects manual order. Manual pins use the confirmed
 UUID sequence; unpinned rows keep registry order. The title filter runs afterwards. Current metadata, selection fallback,
 and history lookup still use the original full list. Archive is
 independent and Restore remains necessary before new messages.
 
-Reorder uses the same Engine queue and one native transaction. Expected revision
+Reorder uses the same core queue and one native transaction. Expected revision
 and complete current membership must match, otherwise `pins_conflict` leaves the
 document unchanged. A repeat of the already-confirmed manual order returns current
 state without another revision, allowing lost-ACK reconciliation. Set/unset keep
 existing semantics; in manual mode a newly pinned UUID appends and unpin removes
 only that UUID. Filtered drags replace visible slots in the complete order, leaving
-hidden pins in their current slots. No provider, model tool or Renderer
+hidden pins in their current slots. No provider, model tool or separate app
 storage is added.
 
 An uncertain reorder captures the complete original operation. A fresh read can
 confirm it, authorize only an explicit original retry at the unchanged revision,
 or retire it with a safe changed-pins explanation. Saving/unavailable/uncertain
 operations serialize with regular set/unset. No automatic mutation replay or
-revision rebasing occurs. The library cancels drag lifetimes on source/lock/filter
-or composition changes; only confirmed Engine state ranks the actual rows.
+revision rebasing occurs; only confirmed core state ranks the actual rows.
 
 A failed first read reports unavailable and disables pin writes. A later failure
 retains the last confirmed presentation with a warning. An ambiguous write keeps
-The captured original UUID and desired boolean, reconciles without replay, and
+the captured original UUID and desired boolean, reconciles without replay, and
 offers only an explicit same-desired-state retry if a subsequent authoritative
-read does not confirm it. While that read is pending, retry stays mounted and
-focusable with guarded `aria-disabled`; the controller also rejects retry calls.
+read does not confirm it. While that read is pending, retry is disabled and guarded against duplicate calls.
 Unavailable reconciliation disables writes. A confirming read removes retry
 without replay. The retry identifies its original conversation even
 when selection has changed. Disconnection disables writes and preserves loaded
 history/presentation. Pin management is keyless and never requests a provider.
-Unconfirmed operations live only in-window; after quit, Engine state is read
+Unconfirmed operations live only in memory; after quit, core state is read
 again. See the acceptance record for execution limits.
 
 ## Ask (WIVYN-40)
 
 An `ask_owner` call is an ordinary `tool` item ([ADR-0016](DECISIONS/0016-ask-owner.md), [ask.ts](../packages/protocol/src/modules/ask.ts)). Its `arguments` follow `AskArgumentsSchema`: `question`, optional `detail`, optional `options` (two to four `{ label, description? }`) and optional `allowText` (false only with options). Once answered, the call is `done` and its `details` is `{ answer }`. The app's ask module reads the card from the item and its turn: open while the call runs and the turn is pending, answered once `details.answer` is there, cancelled when the call failed or the turn settled without an answer.
 
-`ask.answer({conversationId, callId, answer})` saves the answer and wakes the call. It is idempotent: the same answer again returns it, a different one is `answer_conflict`. `unknown_ask` means no call is waiting (never asked, stopped, or not yet resumed after a restart), `invalid_answer` an answer outside the options when only options are allowed, `unknown_conversation` an unregistered conversation. After a lost reply the renderer resends the same answer.
+`ask.answer({conversationId, callId, answer})` saves the answer and wakes the call. It is idempotent: the same answer again returns it, a different one is `answer_conflict`. `unknown_ask` means no call is waiting (never asked, stopped, or not yet resumed after a restart), `invalid_answer` an answer outside the options when only options are allowed, `unknown_conversation` an unregistered conversation. After a lost reply the app resends the same answer.
 
 ## Plan (WIVYN-70)
 
 `plan.read({conversationId})` and `plan.set({conversationId, on})` answer `{ conversationId, on, ready }` ([plan.ts](../packages/protocol/src/modules/plan.ts)). `on` says the conversation plans first; `ready` is the call ID of the plan Wivyn handed in since planning was turned on, the one the owner can start, else null. `set` refuses while a turn of the conversation is pending (`conversation_busy`) and clears `ready`; `changed` says a conversation's state changed, also when `plan_ready` hands a plan in.
 
-A `plan_ready` call is an ordinary `tool` item. Its `arguments` follow `PlanArgumentsSchema`: `plan`, Markdown, and `steps`, one to 50 short sentences, which the plan module writes to the task list as pending. The call ends its turn. The app's plan card offers 执行 while `on` and `ready` is the call's ID and its turn is over: it sets `on` to false, then sends 按计划执行 as the owner.
+A `plan_ready` call is an ordinary `tool` item. Its `arguments` follow `PlanArgumentsSchema`: `plan`, Markdown, and `steps`, one to 50 short sentences, which the plan module writes to the task list as pending. The call ends its turn. The app's plan card offers 开始执行 while `on` and `ready` is the call's ID and its turn is over: it sets `on` to false, then submits the pinned-`requestId` execution message as the owner.
 
 ## Background processes (WIVYN-72)
 
@@ -197,4 +193,4 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 
 ## Desktop: opening links (WIVYN-27)
 
-`desktop.openLink({ target, cwd })` is served by Main, not the core. It opens a link from Wivyn's answer outside the window, which itself never navigates. Main reads the target with the protocol's `linkTarget` ([open-link.ts](../packages/protocol/src/modules/desktop.ts)) and does not trust the renderer's reading: `http`, `https` and `mailto` URLs open in the browser; a `file://` URL, an absolute, `~`-based or relative path (with an optional `:line[:column]` or `#Lline` suffix, which is dropped) opens in a text editor when it names an existing regular file. Relative paths resolve against `cwd`, the shown conversation's project, or the home directory when it is null. Failures are `invalid_link` (any other scheme, an anchor, a protocol-relative URL), `file_unavailable` or `open_failed`. A target is at most 2048 characters.
+`desktop.openLink({ target, cwd })` is served by the native app, not the core. It opens a link from Wivyn's answer outside the window, which itself never navigates. The app parses and validates the target (`http`, `https` and `mailto` URLs open in the default handler; a `file://` URL, an absolute, `~`-based or relative path with an optional `:line[:column]` or `#Lline` suffix opens when it names an existing regular file). Relative paths resolve against `cwd`, the shown conversation's project, or the home directory when it is null. Failures are `invalid_link` (any other scheme, an anchor, a protocol-relative URL), `file_unavailable` or `open_failed`. A target is at most 2048 characters.

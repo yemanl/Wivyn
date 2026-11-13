@@ -4,7 +4,7 @@ What demonstrably exists on `main` today. Update it in the same commit as any ch
 
 ## Now
 
-Wivyn runs as a native macOS app over the core ([ADR-0019](DECISIONS/0019-native-core.md); the Electron app was deleted in WIVYN-90, with `1f27b5e` as the last commit that had it). Both `apps/core` and `apps/macos` run end to end in real mode (`-design NO`) as well as sample mode (`-design YES`), covered by protocol fixture tests, `WivynKit` stdio integration tests and the `WivynUITests` XCUITest smoke suite (WIVYN-104); final acceptance of the live app's feel rests with the owner.
+Wivyn runs as a native macOS app over the core ([ADR-0019](DECISIONS/0019-native-core.md), accepted with WIVYN-86 and WIVYN-104; the Electron app was deleted in WIVYN-90, with `1f27b5e` as the last commit that had it). Both `apps/core` and `apps/macos` run end to end in real mode (`-design NO`) as well as sample mode (`-design YES`), covered by protocol fixture tests, `WivynKit` stdio integration tests and the `WivynUITests` XCUITest smoke suite (WIVYN-104).
 
 - **The core** (`apps/core`) runs the agent with Pi Durable and SQLite: conversations with durable, idempotent admission, streaming transcripts, cancel, restart recovery, and the modules in [ARCHITECTURE](ARCHITECTURE.md#modules). The agent is not gated.
 - **Models** come from `~/.wivyn/config.json` or the environment, with probes, discovery and compaction settings ([CONFIGURATION](CONFIGURATION.md)).
@@ -24,13 +24,12 @@ Wivyn runs as a native macOS app over the core ([ADR-0019](DECISIONS/0019-native
 
 ## Not there yet
 
-- **Owner live-app acceptance** ([ADR-0019](DECISIONS/0019-native-core.md#2-feel-judged-by-the-owner)): automated gates and the native XCUITest smoke suite pass, while signing off the daily interactive feel and closing WIVYN-104 belongs to the owner using the running app.
-- **Packaging, signing and updates** (bundling `node` and `apps/core` inside `Wivyn.app`; today development builds spawn the checkout's `apps/core/dist/main.js`).
-- **Pruned features**, to return on the same module shape: sub-agents (`task`), per-turn changes and rewind, the Git review panel, memory consolidation, and `diagram_check`. The last commit that has them is `e247d5f` (WIVYN-87).
+- **Self-contained packaging, isolated channels and local signing** ([ADR-0020](DECISIONS/0020-packaging-and-channels.md), proposed in WIVYN-105): bundling `node` `22.22.3` and `apps/core` inside `Wivyn.app` and `Wivyn Nightly.app` with full physical isolation across `stable`, `nightly`, `dev` and `uitest`; today development builds spawn the checkout's `apps/core/dist/main.js`.
+- **Native `pi-ai` provider protocols** (WIVYN-108): today `models` speaks only `openai-completions`.
+- **Pruned features**, to return on the same module shape: sub-agents (`task`, WIVYN-109), per-turn changes and rewind (`changes` and `rewind`, WIVYN-110), memory consolidation (planned for `0.2`), the Git review panel, and `diagram_check`. The last commit that has them is `e247d5f` (WIVYN-87).
 
 ## Known outdated docs
 
-- A few method descriptions in [PROTOCOL](PROTOCOL.md) still mention the Electron window.
 - [SECURITY](SECURITY.md) still describes the Electron process boundary; the core is now reachable only through its parent's stdin. It is the owner's to rewrite.
 
 ## Verification

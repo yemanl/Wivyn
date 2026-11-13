@@ -1,6 +1,6 @@
 # ADR-0019: The desktop becomes a native macOS app
 
-Status: proposed, 2026-11-09 (owner discussion; not yet accepted). When accepted it supersedes [ADR-0006](0006-electron-desktop-e2e.md), [ADR-0011](0011-frontend-v2.md), [ADR-0015](0015-naming.md) and [ADR-0017](0017-trellis.md), and amends [ADR-0010](0010-lean-verification.md) and [ADR-0014](0014-v2-architecture.md). The invariants in [AGENTS.md](../../AGENTS.md) that name Electron, plugins and the glossary change with it; that edit is the owner's.
+Status: accepted, 2026-11-13 (proposed 2026-11-09; accepted with WIVYN-86 and WIVYN-104). Supersedes [ADR-0006](0006-electron-desktop-e2e.md), [ADR-0011](0011-frontend-v2.md), [ADR-0015](0015-naming.md) and [ADR-0017](0017-trellis.md), and amends [ADR-0010](0010-lean-verification.md) and [ADR-0014](0014-v2-architecture.md). Packaging, channel isolation and signing are specified in [ADR-0020](0020-packaging-and-channels.md).
 
 ## Context
 
@@ -101,11 +101,11 @@ The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`
 
 ## Open questions
 
-Decided before or during step 2 and recorded here:
+Resolved during build-out and in [ADR-0020](0020-packaging-and-channels.md):
 
-- **How the transcript renders.** Decided by the owner on 2026-11-09, ahead of measurements: a reply's words are one TextKit 2 text view (`Prose.swift`), for selection across blocks and for arriving text that is appended without laying the reply out again; the views around it stay SwiftUI. Scrolling a long transcript is still to be measured.
-- **How Node is bundled.** A pinned `node` binary in the app's resources, or a single-executable build of the core.
-- **Code signing and updates** for a personal build.
+- **How the transcript renders.** Decided by the owner on 2026-11-09: a reply's words are one TextKit 2 text view (`Prose.swift`), for selection across blocks and for arriving text that is appended without laying the reply out again; the views around it stay SwiftUI, with cached column heights so trackpad scrolling stays 1:1 (WIVYN-95).
+- **Light and dark palette.** Expanded in WIVYN-95 from the initial light-only starting point into warm OKLCH light and dark 藤雾 themes in `Theme.swift`, chosen in 设置 → 外观.
+- **How Node is bundled, code signing and updates.** Resolved in [ADR-0020](0020-packaging-and-channels.md): a checksum-verified `node` `22.22.3` binary and production ESM closure inside `Contents/Resources/`, signed locally for personal use with full physical isolation across `stable`, `nightly`, `dev` and `uitest` channels.
 
 ## Consequences
 
