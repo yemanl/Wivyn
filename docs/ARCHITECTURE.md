@@ -30,7 +30,7 @@ packages/protocol/
   src/modules/<name>.ts     each module's methods, events and schemas
   src/swift.ts              generates the app's Swift types (pnpm swift)
 evals/coding/<task>/        coding evaluation tasks (run with pnpm eval)
-scripts/<command>.*         one file per pnpm command: test, docs, smoke, gui-smoke, eval, swift, seed-nightly
+scripts/<command>.*         one file per pnpm command: test, docs, smoke, gui-smoke, eval, swift, seed-nightly, package-macos
 docs/                       this documentation; docs/archive holds outdated pages
 ```
 

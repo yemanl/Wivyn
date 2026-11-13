@@ -94,8 +94,12 @@ final class Session {
   let design = UserDefaults.standard.bool(forKey: "design")
   let runtimePaths = CoreCommand.runtimePaths()
 
-  private let supervisor = CoreSupervisor(command: { CoreCommand.development() })
+  private let supervisor: CoreSupervisor
   private var fence = SessionGenerationFence()
+
+  init() {
+    self.supervisor = CoreSupervisor(asyncCommand: { await CoreCommand.make() })
+  }
   private var lifecycleTask: Task<Void, Never>?
   private var hadConnectedCore = false
   private var creatingConversation = false

@@ -41,7 +41,7 @@ The native macOS app ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). It 
 
 2. **Node.js `22.22.3`**: development builds resolve `node` in order from `WIVYN_NODE`, the pinned fnm installation (`~/.local/share/fnm/node-versions/v22.22.3/installation/bin/node`), `PATH`, `/opt/homebrew/bin/node`, or `/usr/local/bin/node`. Set `WIVYN_NODE=/abs/path/to/node` if your Node `22.22.3` binary lives elsewhere.
 
-3. **Build the core and workspace packages** from the repository root (`Wivyn.app` spawns `apps/core/dist/main.js` over stdio; bundling Node and the core inside `.app` is later work):
+3. **Build the core and workspace packages** from the repository root (development builds spawn `apps/core/dist/main.js` over stdio; `pnpm app:stable` and `pnpm app:nightly` bundle a verified `node` `22.22.3` binary and production `core` closure inside `.app/Contents/Resources/`, sign inside-out, and stage atomic installation into `/Applications/Wivyn.app` or `/Applications/Wivyn Nightly.app`):
 
    ```bash
    pnpm install
@@ -52,7 +52,7 @@ The native macOS app ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). It 
 
 | Mode | Flag | Behaviour |
 | --- | --- | --- |
-| **Real mode** (default) | omitted or `-design NO` | Starts the real `Core` child process (`node apps/core/dist/main.js`) under the active channel ([ADR-0020](../../docs/DECISIONS/0020-packaging-and-channels.md)): `Release` (`app.wivyn.Wivyn`, Stable) uses `~/.wivyn` and `~/Library/Application Support/Wivyn`; `Nightly` (`app.wivyn.Wivyn.nightly`) uses `~/.wivyn-nightly` and `~/Library/Application Support/Wivyn Nightly`; `Debug` (`app.wivyn.Wivyn.dev`) uses `~/.wivyn-dev` and `<repo>/data`. Run `pnpm nightly:seed` to copy Stable's home files one way into Nightly |
+| **Real mode** (default) | omitted or `-design NO` | Starts the real `Core` child process under the active channel ([ADR-0020](../../docs/DECISIONS/0020-packaging-and-channels.md)): packaged `Release` (`app.wivyn.Wivyn`, Stable) and `Nightly` (`app.wivyn.Wivyn.nightly`) run their bundled `Contents/Resources/bin/node` + `Contents/Resources/core/dist/main.js` with bounded login-shell `PATH` recovery (`LoginEnvironment.swift`); `Debug` (`app.wivyn.Wivyn.dev`) spawns `<repo>/apps/core/dist/main.js` on `~/.wivyn-dev` and `<repo>/data`. Run `pnpm app:stable` / `pnpm app:nightly` to install self-contained bundles into `/Applications`, and `pnpm nightly:seed` to copy Stable's home files one way into Nightly |
 | **Sample mode** | `-design YES` | Never starts or contacts `Core`, and never touches `~/.wivyn` or `data/`. Renders local sample fixtures (`DesignFixtures.swift`) for visual and motion review only |
 
 ### Launching in real mode

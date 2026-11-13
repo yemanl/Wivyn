@@ -123,6 +123,78 @@ public enum AppChannel: String, Sendable, CaseIterable, Equatable {
     "帮我写一个 Skill，放在 \(skillsDisplayPath) 里。我想让它做的事是："
   }
 
+  public struct CorePayload: Sendable, Equatable {
+    public let nodeExecutable: URL
+    public let coreEntry: URL
+    public let bundledBinDirectory: URL?
+    public let isBundled: Bool
+  }
+
+  /// Resolves the `node` executable and `main.js` entry for `channel` (ADR-0020, WIVYN-107).
+  /// `stable` and `nightly` always execute the self-contained payload inside `Contents/Resources/` by absolute path and
+  /// never fall back to host `PATH` or a developer checkout unless `WIVYN_ALLOW_UNBUNDLED_DEV=1` is set explicitly.
+  public static func resolveCorePayload(
+    channel: AppChannel,
+    resourceURL: URL? = Bundle.main.resourceURL,
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    userHome: String = NSHomeDirectory(),
+    repositoryRoot: URL? = nil
+  ) -> CorePayload {
+    if let resourceURL {
+      let bundledBin = resourceURL.appending(path: "bin")
+      let bundledNode = bundledBin.appending(path: "node")
+      let bundledEntry = resourceURL.appending(path: "core/dist/main.js")
+      if FileManager.default.isExecutableFile(atPath: bundledNode.path),
+         FileManager.default.fileExists(atPath: bundledEntry.path)
+      {
+        return CorePayload(
+          nodeExecutable: bundledNode.standardizedFileURL,
+          coreEntry: bundledEntry.standardizedFileURL,
+          bundledBinDirectory: bundledBin.standardizedFileURL,
+          isBundled: true
+        )
+      }
+      if (channel == .stable || channel == .nightly) && environment["WIVYN_ALLOW_UNBUNDLED_DEV"] != "1" {
+        return CorePayload(
+          nodeExecutable: bundledNode.standardizedFileURL,
+          coreEntry: bundledEntry.standardizedFileURL,
+          bundledBinDirectory: bundledBin.standardizedFileURL,
+          isBundled: true
+        )
+      }
+    }
+
+    let nodePath = resolveDevelopmentNode(in: environment, userHome: userHome)
+    let entryURL = (repositoryRoot ?? URL(filePath: FileManager.default.currentDirectoryPath))
+      .appending(path: "apps/core/dist/main.js")
+      .standardizedFileURL
+    return CorePayload(
+      nodeExecutable: URL(filePath: nodePath),
+      coreEntry: entryURL,
+      bundledBinDirectory: nil,
+      isBundled: false
+    )
+  }
+
+  private static func resolveDevelopmentNode(in environment: [String: String], userHome: String) -> String {
+    if let explicit = environment["WIVYN_NODE"]?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
+      return explicit
+    }
+    let pinnedFnm = userHome + "/.local/share/fnm/node-versions/v22.22.3/installation/bin/node"
+    if FileManager.default.isExecutableFile(atPath: pinnedFnm) {
+      return pinnedFnm
+    }
+    let pathDirs = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
+      + ["/opt/homebrew/bin", "/usr/local/bin"]
+    for dir in pathDirs where !dir.isEmpty {
+      let candidate = URL(filePath: dir).appending(path: "node").path
+      if FileManager.default.isExecutableFile(atPath: candidate) {
+        return candidate
+      }
+    }
+    return pinnedFnm
+  }
+
   public static func displayVersion(channel: AppChannel, infoDictionary: [String: Any]?) -> String {
     if let explicit = (infoDictionary?["WivynDisplayVersion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
        !explicit.isEmpty

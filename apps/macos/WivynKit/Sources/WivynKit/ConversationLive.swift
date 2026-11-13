@@ -57,12 +57,16 @@ public struct SessionGenerationFence: Equatable, Sendable {
 /// `data/engine.lock` directory across rapid repeated restarts.
 @MainActor
 public final class CoreSupervisor {
-  private let makeCommand: @MainActor () -> Core.Command
+  private let makeCommand: @MainActor () async -> Core.Command
   public private(set) var current: Core?
   private var closing: [Core] = []
 
   public init(command: @escaping @MainActor () -> Core.Command) {
-    self.makeCommand = command
+    self.makeCommand = { command() }
+  }
+
+  public init(asyncCommand: @escaping @MainActor () async -> Core.Command) {
+    self.makeCommand = asyncCommand
   }
 
   /// Closes any previous `Core` instances completely before spawning and returning a fresh `Core` for `generation`.
@@ -80,7 +84,9 @@ public final class CoreSupervisor {
     }
     await drainClosing(gracePeriod: gracePeriod)
     guard !Task.isCancelled, isCurrent(generation) else { return nil }
-    let spawned = try Core(makeCommand())
+    let command = await makeCommand()
+    guard !Task.isCancelled, isCurrent(generation) else { return nil }
+    let spawned = try Core(command)
     current = spawned
     return spawned
   }

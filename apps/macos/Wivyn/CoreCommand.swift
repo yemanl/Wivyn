@@ -2,7 +2,7 @@ import Foundation
 import WivynKit
 
 enum CoreCommand {
-  private static let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../..").standardized
+  private static let devRepository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../..").standardized
 
   static func runtimePaths() -> RuntimePaths {
     var env = AppChannel.mergingUITestArguments(
@@ -21,13 +21,14 @@ enum CoreCommand {
       bundleIdentifier: Bundle.main.bundleIdentifier,
       infoDictionary: Bundle.main.infoDictionary,
       environment: env,
-      repositoryRoot: repository
+      repositoryRoot: devRepository
     )
   }
 
-  /// Launches the core under the active channel's isolated `home` and `dataDirectory` (ADR-0020).
-  /// Bundling Node and the core inside `.app/Contents/Resources/` lands in WIVYN-107.
-  static func development() -> Core.Command {
+  /// Builds the command for the Core child process: self-contained `Contents/Resources/` payload with async bounded
+  /// login-shell `PATH` recovery on `stable`/`nightly`, and checkout payload on `dev`/`uitest` (ADR-0020, WIVYN-107).
+  @MainActor
+  static func make() async -> Core.Command {
     let baseEnv = AppChannel.mergingUITestArguments(
       CommandLine.arguments,
       into: ProcessInfo.processInfo.environment,
@@ -37,22 +38,44 @@ enum CoreCommand {
       bundleIdentifier: Bundle.main.bundleIdentifier,
       infoDictionary: Bundle.main.infoDictionary,
       environment: baseEnv,
-      repositoryRoot: repository
+      repositoryRoot: devRepository
     )
-    let legacyDataURL: URL? = FileManager.default.fileExists(atPath: repository.appending(path: "data").path)
-      ? repository.appending(path: "data")
+    let payload = AppChannel.resolveCorePayload(
+      channel: paths.channel,
+      resourceURL: Bundle.main.resourceURL,
+      environment: baseEnv,
+      repositoryRoot: devRepository
+    )
+
+    let legacyDataURL: URL? = (!payload.isBundled && FileManager.default.fileExists(atPath: devRepository.appending(path: "data").path))
+      ? devRepository.appending(path: "data")
       : nil
-    let environment = AppChannel.sanitizedCoreEnvironment(
+    var environment = AppChannel.sanitizedCoreEnvironment(
       base: baseEnv,
       paths: paths,
       legacyCheckoutDataURL: legacyDataURL
     )
-    let node = resolveNode(in: environment)
+
+    if paths.channel != .uitest && baseEnv["WIVYN_ISOLATED_TEST"] != "1" {
+      let login = await LoginEnvironment.resolve(
+        baseEnvironment: baseEnv,
+        bundledBinDirectory: payload.bundledBinDirectory
+      )
+      for (key, value) in login.values {
+        environment[key] = value
+      }
+    } else if let bundledBin = payload.bundledBinDirectory {
+      environment["PATH"] = LoginEnvironment.normalizedPath(
+        environment["PATH"] ?? LoginEnvironment.fallbackPath,
+        bundledBinDirectory: bundledBin
+      )
+    }
+
     let directory: URL
     if let explicitCwd = baseEnv["WIVYN_CWD"], !explicitCwd.isEmpty {
       directory = URL(filePath: explicitCwd)
-    } else if paths.channel == .dev {
-      directory = repository
+    } else if paths.channel == .dev && !payload.isBundled {
+      directory = devRepository
     } else {
       try? FileManager.default.createDirectory(
         at: paths.dataDirectoryURL,
@@ -61,30 +84,12 @@ enum CoreCommand {
       )
       directory = paths.dataDirectoryURL
     }
+
     return Core.Command(
-      executable: URL(filePath: node),
-      arguments: [repository.appending(path: "apps/core/dist/main.js").path],
+      executable: payload.nodeExecutable,
+      arguments: [payload.coreEntry.path],
       environment: environment,
       directory: directory
     )
-  }
-
-  private static func resolveNode(in environment: [String: String]) -> String {
-    if let explicit = environment["WIVYN_NODE"], !explicit.isEmpty {
-      return explicit
-    }
-    let pinnedFnm = NSHomeDirectory() + "/.local/share/fnm/node-versions/v22.22.3/installation/bin/node"
-    if FileManager.default.isExecutableFile(atPath: pinnedFnm) {
-      return pinnedFnm
-    }
-    let pathDirs = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
-      + ["/opt/homebrew/bin", "/usr/local/bin"]
-    for dir in pathDirs where !dir.isEmpty {
-      let candidate = URL(filePath: dir).appending(path: "node").path
-      if FileManager.default.isExecutableFile(atPath: candidate) {
-        return candidate
-      }
-    }
-    return pinnedFnm
   }
 }

@@ -16,6 +16,8 @@
     "eval": "pnpm exec tsx --conditions=development scripts/eval.ts",
     "swift": "pnpm exec tsx --conditions=development scripts/swift.ts",
     "nightly:seed": "pnpm exec tsx --conditions=development scripts/seed-nightly.ts",
+    "app:stable": "pnpm exec tsx --conditions=development scripts/package-macos.ts --channel stable",
+    "app:nightly": "pnpm exec tsx --conditions=development scripts/package-macos.ts --channel nightly",
     "build": "pnpm -r build",
     "docs": "node scripts/docs.mjs"
   },
