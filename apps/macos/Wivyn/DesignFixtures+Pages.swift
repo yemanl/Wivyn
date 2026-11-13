@@ -7,18 +7,18 @@ extension DesignFixtures {
 
   static let models = ModelStatusValue(
     providers: [
-      ProviderStatus(id: "anthropic", name: "Anthropic", baseUrl: "https://api.anthropic.com/v1", enabled: true, models: [
+      ProviderStatus(id: "anthropic", name: "Anthropic", api: .anthropicMessages, baseUrl: "https://api.anthropic.com", enabled: true, models: [
         ConfiguredModel(id: "claude-fable-5-2", label: "Fable 5.2", contextWindow: 1_000_000, maxTokens: 64_000, reasoning: true, thinking: .medium, images: true),
         ConfiguredModel(id: "claude-opus-5-5", label: "Opus 5.5", contextWindow: 200_000, maxTokens: 32_000, reasoning: true, thinking: .high, images: true),
         ConfiguredModel(id: "claude-haiku-5-5", label: "Haiku 5.5", contextWindow: 200_000, maxTokens: 16_384, reasoning: false, images: true),
       ], configured: true),
-      ProviderStatus(id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", enabled: true, models: [
+      ProviderStatus(id: "openai", name: "OpenAI", api: .openaiResponses, baseUrl: "https://api.openai.com/v1", enabled: true, models: [
         ConfiguredModel(id: "gpt-5", label: "GPT-5", contextWindow: 400_000, maxTokens: 32_000, reasoning: true, thinking: .medium, images: true),
       ], configured: true),
-      ProviderStatus(id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", enabled: true, models: [
+      ProviderStatus(id: "deepseek", name: "DeepSeek", api: .openaiCompletions, baseUrl: "https://api.deepseek.com/v1", enabled: true, models: [
         ConfiguredModel(id: "deepseek-reasoner", label: "DeepSeek R1", contextWindow: 64_000, maxTokens: 8_192, reasoning: true, thinking: .max, images: false),
       ], configured: false),
-      ProviderStatus(id: "ollama", name: "本机 Ollama", baseUrl: "http://localhost:11434/v1", enabled: false, models: [
+      ProviderStatus(id: "ollama", name: "本机 Ollama", api: .openaiCompletions, baseUrl: "http://localhost:11434/v1", enabled: false, models: [
         ConfiguredModel(id: "qwen3-coder", contextWindow: 256_000, maxTokens: 16_384, reasoning: false, images: false),
       ], configured: true),
     ],

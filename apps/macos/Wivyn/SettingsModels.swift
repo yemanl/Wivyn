@@ -27,7 +27,7 @@ struct ModelSettingsPage: View {
         }
         CompactionGroup(compaction: models.compaction)
       } else if store.loaded {
-        EmptyNote(title: "还没有模型", note: "添加一家服务商，贴上 Key，Wivyn 就能开口了。\n支持所有 OpenAI 兼容的接口，包括本机的 Ollama。") {
+        EmptyNote(title: "还没有模型", note: "添加一家服务商，贴上 Key，Wivyn 就能开口了。\n原生支持 Anthropic、OpenAI Responses、Gemini 与所有 OpenAI 兼容接口（含本机 Ollama）。") {
           Button("添加服务商") { store.addProvider() }
             .buttonStyle(PrimaryButton())
             .accessibilityIdentifier("models.emptyAddProvider")
@@ -64,6 +64,7 @@ private struct ProviderSection: View {
       HStack(spacing: 8) {
         ModelMark(model: provider.mark, size: 16)
         Text(provider.name).font(Typeface.name(Metrics.body)).foregroundStyle(provider.enabled ? Palette.ink : Palette.ink3)
+        Tag(text: provider.api.title)
         Text(provider.host).font(.system(size: Metrics.meta, design: .monospaced)).foregroundStyle(Palette.ink4).lineLimit(1)
         if !provider.enabled { Tag(text: "已停用") }
         if !provider.configured { Tag(text: "缺 Key", tone: Palette.roseInk, ground: Palette.roseSoft) }
@@ -260,9 +261,14 @@ private struct ProviderForm: View {
 
         VStack(alignment: .leading, spacing: 14) {
           if draft.wrappedValue.isNew { presets(draft) }
+          Labeled(label: "协议") {
+            Choice(options: ProviderApi.allCases, selection: draft.api) { Text($0.title) }
+          }
           HStack(alignment: .top, spacing: 12) {
             Labeled(label: "名称") { Field(prompt: "怎么称呼这家", text: draft.name, accessibilityId: "provider.name") }.frame(width: 150)
-            Labeled(label: "地址", note: "OpenAI 兼容接口") { Field(prompt: "https://…/v1", text: draft.baseUrl, mono: true, accessibilityId: "provider.baseUrl") }
+            Labeled(label: "地址", note: draft.wrappedValue.api.urlNote) {
+              Field(prompt: draft.wrappedValue.api.urlPrompt, text: draft.baseUrl, mono: true, accessibilityId: "provider.baseUrl")
+            }
           }
           Labeled(label: "Key", note: keyNote(draft.wrappedValue)) {
             Field(prompt: draft.wrappedValue.hasKey && !draft.wrappedValue.needsKey ? "已保存，留空就沿用" : "sk-…", text: draft.apiKey, secret: true, mono: true, accessibilityId: "provider.apiKey")
@@ -296,23 +302,30 @@ private struct ProviderForm: View {
       }
       .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
       .frame(width: 540)
+      .onChange(of: draft.wrappedValue.api) { store.draftMoved() }
       .onChange(of: draft.wrappedValue.baseUrl) { store.draftMoved() }
       .onChange(of: draft.wrappedValue.apiKey) { store.draftMoved() }
     }
   }
 
   private func keyNote(_ draft: ProviderDraft) -> String? {
-    if draft.hasKey, draft.savedBaseUrl != draft.baseUrl.trimmingCharacters(in: .whitespaces) { return "地址换了，Key 得重新填" }
+    if draft.hasKey, draft.savedBaseUrl != draft.baseUrl.trimmingCharacters(in: .whitespaces) || draft.savedApi != draft.api {
+      return "地址或协议换了，Key 得重新填"
+    }
     return draft.baseUrl.contains("localhost") || draft.baseUrl.contains("127.0.0.1") ? "本机服务不验 Key，随便填一个" : nil
   }
 
   private func presets(_ draft: Binding<ProviderDraft>) -> some View {
     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
       ForEach(ProviderPreset.allCases) { preset in
-        let chosen = draft.wrappedValue.baseUrl == preset.baseUrl
+        let chosen = draft.wrappedValue.baseUrl == preset.baseUrl && draft.wrappedValue.api == preset.api
         Button {
           draft.wrappedValue.name = preset.name
+          draft.wrappedValue.api = preset.api
           draft.wrappedValue.baseUrl = preset.baseUrl
+          if preset == .ollama, draft.wrappedValue.apiKey.isEmpty {
+            draft.wrappedValue.apiKey = "ollama"
+          }
         } label: {
           HStack(spacing: 6) {
             ModelMark(model: preset.mark, size: 13)
@@ -327,6 +340,7 @@ private struct ProviderForm: View {
       }
       Button {
         draft.wrappedValue.name = ""
+        draft.wrappedValue.api = .openaiCompletions
         draft.wrappedValue.baseUrl = ""
       } label: {
         Text("自定义").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)

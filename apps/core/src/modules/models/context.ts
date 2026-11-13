@@ -46,6 +46,8 @@ export function contextUsage(
     measured = [...view.contributions[index]!].reverse().find(message => message.role === 'assistant' && calculateContextTokens(message.usage) > 0);
   }
   const reportedTokens = measured?.role === 'assistant' ? calculateContextTokens(measured.usage) : null;
+  const cacheRead = measured?.role === 'assistant' ? measured.usage.cacheRead : undefined;
+  const cacheWrite = measured?.role === 'assistant' ? measured.usage.cacheWrite : undefined;
   const from = measured === undefined ? 0 : view.messages.lastIndexOf(measured) + 1;
   const estimatedTokens = view.messages.slice(from).reduce((sum, message) => sum + estimateMessageTokens(message), 0);
   const policy = compactionPolicyFor(limit, preference);
@@ -54,6 +56,8 @@ export function contextUsage(
     tokens: (reportedTokens ?? 0) + estimatedTokens,
     reportedTokens,
     estimatedTokens,
+    ...(cacheRead !== undefined ? { cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cacheWrite } : {}),
     limit,
     compacting,
     compaction: {

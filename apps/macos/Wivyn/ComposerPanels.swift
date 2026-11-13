@@ -595,6 +595,11 @@ struct ContextPanel: View {
       .frame(height: 4)
       .padding(.vertical, 3)
 
+      if let cacheRead = context.cacheRead, cacheRead > 0 {
+        let writeSuffix = (context.cacheWrite ?? 0) > 0 ? " · 新写入 \(compact(context.cacheWrite ?? 0))" : ""
+        Text("缓存读回 \(compact(cacheRead))\(writeSuffix)").foregroundStyle(Palette.ink3).monospacedDigit()
+      }
+
       if context.compacting {
         HStack(spacing: 6) {
           Spinner(size: 10)

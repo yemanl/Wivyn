@@ -57,7 +57,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
 
     /** Reach a provider before saving it; the stored key is used when the window sends none. */
     async function probe(input: ModelProbeInput, operation: 'model_discover' | 'model_test') {
-      const apiKey = file.keyFor(input.provider, input.baseUrl, input.apiKey);
+      const apiKey = file.keyFor(input.provider, input.baseUrl, input.api, input.apiKey);
       if (!apiKey) throw new ModelProbeError('key_required');
       return probeModel({ ...input, apiKey }, operation);
     }

@@ -35,17 +35,21 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 struct ProviderDraft: Equatable {
   var id: String
   var name = ""
+  var api: ProviderApi = .openaiCompletions
   var baseUrl = ""
-  /// Empty keeps the saved Key, which the core allows only while the address stays the same.
+  /// Empty keeps the saved Key, which the core allows only while both the address and protocol stay the same.
   var apiKey = ""
   var models: [ConfiguredModel] = []
-  /// The address the saved Key belongs to; nil for a provider that is new.
+  /// The address and protocol the saved Key belongs to; nil for a provider that is new.
   var savedBaseUrl: String?
+  var savedApi: ProviderApi?
   var hasKey = false
 
   var isNew: Bool { savedBaseUrl == nil }
-  /// A changed address needs its own Key: the core will not send a saved Key somewhere else.
-  var needsKey: Bool { apiKey.isEmpty && (!hasKey || savedBaseUrl != baseUrl.trimmingCharacters(in: .whitespaces)) }
+  /// A changed address or protocol needs its own Key: the core will not send a saved Key elsewhere.
+  var needsKey: Bool {
+    apiKey.isEmpty && (!hasKey || savedBaseUrl != baseUrl.trimmingCharacters(in: .whitespaces) || savedApi != api)
+  }
   var ready: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && URL(string: baseUrl)?.host() != nil && !needsKey && !models.isEmpty }
 }
 
@@ -157,7 +161,9 @@ final class SettingsStore {
   /// Every change is the whole configuration saved again; a provider's Key is left out, which keeps the saved one.
   private func save(_ change: (inout ModelInput) -> Void) async -> Bool {
     var input = ModelInput(
-      providers: (models?.providers ?? []).map { ProviderInput(id: $0.id, name: $0.name, baseUrl: $0.baseUrl, enabled: $0.enabled, models: $0.models) },
+      providers: (models?.providers ?? []).map {
+        ProviderInput(id: $0.id, name: $0.name, api: $0.api, baseUrl: $0.baseUrl, enabled: $0.enabled, models: $0.models)
+      },
       defaultModel: models?.defaultModel ?? DefaultModelRef(provider: "", modelId: ""),
       compaction: models?.compaction ?? CompactionPreference(enabled: true, thresholdPercent: .v85)
     )
@@ -172,7 +178,17 @@ final class SettingsStore {
     if design {
       let known = Set((models?.providers ?? []).filter(\.configured).map(\.id))
       models = ModelStatusValue(
-        providers: input.providers.map { ProviderStatus(id: $0.id, name: $0.name, baseUrl: $0.baseUrl, enabled: $0.enabled, models: $0.models, configured: $0.apiKey != nil || known.contains($0.id)) },
+        providers: input.providers.map {
+          ProviderStatus(
+            id: $0.id,
+            name: $0.name,
+            api: $0.api ?? .openaiCompletions,
+            baseUrl: $0.baseUrl,
+            enabled: $0.enabled,
+            models: $0.models,
+            configured: $0.apiKey != nil || known.contains($0.id)
+          )
+        },
         defaultModel: input.defaultModel, compaction: input.compaction, configured: true)
       return true
     }
@@ -232,7 +248,16 @@ final class SettingsStore {
   }
 
   func edit(_ provider: ProviderStatus) {
-    start(ProviderDraft(id: provider.id, name: provider.name, baseUrl: provider.baseUrl, models: provider.models, savedBaseUrl: provider.baseUrl, hasKey: provider.configured))
+    start(ProviderDraft(
+      id: provider.id,
+      name: provider.name,
+      api: provider.api,
+      baseUrl: provider.baseUrl,
+      models: provider.models,
+      savedBaseUrl: provider.baseUrl,
+      savedApi: provider.api,
+      hasKey: provider.configured
+    ))
   }
 
   private func start(_ draft: ProviderDraft) {
@@ -245,7 +270,13 @@ final class SettingsStore {
   /// A probe answers for the draft it was asked about; one that comes back after the draft moved on is dropped.
   private func probe(_ modelId: String) -> ModelProbeInput? {
     guard let draft else { return nil }
-    return ModelProbeInput(provider: draft.name.isEmpty ? "provider" : draft.name, baseUrl: draft.baseUrl.trimmingCharacters(in: .whitespaces), modelId: modelId, apiKey: draft.apiKey.isEmpty ? nil : draft.apiKey)
+    return ModelProbeInput(
+      provider: draft.name.isEmpty ? "provider" : draft.name,
+      api: draft.api,
+      baseUrl: draft.baseUrl.trimmingCharacters(in: .whitespaces),
+      modelId: modelId,
+      apiKey: draft.apiKey.isEmpty ? nil : draft.apiKey
+    )
   }
 
   func discover() {
@@ -259,7 +290,7 @@ final class SettingsStore {
       } else if let core {
         do { result = .success(try await core.call(Modules.Models.Discover.self, input)) } catch { result = .failure(error) }
       } else { return }
-      guard draft?.baseUrl == asked.baseUrl, draft?.apiKey == asked.apiKey else { return }
+      guard draft?.baseUrl == asked.baseUrl, draft?.api == asked.api, draft?.apiKey == asked.apiKey else { return }
       switch result {
       case .success(let ids):
         found = ids
@@ -279,7 +310,7 @@ final class SettingsStore {
       } else if let core {
         do { _ = try await core.call(Modules.Models.Test.self, input) } catch { failure = (error as? CoreError)?.code ?? error.localizedDescription }
       }
-      guard draft?.baseUrl == asked.baseUrl, draft?.apiKey == asked.apiKey else { return }
+      guard draft?.baseUrl == asked.baseUrl, draft?.api == asked.api, draft?.apiKey == asked.apiKey else { return }
       trial = failure.map(Probe.failed) ?? .passed
     }
   }
@@ -310,7 +341,7 @@ final class SettingsStore {
       let base = slug.isEmpty ? "provider" : String(slug.prefix(80))
       draft.id = ([base] + (2...99).map { "\(base)-\($0)" }).first { !taken.contains($0) } ?? UUID().uuidString
     }
-    let entry = ProviderInput(id: draft.id, name: draft.name, baseUrl: draft.baseUrl, enabled: true, apiKey: draft.apiKey.isEmpty ? nil : draft.apiKey, models: draft.models)
+    let entry = ProviderInput(id: draft.id, name: draft.name, api: draft.api, baseUrl: draft.baseUrl, enabled: true, apiKey: draft.apiKey.isEmpty ? nil : draft.apiKey, models: draft.models)
     Task {
       let saved = await save { input in
         if let index = input.providers.firstIndex(where: { $0.id == entry.id }) { input.providers[index] = entry } else { input.providers.append(entry) }
@@ -506,7 +537,38 @@ enum ModelDefaults {
   }
 }
 
-/// The services most people start from, so an address never has to be typed.
+extension ProviderApi: @retroactive Identifiable {
+  public var id: Self { self }
+
+  var title: String {
+    switch self {
+    case .openaiCompletions: "OpenAI 兼容"
+    case .openaiResponses: "OpenAI Responses"
+    case .anthropicMessages: "Anthropic"
+    case .googleGenerativeAi: "Google Gemini"
+    }
+  }
+
+  var urlPrompt: String {
+    switch self {
+    case .openaiCompletions: "https://…/v1"
+    case .openaiResponses: "https://api.openai.com/v1"
+    case .anthropicMessages: "https://api.anthropic.com"
+    case .googleGenerativeAi: "https://generativelanguage.googleapis.com/v1beta"
+    }
+  }
+
+  var urlNote: String {
+    switch self {
+    case .openaiCompletions: "Chat Completions 接口"
+    case .openaiResponses: "Responses 原生接口"
+    case .anthropicMessages: "Messages 原生接口"
+    case .googleGenerativeAi: "Gemini v1beta 接口"
+    }
+  }
+}
+
+/// The services most people start from, so an address and protocol never have to be typed.
 enum ProviderPreset: String, CaseIterable, Identifiable {
   case openai, anthropic, google, deepseek, openrouter, moonshot, dashscope, zhipu, ollama
   var id: Self { self }
@@ -525,12 +587,21 @@ enum ProviderPreset: String, CaseIterable, Identifiable {
     }
   }
 
-  /// Each one's OpenAI-compatible endpoint, the only protocol the core speaks.
+  var api: ProviderApi {
+    switch self {
+    case .openai: .openaiResponses
+    case .anthropic: .anthropicMessages
+    case .google: .googleGenerativeAi
+    case .deepseek, .openrouter, .moonshot, .dashscope, .zhipu, .ollama: .openaiCompletions
+    }
+  }
+
+  /// Each service's native or compatible base endpoint.
   var baseUrl: String {
     switch self {
     case .openai: "https://api.openai.com/v1"
-    case .anthropic: "https://api.anthropic.com/v1"
-    case .google: "https://generativelanguage.googleapis.com/v1beta/openai"
+    case .anthropic: "https://api.anthropic.com"
+    case .google: "https://generativelanguage.googleapis.com/v1beta"
     case .deepseek: "https://api.deepseek.com/v1"
     case .openrouter: "https://openrouter.ai/api/v1"
     case .moonshot: "https://api.moonshot.cn/v1"

@@ -7,6 +7,14 @@ export const ModelBaseUrlSchema = z.url().max(2048).refine(value => {
   return !url.username && !url.password && !url.search && !url.hash && (url.protocol === 'https:' || url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
 });
 
+export const ProviderApiSchema = z.enum([
+  'openai-completions',
+  'openai-responses',
+  'anthropic-messages',
+  'google-generative-ai',
+]);
+export type ProviderApi = z.infer<typeof ProviderApiSchema>;
+
 export const ThinkingLevelSchema = z.enum(['off', 'low', 'medium', 'high', 'max']);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
 
@@ -26,6 +34,7 @@ export type ConfiguredModel = z.infer<typeof ConfiguredModelSchema>;
 const ProviderBaseObjectSchema = z.strictObject({
   id: z.string().trim().regex(/^[a-zA-Z0-9_-]{1,100}$/),
   name: z.string().trim().min(1).max(100),
+  api: ProviderApiSchema.optional(),
   baseUrl: ModelBaseUrlSchema,
   enabled: z.boolean().default(true),
   apiKey: z.string().min(1).max(4096).optional(),
@@ -38,7 +47,7 @@ const refineProvider = <T extends { enabled: boolean; models: { id: string }[] }
 export const ProviderInputSchema = ProviderBaseObjectSchema.superRefine(refineProvider);
 export type ProviderInput = z.infer<typeof ProviderInputSchema>;
 
-export const ProviderStatusSchema = ProviderBaseObjectSchema.omit({ apiKey: true }).extend({ configured: z.boolean() }).superRefine(refineProvider);
+export const ProviderStatusSchema = ProviderBaseObjectSchema.omit({ apiKey: true }).extend({ api: ProviderApiSchema.default('openai-completions'), configured: z.boolean() }).superRefine(refineProvider);
 export type ProviderStatus = z.infer<typeof ProviderStatusSchema>;
 
 export const CompactionPreferenceSchema = z.strictObject({
@@ -110,6 +119,7 @@ export type McpServer = z.infer<typeof McpServerSchema>;
 
 export const ModelProbeInputSchema = z.strictObject({
   provider: z.string().trim().min(1).max(100),
+  api: ProviderApiSchema.optional(),
   baseUrl: ModelBaseUrlSchema,
   modelId: z.string().trim().max(200),
   apiKey: z.string().min(1).max(4096).optional(),
@@ -129,6 +139,8 @@ export const ComposerModelSchema = z.strictObject({
 const tokens = z.number().int().nonnegative().safe();
 export const ComposerContextSchema = z.strictObject({
   tokens, reportedTokens: tokens.nullable(), estimatedTokens: tokens, limit: tokens.positive(),
+  cacheRead: tokens.optional(),
+  cacheWrite: tokens.optional(),
   compaction: z.strictObject({ enabled: z.boolean(), blockingAt: z.number().int().safe(), backgroundAt: z.number().int().safe().nullable() }),
   compacting: z.boolean(),
 });
