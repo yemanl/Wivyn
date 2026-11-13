@@ -32,6 +32,7 @@ struct WisteriaPage<Content: View>: View {
     }
     // The light is kept outside the view's state, so a moving pointer costs no view update.
     .onContinuousHover { phase in
+      guard mood != nil else { return }
       if case .active(let point) = phase { light.pointer = point } else { light.pointer = nil }
     }
     .animation(Motion.enter, value: mood == nil)

@@ -6,9 +6,13 @@ import WivynKit
 /// the last steps. Opened, the pile comes apart, each tile going to the head of its own row, and the run becomes a
 /// shallow well; a row opens onto its output. Nothing here grows the transcript unless the owner asks.
 /// The words of a run are English (verbs, counts, states): they sit among paths and commands.
-struct TraceView: View {
+struct TraceView: View, Equatable {
   let steps: [TranscriptItem]
   var turnThinking = false
+
+  nonisolated static func == (lhs: TraceView, rhs: TraceView) -> Bool {
+    lhs.steps == rhs.steps && lhs.turnThinking == rhs.turnThinking
+  }
   /// `-expand YES` opens every trace and step, for looking at them all in one screenshot.
   static let expanded = UserDefaults.standard.bool(forKey: "expand")
   @State private var open = TraceView.expanded
@@ -356,7 +360,7 @@ private struct Listing: View {
         Text("$ ").foregroundStyle(Palette.ink4) + Text(prompt).foregroundStyle(Palette.ink2)
       }
       if tail && hidden > 0 { more(hidden, "earlier") }
-      ScrollView(.horizontal) {
+      SidewaysScroll {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
           ForEach(Array(shown.enumerated()), id: \.offset) { index, line in
             GridRow {
@@ -381,7 +385,7 @@ private struct Diff: View {
 
   var body: some View {
     Inset(padded: false) {
-      ScrollView(.horizontal) {
+      SidewaysScroll(fillsWidth: true) {
         VStack(alignment: .leading, spacing: 0) {
           ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
             HStack(spacing: 0) {

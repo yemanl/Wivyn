@@ -4,7 +4,7 @@ import WivynKit
 
 /// Wivyn's words, set by TextKit 2: one text view per reply, so a selection runs across paragraphs, lists and code,
 /// and arriving text is appended to the end without laying the whole reply out again.
-struct Prose: NSViewRepresentable {
+struct Prose: NSViewRepresentable, Equatable {
   let text: String
   let live: Bool
 
@@ -22,8 +22,17 @@ struct Prose: NSViewRepresentable {
   static func dismantleNSView(_ view: ProseView, coordinator: ()) { view.stop() }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseView, context: Context) -> CGSize? {
-    let width = proposal.width ?? Metrics.column + Prose.bleed * 2
-    return CGSize(width: width, height: nsView.height(for: width))
+    switch proposal.width {
+    case .some(let w) where w <= 0:
+      return CGSize(width: 0, height: nsView.height(for: nsView.preferredWidth))
+    case .some(let w) where !w.isFinite:
+      return CGSize(width: .infinity, height: nsView.height(for: nsView.preferredWidth))
+    case .some(let w):
+      return CGSize(width: w, height: nsView.height(for: w))
+    case .none:
+      let ideal = Metrics.column + Prose.bleed * 2
+      return CGSize(width: ideal, height: nsView.height(for: ideal))
+    }
   }
 }
 
@@ -38,6 +47,29 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   private var fades: [(range: NSRange, began: CFTimeInterval)] = []
   private var clock: CADisplayLink?
   private var last: CFTimeInterval = 0
+  private var heightCache: [Int: CGFloat] = [:]
+
+  var preferredWidth: CGFloat {
+    bounds.width > 0 ? bounds.width : Metrics.column + Prose.bleed * 2
+  }
+
+  /// Each reply lays out its full height in place; hiding the outer transcript `NSScrollView` stops TextKit 2's
+  /// `NSTextViewportLayoutController` from re-running viewport layout across every reply on every scroll pixel.
+  override var enclosingScrollView: NSScrollView? { nil }
+
+  /// Forward scroll gestures directly to the enclosing page `NSScrollView`, skipping `NSTextView`'s per-event
+  /// autoscroll and viewport responder work.
+  override func scrollWheel(with event: NSEvent) {
+    var ancestor = superview
+    while let view = ancestor {
+      if let scroll = view as? NSScrollView {
+        scroll.scrollWheel(with: event)
+        return
+      }
+      ancestor = view.superview
+    }
+    super.scrollWheel(with: event)
+  }
 
   static func make() -> ProseView {
     let view = ProseView(usingTextLayoutManager: true)
@@ -128,6 +160,7 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       guard Self.sameUnfadedAttributes(before, after) else { break }
       keep = min(same, NSMaxRange(old), NSMaxRange(new))
     }
+    let oldLength = storage.length
     content.performEditingTransaction {
       storage.replaceCharacters(in: NSRange(keep..<storage.length), with: next.attributedSubstring(from: NSRange(keep..<next.length)))
       if !fading {
@@ -150,6 +183,7 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       }
     }
 
+    let contentChanged = keep < oldLength || keep < next.length || !grown.isEmpty
     if fading {
       fades = fades.compactMap { fade in
         guard fade.range.location < same else { return nil }
@@ -161,7 +195,10 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       fades.removeAll()
       if shown == target.utf16.count { stop() }
     }
-    invalidateIntrinsicContentSize()
+    if contentChanged {
+      heightCache.removeAll(keepingCapacity: true)
+      invalidateIntrinsicContentSize()
+    }
   }
 
   private static func sameUnfadedAttributes(_ a: [NSAttributedString.Key: Any], _ b: [NSAttributedString.Key: Any]) -> Bool {
@@ -216,20 +253,35 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   // MARK: Size
 
   func height(for width: CGFloat) -> CGFloat {
+    let clamped = max(160, width)
+    let key = Int((clamped * 2).rounded())
+    if let cached = heightCache[key] { return cached }
     guard let manager = textLayoutManager, let container = textContainer else { return 0 }
-    if container.size.width != width { container.size = CGSize(width: width, height: 0) }
+    if abs(container.size.width - clamped) > 0.25 {
+      container.size = CGSize(width: clamped, height: 0)
+    }
     manager.ensureLayout(for: manager.documentRange)
     placeBlocks()
-    return ceil(manager.usageBoundsForTextContainer.maxY)
+    let measured = ceil(manager.usageBoundsForTextContainer.maxY)
+    heightCache[key] = measured
+    return measured
   }
 
   /// SwiftUI asks for the height at several widths and may ask about a narrow one last; the words are set for the
   /// width the view actually gets, not for the last one asked about.
   override func setFrameSize(_ size: NSSize) {
+    let previousWidth = bounds.width
     super.setFrameSize(size)
-    guard size.width > 0, let container = textContainer, container.size.width != size.width else { return }
-    container.size = CGSize(width: size.width, height: 0)
-    placeBlocks()
+    guard size.width > 0, let container = textContainer else { return }
+    if abs(container.size.width - size.width) > 0.25 {
+      container.size = CGSize(width: size.width, height: 0)
+      if let manager = textLayoutManager {
+        manager.ensureLayout(for: manager.documentRange)
+      }
+      placeBlocks()
+    } else if abs(previousWidth - size.width) > 0.25 {
+      placeBlocks()
+    }
   }
 
   /// Puts each code block and table over the room its attachment takes.
@@ -258,13 +310,21 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   // MARK: Selection
 
   /// A selection belongs to the reply being read; leaving it for another clears it, so two replies never both look selected.
-  // A panel floating over this text keeps the arrow.
+  // A panel floating over this text keeps the arrow; while scrolling, skip TextKit link/cursor hit-testing.
   override func mouseMoved(with event: NSEvent) {
-    if PanelCover.covers(event) { NSCursor.arrow.set() } else { super.mouseMoved(with: event) }
+    if PanelCover.covers(event) {
+      NSCursor.arrow.set()
+    } else if !ScrollActivity.isScrolling {
+      super.mouseMoved(with: event)
+    }
   }
 
   override func cursorUpdate(with event: NSEvent) {
-    if PanelCover.covers(event) { NSCursor.arrow.set() } else { super.cursorUpdate(with: event) }
+    if PanelCover.covers(event) {
+      NSCursor.arrow.set()
+    } else if !ScrollActivity.isScrolling {
+      super.cursorUpdate(with: event)
+    }
   }
 
   override func resignFirstResponder() -> Bool {

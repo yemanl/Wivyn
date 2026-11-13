@@ -70,7 +70,7 @@ private struct MemoryList: View {
       .padding(.horizontal, 10).padding(.top, 12)
 
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 1) {
           label("常驻")
           ForEach(store.files.filter { [.user, .memory].contains($0.kind) }, id: \.path) { MemoryRow(file: $0) }
           let projects = store.files.filter { $0.kind == .project }

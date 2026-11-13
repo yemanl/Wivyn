@@ -26,22 +26,62 @@ import WivynKit
     }
   }
 
-  var content: Content
-  init(content: Content) { self.content = content }
+  var content: Content {
+    didSet {
+      if content != oldValue { refreshPainted() }
+    }
+  }
+  private(set) var painted: AttributedString = AttributedString()
+
+  init(content: Content) {
+    self.content = content
+    refreshPainted()
+  }
+
+  private func refreshPainted() {
+    if case .code(let language, let text) = content {
+      painted = Highlighter.paint(text, language: language)
+    } else {
+      painted = AttributedString()
+    }
+  }
+}
+
+/// Hosting view for an embedded code block or table that passes vertical scroll gestures straight to the outer
+/// transcript `NSScrollView` in one hop whenever no inner horizontal `NSScrollView` is handling them.
+final class BlockHostView: NSHostingView<BlockView> {
+  override func scrollWheel(with event: NSEvent) {
+    var ancestor = superview
+    while let view = ancestor {
+      if let scroll = view as? NSScrollView {
+        scroll.scrollWheel(with: event)
+        return
+      }
+      ancestor = view.superview
+    }
+    super.scrollWheel(with: event)
+  }
 }
 
 /// A code block or a table standing in the text as one character, as wide as the line it is on. The attachment only
 /// takes the room.
 final class BlockAttachment: NSTextAttachment {
   let model: BlockModel
-  private var measured: (content: BlockModel.Content, width: CGFloat, height: CGFloat)?
+  private var measuredContent: BlockModel.Content?
+  private var heightsByWidth: [Int: CGFloat] = [:]
+  private var lastMeasured: (width: CGFloat, height: CGFloat)?
   /// One view for the attachment's whole life, placed by `ProseView` over the room the attachment takes in the text.
   /// TextKit's own attachment views are not used: the text view does not load them for a block that arrives in a
   /// later edit, below the frame it had when it last laid out.
-  @MainActor private(set) lazy var host: NSHostingView<BlockView> = {
-    let host = NSHostingView(rootView: BlockView(model: model))
+  @MainActor private(set) lazy var host: BlockHostView = {
+    let host = BlockHostView(rootView: BlockView(model: model))
     host.sizingOptions = []
     return host
+  }()
+  @MainActor private lazy var sizer: NSHostingController<BlockView> = {
+    let controller = NSHostingController(rootView: BlockView(model: model))
+    controller.sizingOptions = []
+    return controller
   }()
 
   init(model: BlockModel) {
@@ -55,12 +95,22 @@ final class BlockAttachment: NSTextAttachment {
 
   /// Whether the content no longer fits the height it was laid out at.
   @MainActor var outgrown: Bool {
-    guard let measured else { return false }
-    return height(for: measured.width) != measured.height
+    guard let lastMeasured else { return false }
+    return height(for: lastMeasured.width) != lastMeasured.height
   }
 
   @MainActor private func height(for width: CGFloat) -> CGFloat {
-    NSHostingController(rootView: BlockView(model: model)).sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    let key = Int((width * 2).rounded())
+    if measuredContent == model.content, let cached = heightsByWidth[key] {
+      return cached
+    }
+    if measuredContent != model.content {
+      measuredContent = model.content
+      heightsByWidth.removeAll(keepingCapacity: true)
+    }
+    let measured = ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+    heightsByWidth[key] = measured
+    return measured
   }
 
   override func attachmentBounds(
@@ -71,12 +121,8 @@ final class BlockAttachment: NSTextAttachment {
     // TextKit names no actor here, and always calls on the main thread.
     nonisolated(unsafe) let attachment = self
     return MainActor.assumeIsolated {
-      let model = attachment.model
-      if let measured = attachment.measured, measured.content == model.content, measured.width == width {
-        return CGRect(x: 0, y: 0, width: width, height: measured.height)
-      }
       let height = attachment.height(for: width)
-      attachment.measured = (model.content, width, height)
+      attachment.lastMeasured = (width, height)
       return CGRect(x: 0, y: 0, width: width, height: height)
     }
   }
@@ -87,7 +133,7 @@ struct BlockView: View {
 
   var body: some View {
     switch model.content {
-    case .code(let language, let text): CodeBlock(language: language, text: text)
+    case .code(let language, let text): CodeBlock(language: language, text: text, painted: model.painted)
     case .table(let table): TableBlock(table: table)
     }
   }
@@ -98,12 +144,13 @@ struct BlockView: View {
 private struct CodeBlock: View {
   let language: String?
   let text: String
+  let painted: AttributedString
   @State private var hovered = false
   @State private var copied = false
 
   var body: some View {
-    ScrollView(.horizontal) {
-      Text(Highlighter.paint(text, language: language))
+    SidewaysScroll {
+      Text(painted)
         .font(.system(size: Metrics.body - 1.5, design: .monospaced))
         .lineSpacing(4.5)
         .foregroundStyle(Palette.ink)
@@ -116,7 +163,7 @@ private struct CodeBlock: View {
     .background(Palette.well, in: .rect(cornerRadius: Metrics.smallRadius))
     .overlay(RoundedRectangle(cornerRadius: Metrics.smallRadius).strokeBorder(Palette.line, lineWidth: 0.5))
     .overlay(alignment: .topTrailing) { corner }
-    .onHover { hovered = $0 }
+    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
   }
 
   private var corner: some View {
@@ -150,7 +197,7 @@ private struct TableBlock: View {
   let table: MarkdownTable
 
   var body: some View {
-    ScrollView(.horizontal) {
+    SidewaysScroll {
       Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 28, verticalSpacing: 0) {
         GridRow {
           ForEach(Array(table.header.enumerated()), id: \.offset) { column, cell in
@@ -213,24 +260,35 @@ enum Highlighter {
   private static let slashes = pattern(hash: false)
   private static let hashes = pattern(hash: true)
 
-  static func paint(_ code: String, language: String?) -> AttributedString {
+  private struct CacheKey: Hashable {
+    let language: String
+    let code: String
+  }
+  @MainActor private static var cache: [CacheKey: AttributedString] = [:]
+
+  @MainActor static func paint(_ code: String, language: String?) -> AttributedString {
+    let normalized = language?.lowercased() ?? ""
+    if normalized.isEmpty || plain.contains(normalized) { return AttributedString(code) }
+    let key = CacheKey(language: normalized, code: code)
+    if let hit = cache[key] { return hit }
+
     var out = AttributedString(code)
-    let language = language?.lowercased() ?? ""
-    if language.isEmpty || plain.contains(language) { return out }
     let paint = { (range: NSRange, color: Color) in
       if let range = Range(range, in: code), let lower = AttributedString.Index(range.lowerBound, within: out), let upper = AttributedString.Index(range.upperBound, within: out) {
         out[lower..<upper].swiftUI.foregroundColor = color
       }
     }
 
-    if language == "diff" {
+    if normalized == "diff" {
       (code as NSString).enumerateSubstrings(in: NSRange(0..<(code as NSString).length), options: .byLines) { line, range, _, _ in
         if line?.hasPrefix("+") == true { paint(range, Palette.moss) } else if line?.hasPrefix("-") == true { paint(range, Palette.roseInk) } else if line?.hasPrefix("@@") == true { paint(range, Palette.ink4) }
       }
+      if cache.count >= 256 { cache.removeAll(keepingCapacity: true) }
+      cache[key] = out
       return out
     }
 
-    let expression = hashComments.contains(language) ? hashes : slashes
+    let expression = hashComments.contains(normalized) ? hashes : slashes
     for match in expression.matches(in: code, range: NSRange(0..<(code as NSString).length)) {
       if match.range(at: 1).location != NSNotFound {
         paint(match.range, Palette.ink4)
@@ -242,6 +300,8 @@ enum Highlighter {
         paint(match.range, Palette.wisteriaInk)
       }
     }
+    if cache.count >= 256 { cache.removeAll(keepingCapacity: true) }
+    cache[key] = out
     return out
   }
 }

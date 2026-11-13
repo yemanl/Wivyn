@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // The controls every page is built from, in the app's own shapes and motion (`Motion.swift`).
@@ -345,5 +346,144 @@ private struct SealRipple: View {
       .opacity(spread ? 0 : 0.45)
       .allowsHitTesting(false)
       .onAppear { withAnimation(.easeOut(duration: 0.6).speed(1 / Motion.slow)) { spread = true } }
+  }
+}
+
+// MARK: Horizontal scroll
+
+/// Renders `content` inline when it fits the column, and only mounts an `NSScrollView` when a wide line or table
+/// actually overflows horizontally — eliminating nested scroll views for ordinary blocks while keeping vertical
+/// trackpad gestures 1:1 on wide ones too.
+struct SidewaysScroll<Content: View>: View {
+  var fillsWidth = false
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      content
+      HorizontalScroll(fillsWidth: fillsWidth) { content }
+    }
+  }
+}
+
+/// Sideways scroll for wide code, tables and diffs that never steals vertical trackpad gestures from the page.
+struct HorizontalScroll<Content: View>: NSViewRepresentable {
+  var fillsWidth = false
+  @ViewBuilder var content: Content
+
+  func makeNSView(context: Context) -> HorizontalClipScrollView<Content> {
+    HorizontalClipScrollView(rootView: content, fillsWidth: fillsWidth)
+  }
+
+  func updateNSView(_ view: HorizontalClipScrollView<Content>, context: Context) {
+    view.update(rootView: content, fillsWidth: fillsWidth)
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: HorizontalClipScrollView<Content>, context: Context) -> CGSize? {
+    let natural = nsView.naturalSize()
+    let width: CGFloat = switch proposal.width {
+    case .some(let w) where w.isFinite: max(0, w)
+    case .some: .infinity
+    case .none: natural.width
+    }
+    return CGSize(width: width, height: natural.height)
+  }
+}
+
+final class HorizontalClipScrollView<Content: View>: NSScrollView {
+  private let controller: NSHostingController<Content>
+  private var fillsWidth: Bool
+  private var cachedNaturalSize: CGSize?
+  private var trackingHorizontal = false
+
+  init(rootView: Content, fillsWidth: Bool) {
+    self.controller = NSHostingController(rootView: rootView)
+    self.fillsWidth = fillsWidth
+    controller.sizingOptions = []
+    super.init(frame: .zero)
+    drawsBackground = false
+    borderType = .noBorder
+    hasVerticalScroller = false
+    hasHorizontalScroller = true
+    autohidesScrollers = true
+    scrollerStyle = .overlay
+    usesPredominantAxisScrolling = false
+    horizontalScrollElasticity = .allowed
+    verticalScrollElasticity = .none
+    documentView = controller.view
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  func update(rootView: Content, fillsWidth: Bool) {
+    let previous = cachedNaturalSize
+    self.fillsWidth = fillsWidth
+    controller.rootView = rootView
+    cachedNaturalSize = nil
+    let updated = naturalSize()
+    if previous != updated {
+      invalidateIntrinsicContentSize()
+    }
+    needsLayout = true
+  }
+
+  func naturalSize() -> CGSize {
+    if let cachedNaturalSize { return cachedNaturalSize }
+    let raw = controller.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+    let measured = CGSize(width: ceil(max(0, raw.width)), height: ceil(max(0, raw.height)))
+    cachedNaturalSize = measured
+    return measured
+  }
+
+  override func layout() {
+    super.layout()
+    let natural = naturalSize()
+    let docWidth = fillsWidth ? max(contentView.bounds.width, natural.width) : natural.width
+    let target = CGRect(x: 0, y: 0, width: docWidth, height: max(contentView.bounds.height, natural.height))
+    if controller.view.frame != target {
+      controller.view.frame = target
+    }
+  }
+
+  private var overflowsHorizontally: Bool {
+    guard let doc = documentView else { return false }
+    return doc.frame.width > contentView.bounds.width + 0.5
+  }
+
+  private func forwardVertical(_ event: NSEvent) {
+    var ancestor = superview
+    while let view = ancestor {
+      if let outer = view as? NSScrollView {
+        outer.scrollWheel(with: event)
+        return
+      }
+      ancestor = view.superview
+    }
+    nextResponder?.scrollWheel(with: event)
+  }
+
+  override func scrollWheel(with event: NSEvent) {
+    guard overflowsHorizontally else {
+      trackingHorizontal = false
+      forwardVertical(event)
+      return
+    }
+    if event.phase == .mayBegin {
+      trackingHorizontal = false
+      forwardVertical(event)
+      return
+    }
+    if event.phase == .began || (event.phase.isEmpty && event.momentumPhase.isEmpty) {
+      trackingHorizontal = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) * 1.15
+    }
+    if trackingHorizontal {
+      super.scrollWheel(with: event)
+      if event.phase == .ended || event.phase == .cancelled || event.momentumPhase == .ended || event.momentumPhase == .cancelled {
+        trackingHorizontal = false
+      }
+    } else {
+      forwardVertical(event)
+    }
   }
 }

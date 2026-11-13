@@ -22,7 +22,7 @@ struct ConversationView: View {
       } else {
         ScrollViewReader { reader in
           ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 18) {
               if conversation.hasMoreHistory || conversation.isLoadingOlder {
                 OlderHistoryHeader(loading: conversation.isLoadingOlder) {
                   let anchorId = blocks.first?.id
@@ -52,6 +52,7 @@ struct ConversationView: View {
             .frame(maxWidth: .infinity)
           }
           .defaultScrollAnchor(.bottom)
+          .id(session.selection)
         }
         Composer(conversation: conversation, todos: docked, placeholder: composerPlaceholder)
           .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
@@ -63,9 +64,9 @@ struct ConversationView: View {
   @ViewBuilder
   private func blockView(_ block: TranscriptBlock) -> some View {
     switch block {
-    case .owner(let message): OwnerMessage(message: message)
-    case .wivyn(let message): Prose(text: message.text, live: message.live).padding(.horizontal, -Prose.bleed)
-    case .trace(_, let steps, let turnThinking): TraceView(steps: steps, turnThinking: turnThinking)
+    case .owner(let message): OwnerMessage(message: message).equatable()
+    case .wivyn(let message): Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
+    case .trace(_, let steps, let turnThinking): TraceView(steps: steps, turnThinking: turnThinking).equatable()
     case .ask(let tool): AskCard(step: Step(tool))
     case .plan(let tool):
       PlanCard(
@@ -99,7 +100,7 @@ private extension ConversationView {
 }
 
 /// The owner's words and any attached images/files: set apart by a quiet tinted ground on the right.
-private struct OwnerMessage: View {
+private struct OwnerMessage: View, Equatable {
   let message: TranscriptItem.Message
 
   private var imageCount: Int { message.images ?? 0 }

@@ -65,6 +65,57 @@ extension AnyTransition {
   }
 }
 
+// MARK: Scroll activity
+
+/// Tracks whether any `NSScrollView` in the window is in a live scroll or momentum glide, outside `@Observable` state
+/// so starting or ending a scroll never invalidates SwiftUI views; rows passing under a stationary pointer skip hover
+/// pool churn until the scroll settles.
+@MainActor enum ScrollActivity {
+  private static var installed = false
+  private static var active = false
+  private static var lastTick: CFTimeInterval = 0
+
+  static var isScrolling: Bool {
+    ensureInstalled()
+    guard active else { return false }
+    if CACurrentMediaTime() - lastTick > 0.14 {
+      active = false
+      return false
+    }
+    return true
+  }
+
+  static func ensureInstalled() {
+    guard !installed else { return }
+    installed = true
+    let center = NotificationCenter.default
+    center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated {
+        active = true
+        lastTick = CACurrentMediaTime()
+      }
+    }
+    center.addObserver(forName: NSScrollView.didLiveScrollNotification, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated {
+        active = true
+        lastTick = CACurrentMediaTime()
+      }
+    }
+    center.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: .main) { note in
+      guard note.object is NSClipView else { return }
+      MainActor.assumeIsolated {
+        active = true
+        lastTick = CACurrentMediaTime()
+      }
+    }
+    center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated {
+        active = false
+      }
+    }
+  }
+}
+
 // MARK: Haze
 
 /// Hover is the mist the app is named for, not a grey fill: a thin veil of wisteria over the control and a denser
@@ -81,30 +132,51 @@ struct Haze: ViewModifier {
   /// A list under a moving pointer takes the haze at once; a fade-in there reads as lag.
   var instant = false
   @State private var inside = false
+  @State private var lingered = false
   @State private var point: CGPoint?
+  @State private var lingerTask: Task<Void, Never>?
 
   func body(content: Content) -> some View {
     let on = active && (inside || forced || pressed)
     content
       .background {
-        GeometryReader { geometry in
-          let size = geometry.size
-          let centre = UnitPoint(x: (point?.x ?? size.width / 2) / max(size.width, 1), y: (point?.y ?? size.height / 2) / max(size.height, 1))
-          ZStack {
-            Palette.wisteria.opacity(pressed ? 0.17 : 0.07)
-            RadialGradient(colors: [Palette.wisteria.opacity(0.17), Palette.wisteria.opacity(0)], center: centre, startRadius: 0, endRadius: max(34, size.width * 0.55))
+        if on || lingered {
+          GeometryReader { geometry in
+            let size = geometry.size
+            let centre = UnitPoint(x: (point?.x ?? size.width / 2) / max(size.width, 1), y: (point?.y ?? size.height / 2) / max(size.height, 1))
+            ZStack {
+              Palette.wisteria.opacity(pressed ? 0.17 : 0.07)
+              RadialGradient(colors: [Palette.wisteria.opacity(0.17), Palette.wisteria.opacity(0)], center: centre, startRadius: 0, endRadius: max(34, size.width * 0.55))
+            }
+          }
+          .clipShape(.rect(cornerRadius: radius))
+          .opacity(on ? 1 : 0)
+          .animation(on ? (instant ? nil : Motion.hoverIn) : Motion.hoverOut, value: on)
+          .animation(Motion.pressIn, value: pressed)
+        }
+      }
+      .onChange(of: on) { _, nowOn in
+        lingerTask?.cancel()
+        if nowOn {
+          lingered = true
+        } else {
+          lingerTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(Int(200 * Motion.slow)))
+            guard !Task.isCancelled else { return }
+            lingered = false
           }
         }
-        .clipShape(.rect(cornerRadius: radius))
-        .opacity(on ? 1 : 0)
-        .animation(on ? (instant ? nil : Motion.hoverIn) : Motion.hoverOut, value: on)
-        .animation(Motion.pressIn, value: pressed)
       }
       .onContinuousHover { phase in
         switch phase {
-        case .active(let location): (inside, point) = (true, location)
+        case .active(let location):
+          guard active, !ScrollActivity.isScrolling else { return }
+          if !inside { inside = true }
+          if let last = point, hypot(location.x - last.x, location.y - last.y) < 1.5 { return }
+          point = location
         // The last place is kept, so the pool fades where the pointer left it.
-        case .ended: inside = false
+        case .ended:
+          if inside { inside = false }
         }
       }
   }

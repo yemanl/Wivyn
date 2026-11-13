@@ -298,13 +298,11 @@ final class WivynSmokeUITests: XCTestCase {
 
   @MainActor
   private func transcriptContains(_ substring: String, in app: XCUIApplication) -> Bool {
-    let proseViews = app.textViews.matching(identifier: "transcript.wivyn").allElementsBoundByIndex
-    for view in proseViews {
-      if let value = view.value as? String, value.contains(substring) {
-        return true
-      }
-    }
-    return false
+    app.textViews
+      .matching(identifier: "transcript.wivyn")
+      .matching(NSPredicate(format: "value CONTAINS %@", substring))
+      .firstMatch
+      .exists
   }
 
   @MainActor

@@ -501,6 +501,7 @@ private struct ConversationRow: View {
   private var finished: Bool { session.finished.contains(id) }
 
   var body: some View {
+    let timeText = RelativeTime.short(conversation.updatedAt)
     HStack(spacing: 8) {
       if session.renaming == id {
         TextField("", text: $draft)
@@ -518,7 +519,7 @@ private struct ConversationRow: View {
           .foregroundStyle(selected ? Palette.ink : conversation.archived ? Palette.ink3 : Palette.ink2)
           .lineLimit(1)
         Spacer(minLength: 4)
-        trailing
+        trailing(timeText: timeText)
       }
     }
     .padding(.leading, Metrics.sidebarInset)
@@ -527,14 +528,14 @@ private struct ConversationRow: View {
     .modifier(Haze(active: !selected, instant: true))
     .slipMark(selected ? id : nil)
     .contentShape(.rect)
-    .onHover { hovered = $0 }
+    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
     .onTapGesture { session.selection = id }
     .focusable(session.renaming != id)
     .focused($rowFocused)
     .onKeyPress(.return) { session.selection = id; return .handled }
     .onKeyPress(.space) { session.selection = id; return .handled }
     .accessibilityAction { session.selection = id }
-    .help(conversation.title + " · " + RelativeTime.short(conversation.updatedAt) + (conversation.archived ? " · 已归档" : ""))
+    .help(conversation.title + " · " + timeText + (conversation.archived ? " · 已归档" : ""))
     .contextMenu { ConversationMenu(conversation: conversation) }
     .accessibilityElement(children: .combine)
     .accessibilityLabel(conversation.title)
@@ -543,7 +544,7 @@ private struct ConversationRow: View {
     .accessibilityIdentifier("sidebar.conversation.\(id)")
   }
 
-  @ViewBuilder private var trailing: some View {
+  @ViewBuilder private func trailing(timeText: String) -> some View {
     HStack(spacing: 6) {
       if working || finished { SidebarWorkIndicator(open: !working).help(working ? "正在进行" : "已经停下，等你看") }
       if hovered || rowFocused || menuFocused {
@@ -569,7 +570,7 @@ private struct ConversationRow: View {
           .rotationEffect(.degrees(35))
           .accessibilityLabel("已置顶")
       } else if !working && !finished {
-        Text(RelativeTime.short(conversation.updatedAt))
+        Text(timeText)
           .font(.system(size: 10.5, design: .rounded))
           .foregroundStyle(Palette.ink4)
       }
@@ -602,12 +603,32 @@ private struct ConversationMenu: View {
   }
 }
 
-enum RelativeTime {
+@MainActor enum RelativeTime {
+  private static var cachedDay: Int?
+  private static var cache: [String: String] = [:]
+
   static func short(_ iso: String) -> String {
-    guard let date = try? Date(iso, strategy: .iso8601) else { return "" }
     let calendar = Calendar.current
-    if calendar.isDateInToday(date) { return date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) }
-    if calendar.isDateInYesterday(date) { return "昨天" }
-    return date.formatted(.dateTime.month(.defaultDigits).day())
+    let day = calendar.ordinality(of: .day, in: .era, for: Date()) ?? 0
+    if cachedDay != day {
+      cachedDay = day
+      cache.removeAll(keepingCapacity: true)
+    }
+    if let hit = cache[iso] { return hit }
+    guard let date = try? Date(iso, strategy: .iso8601) else {
+      cache[iso] = ""
+      return ""
+    }
+    let formatted: String
+    if calendar.isDateInToday(date) {
+      formatted = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute())
+    } else if calendar.isDateInYesterday(date) {
+      formatted = "昨天"
+    } else {
+      formatted = date.formatted(.dateTime.month(.defaultDigits).day())
+    }
+    if cache.count >= 512 { cache.removeAll(keepingCapacity: true) }
+    cache[iso] = formatted
+    return formatted
   }
 }
