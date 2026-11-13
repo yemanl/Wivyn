@@ -85,7 +85,7 @@ The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`
 
 ### 5. Verification
 
-`pnpm typecheck && pnpm test && pnpm build && pnpm run docs` stays the gate for core and protocol changes; the core's fixture tests already drive it through protocol contracts. The Docker, Xvfb and Playwright desktop suite, the browser preview and its stand-ins went with Electron (WIVYN-90). The app gets XCTest for the client and transport, and one XCUITest smoke suite for the journeys ADR-0010 lists (send and receive, survive a quit, a visible provider failure, conversation management, memory durability). The cases in which it must run carry over from ADR-0010, reworded for the app and the stdio channel.
+`pnpm typecheck && pnpm test && pnpm build && pnpm run docs` stays the gate for core and protocol changes; the core's fixture tests already drive it through protocol contracts. The Docker, Xvfb and Playwright desktop suite, the browser preview and its stand-ins went with Electron (WIVYN-90). The app gets Swift Testing (`swift test`) for the client and transport, and one background native GUI smoke suite (`pnpm smoke:gui`, driven by `cua-driver` rather than XCUITest per owner decision in WIVYN-106) for the journeys ADR-0010 lists (send and receive, survive a quit, a visible provider failure, conversation management, memory durability). The cases in which it must run carry over from ADR-0010, reworded for the app and the stdio channel.
 
 ### 6. Order of work
 

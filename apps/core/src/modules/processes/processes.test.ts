@@ -83,7 +83,7 @@ test('a background process runs while Wivyn reads its new output twice, and a ki
 
 test('closing the core ends every background process, and the next start ends what a crash left behind', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-processes-'));
-  const ledger = join(root, 'home', 'modules', 'processes', 'running.json');
+  const ledger = join(root, 'data', 'modules', 'processes', 'running.json');
   const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     response.end(resultsOf(body).length

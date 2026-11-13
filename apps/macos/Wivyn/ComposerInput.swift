@@ -223,6 +223,11 @@ private final class InputView: NSTextView {
     if !suppressComposeCallback { onCompose?(hasMarkedText()) }
   }
 
+  override func setAccessibilityValue(_ value: Any?) {
+    super.setAccessibilityValue(value)
+    didChangeText()
+  }
+
   // Drops belong to the whole sheet, which shows where they land; the text view would insert a file's path instead.
   override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [] }
 

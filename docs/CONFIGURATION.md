@@ -1,8 +1,23 @@
 # Configuration
 
-> [ADR-0019](DECISIONS/0019-native-core.md) removed `~/.wivyn/extensions` and `modules.json` (WIVYN-88); the core no longer reads either.
+> [ADR-0019](DECISIONS/0019-native-core.md) removed `~/.wivyn/extensions` and `modules.json` (WIVYN-88); the core no longer reads either. [ADR-0020](DECISIONS/0020-packaging-and-channels.md) isolates the four runtime channels (`stable`, `nightly`, `dev`, `uitest`) and moves per-instance module runtime state to `<dataDirectory>/modules/<name>` (WIVYN-106).
 
-WIVYN-29, WIVYN-30, WIVYN-31, WIVYN-32 and WIVYN-42 implement the v2 settings path from [ADR-0014](DECISIONS/0014-v2-architecture.md).
+## Runtime channels and `nightly:seed` (WIVYN-106)
+
+Each build runs under one channel identity ([ADR-0020](DECISIONS/0020-packaging-and-channels.md)):
+
+| Channel | App / Configuration | Bundle ID | Default `WIVYN_HOME` | Default `WIVYN_DATA_DIRECTORY` |
+| --- | --- | --- | --- | --- |
+| `stable` | `Wivyn.app` (`Release`) | `app.wivyn.Wivyn` | `~/.wivyn` | `~/Library/Application Support/Wivyn` |
+| `nightly` | `Wivyn Nightly.app` (`Nightly`) | `app.wivyn.Wivyn.nightly` | `~/.wivyn-nightly` | `~/Library/Application Support/Wivyn Nightly` |
+| `dev` | `Wivyn Dev` (`Debug`) | `app.wivyn.Wivyn.dev` | `~/.wivyn-dev` | `<repo>/data` |
+| `uitest` | GUI smoke (`UITest`) | `app.wivyn.Wivyn.uitest` | explicit temporary folder | explicit temporary folder |
+
+Both `WIVYN_HOME` (`home.lock`) and `WIVYN_DATA_DIRECTORY` (`engine.lock`) take process-identity-verified exclusive locks, and `nightly`, `dev` and `uitest` refuse paths that coincide with, nest inside or symlink-alias Stable's roots. On Stable's first start, an existing pre-channel `<repo>/data/wivyn.sqlite` is migrated once into `~/Library/Application Support/Wivyn/wivyn.sqlite` via `VACUUM INTO` and marked so `<repo>/data` can then serve `dev` cleanly.
+
+`pnpm nightly:seed` copies whitelisted home files (`SOUL.md`, `USER.md`, `MEMORY.md`, `VESPER.md`, `memory/`, `projects/`, `skills/`, `config.json`, `mcp.json`, `web.json`, `projects.json`) one way from `~/.wivyn` into `~/.wivyn-nightly` while holding Nightly's locks, keeping `0600` on private files, `0700` on directories and `0700` on executable skill scripts, rewriting `~/.wivyn` path references inside `mcp.json`, and writing zero bytes to `~/.wivyn`.
+
+WIVYN-29, WIVYN-30, WIVYN-31, WIVYN-32 and WIVYN-42 implement the v2 settings path from [ADR-0014](DECISIONS/0014-v2-architecture.md); paths written as `~/.wivyn/...` below refer to `<WIVYN_HOME>/...` of the active channel.
 
 ## Model
 
@@ -44,7 +59,7 @@ Memory is Markdown in the home, kept by the memory module ([ADR-0018](DECISIONS/
 
 A project's key is the base name of its directory, a dash and the first eight hex digits of the SHA-256 of its canonical path, for example `wivyn-3f2a9c1b`. A longer file is cut at its limit and ends with `[truncated: read <path> for the rest]`. The prompt also tells Wivyn which file holds what and gives their paths. Switching memory off in Settings → modules takes all of it out of the prompt and leaves the files alone.
 
-Wivyn finds what is not in the prompt with two tools. `memory_search` looks through every memory file above (and `VESPER.md`) by paragraph and returns paths, lines and snippets; `session_search` looks through the owner's and Wivyn's messages in every other conversation, optionally in one project directory, and returns titles, times and snippets. Tool output is not searched. Every word of a query must appear; words match inside text, so Chinese needs no spaces, and words shorter than three characters fall back to a substring match. The index is `~/.wivyn/modules/memory/index.sqlite` (SQLite FTS5 with the trigram tokenizer). It is brought up to date before each search, and deleting it is always safe: the next search rebuilds it from the files and conversations.
+Wivyn finds what is not in the prompt with two tools. `memory_search` looks through every memory file above (and `VESPER.md`) by paragraph and returns paths, lines and snippets; `session_search` looks through the owner's and Wivyn's messages in every other conversation, optionally in one project directory, and returns titles, times and snippets. Tool output is not searched. Every word of a query must appear; words match inside text, so Chinese needs no spaces, and words shorter than three characters fall back to a substring match. The index is `<dataDirectory>/modules/memory/index.sqlite` (SQLite FTS5 with the trigram tokenizer). It is brought up to date before each search, and deleting it is always safe: the next search rebuilds it from the files and conversations.
 
 ## Web and MCP
 

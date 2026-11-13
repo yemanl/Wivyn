@@ -1,6 +1,6 @@
 # ADR-0020: Self-contained macOS bundles, isolated channels and no plugin bundles
 
-Status: proposed, 2026-11-13 (owner review gate before WIVYN-106..111). Resolves the Node bundling, code signing and personal release questions left open in [ADR-0019](0019-native-core.md), and amends storage paths in [ADR-0018](0018-hiraeth-memory.md) and [CONFIGURATION](../CONFIGURATION.md).
+Status: accepted, 2026-11-13 (accepted with WIVYN-105). Resolves the Node bundling, code signing and personal release questions left open in [ADR-0019](0019-native-core.md), and amends storage paths in [ADR-0018](0018-hiraeth-memory.md) and [CONFIGURATION](../CONFIGURATION.md).
 
 ## Context
 
@@ -33,7 +33,7 @@ Every build and launch resolves exactly one channel identity (`stable`, `nightly
 | `stable` | `Wivyn.app` | `app.wivyn.Wivyn` | `~/.wivyn` | `~/Library/Application Support/Wivyn` |
 | `nightly` | `Wivyn Nightly.app` | `app.wivyn.Wivyn.nightly` | `~/.wivyn-nightly` | `~/Library/Application Support/Wivyn Nightly` |
 | `dev` | Xcode Debug (`Wivyn Dev`) | `app.wivyn.Wivyn.dev` | `~/.wivyn-dev` | `<repo>/data` |
-| `uitest` | `WivynUITests` host | `app.wivyn.Wivyn.uitest` | temporary directory per run | temporary directory per run |
+| `uitest` | `cua-driver` GUI smoke (`UITest`) | `app.wivyn.Wivyn.uitest` | temporary directory per run | temporary directory per run |
 
 - **Path validation and exclusive locks.** Explicit `WIVYN_HOME` and `WIVYN_DATA_DIRECTORY` override the channel defaults (preserving test harnesses), but still pass canonical validation that resolves existing parent directories via `realpath` before creation: `home` and `dataDirectory` must be absolute, distinct and non-nesting, and none of the four roots of `stable` and `nightly` may coincide, contain one another or alias through symlinks. Both `dataDirectory` and `home` take exclusive locks (`engine.lock` and `home.lock`) tied to verified process identity (process start time / command, never bare PID existence), so two live cores cannot concurrently write the same `home` even when given different `dataDirectory` paths.
 - **No cross-channel hardcodes or implicit scans.** Every UI prompt, helper text, settings action and module path derives from the active channel's `home`. `skills` reads only `<home>/skills` for global skills plus the bound project's `.agents/skills` and `.wivyn/skills`, dropping `dirname(home)/.agents/skills` so `~/.wivyn-nightly` never reaches out to `~/.agents/skills`. `Nightly` carries a restrained night-silver icon variant and shows its channel, version and paths in Settings so the two apps cannot be confused in the Dock or on screen.

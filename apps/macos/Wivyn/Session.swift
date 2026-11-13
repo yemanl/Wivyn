@@ -36,7 +36,10 @@ final class Session {
   private(set) var conversations: [ConversationMetadata] = []
   private(set) var projects: [SidebarProject] = []
   var sidebarError: String?
-  private static var isolatedTest: Bool { ProcessInfo.processInfo.environment["WIVYN_ISOLATED_TEST"] == "1" }
+  private static var isolatedTest: Bool {
+    ProcessInfo.processInfo.environment["WIVYN_ISOLATED_TEST"] == "1"
+      || Bundle.main.bundleIdentifier == "app.wivyn.Wivyn.uitest"
+  }
 
   var expandedProjects = Session.isolatedTest ? Set<String>() : Set(UserDefaults.standard.stringArray(forKey: "sidebar.expandedProjects") ?? []) {
     didSet { if !design, !Self.isolatedTest { UserDefaults.standard.set(Array(expandedProjects), forKey: "sidebar.expandedProjects") } }
@@ -89,6 +92,7 @@ final class Session {
   private(set) var core: Core?
   /// Sample data instead of a core: `-design YES`.
   let design = UserDefaults.standard.bool(forKey: "design")
+  let runtimePaths = CoreCommand.runtimePaths()
 
   private let supervisor = CoreSupervisor(command: { CoreCommand.development() })
   private var fence = SessionGenerationFence()

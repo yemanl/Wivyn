@@ -128,7 +128,7 @@ test('session_search finds what was said in an earlier conversation, not in the 
 
     // With the core closed the index can be deleted; the next start rebuilds it and finds the same.
     await core.close();
-    await rm(join(root, 'home', 'modules', 'memory', 'index.sqlite'));
+    await rm(join(root, 'data', 'modules', 'memory', 'index.sqlite'));
     core = await openCore(root, { env: model.env() });
     assert.deepEqual(await core.memory.search({ query: '部署脚本' }), found);
   } finally { await core.close(); await model.close(); await rm(root, { recursive: true, force: true }); }

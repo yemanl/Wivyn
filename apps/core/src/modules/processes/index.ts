@@ -173,7 +173,12 @@ export default defineModule(ctx => {
         return job.describe();
       },
     }),
-    start: () => endLeftovers(leaders()),
+    async start() {
+      await endLeftovers(leaders());
+      if (ctx.channel === 'stable') {
+        await endLeftovers(join(ctx.home, 'modules', 'processes', 'running.json'));
+      }
+    },
     async stop() {
       closing = true;
       for (const timer of timers.values()) clearTimeout(timer);

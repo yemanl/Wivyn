@@ -5,14 +5,19 @@ import { createRegistry, Harness, type Extension, type Wrap } from '@earendil-wo
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { invoke, ModuleError, ModuleNameSchema, type Call, type ModuleEvent } from '@wivyn/protocol';
-import { lockDataDirectory } from './lock.js';
+import { claimChannelDataDirectory, validateRuntimePaths, type RuntimeChannel } from './channels.js';
+import { lockDataDirectory, lockHomeDirectory } from './lock.js';
 import { effectOf, type Provides, type Module, type ModuleContext, type ModuleFactory, type ModuleTool } from './module.js';
 
 export type RuntimeOptions = {
-  /** The Wivyn home, `~/.wivyn` by default. */
+  /** The Wivyn home, `~/.wivyn` by default on Stable. */
   readonly home: string;
-  /** Holds `wivyn.sqlite` and the `engine.lock` that keeps a second the core out. */
+  /** Holds `wivyn.sqlite`, `modules/<name>` runtime state, and `engine.lock`. */
   readonly dataDirectory: string;
+  /** Optional channel identity (`stable`, `nightly`, `dev`, `uitest`) for cross-channel path guards (ADR-0020). */
+  readonly channel?: RuntimeChannel | undefined;
+  /** Override for user home root in path conflict checks (tests only). */
+  readonly userHome?: string | undefined;
   /** The modules in install order: their sections render in this order, and they start in it. */
   readonly modules: readonly ModuleFactory[];
   /**
@@ -28,8 +33,33 @@ export type RuntimeOptions = {
  * Harness with the options they provide, start them, dispatch method calls and forward events. Nothing is loaded,
  * switched or replaced while it runs, and it holds no feature logic.
  */
-export async function openRuntime({ home, dataDirectory, modules: factories, off = [], onEvent = () => {} }: RuntimeOptions) {
-  const release = await lockDataDirectory(dataDirectory);
+export async function openRuntime({
+  home: rawHome,
+  dataDirectory: rawDataDirectory,
+  channel,
+  userHome,
+  modules: factories,
+  off = [],
+  onEvent = () => {},
+}: RuntimeOptions) {
+  const { home, dataDirectory, canonicalHome, canonicalDataDirectory } = await validateRuntimePaths({
+    home: rawHome,
+    dataDirectory: rawDataDirectory,
+    ...(channel ? { channel } : {}),
+    ...(userHome ? { userHome } : {}),
+  });
+  const releaseData = await lockDataDirectory(canonicalDataDirectory);
+  let releaseHome: (() => Promise<void>) | undefined;
+  try {
+    releaseHome = await lockHomeDirectory(canonicalHome);
+  } catch (error) {
+    await releaseData();
+    throw error;
+  }
+  const release = async () => {
+    await releaseHome?.();
+    await releaseData();
+  };
   const registry = createRegistry<ModuleTool>();
   /** The modules, by name, in install order. */
   const modules = new Map<string, Module>();
@@ -41,9 +71,10 @@ export async function openRuntime({ home, dataDirectory, modules: factories, off
   function contextFor(self: () => string): ModuleContext {
     return {
       home,
+      channel,
       get directory() {
         if (!self()) throw new Error('directory_before_factory_returned');
-        return join(home, 'modules', self());
+        return join(dataDirectory, 'modules', self());
       },
       harness() {
         if (!harness) throw new Error('harness_not_open');
@@ -104,7 +135,8 @@ export async function openRuntime({ home, dataDirectory, modules: factories, off
 
   try {
     // Modules write their files under the home from the start, so a first run creates it.
-    await mkdir(home, { recursive: true });
+    await mkdir(home, { recursive: true, mode: 0o700 });
+    if (channel) await claimChannelDataDirectory(dataDirectory, channel);
     for (const factory of factories) {
       const module = await instantiate(factory);
       if (modules.has(module.name)) throw new Error('duplicate_module');

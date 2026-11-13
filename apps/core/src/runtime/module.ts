@@ -1,6 +1,7 @@
 import type { Extension, Harness, HarnessOptions, HarnessSettings, ToolRegistration, Wrap } from '@earendil-works/pi-durable';
 import type { Models } from '@earendil-works/pi-ai/models';
 import type { MethodTable } from '@wivyn/protocol';
+import type { RuntimeChannel } from './channels.js';
 
 /**
  * `runtime/module.ts`: everything a core module is written with (ADR-0019). The core is a fixed set of modules; nothing is
@@ -46,13 +47,15 @@ export interface ModuleApis {}
 export interface ContributionPoints {}
 
 export type ModuleContext = {
-  /** The Wivyn home, `~/.wivyn` by default. */
+  /** The Wivyn home, `~/.wivyn` by default on Stable. */
   readonly home: string;
   /**
-   * A user Module's own folder or file. A built-in Module's is `<home>/modules/<name>`, known once its factory has returned;
-   * the Module creates it when it needs it.
+   * A built-in Module's instance-bound runtime folder (`<dataDirectory>/modules/<name>`, ADR-0020), known once its
+   * factory has returned; the Module creates it when it needs it.
    */
   readonly directory: string;
+  /** The active runtime channel (`stable`, `nightly`, `dev` or `uitest`), when launched under one. */
+  readonly channel?: RuntimeChannel | undefined;
   /** The open Harness. Available once Runtime has opened it, before any `start`. */
   harness(): Harness;
   /**

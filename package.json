@@ -12,8 +12,10 @@
     "typecheck": "pnpm -r typecheck",
     "test": "node scripts/test.mjs",
     "smoke": "pnpm exec tsx --conditions=development scripts/smoke.ts",
+    "smoke:gui": "pnpm exec tsx --conditions=development scripts/gui-smoke.ts",
     "eval": "pnpm exec tsx --conditions=development scripts/eval.ts",
     "swift": "pnpm exec tsx --conditions=development scripts/swift.ts",
+    "nightly:seed": "pnpm exec tsx --conditions=development scripts/seed-nightly.ts",
     "build": "pnpm -r build",
     "docs": "node scripts/docs.mjs"
   },

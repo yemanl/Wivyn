@@ -8,7 +8,7 @@ struct WivynApp: App {
   @AppStorage(Appearance.key) private var appearance = Appearance.system
 
   var body: some Scene {
-    WindowGroup("Wivyn") {
+    WindowGroup(session.runtimePaths.channel.productName) {
       ContentView()
         .environment(session)
         .task { await session.start() }

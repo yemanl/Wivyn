@@ -27,4 +27,4 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0017: Trellis — everything is a Vine, superseded by ADR-0019](0017-trellis.md)
 - [ADR-0018: Hiraeth 2 — memory is files, kept by two Vines, amended by ADR-0020](0018-hiraeth-memory.md)
 - [ADR-0019: The desktop becomes a native macOS app, accepted](0019-native-core.md)
-- [ADR-0020: Self-contained macOS bundles, isolated channels and no plugin bundles, proposed](0020-packaging-and-channels.md)
+- [ADR-0020: Self-contained macOS bundles, isolated channels and no plugin bundles, accepted](0020-packaging-and-channels.md)

@@ -50,7 +50,7 @@ test('modules cooperate through methods, api, events and lifecycle, and effect w
   const host = await openRuntime({ home: w.home, dataDirectory: w.dataDirectory, modules: [store, observer, reader], onEvent: event => events.push(event) });
   try {
     assert.deepEqual(lifecycle, ['store started', 'observer started', 'store ready', 'observer ready'], 'ready comes once every module has started');
-    assert.equal(probe.directory, join(w.home, 'modules', 'store'), "a module's directory is its name under <home>/modules");
+    assert.equal(probe.directory, join(w.dataDirectory, 'modules', 'store'), "a module's directory is its name under <dataDirectory>/modules");
     assert.equal(await host.call({ module: 'reader', method: 'read', input: {} }), 1);
     assert.equal(await host.call({ module: 'store', method: 'set', input: { value: 7 } }), null);
     assert.deepEqual(events.splice(0), [{ module: 'store', event: 'changed', payload: { value: 7 } }]);

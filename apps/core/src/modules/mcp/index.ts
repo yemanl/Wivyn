@@ -162,7 +162,7 @@ export default defineModule(async ({ home }) => {
 
   return {
     name: 'mcp',
-    description: 'MCP servers from ~/.wivyn/mcp.json.',
+    description: `MCP servers from ${join(home, 'mcp.json')}.`,
     sections: [section('plugins', () => `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}. Use tool_search with keywords to discover relevant tools and schemas, then tool_call with their exact name and arguments. Tools act directly without grants or approval.`, { tag: false })],
     tools: [...deferred, search, callTool],
     methods: serve(mcp, {

@@ -24,14 +24,13 @@ apps/core/                  the core process
   src/testing/              test helpers: openCore, a fake model gateway, an MCP server
 apps/macos/                 the native app
   Wivyn.xcodeproj, Wivyn/   the app target and its sources
-  WivynUITests/             XCUITest smoke suite over the real app and core
   WivynKit/                 local Swift package: the core process, typed calls, generated protocol types
 packages/protocol/
   src/wire/                 the envelope (envelope.ts) and contracts (contract.ts)
   src/modules/<name>.ts     each module's methods, events and schemas
   src/swift.ts              generates the app's Swift types (pnpm swift)
 evals/coding/<task>/        coding evaluation tasks (run with pnpm eval)
-scripts/<command>.*         one file per pnpm command: test, docs, smoke, eval, swift
+scripts/<command>.*         one file per pnpm command: test, docs, smoke, gui-smoke, eval, swift, seed-nightly
 docs/                       this documentation; docs/archive holds outdated pages
 ```
 

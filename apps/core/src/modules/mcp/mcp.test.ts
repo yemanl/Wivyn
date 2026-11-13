@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,11 +9,13 @@ import { openRuntime } from '../../runtime/runtime.js';
 import mcpModule from './index.js';
 
 for (const mode of [{ paging: true }, { cursor: true }]) test(`MCP discovery handles ${mode.paging ? 'later pages and actual calls' : 'repeated cursors without exposing partial tools'}`, async () => {
-  const home = await mkdtemp(join(tmpdir(), 'wivyn-paged-mcp-'));
-  const control = join(home, 'control.json'); const calls = join(home, 'calls'); const pid = join(home, 'pid');
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-paged-mcp-'));
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+  const control = join(root, 'control.json'); const calls = join(root, 'calls'); const pid = join(root, 'pid');
   await writeFile(control, JSON.stringify(mode));
   await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [join(import.meta.dirname, '../../testing/mcp-server.mjs'), control, calls, pid] } } }));
-  const host = await openRuntime({ home, dataDirectory: join(home, 'data'), modules: [mcpModule] });
+  const host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: [mcpModule] });
   const extension = host.extension('mcp')!;
   const servers = () => host.call({ module: 'mcp', method: 'list', input: {} }) as Promise<McpServer[]>;
   try {
@@ -35,15 +37,17 @@ for (const mode of [{ paging: true }, { cursor: true }]) test(`MCP discovery han
       const child = Number(await readFile(pid, 'utf8'));
       assert.throws(() => process.kill(child, 0), { code: 'ESRCH' });
     }
-  } finally { await host.close(); await rm(home, { recursive: true, force: true }); }
+  } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
 });
 
 test('MCP save and remove write mcp.json privately, track pending restarts and connect after core restart', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'wivyn-edit-mcp-'));
-  const control = join(home, 'control.json'); const calls = join(home, 'calls'); const pid = join(home, 'pid');
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-edit-mcp-'));
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+  const control = join(root, 'control.json'); const calls = join(root, 'calls'); const pid = join(root, 'pid');
   await writeFile(control, JSON.stringify({ paging: true }));
   const serverPath = join(import.meta.dirname, '../../testing/mcp-server.mjs');
-  let host = await openRuntime({ home, dataDirectory: join(home, 'data'), modules: [mcpModule] });
+  let host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: [mcpModule] });
   try {
     assert.deepEqual(await host.call({ module: 'mcp', method: 'list', input: {} }), []);
     await assert.rejects(host.call({ module: 'mcp', method: 'save', input: { json: '{not-json' } }), /invalid_mcp_config/);
@@ -82,7 +86,7 @@ test('MCP save and remove write mcp.json privately, track pending restarts and c
     assert.deepEqual(removedExtra, { servers: [], pending: ['fixture'], stale: true });
 
     await host.close();
-    host = await openRuntime({ home, dataDirectory: join(home, 'data'), modules: [mcpModule] });
+    host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: [mcpModule] });
     assert.deepEqual(await host.call({ module: 'mcp', method: 'list', input: {} }), [
       { name: 'fixture', description: '', status: 'connected', tools: 2 },
     ]);
@@ -95,6 +99,6 @@ test('MCP save and remove write mcp.json privately, track pending restarts and c
     assert.deepEqual(removedLive, { servers: [], pending: [], stale: true });
   } finally {
     await host.close();
-    await rm(home, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   }
 });

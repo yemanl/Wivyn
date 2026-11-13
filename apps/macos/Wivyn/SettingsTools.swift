@@ -23,7 +23,7 @@ struct SkillSettings: View {
 
   private var list: some View {
     SettingsPage(title: "Skills", note: "Wivyn 学会的做法。每个 Skill 是一份说明，用得上的时候它自己会去读，你也可以用 /名字 点名。") {
-      Button("让 Wivyn 写一个") { store.askForSkill() }.buttonStyle(PrimaryButton())
+      Button("让 Wivyn 写一个") { store.askForSkill() }.buttonStyle(PrimaryButton()).accessibilityIdentifier("skills.askForSkill")
     } content: {
       let groups: [(String, [FileSkill])] = [("这个项目的", store.skills.filter { $0.scope == .project }), ("哪儿都能用", store.skills.filter { $0.scope != .project })]
       if store.skills.isEmpty, store.loaded {
@@ -269,7 +269,7 @@ private struct PasteForm: View {
 
 // MARK: 联网
 
-/// Where `web_search` looks things up (`~/.wivyn/web.json`).
+/// Where `web_search` looks things up (`<home>/web.json`).
 struct WebSettingsPage: View {
   @Environment(Session.self) private var session
 

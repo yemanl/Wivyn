@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { lstat, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { FileSkillSchema, skills, serve, ModuleError, type FileSkill } from '@wivyn/protocol';
 import { defineModule, section } from '../../runtime/module.js';
@@ -86,12 +85,18 @@ export default defineModule(async ctx => {
     }
 
     add(join(home, 'skills'), 'global');
-    add(join(dirname(home), '.agents', 'skills'), 'global');
 
     return roots;
   }
 
   async function readFromPath(path: string, expectedName: string, scope?: 'project' | 'global'): Promise<FileSkill> {
+    const [folderInfo, fileInfo] = await Promise.all([
+      lstat(dirname(path)).catch(() => null),
+      lstat(path).catch(() => null),
+    ]);
+    if (!folderInfo?.isDirectory() || folderInfo.isSymbolicLink() || !fileInfo?.isFile() || fileInfo.isSymbolicLink()) {
+      throw new ModuleError('unknown_skill');
+    }
     const text = await readFile(path, 'utf8').catch(() => { throw new ModuleError('unknown_skill'); });
     if (Buffer.byteLength(text) > SKILL_BYTES) throw new ModuleError('skill_too_large');
     const normalized = text.replace(/\r\n/g, '\n');
@@ -165,7 +170,7 @@ export default defineModule(async ctx => {
 
   return {
     name: 'skills',
-    description: 'File Skills: reusable workflows in ~/.wivyn/skills and project .agents/skills.',
+    description: `File Skills: reusable workflows in ${root} and project .agents/skills.`,
     sections: [section('skills', async ({ env }) => {
       const metadata = await list({ cwd: env?.cwd });
       return `Skills are reusable workflows. All valid skills are available. When a skill matches your task, use read on its path to load the instructions. A message that starts with /<name> of a skill asks for that skill: load it first. Each skill's directory (<skill-base-dir>) holds its SKILL.md along with any reference guides or executable scripts. Create and edit skills with write/edit; start with YAML frontmatter containing name and description. Keep the name equal to its directory name. Full instructions belong below the frontmatter, not in the description. A skill with an origin was drafted by that part of Wivyn; fix it when it is wrong.\nAvailable skills (metadata only): ${JSON.stringify(metadata.map(({ name, description, origin, path, scope, commands }) => ({

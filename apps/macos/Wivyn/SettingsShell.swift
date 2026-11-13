@@ -242,9 +242,11 @@ struct EmptyNote<Action: View>: View {
 // MARK: 外观
 
 struct AppearanceSettings: View {
+  @Environment(Session.self) private var session
   @AppStorage(Appearance.key) private var appearance = Appearance.system
 
   var body: some View {
+    let paths = session.runtimePaths
     SettingsPage(title: "外观", note: "藤雾和漆夜是同一片紫藤的白天和夜里。") {
       HStack(spacing: 12) {
         ForEach(Appearance.allCases) { option in
@@ -262,6 +264,44 @@ struct AppearanceSettings: View {
           }
           .buttonStyle(.plain)
           .accessibilityAddTraits(option == appearance ? .isSelected : [])
+        }
+      }
+      .padding(.bottom, 28)
+
+      SettingsGroup(title: "版本与存储") {
+        SettingsRow(title: paths.channel.productName, note: "各通道的记忆、配置与会话库彼此独立。") {
+          HStack(spacing: 8) {
+            Tag(
+              text: paths.channel.title,
+              tone: paths.channel == .nightly ? Palette.wisteria : Palette.ink3
+            )
+            Text(paths.version)
+              .font(.system(size: Metrics.meta, design: .monospaced))
+              .foregroundStyle(Palette.ink3)
+              .textSelection(.enabled)
+          }
+        }
+        SettingsRow(title: "配置与记忆目录", note: "身份、记忆、Skills、模型与 MCP 配置所在目录。") {
+          HStack(spacing: 8) {
+            Text(paths.displayHome)
+              .font(.system(size: Metrics.meta, design: .monospaced))
+              .foregroundStyle(Palette.ink2)
+              .textSelection(.enabled)
+              .accessibilityIdentifier("appearance.channelHome")
+            if !session.design {
+              Button("在访达中显示") {
+                NSWorkspace.shared.open(paths.homeURL)
+              }
+              .buttonStyle(QuietButton())
+            }
+          }
+        }
+        SettingsRow(title: "会话与运行态目录", note: "wivyn.sqlite 会话库、索引与运行锁所在目录。") {
+          Text(paths.displayDataDirectory)
+            .font(.system(size: Metrics.meta, design: .monospaced))
+            .foregroundStyle(Palette.ink2)
+            .textSelection(.enabled)
+            .accessibilityIdentifier("appearance.channelData")
         }
       }
     }

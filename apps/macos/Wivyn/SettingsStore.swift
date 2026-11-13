@@ -337,7 +337,7 @@ final class SettingsStore {
 
   /// A Skill is a file Wivyn writes with its ordinary tools, so asking for one is a conversation.
   func askForSkill() {
-    session.draft = "帮我写一个 Skill，放在 ~/.wivyn/skills 里。我想让它做的事是："
+    session.draft = AppChannel.skillCreationDraft(skillsDisplayPath: session.runtimePaths.skillsDisplayPath)
     session.newConversation()
   }
 
@@ -460,7 +460,7 @@ final class SettingsStore {
   }
 }
 
-/// Where `web_search` looks things up (`~/.wivyn/web.json`).
+/// Where `web_search` looks things up (`<home>/web.json`).
 struct WebSettings: Equatable {
   enum Provider: String, CaseIterable, Identifiable {
     case brave, tavily, exa, searxng
