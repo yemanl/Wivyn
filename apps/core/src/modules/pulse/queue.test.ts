@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
+import { openCore, gateway, streamed, settled } from '../../testing/core.js';
+import type { MindJob, MindJobHandler } from './queue.js';
+import type { PulseApi } from './types.js';
+
+async function fixture(){
+  const root=await mkdtemp(join(tmpdir(),'wivyn-mind-queue-'));
+  let now=1000;
+  const server=await gateway((_body,res)=>{res.writeHead(200,{'Content-Type':'text/event-stream'});res.end(streamed('Synthetic result'));});
+  let pulse!:PulseApi;
+  let context!:ModuleContext;
+  let runner:MindJobHandler['run']=async()=>{};
+  const extra=[defineModule(ctx=>({name:'fixture-jobs',contributes:{'pulse.job':{kind:'introspect',run:job=>runner(job)}},start(){pulse=ctx.use('pulse');context=ctx;}}))];
+  const open=()=>openCore(root,{env:server.env(),now:()=>now,extra});
+  let core=await open();
+  const say=async(message:string)=>{const id=await core.root();await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message});await settled(core,id);};
+  return {root,get core(){return core;},get pulse(){return pulse;},setRunner(fn:typeof runner){runner=fn;},advance(ms:number){now+=ms;},say,
+    async child(){
+      const parent=await core.root();
+      const requestId=randomUUID();
+      const child=await context.harness().commit(async tx=>{
+        const native=await tx.createConversation({ownership:{kind:'ownerless'}});
+        const id=await context.use('conversations').child(tx,native.id,{parent,title:'Synthetic child',requestId,message:'Child synthetic'});
+        return {id,native:native.id};
+      },BACKGROUND_CONTEXT);
+      const native=await context.harness().conversation(child.native,BACKGROUND_CONTEXT);
+      await native!.submit({type:'input',requestId,content:'Child synthetic'},BACKGROUND_CONTEXT);
+      await import('../../testing/core.js').then(({until})=>until(async()=>(await context.use('conversations').turns(child.id)).every(t=>t.status!=='pending')));
+      assert.deepEqual(await context.use('conversations').settledRuns(child.id),[]);
+    },
+    async reopen(){await core.close();core=await open();},async close(){await core.close();await server.close();await rm(root,{recursive:true,force:true});}};
+}
+
+test('fake-clock debounce merges three turns, excludes children, and restart catches missing signals',async()=>{
+  const f=await fixture();
+  const batches:readonly string[][]=[];
+  const mutable=batches as string[][];
+  f.setRunner(async job=>{mutable.push(job.runs.map(run=>run.requestId));});
+  try{
+    await f.say('Synthetic first');f.advance(10000);
+    await f.say('Synthetic second');f.advance(10000);
+    await f.say('Synthetic third');
+    assert.equal(await f.pulse.drainDue(),0);
+    f.advance(29999);assert.equal(await f.pulse.drainDue(),0);
+    f.advance(1);assert.equal(await f.pulse.drainDue(),1);
+    assert.equal(batches.length,1);assert.equal(batches[0]!.length,3);
+    assert.equal(await f.pulse.drainDue(),0);
+    await f.child();f.advance(30000);assert.equal(await f.pulse.drainDue(),0);
+    const observer=await f.core.host.call({module:'pulse',method:'status',input:{}}).catch(error=>error);
+    assert.match(String(observer),/unknown_method/);
+    // Removing the queued row models a settlement whose ephemeral notification never reached pulse.
+    await f.say('Synthetic missed signal');
+    await f.reopen();
+    const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
+    db.exec("DELETE FROM jobs WHERE state='pending'");db.close();
+    await f.reopen();f.advance(30000);
+    assert.equal(await f.pulse.drainDue(),1);
+    assert.equal(batches.at(-1)!.length,1);
+  }finally{await f.close();}
+});
+
+test('worker checkpoint resumes without replaying completed ranges and shutdown aborts a running task',async()=>{
+  const f=await fixture();
+  const seen:string[]=[];
+  let started!:()=>void;
+  let began=new Promise<void>(resolve=>{started=resolve;});
+  f.setRunner(async job=>{
+    seen.push(job.runs[0]!.requestId);job.checkpoint(job.runs[0]!.throughEntry);started();
+    await new Promise<void>(resolve=>job.signal.addEventListener('abort',()=>resolve(),{once:true}));
+  });
+  try{
+    await f.say('First checkpoint');await f.say('Second checkpoint');f.advance(30000);
+    const draining=f.pulse.drainDue();await began;
+    await f.reopen();await draining;
+    f.setRunner(async job=>{seen.push(...job.runs.map(run=>run.requestId));});
+    assert.equal(await f.pulse.drainDue(),1);
+    assert.equal(seen.length,2);assert.equal(new Set(seen).size,2);
+    const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
+    assert.equal(db.prepare("SELECT count(*) AS n FROM jobs WHERE state='done'").get()!.n,1);db.close();
+  }finally{await f.close();}
+});
+
+test('retry ceiling prevents a failed earlier range from being skipped',async()=>{
+  const f=await fixture();let attempts=0;
+  f.setRunner(async()=>{attempts++;throw new Error('synthetic failure');});
+  try{
+    await f.say('Retry fixture');f.advance(30000);
+    await f.pulse.drainDue();f.advance(30000);await f.pulse.drainDue();f.advance(60000);await f.pulse.drainDue();
+    assert.equal(attempts,3);f.advance(3600000);assert.equal(await f.pulse.drainDue(),0);
+  }finally{await f.close();}
+});
+
+test('SIGKILL after a durable checkpoint resumes only the remaining run',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'wivyn-queue-kill-'));
+  const server=await gateway((_body,res)=>{res.writeHead(200,{'Content-Type':'text/event-stream'});res.end(streamed('Synthetic answer'));});
+  try{
+    const {spawn}=await import('node:child_process');
+    await new Promise<void>((resolve,reject)=>{
+      const child=spawn(process.execPath,['--import','tsx','--conditions=development','apps/core/src/testing/mind-queue-crash.ts',root],{env:{...process.env,...server.env()},stdio:['ignore','ignore','pipe']});
+      let errors='';child.stderr.on('data',data=>{errors+=data;});child.on('error',reject);
+      child.on('exit',(code,signal)=>signal==='SIGKILL'?resolve():reject(new Error(`${code}: ${errors}`)));
+    });
+    let pulse!:PulseApi;
+    const seen:string[]=[];
+    const core=await openCore(root,{env:server.env(),now:()=>31000,extra:[defineModule(ctx=>({name:'fixture-restart-job',start(){pulse=ctx.use('pulse');},contributes:{'pulse.job':{kind:'introspect',async run(job){seen.push(...job.runs.map(run=>run.text));}}}}))]});
+    try{assert.equal(await pulse.drainDue(),1);assert.equal(seen.length,1);assert.match(seen[0]!,/second range/);assert.equal(await pulse.drainDue(),0);}finally{await core.close();}
+  }finally{await server.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('merging is bounded to six runs and owner activity cannot defer a batch past five minutes',async()=>{
+  const f=await fixture();const lengths:number[]=[];
+  f.setRunner(async job=>{lengths.push(job.runs.length);});
+  try{
+    for(let i=0;i<7;i++){await f.say(`Synthetic batch ${i}`);f.advance(10000);}
+    assert.equal(await f.pulse.drainDue(),0,'owner activity postpones pending batches');
+    f.advance(30000);assert.equal(await f.pulse.drainDue(),2);
+    assert.deepEqual(lengths,[6,1]);
+    // A pending batch's original created_at caps repeated postponements.
+    await f.say('Synthetic maximum postponement');
+    const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
+    const created=Number(db.prepare("SELECT created_at FROM jobs WHERE state='pending'").get()!.created_at);
+    for(let i=0;i<5;i++){f.advance(59000);await f.say(`Synthetic postponed ${i}`);}
+    const deadline=Number(db.prepare("SELECT not_before FROM jobs WHERE state='pending' ORDER BY created_at LIMIT 1").get()!.not_before);
+    assert.equal(deadline,created+300000);db.close();
+    f.advance(5000);assert.equal(await f.pulse.drainDue(),1);
+  }finally{await f.close();}
+});

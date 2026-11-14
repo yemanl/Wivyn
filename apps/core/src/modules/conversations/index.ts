@@ -12,6 +12,8 @@ import { messagesOf, projectTranscript, transcriptPage, turnStatus, type Convers
 export type { ConversationMessage } from './transcript.js';
 export type { InputContribution, InputPart } from './input.js';
 
+export type SettledRun = { requestId: string; entry: number; throughEntry: number; text: string; tokens: number };
+
 /** What other Modules get from `use('conversations')`. */
 export type ConversationsApi = {
   /** The Pi Durable conversation behind a public ID, a child's too; `unknown_conversation` otherwise. */
@@ -47,6 +49,8 @@ export type ConversationsApi = {
   requestIds(conversationId: string): Promise<string[]>;
   /** The conversation's turns, oldest first: each admitted message and how it settled. */
   turns(conversationId: string): Promise<Turn[]>;
+  /** Root mind work ranges from durable admissions; inherited turns are already accounted for. */
+  settledRuns(conversationId: string): Promise<SettledRun[]>;
   /**
    * A new conversation of the owner's, titled `title`, with this one's history up to just before `requestId`'s
    * message: the turns before it, as they settled, its agent and project, and every conversation document as its
@@ -483,6 +487,25 @@ export default defineModule(ctx => {
         ...(files?.length ? { files } : {}),
         status,
       })),
+      async settledRuns(conversationId) {
+        const { conversation, entry } = await find(conversationId, true);
+        if (entry.parent) return [];
+        const [entries, admitted, stored] = await Promise.all([entriesOf(conversation), requests(conversation), ledger(conversation)]);
+        const inherited = new Set<string>(stored.requests.filter(r => r.inherited).map(r => r.requestId));
+        const messages = messagesOf(entries, admitted);
+        const result: SettledRun[] = [];
+        for (let i = 0; i < admitted.length; i++) {
+          const request = admitted[i]!;
+          if (request.status === 'pending') break;
+          if (request.entry === undefined || inherited.has(request.requestId)) continue;
+          const next = admitted.slice(i + 1).find(r => r.entry !== undefined)?.entry ?? Infinity;
+          const range = entries.filter(e => e.id >= request.entry! && e.id < next);
+          const throughEntry = range.at(-1)?.id ?? request.entry;
+          const text = messages.filter(m => m.entry >= request.entry! && m.entry <= throughEntry).map(m => m.text).join('\n');
+          result.push({ requestId: request.requestId, entry: request.entry, throughEntry, text, tokens: Buffer.byteLength(text, 'utf8') });
+        }
+        return result;
+      },
       fork: (conversationId, requestId, title) => serialize(() => fork(conversationId, requestId, title)),
       withMutationLock: operation => serialize(operation),
       forkUnlocked: ({ conversationId, requestId, title, forkConversationId, select }) =>
