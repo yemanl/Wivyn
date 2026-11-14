@@ -1,0 +1,22 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "platform": "darwin",
+    "release": "27.2.0",
+    "arch": "arm64",
+    "node": "v22.22.3"
+  },
+  "nodes": 10000,
+  "edges": 79857,
+  "seed": 140,
+  "warmup": 100,
+  "samples": 500,
+  "cache": "warm application and filesystem; generated isolated store reopened through core",
+  "p50": 2.595792000000074,
+  "p95": 2.9344999999998436,
+  "focusReturned": 2000,
+  "prototypeP95": 1.179,
+  "target": 5
+}

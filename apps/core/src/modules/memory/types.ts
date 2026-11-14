@@ -1,4 +1,4 @@
-import type { Pad } from '../../runtime/mind.js';
+import type { Op, Pad } from '../../runtime/mind.js';
 
 export type NodeKind = 'episode' | 'concept' | 'belief' | 'procedure';
 export type EdgeKind = 'evokes' | 'caused_by' | 'refines' | 'contradicts' | 'relates_to' | 'similar_cue' | 'co_activated';
@@ -34,6 +34,9 @@ export type Activation = {
 };
 
 export interface MemoryApi {
+  activate(cue: { text: string; cwd: string | null; mood: Pad; concerns: readonly string[]; exclude: ReadonlySet<string>; now: number }): Activation;
+  recall(query: { text: string; kinds?: readonly NodeKind[]; scope?: string; after?: number; before?: number; limit?: number }, signal?: AbortSignal): Promise<readonly Recalled[]>;
+  used(input: { used: readonly string[]; injected: ReadonlySet<string>; now: number }): readonly Op[];
   nodes(ids: readonly string[]): readonly MemoryNode[];
   unconsolidated(now: number): number;
 }
