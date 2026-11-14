@@ -9,7 +9,8 @@ import { defineModule } from '../../runtime/module.js';
 import type { MindParticipant, Op } from '../../runtime/mind.js';
 import { openCore } from '../../testing/core.js';
 import { testParticipant } from '../../testing/mind-participant.js';
-import { mindLog } from './log.js';
+import { mindLog, LOG_SCHEMA } from './log.js';
+import { APPLIED_SCHEMA, appliedThrough, applyOnce, hash, openMindStore } from '../../runtime/mind-store.js';
 
 test('changesets persist rejections, invert once, record conflicts before replay and detect tampering', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-pulse-'));
@@ -53,7 +54,14 @@ test('changesets persist rejections, invert once, record conflicts before replay
     const tamper = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
     tamper.prepare("UPDATE changesets SET summary='changed' WHERE seq=1").run();
     tamper.close();
-    await assert.rejects(openCore(root, { extra }), /mind_hash_chain_mismatch/);
+    core = await openCore(root, { extra });
+    const inspect = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    const events = inspect.prepare("SELECT * FROM events WHERE kind='tamper'").all();
+    assert.equal(events.length, 1);
+    assert.deepEqual(JSON.parse(String(events[0]!.detail)), { reason: 'mind_hash_chain_mismatch', seq: 1 });
+    inspect.close();
+    await api.commit({ origin: 'owner', summary: 'After tampering', ops: [op('continues', 'later')] });
+    assert.equal(read('one'), 'continues');
   } finally { await core.close(); await rm(root, { recursive: true, force: true }); }
 });
 
@@ -74,4 +82,32 @@ test('SIGKILL after the log commit replays participants before conversation reco
     } }))] });
     await core.close();
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+
+test('a failed participant catches up from the cached durable tail before the next commit', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-pulse-apply-'));
+  const journal = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA]);
+  const store = await openMindStore(join(root, 'self.sqlite'), [APPLIED_SCHEMA]);
+  let fail = true;
+  const seen: number[] = [];
+  const participant: MindParticipant = {
+    name: 'self', validate: () => [], conflicts: () => [],
+    appliedThrough: () => appliedThrough(store), digest: () => hash([]),
+    apply(record) {
+      if (fail) { fail = false; throw new Error('injected_application_failure'); }
+      applyOnce(store, record, 1234, () => { seen.push(record.seq); }, () => hash([]));
+    },
+  };
+  try {
+    const log = mindLog(journal, () => [participant], () => 1234);
+    assert.throws(() => log.commit({ origin: 'owner', summary: 'Durable before failure', ops: [] }), /injected_application_failure/);
+    log.commit({ origin: 'owner', summary: 'Catch up then append', ops: [] });
+    assert.deepEqual(seen, [1, 2]);
+    log.replay();
+    assert.deepEqual(seen, [1, 2]);
+    assert.equal(log.records().length, 2);
+    log.verify();
+    assert.equal(journal.prepare('SELECT count(*) AS n FROM events').get()!.n, 0);
+  } finally { journal.close(); store.close(); await rm(root, { recursive: true, force: true }); }
 });

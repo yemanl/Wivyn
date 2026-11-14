@@ -49,6 +49,10 @@ Read the project instructions, run its checks, and cite the resulting artifacts.
 
 The `context` module emits identity and six neutral subjectivity clauses from code constants. It neither creates nor reads `SOUL.md`, including when a file already exists in the active home. There is no persona file to configure. Learned narrative and relationship summaries belong to the later `self` implementation ([ADR-0022](DECISIONS/0022-mind.md)).
 
+## Mind journal
+
+`<dataDirectory>/modules/pulse/pulse.sqlite` stores the append-only mind journal. Startup verifies its hash chain once, records the first mismatch in `events` as `tamper`, and continues from the stored tail. This has no configuration switch or approval gate. Commits check participant watermarks; missing suffixes are replayed before the next write.
+
 ## Memory
 
 Memory is Markdown in the home, kept by the memory module ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, on the 记忆 page in the sidebar or in any editor, and a change reaches the next request. The page lists every file below by kind, shows it as Markdown, edits it in place, deletes it after asking, and searches memory and past conversations; it follows changes made elsewhere.

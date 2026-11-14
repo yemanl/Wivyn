@@ -68,7 +68,7 @@ In install order, which is the order of their prompt sections and tools:
 | `notifications` | Announces finished, failed and waiting turns of every conversation for system notifications | `notifications.ts` |
 | `activity` | The live tool activity of the conversation on screen | `activity.ts` |
 | `emotion` | Decayed mood, one-pass resonance, ordinal appraisal proposals, drives, habituation and concerns; root-only mind participant | none yet |
-| `pulse` | Mind changeset journal, durable job queue and watermarks, preflight rollback and participant replay before conversation recovery; frozen root input thoughts and differential injection records; no app methods yet | none yet |
+| `pulse` | Mind changeset journal, durable job queue and watermarks, preflight rollback and participant replay before conversation recovery; frozen root input thoughts and differential injection records; startup-only hash verification with visible tamper events, cached-tail commits and SQL rollback conflict checks; no app methods yet | none yet |
 | `conversations` | The registry, admission, the transcript, cancel and the owner's selection | `conversations/` |
 
 `desktop.ts` in the protocol is served by the app (folder picker, opening links), not by a core module. Per-module detail is in the [core README](../apps/core/README.md); every method is described in [PROTOCOL](PROTOCOL.md).

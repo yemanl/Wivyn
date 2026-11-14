@@ -78,3 +78,18 @@ Uses the same temporary production graph and real core as above, with emotion in
 100 warmup / 500 timed calls, seed 140, 10k nodes / 79,857 unique edges, Apple M4 10 cores / 16 GiB, Darwin 27.2.0 arm64, Node 22.22.3: p50 **2.730 ms**, p95 **3.151 ms**, all 500 samples contributed an inner block. The **p95 <15 ms target passes for this complete implemented pre-turn path**. [Aggregate evidence](results/inner-production.json). The prototype pre-turn p95 was 1.243 ms; its activation-only p95 was 1.179 ms. This is not a claim of improvement over that smaller prototype.
 
 The first complete input-contribution measurement was p50/p95 2.837/3.256 ms. The recorded final run follows the shared recall-ranking extraction and prompt-constant enumeration, with identical workload and gates. Activation and contribution runs are separate process samples; their percentiles are not additive and should not be subtracted to estimate overhead.
+
+## Changeset commit scaling (WIVYN-179)
+
+Run `pnpm exec tsx --conditions=development evals/mind/bench/commit.ts /tmp/commit.json`.
+This isolates the journal path using three SQLite participants (memory/emotion/self), real `applyOnce` watermarks and constant empty-state digests. Empty accepted changesets still append and apply in all four databases. This does not measure large participant truth-table digests, introspection, network or IPC. Databases are synthetic temporary WAL stores, removed on exit; no channel home is opened. The seed is generated outside timing; startup verification/replay is also outside timing. Each initial size then grows by 100 warmup commits and 500 measured commits. SQLite auto-checkpoints, allocation and GC remain included. Nearest-rank percentiles, one process, sequential sizes, warm filesystem caches, no OS cache flush.
+
+Apple M4, 10 cores, 16 GiB, arm64, Darwin 27.2.0 (macOS 27.2.1), Node v22.22.3. Milliseconds:
+
+| Initial changesets | p50 | p95 |
+| --- | --- | --- |
+| 0 | 0.210 | 0.510 |
+| 10,000 | 0.163 | 0.241 |
+| 50,000 | 0.164 | 0.237 |
+
+All three remain in the same order of magnitude; the journal scaling gate passes. [Aggregate results](results/commit-production.json). A separate run of the identical fixture against `67a5413`'s `log.ts` measured 5.003/8.491 ms at initial zero and 162.750/187.414 ms at 10,000 (p50/p95). These are journal-path comparisons, not full mind-write latency claims. To repeat the old-path comparison, extract that revision's log into a temporary TypeScript module with its `mind-store` import resolved to the checkout, then supply its path as the command's second argument.

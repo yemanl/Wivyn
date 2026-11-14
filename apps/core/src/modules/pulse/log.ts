@@ -24,28 +24,43 @@ function decode(row: Record<string, unknown>): ChangesetRecord {
 const equalHash = (a: Uint8Array, b: Uint8Array) => a.length === b.length && timingSafeEqual(a, b);
 export function mindLog(db: DatabaseSync, participants: () => readonly MindParticipant[], now: () => number) {
   const records = () => db.prepare('SELECT * FROM changesets ORDER BY seq').all().map(decode);
+  let initialized = false;
+  let tail = { seq: 0, hash: new Uint8Array() as Uint8Array };
   function verify() {
     let previous: Uint8Array = new Uint8Array();
-    for (const record of records()) {
-      if (!equalHash(record.prevHash, previous) || !equalHash(hash(payload(record)), record.hash)) throw new Error('mind_hash_chain_mismatch');
+    for (const row of db.prepare('SELECT * FROM changesets ORDER BY seq').iterate()) {
+      const record = decode(row);
+      if (!equalHash(record.prevHash, previous) || !equalHash(hash(payload(record)), record.hash)) {
+        db.prepare('INSERT INTO events VALUES (?,?,?,?)').run(randomUUID(), 'tamper', canonical({ reason: 'mind_hash_chain_mismatch', seq: record.seq }), now());
+        break;
+      }
       previous = record.hash;
     }
   }
   function replay() {
-    verify();
-    for (const record of records()) for (const participant of participants()) {
-      if (participant.appliedThrough() < record.seq) participant.apply(record);
+    if (!initialized) {
+      verify();
+      const last = db.prepare('SELECT seq, hash FROM changesets ORDER BY seq DESC LIMIT 1').get();
+      tail = { seq: Number(last?.seq ?? 0), hash: (last?.hash ?? new Uint8Array()) as Uint8Array };
+      initialized = true;
+    }
+    for (const participant of participants()) {
+      const through = participant.appliedThrough();
+      if (through < tail.seq) {
+        for (const row of db.prepare('SELECT * FROM changesets WHERE seq > ? ORDER BY seq').iterate(through)) participant.apply(decode(row));
+      }
     }
   }
   function append(draft: ChangesetDraft, rejected: readonly Rejection[]) {
     const record = transaction(db, () => {
-      const last = db.prepare('SELECT seq, hash FROM changesets ORDER BY seq DESC LIMIT 1').get();
-      const base = { ...draft, id: randomUUID(), seq: Number(last?.seq ?? 0) + 1, createdAt: now(), rejected, prevHash: (last?.hash ?? new Uint8Array()) as Uint8Array };
+      const base = { ...draft, id: randomUUID(), seq: tail.seq + 1, createdAt: now(), rejected, prevHash: tail.hash };
       const record = { ...base, hash: hash(base) };
       db.prepare('INSERT INTO changesets (seq,id,origin,conversation_id,request_id,summary,ops,rejected,reverts,created_at,prev_hash,hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(record.seq, record.id, record.origin, record.turn?.conversationId ?? null, record.turn?.requestId ?? null, record.summary, canonical(record.ops), canonical(rejected), record.reverts ?? null, record.createdAt, record.prevHash, record.hash);
       return record;
     });
+    // Advance after the durable append even if application fails; the next call catches participants up.
+    tail = { seq: record.seq, hash: record.hash };
     for (const participant of participants()) participant.apply(record);
     return record.id;
   }
@@ -63,14 +78,17 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
   }
   function revert(id: string) {
     replay();
-    const all = records();
-    const original = all.find(record => record.id === id);
-    if (!original) throw new Error('unknown_changeset');
+    const row = db.prepare('SELECT * FROM changesets WHERE id=?').get(id);
+    if (!row) throw new Error('unknown_changeset');
+    const original = decode(row);
     const skipped: Rejection[] = [];
     const available = participants();
     for (const op of original.ops) {
       if (!available.some(p => p.name === op.module)) skipped.push({ op, reason: 'participant_unavailable' });
-      else if (all.some(record => record.seq > original.seq && record.ops.some(later => later.module === op.module && later.op === op.op && later.id === op.id))) skipped.push({ op, reason: 'changed_after_changeset' });
+      else if (db.prepare(`SELECT 1 FROM changesets AS c, json_each(c.ops) AS o
+        WHERE c.seq > ? AND json_extract(o.value, '$.module') = ?
+          AND json_extract(o.value, '$.op') = ? AND json_extract(o.value, '$.id') = ? LIMIT 1`)
+        .get(original.seq, op.module, op.op, op.id)) skipped.push({ op, reason: 'changed_after_changeset' });
     }
     // Removing a conflicted dependent can make its parent impossible to remove too.
     let changed = true;

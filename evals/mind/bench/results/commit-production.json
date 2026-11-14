@@ -1,0 +1,31 @@
+{
+  "machine": "Apple M4",
+  "cores": 10,
+  "memoryGiB": 16,
+  "os": "27.2.0",
+  "arch": "arm64",
+  "node": "v22.22.3",
+  "results": [
+    {
+      "initialChangesets": 0,
+      "warmup": 100,
+      "samples": 500,
+      "p50": 0.20987500000001091,
+      "p95": 0.5096249999999998
+    },
+    {
+      "initialChangesets": 10000,
+      "warmup": 100,
+      "samples": 500,
+      "p50": 0.16345900000032998,
+      "p95": 0.24070799999981318
+    },
+    {
+      "initialChangesets": 50000,
+      "warmup": 100,
+      "samples": 500,
+      "p50": 0.1641249999993306,
+      "p95": 0.23708299999998417
+    }
+  ]
+}
