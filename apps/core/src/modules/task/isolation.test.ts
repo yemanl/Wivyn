@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -75,6 +75,8 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
     assert.equal(journal.prepare('SELECT count(*) AS n FROM injections WHERE conversation_id<>?').get(id)!.n,0);
     assert.equal(graph.prepare('SELECT count(*) AS n FROM evidence').get()!.n,0);
     assert.equal(emotion.prepare('SELECT count(*) AS n FROM appraisals').get()!.n,0);
-    await assert.rejects(stat(join(root,'data/modules/self/self.sqlite')),{code:'ENOENT'});
+    const self=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
+    for(const table of ['narrative','autobiography','stances','expectations','owner_state','relationship_events'])assert.equal(self.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n,0);
+    self.close();
   }finally{await core.close();journal.close();graph.close();emotion.close();await model.close();await rm(root,{recursive:true,force:true});}
 });

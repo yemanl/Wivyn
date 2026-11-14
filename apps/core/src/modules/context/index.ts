@@ -12,13 +12,20 @@ const FILE_LIMIT = 20_000;
  * change. It is the
  * first built-in Module, so its sections come first.
  */
-export default defineModule(({ home, now }) => {
+export default defineModule(ctx => {
+  const {home,now}=ctx;
   return {
     name: 'context',
     description: 'Identity, project instructions and the environment in every prompt.',
     sections: [
       section('wivyn', () => `${promptConstants.principles}\n\nYour home is ${home}.`, { tag: false }),
-      section('soul', () => promptConstants.base),
+      section('soul', async ({conversationId}) => {
+        if(!ctx.has('self'))return promptConstants.base;
+        const conversations=ctx.use('conversations');
+        if(await conversations.idOf(conversationId)!==await conversations.rootOf(conversationId))return promptConstants.base;
+        const ground=ctx.use('self').ground(now());
+        return [ground.base,ground.narrative,ground.relationship].filter(Boolean).join('\n\n');
+      }),
       section('project', async ({ env }) => {
         if (!env) return undefined;
         for (const name of ['AGENTS.md', 'CLAUDE.md']) {

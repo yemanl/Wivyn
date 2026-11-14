@@ -8,7 +8,7 @@ Where everything lives, and where to look for a given question. The design decis
 - **The app** (`apps/macos`) is a native macOS app. It starts the core as a child process and talks to it only through the protocol. It never reads the database or the secrets.
 - **The protocol** (`packages/protocol`) is the zod schema of every call, reply and event between them, carried as one JSON object per line over the core's stdin and stdout. A call is `{ id, module, method, input }`; a reply is `{ id, ok, value | code }`; an event is `{ module, event, payload }`.
 
-Identity and the neutral subjectivity base are code constants. Skills are home files (`~/.wivyn` on Stable); [ADR-0022](DECISIONS/0022-mind.md) specifies module SQLite mind state. Alongside conversations and the derived session index, memory, emotion and pulse now own their module databases; self remains a later slice ([CONFIGURATION](CONFIGURATION.md)).
+Identity and the neutral subjectivity base are code constants. Skills are home files (`~/.wivyn` on Stable); [ADR-0022](DECISIONS/0022-mind.md) specifies module SQLite mind state. Alongside conversations and the derived session index, memory, emotion, self and pulse now own their module databases ([CONFIGURATION](CONFIGURATION.md)).
 
 ## Repository map
 
@@ -68,6 +68,7 @@ In install order, which is the order of their prompt sections and tools:
 | `notifications` | Announces finished, failed and waiting turns of every conversation for system notifications | `notifications.ts` |
 | `activity` | The live tool activity of the conversation on screen | `activity.ts` |
 | `emotion` | Decayed mood, one-pass resonance, ordinal appraisal proposals, drives, habituation and concerns; root-only mind participant | none yet |
+| `self` | Root-only SQLite participant, immutable next-UTC-day narrative/relationship versions and steady ground; context keeps the base available to children | none yet |
 | `pulse` | Mind changeset journal, durable job queue and watermarks, preflight rollback and participant replay before conversation recovery; frozen root input thoughts, differential injection records, explicit `memory_remember`/`memory_revise` tools, queued batch introspection and background cue embedding, workspace scenes and durable forgetting context edits and sanitized compaction with persisted summaries/local fallback; startup-only hash verification with visible tamper events, cached-tail commits and SQL rollback conflict checks; no app methods yet | none yet |
 | `conversations` | The registry, admission, the transcript, cancel and the owner's selection | `conversations/` |
 

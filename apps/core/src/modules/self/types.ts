@@ -12,9 +12,7 @@ export type Stance = {
 };
 export interface SelfApi {
   ground(now: number): { base: string; narrative: string; relationship: string };
-  ownerState(now: number): OwnerState | null;
-  pendingExpectations(conversationId: string): readonly Expectation[];
-  stancesOn(nodeIds: readonly string[]): readonly Stance[];
+
 }
 
 declare module '../../runtime/module.js' {

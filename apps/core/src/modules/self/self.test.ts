@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { configure } from '@earendil-works/pi-durable';
+import { BACKGROUND_CONTEXT,defineModule,type ModuleContext } from '../../runtime/module.js';
+import { openCore,gateway,streamed,settled,until } from '../../testing/core.js';
+import { promptConstants } from '../context/prompts.js';
+import type { Op } from '../../runtime/mind.js';
+const version=(id:number,live:number,text:string):Op[]=>[
+ {module:'self',op:'narrative',id:JSON.stringify([id]),before:null,after:{id,text,generation:id,live_from:live,updated_at:live-1}},
+ {module:'self',op:'relationship',id:JSON.stringify([id]),before:null,after:{id,trust:0,ease:0,resonance:0,summary:text+' relationship',live_from:live,updated_at:live-1}},
+];
+test('ground versions activate at the environment UTC boundary, survive restart and never enter children',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-self-'));
+ let now=Date.UTC(2026,10,14,23,59),ctx!:ModuleContext;
+ const calls:string[]=[];
+ const model=await gateway((body,response)=>{calls.push(JSON.stringify(body.messages));response.writeHead(200,{'Content-Type':'text/event-stream'});response.end(streamed('Synthetic answer.'));});
+ const extra=[defineModule(c=>({name:'fixture-self',start(){ctx=c;}}))];
+ const open=()=>openCore(root,{env:model.env(),now:()=>now,extra});
+ let core=await open();
+ try{
+  const id=await core.root();
+  const say=async()=>{await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'Synthetic work.'});await settled(core,id);};
+  assert.deepEqual(ctx.use('self').ground(now),{base:promptConstants.base,narrative:'',relationship:''});
+  await say();const before=calls.at(-1)!;
+  const next=Date.UTC(2026,10,15);
+  const committed=await ctx.use('pulse').commit({origin:'owner',summary:'Manual future ground',ops:version(1,next,'NARRATIVE_VERSION_ONE')});
+  assert.deepEqual(committed.rejected,[]);
+  await say();assert.doesNotMatch(calls.at(-1)!,/NARRATIVE_VERSION/);
+  assert.match(before,/2026-11-14/);
+  await core.close();core=await open();assert.equal(ctx.use('self').ground(now).narrative,'');
+  now=next;await say();assert.match(calls.at(-1)!,/NARRATIVE_VERSION_ONE/);assert.match(calls.at(-1)!,/2026-11-15/);
+  await ctx.use('pulse').commit({origin:'owner',summary:'Next future version',ops:version(2,next+86400000,'NARRATIVE_VERSION_TWO')});
+  await say();assert.doesNotMatch(calls.at(-1)!,/NARRATIVE_VERSION_TWO/);
+  const rejected=await ctx.use('pulse').commit({origin:'owner',summary:'Reject same-day rewrite',ops:version(3,next,'MUST_NOT_APPEAR')});
+  assert.equal(rejected.rejected.length,2);
+  const requestId=randomUUID();
+  const child=await ctx.harness().commit(async tx=>{
+   const native=await tx.createConversation({ownership:{kind:'ownerless'}});
+   await configure(tx,native.id,{model:ctx.use('models').modelFor(undefined)!});
+   const childId=await ctx.use('conversations').child(tx,native.id,{parent:id,title:'Synthetic child',requestId,message:'Child work.'});
+   return {native:native.id,id:childId};
+  },BACKGROUND_CONTEXT);
+  const native=await ctx.harness().conversation(child.native,BACKGROUND_CONTEXT);
+  await native!.submit({type:'input',requestId,content:'Child work.'},BACKGROUND_CONTEXT);
+  await until(async()=>(await ctx.use('conversations').turns(child.id)).every(turn=>turn.status!=='pending'));
+  assert.doesNotMatch(calls.at(-1)!,/NARRATIVE_VERSION/);
+  assert.ok(calls.at(-1)!.includes('I am Wivyn'));
+  const db=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
+  assert.deepEqual({...db.prepare('SELECT trust,ease,resonance,summary FROM relationship WHERE id=0').get()},{trust:0,ease:0,resonance:0,summary:''});db.close();
+  now=next+86400000;assert.equal(ctx.use('self').ground(now).narrative,'NARRATIVE_VERSION_TWO');
+ }finally{await core.close();await model.close();await rm(root,{recursive:true,force:true});}
+});

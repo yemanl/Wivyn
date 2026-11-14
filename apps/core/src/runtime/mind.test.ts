@@ -14,8 +14,6 @@ test('mind contracts add no runtime modules or served methods before implementat
     await assert.rejects(core.host.call({ module: 'pulse', method: 'status', input: {} }), /unknown_method/);
     await assert.rejects(core.memory.nodes({}), /unknown_method/);
     await assert.rejects(core.host.call({ module: 'emotion', method: 'status', input: {} }), /unknown_method/);
-    for (const module of ['self']) {
-      await assert.rejects(core.host.call({ module, method: 'status', input: {} }), /unknown_module/);
-    }
+    await assert.rejects(core.host.call({module:'self',method:'status',input:{}}),/unknown_method/);
   } finally { await core.close(); await rm(root, { recursive: true, force: true }); }
 });

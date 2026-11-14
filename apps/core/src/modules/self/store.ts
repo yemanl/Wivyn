@@ -1,0 +1,43 @@
+import { join } from 'node:path';
+import { openMindStore } from '../../runtime/mind-store.js';
+import { rowParticipant, type RowTable } from '../../runtime/mind-rows.js';
+import { SELF_SCHEMA } from './schema.js';
+import { promptConstants } from './prompts.js';
+const config=(columns:string):RowTable=>({keys:['id'],columns:columns.split(' ')});
+export const selfTables={
+  narrative:config('id text generation live_from updated_at'),
+  autobiography:config('id at text episodes created_at'),
+  dispositions:config('id kind statement strength status support counter first_seen updated_at'),
+  stances:config('id topic position basis confidence status created_at updated_at'),
+  stance_events:config('id stance_id conversation_id request_id kind attribution accepted quote at'),
+  expectations:config('id about claim confidence conversation_id request_id settle_by outcome settled_request settled_at'),
+  owner_state:config('id energy load mode note conversation_id request_id at'),
+  relationship:config('id trust ease resonance summary live_from updated_at'),
+  relationship_events:config('id kind text episode at'),
+};
+export const dateOf=(now:number)=>new Date(now).toISOString().slice(0,10);
+export const dayOf=(now:number)=>Date.parse(dateOf(now)+'T00:00:00.000Z');
+function bounded(text:string,bytes:number){let result='';for(const character of text){if(Buffer.byteLength(result+character)>bytes)break;result+=character;}return result;}
+export async function openSelfStore(directory:string,now:()=>number){
+  const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA]);
+  const rows=rowParticipant(db,'self',selfTables,now);
+  const validate=rows.participant.validate;
+  rows.participant.validate=(ops,context)=>{
+    const rejected=ops.flatMap(op=>{
+      if(op.op!=='narrative'&&op.op!=='relationship')return [];
+      const after=op.after as {live_from?:number}|null;
+      // Version eligibility is decided before logging; reads never persist a day-boundary decision.
+      return op.before!==null||!after||after.live_from!==dayOf(now())+86400000?[{op,reason:'ground_requires_new_next_day_version'}]:[];
+    });
+    return [...rejected,...validate(ops.filter(op=>!rejected.some(r=>r.op===op)),context)];
+  };
+  function ground(at:number){
+    const day=dayOf(at);
+    const narrative=String(db.prepare('SELECT text FROM narrative WHERE live_from<=? ORDER BY live_from DESC,id DESC LIMIT 1').get(day)?.text??'');
+    const relationship=String(db.prepare('SELECT summary FROM relationship WHERE live_from<=? ORDER BY live_from DESC,id DESC LIMIT 1').get(day)?.summary??'');
+    const budget=Math.max(0,1800-Buffer.byteLength(promptConstants.base!)-4);
+    const n=bounded(narrative,relationship?Math.floor(budget/2):budget);
+    return {base:promptConstants.base!,narrative:n,relationship:bounded(relationship,budget-Buffer.byteLength(n))};
+  }
+  return {db,participant:rows.participant,ground,close(){db.close();}};
+}

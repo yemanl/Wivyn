@@ -22,7 +22,7 @@ test('changesets persist rejections, invert once, record conflicts before replay
     ({ participant, read } = ctx.use('fixture-self') as { participant: MindParticipant; read: typeof read });
   } }));
   const extra = [testParticipant('self'), observer];
-  let core = await openCore(root, { extra, now: () => 1234 });
+  let core = await openCore(root, { off:['title','self'], extra, now: () => 1234 });
   const op = (after: string | null, before: string | null = null): Op => ({ module: 'self', op: 'object', id: 'one', before, after });
   try {
     const rejected = await api.commit({ origin: 'owner', summary: 'Rejected fixture', ops: [op('reject')] });
@@ -48,13 +48,13 @@ test('changesets persist rejections, invert once, record conflicts before replay
     log.verify();
     db.close();
     await core.close();
-    core = await openCore(root, { extra });
+    core = await openCore(root, { off:['title','self'], extra });
     assert.equal(read('one'), 'later');
     await core.close();
     const tamper = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
     tamper.prepare("UPDATE changesets SET summary='changed' WHERE seq=1").run();
     tamper.close();
-    core = await openCore(root, { extra });
+    core = await openCore(root, { off:['title','self'], extra });
     const inspect = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
     const events = inspect.prepare("SELECT * FROM events WHERE kind='tamper'").all();
     assert.equal(events.length, 1);
@@ -76,7 +76,7 @@ test('SIGKILL after the log commit replays participants before conversation reco
       child.on('exit', (code, signal) => signal === 'SIGKILL' ? resolve(signal) : reject(new Error(`${code}: ${errors}`)));
     });
     assert.equal(exit, 'SIGKILL');
-    const core = await openCore(root, { extra: [testParticipant('self'), defineModule(ctx => ({ name: 'fixture-recovery', ready() {
+    const core = await openCore(root, { off:['title','self'], extra: [testParticipant('self'), defineModule(ctx => ({ name: 'fixture-recovery', ready() {
       const { read } = ctx.use('fixture-self') as { read(id: string): unknown };
       assert.equal(read('one'), 'saved');
     } }))] });
