@@ -1,4 +1,3 @@
-import { SIMHASH_DISTANCE, simhashDistance } from './simhash.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
@@ -16,11 +15,10 @@ export const MemoryProposalSchema = z.strictObject({
 export type MemoryProposal = z.input<typeof MemoryProposalSchema>;
 export const evidencePosition = (conversationId: string, requestId: string) => JSON.stringify([conversationId, requestId]);
 export function memoryEncoding(store: MemoryStore) {
-  function blocked(turns: readonly { conversationId: string; requestId: string }[], text: string): boolean {
-    const candidate = store.fingerprint(text);
-    return store.db.prepare('SELECT spans,simhash FROM tombstones').all().some(row => {
+  function blocked(turns: readonly { conversationId: string; requestId: string }[]): boolean {
+    return store.db.prepare('SELECT spans FROM tombstones').all().some(row => {
       const spans = JSON.parse(String(row.spans)) as [string, string][];
-      return turns.some(turn => spans.some(([conversationId, requestId]) => conversationId === turn.conversationId && requestId === turn.requestId)) || (row.simhash !== null && simhashDistance(candidate, String(row.simhash)) <= SIMHASH_DISTANCE);
+      return turns.some(turn => spans.some(([conversationId, requestId]) => conversationId === turn.conversationId && requestId === turn.requestId));
     });
   }
   function propose(raw: unknown, context: MemoryEncodingContext): { ops: readonly Op[]; rejected: readonly Rejection[] } {
@@ -42,7 +40,7 @@ export function memoryEncoding(store: MemoryStore) {
       spans.push({ conversationId: context.conversationId, requestId: quote.requestId });
       evidence.push({ node_id: id, conversation_id: context.conversationId, request_id: quote.requestId, role: quote.role, quote: quote.text, start, end: start + quote.text.length });
     }
-    if (blocked(spans, proposal.title + ' ' + proposal.content + ' ' + proposal.whenToRecall)) return refusal('forgotten_evidence');
+    if (blocked(spans)) return refusal('forgotten_evidence');
     const before = proposal.target ? store.db.prepare('SELECT * FROM nodes WHERE id=?').get(proposal.target) : undefined;
     if (proposal.op === 'supersede') {
       if (!before || before.status !== 'active' || before.kind === 'episode') return refusal('invalid_supersession_target');

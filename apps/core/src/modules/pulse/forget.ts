@@ -64,14 +64,13 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: Return
         op.after = { id: JSON.parse(op.id)[0], conversation_id: conversationId, request_id: requestId, entry_id: entryId ?? null, messages: JSON.stringify(messages), state: entry ? 'pending' : 'unreachable', created_at: ctx.now() };
         edits.push({ module: 'pulse', op: 'injections', id: JSON.stringify([conversationId,requestId]), before: row as MindValue, after: { ...row, node_ids: JSON.stringify(nodes.filter(id => !ids.has(id))), content, tokens: innerTokens(content) } as MindValue });
       }
-      const prepared = memory.forgetting(target, ctx.now());
-      const result = log.commit({ origin: 'owner', summary: 'Forgot memory behind evidence barriers', ops: [...prepared.ops,...edits] });
+      const result = log.commit({ origin: 'owner', summary: 'Forgot memory behind evidence barriers', ops: [...initial.ops,...edits] });
       for (const op of edits.filter(op => op.op === 'context_edits')) {
         const row = op.after as Record<string,MindValue>;
         if (row.state === 'unreachable') event(String(row.id),String(row.conversation_id),String(row.request_id));
       }
       await recover();
-      return result;
+      return {...result,nodeIds:initial.nodeIds};
     });
   }
   return { forget, recover };

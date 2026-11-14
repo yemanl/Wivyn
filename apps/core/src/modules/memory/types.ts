@@ -44,7 +44,7 @@ export interface MemoryApi {
   search(query: string, options?: { project?: string; except?: string; limit?: number }): Promise<{ sessions: SessionHit[] }>;
   forgetting(target: ForgetTarget, now: number): { ops: readonly Op[]; nodeIds: readonly string[] };
   propose(input: unknown, context: MemoryEncodingContext): { ops: readonly Op[]; rejected: readonly Rejection[] };
-  blocked(turns: readonly { conversationId: string; requestId: string }[], text: string): boolean;
+  blocked(turns: readonly { conversationId: string; requestId: string }[]): boolean;
   activate(cue: { text: string; cwd: string | null; mood: Pad; concerns: readonly string[]; exclude: ReadonlySet<string>; now: number }): Activation;
   recall(query: { text: string; kinds?: readonly NodeKind[]; scope?: string; after?: number; before?: number; limit?: number }, signal?: AbortSignal): Promise<readonly Recalled[]>;
   used(input: { used: readonly string[]; injected: ReadonlySet<string>; now: number }): readonly Op[];

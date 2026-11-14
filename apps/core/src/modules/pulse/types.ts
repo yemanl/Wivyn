@@ -2,7 +2,7 @@ import type { ForgetTarget } from '../memory/types.js';
 import type { ChangesetDraft, Rejection } from '../../runtime/mind.js';
 
 export interface PulseApi {
-  forget(target: ForgetTarget): Promise<{ changesetId: string; rejected: readonly Rejection[] }>;
+  forget(target: ForgetTarget): Promise<{ changesetId: string; rejected: readonly Rejection[]; nodeIds: readonly string[] }>;
   drainDue(): Promise<number>;
   commit(draft: ChangesetDraft): Promise<{ changesetId: string; rejected: readonly Rejection[] }>;
   revert(changesetId: string): Promise<{ changesetId: string; skipped: readonly Rejection[] }>;

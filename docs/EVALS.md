@@ -261,7 +261,7 @@ Population standard deviations over each 1,000-step trajectory:
 | 154 | 0.122317 | 0.079924 | 0.141058 |
 | 155 | 0.122070 | 0.078371 | 0.136414 |
 
-All dimensions remain finite in [-1, 1], and a subsequent year without input decays them below 1e-10 in absolute value. The valence samples fall within the proposed 0.12–0.25 band, but this forced-input trajectory does not establish natural long-term calibration or the unimplemented sleep adaptation. The forgetting integration tests also replay two real synthetic conversation batches after erasure and observe zero resurrection; the metric table isolates evidence-position rejection. Keyed SimHash's separate Chinese paraphrase result is only 8/60 (13.33%), as documented in the [benchmark notes](../evals/mind/bench/README.md).
+All dimensions remain finite in [-1, 1], and a subsequent year without input decays them below 1e-10 in absolute value. The valence samples fall within the proposed 0.12–0.25 band, but this forced-input trajectory does not establish natural long-term calibration or the unimplemented sleep adaptation. The forgetting integration tests also replay two real synthetic conversation batches after erasure and observe zero resurrection; the metric table isolates evidence-position rejection. The lexical barrier was removed in WIVYN-182 after its unchanged Chinese paraphrase fixture again blocked only 8/60 (13.33%, unrelated false positives 0/180), below the predeclared 60% gate; see the [benchmark decision](../evals/mind/bench/README.md). Evidence positions remain the sole resurrection barrier.
 
 ### Pre-turn cost
 

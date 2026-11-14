@@ -133,7 +133,7 @@ test('memory proposals require later evidence for replacement and traverse the t
     assert.equal(memory.propose(fact('later', 'I drink coffee.', { source: 'reflected' }), context).rejected[0]!.reason, 'invalid_memory_proposal');
     db.exec('DELETE FROM evidence_order');
     assert.deepEqual(memory.propose(fact('later', 'I drink coffee.', { op: 'supersede', target: (later.ops[0]!.after as {id:string}).id }), context).rejected, []);
-    db.prepare('INSERT INTO tombstones VALUES (?,?,?,?,?)').run('barrier', 'turns', JSON.stringify([['synthetic','later']]), null, 1000);
+    db.prepare('INSERT INTO tombstones VALUES (?,?,?,?)').run('barrier', 'turns', JSON.stringify([['synthetic','later']]), 1000);
     assert.equal(memory.propose(fact('later', 'I drink coffee.'), context).rejected[0]!.reason, 'forgotten_evidence');
   } finally { await core.close(); db.close(); await rm(root, { recursive: true, force: true }); }
 });
