@@ -46,3 +46,5 @@ docs/                documentation; start with docs/ARCHITECTURE.md
 [ARCHITECTURE](docs/ARCHITECTURE.md) maps every directory and module and says where to look for a given question. Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. Linear issues define scope.
 
 `pnpm eval:cache --isolated` runs the unchanged twelve-turn WIVYN-121 workload through a temporary real core with exact provider usage telemetry; `--off memory,emotion,self,pulse` supplies the paired mind-off mode. The default command still drives the installed Nightly UI. `pnpm eval --preflight --repeat 2` probes availability first and stops on provider 402/403/429 or an explicit quota error.
+
+Evaluation usage is tracked per upstream request. Reports retain known token subtotals and an explicit unreported-request count when a total is unknown; provider limits stop forwarding, while ordinary model text mentioning quota does not.

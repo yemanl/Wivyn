@@ -1,0 +1,971 @@
+{
+  "commit": "18ab30e",
+  "classification": "exploratory, controlled stop after seven completed tasks to fix confirmed forgetting/date boundaries before formal comparison",
+  "cache": {
+    "on": {
+      "model": "antigravity/gemini-3.8-flash",
+      "api": "openai-completions",
+      "off": [
+        "title"
+      ],
+      "workload": "WIVYN-121 unchanged FILES/TURNS, isolated real core protocol instead of installed GUI",
+      "machine": {
+        "cpu": "Apple M4",
+        "release": "27.2.0",
+        "node": "v22.22.3"
+      },
+      "meanFromSecond": 0.6439318379134907,
+      "readings": [
+        {
+          "turn": 1,
+          "status": "answered",
+          "elapsedMs": 7836.270999999999,
+          "context": 4047,
+          "cacheRead": 1952,
+          "cacheWrite": null,
+          "share": 0.482332592043489
+        },
+        {
+          "turn": 2,
+          "status": "answered",
+          "elapsedMs": 5809.5626250000005,
+          "context": 4180,
+          "cacheRead": 2088,
+          "cacheWrite": null,
+          "share": 0.4995215311004785
+        },
+        {
+          "turn": 3,
+          "status": "answered",
+          "elapsedMs": 5196.955250000001,
+          "context": 4309,
+          "cacheRead": 2255,
+          "cacheWrite": null,
+          "share": 0.5233232768623811
+        },
+        {
+          "turn": 4,
+          "status": "answered",
+          "elapsedMs": 15790.309958000002,
+          "context": 4713,
+          "cacheRead": 2650,
+          "cacheWrite": null,
+          "share": 0.5622745597284108
+        },
+        {
+          "turn": 5,
+          "status": "answered",
+          "elapsedMs": 8471.215083000003,
+          "context": 5402,
+          "cacheRead": 3373,
+          "cacheWrite": null,
+          "share": 0.6243983709737134
+        },
+        {
+          "turn": 6,
+          "status": "answered",
+          "elapsedMs": 5213.978834000001,
+          "context": 5536,
+          "cacheRead": 3501,
+          "cacheWrite": null,
+          "share": 0.6324060693641619
+        },
+        {
+          "turn": 7,
+          "status": "answered",
+          "elapsedMs": 11759.370667000003,
+          "context": 6050,
+          "cacheRead": 3854,
+          "cacheWrite": null,
+          "share": 0.6370247933884298
+        },
+        {
+          "turn": 8,
+          "status": "answered",
+          "elapsedMs": 4404.226667000003,
+          "context": 6181,
+          "cacheRead": 3847,
+          "cacheWrite": null,
+          "share": 0.6223911988351399
+        },
+        {
+          "turn": 9,
+          "status": "answered",
+          "elapsedMs": 12178.842083000003,
+          "context": 6809,
+          "cacheRead": 4815,
+          "cacheWrite": null,
+          "share": 0.7071522984285504
+        },
+        {
+          "turn": 10,
+          "status": "answered",
+          "elapsedMs": 19396.322415999995,
+          "context": 8034,
+          "cacheRead": 6003,
+          "cacheWrite": null,
+          "share": 0.7471994025392084
+        },
+        {
+          "turn": 11,
+          "status": "answered",
+          "elapsedMs": 4824.478457999998,
+          "context": 8198,
+          "cacheRead": 6159,
+          "cacheWrite": null,
+          "share": 0.7512808001951695
+        },
+        {
+          "turn": 12,
+          "status": "answered",
+          "elapsedMs": 6477.222416000004,
+          "context": 10075,
+          "cacheRead": 7821,
+          "cacheWrite": null,
+          "share": 0.7762779156327544
+        }
+      ],
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 3952,
+          "outputTokens": 55,
+          "cacheRead": 0,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4047,
+          "outputTokens": 81,
+          "cacheRead": 1952,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4076,
+          "outputTokens": 72,
+          "cacheRead": 2055,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4180,
+          "outputTokens": 40,
+          "cacheRead": 2088,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4238,
+          "outputTokens": 57,
+          "cacheRead": 2195,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4309,
+          "outputTokens": 14,
+          "cacheRead": 2255,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4340,
+          "outputTokens": 68,
+          "cacheRead": 2329,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4544,
+          "outputTokens": 36,
+          "cacheRead": 2366,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4623,
+          "outputTokens": 32,
+          "cacheRead": 2568,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4713,
+          "outputTokens": 702,
+          "cacheRead": 2650,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5059,
+          "outputTokens": 263,
+          "cacheRead": 2749,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5348,
+          "outputTokens": 37,
+          "cacheRead": 3091,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5402,
+          "outputTokens": 58,
+          "cacheRead": 3373,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5471,
+          "outputTokens": 48,
+          "cacheRead": 3431,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5536,
+          "outputTokens": 103,
+          "cacheRead": 3501,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5662,
+          "outputTokens": 59,
+          "cacheRead": 3571,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5764,
+          "outputTokens": 87,
+          "cacheRead": 3696,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5877,
+          "outputTokens": 74,
+          "cacheRead": 3861,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6002,
+          "outputTokens": 32,
+          "cacheRead": 3859,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6050,
+          "outputTokens": 66,
+          "cacheRead": 3854,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6123,
+          "outputTokens": 42,
+          "cacheRead": 3852,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6181,
+          "outputTokens": 13,
+          "cacheRead": 3847,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6209,
+          "outputTokens": 45,
+          "cacheRead": 3843,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6405,
+          "outputTokens": 130,
+          "cacheRead": 3843,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6561,
+          "outputTokens": 34,
+          "cacheRead": 4454,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6770,
+          "outputTokens": 23,
+          "cacheRead": 4612,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6809,
+          "outputTokens": 82,
+          "cacheRead": 4815,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6915,
+          "outputTokens": 55,
+          "cacheRead": 4860,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 7028,
+          "outputTokens": 576,
+          "cacheRead": 4965,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 7636,
+          "outputTokens": 298,
+          "cacheRead": 5097,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 7960,
+          "outputTokens": 33,
+          "cacheRead": 5689,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 8034,
+          "outputTokens": 72,
+          "cacheRead": 6003,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 8114,
+          "outputTokens": 43,
+          "cacheRead": 6080,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 8198,
+          "outputTokens": 47,
+          "cacheRead": 6159,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 8261,
+          "outputTokens": 49,
+          "cacheRead": 6245,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 10075,
+          "outputTokens": 264,
+          "cacheRead": 7821,
+          "cacheWrite": null,
+          "httpStatus": 200
+        }
+      ]
+    },
+    "off": {
+      "model": "antigravity/gemini-3.8-flash",
+      "api": "openai-completions",
+      "off": [
+        "title",
+        "memory",
+        "emotion",
+        "self",
+        "pulse"
+      ],
+      "workload": "WIVYN-121 unchanged FILES/TURNS, isolated real core protocol instead of installed GUI",
+      "machine": {
+        "cpu": "Apple M4",
+        "release": "27.2.0",
+        "node": "v22.22.3"
+      },
+      "meanFromSecond": 0.6028140168227895,
+      "readings": [
+        {
+          "turn": 1,
+          "status": "answered",
+          "elapsedMs": 5605.536292,
+          "context": 3530,
+          "cacheRead": 1422,
+          "cacheWrite": null,
+          "share": 0.4028328611898017
+        },
+        {
+          "turn": 2,
+          "status": "answered",
+          "elapsedMs": 9880.620584,
+          "context": 3625,
+          "cacheRead": 1567,
+          "cacheWrite": null,
+          "share": 0.4322758620689655
+        },
+        {
+          "turn": 3,
+          "status": "answered",
+          "elapsedMs": 4800.3531250000015,
+          "context": 3751,
+          "cacheRead": 1701,
+          "cacheWrite": null,
+          "share": 0.4534790722474007
+        },
+        {
+          "turn": 4,
+          "status": "answered",
+          "elapsedMs": 14176.523875000003,
+          "context": 4153,
+          "cacheRead": 2111,
+          "cacheWrite": null,
+          "share": 0.5083072477726944
+        },
+        {
+          "turn": 5,
+          "status": "answered",
+          "elapsedMs": 12755.277291999999,
+          "context": 5064,
+          "cacheRead": 3036,
+          "cacheWrite": null,
+          "share": 0.5995260663507109
+        },
+        {
+          "turn": 6,
+          "status": "answered",
+          "elapsedMs": 5623.69225,
+          "context": 5288,
+          "cacheRead": 3253,
+          "cacheWrite": null,
+          "share": 0.6151664145234493
+        },
+        {
+          "turn": 7,
+          "status": "answered",
+          "elapsedMs": 9488.371958000003,
+          "context": 5677,
+          "cacheRead": 3338,
+          "cacheWrite": null,
+          "share": 0.587986612647525
+        },
+        {
+          "turn": 8,
+          "status": "answered",
+          "elapsedMs": 4809.234125000003,
+          "context": 5769,
+          "cacheRead": 3330,
+          "cacheWrite": null,
+          "share": 0.5772230889235569
+        },
+        {
+          "turn": 9,
+          "status": "answered",
+          "elapsedMs": 11163.655541,
+          "context": 6290,
+          "cacheRead": 4280,
+          "cacheWrite": null,
+          "share": 0.6804451510333863
+        },
+        {
+          "turn": 10,
+          "status": "answered",
+          "elapsedMs": 17922.795083999998,
+          "context": 7246,
+          "cacheRead": 5219,
+          "cacheWrite": null,
+          "share": 0.7202594534915816
+        },
+        {
+          "turn": 11,
+          "status": "answered",
+          "elapsedMs": 5036.440208999993,
+          "context": 7400,
+          "cacheRead": 5365,
+          "cacheWrite": null,
+          "share": 0.725
+        },
+        {
+          "turn": 12,
+          "status": "answered",
+          "elapsedMs": 6065.683042000004,
+          "context": 7454,
+          "cacheRead": 5451,
+          "cacheWrite": null,
+          "share": 0.731285215991414
+        }
+      ],
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 3422,
+          "outputTokens": 68,
+          "cacheRead": 0,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 3530,
+          "outputTokens": 76,
+          "cacheRead": 1422,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 3555,
+          "outputTokens": 38,
+          "cacheRead": 1538,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 3625,
+          "outputTokens": 39,
+          "cacheRead": 1567,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 3682,
+          "outputTokens": 55,
+          "cacheRead": 1642,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 3751,
+          "outputTokens": 10,
+          "cacheRead": 1701,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 3778,
+          "outputTokens": 71,
+          "cacheRead": 1774,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 3985,
+          "outputTokens": 38,
+          "cacheRead": 1807,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4081,
+          "outputTokens": 29,
+          "cacheRead": 2013,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4153,
+          "outputTokens": 527,
+          "cacheRead": 2111,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 4328,
+          "outputTokens": 658,
+          "cacheRead": 2189,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5012,
+          "outputTokens": 35,
+          "cacheRead": 2374,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5064,
+          "outputTokens": 233,
+          "cacheRead": 3036,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5225,
+          "outputTokens": 46,
+          "cacheRead": 3095,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5288,
+          "outputTokens": 73,
+          "cacheRead": 3253,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5384,
+          "outputTokens": 59,
+          "cacheRead": 3348,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5486,
+          "outputTokens": 82,
+          "cacheRead": 3344,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5594,
+          "outputTokens": 32,
+          "cacheRead": 3341,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5677,
+          "outputTokens": 27,
+          "cacheRead": 3338,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5711,
+          "outputTokens": 42,
+          "cacheRead": 3334,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5769,
+          "outputTokens": 51,
+          "cacheRead": 3330,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 5835,
+          "outputTokens": 48,
+          "cacheRead": 3328,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6046,
+          "outputTokens": 165,
+          "cacheRead": 3883,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6237,
+          "outputTokens": 37,
+          "cacheRead": 4093,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6290,
+          "outputTokens": 83,
+          "cacheRead": 4280,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6397,
+          "outputTokens": 57,
+          "cacheRead": 4338,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6512,
+          "outputTokens": 228,
+          "cacheRead": 4445,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6772,
+          "outputTokens": 37,
+          "cacheRead": 4566,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 6857,
+          "outputTokens": 290,
+          "cacheRead": 4819,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 7173,
+          "outputTokens": 32,
+          "cacheRead": 4914,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 7246,
+          "outputTokens": 62,
+          "cacheRead": 5219,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 7316,
+          "outputTokens": 43,
+          "cacheRead": 5295,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 7400,
+          "outputTokens": 38,
+          "cacheRead": 5365,
+          "cacheWrite": null,
+          "httpStatus": 200
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 7454,
+          "outputTokens": 446,
+          "cacheRead": 5451,
+          "cacheWrite": null,
+          "httpStatus": 200
+        }
+      ]
+    }
+  },
+  "coding": {
+    "completed": [
+      {
+        "task": "clean-title",
+        "issue": "WIVYN-51",
+        "repetition": 1,
+        "model": "antigravity/gemini-3.8-flash",
+        "api": "openai-completions",
+        "off": [
+          "title"
+        ],
+        "passed": true,
+        "status": "answered",
+        "toolCalls": 43,
+        "taskCalls": 0,
+        "subagentToolCalls": 0,
+        "seconds": 485.405,
+        "requests": 52,
+        "inputTokens": 836493,
+        "outputTokens": 48156
+      },
+      {
+        "task": "fit-window-bounds",
+        "issue": "WIVYN-47",
+        "repetition": 1,
+        "model": "antigravity/gemini-3.8-flash",
+        "api": "openai-completions",
+        "off": [
+          "title"
+        ],
+        "passed": true,
+        "status": "answered",
+        "toolCalls": 19,
+        "taskCalls": 0,
+        "subagentToolCalls": 0,
+        "seconds": 262.581,
+        "requests": 25,
+        "inputTokens": 359095,
+        "outputTokens": 22342
+      },
+      {
+        "task": "group-by-project",
+        "issue": "WIVYN-41",
+        "repetition": 1,
+        "model": "antigravity/gemini-3.8-flash",
+        "api": "openai-completions",
+        "off": [
+          "title"
+        ],
+        "passed": true,
+        "status": "answered",
+        "toolCalls": 56,
+        "taskCalls": 0,
+        "subagentToolCalls": 0,
+        "seconds": 421.185,
+        "requests": 64,
+        "inputTokens": 911017,
+        "outputTokens": 33624
+      },
+      {
+        "task": "mermaid-view",
+        "issue": "WIVYN-55",
+        "repetition": 1,
+        "model": "antigravity/gemini-3.8-flash",
+        "api": "openai-completions",
+        "off": [
+          "title"
+        ],
+        "passed": true,
+        "status": "answered",
+        "toolCalls": 51,
+        "taskCalls": 0,
+        "subagentToolCalls": 0,
+        "seconds": 336.995,
+        "requests": 60,
+        "inputTokens": 890161,
+        "outputTokens": 20957
+      },
+      {
+        "task": "open-link",
+        "issue": "WIVYN-27",
+        "repetition": 1,
+        "model": "antigravity/gemini-3.8-flash",
+        "api": "openai-completions",
+        "off": [
+          "title"
+        ],
+        "passed": true,
+        "status": "answered",
+        "toolCalls": 64,
+        "taskCalls": 0,
+        "subagentToolCalls": 0,
+        "seconds": 598.091,
+        "requests": 78,
+        "inputTokens": 1249044,
+        "outputTokens": 56586
+      },
+      {
+        "task": "project-directory",
+        "issue": "WIVYN-26",
+        "repetition": 1,
+        "model": "antigravity/gemini-3.8-flash",
+        "api": "openai-completions",
+        "off": [
+          "title"
+        ],
+        "passed": true,
+        "status": "answered",
+        "toolCalls": 92,
+        "taskCalls": 0,
+        "subagentToolCalls": 0,
+        "seconds": 509.821,
+        "requests": 112,
+        "inputTokens": null,
+        "outputTokens": null
+      },
+      {
+        "task": "sse-probe",
+        "issue": "WIVYN-45",
+        "repetition": 1,
+        "model": "antigravity/gemini-3.8-flash",
+        "api": "openai-completions",
+        "off": [
+          "title"
+        ],
+        "passed": true,
+        "status": "answered",
+        "toolCalls": 56,
+        "taskCalls": 0,
+        "subagentToolCalls": 0,
+        "seconds": 814.585,
+        "requests": 73,
+        "inputTokens": 1177322,
+        "outputTokens": 84930
+      }
+    ],
+    "requests": 464,
+    "knownCompletedTaskInputTokens": 5423132,
+    "knownCompletedTaskOutputTokens": 266595,
+    "tasksWithUnknownUsage": [
+      "project-directory"
+    ],
+    "availabilityProbe": {
+      "requests": 1,
+      "usage": null
+    },
+    "offRun": false,
+    "fullComparison": false
+  }
+}

@@ -12,18 +12,18 @@
  */
 import { randomUUID } from 'node:crypto';
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { createServer, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { SubmissionSchema, TRANSCRIPT_LIMITS, type ProviderApi, type TranscriptItem, type Turn } from '@wivyn/protocol';
 import { openCore, type TestCore } from '../apps/core/src/testing/core.js';
-import { collectTaskMetrics, isMeteredRequest, parseEvalModelEnv, usageOf, validateOffModules } from '../apps/core/src/testing/eval.js';
+import { collectTaskMetrics, parseEvalModelEnv, validateOffModules } from '../apps/core/src/testing/eval.js';
+import { liveMeter } from '../evals/mind/live/meter.js';
 import { check, INSTRUCTIONS, loadTasks, prepareProject, repository, type Task } from './eval-tasks.js';
 
 
-type Usage = { requests: number; inputTokens: number | null; outputTokens: number | null };
+type Usage = { requests: number; inputTokens: number | null; outputTokens: number | null; knownInputTokens:number; knownOutputTokens:number; unreportedRequests:number };
 type EvalResult = Usage & {
   task: string; issue: string; repetition: number; model: string; api: ProviderApi; off: string[]; passed: boolean;
   status: Turn['status'] | 'timeout'; toolCalls: number; taskCalls: number; subagentToolCalls: number; seconds: number;
@@ -168,46 +168,17 @@ async function transcript(core: TestCore, conversationId: string) {
  * protocol reports, streamed or not.
  */
 async function openMeter(target: URL, api: ProviderApi) {
-  const total = { requests: 0, inputTokens: 0, outputTokens: 0, reportedRequests:0 };
-  let blocked:number|null=null;
-  const server = createServer(async (request, response) => {
-    try {
-      const body = await readBody(request);
-      if(blocked){response.writeHead(blocked);response.end('{}');return;}
-      const headers = new Headers();
-      for (const [name, value] of Object.entries(request.headers)) {
-        if (typeof value === 'string' && !['host', 'connection', 'content-length', 'accept-encoding'].includes(name)) headers.set(name, value);
-      }
-      const upstream = await fetch(new URL(request.url ?? '/', target.origin), { method: request.method ?? 'GET', headers, ...body.length ? { body } : {} });
-      if([402,403,429].includes(upstream.status))blocked=upstream.status;
-      const completion = isMeteredRequest(request.method, request.url, api);
-      if (completion) total.requests++;
-      response.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([name]) => !['content-encoding', 'content-length', 'transfer-encoding'].includes(name))));
-      let text = '';
-      const decoder = new TextDecoder();
-      if (upstream.body) for await (const part of upstream.body) { response.write(part); if (completion) text += decoder.decode(part, { stream: true }); }
-      response.end();
-      if(/insufficient_quota|quota_exceeded|resource_exhausted/i.test(text))blocked=upstream.status;
-      const usage = completion ? usageOf(text, api) : undefined;
-      if (usage) { total.reportedRequests++; total.inputTokens += usage.inputTokens; total.outputTokens += usage.outputTokens; }
-    } catch {
-      if (!response.headersSent) response.writeHead(502);
-      response.end();
-    }
-  });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('The meter has no port.');
+  const meter=await liveMeter(target,api,{stopOnLimit:true});
   return {
-    baseUrl: `http://127.0.0.1:${address.port}${target.pathname.replace(/\/$/, '')}`,
-    blocked:()=>blocked,
-    usage: () => ({ ...total }),
-    since: (start: typeof total): Usage => ({
-      requests: total.requests - start.requests,
-      inputTokens: total.reportedRequests-start.reportedRequests===total.requests-start.requests ? total.inputTokens - start.inputTokens : null,
-      outputTokens: total.reportedRequests-start.reportedRequests===total.requests-start.requests ? total.outputTokens - start.outputTokens : null,
-    }),
-    async close() { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); },
+    baseUrl:meter.baseUrl,blocked:meter.blocked,close:meter.close,
+    usage:()=>meter.calls.length,
+    since(start:number):Usage{
+      const calls=meter.calls.slice(start);
+      const knownInputTokens=calls.reduce((sum,call)=>sum+(call.inputTokens??0),0);
+      const knownOutputTokens=calls.reduce((sum,call)=>sum+(call.outputTokens??0),0);
+      const unreportedRequests=calls.filter(call=>call.inputTokens===null||call.outputTokens===null).length;
+      return {requests:calls.length,inputTokens:unreportedRequests?null:knownInputTokens,outputTokens:unreportedRequests?null:knownOutputTokens,knownInputTokens,knownOutputTokens,unreportedRequests};
+    },
   };
 }
 
@@ -219,15 +190,8 @@ function summarize(list: EvalResult[]) {
     taskCalls: sum(result => result.taskCalls)!, subagentToolCalls: sum(result => result.subagentToolCalls)!,
     minutes: sum(result => result.seconds)! / 60,
     inputTokens: sum(result => result.inputTokens), outputTokens: sum(result => result.outputTokens),
+    knownInputTokens:sum(result=>result.knownInputTokens),knownOutputTokens:sum(result=>result.knownOutputTokens),unreportedRequests:sum(result=>result.unreportedRequests),
     tasks: Object.fromEntries(tasks.map(task => [task.name, list.filter(result => result.task === task.name).map(result => result.passed)])),
   };
 }
-
-async function readBody(request: IncomingMessage) {
-  const parts: Buffer[] = [];
-  for await (const part of request) parts.push(part as Buffer);
-  return Buffer.concat(parts);
-}
-
-
 
