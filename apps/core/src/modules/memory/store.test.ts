@@ -44,9 +44,17 @@ test('graph participant persists immutable episodes, CJK indexes, triggers, supe
     const independent = await pulse.commit({ origin: 'owner', summary: 'Independent', ops: [memoryOp('nodes', nodeRow('temporary'))] });
     assert.deepEqual((await pulse.revert(independent.changesetId)).skipped, []);
     assert.equal(memory.nodes(['temporary']).length, 0);
+    const linkedTrigger = { term: 'linked fixture', node_id: 'referenced' };
+    const linked = await pulse.commit({ origin: 'owner', summary: 'Referenced fixture', ops: [memoryOp('nodes', nodeRow('referenced')), memoryOp('triggers', linkedTrigger)] });
+    await pulse.commit({ origin: 'owner', summary: 'Later dependent operation', ops: [memoryOp('triggers', linkedTrigger, linkedTrigger)] });
+    const linkedRollback = await pulse.revert(linked.changesetId);
+    assert.equal(linkedRollback.skipped.length, 2);
+    assert.ok(linkedRollback.skipped.some(r => r.reason === 'later_dependent_object'));
+    assert.equal(memory.nodes(['referenced']).length, 1);
+
     await core.close();
     core = await openCore(root, { extra });
     assert.equal(memory.nodes(['episode']).length, 1);
-    assert.equal(memory.unconsolidated(1000), 0.5);
+    assert.equal(memory.unconsolidated(1000), 1);
   } finally { await core.close(); await rm(root, { recursive: true, force: true }); }
 });

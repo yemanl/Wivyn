@@ -72,7 +72,16 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
       if (!available.some(p => p.name === op.module)) skipped.push({ op, reason: 'participant_unavailable' });
       else if (all.some(record => record.seq > original.seq && record.ops.some(later => later.module === op.module && later.op === op.op && later.id === op.id))) skipped.push({ op, reason: 'changed_after_changeset' });
     }
-    for (const participant of available) skipped.push(...participant.conflicts(original).filter(r => !skipped.some(s => canonical(s.op) === canonical(r.op))));
+    // Removing a conflicted dependent can make its parent impossible to remove too.
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const participant of available) {
+        const candidate = { ...original, ops: original.ops.filter(op => !skipped.some(r => canonical(r.op) === canonical(op))) };
+        const conflicts = participant.conflicts(candidate).filter(r => !skipped.some(s => canonical(s.op) === canonical(r.op)));
+        if (conflicts.length) { skipped.push(...conflicts); changed = true; }
+      }
+    }
     const ops: Op[] = [...original.ops].reverse().filter(op => !skipped.some(r => canonical(r.op) === canonical(op))).map(op => ({ ...op, before: op.after, after: op.before }));
     return { changesetId: append({ origin: 'owner', summary: `Reverted ${id}`, reverts: id, ops }, skipped), skipped };
   }
