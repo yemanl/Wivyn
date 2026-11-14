@@ -3,7 +3,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
 import { APPLIED_SCHEMA } from '../../runtime/mind-store.js';
-import { evidencePosition } from '../memory/encoding.js';
 import type { MindJob, MindJobHandler } from './queue.js';
 import type { mindLog } from './log.js';
 import { introspectionSchemas } from './introspection-schema.js';
@@ -50,11 +49,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     const data = output !== null && typeof output === 'object' && !Array.isArray(output) ? output as Record<string, unknown> : {};
     if (data !== output) reject('$', output, 'invalid_introspection_object');
     for (const key of Object.keys(data)) if (!Object.hasOwn(introspectionSchemas, key)) reject(key, data[key], 'unknown_field');
-    const positions = new Map<string, number>();
     const conversations = await ctx.use('conversations').list();
-    for (const conversation of conversations) {
-      for (const run of await ctx.use('conversations').settledRuns(conversation.conversationId)) positions.set(evidencePosition(conversation.conversationId, run.requestId), run.entry);
-    }
     job.signal.throwIfAborted();
     const ops: Op[] = [];
     const appraisal = introspectionSchemas.appraisal.safeParse(data.appraisal);
@@ -63,7 +58,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     ops.push(...appraised);
     const delta = appraised.find(op => op.op === 'appraisals')?.after as Record<string, number> | undefined;
     const salience = delta ? Math.min(1, (Math.abs(delta.dv!) + Math.abs(delta.da!) + Math.abs(delta.dd!)) / 0.4) : 0;
-    const encoding: MemoryEncodingContext = { conversationId: job.conversationId, turns: job.runs, positions, now, scope: conversations.find(c => c.conversationId === job.conversationId)?.project?.cwd ?? null, valence: mood.valence, arousal: mood.arousal, salience };
+    const encoding: MemoryEncodingContext = { conversationId: job.conversationId, turns: job.runs, now, scope: conversations.find(c => c.conversationId === job.conversationId)?.project?.cwd ?? null, valence: mood.valence, arousal: mood.arousal, salience };
     const targets = new Set<string>();
     const used: string[] = [];
     for (const [key, limit] of [['episodes',2],['facts',4],['stances',2],['expectations',2],['settled',8],['concerns',2],['used',72]] as const) {
@@ -81,7 +76,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
           if (target && targets.has(target)) { reject(path, item, 'duplicate_supersession'); continue; }
           const prepared = memory.propose(proposal, encoding);
           if (prepared.rejected.length) prepared.rejected.forEach(r => reject(path, item, r.reason));
-          else { ops.push(...prepared.ops); if (target) targets.add(target); }
+          else { ops.push(...prepared.ops.filter(op => op.op !== 'evidence_order' || !ops.some(prior => prior.op === op.op && prior.id === op.id))); if (target) targets.add(target); }
         } else if (key === 'concerns') {
           if (!emotion) { reject(path, item, 'emotion_unavailable'); continue; }
           const concern = introspectionSchemas.concerns.parse(parsed.data);

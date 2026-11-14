@@ -132,3 +132,23 @@ test('merging is bounded to six runs and owner activity cannot defer a batch pas
     f.advance(5000);assert.equal(await f.pulse.drainDue(),1);
   }finally{await f.close();}
 });
+
+test('a failed history read remains dirty and retries without another notification',async()=>{
+  const { mindQueue, QUEUE_SCHEMA }=await import('./queue.js');
+  const db=new DatabaseSync(':memory:');db.exec(QUEUE_SCHEMA);
+  let reads=0,fail=false;
+  let notify!:(id:string,working:boolean)=>void;
+  const ctx={now:()=>1000,has:()=>true,contributions:()=>[],use:()=>({
+    list:async()=>[{conversationId:'synthetic'}],
+    settledRuns:async()=>{reads++;if(fail){fail=false;throw new Error('synthetic read failure');}return [];},
+    onWorking:(listener:typeof notify)=>{notify=listener;return ()=>{};},
+  })} as unknown as ModuleContext;
+  const queue=mindQueue(db,ctx);
+  try{
+    await queue.start();assert.equal(reads,1);
+    await queue.drainDue();assert.equal(reads,1);
+    fail=true;notify('synthetic',false);
+    await queue.drainDue();assert.equal(reads,3);
+    await queue.drainDue();assert.equal(reads,3);
+  }finally{await queue.stop();db.close();}
+});

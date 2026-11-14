@@ -51,6 +51,6 @@ declare module './module.js' {
 
 export type EvidenceTurn = { requestId: string; entry: number; owner: string; wivyn: string };
 export type MemoryEncodingContext = {
-  conversationId: string; turns: readonly EvidenceTurn[]; positions: ReadonlyMap<string, number>;
+  conversationId: string; turns: readonly EvidenceTurn[];
   now: number; scope: string | null; valence: number; arousal: number; salience: number;
 };

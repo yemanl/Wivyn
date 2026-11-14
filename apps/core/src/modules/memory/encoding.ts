@@ -48,8 +48,8 @@ export function memoryEncoding(store: MemoryStore) {
       if (!before || before.status !== 'active' || before.kind === 'episode') return refusal('invalid_supersession_target');
       if (proposal.source === 'inferred' && ['told','observed'].includes(String(before.source))) return refusal('inference_cannot_replace_evidence');
       const prior = store.db.prepare('SELECT conversation_id,request_id FROM evidence WHERE node_id=?').all(proposal.target!);
-      const old = prior.map(row => context.positions.get(evidencePosition(String(row.conversation_id), String(row.request_id))));
-      if (!old.length || old.some(pos => pos === undefined) || Math.max(...positions) <= Math.max(...old as number[])) return refusal('supersession_requires_later_evidence');
+      const old = prior.map(row => store.db.prepare('SELECT entry FROM evidence_order WHERE conversation_id=? AND request_id=?').get(String(row.conversation_id), String(row.request_id))?.entry ?? -1);
+      if (!old.length || Math.max(...positions) <= Math.max(...old as number[])) return refusal('supersession_requires_later_evidence');
     } else if (proposal.target) return refusal('unexpected_target');
     if (proposal.links.some(link => !store.nodes([link.to]).length)) return refusal('unknown_link_target');
     const node = {
@@ -64,6 +64,9 @@ export function memoryEncoding(store: MemoryStore) {
       ...[...new Set(proposal.triggers)].map(term => memoryOp('triggers', { term, node_id: id })),
       ...[...new Map(proposal.links.map(link => [JSON.stringify([link.to,link.kind]), link])).values()].map(link => memoryOp('edges', { src: id, dst: link.to, kind: link.kind, weight: 0.5, updated_at: context.now }))];
     if (proposal.op === 'supersede') ops.push(memoryOp('nodes', { ...before, status: 'superseded', superseded_by: id, valid_until: context.now, expired_at: context.now } as MindValue, before as MindValue));
+    for (const turn of context.turns.filter(t => proposal.evidence.some(q => q.requestId === t.requestId))) {
+      if (!store.db.prepare('SELECT 1 FROM evidence_order WHERE conversation_id=? AND request_id=?').get(context.conversationId, turn.requestId)) ops.push(memoryOp('evidence_order', {conversation_id:context.conversationId,request_id:turn.requestId,entry:turn.entry}));
+    }
     return { ops, rejected: [] };
   }
   return { propose, blocked };

@@ -103,3 +103,21 @@ Apple M4, Darwin 27.2.0, Node v22.22.3: **8/60 blocked (13.33%)** across five ke
 ## C1 exit measurements (WIVYN-153)
 
 The [aggregate baseline](results/c1-baseline.json) records three deterministic seeds, three independent activation/input benchmark runs and live-model aggregates. The full method, observed limitations and C1 gate decisions are in [EVALS](../../../docs/EVALS.md#c1-exit-baseline-wivyn-153-2026-11-14). No transcript, provider key or private memory is included.
+
+## Notification-driven background work (WIVYN-180)
+
+Run `pnpm exec tsx --conditions=development evals/mind/bench/background.ts /tmp/background.json`.
+Temporary real core stores hold 10 or 100 root conversations with 200 settled synthetic owner/assistant turns each, seeded through Pi Durable transactions and raw completed submissions. Startup reconciliation is outside measurement. At 100 conversations, the real queue runs its one-second worker timer for 60,002.597 ms: **0 history reads** (`settledRuns` calls). No model/network request or channel home is used.
+
+The production introspection handler runs 10 warmup and 50 measured single-turn batches against each store, including metadata lookup, validation, journal append and participant application. The deterministic model returns empty proposals plus a workspace scene; its measured completion duration is subtracted. History range selection and queue scheduling are outside this handler measurement. It measures non-model introspection scaling, not model latency or proposal-heavy workloads.
+
+Apple M4, 10 cores, 16 GiB, Darwin 27.2.0, Node 22.22.3, warm application/filesystem, sequential sizes:
+
+| Conversations × turns | Non-model p50 | Non-model p95 |
+| --- | --- | --- |
+| 10 × 200 | 0.653 ms | 1.206 ms |
+| 100 × 200 | 0.716 ms | 1.173 ms |
+
+Both are the same order of magnitude. [Aggregate results](results/background-production.json). Missed-notification restart recovery, retry after a failed history read, cross-conversation later evidence and legacy evidence without an order row have deterministic regression coverage. Evidence order is recorded with new evidence, never backfilled from histories. Cue hashes are cached incrementally.
+
+The previous 32-dimensional weaving candidate measured 62,341.716 ms planning and 2,600.418 ms commit, with a 2,614.867 ms maximum heartbeat gap. That exploratory failure belongs to WIVYN-183; its script/results and asynchronous loop are excluded from WIVYN-180. It is not a 1536-dimensional baseline or a completed weaving fix.

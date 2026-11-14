@@ -20,15 +20,24 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
   let running:Promise<number>|undefined;
   let controller:AbortController|undefined;
   let scans=Promise.resolve();
+  const dirty = new Set<string>();
+  let initial = true;
   let timer:ReturnType<typeof setInterval>|undefined;
   let unsubscribe=()=>{};
   const watermark=(id:string)=>Number(db.prepare('SELECT introspected_entry FROM watermarks WHERE conversation_id=?').get(id)?.introspected_entry??-1);
   async function scan(){
     if(stopped||!ctx.has('conversations'))return;
     const conversations=ctx.use('conversations');
-    for(const conversation of await conversations.list()){
-      const id=conversation.conversationId;
-      const runs=(await conversations.settledRuns(id)).filter(run=>run.entry>watermark(id));
+    if (initial) {
+      for (const conversation of await conversations.list()) dirty.add(conversation.conversationId);
+      initial = false;
+    }
+    const ids = [...dirty];
+    for(const id of ids){
+      dirty.delete(id);
+      let runs: readonly SettledRun[];
+      try { runs=(await conversations.settledRuns(id)).filter(run=>run.entry>watermark(id)); }
+      catch (error) { dirty.add(id); throw error; }
       if(stopped) return;
       transaction(db,()=>{
         const pending=db.prepare("SELECT * FROM jobs WHERE conversation_id=? AND state IN ('pending','running','failed') ORDER BY through_entry").all(id);
@@ -104,7 +113,7 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
       if(!ctx.has('conversations'))return;
       db.prepare("UPDATE jobs SET state='pending',attempts=max(0,attempts-1) WHERE state='running'").run();
       await scheduleScan();
-      unsubscribe=ctx.use('conversations').onWorking((id,working)=>{if(working)defer(id);else void scheduleScan().catch(()=>{});});
+      unsubscribe=ctx.use('conversations').onWorking((id,working)=>{if(working)defer(id);else {dirty.add(id);void scheduleScan().catch(()=>{});}});
       timer=setInterval(()=>{void drainDue().catch(error=>console.error('pulse worker failed',error instanceof Error?error.name:'Error'));},1000);timer.unref();
     },
     async stop(){stopped=true;unsubscribe();if(timer)clearInterval(timer);controller?.abort();await Promise.all([scans,running]);},

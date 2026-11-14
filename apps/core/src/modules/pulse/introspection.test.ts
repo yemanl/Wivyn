@@ -119,18 +119,20 @@ test('memory proposals require later evidence for replacement and traverse the t
   const core = await openCore(root, { now: () => 1000, extra: [defineModule(ctx => ({ name: 'fixture-proposal', start() { pulse = ctx.use('pulse'); memory = ctx.use('memory'); } }))] });
   const db = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
   try {
-    const context = { conversationId: 'synthetic', turns: [{ requestId: 'earlier', entry: 10, owner: 'I drink tea.', wivyn: '' }, { requestId: 'later', entry: 20, owner: 'I drink coffee.', wivyn: '' }], positions: new Map([[JSON.stringify(['synthetic','earlier']),10],[JSON.stringify(['synthetic','later']),20]]), now: 1000, scope: null, valence: 0, arousal: 0, salience: 0 };
+    const context = { conversationId: 'synthetic', turns: [{ requestId: 'earlier', entry: 10, owner: 'I drink tea.', wivyn: '' }, { requestId: 'later', entry: 20, owner: 'I drink coffee.', wivyn: '' }], now: 1000, scope: null, valence: 0, arousal: 0, salience: 0 };
     const initial = memory.propose(fact('earlier', 'I drink tea.'), context);
     assert.deepEqual(initial.rejected, []);
     await pulse.commit({ origin: 'owner', summary: 'Synthetic fact', ops: initial.ops });
     const target = (initial.ops[0]!.after as { id: string }).id;
     const stale = memory.propose(fact('earlier', 'I drink tea.', { op: 'supersede', target }), context);
     assert.equal(stale.rejected[0]!.reason, 'supersession_requires_later_evidence');
-    const later = memory.propose(fact('later', 'I drink coffee.', { op: 'supersede', target, content: 'The owner drinks coffee.' }), context);
+    const later = memory.propose(fact('later', 'I drink coffee.', { op: 'supersede', target, content: 'The owner drinks coffee.' }), {...context,conversationId:'another-synthetic-session'});
     assert.deepEqual(later.rejected, []);
     await pulse.commit({ origin: 'owner', summary: 'Later evidence', ops: later.ops });
     assert.equal(memory.nodes([target])[0]!.status, 'superseded');
     assert.equal(memory.propose(fact('later', 'I drink coffee.', { source: 'reflected' }), context).rejected[0]!.reason, 'invalid_memory_proposal');
+    db.exec('DELETE FROM evidence_order');
+    assert.deepEqual(memory.propose(fact('later', 'I drink coffee.', { op: 'supersede', target: (later.ops[0]!.after as {id:string}).id }), context).rejected, []);
     db.prepare('INSERT INTO tombstones VALUES (?,?,?,?,?)').run('barrier', 'turns', JSON.stringify([['synthetic','later']]), null, 1000);
     assert.equal(memory.propose(fact('later', 'I drink coffee.'), context).rejected[0]!.reason, 'forgotten_evidence');
   } finally { await core.close(); db.close(); await rm(root, { recursive: true, force: true }); }

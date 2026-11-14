@@ -13,12 +13,24 @@ export function cosine(a: readonly number[], b: readonly number[]): number {
 }
 export function memoryEmbeddings(store: MemoryStore) {
   const db=store.db;
-  function cues():readonly Cue[]{
-    return db.prepare('SELECT n.id,n.title,n.when_to_recall,e.model,e.text_hash FROM nodes n LEFT JOIN cue_embeddings e ON e.node_id=n.id WHERE n.status=\'active\' ORDER BY n.id').all().map(row=>{
-      const text=cueText(String(row.title),String(row.when_to_recall));
-      return {nodeId:String(row.id),text,textHash:textHash(text),embedded:row.model===null?null:{model:String(row.model),textHash:Buffer.from(row.text_hash as Uint8Array).toString('hex')}};
-    });
+  const cache = new Map<string, Cue>();
+  function refresh(id:string) {
+    const row=db.prepare("SELECT n.id,n.title,n.when_to_recall,e.model,e.text_hash FROM nodes n LEFT JOIN cue_embeddings e ON e.node_id=n.id WHERE n.id=? AND n.status='active'").get(id);
+    if(!row){cache.delete(id);return;}
+    const text=cueText(String(row.title),String(row.when_to_recall));
+    const prior=cache.get(id);
+    cache.set(id,{nodeId:id,text,textHash:prior?.text===text?prior.textHash:textHash(text),embedded:row.model===null?null:{model:String(row.model),textHash:Buffer.from(row.text_hash as Uint8Array).toString('hex')}});
   }
+  for(const row of db.prepare("SELECT id FROM nodes WHERE status='active'").all())refresh(String(row.id));
+  store.onChange(ops=>{
+    const ids=new Set<string>();
+    for(const op of ops)if(op.op==='nodes'||op.op==='cue_embeddings') {
+      const row=(op.after??op.before) as Record<string,unknown>;
+      if(op.op==='cue_embeddings'||op.after===null||op.before===null||['title','when_to_recall','status'].some(k=>(op.before as Record<string,unknown>)[k]!==row[k]))ids.add(String(op.op==='nodes'?row.id:row.node_id));
+    }
+    for(const id of ids)refresh(id);
+  });
+  function cues():readonly Cue[]{return [...cache.values()];}
   function cueVectors(model:string){
     return db.prepare("SELECT e.*,n.title,n.when_to_recall FROM cue_embeddings e JOIN nodes n ON n.id=e.node_id WHERE e.model=? AND n.status='active' ORDER BY e.node_id").all(model).filter(row=>Buffer.from(row.text_hash as Uint8Array).toString('hex')===textHash(cueText(String(row.title),String(row.when_to_recall)))).map(row=>{
       const bytes=Buffer.from(row.vector as Uint8Array);

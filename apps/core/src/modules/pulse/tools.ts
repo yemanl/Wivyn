@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { defineTool, Type, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
-import { evidencePosition } from '../memory/encoding.js';
 import type { mindLog } from './log.js';
 import { promptConstants } from './prompts.js';
 export const TOOL_INDEX_SCHEMA = `CREATE INDEX changesets_tool_key ON changesets(summary) WHERE origin='tool';`;
@@ -22,16 +21,14 @@ export function memoryTools(database: () => DatabaseSync, ctx: ModuleContext, lo
         if(!active?.rootRequestId||active.childConversationId)throw new Error('root_owner_turn_required');
         const turn={conversationId:active.rootConversationId,requestId:active.rootRequestId};
         const turns=await conversations.evidenceTurns(turn.conversationId);
-        const positions=new Map<string,number>();
         const listed=await conversations.list();
-        for(const conversation of listed)for(const evidence of await conversations.evidenceTurns(conversation.conversationId))positions.set(evidencePosition(conversation.conversationId,evidence.requestId),evidence.entry);
         context.abortSignal?.throwIfAborted();
         const summary=`memory_${kind} ${api.taskId}:${api.callId}`;
         const prior=db.prepare("SELECT id,ops,rejected FROM changesets WHERE origin='tool' AND summary=?").get(summary);
         if(prior)return {output:[{type:'text',text:JSON.stringify({changesetId:prior.id,rejected:JSON.parse(String(prior.rejected)),nodes:JSON.parse(String(prior.ops)).filter((op:{op:string;before:unknown})=>op.op==='nodes'&&op.before===null).map((op:{after:{id:string}})=>op.after.id)})}]};
         const now=ctx.now();
         const {quote,...fields}=input;
-        const prepared=ctx.use('memory').propose({op:kind==='revise'?'supersede':'add',...fields,kind:input.kind??'concept',source:'told',confidence:3,evidence:[{requestId:turn.requestId,role:'owner',text:quote}]}, {conversationId:turn.conversationId,turns:turns.filter(t=>t.requestId===turn.requestId),positions,now,scope:listed.find(c=>c.conversationId===turn.conversationId)?.project?.cwd??null,valence:0,arousal:0,salience:0});
+        const prepared=ctx.use('memory').propose({op:kind==='revise'?'supersede':'add',...fields,kind:input.kind??'concept',source:'told',confidence:3,evidence:[{requestId:turn.requestId,role:'owner',text:quote}]}, {conversationId:turn.conversationId,turns:turns.filter(t=>t.requestId===turn.requestId),now,scope:listed.find(c=>c.conversationId===turn.conversationId)?.project?.cwd??null,valence:0,arousal:0,salience:0});
         const rejected=[...prepared.rejected];
         if(kind==='revise'&&!input.target)rejected.push({op:{module:'memory',op:'proposal',id:'target',before:null,after:null},reason:'revision_target_required'});
         const result=log().commit({origin:'tool',turn,summary,ops:rejected.length?[]:prepared.ops,rejected});

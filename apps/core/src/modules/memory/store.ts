@@ -30,6 +30,7 @@ CREATE VIRTUAL TABLE nodes_fts USING fts5(title,when_to_recall,content,tokenize=
 CREATE VIRTUAL TABLE nodes_bi USING fts5(cue,body,tokenize='unicode61');`;
 const config = (keys: string[], columns: string): RowTable => ({ keys, columns: columns.split(' ') });
 export const memoryTables = {
+  evidence_order: config(['conversation_id','request_id'], 'conversation_id request_id entry'),
   nodes: config(['id'], 'id kind title content when_to_recall source confidence valence arousal salience scope status superseded_by rewound valid_from valid_until created_at expired_at access_count recent_access generation'),
   edges: config(['src','dst','kind'], 'src dst kind weight updated_at'),
   triggers: config(['term','node_id'], 'term node_id'),
@@ -45,7 +46,7 @@ export function nodeFromRow(row: Record<string, unknown>): MemoryNode {
   return Object.fromEntries(Object.entries(row).map(([k,v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), k === 'rewound' ? Boolean(v) : k === 'recent_access' ? JSON.parse(String(v)) : v])) as MemoryNode;
 }
 export async function openMemoryStore(directory: string, now: () => number) {
-  const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA]);
+  const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA, `CREATE TABLE evidence_order(conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY(conversation_id,request_id));`]);
   const fingerprint = await localSimHash(directory);
   const triggers = new TriggerIndex();
   const listeners = new Set<(ops: readonly Op[]) => void>();

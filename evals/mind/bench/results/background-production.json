@@ -1,0 +1,37 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "results": [
+    {
+      "conversations": 10,
+      "turnsEach": 200,
+      "idleMs": null,
+      "idleHistoryReads": null,
+      "warmup": 10,
+      "samples": 50,
+      "nonModelMs": {
+        "p50": 0.6533749999999827,
+        "p95": 1.2057920000000877
+      },
+      "method": "Actual introspection handler, real SQLite journal and participant application, model completion replaced by deterministic JSON; measured completion time subtracted. Idle counts settledRuns calls after startup, no new turns."
+    },
+    {
+      "conversations": 100,
+      "turnsEach": 200,
+      "idleMs": 60002.596917,
+      "idleHistoryReads": 0,
+      "warmup": 10,
+      "samples": 50,
+      "nonModelMs": {
+        "p50": 0.7162910000042757,
+        "p95": 1.173000000002503
+      },
+      "method": "Actual introspection handler, real SQLite journal and participant application, model completion replaced by deterministic JSON; measured completion time subtracted. Idle counts settledRuns calls after startup, no new turns."
+    }
+  ]
+}
