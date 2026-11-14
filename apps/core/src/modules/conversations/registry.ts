@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { AttachmentPathSchema, ConversationMetadataSchema, FILE_ATTACHMENT_LIMITS, SubmissionSchema } from '@wivyn/protocol';
+import { AttachmentPathSchema, ConversationMetadataSchema, FILE_ATTACHMENT_LIMITS, SubmissionSchema, ThinkingLevelSchema, type ThinkingLevel } from '@wivyn/protocol';
 import { defineDoc } from '../../runtime/module.js';
 
 /** Every conversation starts with this title; only a conversation still carrying it is named automatically. */
@@ -13,14 +13,27 @@ export type Inherited = { entry: number; status: 'answered' | 'failed' | 'cancel
  * request a fork carried over is `inherited`: its message is already in the history at `entry` and it settled as
  * `status`, so it is never submitted again.
  */
+export type AdmittedSnapshot = {
+  projectCwd?: string | null;
+  model?: { provider: string; modelId: string };
+  thinkingLevel?: ThinkingLevel;
+};
+
+export const AdmittedSnapshotSchema = z.strictObject({
+  projectCwd: z.string().min(1).max(4096).nullable().optional(),
+  model: z.strictObject({ provider: z.string().min(1).max(100), modelId: z.string().min(1).max(200) }).optional(),
+  thinkingLevel: ThinkingLevelSchema.optional(),
+});
+
 export const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.conversationId, requests: z.array(z.strictObject({
   requestId: SubmissionSchema.shape.requestId,
   message: SubmissionSchema.shape.message,
   images: z.number().int().positive().optional(),
   files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
   inherited: z.strictObject({ entry: z.number().int().nonnegative(), status: z.enum(['answered', 'failed', 'cancelled']) }).optional(),
+  snapshot: AdmittedSnapshotSchema.optional(),
 })) });
-export const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string; images?: number; files?: string[]; inherited?: Inherited }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
+export const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string; images?: number; files?: string[]; inherited?: Inherited; snapshot?: AdmittedSnapshot }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
   initial: () => ({ conversationId: randomUUID(), requests: [] }),
 });

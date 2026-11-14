@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/modul
 import { inputOf, waitingImages } from './input.js';
 import { projectBranch, projectDirectory } from './project.js';
 import { projectList } from './projects.js';
-import { Admissions, DEFAULT_TITLE, LedgerSchema, newEntry, Registry, RegistrySchema, Selection, type Entry, type Inherited } from './registry.js';
+import { Admissions, DEFAULT_TITLE, LedgerSchema, newEntry, Registry, RegistrySchema, Selection, type AdmittedSnapshot, type Entry, type Inherited } from './registry.js';
 import { messagesOf, projectTranscript, transcriptPage, turnStatus, type ConversationMessage, type Request } from './transcript.js';
 
 export type { ConversationMessage } from './transcript.js';
@@ -53,6 +53,24 @@ export type ConversationsApi = {
    * definition forks. This conversation stays as it is. Refused while a turn of it is pending.
    */
   fork(conversationId: string, requestId: string, title: string): Promise<ConversationMetadata>;
+  /**
+   * Runs `operation` inside the same exclusive mutation queue that serializes `submit`, `update` and `fork`, so
+   * `rewind.apply` can validate, restore files and publish its fork without concurrent submissions interleaving.
+   */
+  withMutationLock<T>(operation: () => Promise<T>): Promise<T>;
+  /**
+   * Forks `conversationId` before `requestId` while the caller ALREADY holds `withMutationLock`. Optionally pins
+   * `forkConversationId` for idempotent crash-recovery replay and selects the forked conversation.
+   */
+  forkUnlocked(options: {
+    conversationId: string;
+    requestId: string;
+    title: string;
+    forkConversationId?: string | undefined;
+    select?: boolean | undefined;
+  }): Promise<ConversationMetadata>;
+  /** Whether `conversationId` (or any child subagent of it) currently has pending/live work in the task graph. */
+  isWorking(conversationId: string): boolean;
   /** Give a conversation that still has the default title this one; an owner's rename always wins. */
   nameIfUntitled(conversationId: string, title: string): Promise<void>;
   /** Called after the first message of a conversation that still has the default title is admitted. Returns its removal. */
@@ -195,34 +213,87 @@ export default defineModule(ctx => {
     if (Object.keys(change).length) await conversation.configure(change, context);
   }
 
-  async function fork(conversationId: string, requestId: string, title: string) {
+  async function fork(
+    conversationId: string,
+    requestId: string,
+    title: string,
+    options: { forkConversationId?: string | undefined; select?: boolean | undefined } = {},
+  ) {
+    if (options.forkConversationId) {
+      const already = (await registry()).conversations.find(item => item.conversationId === options.forkConversationId && !item.parent);
+      if (already) {
+        if (options.select) {
+          await harness().commit(async tx => { (await tx.doc(Selection)).conversationId = already.conversationId; }, context);
+        }
+        return publicEntry(already);
+      }
+    }
+
     const { entry: source, conversation } = await find(conversationId);
+    const storedLedger = await ledger(conversation);
     const all = await requests(conversation);
     const index = all.findIndex(request => request.requestId === requestId);
     const cut = all[index];
+    const cutRaw = storedLedger.requests.find(item => item.requestId === requestId);
     if (!cut || cut.entry === undefined) throw new ModuleError('unknown_request');
-    if (all.some(request => request.status === 'pending')) throw new ModuleError('conversation_busy');
+    if (all.some(request => request.status === 'pending') || working.has(conversationId)) {
+      throw new ModuleError('conversation_busy');
+    }
+
     // The last entry before the message; a fork includes the entry it is made at.
     const at = (await conversation.entries({ maxEntryId: (cut.entry - 1) as EntryId }, 1, undefined, context)).items[0]?.id;
     // Requests that never reached the history (stopped while queued) have nothing to carry over.
-    const kept = all.slice(0, index).flatMap(({ requestId, message, images, files, status, entry }) => entry === undefined ? [] : [{
-      requestId,
-      message,
-      ...(images ? { images } : {}),
-      ...(files?.length ? { files } : {}),
-      inherited: { entry, status: status as Inherited['status'] },
-    }]);
-    const entry = { ...newEntry(randomUUID()), title: ConversationTitleSchema.parse(title), project: source.project ?? null };
+    const kept = all.slice(0, index).flatMap(item => {
+      if (item.entry === undefined) return [];
+      const raw = storedLedger.requests.find(r => r.requestId === item.requestId);
+      const snap: AdmittedSnapshot | undefined = raw?.snapshot ? {
+        ...(raw.snapshot.projectCwd !== undefined ? { projectCwd: raw.snapshot.projectCwd } : {}),
+        ...(raw.snapshot.model ? { model: raw.snapshot.model } : {}),
+        ...(raw.snapshot.thinkingLevel ? { thinkingLevel: raw.snapshot.thinkingLevel } : {}),
+      } : undefined;
+      return [{
+        requestId: item.requestId,
+        message: item.message,
+        ...(item.images ? { images: item.images } : {}),
+        ...(item.files?.length ? { files: item.files } : {}),
+        ...(snap ? { snapshot: snap } : {}),
+        inherited: { entry: item.entry, status: item.status as Inherited['status'] },
+      }];
+    });
+
+    const historicalCwd = cutRaw?.snapshot && 'projectCwd' in cutRaw.snapshot
+      ? (cutRaw.snapshot.projectCwd ?? null)
+      : (source.project?.cwd ?? null);
+    const forkId = options.forkConversationId ?? randomUUID();
+    const entry = {
+      ...newEntry(forkId),
+      title: ConversationTitleSchema.parse(title),
+      project: historicalCwd ? { cwd: historicalCwd, branch: null } : null,
+    };
+
+    const resolvedPreTurnModel = cutRaw?.snapshot?.model ? models().modelFor(cutRaw.snapshot.model) : models().modelFor(undefined);
+    const resolvedPreTurnThinking = models().thinkingFor(resolvedPreTurnModel, cutRaw?.snapshot?.thinkingLevel);
+
     const init = async (tx: Tx, nativeId: Conversation['id']) => {
       const created = await tx.doc(Admissions, nativeId);
       created.conversationId = entry.conversationId;
       created.requests.push(...kept);
-      const registry = await tx.doc(Registry);
-      RegistrySchema.parse(registry);
-      registry.conversations.push({ ...entry, nativeId });
-      // A fork keeps its source's agent; a conversation started fresh takes the project's directory.
-      if (at === undefined && entry.project) await configure(tx, nativeId, { cwd: entry.project.cwd });
+      const reg = await tx.doc(Registry);
+      RegistrySchema.parse(reg);
+      reg.conversations.push({ ...entry, nativeId });
+      if (options.select) {
+        (await tx.doc(Selection)).conversationId = entry.conversationId;
+      }
+      if (at === undefined) {
+        await configure(tx, nativeId, {
+          ...(entry.project ? { cwd: entry.project.cwd } : {}),
+          ...(resolvedPreTurnModel ? { model: resolvedPreTurnModel, thinkingLevel: resolvedPreTurnThinking } : {}),
+        });
+      } else if (historicalCwd !== (source.project?.cwd ?? null)) {
+        await configure(tx, nativeId, { cwd: historicalCwd });
+      }
     };
+
     const created = at === undefined
       ? await harness().createConversation({ ownership: { kind: 'ownerless' }, init }, context)
       : await conversation.fork(at, { ownership: { kind: 'ownerless' }, init }, context);
@@ -279,11 +350,18 @@ export default defineModule(ctx => {
         if (existing) return;
         if (entry.archived) throw new ModuleError('conversation_archived');
         first = doc.requests.length === 0 && entry.title === DEFAULT_TITLE;
+        const agentDoc = await tx.doc(AgentDoc, conversation.id);
+        const parsedThinking = ThinkingLevelSchema.safeParse(agentDoc.thinkingLevel);
         doc.requests.push({
           requestId: input.requestId,
           message: input.message,
           ...(input.images?.length ? { images: input.images.length } : {}),
           ...(input.files?.length ? { files: input.files } : {}),
+          snapshot: {
+            projectCwd: entry.project?.cwd ?? null,
+            ...(agentDoc.model ? { model: { provider: agentDoc.model.provider, modelId: agentDoc.model.modelId } } : {}),
+            ...(parsedThinking.success ? { thinkingLevel: parsedThinking.data } : {}),
+          },
         });
         entry.updatedAt = new Date().toISOString();
       }, context);
@@ -400,6 +478,10 @@ export default defineModule(ctx => {
         status,
       })),
       fork: (conversationId, requestId, title) => serialize(() => fork(conversationId, requestId, title)),
+      withMutationLock: operation => serialize(operation),
+      forkUnlocked: ({ conversationId, requestId, title, forkConversationId, select }) =>
+        fork(conversationId, requestId, title, { forkConversationId, select }),
+      isWorking: conversationId => working.has(conversationId),
       async child(tx, native, { parent, title, requestId, message }) {
         const index = await tx.doc(Registry);
         RegistrySchema.parse(index);

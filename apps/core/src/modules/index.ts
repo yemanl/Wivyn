@@ -11,6 +11,7 @@ import { modelsModule } from './models/index.js';
 import pins from './pins/index.js';
 import plan from './plan/index.js';
 import processes from './processes/index.js';
+import rewind from './rewind/index.js';
 import task from './task/index.js';
 import title from './title/index.js';
 import tools from './tools/index.js';
@@ -26,5 +27,5 @@ export function builtInModules({ env = process.env }: {
   /** Where Models reads the gateway configuration while `config.json` does not exist. */
   env?: NodeJS.ProcessEnv;
 } = {}): ModuleFactory[] {
-  return [context, memory, tools, todo, plan, ask, task, changes, mcp, web, skills, processes, modelsModule({ env }), pins, title, activity, conversations];
+  return [context, memory, tools, todo, plan, ask, task, changes, rewind, mcp, web, skills, processes, modelsModule({ env }), pins, title, activity, conversations];
 }

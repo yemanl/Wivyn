@@ -1867,6 +1867,214 @@ public struct ProviderStatus: Codable, Hashable, Sendable {
   }
 }
 
+public struct RewindApplyInput: Codable, Hashable, Sendable {
+  public var operationId: String
+  public var conversationId: String
+  public var requestId: String
+  public var previewToken: String
+  public var mode: WivynKit.RewindMode
+  public var conflictDecisions: [String: WivynKit.RewindConflictDecision]?
+
+  public init(operationId: String, conversationId: String, requestId: String, previewToken: String, mode: WivynKit.RewindMode, conflictDecisions: [String: WivynKit.RewindConflictDecision]? = nil) {
+    self.operationId = operationId
+    self.conversationId = conversationId
+    self.requestId = requestId
+    self.previewToken = previewToken
+    self.mode = mode
+    self.conflictDecisions = conflictDecisions
+  }
+
+  enum CodingKeys: String, CodingKey { case operationId; case conversationId; case requestId; case previewToken; case mode; case conflictDecisions }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    operationId = try container.decode(String.self, forKey: .operationId)
+    conversationId = try container.decode(String.self, forKey: .conversationId)
+    requestId = try container.decode(String.self, forKey: .requestId)
+    previewToken = try container.decode(String.self, forKey: .previewToken)
+    mode = try container.decode(WivynKit.RewindMode.self, forKey: .mode)
+    conflictDecisions = try container.decodeIfPresent([String: WivynKit.RewindConflictDecision].self, forKey: .conflictDecisions)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(operationId, forKey: .operationId)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(requestId, forKey: .requestId)
+    try container.encode(previewToken, forKey: .previewToken)
+    try container.encode(mode, forKey: .mode)
+    try container.encodeIfPresent(conflictDecisions, forKey: .conflictDecisions)
+  }
+}
+
+public struct RewindApplyResult: Codable, Hashable, Sendable {
+  public var operationId: String
+  public var forkedConversationId: String
+  public var restored: [String]
+  public var deleted: [String]
+  public var skipped: [String]
+
+  public init(operationId: String, forkedConversationId: String, restored: [String], deleted: [String], skipped: [String]) {
+    self.operationId = operationId
+    self.forkedConversationId = forkedConversationId
+    self.restored = restored
+    self.deleted = deleted
+    self.skipped = skipped
+  }
+
+  enum CodingKeys: String, CodingKey { case operationId; case forkedConversationId; case restored; case deleted; case skipped }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    operationId = try container.decode(String.self, forKey: .operationId)
+    forkedConversationId = try container.decode(String.self, forKey: .forkedConversationId)
+    restored = try container.decode([String].self, forKey: .restored)
+    deleted = try container.decode([String].self, forKey: .deleted)
+    skipped = try container.decode([String].self, forKey: .skipped)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(operationId, forKey: .operationId)
+    try container.encode(forkedConversationId, forKey: .forkedConversationId)
+    try container.encode(restored, forKey: .restored)
+    try container.encode(deleted, forKey: .deleted)
+    try container.encode(skipped, forKey: .skipped)
+  }
+}
+
+public enum RewindConflictDecision: String, Codable, Hashable, Sendable, CaseIterable {
+  case overwrite = "overwrite"
+  case skip = "skip"
+}
+
+public enum RewindMode: String, Codable, Hashable, Sendable, CaseIterable {
+  case conversationAndFiles = "conversation_and_files"
+  case conversationOnly = "conversation_only"
+}
+
+public struct RewindPreview: Codable, Hashable, Sendable {
+  public var conversationId: String
+  public var requestId: String
+  public var previewToken: String
+  public var undoneTurns: Int
+  public var files: [WivynKit.RewindPreviewFile]
+  public var hasUnknownEffects: Bool
+  public var hasRunningProcesses: Bool
+
+  public init(conversationId: String, requestId: String, previewToken: String, undoneTurns: Int, files: [WivynKit.RewindPreviewFile], hasUnknownEffects: Bool, hasRunningProcesses: Bool) {
+    self.conversationId = conversationId
+    self.requestId = requestId
+    self.previewToken = previewToken
+    self.undoneTurns = undoneTurns
+    self.files = files
+    self.hasUnknownEffects = hasUnknownEffects
+    self.hasRunningProcesses = hasRunningProcesses
+  }
+
+  enum CodingKeys: String, CodingKey { case conversationId; case requestId; case previewToken; case undoneTurns; case files; case hasUnknownEffects; case hasRunningProcesses }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    conversationId = try container.decode(String.self, forKey: .conversationId)
+    requestId = try container.decode(String.self, forKey: .requestId)
+    previewToken = try container.decode(String.self, forKey: .previewToken)
+    undoneTurns = try container.decode(Int.self, forKey: .undoneTurns)
+    files = try container.decode([WivynKit.RewindPreviewFile].self, forKey: .files)
+    hasUnknownEffects = try container.decode(Bool.self, forKey: .hasUnknownEffects)
+    hasRunningProcesses = try container.decode(Bool.self, forKey: .hasRunningProcesses)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(requestId, forKey: .requestId)
+    try container.encode(previewToken, forKey: .previewToken)
+    try container.encode(undoneTurns, forKey: .undoneTurns)
+    try container.encode(files, forKey: .files)
+    try container.encode(hasUnknownEffects, forKey: .hasUnknownEffects)
+    try container.encode(hasRunningProcesses, forKey: .hasRunningProcesses)
+  }
+}
+
+public struct RewindPreviewFile: Codable, Hashable, Sendable {
+  public var path: String
+  public var displayPath: String
+  public var action: Action
+  public var status: Status
+  public var reason: Reason?
+
+  public init(path: String, displayPath: String, action: Action, status: Status, reason: Reason? = nil) {
+    self.path = path
+    self.displayPath = displayPath
+    self.action = action
+    self.status = status
+    self.reason = reason
+  }
+
+  enum CodingKeys: String, CodingKey { case path; case displayPath; case action; case status; case reason }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    path = try container.decode(String.self, forKey: .path)
+    displayPath = try container.decode(String.self, forKey: .displayPath)
+    action = try container.decode(Action.self, forKey: .action)
+    status = try container.decode(Status.self, forKey: .status)
+    reason = try container.decodeIfPresent(Reason.self, forKey: .reason)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(path, forKey: .path)
+    try container.encode(displayPath, forKey: .displayPath)
+    try container.encode(action, forKey: .action)
+    try container.encode(status, forKey: .status)
+    try container.encodeIfPresent(reason, forKey: .reason)
+  }
+
+  public enum Action: String, Codable, Hashable, Sendable, CaseIterable {
+    case restore = "restore"
+    case delete = "delete"
+  }
+
+  public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
+    case clean = "clean"
+    case conflict = "conflict"
+    case incomplete = "incomplete"
+  }
+
+  public enum Reason: String, Codable, Hashable, Sendable, CaseIterable {
+    case externalEdit = "external_edit"
+    case priorUnknownCommand = "prior_unknown_command"
+    case missingBaseline = "missing_baseline"
+    case untrackablePath = "untrackable_path"
+  }
+}
+
+public struct RewindPreviewInput: Codable, Hashable, Sendable {
+  public var conversationId: String
+  public var requestId: String
+
+  public init(conversationId: String, requestId: String) {
+    self.conversationId = conversationId
+    self.requestId = requestId
+  }
+
+  enum CodingKeys: String, CodingKey { case conversationId; case requestId }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    conversationId = try container.decode(String.self, forKey: .conversationId)
+    requestId = try container.decode(String.self, forKey: .requestId)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(requestId, forKey: .requestId)
+  }
+}
+
 public struct SessionHit: Codable, Hashable, Sendable {
   public var conversationId: WivynKit.ConversationId
   public var title: String
@@ -3845,6 +4053,22 @@ public enum Modules {
           try container.encode(id, forKey: .id)
         }
       }
+    }
+  }
+
+  public enum Rewind {
+    public enum Preview: Method {
+      public static let module = "rewind"
+      public static let method = "preview"
+      public typealias Input = WivynKit.RewindPreviewInput
+      public typealias Output = WivynKit.RewindPreview
+    }
+
+    public enum Apply: Method {
+      public static let module = "rewind"
+      public static let method = "apply"
+      public typealias Input = WivynKit.RewindApplyInput
+      public typealias Output = WivynKit.RewindApplyResult
     }
   }
 
