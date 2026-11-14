@@ -75,6 +75,8 @@ export type ConversationsApi = {
   nameIfUntitled(conversationId: string, title: string): Promise<void>;
   /** Called after the first message of a conversation that still has the default title is admitted. Returns its removal. */
   onFirstMessage(listener: (conversationId: string, message: string) => void): () => void;
+  /** Called when one of the owner's conversations starts or stops working, its subagents included. Returns its removal. */
+  onWorking(listener: (conversationId: string, working: boolean) => void): () => void;
   /**
    * Make `native`, a conversation a Module has just created in `tx` for one of its calls, a child of `parent`: it gets a
    * public ID and `title`, and its first message is recorded under `requestId`, so its transcript reads like any other.
@@ -96,6 +98,7 @@ declare module '../../runtime/module.js' {
 export default defineModule(ctx => {
   const projects = projectList(join(ctx.home, 'projects.json'));
   const firstMessage = new Set<(conversationId: string, message: string) => void>();
+  const workingListeners = new Set<(conversationId: string, working: boolean) => void>();
   let mutations = Promise.resolve();
   let creations = Promise.resolve();
   let stopped = false;
@@ -392,7 +395,10 @@ export default defineModule(ctx => {
     }
     const flipped = [...next].filter(id => !working.has(id)).concat([...working].filter(id => !next.has(id)));
     working = next;
-    for (const id of flipped) changed(id);
+    for (const id of flipped) {
+      changed(id);
+      for (const listener of workingListeners) listener(id, next.has(id));
+    }
   }
   async function rootOf(native: Conversation['id']) {
     const { conversations: entries } = await registry();
@@ -506,6 +512,7 @@ export default defineModule(ctx => {
         if (named) changed(conversationId);
       }),
       onFirstMessage: listener => { firstMessage.add(listener); return () => firstMessage.delete(listener); },
+      onWorking: listener => { workingListeners.add(listener); return () => workingListeners.delete(listener); },
     } satisfies ConversationsApi,
     methods: serve(conversations, {
       list: () => serialize(async () => {

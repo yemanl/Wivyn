@@ -712,3 +712,72 @@ struct SuggestionPanel: View {
     .padding(6)
   }
 }
+
+// MARK: Background processes
+
+/// The background processes of this conversation: each command, how it stands, the tail of what it wrote and a way to
+/// end it. Read-only and small on purpose: a glance and a stop, not a terminal.
+struct ProcessesPanel: View {
+  let processes: [WivynKit.Process]
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        ForEach(Array(processes.enumerated()), id: \.element.id) { index, process in
+          if index > 0 { Hairline().padding(.vertical, 8) }
+          row(process)
+        }
+      }
+      .padding(12)
+    }
+    .scrollIndicators(.never)
+    .frame(width: 420)
+    .frame(maxHeight: 360)
+    .fixedSize(horizontal: false, vertical: true)
+    .onAppear { session.watchProcesses(true) }
+    .onDisappear { session.watchProcesses(false) }
+  }
+
+  private func row(_ process: WivynKit.Process) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(process.command.split(separator: "\n").first.map(String.init) ?? process.command)
+          .font(.system(size: Metrics.meta, design: .monospaced))
+          .foregroundStyle(Palette.ink)
+          .lineLimit(1)
+          .truncationMode(.tail)
+        Spacer(minLength: 6)
+        Tag(text: standing(process), tone: process.status == .running ? Palette.moss : Palette.ink3)
+        if process.status == .running {
+          Button("终止") { session.killProcess(process.id) }
+            .buttonStyle(QuietButton())
+            .accessibilityIdentifier("processes.kill.\(process.id)")
+        }
+      }
+      let tail = session.processTails[process.id]?.text ?? ""
+      if !tail.isEmpty {
+        Text(lastLines(tail))
+          .font(.system(size: 10.5, design: .monospaced))
+          .foregroundStyle(Palette.ink2)
+          .lineSpacing(1.5)
+          .textSelection(.enabled)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 8).padding(.vertical, 6)
+          .background(Palette.well, in: .rect(cornerRadius: 6))
+      }
+    }
+  }
+
+  private func standing(_ process: WivynKit.Process) -> String {
+    switch process.status {
+    case .running: "运行中"
+    case .killed: "已终止"
+    case .exited: process.exitCode.map { "退出 \($0)" } ?? "被信号结束"
+    }
+  }
+
+  private func lastLines(_ text: String) -> String {
+    text.split(separator: "\n", omittingEmptySubsequences: false).suffix(12).joined(separator: "\n").trimmingCharacters(in: .newlines)
+  }
+}

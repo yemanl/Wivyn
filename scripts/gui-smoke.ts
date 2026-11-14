@@ -3,7 +3,8 @@
  * Launches the isolated `UITest` build (`app.wivyn.Wivyn.uitest`) in the background (`delivery_mode: "background"`,
  * zero focus steal) against a deterministic loopback OpenAI-compatible fixture server and temporary `home`/`data`/`cwd`
  * directories, verifying first-run model setup, channel-isolated Skill draft paths, streaming, stop/cancel, failure +
- * retry, conversation switching, turn changes + rewind, `USER.md` editing, and clean quit + relaunch recovery.
+ * retry, conversation switching, turn changes + rewind, the background process capsule, closing and reopening the window
+ * on one core, `USER.md` editing, and clean quit + relaunch recovery.
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -158,6 +159,18 @@ async function startFixtureGateway(rewindTarget: string) {
       res.end('data: [DONE]\n\n');
       return;
     }
+    if (lastUserText.includes('TURN-6')) {
+      if (body.messages?.at(-1)?.role === 'tool') {
+        res.write(chunk({ role: 'assistant', content: '进程已启动。' }));
+        res.write(chunk({}, 'stop'));
+      } else {
+        const args = JSON.stringify({ command: 'i=0; while true; do i=$((i+1)); echo "tick $i"; sleep 0.2; done' });
+        res.write(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_process', type: 'function', function: { name: 'process_start', arguments: args } }] }));
+        res.write(chunk({}, 'tool_calls'));
+      }
+      res.end('data: [DONE]\n\n');
+      return;
+    }
     if (lastUserText.includes('TURN-2')) {
       res.write(chunk({ role: 'assistant', content: '正在写到一半…' }));
       heldResponses.add(res);
@@ -229,6 +242,23 @@ async function launchIsolatedApp(): Promise<{ pid: number; windowId: number }> {
   throw new Error(`Timed out waiting for window of pid ${currentPid}`);
 }
 
+/** The core child of the app, which must stay the one core across window close and reopen. */
+async function corePid(appPid: number): Promise<number> {
+  const { stdout } = await execFileAsync('pgrep', ['-P', String(appPid)]).catch(() => ({ stdout: '' }));
+  const pids = stdout.split('\n').map(Number).filter(Boolean);
+  assert.equal(pids.length, 1, `exactly one core child of Wivyn, found ${pids.length}`);
+  return pids[0]!;
+}
+
+async function waitForNewWindow(appPid: number): Promise<number> {
+  for (let i = 0; i < 40; i++) {
+    const win = (await cua<{ windows?: { window_id: number }[] }>('list_windows', { pid: appPid, session })).windows?.[0];
+    if (win?.window_id) return win.window_id;
+    await sleep(150);
+  }
+  throw new Error(`Timed out waiting for a reopened window of pid ${appPid}`);
+}
+
 async function readWindow(pid: number, windowId: number, query?: string): Promise<WindowState> {
   const state = await cua<WindowState>('get_window_state', {
     pid,
@@ -257,12 +287,23 @@ async function waitForWindow<T>(
 ): Promise<{ state: WindowState; value: T }> {
   const deadline = Date.now() + timeoutMs;
   let lastState: WindowState = {};
+  let unresolved: unknown;
   while (Date.now() < deadline) {
-    lastState = await readWindow(pid, windowId, query);
+    try {
+      lastState = await readWindow(pid, windowId, query);
+      unresolved = undefined;
+    } catch (error) {
+      // A window that just opened has no accessibility element for a moment; only a lasting gap is a failure.
+      if (!(error instanceof Error && error.message.includes('ax_window_unresolved'))) throw error;
+      unresolved = error;
+      await sleep(200);
+      continue;
+    }
     const result = check(lastState);
     if (result) return { state: lastState, value: result };
     await sleep(200);
   }
+  if (unresolved) throw unresolved;
   throw new Error(`Timed out waiting for ${description}.\nLast AX tree:\n${lastState.tree_markdown ?? '(empty)'}`);
 }
 
@@ -438,6 +479,20 @@ try {
   );
   assert.equal(await readFile(rewindTarget, 'utf8'), 'smoke-v0\n', 'Rewind restored the file');
 
+  // 6c. A background process shows as a capsule beside the composer; its panel shows the output and kills it.
+  await sendComposerMessage(pid, windowId, 'TURN-6');
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('进程已启动。'), 'Turn 6 reply after process_start', 10_000);
+  await clickId(pid, windowId, 'composer.processes', 8_000);
+  const { value: processId } = await waitForWindow(
+    pid,
+    windowId,
+    s => (s.tree_markdown ?? '').includes('tick') ? /\bid=processes\.kill\.(p-[0-9a-f]{8})/.exec(s.tree_markdown ?? '')?.[1] : null,
+    'process panel with live output',
+    8_000,
+  );
+  await clickId(pid, windowId, `processes.kill.${processId}`, 5_000);
+  await waitForWindow(pid, windowId, s => !findTokenById(s, 'composer.processes') ? true : null, 'capsule gone after kill', 8_000);
+
   // 7. Memory USER.md edit & persistence.
   await clickId(pid, windowId, 'sidebar.memory', 5_000);
   const { state: memNow } = await waitForWindow(
@@ -460,6 +515,19 @@ try {
   while (Date.now() < memDeadline && !existsSync(userMdPath)) await sleep(150);
   assert.ok((await readFile(userMdPath, 'utf8')).includes('PREF-CONCISE'), 'USER.md persisted in isolated home');
 
+  // 7b. Closing the window leaves Wivyn and its one core running; coming back opens a window on the same session.
+  const coreBefore = await corePid(pid);
+  await cua('hotkey', { target: { kind: 'window', pid, window_id: windowId }, keys: ['cmd', 'w'], session });
+  const closedDeadline = Date.now() + 5_000;
+  while (Date.now() < closedDeadline && (await cua<{ windows?: unknown[] }>('list_windows', { pid, session })).windows?.length) await sleep(150);
+  await sleep(500);
+  assert.ok(alive(pid), 'Wivyn keeps running after its window closes');
+  assert.equal(await corePid(pid), coreBefore, 'the core keeps running after the window closes');
+  await cua('launch_app', { name: appPath, session });
+  windowId = await waitForNewWindow(pid);
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('PREF-CONCISE') || (s.tree_markdown ?? '').includes('第二段会话的独立回复。'), 'reopened window on the same session', 10_000);
+  assert.equal(await corePid(pid), coreBefore, 'reopening reuses the one core');
+
   // 8. Clean quit, lock release, and relaunch recovery.
   await quitAppCleanly(pid, windowId);
   currentPid = 0;
@@ -473,7 +541,7 @@ try {
 
   await quitAppCleanly(pid, windowId);
   currentPid = 0;
-  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, memory edit, and relaunch recovery verified in background.');
+  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, memory edit, and relaunch recovery verified in background.');
 } finally {
   if (currentPid && alive(currentPid)) {
     try { process.kill(currentPid, 'SIGTERM'); } catch {}

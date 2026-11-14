@@ -18,7 +18,7 @@ struct Composer: View {
   /// The tray runs this far past the reading column on each side.
   static let bleed: CGFloat = 14
 
-  private enum Panel { case project, context, model, thinking }
+  private enum Panel { case project, context, processes, model, thinking }
 
   @Environment(Session.self) private var session
   @State private var attachmentNotice: String?
@@ -258,6 +258,20 @@ struct Composer: View {
         }
         .accessibilityLabel("上下文")
         .floating(panel == .context, close: close) { ContextPanel(context: context) }
+      }
+
+      // Only while something runs: no process, no capsule.
+      let liveProcesses = conversation.processes.filter { $0.status == .running }.count
+      if liveProcesses > 0 {
+        RailRule()
+        RailButton(active: panel == .processes, help: "后台进程：看输出、终止", action: { toggle(.processes) }) {
+          Circle().fill(Palette.moss).frame(width: 5, height: 5)
+          Text("\(liveProcesses) 个进程").monospacedDigit()
+        }
+        .accessibilityLabel("\(liveProcesses) 个后台进程")
+        .accessibilityIdentifier("composer.processes")
+        .floating(panel == .processes, close: close) { ProcessesPanel(processes: conversation.processes) }
+        .transition(.mist(blur: 3, scale: 0.9))
       }
 
       Spacer(minLength: 8)

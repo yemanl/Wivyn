@@ -8,7 +8,8 @@ struct ContentView: View {
   @Environment(Session.self) private var session
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.appearsActive) private var appearsActive
-  @State private var docked = true
+  private var docked: Bool { session.sidebarDocked }
+  @Environment(\.openWindow) private var openWindow
   @State private var peeking = false
   @State private var workClock = SidebarWorkClock()
 
@@ -46,7 +47,12 @@ struct ContentView: View {
     .ignoresSafeArea()
     .tint(Palette.wisteria)
     .environment(workClock)
-    .onAppear { workClock.setRunning(animateWork) }
+    .background { MainWindow.Tracker() }
+    .background { if !session.design && !Session.isolatedTest { WindowFrameKeeper() } }
+    .onAppear {
+      workClock.setRunning(animateWork)
+      session.openMainWindow = { [openWindow] in openWindow(id: "main") }
+    }
     .onChange(of: animateWork, initial: true) { _, running in workClock.setRunning(running) }
     .onDisappear { workClock.setRunning(false) }
     .animation(Motion.reveal, value: docked)
@@ -66,7 +72,7 @@ struct ContentView: View {
   private var titleStrip: some View {
     HStack(spacing: 0) {
       Button {
-        docked.toggle()
+        session.sidebarDocked.toggle()
         peeking = false
       } label: {
         Image(systemName: "sidebar.left").font(.system(size: 13))

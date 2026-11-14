@@ -1,0 +1,38 @@
+import CoreGraphics
+import Testing
+import WivynKit
+
+private func notice(_ kind: Notice.Kind, _ id: String = "e1", conversation: String = "c1", ms: Int? = nil) -> Notice {
+  Notice(eventId: "\(kind.rawValue):\(id)", conversationId: conversation, requestId: "00000000-0000-4000-8000-000000000001", kind: kind, durationMs: ms)
+}
+
+@Test func noticeGateNotifiesOnceAndNeverAboutTheConversationInFront() {
+  var gate = NoticeGate()
+  do { let admitted = gate.admit(notice(.waitingAsk), enabled: true, viewing: nil); #expect(admitted) }
+  do { let admitted = gate.admit(notice(.waitingAsk), enabled: true, viewing: nil); #expect(!admitted, "a replay after a core restart does not notify again") }
+  do { let admitted = gate.admit(notice(.failed, "e2"), enabled: true, viewing: "c1"); #expect(!admitted, "the owner is looking at it") }
+  do { let admitted = gate.admit(notice(.failed, "e2"), enabled: true, viewing: nil); #expect(!admitted, "decided once, even when declined") }
+  do { let admitted = gate.admit(notice(.planReady, "e3"), enabled: true, viewing: "c2"); #expect(admitted) }
+  do { let admitted = gate.admit(notice(.failed, "e4"), enabled: false, viewing: nil); #expect(!admitted) }
+}
+
+@Test func noticeGateNotifiesACompletedTurnOnlyWhenItWasLong() {
+  var gate = NoticeGate()
+  do { let admitted = gate.admit(notice(.completed, "short", ms: NoticeGate.longTurnMs - 1), enabled: true, viewing: nil); #expect(!admitted) }
+  do { let admitted = gate.admit(notice(.completed, "long", ms: NoticeGate.longTurnMs), enabled: true, viewing: nil); #expect(admitted) }
+}
+
+@Test func windowPlacementBringsAWindowFromAGoneDisplayOntoOneThatIsThere() {
+  let laptop = CGRect(x: 0, y: 0, width: 1440, height: 875)
+  let external = CGRect(x: 1440, y: 0, width: 2560, height: 1415)
+  let minimum = CGSize(width: 400, height: 300)
+  let onExternal = CGRect(x: 2000, y: 200, width: 1600, height: 1000)
+
+  #expect(WindowPlacement.fitted(onExternal, screens: [laptop, external], minimum: minimum) == onExternal)
+  let back = WindowPlacement.fitted(onExternal, screens: [laptop], minimum: minimum)!
+  #expect(laptop.contains(back))
+  #expect(back.size == CGSize(width: 1440, height: 875))
+  let straddling = CGRect(x: 1200, y: 100, width: 800, height: 600)
+  #expect(WindowPlacement.fitted(straddling, screens: [laptop, external], minimum: minimum) == CGRect(x: 1440, y: 100, width: 800, height: 600))
+  #expect(WindowPlacement.fitted(CGRect(x: 0, y: 0, width: 10, height: 10), screens: [laptop], minimum: minimum) == nil)
+}

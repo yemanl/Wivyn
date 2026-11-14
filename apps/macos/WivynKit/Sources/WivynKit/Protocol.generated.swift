@@ -1491,6 +1491,49 @@ public struct ModelStatusValue: Codable, Hashable, Sendable {
 
 public typealias ModelStatus = ModelStatusValue?
 
+public struct Notice: Codable, Hashable, Sendable {
+  public var eventId: String
+  public var conversationId: WivynKit.ConversationId
+  public var requestId: String
+  public var kind: Kind
+  public var durationMs: Int?
+
+  public init(eventId: String, conversationId: WivynKit.ConversationId, requestId: String, kind: Kind, durationMs: Int? = nil) {
+    self.eventId = eventId
+    self.conversationId = conversationId
+    self.requestId = requestId
+    self.kind = kind
+    self.durationMs = durationMs
+  }
+
+  enum CodingKeys: String, CodingKey { case eventId; case conversationId; case requestId; case kind; case durationMs }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    eventId = try container.decode(String.self, forKey: .eventId)
+    conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
+    requestId = try container.decode(String.self, forKey: .requestId)
+    kind = try container.decode(Kind.self, forKey: .kind)
+    durationMs = try container.decodeIfPresent(Int.self, forKey: .durationMs)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(eventId, forKey: .eventId)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(requestId, forKey: .requestId)
+    try container.encode(kind, forKey: .kind)
+    try container.encodeIfPresent(durationMs, forKey: .durationMs)
+  }
+
+  public enum Kind: String, Codable, Hashable, Sendable, CaseIterable {
+    case completed = "completed"
+    case failed = "failed"
+    case waitingAsk = "waiting_ask"
+    case planReady = "plan_ready"
+  }
+}
+
 public struct OpenLinkRequest: Codable, Hashable, Sendable {
   public var target: String
 
@@ -3782,6 +3825,14 @@ public enum Modules {
           try container.encode(thinking, forKey: .thinking)
         }
       }
+    }
+  }
+
+  public enum Notifications {
+    public enum PostedEvent: Event {
+      public static let module = "notifications"
+      public static let event = "posted"
+      public typealias Payload = WivynKit.Notice
     }
   }
 

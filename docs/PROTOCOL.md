@@ -30,6 +30,7 @@ A built-in module's methods and events are declared once in `packages/protocol/s
 | `models` | The core | `readiness`, `settings`, `save`, `discover`, `test`, `composer`, `choose`, `thinking` | |
 | `pins` | The core | `read`, `set`, `reorder` | |
 | `activity` | The core | `attach`, `poll`, `detach` | |
+| `notifications` | The core | | `posted` |
 | `ask` | The core | `answer` | |
 | `skills` | The core | `list`, `read` | |
 | `mcp` | The core | `list`, `save`, `remove` | |
@@ -182,6 +183,10 @@ A `task` call (`TaskArgumentsSchema` in [task.ts](../packages/protocol/src/modul
 `changes.list({ conversationId })` ([changes.ts](../packages/protocol/src/modules/changes.ts)) returns `{ conversationId, turns }`, one `TurnChangesSummary` (`{ requestId, files, hasUnknownEffects }`) per turn with controlled file changes or `unknown`-effect commands; `changes.changed` announces updates.
 
 `rewind.preview({ conversationId, requestId })` ([rewind.ts](../packages/protocol/src/modules/rewind.ts)) compares current disk state against each file's expected `postState` across `requestId` and later turns, returning `{ conversationId, requestId, previewToken, undoneTurns, files, hasUnknownEffects, hasRunningProcesses }` (`status`: `clean` | `conflict` | `incomplete`). `rewind.apply({ operationId, conversationId, requestId, previewToken, mode, conflictDecisions? })` validates `previewToken` and per-path decisions under `conversations.withMutationLock` and `changes.withPathLocks`, restores/deletes files via an idempotent journal (`RewindJournalDoc`), forks a new conversation before `requestId` while keeping the original intact, and selects the fork.
+
+## Notifications (WIVYN-111)
+
+`notifications.posted` ([notifications.ts](../packages/protocol/src/modules/notifications.ts)) is a `Notice`: `{ eventId, conversationId, requestId, kind, durationMs? }` about one of the owner's root conversations, never a subagent's. `kind` is `completed` or `failed` when a turn settles (a stopped turn is never announced, and a turn that ended by handing in a plan is announced only as `plan_ready`), `waiting_ask` while `ask_owner` waits, or `plan_ready`. The core reads every conversation's working state, not the one attached activity stream, so conversations off screen are covered. `eventId` is the same whenever the same thing is announced again, as after a restart replays it; the app notifies once per `eventId`, never about the conversation in front of the owner, and for `completed` only after a turn of 15 seconds or more.
 
 ## Background processes (WIVYN-72)
 

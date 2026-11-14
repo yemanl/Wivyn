@@ -8,13 +8,14 @@ struct WivynApp: App {
   @AppStorage(Appearance.key) private var appearance = Appearance.system
 
   var body: some Scene {
-    WindowGroup(session.runtimePaths.channel.productName) {
+    WindowGroup(session.runtimePaths.channel.productName, id: "main") {
       ContentView()
         .environment(session)
         .task { await session.start() }
         // `-look` only decides how the app opens; the owner's choice in Settings still applies after that.
         .onAppear {
           appDelegate.session = session
+          session.attachDesktop()
           (UserDefaults.standard.string(forKey: "look").flatMap(Appearance.init(rawValue:)) ?? appearance).apply()
         }
         .onChange(of: appearance) { appearance.apply() }
@@ -44,6 +45,14 @@ struct WivynApp: App {
 final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
   weak var session: Session?
   private var shuttingDown = false
+
+  /// Before launch finishes, so a notification click that launched Wivyn reaches the center's delegate.
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    (Session.notifier as? SystemNotificationBackend)?.install()
+  }
+
+  /// Closing the window leaves Wivyn and its core running; the Dock, the shortcut or a notification brings it back.
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard !shuttingDown, let session, !session.design else { return .terminateNow }

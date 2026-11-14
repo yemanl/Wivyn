@@ -8,6 +8,7 @@ import memory from './memory/index.js';
 import mcp from './mcp/index.js';
 import context from './context/index.js';
 import { modelsModule } from './models/index.js';
+import notifications from './notifications/index.js';
 import pins from './pins/index.js';
 import plan from './plan/index.js';
 import processes from './processes/index.js';
@@ -27,5 +28,5 @@ export function builtInModules({ env = process.env }: {
   /** Where Models reads the gateway configuration while `config.json` does not exist. */
   env?: NodeJS.ProcessEnv;
 } = {}): ModuleFactory[] {
-  return [context, memory, tools, todo, plan, ask, task, changes, rewind, mcp, web, skills, processes, modelsModule({ env }), pins, title, activity, conversations];
+  return [context, memory, tools, todo, plan, ask, task, changes, rewind, mcp, web, skills, processes, modelsModule({ env }), pins, title, notifications, activity, conversations];
 }

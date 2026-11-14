@@ -44,6 +44,7 @@ struct SettingsPages: View {
   var body: some View {
     Group {
       switch session.section {
+      case .general: GeneralSettings()
       case .appearance: AppearanceSettings()
       case .models: ModelSettingsPage()
       case .skills: SkillSettings()

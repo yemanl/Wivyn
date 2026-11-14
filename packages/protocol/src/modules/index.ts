@@ -11,6 +11,7 @@ export * from './mcp.js';
 export * from './web.js';
 export * from './skills.js';
 export * from './processes.js';
+export * from './notifications.js';
 export * from './models.js';
 export * from './pins.js';
 export * from './activity.js';

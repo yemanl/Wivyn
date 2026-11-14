@@ -63,6 +63,7 @@ In install order, which is the order of their prompt sections and tools:
 | `models` | Model configuration, readiness, discovery and probes; provides the models to the harness | `models.ts` |
 | `pins` | Pinned conversations and their order | `pins.ts` |
 | `title` | Names a new conversation from its first message | none |
+| `notifications` | Announces finished, failed and waiting turns of every conversation for system notifications | `notifications.ts` |
 | `activity` | The live tool activity of the conversation on screen | `activity.ts` |
 | `conversations` | The registry, admission, the transcript, cancel and the owner's selection | `conversations/` |
 

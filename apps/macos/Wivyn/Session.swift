@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import WivynKit
@@ -9,6 +10,8 @@ struct Conversation {
   var todos: [Todo] = []
   var plan: PlanState?
   var turnChanges: [String: TurnChangesSummary] = [:]
+  /// The background processes Wivyn started here, a subagent's included, newest first.
+  var processes: [WivynKit.Process] = []
   /// What the composer offers: the models, the one this conversation uses and how full its context is.
   var composer: ComposerValue?
   /// The Skills a message can ask for with `/name`.
@@ -49,7 +52,7 @@ final class Session {
   private(set) var conversations: [ConversationMetadata] = []
   private(set) var projects: [SidebarProject] = []
   var sidebarError: String?
-  private static var isolatedTest: Bool {
+  static var isolatedTest: Bool {
     ProcessInfo.processInfo.environment["WIVYN_ISOLATED_TEST"] == "1"
       || Bundle.main.bundleIdentifier == "app.wivyn.Wivyn.uitest"
   }
@@ -85,6 +88,7 @@ final class Session {
       }
       guard selection != oldValue else { return }
       rewindSheet = nil
+      processTails = [:]
       if let selection {
         consumePendingDraft(into: selection)
       }
@@ -107,6 +111,36 @@ final class Session {
   private(set) var core: Core?
   /// Sample data instead of a core: `-design YES`.
   let design = UserDefaults.standard.bool(forKey: "design")
+  /// The system's notification center for a real Wivyn; nothing for tests and sample data, decided before the center
+  /// is ever touched.
+  static let notifier: NotificationBackend = UserDefaults.standard.bool(forKey: "design") || isolatedTest
+    ? NoOpNotificationBackend() : SystemNotificationBackend()
+  /// Owner preferences kept per channel: each channel is its own bundle, so Stable and Nightly never share them.
+  private static var remembers: Bool { !UserDefaults.standard.bool(forKey: "design") && !isolatedTest }
+  var notificationsEnabled = UserDefaults.standard.object(forKey: "notifications.enabled") as? Bool ?? true {
+    didSet { if Self.remembers { UserDefaults.standard.set(notificationsEnabled, forKey: "notifications.enabled") } }
+  }
+  var hotKeyEnabled = Session.remembers && UserDefaults.standard.bool(forKey: "hotKey.enabled") {
+    didSet {
+      if Self.remembers { UserDefaults.standard.set(hotKeyEnabled, forKey: "hotKey.enabled") }
+      applyHotKey()
+    }
+  }
+  var hotKeyCombo = UserDefaults.standard.data(forKey: "hotKey.combo").flatMap { try? JSONDecoder().decode(HotKeyCombo.self, from: $0) } ?? GlobalHotKey.defaultCombo {
+    didSet {
+      if Self.remembers { UserDefaults.standard.set(try? JSONEncoder().encode(hotKeyCombo), forKey: "hotKey.combo") }
+      applyHotKey()
+    }
+  }
+  /// The combination is held by another app, so it is not Wivyn's.
+  private(set) var hotKeyTaken = false
+  var sidebarDocked = !Session.remembers || UserDefaults.standard.object(forKey: "sidebar.docked") as? Bool ?? true {
+    didSet { if Self.remembers { UserDefaults.standard.set(sidebarDocked, forKey: "sidebar.docked") } }
+  }
+  /// Opens a new main window after the owner closed the last one; set by the window, which has SwiftUI's action.
+  @ObservationIgnored var openMainWindow: (() -> Void)?
+  @ObservationIgnored private let hotKey = GlobalHotKey()
+  @ObservationIgnored private var noticeGate = NoticeGate()
   let runtimePaths = CoreCommand.runtimePaths()
 
   private let supervisor: CoreSupervisor
@@ -293,6 +327,10 @@ final class Session {
   }
 
   private func handleCoreEvent(_ event: Core.RawEvent, from core: Core, connectionGeneration: Int) async {
+    if let notice = event.decode(Modules.Notifications.PostedEvent.self) {
+      notify(notice)
+      return
+    }
     if event.module == "conversations", ["changed", "projectsChanged"].contains(event.event) {
       _ = try? await reload(from: core, connectionGeneration: connectionGeneration)
       if let payload = event.decode(Modules.Conversations.ChangedEvent.self),
@@ -314,6 +352,14 @@ final class Session {
         conversation.todos = todos.todos
       }
       wakePoll(refreshSnapshot: false)
+      return
+    }
+    if let payload = event.decode(Modules.Processes.ChangedEvent.self) {
+      if payload.conversationId == selection { await refreshProcesses(payload.conversationId, from: core) }
+      return
+    }
+    if let payload = event.decode(Modules.Processes.OutputEvent.self) {
+      if payload.conversationId == selection, watchingProcesses { await readProcessOutput(payload.id, in: payload.conversationId, from: core) }
       return
     }
     if let payload = event.decode(Modules.Changes.ChangedEvent.self),
@@ -728,6 +774,7 @@ final class Session {
     var todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
     var plan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
     var turnChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
+    let processes = try? await activeCore.call(Modules.Processes.List.self, .init(conversationId: conversationId))
     let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId))
     let skills = try? await activeCore.call(Modules.Skills.List.self, .init(conversationId: conversationId))
     guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
@@ -762,6 +809,7 @@ final class Session {
       todos: todos?.todos ?? [],
       plan: plan,
       turnChanges: Dictionary(uniqueKeysWithValues: (turnChanges?.turns ?? []).map { ($0.requestId, $0) }),
+      processes: processes?.processes ?? [],
       composer: composer,
       skills: skills ?? [],
       hasMoreHistory: transcriptState.hasMoreHistory,
@@ -1877,5 +1925,130 @@ final class Session {
     case "unknown_request": "找不到要回退到的那一轮。"
     default: "回退未能完成：\((error as? CoreError)?.code ?? error.localizedDescription)"
     }
+  }
+
+  // MARK: Background processes (WIVYN-111)
+
+  /// What the processes panel shows of each process's output: its latest characters, and where to read on from.
+  struct ProcessTail: Equatable {
+    var text = ""
+    var next = 0
+    static let keep = 6_000
+  }
+  private(set) var processTails: [String: ProcessTail] = [:]
+  /// The processes panel is open, so new output is read as it comes.
+  private(set) var watchingProcesses = false
+
+  func watchProcesses(_ on: Bool) {
+    watchingProcesses = on
+    guard on, let conversationId = selection, let activeCore = core else { return }
+    Task { [weak self] in
+      for process in self?.conversation.processes ?? [] {
+        await self?.readProcessOutput(process.id, in: conversationId, from: activeCore)
+      }
+    }
+  }
+
+  func killProcess(_ id: String) {
+    guard let conversationId = selection, let activeCore = core else { return }
+    Task { [weak self] in
+      _ = try? await activeCore.call(Modules.Processes.Kill.self, .init(conversationId: conversationId, id: id))
+      await self?.refreshProcesses(conversationId, from: activeCore)
+    }
+  }
+
+  private func refreshProcesses(_ conversationId: ConversationId, from activeCore: Core) async {
+    let token = fence.token()
+    guard let list = try? await activeCore.call(Modules.Processes.List.self, .init(conversationId: conversationId)),
+      isCurrent(activeCore, token)
+    else { return }
+    conversation.processes = list.processes
+  }
+
+  private func readProcessOutput(_ id: String, in conversationId: ConversationId, from activeCore: Core) async {
+    let token = fence.token()
+    let after = processTails[id]?.next
+    guard let output = try? await activeCore.call(Modules.Processes.Output.self, .init(conversationId: conversationId, id: id, after: after)),
+      isCurrent(activeCore, token)
+    else { return }
+    var tail = processTails[id] ?? ProcessTail()
+    guard after == tail.next || after == nil else { return }
+    tail.text = String((tail.text + output.text).suffix(ProcessTail.keep))
+    tail.next = output.next
+    processTails[id] = tail
+  }
+
+  // MARK: Desktop (WIVYN-111)
+
+  /// Wires the notifications, the global shortcut and the window to this session. Called once the window is up.
+  func attachDesktop() {
+    Self.notifier.onOpen = { [weak self] conversationId in self?.reveal(conversationId) }
+    hotKey.onPress = { [weak self] in self?.summon() }
+    applyHotKey()
+  }
+
+  private func applyHotKey() {
+    hotKeyTaken = !hotKey.register(hotKeyEnabled ? hotKeyCombo : nil)
+  }
+
+  /// The conversation the owner has in front of them now, if any: Wivyn active, its window up, on a conversation.
+  private var viewing: ConversationId? {
+    guard NSApp.isActive, let window = MainWindow.current, window.isVisible, !window.isMiniaturized, place == .conversation else { return nil }
+    return selection
+  }
+
+  private func notify(_ notice: Notice) {
+    guard noticeGate.admit(notice, enabled: notificationsEnabled, viewing: viewing) else { return }
+    let title = conversations.first { $0.conversationId == notice.conversationId }?.title ?? runtimePaths.channel.productName
+    let prefix = runtimePaths.channel == .nightly ? "[Nightly] " : ""
+    Self.notifier.post(id: notice.eventId, title: prefix + title, body: notice.kind.line, conversationId: notice.conversationId)
+  }
+
+  /// From a notification: Wivyn in front, on that conversation.
+  func reveal(_ conversationId: ConversationId) {
+    bringForward()
+    if conversations.contains(where: { $0.conversationId == conversationId }) { selection = conversationId }
+  }
+
+  /// The global shortcut: in front with the composer ready, or, when the owner is already typing there, out of the way.
+  func summon() {
+    if MainWindow.composerFocused {
+      NSApp.hide(nil)
+      return
+    }
+    bringForward()
+    if place != .conversation { place = .conversation }
+    focusComposer(attempts: 20)
+  }
+
+  private func bringForward() {
+    NSApp.unhide(nil)
+    NSApp.activate()
+    if let window = MainWindow.current {
+      if window.isMiniaturized { window.deminiaturize(nil) }
+      window.makeKeyAndOrderFront(nil)
+    } else {
+      openMainWindow?()
+    }
+  }
+
+  /// A window opened just now has no composer for a moment, so this looks again until it does.
+  private func focusComposer(attempts: Int) {
+    if let window = MainWindow.current, let input = Self.composer(in: window.contentView) {
+      window.makeFirstResponder(input)
+      return
+    }
+    guard attempts > 0 else { return }
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(50))
+      self?.focusComposer(attempts: attempts - 1)
+    }
+  }
+
+  private static func composer(in view: NSView?) -> NSView? {
+    guard let view else { return nil }
+    if view.accessibilityIdentifier() == "composer.input" { return view }
+    for child in view.subviews { if let found = composer(in: child) { return found } }
+    return nil
   }
 }

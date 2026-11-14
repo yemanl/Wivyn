@@ -3,13 +3,14 @@ import Observation
 import WivynKit
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-  case appearance, models, skills, mcp, web
+  case general, appearance, models, skills, mcp, web
   /// The motion sample page; on sample data only.
   case motion
   var id: Self { self }
 
   var title: String {
     switch self {
+    case .general: "通用"
     case .appearance: "外观"
     case .models: "模型"
     case .skills: "Skills"
@@ -21,6 +22,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
   var symbol: String {
     switch self {
+    case .general: "gearshape"
     case .appearance: "circle.lefthalf.filled"
     case .models: "sparkles"
     case .skills: "wand.and.stars"
