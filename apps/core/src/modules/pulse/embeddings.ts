@@ -1,43 +1,67 @@
 import { randomUUID } from 'node:crypto';
+import { setImmediate as yieldLoop } from 'node:timers/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { MindJobHandler } from './queue.js';
 import type { mindLog } from './log.js';
+export const CUE_OP_LIMIT=16;
+type Progress={model:string|null;stage:'cleanup'|'embed'|'weave';full:boolean;changed:string[];cursor:string|null};
 export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof mindLog>){
   function scan(){
     if(!ctx.has('models')||!ctx.has('memory'))return;
     const model=ctx.use('models').embeddingModel()?.fingerprint??null;
     const memory=ctx.use('memory');
-    const pending=model?memory.cues().some(cue=>cue.embedded?.model!==model||cue.embedded.textHash!==cue.textHash):memory.hasCueData();
+    const completed=Boolean(db.prepare("SELECT 1 FROM jobs WHERE kind='embed' AND state='done' AND json_extract(checkpoint,'$.model') IS ? AND json_extract(checkpoint,'$.stage')='weave' LIMIT 1").get(model));
+    const pending=model?memory.cues().some(cue=>cue.embedded?.model!==model||cue.embedded.textHash!==cue.textHash)||!completed&&memory.cues().length>0:memory.hasCueData();
     if(!pending)return;
-    const checkpoint=JSON.stringify({model});
-    if(db.prepare("SELECT 1 FROM jobs WHERE kind='embed' AND checkpoint=? AND state IN ('pending','running','failed')").get(checkpoint))return;
+    if(db.prepare("SELECT 1 FROM jobs WHERE kind='embed' AND json_extract(checkpoint,'$.model') IS ? AND state IN ('pending','running','failed')").get(model))return;
+    const full=model===null||!completed||!memory.cues().some(cue=>cue.embedded)||memory.cues().some(cue=>cue.embedded&&cue.embedded.model!==model);
+    const checkpoint=JSON.stringify({model,stage:full?'cleanup':'embed',full,changed:[],cursor:null} satisfies Progress);
     db.prepare("INSERT INTO jobs VALUES (?,'embed',NULL,NULL,NULL,?,'pending',0,?,?,?)").run(randomUUID(),checkpoint,ctx.now(),ctx.now(),ctx.now());
   }
   const handler:MindJobHandler={kind:'embed',async run(job){
     if(!ctx.has('models')||!ctx.has('memory'))return;
-    const model=job.model??null,models=ctx.use('models'),memory=ctx.use('memory');
+    const models=ctx.use('models'),memory=ctx.use('memory');
+    const progress=JSON.parse(String(db.prepare('SELECT checkpoint FROM jobs WHERE id=?').get(job.id)!.checkpoint)) as Progress;
+    const model=progress.model;
     const current=()=>models.embeddingModel()?.fingerprint??null;
-    if(current()!==model)return;
-    if(model===null){
-      const ops=memory.embedPlan({model,values:[],weave:false,now:ctx.now()});
-      if(ops.length)log.commit({origin:'tool',summary:'Removed optional cue vectors and similarity edges',ops});
-      return;
+    const active=()=>{job.signal.throwIfAborted();return current()===model;};
+    const checkpoint=()=>db.prepare('UPDATE jobs SET checkpoint=?,phase=?,updated_at=? WHERE id=?').run(JSON.stringify(progress),progress.cursor,ctx.now(),job.id);
+    if(!active())return;
+    if(progress.stage==='cleanup'){
+      while(active()){
+        const ops=memory.clearCuePlan(model,CUE_OP_LIMIT);
+        if(!ops.length)break;
+        log.commit({origin:'tool',summary:'Removed obsolete cue derivations',ops});
+        await yieldLoop();
+      }
+      if(!active()||model===null)return;
+      progress.stage='embed';checkpoint();
     }
-    while(true){
-      job.signal.throwIfAborted();
-      if(current()!==model)return;
-      const batch=memory.cues().filter(cue=>cue.embedded?.model!==model||cue.embedded.textHash!==cue.textHash).slice(0,32);
-      if(!batch.length)break;
-      const vectors=await models.embed(batch.map(cue=>cue.text),job.signal);
-      job.signal.throwIfAborted();
-      if(current()!==model)return;
-      if(!vectors)throw new Error('embedding_unavailable');
-      const ops=memory.embedPlan({model,values:batch.map((cue,index)=>({nodeId:cue.nodeId,textHash:cue.textHash,vector:vectors[index]!})),weave:false,now:ctx.now()});
-      if(ops.length)log.commit({origin:'tool',summary:'Embedded node titles and recall cues',ops});
+    if(model===null)return;
+    if(progress.stage==='embed'){
+      while(active()){
+        const batch=memory.cues().filter(cue=>cue.embedded?.model!==model||cue.embedded.textHash!==cue.textHash).slice(0,CUE_OP_LIMIT);
+        if(!batch.length)break;
+        // Persist the affected IDs before committing vectors, so a crash cannot lose incremental weaving work.
+        progress.changed=[...new Set([...progress.changed,...batch.map(cue=>cue.nodeId)])];checkpoint();
+        const vectors=await models.embed(batch.map(cue=>cue.text),job.signal);
+        if(!active())return;
+        if(!vectors)throw new Error('embedding_unavailable');
+        const ops=memory.embedPlan({model,values:batch.map((cue,index)=>({nodeId:cue.nodeId,textHash:cue.textHash,vector:vectors[index]!})),now:ctx.now()});
+        if(ops.length)log.commit({origin:'tool',summary:'Embedded node titles and recall cues',ops});
+        await yieldLoop();
+      }
+      if(!active())return;
+      progress.stage='weave';checkpoint();
     }
-    const ops=memory.embedPlan({model,values:[],weave:true,now:ctx.now()});
-    if(ops.length)log.commit({origin:'tool',summary:'Wove recall cue similarity edges',ops});
+    for await(const batch of memory.weaveBatches({model,nodeIds:progress.full?null:progress.changed,after:progress.cursor,now:ctx.now(),signal:job.signal})){
+      if(!active())return;
+      if(batch.ops.length>CUE_OP_LIMIT)throw new Error('cue_operation_limit');
+      if(batch.ops.length)log.commit({origin:'tool',summary:'Wove a bounded cue neighborhood',ops:batch.ops});
+      progress.cursor=batch.cursor;checkpoint();
+      await yieldLoop();
+    }
   }};
   return {scan,handler};
 }

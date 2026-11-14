@@ -48,8 +48,10 @@ test('cue embeddings are optional, weave top-eight edges offline, rebuild by fin
     await pulse.commit({origin:'owner',summary:'Body-only change',ops:[memoryOp('nodes',{...before,content:'A body-only revision'} as never,before as never)]});
     await pulse.drainDue();assert.equal(requests.length,1);
     const changed=db.prepare("SELECT * FROM nodes WHERE id='node-0'").get()!;
+    const weave=memory.weaveBatches;let incremental:readonly string[]|null=null;
+    memory.weaveBatches=async function*(input){incremental=input.nodeIds;yield* weave(input);};
     await pulse.commit({origin:'owner',summary:'Recall cue change',ops:[memoryOp('nodes',{...changed,when_to_recall:'A revised book cue'} as never,changed as never)]});
-    await pulse.drainDue();assert.equal(requests.length,2);assert.equal(requests[1]!.input.length,1);
+    await pulse.drainDue();assert.equal(requests.length,2);assert.equal(requests[1]!.input.length,1);assert.deepEqual(incremental,['node-0']);memory.weaveBatches=weave;
     const recalled=await memory.recall({text:'Semantically related but lexically absent'});
     assert.equal(recalled.length,12);assert.equal(requests.length,3);
     await core.models.save(configuration('embed-two'));
@@ -72,4 +74,35 @@ test('cue embeddings are optional, weave top-eight edges offline, rebuild by fin
     assert.equal(db.prepare("SELECT count(*) AS n FROM edges WHERE kind='similar_cue'").get()!.n,0);
     assert.equal(requests.length,4);
   }finally{await core.close();db.close();await server.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('weaving resumes its durable source cursor after SIGKILL and discards a switched model mid-rebuild',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'wivyn-weave-restart-'));
+  const {spawn}=await import('node:child_process');
+  const server=await gateway((body,res)=>{const input=(body as unknown as {input:string[]}).input;res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({data:input.map((_,index)=>({index,embedding:[1,0]}))}));});
+  let memory!:MemoryApi,pulse!:PulseApi;
+  const starts:(string|null)[]=[];
+  const extra=[defineModule(ctx=>({name:'fixture-weave-restart',start(){memory=ctx.use('memory');pulse=ctx.use('pulse');const original=memory.weaveBatches;memory.weaveBatches=async function*(input){starts.push(input.after);yield* original(input);};}}))];
+  const configuration=(model:string):ModelInput=>({providers:[{id:'fixture',name:'Fixture',baseUrl:`http://127.0.0.1:${server.port}/v1`,enabled:true,apiKey:'synthetic',models:[{id:'chat',contextWindow:8192,maxTokens:1024,reasoning:false,images:false}]}],defaultModel:{provider:'fixture',modelId:'chat'},compaction:{enabled:false,thresholdPercent:85},embedding:{provider:'fixture',modelId:model,dimensions:2}});
+  let core=await openCore(root,{now:()=>1000,extra});
+  const graph=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
+  const journal=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+  try{
+    await pulse.commit({origin:'owner',summary:'Crash fixture nodes',ops:Array.from({length:12},(_,i)=>memoryOp('nodes',nodeRow(`node-${String(i).padStart(2,'0')}`,{kind:'concept'})))});
+    await core.models.save(configuration('first'));await core.close();
+    await new Promise<void>((resolve,reject)=>{
+      const child=spawn(process.execPath,['--import','tsx','--conditions=development','apps/core/src/testing/mind-weave-crash.ts',root],{stdio:['ignore','ignore','pipe']});let errors='';child.stderr.on('data',data=>errors+=data);child.on('error',reject);child.on('exit',(code,signal)=>signal==='SIGKILL'?resolve():reject(new Error(`${code}: ${errors}`)));
+    });
+    const progress=JSON.parse(String(journal.prepare("SELECT checkpoint FROM jobs WHERE kind='embed' ORDER BY rowid DESC LIMIT 1").get()!.checkpoint));
+    assert.equal(progress.cursor,'node-02');assert.equal(graph.prepare("SELECT count(*) AS n FROM edges WHERE kind='similar_cue'").get()!.n,24);
+    core=await openCore(root,{now:()=>1000,extra});await pulse.drainDue();assert.equal(starts.at(-1),'node-02');
+    const expected=graph.prepare("SELECT src,dst,weight FROM edges WHERE kind='similar_cue' ORDER BY src,dst").all();assert.equal(expected.length,96);
+    const original=memory.weaveBatches;let switched=false;
+    memory.weaveBatches=async function*(input){for await(const batch of original(input)){yield batch;if(!switched){switched=true;await core.models.save(configuration('third'));}}};
+    await core.models.save(configuration('second'));await pulse.drainDue();assert.equal(switched,true);
+    await pulse.drainDue();
+    assert.equal(graph.prepare('SELECT count(DISTINCT model) AS n FROM cue_embeddings').get()!.n,1);
+    assert.deepEqual(graph.prepare("SELECT src,dst,weight FROM edges WHERE kind='similar_cue' ORDER BY src,dst").all(),expected);
+    const ids=graph.prepare('SELECT DISTINCT model FROM cue_embeddings').all();assert.equal(ids.length,1);
+  }finally{await core.close();graph.close();journal.close();await server.close();await rm(root,{recursive:true,force:true});}
 });

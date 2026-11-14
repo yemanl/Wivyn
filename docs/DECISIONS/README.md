@@ -24,3 +24,4 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0020: Self-contained macOS bundles, isolated channels and no plugin bundles, accepted](0020-packaging-and-channels.md)
 - [ADR-0021: Durable turn file evidence (first numbered 0016), superseded by changes and rewind](0021-turn-file-evidence.md)
 - [ADR-0022: A continuous mind with four coordinated modules, accepted](0022-mind.md)
+- [ADR-0023: Bounded cue weaving and derived row digests, accepted](0023-bounded-cue-weaving.md)

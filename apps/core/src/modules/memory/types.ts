@@ -41,7 +41,9 @@ export interface MemoryApi {
   cues(): readonly Cue[];
   hasCueData(): boolean;
   cueVectors(model: string): readonly { nodeId: string; vector: readonly number[] }[];
-  embedPlan(input: { model: string | null; values: readonly { nodeId: string; textHash: string; vector: readonly number[] }[]; weave: boolean; now: number }): readonly Op[];
+  embedPlan(input: { model: string; values: readonly { nodeId: string; textHash: string; vector: readonly number[] }[]; now: number }): readonly Op[];
+  clearCuePlan(model:string|null,limit:number):readonly Op[];
+  weaveBatches(input:{model:string;nodeIds:readonly string[]|null;after:string|null;now:number;signal:AbortSignal}):AsyncGenerator<{ops:readonly Op[];cursor:string},void>;
   search(query: string, options?: { project?: string; except?: string; limit?: number }): Promise<{ sessions: SessionHit[] }>;
   forgetting(target: ForgetTarget, now: number): { ops: readonly Op[]; nodeIds: readonly string[] };
   propose(input: unknown, context: MemoryEncodingContext): { ops: readonly Op[]; rejected: readonly Rejection[] };

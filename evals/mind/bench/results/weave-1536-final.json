@@ -1,0 +1,72 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "method": "1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.",
+  "results": [
+    {
+      "identical": false,
+      "single": false,
+      "nodes": 10000,
+      "dimensions": 1536,
+      "elapsedMs": 143003.754916,
+      "maxEventLoopGapMs": 30.36029199999757,
+      "maxCommitMs": 0,
+      "changesets": 0,
+      "operations": 0,
+      "sources": 10000,
+      "edges": 0,
+      "opLimit": 16,
+      "passes": true
+    },
+    {
+      "identical": false,
+      "single": true,
+      "nodes": 10000,
+      "dimensions": 1536,
+      "elapsedMs": 349.36945800000103,
+      "maxEventLoopGapMs": 12.375,
+      "maxCommitMs": 1.784125000005588,
+      "changesets": 1,
+      "operations": 1,
+      "sources": 1,
+      "edges": 1,
+      "opLimit": 16,
+      "passes": true
+    },
+    {
+      "identical": true,
+      "single": false,
+      "nodes": 10000,
+      "dimensions": 1536,
+      "elapsedMs": 17363.375333000004,
+      "maxEventLoopGapMs": 36.966207999998005,
+      "maxCommitMs": 23.315999999991618,
+      "changesets": 10000,
+      "operations": 80000,
+      "sources": 10000,
+      "edges": 80000,
+      "opLimit": 16,
+      "passes": true
+    },
+    {
+      "identical": true,
+      "single": true,
+      "nodes": 10000,
+      "dimensions": 1536,
+      "elapsedMs": 206.57033300001058,
+      "maxEventLoopGapMs": 3.9603749999951106,
+      "maxCommitMs": 2.9082500000076834,
+      "changesets": 1,
+      "operations": 8,
+      "sources": 1,
+      "edges": 79992,
+      "opLimit": 16,
+      "passes": true
+    }
+  ]
+}

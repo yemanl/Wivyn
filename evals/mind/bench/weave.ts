@@ -1,0 +1,61 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir, cpus, release, totalmem } from 'node:os';
+import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { setImmediate as yieldLoop } from 'node:timers/promises';
+import { openMemoryStore, memoryTables } from '../../../apps/core/src/modules/memory/store.js';
+import { memoryEmbeddings } from '../../../apps/core/src/modules/memory/embeddings.js';
+import { nodeRow } from '../../../apps/core/src/testing/memory-node.js';
+import { openEmotionStore } from '../../../apps/core/src/modules/emotion/store.js';
+import { openSelfStore } from '../../../apps/core/src/modules/self/store.js';
+import { QUEUE_SCHEMA } from '../../../apps/core/src/modules/pulse/queue.js';
+import { rowParticipant } from '../../../apps/core/src/runtime/mind-rows.js';
+import { openMindStore, APPLIED_SCHEMA } from '../../../apps/core/src/runtime/mind-store.js';
+import { mindLog, LOG_SCHEMA } from '../../../apps/core/src/modules/pulse/log.js';
+import { createHash } from 'node:crypto';
+const now=1794672000000,dimensions=1536,nodes=Number(process.env.WIVYN_BENCH_NODES??10000);
+const results:unknown[]=[];
+for(const identical of [false,true]){
+ const root=await mkdtemp(join(tmpdir(),'wivyn-weave-bench-'));
+ let store=await openMemoryStore(join(root,'memory'),()=>now);
+ const journal=await openMindStore(join(root,'pulse/pulse.sqlite'),[LOG_SCHEMA,QUEUE_SCHEMA,APPLIED_SCHEMA]);
+ const emotion=await openEmotionStore(join(root,'emotion'),()=>now),self=await openSelfStore(join(root,'self'),()=>now);
+ const pulse=rowParticipant(journal,'pulse',{},()=>now).participant;
+ try{
+  const columns=memoryTables.nodes.columns;
+  const insert=store.db.prepare(`INSERT INTO nodes(${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')})`);
+  const embed=store.db.prepare('INSERT INTO cue_embeddings VALUES (?,?,?,?,?)');
+  let seed=183;
+  const rng=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296*2-1;};
+  store.db.exec('BEGIN');
+  for(let i=0;i<nodes;i++){
+   const row=nodeRow(String(i).padStart(5,'0'),{kind:'concept',title:`Synthetic cue ${i}`,when_to_recall:'A shared synthetic topic'});
+   insert.run(...columns.map(k=>row[k as keyof typeof row] as string|number|null));
+   const vector=Buffer.alloc(dimensions*4);for(let d=0;d<dimensions;d++)vector.writeFloatLE(identical?1/Math.sqrt(dimensions):rng(),d*4);
+   const hash=createHash('sha256').update(`${row.title}\n${row.when_to_recall}`).digest();
+   embed.run(row.id,'synthetic-1536',dimensions,vector,hash);
+  }
+  store.db.exec('COMMIT');store.close();store=await openMemoryStore(join(root,'memory'),()=>now);
+  const embeddings=memoryEmbeddings(store),log=mindLog(journal,()=>[store.participant,emotion.participant,self.participant,pulse],()=>now);log.replay();
+  for(const single of [false,true]){
+   const cue=embeddings.cues()[0]!;
+   if(single){
+    const vector=identical?Array.from({length:dimensions},()=>-1/Math.sqrt(dimensions)):(()=>{const bytes=Buffer.from(store.db.prepare('SELECT vector FROM cue_embeddings ORDER BY node_id LIMIT 1 OFFSET 1').get()!.vector as Uint8Array);return Array.from({length:dimensions},(_,d)=>bytes.readFloatLE(d*4));})();
+    log.commit({origin:'tool',summary:'Synthetic changed vector outside weave timer',ops:embeddings.embedPlan({model:'synthetic-1536',values:[{nodeId:cue.nodeId,textHash:cue.textHash,vector}],now})});
+   }
+   let measuring=true,previous=performance.now(),maxGap=0,commitMax=0,changesets=0,operations=0,sources=0;
+   async function observe(){while(measuring){await yieldLoop();const at=performance.now();maxGap=Math.max(maxGap,at-previous);previous=at;}}
+   const jobId=`${identical}-${single}`;journal.prepare("INSERT INTO jobs VALUES (?,'embed',NULL,NULL,NULL,?,'running',0,?,?,?)").run(jobId,JSON.stringify({model:'synthetic-1536',cursor:null}),now,now,now);
+   const observer=observe(),start=performance.now();
+   for await(const batch of embeddings.weaveBatches({model:'synthetic-1536',nodeIds:single?[cue.nodeId]:null,after:null,now,signal:new AbortController().signal})){
+    if(batch.ops.length>16)throw new Error('operation_limit');
+    if(batch.ops.length){const at=performance.now();const committed=log.commit({origin:'tool',summary:'Synthetic bounded cue weave',ops:batch.ops});commitMax=Math.max(commitMax,performance.now()-at);if(committed.rejected.length)throw new Error('rejected_weave');changesets++;operations+=batch.ops.length;}
+    journal.prepare('UPDATE jobs SET phase=?,checkpoint=? WHERE id=?').run(batch.cursor,JSON.stringify({model:'synthetic-1536',cursor:batch.cursor}),jobId);
+    sources++;if(!single&&sources%1000===0)console.error(`progress identical=${identical} sources=${sources}/${nodes}`);
+   }
+   const elapsedMs=performance.now()-start;await yieldLoop();measuring=false;await observer;
+   const result={identical,single,nodes,dimensions,elapsedMs,maxEventLoopGapMs:maxGap,maxCommitMs:commitMax,changesets,operations,sources,edges:Number(store.db.prepare("SELECT count(*) AS n FROM edges WHERE kind='similar_cue'").get()!.n),opLimit:16,passes:maxGap<50};results.push(result);console.log(JSON.stringify(result));
+  }
+ }finally{store.close();emotion.close();self.close();journal.close();await rm(root,{recursive:true,force:true});}
+}
+await writeFile(process.argv[2]??'/tmp/wivyn-weave.json',JSON.stringify({machine:{cpu:cpus()[0]!.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},method:'1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.',results},null,2)+'\n');

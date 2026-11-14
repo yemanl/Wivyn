@@ -1,0 +1,20 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "nodes": 10000,
+  "dimensions": 32,
+  "edges": 80000,
+  "method": "Warm synthetic SQLite, production planner and journal validation/apply/digest; setImmediate heartbeat across planning and commit; no model/network or channel directories",
+  "planningMs": 62341.716,
+  "commitMs": 2600.4177500000005,
+  "planningMaxGapMs": 54.176833999999985,
+  "maxEventLoopGapMs": 2614.8668340000004,
+  "rejected": 0,
+  "targetMs": 50,
+  "passes": false
+}

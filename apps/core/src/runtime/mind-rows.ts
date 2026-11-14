@@ -1,9 +1,11 @@
+import { rowMerkle } from './mind-merkle.js';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { appliedThrough, applyOnce, canonical, hash } from './mind-store.js';
 import type { MindModule, MindParticipant, MindValue, Op, Rejection } from './mind.js';
 
 export type RowTable = { keys: readonly string[]; columns: readonly string[]; blobs?: readonly string[] };
-export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Record<string, RowTable>, now: () => number, changed: (ops: readonly Op[]) => void = () => {}) {
+export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Record<string, RowTable>, now: () => number, changed: (ops: readonly Op[]) => void = () => {}, incremental = false) {
+  const merkle=incremental?rowMerkle(db,tables):undefined;
   function table(op: Op) {
     const config = tables[op.op];
     if (!config) throw new Error('unknown_mind_operation');
@@ -85,10 +87,18 @@ export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Recor
     apply(record) {
       const ops = record.ops.filter(op => op.module === name);
       const fresh = appliedThrough(db) < record.seq;
-      applyOnce(db, record, now(), () => { for (const op of ops) write(op); }, digest);
+      try {
+        applyOnce(db, record, now(), () => { for (const op of ops) {
+          write(op);
+          if(merkle){const row=read(op);merkle.set(op.op,(row??op.before) as Record<string,unknown>,row!==null);}
+        } }, merkle?()=>merkle.digest():digest);
+      }catch(error){
+        if(merkle)for(const op of ops){const row=read(op);merkle.set(op.op,(row??op.after??op.before) as Record<string,unknown>,row!==null);}
+        throw error;
+      }
       if (fresh && ops.length) changed(ops);
     },
-    appliedThrough: () => appliedThrough(db), digest,
+    appliedThrough: () => appliedThrough(db), digest:merkle?()=>merkle.rebuild():digest,
   };
   return { participant, read };
 }

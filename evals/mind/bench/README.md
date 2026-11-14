@@ -128,3 +128,25 @@ The previous 32-dimensional weaving candidate measured 62,341.716 ms planning an
 Run `pnpm exec tsx --conditions=development evals/mind/bench/production.ts /tmp/inner-self.json --inner --owner-state`. The prior complete input workload is unchanged: seed 140, 10k nodes / 79,857 edges, 100 warmup / 500 timed calls, fresh injection rows outside each sample, warm real core/filesystem. Self is installed and a synthetic journaled owner state (energy -1, load 2, delivering) is current. This includes the owner-state SQLite read, expiry check, fixed-word rendering and the same 400-token budget, plus the existing complete contribution path. No model/network or IPC call is timed.
 
 Apple M4 / 10 cores / 16 GiB, Darwin 27.2.0, arm64, Node 22.22.3: **p50 2.807 ms, p95 3.285 ms**, 500/500 inner blocks returned. The unchanged **p95 <15 ms** gate passes. [Aggregate results](results/inner-self-production.json). This is one process sample, not a cold-start or long-history benchmark, and no performance improvement is claimed.
+
+
+## Bounded 1,536-dimensional weaving (WIVYN-183)
+
+Run `pnpm exec tsx --conditions=development evals/mind/bench/weave.ts /tmp/weave.json`. Seed 183, 10,000 nodes, 1,536 dense Float32 dimensions; independent signed-uniform vectors and a separate all-identical vector fixture. All dimensions participate in normalization and dot products. Each fixture measures full rebuilding and one changed source. Single-node vector mutation is journaled before timing; timing includes vector reads, normalization, planning, changeset validation/hash/append/application, memory Merkle digest plus real emotion/self/pulse participant applications and durable source-cursor updates. Pulse has empty truth tables in this isolated benchmark. A setImmediate heartbeat records the maximum scheduling interval, including GC and SQLite checkpoints. No model/network, IPC, channel directories or OS cache flush. No other local tests/benchmarks ran concurrently.
+
+Apple M4, 10 cores, 16 GiB, Darwin 27.2.0, Node 22.22.3. Final-code process sample:
+
+| Fixture | Longest event-loop gap | Total time | Changesets | Maximum commit |
+| --- | --- | --- | --- | --- |
+| Independent vectors, full rebuild | 30.360 ms | 143,003.755 ms | 0 (no neighbors >=0.75) | 0 ms |
+| Independent vectors, single update | 12.375 ms | 349.369 ms | 1 | 1.784 ms |
+| Identical vectors, full 80,000 edges | 36.966 ms | 17,363.375 ms | 10,000 | 23.316 ms |
+| Identical vectors, single update | 3.960 ms | 206.570 ms | 1 | 2.908 ms |
+
+The 16-operation cap covers up to eight removed/eight added edges; observed commit maxima are below 50 ms. Vector and cleanup batches use the same cap. Identical vectors share a candidate reservoir; single updates compare only that source. [Final aggregate](results/weave-1536-final.json).
+
+An earlier completed process with the same fixture and batch settings measured independent full rebuild **165,257.694 ms with a 62.666 ms maximum gap**, so the <50 ms whole-path target was not consistently met. Single update was 467.439 ms / 7.481 ms gap; identical full rebuild 15,788.368 ms / 18.203 ms gap / 10,000 changesets; identical single update 151.965 ms / 2.591 ms gap. [First aggregate](results/weave-1536-first.json). That process preceded the digest format tag; the independent full rebuild creates no changesets, so the tag does not explain its differing gap. Two samples are insufficient to attribute the pause precisely; allocation/GC and scheduler dispersion remain unresolved. **WIVYN-183 stays In Progress**, despite the final process passing all four cases. The threshold and fixtures were not changed.
+
+Correctness gates pass: SIGKILL after the third committed source resumes at that durable cursor and produces the same final neighbors; switching the model during a rebuild removes obsolete half-results; ordinary cue updates pass only changed source IDs; activate does not call embedding. Merkle persisted roots match full rebuilds after commits, rejected validation, compensation and reopen. [ADR-0023](../../../docs/DECISIONS/0023-bounded-cue-weaving.md) documents the derived digest and checkpoint design.
+
+The [retained 32-dimensional exploratory candidate](results/weave-candidate.json) is historical failure evidence only; it is not included in these 1,536-dimensional numbers.

@@ -45,7 +45,7 @@ export function nodeFromRow(row: Record<string, unknown>): MemoryNode {
   return Object.fromEntries(Object.entries(row).map(([k,v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), k === 'rewound' ? Boolean(v) : k === 'recent_access' ? JSON.parse(String(v)) : v])) as MemoryNode;
 }
 export async function openMemoryStore(directory: string, now: () => number) {
-  const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA, `CREATE TABLE evidence_order(conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY(conversation_id,request_id));`, 'ALTER TABLE tombstones DROP COLUMN simhash;']);
+  const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA, `CREATE TABLE evidence_order(conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY(conversation_id,request_id));`, 'ALTER TABLE tombstones DROP COLUMN simhash;', "CREATE INDEX cue_edges_kind ON edges(kind,src); CREATE INDEX cue_vectors_model ON cue_embeddings(model,node_id);"]);
   const triggers = new TriggerIndex();
   const listeners = new Set<(ops: readonly Op[]) => void>();
   function update(ops: readonly Op[]) {
@@ -53,12 +53,12 @@ export async function openMemoryStore(directory: string, now: () => number) {
       const row = (op.after ?? op.before) as Record<string, string>;
       triggers.update(row.term!, row.node_id!, op.after !== null);
     }
-    triggers.build();
+    if(ops.some(op=>op.op==='triggers'))triggers.build();
     for (const listener of listeners) listener(ops);
   }
   for (const row of db.prepare('SELECT * FROM triggers').all()) triggers.update(String(row.term), String(row.node_id), true);
   triggers.build();
-  const base = rowParticipant(db, 'memory', memoryTables, now, update);
+  const base = rowParticipant(db, 'memory', memoryTables, now, update, true);
   db.exec(`CREATE TRIGGER IF NOT EXISTS nodes_index_delete AFTER DELETE ON nodes BEGIN
     DELETE FROM nodes_fts WHERE rowid=old.rowid; DELETE FROM nodes_bi WHERE rowid=old.rowid; END;`);
   // The SQL function keeps derived indexes in the same transaction, including validation savepoints.
