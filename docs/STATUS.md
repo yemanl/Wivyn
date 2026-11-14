@@ -46,3 +46,5 @@ Wivyn runs as a native macOS app over the core ([ADR-0019](DECISIONS/0019-native
 `pnpm typecheck && pnpm test && pnpm build && pnpm run docs`, plus `pnpm smoke`, and for the native app `(cd apps/macos/WivynKit && swift test)`, `xcodebuild -project apps/macos/Wivyn.xcodeproj -scheme Wivyn build`, and `pnpm smoke:gui`.
 
 Pulse background reconciliation now reads histories only at startup and after settlement notifications; failed reads retry, and new evidence carries journaled global order without legacy history backfill (WIVYN-180). Isolated 100-session × 200-turn measurement observed zero history reads during 60 seconds idle; non-model handler p95 was 1.206/1.173 ms at 10/100 sessions. Similarity weaving remains pending WIVYN-183.
+
+Own compaction checkpoints now truncate tool output, segment oversized input, merge sanitized checkpoints and retry a failed call once. Long-dialogue real-model verification and deadline calibration remain blocked by the default provider's HTTP 403 (WIVYN-181); the existing 30-second limit is not a verified long-dialogue budget.

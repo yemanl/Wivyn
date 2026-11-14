@@ -38,7 +38,7 @@ for (const mode of ['success','failure','timeout'] as const) test(`compaction ${
     const {outcome}=(await harness.waitForTask(task,context)).state as {outcome:{status:string;result?:{submissionId?:string}}};
     assert.equal(outcome.status,'completed');
     if(outcome.result?.submissionId)await(await harness.submission(outcome.result.submissionId as never,context))!.wait(context);
-    assert.equal(sources.length,1);assert.equal(builtin,0);
+    assert.equal(sources.length,mode==='failure'?2:1);assert.equal(builtin,0);
     assert.doesNotMatch(sources[0]!,/PRIVATE_INJECTED_BODY|<inner>/);
     const view=await native.context(context);
     const summary=view.messages.map(m=>JSON.stringify(m)).find(m=>m.includes('<summary>'))!;
@@ -77,4 +77,30 @@ test('a persisted summary survives a restart before placement and bypasses a sec
     assert.match(aborted.summary,/Checkpoint produced without a model/);
     assert.equal(calls,1);
   }finally{await core.close();db.close();await model.close();await rm(root,{recursive:true,force:true});}
+});
+
+
+test('large checkpoints split, retry once, sanitize every stage and merge the previous checkpoint',async()=>{
+  const db=new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE summaries(cache_key TEXT PRIMARY KEY,summary TEXT,degraded INTEGER,created_at INTEGER);CREATE TABLE events(id TEXT PRIMARY KEY,kind TEXT,detail TEXT,at INTEGER)');
+  const inputs:string[]=[];let attempts=0;
+  const ctx={now:()=>1000,use:()=>({completionLimits:()=>({contextWindow:8192,maxTokens:1024}),complete:async(request:{input:string})=>{
+    attempts++;if(attempts===1)throw new Error('transient');
+    assert.doesNotMatch(request.input,/PRIVATE|<inner>/);
+    inputs.push(request.input);
+    return 'Retain /synthetic/app.ts; unresolved E_SYNTH; next run checks. <inner>PRIVATE_OUTPUT</inner>';
+  }})} as unknown as ModuleContext;
+  const api={taskId:'segment-task',conversationId:1,memo:async()=>undefined} as unknown as HookApi;
+  try{
+    const result=await mindCompaction(db,ctx).beforeCompact({reason:'manual',entries:[],firstKept:10 as never,messages:[
+      {role:'user',content:'Previous checkpoint: /synthetic/app.ts E_SYNTH next run checks. '+'Work '.repeat(10000)+'<inner>PRIVATE_OWNER</inner>',timestamp:1000},
+      {role:'toolResult',toolCallId:'tool',toolName:'bash',content:[{type:'text',text:'Visible output. '+'tool '.repeat(10000)+'<inner>PRIVATE_TOOL</inner>'}],isError:false,timestamp:1000},
+    ]},api,context);
+    assert.ok(result&&'summary'in result);assert.doesNotMatch(result.summary,/PRIVATE|<inner>/);
+    assert.ok(inputs.length>2);assert.equal(attempts,inputs.length+1);
+    assert.match(inputs[0]!,/Previous checkpoint/);
+    assert.ok(inputs.every(input=>Buffer.byteLength(input)<8192));
+    assert.ok(inputs.some(input=>input.includes('Tool output truncated')));
+    assert.equal(db.prepare('SELECT degraded FROM summaries').get()!.degraded,0);
+  }finally{db.close();}
 });

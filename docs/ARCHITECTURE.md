@@ -91,3 +91,5 @@ In install order, which is the order of their prompt sections and tools:
 ## Background reconciliation (WIVYN-180)
 
 Pulse reconciles all root conversations once at startup, then only conversations with settlement notifications. Failed reads retain their dirty conversation for retry; idle worker ticks read no histories. Memory journals global evidence entry order alongside new evidence; missing legacy order counts as earlier than every new entry, with no startup backfill. Cue metadata and hashes update only when relevant node/vector rows change. Similarity weaving remains synchronous pending WIVYN-183.
+
+Pulse owns bounded segmented checkpoint summaries and sanitized fallback; models supplies key-free default completion limits. WIVYN-181's real-model timing/degradation gate remains open after a provider HTTP 403.

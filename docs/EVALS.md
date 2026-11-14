@@ -318,3 +318,12 @@ The initial `.env` model trial is retained separately: `gemini-3.8-flash` passed
 - Coding with mind on/off does not regress: **inconclusive**; both score 13/20 with the same seven failed cases and a post-run HTTP 403.
 
 WIVYN-153 remains In Progress until true-Anthropic cache sampling and a reliable complete coding comparison are available; C2/C3 implementation is not started.
+
+
+## Long-dialogue compaction gate (WIVYN-181)
+
+The configured Nightly default model (`antigravity/gemini-4-hydrogen`, OpenAI-compatible API, 1,048,576-token window) returned HTTP 403 on a synthetic availability probe: account verification required. One provider request, elapsed **2,214.608 ms**; input/output token usage **null**, because the error response supplied none. No long-dialogue matrix was started and no charged-token total can be inferred from missing telemetry. An earlier local probe-script URL type error made no provider request.
+
+The planned matrix is 30k, 120k and near-window synthetic conversations, each repeated three times, retaining file paths, unresolved errors and next actions. Preflight estimate: about 3.5 million input tokens and up to 36,864 output tokens for nine single-stage calls before tool truncation, with additional segment/merge/retry calls metered separately. Actual matrix requests: **0**; degradation count, long-dialogue latency and deadline calibration: **not measured**. The existing 30-second deadline remains uncalibrated; it is not declared sufficient or finalized. WIVYN-181 remains In Progress and WIVYN-153 must wait.
+
+Deterministic production-hook coverage verifies per-tool truncation, bounded segmented input, previous-checkpoint retention, one retry on transient failure, sanitized segment and merged outputs, persisted replay, timeout/cancellation and sanitized local fallback. These checks do not replace real-model quality or timing evidence.

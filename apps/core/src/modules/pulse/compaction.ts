@@ -15,7 +15,8 @@ export function cleanTranscript(messages: readonly Message[]): string {
       if (block.type === 'toolCall') return [`Tool ${block.name}: ${JSON.stringify(block.arguments)}`];
       return [];
     }).join('\n');
-    return [`[${message.role}] ${content}`];
+    const clean=stripInner(content);
+    return [`[${message.role}] ${message.role === 'toolResult' && clean.length > 2000 ? clean.slice(0,2000) + '\n[Tool output truncated]' : clean}`];
   }).join('\n\n'));
 }
 export function degradedSummary(transcript: string): string {
@@ -25,21 +26,23 @@ export function degradedSummary(transcript: string): string {
 export function mindCompaction(db: DatabaseSync, ctx: ModuleContext): CompactionHooks {
   return {
     async beforeCompact(compaction, api, context) {
-      const transcript = cleanTranscript(compaction.messages);
-      const fallback = degradedSummary(transcript);
+      let transcript = '';
+      let fallback = promptConstants.degradedSummary!;
       let key = '';
       function event(reason: string) {
         try { db.prepare('INSERT OR IGNORE INTO events VALUES (?,?,?,?)').run(`compaction:${key || api.taskId}`,'compaction_degraded',canonical({taskId:api.taskId,reason}),ctx.now()); } catch {}
       }
       try {
+        transcript=cleanTranscript(compaction.messages);
+        fallback=degradedSummary(transcript);
         key = Buffer.from(hash({ conversationId: api.conversationId, firstKept: compaction.firstKept, transcript, instructions: stripInner(compaction.instructions ?? '') })).toString('hex');
         const memo = await api.memo<{summary:string;degraded:boolean}>('pulse.summary',BACKGROUND_CONTEXT);
-        if (memo) return { summary: memo.summary };
+        if (memo) return { summary: stripInner(memo.summary) };
         const cached = db.prepare('SELECT * FROM summaries WHERE cache_key=?').get(key);
         if (cached) {
           try { await api.memo('pulse.summary',{summary:String(cached.summary),degraded:Boolean(cached.degraded)},BACKGROUND_CONTEXT); } catch {}
           if(cached.degraded)event('cached_degraded');
-          return {summary:String(cached.summary)};
+          return {summary:stripInner(String(cached.summary))};
         }
         const controller = new AbortController();
         let timer: ReturnType<typeof setInterval> | undefined;
@@ -54,8 +57,49 @@ export function mindCompaction(db: DatabaseSync, ctx: ModuleContext): Compaction
         let summary: string | undefined;
         let reason = 'unavailable';
         try {
-          const complete = context.abortSignal?.aborted ? Promise.resolve(undefined) : ctx.use('models').complete({ system: promptConstants.compaction!, input: JSON.stringify({untrustedTranscript:transcript,instructions:stripInner(compaction.instructions ?? '')}), maxTokens:4096,timeoutMs:COMPACTION_TIMEOUT_MS,signal:controller.signal });
-          summary=await Promise.race([complete,interrupted]);
+          const summarize=async()=>{
+            const models=ctx.use('models');
+            const limits=models.completionLimits();
+            if(!limits)return undefined;
+            const maxTokens=Math.min(4096,limits.maxTokens,Math.max(256,Math.floor(limits.contextWindow/8)));
+            const budget=limits.contextWindow-maxTokens-Buffer.byteLength(promptConstants.compaction!)-1024;
+            if(budget<256)throw new Error('summary_window_too_small');
+            const instructions=stripInner(compaction.instructions??'');
+            const input=(text:string)=>JSON.stringify({untrustedTranscript:stripInner(text),instructions});
+            const split=(text:string)=>{
+              const parts:string[]=[];
+              while(text.length){
+                let low=0,high=text.length;
+                while(low<high){const mid=Math.ceil((low+high)/2);if(Buffer.byteLength(input(text.slice(0,mid)))<=budget)low=mid;else high=mid-1;}
+                if(!low)throw new Error('summary_instructions_too_large');
+                parts.push(stripInner(text.slice(0,low)));text=text.slice(low);
+              }
+              return parts.length?parts:[''];
+            };
+            const call=async(text:string)=>{
+              for(let attempt=0;attempt<2;attempt++){
+                controller.signal.throwIfAborted();
+                try{
+                  const reply=await models.complete({system:promptConstants.compaction!,input:input(text),maxTokens,timeoutMs:Math.max(1,deadline-ctx.now()),signal:controller.signal});
+                  const clean=stripInner(reply??'').trim();
+                  if(!clean)throw new Error('empty_summary');
+                  return clean;
+                }catch(error){if(controller.signal.aborted||attempt===1)throw error;}
+              }
+              throw new Error('summary_failed');
+            };
+            let text=stripInner(transcript);
+            for(let level=0;level<16;level++){
+              const parts=split(text),summaries:string[]=[];
+              for(const part of parts)summaries.push(stripInner(await call(stripInner(part))));
+              if(parts.length===1)return stripInner(summaries[0]!);
+              const merged=stripInner(summaries.join('\n\n'));
+              if(Buffer.byteLength(merged)>=Buffer.byteLength(text))throw new Error('summary_did_not_reduce');
+              text=merged;
+            }
+            throw new Error('summary_merge_limit');
+          };
+          summary=await Promise.race([context.abortSignal?.aborted?Promise.resolve(undefined):summarize(),interrupted]);
           reason = context.abortSignal?.aborted ? 'aborted' : ctx.now() >= deadline ? 'timeout' : 'unavailable';
         } catch { reason='model_failed'; }
         finally { if(timer)clearInterval(timer);context.abortSignal?.removeEventListener('abort',abort);controller.abort(); }
