@@ -2,7 +2,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { appliedThrough, applyOnce, canonical, hash } from './mind-store.js';
 import type { MindModule, MindParticipant, MindValue, Op, Rejection } from './mind.js';
 
-export type RowTable = { keys: readonly string[]; columns: readonly string[] };
+export type RowTable = { keys: readonly string[]; columns: readonly string[]; blobs?: readonly string[] };
 export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Record<string, RowTable>, now: () => number, changed: (ops: readonly Op[]) => void = () => {}) {
   function table(op: Op) {
     const config = tables[op.op];
@@ -30,6 +30,7 @@ export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Recor
     if (canonical(config.keys.map(k => row[k])) !== canonical(keys)) throw new Error('object_key_mismatch');
     const values = config.columns.map(k => {
       const v = row[k];
+      if (config.blobs?.includes(k) && (v instanceof Uint8Array || Array.isArray(v) && v.every(n => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 255))) return Buffer.from(v as number[]);
       if (v !== null && typeof v !== 'number' && typeof v !== 'string') throw new Error('invalid_column_value');
       if (typeof v === 'number' && !Number.isFinite(v)) throw new Error('invalid_number');
       return v as SQLInputValue;

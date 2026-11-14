@@ -54,6 +54,7 @@ export type ConversationsApi = {
   settledRuns(conversationId: string): Promise<SettledRun[]>;
   /** The active context boundary changes after compaction/context edits, clearing per-context mind exclusions. */
   inputState(conversationId: string): Promise<{ root: boolean; epoch: number }>;
+  requestEntry(conversationId: string, requestId: string): Promise<number | undefined>;
   /**
    * A new conversation of the owner's, titled `title`, with this one's history up to just before `requestId`'s
    * message: the turns before it, as they settled, its agent and project, and every conversation document as its
@@ -490,6 +491,10 @@ export default defineModule(ctx => {
         ...(files?.length ? { files } : {}),
         status,
       })),
+      async requestEntry(conversationId, requestId) {
+        const { conversation } = await find(conversationId, true);
+        return (await requests(conversation)).find(request => request.requestId === requestId)?.entry;
+      },
       async inputState(conversationId) {
         const { conversation, entry } = await find(conversationId, true);
         const marker = await conversation.commit(tx => tx.latestHeadMarker(conversation.id), context);

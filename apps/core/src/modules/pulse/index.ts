@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { mindForgetting, FORGET_SCHEMA, forgetTables } from './forget.js';
 import { rowParticipant } from '../../runtime/mind-rows.js';
 import { introspection, batchInjections, WORKSPACE_SCHEMA, workspaceTables } from './introspection.js';
 import { defineModule } from '../../runtime/module.js';
@@ -14,8 +15,10 @@ export default defineModule(ctx => {
   let log: ReturnType<typeof mindLog>;
   let queue: ReturnType<typeof mindQueue>;
   let input: InputContribution;
+  let forgetting: ReturnType<typeof mindForgetting>;
   let participant: ReturnType<typeof rowParticipant>['participant'];
   const api: PulseApi = {
+    forget: target => forgetting.forget(target),
     async commit(draft) { return log.commit(draft); },
     async revert(id) { return log.revert(id); },
     drainDue: () => queue.drainDue(),
@@ -24,13 +27,14 @@ export default defineModule(ctx => {
     name: 'pulse', rootOnly: true, api,
     contributes: { 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },
     async start() {
-      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA]);
-      participant = rowParticipant(store, 'pulse', workspaceTables, ctx.now).participant;
+      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA, FORGET_SCHEMA]);
+      participant = rowParticipant(store, 'pulse', { ...workspaceTables, ...forgetTables }, ctx.now).participant;
       log = mindLog(store, () => ctx.contributions('pulse.participant'), ctx.now, draft => draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set());
+      forgetting = mindForgetting(store, ctx, log);
       queue = mindQueue(store, ctx, introspection(store, ctx, log));
       input = mindInput(store, ctx);
     },
-    async ready() { log.replay(); await queue.start(); },
+    async ready() { log.replay(); await forgetting.recover(); await queue.start(); },
     async stop() { await queue?.stop(); store?.close(); },
   };
 });

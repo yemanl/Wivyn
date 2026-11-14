@@ -1,4 +1,4 @@
-import type { Op, Pad, Rejection, MemoryEncodingContext } from '../../runtime/mind.js';
+import type { Op, Pad, Rejection, MemoryEncodingContext, TurnRef } from '../../runtime/mind.js';
 
 export type NodeKind = 'episode' | 'concept' | 'belief' | 'procedure';
 export type EdgeKind = 'evokes' | 'caused_by' | 'refines' | 'contradicts' | 'relates_to' | 'similar_cue' | 'co_activated';
@@ -33,7 +33,9 @@ export type Activation = {
   markers: readonly (Pad & { weight: number })[];
 };
 
+export type ForgetTarget = { nodeId: string } | { turns: readonly TurnRef[] };
 export interface MemoryApi {
+  forgetting(target: ForgetTarget, now: number): { ops: readonly Op[]; nodeIds: readonly string[] };
   propose(input: unknown, context: MemoryEncodingContext): { ops: readonly Op[]; rejected: readonly Rejection[] };
   blocked(turns: readonly { conversationId: string; requestId: string }[], text: string): boolean;
   activate(cue: { text: string; cwd: string | null; mood: Pad; concerns: readonly string[]; exclude: ReadonlySet<string>; now: number }): Activation;

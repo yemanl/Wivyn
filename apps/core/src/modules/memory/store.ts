@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { APPLIED_SCHEMA, openMindStore } from '../../runtime/mind-store.js';
 import { rowParticipant, type RowTable } from '../../runtime/mind-rows.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
+import { localSimHash } from './simhash.js';
 import { bigrams, TriggerIndex } from './lexical.js';
 import type { MemoryNode } from './types.js';
 
@@ -33,6 +34,8 @@ export const memoryTables = {
   edges: config(['src','dst','kind'], 'src dst kind weight updated_at'),
   triggers: config(['term','node_id'], 'term node_id'),
   evidence: config(['node_id','conversation_id','request_id','role','start'], 'node_id conversation_id request_id role quote start end'),
+  tombstones: config(['id'], 'id scope spans simhash created_at'),
+  cue_embeddings: { ...config(['node_id'], 'node_id model dims vector text_hash'), blobs: ['vector','text_hash'] },
 };
 export const memoryOp = (table: keyof typeof memoryTables, after: MindValue, before: MindValue = null): Op => {
   const row = (after ?? before) as Record<string, MindValue>;
@@ -43,6 +46,7 @@ export function nodeFromRow(row: Record<string, unknown>): MemoryNode {
 }
 export async function openMemoryStore(directory: string, now: () => number) {
   const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA]);
+  const fingerprint = await localSimHash(directory);
   const triggers = new TriggerIndex();
   const listeners = new Set<(ops: readonly Op[]) => void>();
   function update(ops: readonly Op[]) {
@@ -78,7 +82,7 @@ export async function openMemoryStore(directory: string, now: () => number) {
     }
     return scores;
   }
-  return { db, participant: base.participant, triggers, nodes, lexical,
+  return { db, fingerprint, participant: base.participant, triggers, nodes, lexical,
     onChange(listener: (ops: readonly Op[]) => void) { listeners.add(listener); return () => listeners.delete(listener); },
     unconsolidated(at: number) { return Number(db.prepare("SELECT coalesce(sum(salience),0) AS pressure FROM nodes WHERE kind='episode' AND status='active' AND created_at<=?").get(at)!.pressure); },
     close() { db.close(); },
