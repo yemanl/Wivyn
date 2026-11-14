@@ -1,0 +1,10 @@
+import { writeFile } from 'node:fs/promises';
+import { cpus, totalmem, release, arch } from 'node:os';
+import { c1Metrics } from '../evals/mind/deterministic/c1-metrics.js';
+import { checkMindPrompts } from '../apps/core/src/testing/persona.js';
+await checkMindPrompts();
+const runs=[];
+for(const seed of [153,154,155])runs.push(await c1Metrics(seed));
+const result={tier:'deterministic',machine:{cpu:cpus()[0]?.model,cores:cpus().length,memoryGiB:totalmem()/2**30,os:release(),arch:arch(),node:process.version},model:'none; deterministic core API fixtures',embedding:'not configured',personaHits:0,repetitions:runs.length,runs};
+await writeFile(process.argv[2]??'/tmp/wivyn-c1-deterministic.json',JSON.stringify(result,null,2)+'\n');
+console.log(JSON.stringify(result,null,2));

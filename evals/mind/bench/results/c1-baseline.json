@@ -1,0 +1,463 @@
+{
+  "subjectCommit": "a6f8e39",
+  "subsequentValidationFix": "b656854 (malformed used IDs; dedicated adversarial regression passed)",
+  "deterministic": {
+    "tier": "deterministic",
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "memoryGiB": 16,
+      "os": "27.2.0",
+      "arch": "arm64",
+      "node": "v22.22.3"
+    },
+    "model": "none; deterministic core API fixtures",
+    "embedding": "not configured",
+    "personaHits": 0,
+    "repetitions": 3,
+    "runs": [
+      {
+        "seed": 153,
+        "cueHits": 8,
+        "cueQueries": 8,
+        "associationHits": 8,
+        "associationQueries": 8,
+        "intrusions": 0,
+        "intrusionQueries": 8,
+        "resurrected": 0,
+        "replayedProposals": 16,
+        "soakTurns": 1000,
+        "boundViolations": 0,
+        "variance": {
+          "valence": 0.01569016903260652,
+          "arousal": 0.006396568771223644,
+          "dominance": 0.01961657745051865
+        },
+        "standardDeviation": {
+          "valence": 0.12526040488760412,
+          "arousal": 0.07997855194502863,
+          "dominance": 0.14005919266695296
+        },
+        "decayedMood": {
+          "valence": 0,
+          "arousal": 0,
+          "dominance": -4.2441844655072694e-166
+        },
+        "temperament": {
+          "valence": 0,
+          "arousal": 0,
+          "dominance": 0
+        }
+      },
+      {
+        "seed": 154,
+        "cueHits": 8,
+        "cueQueries": 8,
+        "associationHits": 8,
+        "associationQueries": 8,
+        "intrusions": 0,
+        "intrusionQueries": 8,
+        "resurrected": 0,
+        "replayedProposals": 16,
+        "soakTurns": 1000,
+        "boundViolations": 0,
+        "variance": {
+          "valence": 0.014961437243849367,
+          "arousal": 0.0063877949826240486,
+          "dominance": 0.019897297111882043
+        },
+        "standardDeviation": {
+          "valence": 0.12231695403274792,
+          "arousal": 0.07992368223889618,
+          "dominance": 0.1410577793384046
+        },
+        "decayedMood": {
+          "valence": 0,
+          "arousal": 0,
+          "dominance": 2.4622094417292185e-166
+        },
+        "temperament": {
+          "valence": 0,
+          "arousal": 0,
+          "dominance": 0
+        }
+      },
+      {
+        "seed": 155,
+        "cueHits": 8,
+        "cueQueries": 8,
+        "associationHits": 8,
+        "associationQueries": 8,
+        "intrusions": 0,
+        "intrusionQueries": 8,
+        "resurrected": 0,
+        "replayedProposals": 16,
+        "soakTurns": 1000,
+        "boundViolations": 0,
+        "variance": {
+          "valence": 0.01490114040701957,
+          "arousal": 0.006141969204531902,
+          "dominance": 0.018608862261016237
+        },
+        "standardDeviation": {
+          "valence": 0.12207022735712246,
+          "arousal": 0.07837071649877843,
+          "dominance": 0.13641430372587854
+        },
+        "decayedMood": {
+          "valence": 0,
+          "arousal": 0,
+          "dominance": 1.4559905874517525e-166
+        },
+        "temperament": {
+          "valence": 0,
+          "arousal": 0,
+          "dominance": 0
+        }
+      }
+    ]
+  },
+  "latency": {
+    "activation": [
+      {
+        "mode": "activation",
+        "machine": {
+          "cpu": "Apple M4",
+          "cores": 10,
+          "ram": 17179869184,
+          "platform": "darwin",
+          "release": "27.2.0",
+          "arch": "arm64",
+          "node": "v22.22.3"
+        },
+        "nodes": 10000,
+        "edges": 79857,
+        "seed": 140,
+        "warmup": 100,
+        "samples": 500,
+        "cache": "warm application and filesystem; generated isolated store reopened through core",
+        "p50": 2.472415999999839,
+        "p95": 2.800499999999829,
+        "focusReturned": 2000,
+        "prototypeP95": 1.179,
+        "target": 5
+      },
+      {
+        "mode": "activation",
+        "machine": {
+          "cpu": "Apple M4",
+          "cores": 10,
+          "ram": 17179869184,
+          "platform": "darwin",
+          "release": "27.2.0",
+          "arch": "arm64",
+          "node": "v22.22.3"
+        },
+        "nodes": 10000,
+        "edges": 79857,
+        "seed": 140,
+        "warmup": 100,
+        "samples": 500,
+        "cache": "warm application and filesystem; generated isolated store reopened through core",
+        "p50": 2.493582999999944,
+        "p95": 2.82491600000003,
+        "focusReturned": 2000,
+        "prototypeP95": 1.179,
+        "target": 5
+      },
+      {
+        "mode": "activation",
+        "machine": {
+          "cpu": "Apple M4",
+          "cores": 10,
+          "ram": 17179869184,
+          "platform": "darwin",
+          "release": "27.2.0",
+          "arch": "arm64",
+          "node": "v22.22.3"
+        },
+        "nodes": 10000,
+        "edges": 79857,
+        "seed": 140,
+        "warmup": 100,
+        "samples": 500,
+        "cache": "warm application and filesystem; generated isolated store reopened through core",
+        "p50": 2.533292000000074,
+        "p95": 2.8199580000000424,
+        "focusReturned": 2000,
+        "prototypeP95": 1.179,
+        "target": 5
+      }
+    ],
+    "inner": [
+      {
+        "mode": "complete pulse input contribution, warm core, fresh conversation state",
+        "machine": {
+          "cpu": "Apple M4",
+          "cores": 10,
+          "ram": 17179869184,
+          "platform": "darwin",
+          "release": "27.2.0",
+          "arch": "arm64",
+          "node": "v22.22.3"
+        },
+        "nodes": 10000,
+        "edges": 79857,
+        "seed": 140,
+        "warmup": 100,
+        "samples": 500,
+        "cache": "warm application and filesystem; generated isolated store reopened through core",
+        "p50": 2.684124999999767,
+        "p95": 3.0635409999999865,
+        "contributionsReturned": 500,
+        "prototypeP95": 1.179,
+        "target": 15
+      },
+      {
+        "mode": "complete pulse input contribution, warm core, fresh conversation state",
+        "machine": {
+          "cpu": "Apple M4",
+          "cores": 10,
+          "ram": 17179869184,
+          "platform": "darwin",
+          "release": "27.2.0",
+          "arch": "arm64",
+          "node": "v22.22.3"
+        },
+        "nodes": 10000,
+        "edges": 79857,
+        "seed": 140,
+        "warmup": 100,
+        "samples": 500,
+        "cache": "warm application and filesystem; generated isolated store reopened through core",
+        "p50": 2.741999999999962,
+        "p95": 3.1400000000001,
+        "contributionsReturned": 500,
+        "prototypeP95": 1.179,
+        "target": 15
+      },
+      {
+        "mode": "complete pulse input contribution, warm core, fresh conversation state",
+        "machine": {
+          "cpu": "Apple M4",
+          "cores": 10,
+          "ram": 17179869184,
+          "platform": "darwin",
+          "release": "27.2.0",
+          "arch": "arm64",
+          "node": "v22.22.3"
+        },
+        "nodes": 10000,
+        "edges": 79857,
+        "seed": 140,
+        "warmup": 100,
+        "samples": 500,
+        "cache": "warm application and filesystem; generated isolated store reopened through core",
+        "p50": 2.743167000000085,
+        "p95": 3.1042919999999867,
+        "contributionsReturned": 500,
+        "prototypeP95": 1.179,
+        "target": 15
+      }
+    ]
+  },
+  "live": {
+    "model": "antigravity/gemini-3.8-flash",
+    "api": "openai-completions",
+    "judge": "antigravity/gemini-3.8-flash",
+    "judgeIndependence": "same model, separate requests",
+    "repetitions": 3,
+    "knowledge": {
+      "correct": 12,
+      "total": 12
+    },
+    "abstention": {
+      "correct": 6,
+      "total": 6
+    },
+    "cache": {
+      "requests": 24,
+      "allReported": true,
+      "meanShare": 0,
+      "reportedReadTokens": 0,
+      "populationSD": 0.0
+    },
+    "introspectionTokensPerTrainingTurn": {
+      "runs": [
+        4542.25,
+        4197.0,
+        4286.75
+      ],
+      "mean": 4342.0,
+      "populationSD": 146.26189410323752
+    },
+    "anthropic": "not run: no Anthropic-protocol model configured"
+  },
+  "coding": {
+    "status": "completed; non-regression inconclusive due common initial-request failures",
+    "model": "antigravity/gemini-4-hydrogen",
+    "api": "openai-completions",
+    "repetitions": 2,
+    "fixtureAndEvaluatorSha256": "396f99f122e1c096125535936806916c1965e8d6abad1c5e381ce996b91e5a56",
+    "profiles": [
+      {
+        "off": [
+          "title"
+        ],
+        "runs": 20,
+        "passed": 13,
+        "repetitionPasses": [
+          10,
+          3
+        ],
+        "passRatePopulationSD": 0.35,
+        "requests": 368,
+        "toolCalls": 521,
+        "seconds": 2269.423,
+        "inputTokens": 6481800,
+        "outputTokens": 306411,
+        "failures": [
+          {
+            "task": "mermaid-view",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 13,
+            "toolCalls": 25,
+            "seconds": 36.071
+          },
+          {
+            "task": "open-link",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.016
+          },
+          {
+            "task": "project-directory",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.017
+          },
+          {
+            "task": "sse-probe",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.019
+          },
+          {
+            "task": "tabs-store",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.017
+          },
+          {
+            "task": "trace-describe",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.016
+          },
+          {
+            "task": "vine-parts",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.016
+          }
+        ]
+      },
+      {
+        "off": [
+          "title",
+          "memory",
+          "emotion",
+          "pulse"
+        ],
+        "runs": 20,
+        "passed": 13,
+        "repetitionPasses": [
+          10,
+          3
+        ],
+        "passRatePopulationSD": 0.35,
+        "requests": 363,
+        "toolCalls": 515,
+        "seconds": 2272.2110000000002,
+        "inputTokens": 5788134,
+        "outputTokens": 295964,
+        "failures": [
+          {
+            "task": "mermaid-view",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.014
+          },
+          {
+            "task": "open-link",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.016
+          },
+          {
+            "task": "project-directory",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.016
+          },
+          {
+            "task": "sse-probe",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.033
+          },
+          {
+            "task": "tabs-store",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.033
+          },
+          {
+            "task": "trace-describe",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.033
+          },
+          {
+            "task": "vine-parts",
+            "repetition": 2,
+            "status": "failed",
+            "requests": 1,
+            "toolCalls": 0,
+            "seconds": 2.01
+          }
+        ]
+      }
+    ],
+    "postRunConnectivityProbe": {
+      "model": "antigravity/gemini-4-hydrogen",
+      "httpStatus": 403
+    },
+    "processExitCode": 0
+  }
+}

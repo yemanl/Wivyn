@@ -19,7 +19,7 @@ try {
   const core = await openCore(root, { env });
   try {
     const results = await liveSmoke(core);
-    console.log(JSON.stringify({ tier: 'live', scope: 'transport smoke only; no mind quality metrics yet', results }, null, 2));
+    console.log(JSON.stringify({ tier: 'live', scope: 'transport smoke only; scored C1 metrics use eval:mind:live:c1', results }, null, 2));
     if (results.some(result => result.statuses.some(status => status !== 'answered'))) process.exitCode = 1;
   } finally { await core.close(); }
 } finally { await rm(root, { recursive: true, force: true }); }

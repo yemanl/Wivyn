@@ -4,7 +4,7 @@
 
 Wivyn is a local-first personal AI agent for the owner's Mac, with strong coding ability. It runs as a **native macOS app** in `apps/macos` over the core ([ADR-0019](docs/DECISIONS/0019-native-core.md); the Electron app was deleted in WIVYN-90, with `1f27b5e` as the last commit that has it). See [Status](docs/STATUS.md).
 
-The core is `apps/core`: Node.js + strict TypeScript, Pi Durable/Pi AI and the SQLite storage (`wivyn.sqlite` module mind databases and a derived session search index). `packages/protocol` holds the protocol schemas the app and core share. Model, Skills, Web and MCP settings are files in the Wivyn home ([file configuration](docs/CONFIGURATION.md)).
+The core is `apps/core`: Node.js + strict TypeScript, Pi Durable/Pi AI and the SQLite storage (`wivyn.sqlite`, module mind databases and a derived session search index). `packages/protocol` holds the protocol schemas the app and core share. Model, Skills, Web and MCP settings are files in the Wivyn home ([file configuration](docs/CONFIGURATION.md)).
 
 ## Wivyn's computer and home ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md))
 
@@ -29,6 +29,8 @@ pnpm smoke
 ```
 
 Default tests require no credentials. They use a local deterministic HTTP provider with the actual Pi Durable Harness and SQLite, including answer settlement, idempotency, shutdown/reopen, interrupted generation and safe failures. No real-provider quality or speed claim follows from these checks. Node 22 may print its SQLite experimental warning.
+
+`pnpm eval:mind:c1` emits deterministic C1 metrics; `pnpm eval:mind:live:c1` uses the existing model environment for scored synthetic memory/abstention cases and a separate judge request. Real-provider evaluation is separate from default tests. Measured results and unfinished gates are in [EVALS](docs/EVALS.md#c1-exit-baseline-wivyn-153-2026-11-14).
 
 ## Repository layout
 

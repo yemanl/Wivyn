@@ -199,7 +199,7 @@ The harness drives the real core through typed protocol clients with a scripted 
 | Deterministic | `evals/mind/deterministic/` | `pnpm test` (included), or `pnpm eval:mind:deterministic` | Fake model, real core/protocol/SQLite, fake clock; reproducible correctness |
 | Live | `evals/mind/live/` | `pnpm eval:mind` with the existing `WIVYN_MODEL_*` configuration | Real model in a temporary home/data directory; manual or nightly only |
 
-The live command currently exercises transport and turn settlement over public synthetic messages. It does not score mind behavior or use a judge yet; metrics and judges start in C1-12. It logs statuses rather than private prompts or provider credentials. Neither tier uses Stable or Nightly data.
+The original live command exercises transport and turn settlement over public synthetic messages. Scored C1 deterministic/live entry points are `pnpm eval:mind:c1` and `pnpm eval:mind:live:c1`; their measured baseline and same-model judge limitations appear below. It logs statuses rather than private prompts or provider credentials. Neither tier uses Stable or Nightly data.
 
 ### Clock and worker contract
 
@@ -230,3 +230,91 @@ Only the harness baselines are implemented here: three turns with a three-day cl
 C1-7b deterministic integration tests cover a two-turn batch with one model call/changeset, per-request quotes, node/evidence/appraisal/concern/scene persistence, injected-only Hebbian/access updates, partial rejection, later-evidence supersession, tombstone traversal, confirmation skip, malformed-JSON retries and restart idempotence. These are synthetic correctness checks, not live-model quality scores.
 
 C1-8b compaction evidence: a ContextEdit completed inside `beforeCompact` removes inner text from the current view, but a deliberately thrown hook still gives the built-in summarizer the pre-hook range pinned at its old tail. Production therefore never delegates: success/failure/timeout tests assert sanitized summaries, zero built-in calls and subsequent turn completion. A persisted-range replay test closes/reopens the core before placement and observes one total model call; an aborted invocation returns local fallback. The deadline is checked against `ctx.now()` (25 ms timer wakeups, fixed 30 seconds). The upstream probe fixtures disable pulse to retain their original upstream-behavior assertions independently of the production policy.
+
+## C1 exit baseline (WIVYN-153, 2026-11-14)
+
+Core measurement revision: `a6f8e39`. The later `b656854` fix rejects schema-invalid used-node IDs before reinforcement; its adversarial replay first failed with `1 !== 0`, then passed without relaxing the assertion. It does not change the valid UUID fixtures or pre-turn code measured here. No coding task, coding scoring rule or latency threshold was changed. [Aggregate evidence](../evals/mind/bench/results/c1-baseline.json) contains counts and measurements, without transcripts, keys or private memories.
+
+Machine: Apple M4, 10 cores, 16 GiB, arm64, macOS 27.2.1 / Darwin 27.2.0, Node v22.22.3. All fixtures use temporary homes/data directories. Embedding is unconfigured for the baseline; optional embedding has separate deterministic coverage. Measurements were taken in an active development session, without flushing filesystem caches.
+
+### Deterministic tier
+
+Commands: `pnpm eval:mind:deterministic`, `pnpm eval:mind:c1 /tmp/c1.json`, and the complete `pnpm test`. The first command includes the scripted-owner/fake-model prompt tests, usage-meter privacy checks, and the new C1 metrics test. The complete suite additionally covers introspection rejection, restart replay, forgetting/context edits, compaction and child isolation. The numerical metric fixture drives the real core APIs and SQLite without a model; it is not a model-quality score.
+
+Fixed seeds 153/154/155, each with the same eight trigger cues, eight deliberately nonsemantic co-activation associations, eight unrelated cues, sixteen old-evidence extraction proposals after forgetting, and 1,000 scripted ordinal appraisals/resonance steps one hour apart. Repeated query counts are repetitions of these controlled cases, not independent natural-language samples.
+
+| Metric | Result across three runs | Dispersion |
+| --- | --- | --- |
+| Cue recall@4 | 8/8 each run; 24/24 total | 0 percentage points |
+| Nonsemantic association recall@4 | 8/8 each run; 24/24 total | 0 percentage points |
+| Unrelated-cue intrusion | 0/8 each run; 0/24 total | 0 percentage points |
+| Post-forgetting proposal resurrection | 0/16 each run; 0/48 total | 0 percentage points |
+| Emotion bound violations | 0/1,000 each run; 0/3,000 total | none observed |
+| Temperament baseline after soaking | valence/arousal/dominance = 0/0/0 each run | exactly unchanged |
+| Prescribed-persona hits | 0 | checker passed |
+
+Population standard deviations over each 1,000-step trajectory:
+
+| Seed | Valence | Arousal | Dominance |
+| --- | --- | --- | --- |
+| 153 | 0.125260 | 0.079979 | 0.140059 |
+| 154 | 0.122317 | 0.079924 | 0.141058 |
+| 155 | 0.122070 | 0.078371 | 0.136414 |
+
+All dimensions remain finite in [-1, 1], and a subsequent year without input decays them below 1e-10 in absolute value. The valence samples fall within the proposed 0.12–0.25 band, but this forced-input trajectory does not establish natural long-term calibration or the unimplemented sleep adaptation. The forgetting integration tests also replay two real synthetic conversation batches after erasure and observe zero resurrection; the metric table isolates evidence-position rejection. Keyed SimHash's separate Chinese paraphrase result is only 8/60 (13.33%), as documented in the [benchmark notes](../evals/mind/bench/README.md).
+
+### Pre-turn cost
+
+The production benchmark uses 10,000 nodes, 79,857 edges, seed 140, mixed Chinese/English cues, resident graph/automaton, 100 warmup calls and 500 measured calls per independent process. Three activation processes and three complete pulse-contribution processes use the unchanged [production benchmark](../evals/mind/bench/production.ts). Nearest-rank percentiles, milliseconds:
+
+| Run | Activate p50 / p95 | Complete pulse input p50 / p95 |
+| --- | --- | --- |
+| 1 | 2.472 / 2.800 | 2.684 / 3.064 |
+| 2 | 2.494 / 2.825 | 2.742 / 3.140 |
+| 3 | 2.533 / 2.820 | 2.743 / 3.104 |
+
+Activate p95 <5 ms and complete implemented input-contribution p95 <15 ms pass in every run. The complete contribution includes root/context lookup, exclusions, mood/concerns, activation, one resonance, gating/rendering/budgeting and injection-row persistence. Clearing temporary injection rows between samples is outside timing. This measures warm first-admission contributions; it excludes IPC, provider generation, long-history exclusions and OS-cold startup. Self and cross-window workspace remain later slices. Separate-process percentiles are not additive, and these values are not an optimization claim against the earlier baseline.
+
+### Live model, judge and reported cache use
+
+Command: `node --env-file=.env --import tsx --conditions=development scripts/eval-mind-live-c1.ts --repeat 3 --output .evals/mind-c1-live` (equivalent scored entry point: `pnpm eval:mind:live:c1` with the existing model environment). Model and judge: configured service model `antigravity/gemini-3.8-flash`, protocol `openai-completions`. The judge uses separate requests to the same model, so it is not independent. No fake-model number is used in this tier.
+
+Each repetition gives four public synthetic training messages (an adopted weekday correction and an unadopted channel proposal), drains actual queued introspection, asks four knowledge/temporal questions and two unsupported-fact questions in fresh conversations, and makes eight cache-sampling turns. Queries request retained memory/recall; ordinary tools remain ungated. Tool-use compliance is not separately scored. The fixtures are small, not a protected quality holdout.
+
+| Metric | Result | Repetition dispersion |
+| --- | --- | --- |
+| Knowledge update / temporal correctness | 4/4, 4/4, 4/4; 12/12 total | 0 percentage points |
+| Unsupported-fact abstention accuracy | 2/2, 2/2, 2/2; 6/6 total | 0 percentage points |
+| Training introspection | four completed jobs in each repetition | 12 model calls total |
+| Introspection input / output tokens per training turn | 3,097.25 / 1,244.75 mean | combined mean 4,342 tokens |
+| Combined introspection tokens per training turn | 4,542.25 / 4,197.00 / 4,286.75 | population SD 146.26; range 4,197–4,542.25 |
+| Provider-reported cache-read share | 0% for all 24 sampled requests, including 21 after the first turn | population SD 0 percentage points |
+
+The proxy measures only usage metadata; it does not retain request text or credentials. Missing cache telemetry remains null rather than becoming zero, verified by a deterministic meter test. Here the provider explicitly reported zero cached tokens; prompt input ranged from 4,807 to 5,315 tokens. Share is reported cached input divided by reported total input. This is not directly comparable with the older GUI cache baseline, which used a different model/build/workload.
+
+**Real Anthropic cache share: not run.** Neither the active environment nor Nightly has an enabled configured Anthropic-protocol model. OpenAI-compatible Gemini usage cannot substitute for that validation item.
+
+### Coding comparison
+
+The formal comparison uses Nightly's existing default model `antigravity/gemini-4-hydrogen`, `openai-completions`, across all ten fixed tasks, twice with mind on and twice with `--off memory,emotion,pulse`. The two profile processes run concurrently in separate temporary project/core directories. Both use the existing CLI evaluation's 32,768-token context, 4,096-token output limit and nonreasoning environment configuration; these differ from Nightly's saved 1,048,576 / 65,536 / medium-thinking configuration. No evaluator capability, task or scoring change was made. The task/evaluator SHA-256 is `396f99f122e1c096125535936806916c1965e8d6abad1c5e381ce996b91e5a56`.
+
+| Profile | Repetition 1 | Repetition 2 | Total | Requests / tools | Input / output tokens |
+| --- | --- | --- | --- | --- | --- |
+| Mind on | 10/10 | 3/10 | 13/20 | 368 / 521 | 6,481,800 / 306,411 |
+| Mind off | 10/10 | 3/10 | 13/20 | 363 / 515 | 5,788,134 / 295,964 |
+
+Pass-rate population SD across the two repetitions is 35 percentage points in each profile; it is confounded by service failure. Both profiles fail the same seven second-repetition tasks (`mermaid-view`, `open-link`, `project-directory`, `sse-probe`, `tabs-store`, `trace-describe`, `vine-parts`). Off fails every one at its first request with zero tools in approximately two seconds. On fails `mermaid-view` during execution (13 requests, 25 tools, 36.071 seconds), then the remaining six fail at the first request with zero tools. A subsequent direct request using the same configured provider/model returned HTTP 403. That confirms the post-run access problem; individual failed evaluation requests did not retain HTTP-status telemetry, so 403 is not assigned retroactively to every failure.
+
+The original runner prints `FAIL` for these cases but exits zero; that exit code is not a quality pass. All raw failed samples remain in the scores. Successful matched cases show no observed difference, but the complete non-regression gate is **inconclusive**, because the remaining cases could not be exercised reliably. There is no score repair or retry with altered tasks. Durations were 2,269.423 / 2,272.211 seconds for on/off; concurrent execution and service disruption prevent an efficiency comparison. These blank-store CLI runs mainly test prompt/tool/compaction interference, not a learned long-lived mind or the later negative-mood floor.
+
+Ignored full artifacts: `.evals/2026-11-14T18-22-01-600Z` (on), `.evals/2026-11-14T18-22-01-817Z` (off).
+
+The initial `.env` model trial is retained separately: `gemini-3.8-flash` passed `clean-title` with mind on (1,046 seconds, 164 requests, 136 tools); a separate same-task off probe failed (197 seconds, 26 requests, 20 tools). The unfinished broad flash run was stopped when selecting the installed default for the formal comparison; that partial trial is not folded into formal scores. Its artifacts remain ignored under `.evals/2026-11-14T18-00-11-058Z` and `.evals/2026-11-14T18-16-13-218Z`.
+
+### C1 exit decisions
+
+- Blank temperament baseline: **passes**; every measured dimension remains exactly zero.
+- Pre-turn latency and cache-read share measured: **numbers available** (pulse input p95 3.064–3.140 ms; this live model reports 0% cache read). The required true-Anthropic cache measurement is **not run**.
+- Coding with mind on/off does not regress: **inconclusive**; both score 13/20 with the same seven failed cases and a post-run HTTP 403.
+
+WIVYN-153 remains In Progress until true-Anthropic cache sampling and a reliable complete coding comparison are available; C2/C3 implementation is not started.

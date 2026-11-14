@@ -15,6 +15,8 @@
     "smoke:gui": "pnpm exec tsx --conditions=development scripts/gui-smoke.ts",
     "eval": "pnpm exec tsx --conditions=development scripts/eval.ts",
     "bench:mind": "node --expose-gc --import tsx scripts/bench-mind.ts",
+    "eval:mind:c1": "pnpm exec tsx --conditions=development scripts/eval-mind-c1.ts",
+    "eval:mind:live:c1": "pnpm exec tsx --conditions=development scripts/eval-mind-live-c1.ts",
     "eval:mind": "pnpm exec tsx --conditions=development scripts/eval-mind.ts",
     "eval:mind:deterministic": "pnpm exec tsx --conditions=development --test evals/mind/deterministic/**/*.test.ts",
     "eval:gui": "pnpm exec tsx --conditions=development scripts/eval-gui.ts",
