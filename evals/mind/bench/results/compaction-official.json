@@ -1,0 +1,283 @@
+{
+  "model": "antigravity/gemini-3.8-flash",
+  "api": "openai-completions",
+  "contextWindow": 1048576,
+  "machine": {
+    "cpu": "Apple M4",
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "results": [
+    {
+      "phase": "matrix",
+      "repeat": 1,
+      "target": 30000,
+      "estimatedSourceTokens": 27840,
+      "cleanBytes": 96756,
+      "deadlineMs": 73000,
+      "elapsedMs": 4694.581833,
+      "degraded": false,
+      "retainsPath": true,
+      "retainsError": true,
+      "retainsNext": true,
+      "innerLeaked": false,
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 17574,
+          "outputTokens": 372,
+          "cacheRead": 0,
+          "cacheWrite": null
+        }
+      ]
+    },
+    {
+      "phase": "matrix",
+      "repeat": 2,
+      "target": 30000,
+      "estimatedSourceTokens": 27840,
+      "cleanBytes": 96756,
+      "deadlineMs": 73000,
+      "elapsedMs": 5173.684708,
+      "degraded": false,
+      "retainsPath": true,
+      "retainsError": true,
+      "retainsNext": true,
+      "innerLeaked": false,
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 17574,
+          "outputTokens": 410,
+          "cacheRead": 15523,
+          "cacheWrite": null
+        }
+      ]
+    },
+    {
+      "phase": "matrix",
+      "repeat": 3,
+      "target": 30000,
+      "estimatedSourceTokens": 27840,
+      "cleanBytes": 96756,
+      "deadlineMs": 73000,
+      "elapsedMs": 7652.127624999999,
+      "degraded": false,
+      "retainsPath": true,
+      "retainsError": true,
+      "retainsNext": true,
+      "innerLeaked": false,
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 17574,
+          "outputTokens": 762,
+          "cacheRead": 15523,
+          "cacheWrite": null
+        }
+      ]
+    },
+    {
+      "phase": "matrix",
+      "repeat": 1,
+      "target": 120000,
+      "estimatedSourceTokens": 119472,
+      "cleanBytes": 417300,
+      "deadlineMs": 73000,
+      "elapsedMs": 8844.995125000001,
+      "degraded": false,
+      "retainsPath": true,
+      "retainsError": true,
+      "retainsNext": true,
+      "innerLeaked": false,
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 68118,
+          "outputTokens": 881,
+          "cacheRead": 0,
+          "cacheWrite": null
+        }
+      ]
+    },
+    {
+      "phase": "matrix",
+      "repeat": 2,
+      "target": 120000,
+      "estimatedSourceTokens": 119472,
+      "cleanBytes": 417300,
+      "deadlineMs": 73000,
+      "elapsedMs": 9126.595583000002,
+      "degraded": false,
+      "retainsPath": true,
+      "retainsError": true,
+      "retainsNext": true,
+      "innerLeaked": false,
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 68118,
+          "outputTokens": 879,
+          "cacheRead": 66064,
+          "cacheWrite": null
+        }
+      ]
+    },
+    {
+      "phase": "matrix",
+      "repeat": 3,
+      "target": 120000,
+      "estimatedSourceTokens": 119472,
+      "cleanBytes": 417300,
+      "deadlineMs": 73000,
+      "elapsedMs": 12721.696334,
+      "degraded": false,
+      "retainsPath": true,
+      "retainsError": true,
+      "retainsNext": true,
+      "innerLeaked": false,
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 68118,
+          "outputTokens": 1187,
+          "cacheRead": 66064,
+          "cacheWrite": null
+        }
+      ]
+    },
+    {
+      "phase": "matrix",
+      "repeat": 1,
+      "target": 996147,
+      "estimatedSourceTokens": 995808,
+      "cleanBytes": 2885412,
+      "deadlineMs": 73000,
+      "elapsedMs": 37059.210875,
+      "degraded": false,
+      "retainsPath": true,
+      "retainsError": true,
+      "retainsNext": true,
+      "innerLeaked": false,
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 165030,
+          "outputTokens": 1098,
+          "cacheRead": 0,
+          "cacheWrite": null
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 165005,
+          "outputTokens": 667,
+          "cacheRead": 0,
+          "cacheWrite": null
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 126735,
+          "outputTokens": 749,
+          "cacheRead": 0,
+          "cacheWrite": null
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 851,
+          "outputTokens": 672,
+          "cacheRead": 0,
+          "cacheWrite": null
+        }
+      ]
+    },
+    {
+      "phase": "matrix",
+      "repeat": 2,
+      "target": 996147,
+      "estimatedSourceTokens": 995808,
+      "cleanBytes": 2885412,
+      "deadlineMs": 73000,
+      "elapsedMs": 36521.035667000004,
+      "degraded": false,
+      "retainsPath": true,
+      "retainsError": true,
+      "retainsNext": true,
+      "innerLeaked": false,
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 165030,
+          "outputTokens": 826,
+          "cacheRead": 162975,
+          "cacheWrite": null
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 165005,
+          "outputTokens": 628,
+          "cacheRead": 162950,
+          "cacheWrite": null
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 126735,
+          "outputTokens": 670,
+          "cacheRead": 124680,
+          "cacheWrite": null
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 904,
+          "outputTokens": 1453,
+          "cacheRead": 0,
+          "cacheWrite": null
+        }
+      ]
+    },
+    {
+      "phase": "matrix",
+      "repeat": 3,
+      "target": 996147,
+      "estimatedSourceTokens": 995808,
+      "cleanBytes": 2885412,
+      "deadlineMs": 73000,
+      "elapsedMs": 31969.616375000012,
+      "degraded": false,
+      "retainsPath": true,
+      "retainsError": true,
+      "retainsNext": true,
+      "innerLeaked": false,
+      "calls": [
+        {
+          "kind": "conversation",
+          "inputTokens": 165030,
+          "outputTokens": 711,
+          "cacheRead": 162975,
+          "cacheWrite": null
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 165005,
+          "outputTokens": 599,
+          "cacheRead": 162950,
+          "cacheWrite": null
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 126735,
+          "outputTokens": 699,
+          "cacheRead": 124680,
+          "cacheWrite": null
+        },
+        {
+          "kind": "conversation",
+          "inputTokens": 907,
+          "outputTokens": 966,
+          "cacheRead": 0,
+          "cacheWrite": null
+        }
+      ]
+    }
+  ]
+}

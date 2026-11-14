@@ -47,7 +47,7 @@ Wivyn runs as a native macOS app over the core ([ADR-0019](DECISIONS/0019-native
 
 Pulse background reconciliation now reads histories only at startup and after settlement notifications; failed reads retry, and new evidence carries journaled global order without legacy history backfill (WIVYN-180). Isolated 100-session × 200-turn measurement observed zero history reads during 60 seconds idle; non-model handler p95 was 1.206/1.173 ms at 10/100 sessions. Similarity weaving remains pending WIVYN-183.
 
-Own compaction checkpoints now truncate tool output, segment oversized input, merge sanitized checkpoints and retry a failed call once. Long-dialogue real-model verification and deadline calibration remain blocked by the default provider's HTTP 403 (WIVYN-181); the existing 30-second limit is not a verified long-dialogue budget.
+Own compaction checkpoints now truncate tool output, segment oversized input, merge sanitized checkpoints and retry a failed call once. After the owner's model switch, nine official Gemini 3.8 Flash long-dialogue runs passed with zero degradation, all continuation sentinels preserved and no inner leaks; the 73-second production limit comes from a 48.209-second maximum calibration ×1.5 (WIVYN-181). Documentation records all exploration and official usage.
 
 Forgetting now removes every sibling node with evidence in the selected tombstone turns, returns their IDs, and edits their injections across conversations in the same changeset. Turn tombstones do not expand through other evidence. The lexical barrier was removed after 8/60 Chinese paraphrases failed the predeclared ≥60% standard (0/180 unrelated false positives); only evidence positions prevent resurrection, and fresh evidence can create a new memory (WIVYN-182).
 

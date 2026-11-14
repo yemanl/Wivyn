@@ -6,7 +6,7 @@ import { hash, canonical } from '../../runtime/mind-store.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import { promptConstants } from './prompts.js';
 export const SUMMARIES_SCHEMA = `CREATE TABLE summaries(cache_key TEXT PRIMARY KEY, summary TEXT NOT NULL, degraded INTEGER NOT NULL, created_at INTEGER NOT NULL);`;
-export const COMPACTION_TIMEOUT_MS = 30000;
+export const COMPACTION_TIMEOUT_MS = 73000;
 export function cleanTranscript(messages: readonly Message[]): string {
   return stripInner(messages.flatMap(message => {
     if (message.role === 'system') return [];
@@ -23,7 +23,7 @@ export function degradedSummary(transcript: string): string {
   const tools = transcript.split('\n').filter(line => line.startsWith('Tool ')).map(line => line.slice(0,200)).slice(-20).join('\n');
   return `${promptConstants.degradedSummary}\n${transcript.slice(0,5000)}${transcript.length > 10000 ? '\n[Middle omitted]\n' : ''}${transcript.length > 5000 ? transcript.slice(Math.max(5000,transcript.length-5000)) : ''}\n${tools}`;
 }
-export function mindCompaction(db: DatabaseSync, ctx: ModuleContext): CompactionHooks {
+export function mindCompaction(db: DatabaseSync, ctx: ModuleContext, timeoutMs = COMPACTION_TIMEOUT_MS): CompactionHooks {
   return {
     async beforeCompact(compaction, api, context) {
       let transcript = '';
@@ -47,7 +47,7 @@ export function mindCompaction(db: DatabaseSync, ctx: ModuleContext): Compaction
         const controller = new AbortController();
         let timer: ReturnType<typeof setInterval> | undefined;
         let abort: () => void = () => {};
-        const deadline = ctx.now() + COMPACTION_TIMEOUT_MS;
+        const deadline = ctx.now() + timeoutMs;
         const interrupted = new Promise<undefined>(resolve => {
           abort = () => {controller.abort();resolve(undefined);};
           context.abortSignal?.addEventListener('abort',abort,{once:true});

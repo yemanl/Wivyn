@@ -34,3 +34,13 @@ test('live usage distinguishes missing cache telemetry from reported zero and re
     await upstream.close();
   }
 });
+
+test('provider rejection is counted as one attempted request with unknown usage and numeric status',async()=>{
+ const upstream=await gateway((_body,response)=>{response.writeHead(403,{'Content-Type':'application/json'});response.end(JSON.stringify({error:'Synthetic account rejection'}));});
+ const meter=await liveMeter(new URL(`http://127.0.0.1:${upstream.port}/v1`),'openai-completions');
+ try{
+  const response=await fetch(meter.baseUrl+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:'PUBLIC_SYNTHETIC_PROBE'}]})});await response.text();
+  assert.equal(meter.calls.length,1);assert.equal(meter.calls[0]!.httpStatus,403);assert.equal(meter.calls[0]!.inputTokens,null);assert.equal(meter.calls[0]!.cacheRead,null);
+  assert.doesNotMatch(JSON.stringify(meter.calls),/PUBLIC_SYNTHETIC_PROBE|account rejection/);
+ }finally{await meter.close();await upstream.close();}
+});

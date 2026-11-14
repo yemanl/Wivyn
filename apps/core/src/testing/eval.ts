@@ -1,3 +1,4 @@
+export { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate';
 import { ProviderApiSchema, TASK_TOOL, TaskDetailsSchema, type ProviderApi, type TranscriptItem } from '@wivyn/protocol';
 import { BUILT_IN_MODULE_NAMES, REQUIRED_EVAL_MODULES } from '../modules/index.js';
 
