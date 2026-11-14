@@ -1771,21 +1771,25 @@ public struct ModelSettings: Codable, Hashable, Sendable {
 
 public struct ModelSlots: Codable, Hashable, Sendable {
   public var title: WivynKit.DefaultModelRef?
+  public var mind: WivynKit.DefaultModelRef?
 
-  public init(title: WivynKit.DefaultModelRef? = nil) {
+  public init(title: WivynKit.DefaultModelRef? = nil, mind: WivynKit.DefaultModelRef? = nil) {
     self.title = title
+    self.mind = mind
   }
 
-  enum CodingKeys: String, CodingKey { case title }
+  enum CodingKeys: String, CodingKey { case title; case mind }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     title = try container.decodeIfPresent(WivynKit.DefaultModelRef.self, forKey: .title)
+    mind = try container.decodeIfPresent(WivynKit.DefaultModelRef.self, forKey: .mind)
   }
 
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encodeIfPresent(title, forKey: .title)
+    try container.encodeIfPresent(mind, forKey: .mind)
   }
 }
 

@@ -67,6 +67,9 @@ export async function openEmotionStore(directory:string, now:()=>number, p:Emoti
     for (const d of driveRows) ops.push(op('drives',{...d,level:clip(decay(Number(d.level),0.5,at-Number(d.updated_at??at),p.driveDays*86400000)+p.driveRate*input.drives[d.name as Drive]*(1-h),0,1),updated_at:at} as never));
     return ops;
   }
+  function concerns():readonly Concern[]{
+    return db.prepare("SELECT * FROM concerns WHERE status IN ('open','surfaced','dormant') ORDER BY intensity DESC,id").all().map(row=>({id:String(row.id),summary:String(row.summary),whenToSurface:String(row.when_to_surface),horizonAt:row.horizon_at as number|null,intensity:Number(row.intensity),status:row.status as Concern['status']}));
+  }
   function dueConcerns(at:number,text:string):readonly Concern[]{
     return db.prepare("SELECT * FROM concerns WHERE status IN ('open','surfaced','dormant') ORDER BY intensity DESC,id").all().filter(row=>(row.horizon_at!==null&&Number(row.horizon_at)<=at) || (String(row.when_to_surface).length>0&&text.toLowerCase().includes(String(row.when_to_surface).toLowerCase()))).map(row=>({id:String(row.id),summary:String(row.summary),whenToSurface:String(row.when_to_surface),horizonAt:row.horizon_at as number|null,intensity:Number(row.intensity),status:row.status as Concern['status']}));
   }
@@ -82,6 +85,7 @@ export async function openEmotionStore(directory:string, now:()=>number, p:Emoti
     const rejected=ops.flatMap(op=>op.op==='drives'&&op.before!==null&&op.after!==null&&(op.before as Record<string,MindValue>).sensitivity!==(op.after as Record<string,MindValue>).sensitivity?[{op,reason:'sensitivity_requires_sleep'}]:[]);
     return [...rejected,...validate(ops.filter(op=>!rejected.some(r=>r.op===op)),context)];
   };
-  return {db,participant:rows.participant,moodAt,resonate,appraise,dueConcerns,concern,
+  return {db,participant:rows.participant,moodAt,resonate,appraise,dueConcerns,concern,concerns,
+    settle:(from:Mood,at:number)=>[op('mood',{id:1,...from,at}),op('mood_samples',{valence:from.valence,arousal:from.arousal,dominance:from.dominance,at})],
     pressure:(_at:number)=>Number(db.prepare("SELECT count(*)*.5 AS pressure FROM concerns WHERE status IN ('open','surfaced')").get()!.pressure),close(){db.close();}};
 }

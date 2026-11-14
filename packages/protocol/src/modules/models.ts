@@ -67,6 +67,7 @@ export const DefaultModelRefSchema = z.strictObject({
  */
 export const ModelSlotsSchema = z.strictObject({
   title: DefaultModelRefSchema.optional(),
+  mind: DefaultModelRefSchema.optional(),
 });
 export type ModelSlots = z.infer<typeof ModelSlotsSchema>;
 export type ModelSlot = keyof ModelSlots;

@@ -22,7 +22,7 @@ function decode(row: Record<string, unknown>): ChangesetRecord {
   };
 }
 const equalHash = (a: Uint8Array, b: Uint8Array) => a.length === b.length && timingSafeEqual(a, b);
-export function mindLog(db: DatabaseSync, participants: () => readonly MindParticipant[], now: () => number) {
+export function mindLog(db: DatabaseSync, participants: () => readonly MindParticipant[], now: () => number, injectedFor: (draft: ChangesetDraft) => ReadonlySet<string> = () => new Set()) {
   const records = () => db.prepare('SELECT * FROM changesets ORDER BY seq').all().map(decode);
   let initialized = false;
   let tail = { seq: 0, hash: new Uint8Array() as Uint8Array };
@@ -64,15 +64,15 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     for (const participant of participants()) participant.apply(record);
     return record.id;
   }
-  function commit(draft: ChangesetDraft) {
+  function commit(draft: ChangesetDraft, injected: ReadonlySet<string> = injectedFor(draft)) {
     // The synchronous section covers preflight through application, so concurrent callers cannot interleave decisions.
     replay();
     if (draft.reverts) throw new Error('use_revert');
     if (draft.origin === 'turn' && !draft.turn) throw new Error('mind_turn_required');
-    const rejected: Rejection[] = [];
+    const rejected: Rejection[] = [...draft.rejected ?? []];
     const available = participants();
     for (const op of draft.ops) if (!available.some(p => p.name === op.module)) rejected.push({ op, reason: 'participant_unavailable' });
-    for (const participant of available) rejected.push(...participant.validate(draft.ops.filter(op => op.module === participant.name), { origin: draft.origin, ...(draft.turn ? { turn: draft.turn } : {}), now: now(), injected: new Set() }));
+    for (const participant of available) rejected.push(...participant.validate(draft.ops.filter(op => op.module === participant.name), { origin: draft.origin, ...(draft.turn ? { turn: draft.turn } : {}), now: now(), injected }));
     const ops = draft.ops.filter(op => !rejected.some(r => canonical(r.op) === canonical(op)));
     return { changesetId: append({ ...draft, ops }, rejected), rejected };
   }

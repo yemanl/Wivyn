@@ -14,3 +14,5 @@ The zod schemas every call, reply and event between the app and the core is chec
 From the repository root, `pnpm test` runs round-trip and rejection tests beside the files they cover. Development reads source through the `development` export condition; `pnpm build` emits `dist/`. Every method is described in [PROTOCOL](../../docs/PROTOCOL.md).
 
 The mind contracts (`emotion`, `self`, `pulse` and graph methods on `memory`) are schema-only until their implementation slices. Their shared view schemas are in `modules/mind.ts`; no continuous mood or relationship values cross the protocol. Exporting these contracts generates Swift types without installing runtime handlers.
+
+`ModelSlotsSchema` includes `title` and `mind`: the latter selects the post-turn introspection model, with the same default-model fallback. Both generate optional model references for the native settings page.

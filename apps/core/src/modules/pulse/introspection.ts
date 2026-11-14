@@ -1,0 +1,114 @@
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import type { ModuleContext } from '../../runtime/module.js';
+import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
+import { APPLIED_SCHEMA } from '../../runtime/mind-store.js';
+import { evidencePosition } from '../memory/encoding.js';
+import type { MindJob, MindJobHandler } from './queue.js';
+import type { mindLog } from './log.js';
+import { introspectionSchemas } from './introspection-schema.js';
+import { promptConstants } from './prompts.js';
+export const WORKSPACE_SCHEMA = `CREATE TABLE workspace(conversation_id TEXT PRIMARY KEY, scene TEXT NOT NULL, updated_at INTEGER NOT NULL); ${APPLIED_SCHEMA}`;
+export const workspaceTables = { workspace: { keys: ['conversation_id'], columns: ['conversation_id','scene','updated_at'] } };
+const confirmations = new Set(['好','嗯','哦','收到','继续','好的','行','ok','okay','yes','thanks','谢谢']);
+export function batchInjections(db: DatabaseSync, conversationId: string, requestIds: readonly string[]): Set<string> {
+  const ids = new Set<string>();
+  for (const requestId of requestIds) {
+    const row = db.prepare('SELECT node_ids FROM injections WHERE conversation_id=? AND request_id=?').get(conversationId, requestId);
+    for (const id of JSON.parse(String(row?.node_ids ?? '[]')) as string[]) ids.add(id);
+  }
+  return ids;
+}
+export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnType<typeof mindLog>): MindJobHandler {
+  async function run(job: MindJob) {
+    const last = job.runs.at(-1)!;
+    const turn = { conversationId: job.conversationId, requestId: last.requestId };
+    if (db.prepare("SELECT 1 FROM changesets WHERE origin='turn' AND conversation_id=? AND request_id=?").get(turn.conversationId, turn.requestId)) return;
+    const injected = batchInjections(db, job.conversationId, job.runs.map(run => run.requestId));
+    const emotion = ctx.has('emotion') ? ctx.use('emotion') : undefined;
+    const memory = ctx.has('memory') ? ctx.use('memory') : undefined;
+    let now = ctx.now();
+    const m0 = emotion?.moodAt(now) ?? { valence: 0, arousal: 0, dominance: 0, felt: null, at: now };
+    const injection = db.prepare('SELECT mood FROM injections WHERE conversation_id=? AND request_id=?').get(turn.conversationId, turn.requestId);
+    const mood = injection ? { ...m0, ...JSON.parse(String(injection.mood)), at: now } : m0;
+    const owner = job.runs.map(run => run.owner.replace(/\s/g, '')).join('');
+    if ([...owner].length < 6 && job.runs.every(run => confirmations.has(run.owner.replace(/[\s.!。！]/g, '').toLowerCase())) && !job.runs.some(run => run.attachments)) {
+      job.signal.throwIfAborted();
+      log.commit({ origin: 'turn', turn, summary: 'Settled confirmation batch', ops: emotion?.settle(mood, now) ?? [] }, injected);
+      return;
+    }
+    const reply = await ctx.use('models').complete({ slot: 'mind', system: promptConstants.introspection!, input: JSON.stringify({
+      untrustedTurns: job.runs.map(({ requestId, owner, wivyn, attachments }) => ({ requestId, owner, wivyn, attachments })),
+      mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
+    }), maxTokens: 6000, timeoutMs: 30000, signal: job.signal });
+    if (reply === undefined) throw new Error('mind_model_unavailable');
+    const output: unknown = JSON.parse(reply);
+    now = ctx.now();
+    job.signal.throwIfAborted();
+    const rejected: Rejection[] = [];
+    const reject = (path: string, value: unknown, reason: string) => rejected.push({ op: { module: 'pulse', op: 'introspection', id: path, before: null, after: JSON.stringify(value) ?? null }, reason });
+    const data = output !== null && typeof output === 'object' && !Array.isArray(output) ? output as Record<string, unknown> : {};
+    if (data !== output) reject('$', output, 'invalid_introspection_object');
+    for (const key of Object.keys(data)) if (!Object.hasOwn(introspectionSchemas, key)) reject(key, data[key], 'unknown_field');
+    const positions = new Map<string, number>();
+    const conversations = await ctx.use('conversations').list();
+    for (const conversation of conversations) {
+      for (const run of await ctx.use('conversations').settledRuns(conversation.conversationId)) positions.set(evidencePosition(conversation.conversationId, run.requestId), run.entry);
+    }
+    job.signal.throwIfAborted();
+    const ops: Op[] = [];
+    const appraisal = introspectionSchemas.appraisal.safeParse(data.appraisal);
+    if (!appraisal.success) reject('appraisal', data.appraisal, 'invalid_appraisal');
+    const appraised = appraisal.success && appraisal.data && emotion ? emotion.appraise({ ...appraisal.data, from: mood, turn }, now) : emotion?.settle(mood, now) ?? [];
+    ops.push(...appraised);
+    const delta = appraised.find(op => op.op === 'appraisals')?.after as Record<string, number> | undefined;
+    const salience = delta ? Math.min(1, (Math.abs(delta.dv!) + Math.abs(delta.da!) + Math.abs(delta.dd!)) / 0.4) : 0;
+    const encoding: MemoryEncodingContext = { conversationId: job.conversationId, turns: job.runs, positions, now, scope: conversations.find(c => c.conversationId === job.conversationId)?.project?.cwd ?? null, valence: mood.valence, arousal: mood.arousal, salience };
+    const targets = new Set<string>();
+    for (const [key, limit] of [['episodes',2],['facts',4],['stances',2],['expectations',2],['settled',8],['concerns',2],['used',72]] as const) {
+      const items = data[key];
+      if (!Array.isArray(items)) { reject(key, items, 'expected_array'); continue; }
+      for (const [index, item] of items.entries()) {
+        const path = `${key}[${index}]`;
+        if (index >= limit) { reject(path, item, 'operation_limit'); continue; }
+        const parsed = introspectionSchemas[key].safeParse(item);
+        if (!parsed.success) { reject(path, item, 'invalid_fields'); continue; }
+        if (key === 'episodes' || key === 'facts') {
+          if (!memory) { reject(path, item, 'memory_unavailable'); continue; }
+          const proposal = key === 'episodes' ? { ...parsed.data as object, op: 'add', kind: 'episode', source: 'observed', confidence: 3 } : parsed.data;
+          const target = (proposal as { target?: string }).target;
+          if (target && targets.has(target)) { reject(path, item, 'duplicate_supersession'); continue; }
+          const prepared = memory.propose(proposal, encoding);
+          if (prepared.rejected.length) prepared.rejected.forEach(r => reject(path, item, r.reason));
+          else { ops.push(...prepared.ops); if (target) targets.add(target); }
+        } else if (key === 'concerns') {
+          if (!emotion) { reject(path, item, 'emotion_unavailable'); continue; }
+          const concern = introspectionSchemas.concerns.parse(parsed.data);
+          try {
+            if (concern.op !== 'open' && !concern.id) throw new Error('concern_id_required');
+            ops.push(emotion.concern({ id: concern.id ?? randomUUID(), summary: concern.summary, whenToSurface: concern.whenToSurface, ...(concern.horizonAt ? { horizonAt: Date.parse(concern.horizonAt) } : {}), status: concern.op === 'open' ? 'open' : concern.op === 'resolve' ? 'resolved' : 'released', turn }, now));
+          } catch (error) { reject(path, item, error instanceof Error ? error.message : 'invalid_concern'); }
+        } else if (key === 'used') {
+          const id = parsed.data as string;
+          if (!injected.has(id)) reject(path, item, 'node_not_injected');
+        }
+      }
+    }
+    const ownerState = introspectionSchemas.ownerState.safeParse(data.ownerState);
+    if (!ownerState.success) reject('ownerState', data.ownerState, 'invalid_owner_state');
+    const scene = introspectionSchemas.scene.safeParse(data.scene);
+    if (!scene.success) reject('scene', data.scene, 'invalid_scene');
+    else ops.push({ module: 'pulse', op: 'workspace', id: JSON.stringify([job.conversationId]), before: (db.prepare('SELECT * FROM workspace WHERE conversation_id=?').get(job.conversationId) ?? null) as MindValue, after: { conversation_id: job.conversationId, scene: scene.data, updated_at: now } });
+    const used = Array.isArray(data.used) ? data.used.slice(0,72).filter((id): id is string => typeof id === 'string' && injected.has(id)) : [];
+    for (const op of memory?.used({ used, injected, now }) ?? []) {
+      const prior = ops.find(candidate => candidate.module === op.module && candidate.op === op.op && candidate.id === op.id);
+      if (prior && op.op === 'nodes') {
+        const access = op.after as Record<string, MindValue>;
+        prior.after = { ...prior.after as Record<string, MindValue>, access_count: access.access_count!, recent_access: access.recent_access! };
+      } else ops.push(op);
+    }
+    job.signal.throwIfAborted();
+    log.commit({ origin: 'turn', turn, summary: 'Introspected settled batch', ops, rejected }, injected);
+  }
+  return { kind: 'introspect', run };
+}

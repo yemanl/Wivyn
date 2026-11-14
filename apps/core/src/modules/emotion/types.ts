@@ -8,6 +8,8 @@ export type Concern = {
   intensity: number; status: 'open' | 'surfaced' | 'resolved' | 'released' | 'dormant';
 };
 export interface EmotionApi {
+  settle(from: Mood, now: number): readonly Op[];
+  concerns(): readonly Concern[];
   moodAt(now: number): Mood;
   resonate(markers: Activation['markers'], now: number): Mood;
   dueConcerns(now: number, text: string): readonly Concern[];

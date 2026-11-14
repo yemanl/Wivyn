@@ -5,6 +5,7 @@ import { defineTool, defineModule, promptFile, section, Type, ModuleError, type 
 import { memoryFileStore, watchMemory, type MemoryKind } from './files.js';
 import { localDay, localTime, memoryPaths, type MemoryPaths } from './paths.js';
 import { memoryFiles, openSearchIndex, type SearchIndex } from './search.js';
+import { memoryEncoding } from './encoding.js';
 import { activationEngine } from './activation.js';
 import { openMemoryStore, type MemoryStore } from './store.js';
 import type { MemoryApi } from './types.js';
@@ -69,6 +70,7 @@ export default defineModule(ctx => {
   const paths = (cwd?: string) => memoryPaths(home, cwd, clock());
   let index: SearchIndex | undefined;
   let mind: MemoryStore;
+  let encoding: ReturnType<typeof memoryEncoding>;
   let activation: ReturnType<typeof activationEngine>;
   let queue = Promise.resolve();
   let watching: ReturnType<typeof watchMemory> | undefined;
@@ -184,11 +186,12 @@ export default defineModule(ctx => {
       remove: async ({ path }) => { await files.remove(path); return null; },
       search: ({ query, project }) => search(query, { project }),
     }),
-    api: { limits: MEMORY_LIMITS, today: () => localDay(clock()), paths, search, read: files.read, replace, notes, note, log, activate: cue => activation.activate(cue), recall: (query, signal) => activation.recall(query, signal), used: input => activation.used(input), nodes: (ids: readonly string[]) => mind.nodes(ids), unconsolidated: (now: number) => mind.unconsolidated(now) } satisfies FileMemoryApi & MemoryApi,
+    api: { propose: (input, context) => encoding.propose(input, context), blocked: (turns, text) => encoding.blocked(turns, text), limits: MEMORY_LIMITS, today: () => localDay(clock()), paths, search, read: files.read, replace, notes, note, log, activate: cue => activation.activate(cue), recall: (query, signal) => activation.recall(query, signal), used: input => activation.used(input), nodes: (ids: readonly string[]) => mind.nodes(ids), unconsolidated: (now: number) => mind.unconsolidated(now) } satisfies FileMemoryApi & MemoryApi,
     async start() {
       for (const folder of ['memory', 'projects']) await mkdir(join(home, folder), { recursive: true, mode: 0o700 });
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });
       mind = await openMemoryStore(ctx.directory, ctx.now);
+      encoding = memoryEncoding(mind);
       activation = activationEngine(mind, undefined, ctx.now);
       index = await openSearchIndex(join(ctx.directory, 'index.sqlite'));
       watching = watchMemory(home, () => ctx.emit('changed', {}));

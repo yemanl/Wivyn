@@ -17,6 +17,7 @@ export type ChangesetDraft = {
   turn?: TurnRef;
   summary: string;
   ops: readonly Op[];
+  rejected?: readonly Rejection[];
   reverts?: string;
 };
 export type ChangesetRecord = ChangesetDraft & {
@@ -47,3 +48,9 @@ export interface MindParticipant {
 declare module './module.js' {
   interface ContributionPoints { 'pulse.participant': MindParticipant }
 }
+
+export type EvidenceTurn = { requestId: string; entry: number; owner: string; wivyn: string };
+export type MemoryEncodingContext = {
+  conversationId: string; turns: readonly EvidenceTurn[]; positions: ReadonlyMap<string, number>;
+  now: number; scope: string | null; valence: number; arousal: number; salience: number;
+};

@@ -1,0 +1,68 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
+import { memoryOp, type MemoryStore } from './store.js';
+
+const text = z.string().min(1).max(4000);
+const quote = z.strictObject({ requestId: z.string().min(1), role: z.enum(['owner', 'wivyn']), text });
+const link = z.strictObject({ to: z.string().min(1), kind: z.enum(['evokes','caused_by','refines','contradicts','relates_to']) });
+export const MemoryProposalSchema = z.strictObject({
+  op: z.enum(['add','supersede']), target: z.string().min(1).optional(),
+  kind: z.enum(['episode','concept','belief','procedure']), title: text, content: text, whenToRecall: text,
+  source: z.enum(['told','observed','inferred']), confidence: z.number().int().min(1).max(3),
+  evidence: z.array(quote).min(1).max(8), triggers: z.array(text).max(8).default([]), links: z.array(link).max(8).default([]),
+});
+export type MemoryProposal = z.input<typeof MemoryProposalSchema>;
+export const evidencePosition = (conversationId: string, requestId: string) => JSON.stringify([conversationId, requestId]);
+export function memoryEncoding(store: MemoryStore) {
+  function blocked(turns: readonly { conversationId: string; requestId: string }[], _text: string): boolean {
+    return store.db.prepare('SELECT spans FROM tombstones').all().some(row => {
+      const spans = JSON.parse(String(row.spans)) as [string, string][];
+      return turns.some(turn => spans.some(([conversationId, requestId]) => conversationId === turn.conversationId && requestId === turn.requestId));
+    });
+  }
+  function propose(raw: unknown, context: MemoryEncodingContext): { ops: readonly Op[]; rejected: readonly Rejection[] } {
+    const refusal = (reason: string) => ({ ops: [], rejected: [{ op: { module: 'memory' as const, op: 'proposal', id: 'proposal', before: null, after: JSON.stringify(raw) }, reason }] });
+    const parsed = MemoryProposalSchema.safeParse(raw);
+    if (!parsed.success) return refusal('invalid_memory_proposal');
+    const proposal = parsed.data;
+    const spans: { conversationId: string; requestId: string }[] = [];
+    const evidence: Record<string, MindValue>[] = [];
+    const positions: number[] = [];
+    const id = randomUUID();
+    for (const quote of proposal.evidence) {
+      const turn = context.turns.find(turn => turn.requestId === quote.requestId);
+      if (!turn) return refusal('unknown_evidence_turn');
+      const original = turn[quote.role];
+      const start = original.indexOf(quote.text);
+      if (start < 0) return refusal('quote_not_exact');
+      positions.push(turn.entry);
+      spans.push({ conversationId: context.conversationId, requestId: quote.requestId });
+      evidence.push({ node_id: id, conversation_id: context.conversationId, request_id: quote.requestId, role: quote.role, quote: quote.text, start, end: start + quote.text.length });
+    }
+    if (blocked(spans, proposal.title + ' ' + proposal.content + ' ' + proposal.whenToRecall)) return refusal('forgotten_evidence');
+    const before = proposal.target ? store.db.prepare('SELECT * FROM nodes WHERE id=?').get(proposal.target) : undefined;
+    if (proposal.op === 'supersede') {
+      if (!before || before.status !== 'active' || before.kind === 'episode') return refusal('invalid_supersession_target');
+      if (proposal.source === 'inferred' && ['told','observed'].includes(String(before.source))) return refusal('inference_cannot_replace_evidence');
+      const prior = store.db.prepare('SELECT conversation_id,request_id FROM evidence WHERE node_id=?').all(proposal.target!);
+      const old = prior.map(row => context.positions.get(evidencePosition(String(row.conversation_id), String(row.request_id))));
+      if (!old.length || old.some(pos => pos === undefined) || Math.max(...positions) <= Math.max(...old as number[])) return refusal('supersession_requires_later_evidence');
+    } else if (proposal.target) return refusal('unexpected_target');
+    if (proposal.links.some(link => !store.nodes([link.to]).length)) return refusal('unknown_link_target');
+    const node = {
+      id, kind: proposal.kind, title: proposal.title, content: proposal.content, when_to_recall: proposal.whenToRecall,
+      source: proposal.source, confidence: [0.6, 0.75, 0.9][proposal.confidence - 1]!,
+      valence: context.valence, arousal: context.arousal, salience: proposal.kind === 'episode' ? context.salience : 0,
+      scope: context.scope, status: 'active', superseded_by: null, rewound: 0, valid_from: context.now, valid_until: null,
+      created_at: context.now, expired_at: null, access_count: 0, recent_access: '[]', generation: 0,
+    };
+    const uniqueEvidence = [...new Map(evidence.map(row => [JSON.stringify([row.request_id,row.role,row.start]), row])).values()];
+    const ops: Op[] = [memoryOp('nodes', node), ...uniqueEvidence.map(row => memoryOp('evidence', row)),
+      ...[...new Set(proposal.triggers)].map(term => memoryOp('triggers', { term, node_id: id })),
+      ...[...new Map(proposal.links.map(link => [JSON.stringify([link.to,link.kind]), link])).values()].map(link => memoryOp('edges', { src: id, dst: link.to, kind: link.kind, weight: 0.5, updated_at: context.now }))];
+    if (proposal.op === 'supersede') ops.push(memoryOp('nodes', { ...before, status: 'superseded', superseded_by: id, valid_until: context.now, expired_at: context.now } as MindValue, before as MindValue));
+    return { ops, rejected: [] };
+  }
+  return { propose, blocked };
+}

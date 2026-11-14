@@ -1,3 +1,4 @@
+import { stripInner } from '../../runtime/mind-text.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AgentDoc, configure, LiveDoc, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
@@ -12,7 +13,7 @@ import { messagesOf, projectTranscript, transcriptPage, turnStatus, type Convers
 export type { ConversationMessage } from './transcript.js';
 export type { InputContribution, InputPart } from './input.js';
 
-export type SettledRun = { requestId: string; entry: number; throughEntry: number; text: string; tokens: number };
+export type SettledRun = { requestId: string; entry: number; throughEntry: number; text: string; tokens: number; owner: string; wivyn: string; attachments: boolean };
 
 /** What other Modules get from `use('conversations')`. */
 export type ConversationsApi = {
@@ -509,7 +510,8 @@ export default defineModule(ctx => {
           const range = entries.filter(e => e.id >= request.entry! && e.id < next);
           const throughEntry = range.at(-1)?.id ?? request.entry;
           const text = messages.filter(m => m.entry >= request.entry! && m.entry <= throughEntry).map(m => m.text).join('\n');
-          result.push({ requestId: request.requestId, entry: request.entry, throughEntry, text, tokens: Buffer.byteLength(text, 'utf8') });
+          const wivyn = stripInner(messages.filter(m => m.entry >= request.entry! && m.entry <= throughEntry && m.role === 'wivyn').map(m => m.text).join('\n\n'));
+          result.push({ requestId: request.requestId, entry: request.entry, throughEntry, text, tokens: Buffer.byteLength(text, 'utf8'), owner: stripInner(request.message), wivyn, attachments: Boolean(request.images || request.files?.length) });
         }
         return result;
       },

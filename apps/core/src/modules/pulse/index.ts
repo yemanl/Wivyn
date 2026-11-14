@@ -1,4 +1,6 @@
 import { join } from 'node:path';
+import { rowParticipant } from '../../runtime/mind-rows.js';
+import { introspection, batchInjections, WORKSPACE_SCHEMA, workspaceTables } from './introspection.js';
 import { defineModule } from '../../runtime/module.js';
 import { openMindStore } from '../../runtime/mind-store.js';
 import { mindLog, LOG_SCHEMA } from './log.js';
@@ -12,6 +14,7 @@ export default defineModule(ctx => {
   let log: ReturnType<typeof mindLog>;
   let queue: ReturnType<typeof mindQueue>;
   let input: InputContribution;
+  let participant: ReturnType<typeof rowParticipant>['participant'];
   const api: PulseApi = {
     async commit(draft) { return log.commit(draft); },
     async revert(id) { return log.revert(id); },
@@ -19,11 +22,12 @@ export default defineModule(ctx => {
   };
   return {
     name: 'pulse', rootOnly: true, api,
-    contributes: { 'conversations.input': value => input(value) },
+    contributes: { 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },
     async start() {
-      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA]);
-      log = mindLog(store, () => ctx.contributions('pulse.participant'), ctx.now);
-      queue = mindQueue(store, ctx);
+      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA]);
+      participant = rowParticipant(store, 'pulse', workspaceTables, ctx.now).participant;
+      log = mindLog(store, () => ctx.contributions('pulse.participant'), ctx.now, draft => draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set());
+      queue = mindQueue(store, ctx, introspection(store, ctx, log));
       input = mindInput(store, ctx);
     },
     async ready() { log.replay(); await queue.start(); },

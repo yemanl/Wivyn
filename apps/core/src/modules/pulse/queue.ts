@@ -15,7 +15,7 @@ export type MindJob = { id:string; kind:'introspect'|'sleep'|'embed'|'explore'; 
 export type MindJobHandler={kind:MindJob['kind'];run(job:MindJob):Promise<void>};
 declare module '../../runtime/module.js' { interface ContributionPoints { 'pulse.job': MindJobHandler } }
 const DEBOUNCE=30000, MAX_WAIT=300000, MAX_TURNS=6, MAX_TOKENS=12000, MAX_ATTEMPTS=3;
-export function mindQueue(db:DatabaseSync,ctx:ModuleContext){
+export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin?:MindJobHandler){
   let stopped=false;
   let running:Promise<number>|undefined;
   let controller:AbortController|undefined;
@@ -56,7 +56,7 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext){
     await scheduleScan();
     let processed=0;
     while(!stopped){
-      const handlers=ctx.contributions('pulse.job');
+      const handlers=[...ctx.contributions('pulse.job'),...builtin?[builtin]:[]];
       const due=db.prepare("SELECT * FROM jobs WHERE state='pending' AND not_before<=? ORDER BY not_before,created_at,id").all(ctx.now()).find(job=>handlers.some(h=>h.kind===job.kind)&&!db.prepare("SELECT 1 FROM jobs WHERE conversation_id=? AND state IN ('pending','running','failed') AND through_entry<? LIMIT 1").get(String(job.conversation_id),Number(job.through_entry)));
       if(!due)break;
       const handler=handlers.find(h=>h.kind===due.kind)!;

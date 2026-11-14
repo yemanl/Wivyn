@@ -228,40 +228,48 @@ private struct SlotGroup: View {
     models.providers.filter { $0.enabled && $0.configured }.flatMap { provider in provider.models.map { (provider, $0) } }
   }
 
-  /// The chosen model while it is still there; a slot naming a model that is gone follows the default, as the core does.
-  private var title: (provider: ProviderStatus, model: ConfiguredModel)? {
-    guard let slot = models.slots?.title else { return nil }
+  private func chosen(_ slot: DefaultModelRef?) -> String {
+    guard let slot else { return "跟随默认模型" }
     return choices.first { $0.provider.id == slot.provider && $0.model.id == slot.modelId }
+      .map { $0.model.label ?? $0.model.id } ?? "跟随默认模型"
   }
 
   var body: some View {
     SettingsGroup(title: "用途") {
-      SettingsRow(title: "给对话起名", note: "新对话的标题由它来起。挑个便宜快的就够。") {
-        Menu {
-          Button("跟随默认模型") { session.settings.setTitleModel(nil) }
-          Divider()
-          ForEach(choices.indices, id: \.self) { index in
-            let choice = choices[index]
-            Button("\(choice.model.label ?? choice.model.id) · \(choice.provider.name)") {
-              session.settings.setTitleModel(DefaultModelRef(provider: choice.provider.id, modelId: choice.model.id))
-            }
+      slotRow("给对话起名", note: "新对话的标题由它来起。挑个便宜快的就够。",
+              value: models.slots?.title, identifier: "models.titleSlot", save: session.settings.setTitleModel)
+      slotRow("回合后内省", note: "每批对话落定后整理记忆和心境。固定使用一个模型。",
+              value: models.slots?.mind, identifier: "models.mindSlot", save: session.settings.setMindModel)
+    }
+  }
+
+  private func slotRow(_ title: String, note: String, value: DefaultModelRef?, identifier: String,
+                       save: @escaping (DefaultModelRef?) -> Void) -> some View {
+    SettingsRow(title: title, note: note) {
+      Menu {
+        Button("跟随默认模型") { save(nil) }
+        Divider()
+        ForEach(choices.indices, id: \.self) { index in
+          let choice = choices[index]
+          Button("\(choice.model.label ?? choice.model.id) · \(choice.provider.name)") {
+            save(DefaultModelRef(provider: choice.provider.id, modelId: choice.model.id))
           }
-        } label: {
-          HStack(spacing: 5) {
-            Text(title.map { $0.model.label ?? $0.model.id } ?? "跟随默认模型")
-              .font(.system(size: Metrics.label, weight: .medium))
-              .foregroundStyle(Palette.ink)
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.ink3)
-          }
-          .padding(.horizontal, 10)
-          .frame(height: 26)
-          .background(Palette.well, in: .rect(cornerRadius: 7))
-          .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
-          .contentShape(.rect)
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .accessibilityIdentifier("models.titleSlot")
+      } label: {
+        HStack(spacing: 5) {
+          Text(chosen(value))
+            .font(.system(size: Metrics.label, weight: .medium))
+            .foregroundStyle(Palette.ink)
+          Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.ink3)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(Palette.well, in: .rect(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+        .contentShape(.rect)
       }
+      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+      .accessibilityIdentifier(identifier)
     }
   }
 }

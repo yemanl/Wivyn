@@ -218,7 +218,19 @@ final class SettingsStore {
 
   /// The model that names new conversations; nil follows the default model.
   func setTitleModel(_ model: DefaultModelRef?) {
-    Task { _ = await save { $0.slots = model.map { ModelSlots(title: $0) } } }
+    Task { _ = await save { input in
+      var slots = input.slots ?? ModelSlots()
+      slots.title = model
+      input.slots = slots
+    } }
+  }
+
+  func setMindModel(_ model: DefaultModelRef?) {
+    Task { _ = await save { input in
+      var slots = input.slots ?? ModelSlots()
+      slots.mind = model
+      input.slots = slots
+    } }
   }
 
   func update(_ model: ConfiguredModel, in provider: String) {
