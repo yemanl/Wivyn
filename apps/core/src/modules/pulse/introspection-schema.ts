@@ -9,7 +9,7 @@ export const introspectionSchemas = {
   episodes: MemoryProposalSchema.pick({ title: true, content: true, whenToRecall: true, triggers: true, evidence: true }),
   facts: MemoryProposalSchema.omit({ triggers: true }).extend({ kind: z.enum(['concept','belief','procedure']) }),
   stances: z.strictObject({ op: z.enum(['assert','hold','revise']), stance: text.optional(), topic: text, position: text, attribution: z.enum(['new_evidence','better_argument','social_pressure']).optional(), evidence: z.array(quote).min(1).max(8) }),
-  expectations: z.strictObject({ about: z.enum(['owner','world','self']), claim: text, confidence: z.number().int().min(1).max(3), settleBy: z.iso.datetime() }),
+  expectations: z.strictObject({ about: z.enum(['owner','world','self']), claim: text, confidence: z.union([z.literal(1),z.literal(2),z.literal(3)]), settleBy: z.iso.datetime() }),
   settled: z.strictObject({ id: text, outcome: z.boolean(), evidence: z.array(quote).min(1).max(8) }),
   ownerState: z.strictObject({ energy: ordinal, load: ordinal, mode: z.enum(['exploring','delivering','venting','chatting','unknown']), note: text }).nullable(),
   concerns: z.strictObject({ op: z.enum(['open','resolve','release']), id: text.optional(), summary: text, whenToSurface: text, horizonAt: z.iso.datetime().optional() }),

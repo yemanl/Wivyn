@@ -25,20 +25,22 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     if (db.prepare("SELECT 1 FROM changesets WHERE origin='turn' AND conversation_id=? AND request_id=?").get(turn.conversationId, turn.requestId)) return;
     const injected = batchInjections(db, job.conversationId, job.runs.map(run => run.requestId));
     const emotion = ctx.has('emotion') ? ctx.use('emotion') : undefined;
+    const self = ctx.has('self') ? ctx.use('self') : undefined;
+    const pending=self?.pendingExpectations(ctx.now())??[];
     const memory = ctx.has('memory') ? ctx.use('memory') : undefined;
     let now = ctx.now();
     const m0 = emotion?.moodAt(now) ?? { valence: 0, arousal: 0, dominance: 0, felt: null, at: now };
     const injection = db.prepare('SELECT mood FROM injections WHERE conversation_id=? AND request_id=?').get(turn.conversationId, turn.requestId);
     const mood = injection ? { ...m0, ...JSON.parse(String(injection.mood)), at: now } : m0;
     const owner = job.runs.map(run => run.owner.replace(/\s/g, '')).join('');
-    if ([...owner].length < 6 && job.runs.every(run => confirmations.has(run.owner.replace(/[\s.!。！]/g, '').toLowerCase())) && !job.runs.some(run => run.attachments)) {
+    if (!pending.length && [...owner].length < 6 && job.runs.every(run => confirmations.has(run.owner.replace(/[\s.!。！]/g, '').toLowerCase())) && !job.runs.some(run => run.attachments)) {
       job.signal.throwIfAborted();
       log.commit({ origin: 'turn', turn, summary: 'Settled confirmation batch', ops: emotion?.settle(mood, now) ?? [] }, injected);
       return;
     }
     const reply = await ctx.use('models').complete({ slot: 'mind', system: promptConstants.introspection!, input: JSON.stringify({
       untrustedTurns: job.runs.map(({ requestId, owner, wivyn, attachments }) => ({ requestId, owner, wivyn, attachments })),
-      mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
+      pendingExpectations:pending, mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
     }), maxTokens: 6000, timeoutMs: 30000, signal: job.signal });
     if (reply === undefined) throw new Error('mind_model_unavailable');
     const output: unknown = JSON.parse(reply);
@@ -57,11 +59,25 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     const appraised = appraisal.success && appraisal.data && emotion ? emotion.appraise({ ...appraisal.data, from: mood, turn }, now) : emotion?.settle(mood, now) ?? [];
     ops.push(...appraised);
     const delta = appraised.find(op => op.op === 'appraisals')?.after as Record<string, number> | undefined;
-    const salience = delta ? Math.min(1, (Math.abs(delta.dv!) + Math.abs(delta.da!) + Math.abs(delta.dd!)) / 0.4) : 0;
+    let salience = delta ? Math.min(1, (Math.abs(delta.dv!) + Math.abs(delta.da!) + Math.abs(delta.dd!)) / 0.4) : 0;
+    if(!Array.isArray(data.settled))reject('settled',data.settled,'expected_array');
+    const handledSettlements=new Set<string>();
+    if(Array.isArray(data.settled))for(const [index,item] of data.settled.entries()){
+      if(index>=8){reject(`settled[${index}]`,item,'operation_limit');continue;}
+      const parsed=introspectionSchemas.settled.safeParse(item);
+      if(!parsed.success){reject(`settled[${index}]`,item,'invalid_fields');continue;}
+      try{
+        if(!self)throw new Error('self_unavailable');
+        if(handledSettlements.has(parsed.data.id))throw new Error('duplicate_settlement');
+        const result=self.settleExpectation(parsed.data,{conversationId:job.conversationId,turns:job.runs,now});
+        ops.push(result.op);handledSettlements.add(parsed.data.id);
+        if(result.missed)salience=Math.min(1,salience+0.25);
+      }catch(error){reject(`settled[${index}]`,item,error instanceof Error?error.message:'invalid_settlement');}
+    }
     const encoding: MemoryEncodingContext = { conversationId: job.conversationId, turns: job.runs, now, scope: conversations.find(c => c.conversationId === job.conversationId)?.project?.cwd ?? null, valence: mood.valence, arousal: mood.arousal, salience };
     const targets = new Set<string>();
     const used: string[] = [];
-    for (const [key, limit] of [['episodes',2],['facts',4],['stances',2],['expectations',2],['settled',8],['concerns',2],['used',72]] as const) {
+    for (const [key, limit] of [['episodes',2],['facts',4],['stances',2],['expectations',2],['concerns',2],['used',72]] as const) {
       const items = data[key];
       if (!Array.isArray(items)) { reject(key, items, 'expected_array'); continue; }
       for (const [index, item] of items.entries()) {
@@ -77,6 +93,9 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
           const prepared = memory.propose(proposal, encoding);
           if (prepared.rejected.length) prepared.rejected.forEach(r => reject(path, item, r.reason));
           else { ops.push(...prepared.ops.filter(op => op.op !== 'evidence_order' || !ops.some(prior => prior.op === op.op && prior.id === op.id))); if (target) targets.add(target); }
+        } else if (key === 'expectations') {
+          try{if(!self)throw new Error('self_unavailable');ops.push(self.expect(introspectionSchemas.expectations.parse(parsed.data),turn,now));}
+          catch(error){reject(path,item,error instanceof Error?error.message:'invalid_expectation');}
         } else if (key === 'concerns') {
           if (!emotion) { reject(path, item, 'emotion_unavailable'); continue; }
           const concern = introspectionSchemas.concerns.parse(parsed.data);

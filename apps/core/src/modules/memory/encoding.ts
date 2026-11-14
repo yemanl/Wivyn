@@ -1,3 +1,4 @@
+import { exactQuote } from '../../runtime/mind-evidence.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
@@ -31,11 +32,10 @@ export function memoryEncoding(store: MemoryStore) {
     const positions: number[] = [];
     const id = randomUUID();
     for (const quote of proposal.evidence) {
-      const turn = context.turns.find(turn => turn.requestId === quote.requestId);
-      if (!turn) return refusal('unknown_evidence_turn');
-      const original = turn[quote.role];
-      const start = original.indexOf(quote.text);
-      if (start < 0) return refusal('quote_not_exact');
+      let checked;
+      try { checked=exactQuote(quote,context.turns); }
+      catch(error){return refusal(error instanceof Error?error.message:'invalid_evidence');}
+      const {turn,start}=checked;
       positions.push(turn.entry);
       spans.push({ conversationId: context.conversationId, requestId: quote.requestId });
       evidence.push({ node_id: id, conversation_id: context.conversationId, request_id: quote.requestId, role: quote.role, quote: quote.text, start, end: start + quote.text.length });

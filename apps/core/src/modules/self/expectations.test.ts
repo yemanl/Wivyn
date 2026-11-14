@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { defineModule,type ModuleContext } from '../../runtime/module.js';
+import { openCore,gateway,streamed,settled } from '../../testing/core.js';
+const empty={scene:'Synthetic scene',appraisal:null,episodes:[],facts:[],stances:[],expectations:[],settled:[],ownerState:null,concerns:[],used:[]};
+test('expectations settle on quoted evidence, score in code, bypass confirmation skip and raise missed salience',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-expectations-'));
+ let now=1000,ctx!:ModuleContext,output:object=empty;const inputs:string[]=[];
+ const model=await gateway((body,res)=>{res.writeHead(200,{'Content-Type':'text/event-stream'});const text=JSON.stringify(body.messages);if(text.includes('untrustedTurns')){inputs.push(text);res.end(streamed(JSON.stringify(output)));}else res.end(streamed('Acknowledged.'));});
+ let core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(c=>({name:'fixture-expectations',start(){ctx=c;}}))]});
+ const db=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
+ const graph=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
+ const journal=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+ try{
+  const id=await core.root();
+  const say=async(message:string)=>{const requestId=randomUUID();await core.conversations.submit({schemaVersion:1,conversationId:id,requestId,message});await settled(core,id);now+=30000;await ctx.use('pulse').drainDue();return requestId;};
+  output={...empty,expectations:[{about:'owner',claim:'The next choice is tea.',confidence:3,settleBy:new Date(61000).toISOString()}]};
+  const creation=await say('I will choose a drink soon.');
+  const expectation=db.prepare('SELECT * FROM expectations').get()!;
+  assert.equal(expectation.probability,0.9);assert.equal(expectation.request_id,creation);
+  now=61000;
+  output={...empty,settled:[{id:expectation.id,outcome:false,evidence:[]}]};
+  await say('好');assert.equal(inputs.length,2);assert.match(inputs.at(-1)!,/The next choice is tea/);
+  assert.equal(db.prepare('SELECT outcome FROM expectations').get()!.outcome,null);
+  assert.match(String(journal.prepare('SELECT rejected FROM changesets ORDER BY seq DESC LIMIT 1').get()!.rejected),/invalid_fields/);
+  output=empty;
+  const requestId=randomUUID();
+  output={...empty,settled:[{id:expectation.id,outcome:false,evidence:[{requestId,role:'owner',text:'I chose coffee.'}]}],episodes:[{title:'Choice',content:'A synthetic missed expectation.',whenToRecall:'drinks',triggers:[],evidence:[{requestId,role:'owner',text:'I chose coffee.'}]}]};
+  await core.conversations.submit({schemaVersion:1,conversationId:id,requestId,message:'I chose coffee.'});await settled(core,id);now+=30000;await ctx.use('pulse').drainDue();
+  const row=db.prepare('SELECT * FROM expectations').get()!;
+  assert.equal(row.outcome,0);assert.equal(row.brier,0.81);assert.equal(row.settled_request,requestId);assert.equal(row.settled_conversation,id);
+  assert.equal(graph.prepare("SELECT salience FROM nodes WHERE title='Choice'").get()!.salience,0.25);
+  assert.equal(ctx.use('self').pendingExpectations(now).length,0);
+  assert.throws(()=>ctx.use('self').settleExpectation({id:String(row.id),outcome:true,evidence:[{requestId,role:'owner',text:'invented'}]},{conversationId:id,turns:[{requestId,owner:'I chose coffee.',wivyn:'',entry:100}],now}),/expectation_not_pending/);
+ }finally{await core.close();db.close();graph.close();journal.close();await model.close();await rm(root,{recursive:true,force:true});}
+});

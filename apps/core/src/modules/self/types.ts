@@ -1,16 +1,21 @@
-import type { Ord, TurnRef } from '../../runtime/mind.js';
+import type { EvidenceQuote } from '../../runtime/mind-evidence.js';
+import type { ExpectationProposal } from './expectations.js';
+import type { EvidenceTurn, Op, Ord, TurnRef } from '../../runtime/mind.js';
 
 export type OwnerMode = 'exploring' | 'delivering' | 'venting' | 'chatting' | 'unknown';
 export type OwnerState = TurnRef & { energy: Ord; load: Ord; mode: OwnerMode; note: string; at: number };
 export type Expectation = TurnRef & {
   id: string; about: 'owner' | 'world' | 'self'; claim: string; confidence: 1 | 2 | 3;
-  settleBy: number | null; outcome: boolean | null; settledRequest: string | null; settledAt: number | null;
+  probability: number; settleBy: number | null; outcome: boolean | null; settledRequest: string | null; settledAt: number | null;
 };
 export type Stance = {
   id: string; topic: string; position: string; basis: readonly string[]; confidence: number;
   status: 'held' | 'revised' | 'withdrawn'; createdAt: number; updatedAt: number;
 };
 export interface SelfApi {
+  pendingExpectations(now:number): readonly Expectation[];
+  expect(proposal:ExpectationProposal,turn:TurnRef,now:number):Op;
+  settleExpectation(proposal:{id:string;outcome:boolean;evidence:readonly EvidenceQuote[]},context:{conversationId:string;turns:readonly EvidenceTurn[];now:number}):{op:Op;missed:boolean};
   ground(now: number): { base: string; narrative: string; relationship: string };
 
 }
