@@ -5,7 +5,7 @@
  * and stages atomic installation into `/Applications` (or `--output <dir>` without installing).
  */
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -118,7 +118,8 @@ try {
   ]);
   const numericBuildVersion = countOut.trim() || '1';
   const gitSha = shaOut.trim() || 'local';
-  const marketingVersion = '0.1.0';
+  // The root package.json carries the release version, so a version bump does not miss the bundle.
+  const { version: marketingVersion } = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8')) as { version: string };
   const ymd = new Date().toISOString().slice(0, 10).replaceAll('-', '');
   const displayVersion = channel === 'stable'
     ? marketingVersion
