@@ -39,7 +39,7 @@ test('explore and general subagents enforce metadata-driven tool roles, plan con
       if (!toolMsgs.length) {
         response.end(toolCalls(
           { id: 'exp_read', name: 'read', arguments: { path: join(project, 'notes.md') } },
-          { id: 'exp_search', name: 'session_search', arguments: { query: 'EARLIER_CHAT_TOKEN' } },
+          { id: 'exp_search', name: 'memory_recall', arguments: { query: 'EARLIER_CHAT_TOKEN' } },
         ));
         return;
       }
@@ -125,7 +125,7 @@ test('explore and general subagents enforce metadata-driven tool roles, plan con
     // Explore toolset strictly excludes mutating, process-control, owner-waiting and recursive tools!
     const exploreTools = childToolSets.explore ?? [];
     assert.ok(exploreTools.includes('read') && exploreTools.includes('grep') && exploreTools.includes('find'));
-    for (const forbidden of ['write', 'edit', 'bash', 'process_start', 'process_kill', 'process_output', 'todo_write', 'plan_ready', 'ask_owner', 'task', 'tool_call']) {
+    for (const forbidden of ['write', 'edit', 'bash', 'process_start', 'process_kill', 'process_output', 'todo_write', 'plan_ready', 'ask_owner', 'task', 'tool_call', 'session_search', 'memory_remember', 'memory_revise']) {
       assert.equal(exploreTools.includes(forbidden), false, `explore must not receive ${forbidden}`);
     }
 
@@ -152,6 +152,7 @@ test('explore and general subagents enforce metadata-driven tool roles, plan con
     assert.ok(generalTools.includes('write') && generalTools.includes('bash'));
     assert.equal(generalTools.includes('task'), false, 'general cannot call task recursively');
     assert.equal(generalTools.includes('ask_owner'), false, 'general cannot call ask_owner');
+    for(const name of ['session_search','memory_remember','memory_revise'])assert.equal(generalTools.includes(name),false);
 
     // 3. Subagent conversations never appear in `conversations.list` or pollute `memory.search` sessions!
     const listedIds = (await core.conversations.list({})).conversations.map(c => c.conversationId);

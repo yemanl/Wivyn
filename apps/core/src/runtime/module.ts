@@ -86,6 +86,7 @@ export type ModuleContext = {
   emit(event: string, payload: unknown): void;
   /** An installed tool with its metadata, whichever Module registers it. */
   tool(name: string): ModuleTool | undefined;
+  toolModule(name: string): { name: string; rootOnly: boolean } | undefined;
   /** Every installed tool with its metadata, in install order, for a Module that picks tools by what they do. */
   tools(): readonly ModuleTool[];
   /**

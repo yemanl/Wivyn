@@ -66,6 +66,8 @@ export default defineModule(ctx => {
 
   const isPermittedForSubagent = (role: TaskKind, parentPlanning: boolean, tool: ModuleTool | undefined): boolean => {
     if (!tool || tool.name === TASK_TOOL || tool.waitsOnOwner) return false;
+    const owner=ctx.toolModule(tool.name);
+    if(owner?.rootOnly || owner?.name==='memory' && tool.name!=='memory_recall')return false;
     if (role === 'explore' || parentPlanning) return isExploreSafe(tool);
     return true;
   };
@@ -185,8 +187,8 @@ export default defineModule(ctx => {
               return { isError: true, output: [{ type: 'text', text: SUBAGENT_BLOCKED }] };
             }
             const result = await tool.execute(args, call, callCtx);
-            if ((sub.role === 'explore' || sub.parentPlanning) && result.control?.addTools?.length) {
-              const safeAdded = result.control.addTools.filter((name: string) => isExploreSafe(ctx.tool(name)));
+            if (result.control?.addTools?.length) {
+              const safeAdded = result.control.addTools.filter((name: string) => isPermittedForSubagent(sub.role!, sub.parentPlanning, ctx.tool(name)));
               return { ...result, control: { ...result.control, addTools: safeAdded } };
             }
             return result;

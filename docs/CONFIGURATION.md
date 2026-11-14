@@ -59,7 +59,7 @@ Memory lives in `<dataDirectory>/modules/memory/memory.sqlite`; emotion and puls
 
 `memory_recall` searches graph nodes; `memory_remember` and `memory_revise` submit supported proposals through pulse's journal, with exact evidence from the current owner request. Local pre-turn activation performs no network work. Post-turn introspection uses the `mind` model slot.
 
-`session_search` reads original owner/assistant messages from other conversations, optionally restricted to a project. Tool output and injected thoughts are excluded. Its rebuildable `<dataDirectory>/modules/memory/index.sqlite` contains conversations and a trigram FTS messages table; short terms use literal substring matching. `memory.search` returns only sessions. Deleting this derived index is safe while the core is closed; the next search rebuilds it from conversation history.
+`session_search` reads original owner/assistant messages from other conversations, optionally restricted to a project. Tool output and injected thoughts are excluded. Its rebuildable `<dataDirectory>/modules/memory/index.sqlite` contains conversations and a trigram FTS messages table; short terms use literal substring matching. `memory.search` returns only sessions. Child sessions receive only graph recall from the memory module, restricted to concepts/procedures; root-only tools and prompt sections are excluded at selection and execution/replay without a configuration switch. Deleting this derived index is safe while the core is closed; the next search rebuilds it from conversation history.
 
 ## Web and MCP
 

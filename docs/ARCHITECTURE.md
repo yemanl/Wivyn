@@ -55,7 +55,7 @@ In install order, which is the order of their prompt sections and tools:
 | `todo` | `todo_write`, the task list for multi-step work | `todo.ts` |
 | `plan` | Plan mode: only tools that change nothing (plus `task` with `kind: "explore"`), then `plan_ready` hands the plan in | `plan.ts` |
 | `ask` | `ask_owner`, a question the owner answers durably | `ask.ts` |
-| `task` | `task`, single-level `explore` and `general` subagents in child conversations | `task.ts` |
+| `task` | `task`, single-level `explore` and `general` subagents; root-only tools/sections excluded and child recall limited to concepts/procedures | `task.ts` |
 | `changes` | Per-turn file baselines, post-states and bounded content-addressed blobs | `changes.ts` |
 | `rewind` | Coordinated file restore and conversation fork before a chosen message | `rewind.ts` |
 | `mcp` | MCP servers from `mcp.json`, with deferred tool discovery | `mcp.ts` |

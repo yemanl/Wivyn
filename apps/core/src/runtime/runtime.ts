@@ -96,6 +96,10 @@ export async function openRuntime({
       },
       tool: name => registry.snapshot().tools().find(item => item.tool.name === name)?.tool,
       tools: () => registry.snapshot().tools().map(item => item.tool),
+      toolModule(name) {
+        const owner=registry.snapshot().tools().find(item=>item.tool.name===name)?.extension.name;
+        return owner ? {name:owner,rootOnly:Boolean(modules.get(owner)?.rootOnly)} : undefined;
+      },
       contributions: ((point: string) => [...modules.values()].flatMap(module => module.contributes?.[point] !== undefined ? [module.contributes[point]] : [])) as ModuleContext['contributions'],
     };
   }
@@ -134,7 +138,13 @@ export async function openRuntime({
     return {
       name: module.name,
       ...(module.tools ? { tools: module.tools } : {}),
-      ...(module.sections ? { sections: module.sections } : {}),
+      ...(module.sections ? { sections: module.sections.map(part => module.rootOnly ? {...part,async render(input,context) {
+        const conversations=modules.get('conversations')?.api as import('../modules/conversations/index.js').ConversationsApi | undefined;
+        if(!conversations)return undefined;
+        const id=await conversations.idOf(input.conversationId);
+        if(!id||!(await conversations.inputState(id)).root)return undefined;
+        return part.render(input,context);
+      }} : part) } : {}),
       ...(module.hooks ? { hooks: module.hooks } : {}),
       ...(module.tasks ? { tasks: module.tasks } : {}),
       ...(wraps.length ? { wraps } : {}),

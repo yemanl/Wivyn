@@ -29,7 +29,10 @@ export default defineModule(ctx => {
   const recall: ModuleTool = {
     ...defineTool({ name: 'memory_recall', description: promptConstants.recall!, replay: 'safe',
       parameters: Type.Object({ query: Type.String({minLength:1,maxLength:2000}), kinds: Type.Optional(Type.Array(Type.Union([Type.Literal('episode'),Type.Literal('concept'),Type.Literal('belief'),Type.Literal('procedure')]),{maxItems:4})), scope: Type.Optional(Type.String({maxLength:4096})) }),
-      async execute({query,kinds,scope},_api,context) {
+      async execute({query,kinds,scope},api,context) {
+        const conversations=ctx.use('conversations');
+        const child=(await conversations.idOf(api.conversationId))!==(await conversations.rootOf(api.conversationId));
+        if(child)kinds=(kinds??['concept','procedure']).filter(kind=>kind==='concept'||kind==='procedure');
         const recalled = await activation.recall({text:query,...kinds?{kinds}:{},...scope?{scope}:{}},context.abortSignal);
         return {output:[{type:'text',text:JSON.stringify(recalled.map(({node})=>node))}]};
       },
