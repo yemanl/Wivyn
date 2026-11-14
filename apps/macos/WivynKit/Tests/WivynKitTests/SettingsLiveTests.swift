@@ -166,7 +166,7 @@ private func posixPermissions(at url: URL) throws -> Int {
   #expect(gateway.recordedChatRequests()[3].json?["reasoning_effort"] == nil)
 }
 
-@Test func liveSkillsMcpWebAndMemoryRoundTripThroughCore() async throws {
+@Test func liveSkillsMcpWebAndSessionSearchRoundTripThroughCore() async throws {
   let root = FileManager.default.temporaryDirectory.appending(path: "wivyn-settings-tools-\(UUID().uuidString)")
   let home = root.appending(path: "home")
   let project = root.appending(path: "project")
@@ -260,7 +260,7 @@ private func posixPermissions(at url: URL) throws -> Int {
   let savedSearx = try await core1.call(Modules.Web.Save.self, WebInput(provider: .searxng, baseUrl: "http://127.0.0.1:8888/searx"))
   #expect(savedSearx == WebSettingsValue(provider: .searxng, configured: true, source: .file, baseUrl: "http://127.0.0.1:8888/searx"))
 
-  // 3. Memory files, write, read, session search & remove
+  // 3. Session search through the core
   _ = try await core1.call(Modules.Models.Save.self, ModelInput(
     providers: [
       ProviderInput(
@@ -284,19 +284,8 @@ private func posixPermissions(at url: URL) throws -> Int {
     return snap.turns.first(where: { $0.requestId == reqId })?.status == .answered
   }
 
-  let memFiles = try await core1.call(Modules.Memory.Files.self)
-  let userFile = try #require(memFiles.files.first(where: { $0.kind == .user }))
-  _ = try await core1.call(Modules.Memory.Write.self, .init(path: userFile.path, text: "# 关于你\n\n偏爱紫藤与安静的排版。\n"))
-  let readBack = try await core1.call(Modules.Memory.Read.self, .init(path: userFile.path))
-  #expect(readBack.text.contains("偏爱紫藤"))
-
   let searchHits = try await core1.call(Modules.Memory.Search.self, .init(query: "紫藤"))
-  #expect(searchHits.memory.contains(where: { $0.path == userFile.path }))
   #expect(searchHits.sessions.contains(where: { $0.conversationId == convId }))
-
-  _ = try await core1.call(Modules.Memory.Remove.self, .init(path: userFile.path))
-  let afterRemove = try await core1.call(Modules.Memory.Read.self, .init(path: userFile.path))
-  #expect(afterRemove.text.isEmpty)
 
   // 4. MCP save -> pending before restart -> connected with tool count after restart -> remove
   let nodePath = try #require(

@@ -1,3 +1,4 @@
+import { memoryTools, TOOL_INDEX_SCHEMA } from './tools.js';
 import { CompactionTask } from '@earendil-works/pi-durable';
 import { mindCompaction, SUMMARIES_SCHEMA } from './compaction.js';
 import { join } from 'node:path';
@@ -28,10 +29,11 @@ export default defineModule(ctx => {
   };
   return {
     name: 'pulse', rootOnly: true, api,
+    tools: memoryTools(()=>store,ctx,()=>log),
     hooks: [hook(CompactionTask,{ beforeCompact: (...args) => compaction.beforeCompact(...args) })],
     contributes: { 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },
     async start() {
-      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA, FORGET_SCHEMA, SUMMARIES_SCHEMA]);
+      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA, FORGET_SCHEMA, SUMMARIES_SCHEMA, TOOL_INDEX_SCHEMA]);
       participant = rowParticipant(store, 'pulse', { ...workspaceTables, ...forgetTables }, ctx.now).participant;
       log = mindLog(store, () => ctx.contributions('pulse.participant'), ctx.now, draft => draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set());
       forgetting = mindForgetting(store, ctx, log);

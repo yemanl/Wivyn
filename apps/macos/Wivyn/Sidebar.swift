@@ -36,8 +36,6 @@ struct Sidebar: View {
       .scrollIndicators(.never)
 
       VStack(spacing: 1) {
-        SidebarAction(title: "记忆", symbol: "books.vertical", shortcut: nil, selected: session.place == .memory) { session.openMemory() }
-          .accessibilityIdentifier("sidebar.memory")
         SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { session.openSettings() }
           .accessibilityIdentifier("sidebar.settings")
       }
@@ -271,7 +269,6 @@ private struct ProjectSection: View {
       Button("在访达中显示", systemImage: "folder") {
         NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: project.cwd)])
       }
-      Button("项目记忆", systemImage: "books.vertical") { session.openMemory(project: project.cwd) }
       Divider()
       Button("添加项目…", systemImage: "plus") { pickProject(session) }
       Button("移除项目", systemImage: "xmark") { session.updateProject(.remove(.init(cwd: project.cwd))) }

@@ -4,11 +4,11 @@ Where everything lives, and where to look for a given question. The design decis
 
 ## Processes
 
-- **The core** (`apps/core`, Node.js) is the only process that runs the agent. It owns the Pi Durable harness, the primary SQLite database (`wivyn.sqlite`, plus the derived memory FTS index) and the provider secrets. It is a fixed table of modules.
+- **The core** (`apps/core`, Node.js) is the only process that runs the agent. It owns the Pi Durable harness, the primary SQLite database (`wivyn.sqlite`, plus the derived session FTS index) and the provider secrets. It is a fixed table of modules.
 - **The app** (`apps/macos`) is a native macOS app. It starts the core as a child process and talks to it only through the protocol. It never reads the database or the secrets.
 - **The protocol** (`packages/protocol`) is the zod schema of every call, reply and event between them, carried as one JSON object per line over the core's stdin and stdout. A call is `{ id, module, method, input }`; a reply is `{ id, ok, value | code }`; an event is `{ module, event, payload }`.
 
-Identity and the neutral subjectivity base are code constants. Current memory and Skills are home files (`~/.wivyn` on Stable); [ADR-0022](DECISIONS/0022-mind.md) specifies module SQLite mind state. Alongside conversations and the derived session index, memory, emotion and pulse now own their module databases; self remains a later slice ([CONFIGURATION](CONFIGURATION.md)).
+Identity and the neutral subjectivity base are code constants. Skills are home files (`~/.wivyn` on Stable); [ADR-0022](DECISIONS/0022-mind.md) specifies module SQLite mind state. Alongside conversations and the derived session index, memory, emotion and pulse now own their module databases; self remains a later slice ([CONFIGURATION](CONFIGURATION.md)).
 
 ## Repository map
 
@@ -50,7 +50,7 @@ In install order, which is the order of their prompt sections and tools:
 | Module | What it does | Protocol |
 | --- | --- | --- |
 | `context` | Identity and the neutral subjectivity base (code constants), project instructions (`AGENTS.md`/`CLAUDE.md`) and the environment in every prompt | none |
-| `memory` | SQLite mind graph, evidence/fingerprint forgetting barriers and participant; existing memory files in the prompt; `memory_search` and `session_search` over an FTS index; the memory page's file methods | `memory.ts` |
+| `memory` | SQLite mind graph, evidence/fingerprint forgetting barriers and participant; `memory_recall`; session-only FTS and `session_search` | `memory.ts` |
 | `tools` | The computer: `read`, `write`, `edit`, `bash`, `find`, `grep`, and files a message `@`-mentions | `tools.ts` |
 | `todo` | `todo_write`, the task list for multi-step work | `todo.ts` |
 | `plan` | Plan mode: only tools that change nothing (plus `task` with `kind: "explore"`), then `plan_ready` hands the plan in | `plan.ts` |
@@ -68,7 +68,7 @@ In install order, which is the order of their prompt sections and tools:
 | `notifications` | Announces finished, failed and waiting turns of every conversation for system notifications | `notifications.ts` |
 | `activity` | The live tool activity of the conversation on screen | `activity.ts` |
 | `emotion` | Decayed mood, one-pass resonance, ordinal appraisal proposals, drives, habituation and concerns; root-only mind participant | none yet |
-| `pulse` | Mind changeset journal, durable job queue and watermarks, preflight rollback and participant replay before conversation recovery; frozen root input thoughts, differential injection records, queued batch introspection, workspace scenes and durable forgetting context edits and sanitized compaction with persisted summaries/local fallback; startup-only hash verification with visible tamper events, cached-tail commits and SQL rollback conflict checks; no app methods yet | none yet |
+| `pulse` | Mind changeset journal, durable job queue and watermarks, preflight rollback and participant replay before conversation recovery; frozen root input thoughts, differential injection records, explicit `memory_remember`/`memory_revise` tools, queued batch introspection, workspace scenes and durable forgetting context edits and sanitized compaction with persisted summaries/local fallback; startup-only hash verification with visible tamper events, cached-tail commits and SQL rollback conflict checks; no app methods yet | none yet |
 | `conversations` | The registry, admission, the transcript, cancel and the owner's selection | `conversations/` |
 
 `desktop.ts` in the protocol is served by the app (folder picker, opening links), not by a core module. Per-module detail is in the [core README](../apps/core/README.md); every method is described in [PROTOCOL](PROTOCOL.md).

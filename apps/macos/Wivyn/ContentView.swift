@@ -104,7 +104,7 @@ struct ContentView: View {
     .allowsWindowActivationEvents(true)
   }
 
-  /// A conversation's title carries what it is doing; memory and settings have only their names.
+  /// A conversation's title carries what it is doing; settings have only their name.
   @ViewBuilder private var titleLabel: some View {
     if session.place == .conversation {
       if !title.isEmpty { ConversationTitle(title: title, activity: session.titleActivity).transition(.opacity) }
@@ -155,7 +155,6 @@ struct ContentView: View {
   private var title: String {
     switch session.place {
     case .conversation: session.selected?.title ?? ""
-    case .memory: "记忆"
     case .settings: "设置 · " + session.section.title
     }
   }
@@ -167,7 +166,6 @@ struct ContentView: View {
       case (_, .settings): SettingsPages()
       case (.starting, _): StartingPage()
       case (.failed(let failure), _): FailedPage(failure: failure)
-      case (.running, .memory): MemoryPage()
       case (.running, .conversation):
         // A conversation gets its own view, so one never opens at another's scroll position.
         ConversationView(conversation: session.conversation).id(session.selection)
@@ -178,7 +176,7 @@ struct ContentView: View {
   /// The wisteria hangs over a page with nothing to read on it, and its state is the core's.
   private var mood: WisteriaMood? {
     switch (session.phase, session.place) {
-    case (_, .settings), (.running, .memory): nil
+    case (_, .settings): nil
     case (.starting, _): .growing
     case (.failed, _): .withered
     case (.running, .conversation): session.conversation.items.isEmpty ? .alive : nil

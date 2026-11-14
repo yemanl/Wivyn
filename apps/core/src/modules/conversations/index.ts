@@ -1,3 +1,4 @@
+import type { EvidenceTurn } from '../../runtime/mind.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -54,6 +55,7 @@ export type ConversationsApi = {
   settledRuns(conversationId: string): Promise<SettledRun[]>;
   /** The active context boundary changes after compaction/context edits, clearing per-context mind exclusions. */
   inputState(conversationId: string): Promise<{ root: boolean; epoch: number }>;
+  evidenceTurns(conversationId: string): Promise<readonly EvidenceTurn[]>;
   requestEntry(conversationId: string, requestId: string): Promise<number | undefined>;
   /**
    * A new conversation of the owner's, titled `title`, with this one's history up to just before `requestId`'s
@@ -491,6 +493,16 @@ export default defineModule(ctx => {
         ...(files?.length ? { files } : {}),
         status,
       })),
+      async evidenceTurns(conversationId) {
+        const { conversation } = await find(conversationId, true);
+        const [entries, admitted] = await Promise.all([entriesOf(conversation), requests(conversation)]);
+        const messages = messagesOf(entries, admitted);
+        return admitted.flatMap((request,index) => {
+          if (request.entry === undefined) return [];
+          const next = admitted.slice(index+1).find(r => r.entry !== undefined)?.entry ?? Infinity;
+          return [{requestId:request.requestId,entry:request.entry,owner:stripInner(request.message),wivyn:stripInner(messages.filter(m => m.role === 'wivyn' && m.entry >= request.entry! && m.entry < next).map(m => m.text).join('\n\n'))}];
+        });
+      },
       async requestEntry(conversationId, requestId) {
         const { conversation } = await find(conversationId, true);
         return (await requests(conversation)).find(request => request.requestId === requestId)?.entry;

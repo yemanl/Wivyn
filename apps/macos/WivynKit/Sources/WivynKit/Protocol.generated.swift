@@ -1535,82 +1535,6 @@ public struct McpServer: Codable, Hashable, Sendable {
   }
 }
 
-public struct MemoryFile: Codable, Hashable, Sendable {
-  public var path: String
-  public var kind: Kind
-  public var name: String
-  public var project: String?
-  public var size: Int
-  public var modified: String?
-
-  public init(path: String, kind: Kind, name: String, project: String? = nil, size: Int, modified: String? = nil) {
-    self.path = path
-    self.kind = kind
-    self.name = name
-    self.project = project
-    self.size = size
-    self.modified = modified
-  }
-
-  enum CodingKeys: String, CodingKey { case path; case kind; case name; case project; case size; case modified }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    path = try container.decode(String.self, forKey: .path)
-    kind = try container.decode(Kind.self, forKey: .kind)
-    name = try container.decode(String.self, forKey: .name)
-    project = try container.decodeIfPresent(String.self, forKey: .project)
-    size = try container.decode(Int.self, forKey: .size)
-    modified = try container.decodeIfPresent(String.self, forKey: .modified)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(path, forKey: .path)
-    try container.encode(kind, forKey: .kind)
-    try container.encode(name, forKey: .name)
-    try container.encode(project, forKey: .project)
-    try container.encode(size, forKey: .size)
-    try container.encode(modified, forKey: .modified)
-  }
-
-  public enum Kind: String, Codable, Hashable, Sendable, CaseIterable {
-    case user = "user"
-    case memory = "memory"
-    case project = "project"
-    case note = "note"
-    case vesper = "vesper"
-  }
-}
-
-public struct MemoryHit: Codable, Hashable, Sendable {
-  public var path: String
-  public var line: Int
-  public var snippet: String
-
-  public init(path: String, line: Int, snippet: String) {
-    self.path = path
-    self.line = line
-    self.snippet = snippet
-  }
-
-  enum CodingKeys: String, CodingKey { case path; case line; case snippet }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    path = try container.decode(String.self, forKey: .path)
-    line = try container.decode(Int.self, forKey: .line)
-    snippet = try container.decode(String.self, forKey: .snippet)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(path, forKey: .path)
-    try container.encode(line, forKey: .line)
-    try container.encode(snippet, forKey: .snippet)
-  }
-}
-
 public struct MessageImage: Codable, Hashable, Sendable {
   public var mediaType: MediaType
   public var data: String
@@ -4405,137 +4329,6 @@ public enum Modules {
       }
     }
 
-    public enum Files: Method {
-      public static let module = "memory"
-      public static let method = "files"
-      public typealias Input = Empty
-
-      public struct Output: Codable, Hashable, Sendable {
-        public var files: [WivynKit.MemoryFile]
-
-        public init(files: [WivynKit.MemoryFile]) {
-          self.files = files
-        }
-
-        enum CodingKeys: String, CodingKey { case files }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          files = try container.decode([WivynKit.MemoryFile].self, forKey: .files)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(files, forKey: .files)
-        }
-      }
-    }
-
-    public enum Read: Method {
-      public static let module = "memory"
-      public static let method = "read"
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var path: String
-
-        public init(path: String) {
-          self.path = path
-        }
-
-        enum CodingKeys: String, CodingKey { case path }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          path = try container.decode(String.self, forKey: .path)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(path, forKey: .path)
-        }
-      }
-
-      public struct Output: Codable, Hashable, Sendable {
-        public var path: String
-        public var text: String
-
-        public init(path: String, text: String) {
-          self.path = path
-          self.text = text
-        }
-
-        enum CodingKeys: String, CodingKey { case path; case text }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          path = try container.decode(String.self, forKey: .path)
-          text = try container.decode(String.self, forKey: .text)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(path, forKey: .path)
-          try container.encode(text, forKey: .text)
-        }
-      }
-    }
-
-    public enum Write: Method {
-      public static let module = "memory"
-      public static let method = "write"
-      public typealias Output = Nothing
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var path: String
-        public var text: String
-
-        public init(path: String, text: String) {
-          self.path = path
-          self.text = text
-        }
-
-        enum CodingKeys: String, CodingKey { case path; case text }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          path = try container.decode(String.self, forKey: .path)
-          text = try container.decode(String.self, forKey: .text)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(path, forKey: .path)
-          try container.encode(text, forKey: .text)
-        }
-      }
-    }
-
-    public enum Remove: Method {
-      public static let module = "memory"
-      public static let method = "remove"
-      public typealias Output = Nothing
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var path: String
-
-        public init(path: String) {
-          self.path = path
-        }
-
-        enum CodingKeys: String, CodingKey { case path }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          path = try container.decode(String.self, forKey: .path)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(path, forKey: .path)
-        }
-      }
-    }
-
     public enum Search: Method {
       public static let module = "memory"
       public static let method = "search"
@@ -4565,25 +4358,21 @@ public enum Modules {
       }
 
       public struct Output: Codable, Hashable, Sendable {
-        public var memory: [WivynKit.MemoryHit]
         public var sessions: [WivynKit.SessionHit]
 
-        public init(memory: [WivynKit.MemoryHit], sessions: [WivynKit.SessionHit]) {
-          self.memory = memory
+        public init(sessions: [WivynKit.SessionHit]) {
           self.sessions = sessions
         }
 
-        enum CodingKeys: String, CodingKey { case memory; case sessions }
+        enum CodingKeys: String, CodingKey { case sessions }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          memory = try container.decode([WivynKit.MemoryHit].self, forKey: .memory)
           sessions = try container.decode([WivynKit.SessionHit].self, forKey: .sessions)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(memory, forKey: .memory)
           try container.encode(sessions, forKey: .sessions)
         }
       }

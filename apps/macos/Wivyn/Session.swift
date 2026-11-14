@@ -33,8 +33,8 @@ struct RewindSheetState: Equatable {
   var error: String?
 }
 
-/// What the page shows: a conversation, the memory page, or settings, which also take the sidebar.
-enum Place { case conversation, memory, settings }
+/// What the page shows: a conversation or settings, which also take the sidebar.
+enum Place { case conversation, settings }
 
 /// The app's live connection to the core and what the window shows from it.
 @MainActor @Observable
@@ -78,10 +78,9 @@ final class Session {
   /// Words for the next composer to open with, put there by a page that sends the owner off to ask for something.
   var draft: String?
   @ObservationIgnored private(set) lazy var settings = SettingsStore(session: self)
-  @ObservationIgnored private(set) lazy var memory = MemoryStore(session: self)
   var selection: ConversationId? {
     didSet {
-      // Choosing a conversation leaves memory or settings, also when it is the one already open.
+      // Choosing a conversation leaves settings, also when it is the one already open.
       place = .conversation
       if let selection {
         finished.remove(selection)
@@ -207,13 +206,10 @@ final class Session {
     selection = conversations[min(UserDefaults.standard.integer(forKey: "conversation"), conversations.count - 1)].conversationId
     // `-page new|starting|failed|lost` opens on a page that has no transcript; a restart from there comes up.
     switch restarted ? nil : UserDefaults.standard.string(forKey: "page") {
-    // `-page settings -section models|skills|mcp|web` and `-page memory` open on a second-level page.
+    // `-page settings -section models|skills|mcp|web` opens on a second-level page.
     case "settings":
       phase = .running
       openSettings(UserDefaults.standard.string(forKey: "section").flatMap(SettingsSection.init(rawValue:)))
-    case "memory":
-      phase = .running
-      openMemory()
     case "starting": return
     case "failed": phase = .failed(.init(lost: false, detail: "The file “node” doesn’t exist."))
     case "lost": phase = .failed(.init(lost: true, detail: "core_exited"))
@@ -277,7 +273,6 @@ final class Session {
       }
       phase = .running
       if place == .settings { settings.load() }
-      else if place == .memory { memory.load() }
 
       for await event in spawned.events() {
         guard isCurrentConnection(spawned, generation) else { break }
@@ -398,11 +393,6 @@ final class Session {
     if let section { self.section = section }
     place = .settings
     settings.load()
-  }
-
-  func openMemory(project: String? = nil) {
-    place = .memory
-    memory.load(project: project)
   }
 
   func back() {

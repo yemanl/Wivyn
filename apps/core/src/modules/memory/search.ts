@@ -1,7 +1,6 @@
-import { readdir, readFile, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import type { MemoryHit, SessionHit } from '@wivyn/protocol';
+import type { SessionHit } from '@wivyn/protocol';
 import type { ConversationMessage } from '../conversations/index.js';
 
 /** What the index reads conversations through: the conversations Module's api. */
@@ -11,33 +10,13 @@ export type SessionSource = {
 };
 
 const SCHEMA = `
-  CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, stamp TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, project TEXT, last INTEGER);
-  CREATE VIRTUAL TABLE IF NOT EXISTS paragraphs USING fts5(text, path UNINDEXED, line UNINDEXED, tokenize = 'trigram');
   CREATE VIRTUAL TABLE IF NOT EXISTS messages USING fts5(text, conversation UNINDEXED, role UNINDEXED, at UNINDEXED, tokenize = 'trigram');
 `;
 
 /** A stored message is cut here: the index finds conversations, it does not keep them. */
 const MESSAGE_LIMIT = 20_000;
 const SNIPPET = 240;
-
-/** A file's paragraphs, separated by blank lines, each with the line it starts on. */
-export function paragraphsOf(text: string): { line: number; text: string }[] {
-  const paragraphs: { line: number; text: string }[] = [];
-  let lines: string[] = [];
-  let start = 0;
-  text.split(/\r?\n/).forEach((line, index) => {
-    if (line.trim()) {
-      if (!lines.length) start = index + 1;
-      lines.push(line);
-    } else if (lines.length) {
-      paragraphs.push({ line: start, text: lines.join('\n') });
-      lines = [];
-    }
-  });
-  if (lines.length) paragraphs.push({ line: start, text: lines.join('\n') });
-  return paragraphs;
-}
 
 /** Up to eight distinct words of a query; a word matches as a substring. */
 export function termsOf(query: string): string[] {
@@ -74,18 +53,14 @@ function matching(table: string, terms: readonly string[]) {
   return { where: clauses.join(' AND '), params, ranked: indexed.length > 0 };
 }
 
-/**
- * Memory's full-text index of the memory files and of the owner's and Wivyn's messages (ADR-0018). It lives in one
- * SQLite file of its own and is derived: `refresh` brings it up to date with the files that changed and the messages
- * that are new, and a deleted index is rebuilt by the next refresh.
- */
+/** Rebuildable index of original owner and assistant messages, without tool output or injected thoughts. */
 export async function openSearchIndex(path: string) {
   let db: DatabaseSync;
   try {
     db = new DatabaseSync(path);
     db.exec(SCHEMA);
   } catch {
-    // An index that cannot be opened is rebuilt; the files and the database are the truth.
+    // The conversation ledger remains authoritative if the derived index is corrupt.
     await rm(path, { force: true });
     db = new DatabaseSync(path);
     db.exec(SCHEMA);
@@ -95,29 +70,6 @@ export async function openSearchIndex(path: string) {
     db.exec('BEGIN');
     try { work(); db.exec('COMMIT'); } catch (error) { db.exec('ROLLBACK'); throw error; }
   };
-
-  /** Re-index each memory file whose size or time changed, and forget the ones that are gone. */
-  async function refreshFiles(files: readonly string[]) {
-    const known = new Map((db.prepare('SELECT path, stamp FROM files').all() as { path: string; stamp: string }[]).map(row => [row.path, row.stamp]));
-    const present = new Set<string>();
-    for (const file of files) {
-      const info = await stat(file).catch(() => undefined);
-      if (!info?.isFile()) continue;
-      present.add(file);
-      const stamp = `${info.mtimeMs}:${info.size}`;
-      if (known.get(file) === stamp) continue;
-      const text = await readFile(file, 'utf8').catch(() => '');
-      transaction(() => {
-        db.prepare('DELETE FROM paragraphs WHERE path = ?').run(file);
-        const insert = db.prepare('INSERT INTO paragraphs (text, path, line) VALUES (?, ?, ?)');
-        for (const paragraph of paragraphsOf(text)) insert.run(paragraph.text, file, paragraph.line);
-        db.prepare('INSERT INTO files (path, stamp) VALUES (?, ?) ON CONFLICT (path) DO UPDATE SET stamp = excluded.stamp').run(file, stamp);
-      });
-    }
-    for (const file of known.keys()) {
-      if (!present.has(file)) transaction(() => { db.prepare('DELETE FROM paragraphs WHERE path = ?').run(file); db.prepare('DELETE FROM files WHERE path = ?').run(file); });
-    }
-  }
 
   /** Add the messages each conversation gained since the last refresh, and keep titles and projects current. */
   async function refreshSessions(source: SessionSource) {
@@ -140,18 +92,7 @@ export async function openSearchIndex(path: string) {
   }
 
   return {
-    async refresh(files: readonly string[], sessions: SessionSource) {
-      await refreshFiles(files);
-      await refreshSessions(sessions);
-    },
-    searchMemory(query: string, limit: number): MemoryHit[] {
-      const terms = termsOf(query);
-      if (!terms.length) return [];
-      const { where, params, ranked } = matching('paragraphs', terms);
-      const rows = db.prepare(`SELECT text, path, line FROM paragraphs WHERE ${where} ORDER BY ${ranked ? 'bm25(paragraphs), ' : ''}path, line LIMIT ?`)
-        .all(...params, limit) as { text: string; path: string; line: number }[];
-      return rows.map(row => ({ path: row.path, line: Number(row.line), snippet: snippetOf(row.text, terms) }));
-    },
+    refresh: refreshSessions,
     searchSessions(query: string, limit: number, { project, except }: { project?: string | undefined; except?: string | undefined } = {}): SessionHit[] {
       const terms = termsOf(query);
       if (!terms.length) return [];
@@ -167,11 +108,3 @@ export async function openSearchIndex(path: string) {
   };
 }
 export type SearchIndex = Awaited<ReturnType<typeof openSearchIndex>>;
-
-/** Every memory file in the home: the curated ones, each project's memory, the daily notes and Vesper's log. */
-export async function memoryFiles(home: string): Promise<string[]> {
-  const listed = async (folder: string) => (await readdir(folder, { withFileTypes: true }).catch(() => []));
-  const projects = (await listed(join(home, 'projects'))).filter(entry => entry.isDirectory()).map(entry => join(home, 'projects', entry.name, 'MEMORY.md'));
-  const notes = (await listed(join(home, 'memory'))).filter(entry => entry.isFile() && entry.name.endsWith('.md')).map(entry => join(home, 'memory', entry.name));
-  return [join(home, 'USER.md'), join(home, 'MEMORY.md'), join(home, 'VESPER.md'), ...projects, ...notes];
-}

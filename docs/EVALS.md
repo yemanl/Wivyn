@@ -117,9 +117,9 @@ pnpm eval:gui --repeat 2               # all ten tasks, twice
 pnpm eval:gui --task open-link         # one task
 ```
 
-It differs from `pnpm eval` in three ways. It counts no model requests or tokens, because no meter sits between the app and the provider. No module can be left out, so it runs with whatever memory files Nightly's home holds. The title module names each conversation, which costs a request but does not touch the task.
+It differs from `pnpm eval` in three ways. It counts no model requests or tokens, because no meter sits between the app and the provider. No module can be left out, so it runs with the installed build's mind configuration. The title module names each conversation, which costs a request but does not touch the task.
 
-**Baseline.** First baseline, 2026-11-14, through the app (`pnpm eval:gui --repeat 2 --timeout 20`): Wivyn Nightly `0.1.0-nightly.15b8ccb`, default model `antigravity/gemini-4-hydrogen` (as the composer names it; its protocol is not shown there), Apple M4 MacBook Pro, macOS 27.2.1. Nightly's home held its own `SOUL.md`, `USER.md`, `MEMORY.md` and project memory, so this is Wivyn with memory on.
+**Baseline.** First baseline, 2026-11-14, through the app (`pnpm eval:gui --repeat 2 --timeout 20`): Wivyn Nightly `0.1.0-nightly.15b8ccb`, default model `antigravity/gemini-4-hydrogen` (as the composer names it; its protocol is not shown there), Apple M4 MacBook Pro, macOS 27.2.1. Nightly's home held legacy persona and curated owner/project Markdown memory, so this historical run used the old memory architecture.
 
 | Run | Passed | Every turn | Total | Median | Fastest / slowest |
 | --- | --- | --- | --- | --- | --- |

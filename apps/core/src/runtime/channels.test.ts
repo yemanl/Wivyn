@@ -223,9 +223,6 @@ test('Stable and Nightly run concurrently with isolated processes, FTS indexes, 
     await stable.conversations.update({ action: 'project', conversationId: stableConvId, cwd: projectStable });
     await nightly.conversations.update({ action: 'project', conversationId: nightlyConvId, cwd: projectNightly });
 
-    await stable.memory.write({ path: join(stablePaths.home, 'USER.md'), text: 'STABLE_EXCLUSIVE_FACT\n' });
-    await nightly.memory.write({ path: join(nightlyPaths.home, 'USER.md'), text: 'NIGHTLY_SANDBOX_FACT\n' });
-
     await stable.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: stableConvId, requestId: randomUUID(), message: '启动 Stable 专属守护' }));
     await nightly.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: nightlyConvId, requestId: randomUUID(), message: '启动 Nightly 沙盒守护' }));
     await settled({ conversations: stable.conversations } as never, stableConvId);
@@ -257,10 +254,6 @@ test('Stable and Nightly run concurrently with isolated processes, FTS indexes, 
     nightly = clientSet(nightlyHost);
     assert.ok(alive(stablePid), 'Stable background process stays alive across Nightly restart');
 
-    const stableSearch = await stable.memory.search({ query: 'EXCLUSIVE' });
-    const nightlySearch = await nightly.memory.search({ query: 'EXCLUSIVE' });
-    assert.equal(stableSearch.memory.length, 1);
-    assert.equal(nightlySearch.memory.length, 0);
     assert.equal((await nightly.memory.search({ query: 'Nightly 沙盒守护' })).sessions.length, 1);
     assert.equal((await stable.memory.search({ query: 'Nightly 沙盒守护' })).sessions.length, 0);
   } finally {
@@ -281,10 +274,9 @@ test('nightly:seed locks Nightly, preserves script exec bits, rewrites mcp.json 
 
   try {
     await mkdir(join(stable.home, 'skills', 'deploy', 'scripts'), { recursive: true, mode: 0o700 });
-    await mkdir(join(stable.home, 'memory'), { recursive: true, mode: 0o700 });
     await mkdir(join(stable.home, 'modules', 'processes'), { recursive: true, mode: 0o700 });
 
-    await writeFile(join(stable.home, 'USER.md'), 'Owner profile\n', { mode: 0o600 });
+    await writeFile(join(stable.home, 'web.json'), '{"provider":"brave","apiKey":"synthetic"}\n', { mode: 0o600 });
     await writeFile(join(stable.home, 'config.json'), '{"providers":[],"defaultModel":{"provider":"p","modelId":"m"},"compaction":{"enabled":true,"thresholdPercent":85}}\n', { mode: 0o600 });
     await writeFile(join(stable.home, 'skills', 'deploy', 'SKILL.md'), '---\nname: deploy\ndescription: Deploy helper\n---\nRun script.\n', { mode: 0o600 });
     await writeFile(join(stable.home, 'skills', 'deploy', 'scripts', 'run.sh'), '#!/bin/sh\necho ok\n', { mode: 0o755 });
@@ -310,7 +302,7 @@ test('nightly:seed locks Nightly, preserves script exec bits, rewrites mcp.json 
     await writeFile(join(stable.home, 'wivyn.sqlite'), 'DO_NOT_COPY');
     await writeFile(join(stable.home, 'modules', 'processes', 'running.json'), '[{"pid":99999,"startedAt":1}]');
 
-    const userMdBefore = await stat(join(stable.home, 'USER.md'));
+    const sourceBefore = await stat(join(stable.home, 'web.json'));
 
     // While Nightly is running, `seedChannelHome` refuses because Nightly holds `engine.lock` / `home.lock`.
     const liveNightly = await openRuntime({
@@ -335,7 +327,7 @@ test('nightly:seed locks Nightly, preserves script exec bits, rewrites mcp.json 
     });
     assert.deepEqual(seeded.rewrittenMcpServers, ['localTool']);
     assert.deepEqual(seeded.externalMcpServers.sort(), ['localTool', 'remoteDocs']);
-    assert.equal(await readFile(join(nightly.home, 'USER.md'), 'utf8'), 'Owner profile\n');
+    assert.equal(await readFile(join(nightly.home, 'web.json'), 'utf8'), '{"provider":"brave","apiKey":"synthetic"}\n');
     assert.equal((await stat(join(nightly.home, 'config.json'))).mode & 0o777, 0o600);
     assert.equal((await stat(join(nightly.home, 'skills', 'deploy', 'scripts', 'run.sh'))).mode & 0o777, 0o700);
     await assert.rejects(stat(join(nightly.home, 'wivyn.sqlite')), { code: 'ENOENT' });
@@ -349,12 +341,12 @@ test('nightly:seed locks Nightly, preserves script exec bits, rewrites mcp.json 
     ]);
     assert.equal(rewrittenMcp.mcpServers.localTool.env.CONFIG_PATH, `${seeded.targetHome}/config.json`);
 
-    const userMdAfter = await stat(join(stable.home, 'USER.md'));
-    assert.equal(userMdAfter.mtimeMs, userMdBefore.mtimeMs, 'source home is never modified');
-    assert.notEqual((await lstat(join(nightly.home, 'USER.md'))).ino, userMdBefore.ino, 'copied files never share inodes with Stable');
+    const sourceAfter = await stat(join(stable.home, 'web.json'));
+    assert.equal(sourceAfter.mtimeMs, sourceBefore.mtimeMs, 'source home is never modified');
+    assert.notEqual((await lstat(join(nightly.home, 'web.json'))).ino, sourceBefore.ino, 'copied files never share inodes with Stable');
 
     // Mid-swap failure rolls back cleanly so Nightly keeps its existing files.
-    await writeFile(join(nightly.home, 'USER.md'), 'Keep on failure\n', { mode: 0o600 });
+    await writeFile(join(nightly.home, 'web.json'), '{"provider":"brave","apiKey":"keep"}\n', { mode: 0o600 });
     await assert.rejects(
       seedChannelHome({
         sourceHome: stable.home,
@@ -367,25 +359,25 @@ test('nightly:seed locks Nightly, preserves script exec bits, rewrites mcp.json 
       }),
       /simulated_swap_failure/,
     );
-    assert.equal(await readFile(join(nightly.home, 'USER.md'), 'utf8'), 'Keep on failure\n');
+    assert.equal(await readFile(join(nightly.home, 'web.json'), 'utf8'), '{"provider":"brave","apiKey":"keep"}\n');
 
     // Symlinks and hard links in source are rejected without corrupting Nightly.
-    const symlinkPath = join(stable.home, 'memory', 'linked.md');
-    await symlink(join(stable.home, 'USER.md'), symlinkPath);
+    const symlinkPath = join(stable.home, 'skills', 'deploy', 'linked.md');
+    await symlink(join(stable.home, 'web.json'), symlinkPath);
     await assert.rejects(
       seedChannelHome({ sourceHome: stable.home, targetHome: nightly.home, targetDataDirectory: nightly.dataDirectory, userHome }),
       /symbolic_link_forbidden/,
     );
     await rm(symlinkPath);
 
-    const hardlinkPath = join(stable.home, 'memory', 'hardlinked.md');
-    await link(join(stable.home, 'USER.md'), hardlinkPath);
+    const hardlinkPath = join(stable.home, 'skills', 'deploy', 'hardlinked.md');
+    await link(join(stable.home, 'web.json'), hardlinkPath);
     await assert.rejects(
       seedChannelHome({ sourceHome: stable.home, targetHome: nightly.home, targetDataDirectory: nightly.dataDirectory, userHome }),
       /hard_link_forbidden/,
     );
     await rm(hardlinkPath);
-    assert.equal(await readFile(join(nightly.home, 'USER.md'), 'utf8'), 'Keep on failure\n');
+    assert.equal(await readFile(join(nightly.home, 'web.json'), 'utf8'), '{"provider":"brave","apiKey":"keep"}\n');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

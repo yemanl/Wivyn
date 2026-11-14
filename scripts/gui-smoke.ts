@@ -4,7 +4,7 @@
  * zero focus steal) against a deterministic loopback OpenAI-compatible fixture server and temporary `home`/`data`/`cwd`
  * directories, verifying first-run model setup, channel-isolated Skill draft paths, streaming, stop/cancel, failure +
  * retry, conversation switching, turn changes + rewind, the background process capsule, closing and reopening the window
- * on one core, `USER.md` editing, and clean quit + relaunch recovery.
+ * on one core, and clean quit + relaunch recovery.
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -326,29 +326,7 @@ try {
   await clickId(pid, windowId, `processes.kill.${processId}`, 5_000);
   await waitForWindow(pid, windowId, s => !findTokenById(s, 'composer.processes') ? true : null, 'capsule gone after kill', 8_000);
 
-  // 7. Memory USER.md edit & persistence.
-  await clickId(pid, windowId, 'sidebar.memory', 5_000);
-  const { state: memNow } = await waitForWindow(
-    pid,
-    windowId,
-    s => findTokenById(s, 'memory.editor') ?? findTokenById(s, 'memory.edit', true),
-    'memory page loaded',
-    6_000,
-  );
-  const editToken = findTokenById(memNow, 'memory.edit', true);
-  if (editToken) {
-    await cua('click', { target: { kind: 'window', pid, window_id: windowId }, element_token: editToken, session }).catch(() => {});
-  }
-  await typeId(pid, windowId, 'memory.editor', 'PREF-CONCISE');
-  const { value: saveMemToken } = await waitForWindow(pid, windowId, s => findTokenById(s, 'memory.save', true), 'memory.save', 5_000);
-  await cua('click', { target: { kind: 'window', pid, window_id: windowId }, element_token: saveMemToken, session }).catch(() => {});
-
-  const userMdPath = join(homeDir, 'USER.md');
-  const memDeadline = Date.now() + 8_000;
-  while (Date.now() < memDeadline && !existsSync(userMdPath)) await sleep(150);
-  assert.ok((await readFile(userMdPath, 'utf8')).includes('PREF-CONCISE'), 'USER.md persisted in isolated home');
-
-  // 7b. Closing the window leaves Wivyn and its one core running; coming back opens a window on the same session.
+  // 7. Closing the window leaves Wivyn and its one core running; coming back opens a window on the same session.
   const coreBefore = await corePid(pid);
   await cua('hotkey', { target: { kind: 'window', pid, window_id: windowId }, keys: ['cmd', 'w'], session });
   const closedDeadline = Date.now() + 5_000;
@@ -358,7 +336,7 @@ try {
   assert.equal(await corePid(pid), coreBefore, 'the core keeps running after the window closes');
   await cua('launch_app', { name: appPath, session });
   windowId = await waitForNewWindow(pid);
-  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('PREF-CONCISE') || (s.tree_markdown ?? '').includes('第二段会话的独立回复。'), 'reopened window on the same session', 10_000);
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('第二段会话的独立回复。'), 'reopened window on the same session', 10_000);
   assert.equal(await corePid(pid), coreBefore, 'reopening reuses the one core');
 
   // 8. Clean quit, lock release, and relaunch recovery.
@@ -369,12 +347,9 @@ try {
 
   ({ pid, windowId } = await launchIsolatedApp());
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('第二段会话的独立回复。'), 'Persisted conversation restored on relaunch', 12_000);
-  await clickId(pid, windowId, 'sidebar.memory', 5_000);
-  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('PREF-CONCISE'), 'Persisted USER.md restored on relaunch', 8_000);
-
   await quitAppCleanly(pid, windowId);
   currentPid = 0;
-  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, memory edit, and relaunch recovery verified in background.');
+  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, and relaunch recovery verified in background.');
 } finally {
   if (currentPid && alive(currentPid)) {
     try { process.kill(currentPid, 'SIGTERM'); } catch {}

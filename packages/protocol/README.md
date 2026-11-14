@@ -16,3 +16,5 @@ From the repository root, `pnpm test` runs round-trip and rejection tests beside
 The mind contracts (`emotion`, `self`, `pulse` and graph methods on `memory`) are schema-only until their implementation slices. Their shared view schemas are in `modules/mind.ts`; no continuous mood or relationship values cross the protocol. Exporting these contracts generates Swift types without installing runtime handlers.
 
 `ModelSlotsSchema` includes `title` and `mind`: the latter selects the post-turn introspection model, with the same default-model fallback. Both generate optional model references for the native settings page.
+
+The file-memory methods and file view types are removed. `memory.search` returns only `{ sessions }`; graph contracts remain schema-only.

@@ -9,7 +9,8 @@ test('mind contracts add no runtime modules or served methods before implementat
   const root = await mkdtemp(join(tmpdir(), 'wivyn-mind-contracts-'));
   const core = await openCore(root);
   try {
-    await core.memory.files({});
+    await core.memory.search({query:'synthetic'});
+    await assert.rejects(core.host.call({module:'memory',method:'files',input:{}}),/unknown_method/);
     await assert.rejects(core.host.call({ module: 'pulse', method: 'status', input: {} }), /unknown_method/);
     await assert.rejects(core.memory.nodes({}), /unknown_method/);
     await assert.rejects(core.host.call({ module: 'emotion', method: 'status', input: {} }), /unknown_method/);

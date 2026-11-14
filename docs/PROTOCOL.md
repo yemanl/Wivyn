@@ -35,7 +35,7 @@ A built-in module's methods and events are declared once in `packages/protocol/s
 | `skills` | The core | `list`, `read` | |
 | `mcp` | The core | `list`, `save`, `remove` | |
 | `web` | The core | `settings`, `save` | |
-| `memory` | The core | `files`, `read`, `write`, `remove`, `search` | `changed` |
+| `memory` | The core | `search` (sessions only) | `changed` |
 | `todo` | The core | `read` | `changed` |
 | `plan` | The core | `read`, `set` | `changed` |
 | `changes` | The core | `list` | `changed` |
@@ -213,7 +213,7 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 - **Skills** ([skills.ts](../packages/protocol/src/modules/skills.ts)): `list({ conversationId?, cwd? })` returns up to 256 `FileSkill` metadata entries without instructions; `read({ name, conversationId?, cwd? })` returns the full `FileSkill`. Errors: `unknown_skill`, `invalid_metadata`, `skill_too_large`.
 - **MCP** ([mcp.ts](../packages/protocol/src/modules/mcp.ts)): `list({})` returns startup server states (`connected` | `failed`); `save({ json })` and `remove({ name })` update `mcp.json` and return `{ servers, pending, stale }` so the app can prompt for an in-place core restart. Errors: `invalid_mcp_config`.
 - **Web** ([web.ts](../packages/protocol/src/modules/web.ts)): `settings({})` and `save({ provider, apiKey?, baseUrl? })` return `{ provider, configured, source, baseUrl? }` without returning any key. Errors: `invalid_web_config`, `key_required`.
-- **Memory** ([memory.ts](../packages/protocol/src/modules/memory.ts)): `files({})` lists memory files (`user`, `memory`, `project`, `note`, `vesper`); `read({ path })`, `write({ path, text })` and `remove({ path })` accept only whitelisted memory paths (`not_memory_file`, `symbolic_link`, `over_limit`); `search({ query, project? })` returns `{ memory, sessions }`; `changed({})` announces file changes.
+- **Memory** ([memory.ts](../packages/protocol/src/modules/memory.ts)): `search({ query, project? })` returns `{ sessions }` over original conversation text. File listing/read/write/remove and file-search replies are deleted. Graph contracts below remain schema-only until their app implementation slices.
 - **Todo** ([todo.ts](../packages/protocol/src/modules/todo.ts)): `read({ conversationId })` returns `{ conversationId, todos }` (`unknown_conversation` if unregistered); `changed({ conversationId })` announces task list updates.
 
 ## Desktop contract (`desktop.ts`, legacy)
@@ -222,7 +222,7 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 
 ## Mind contracts (schema only, WIVYN-138)
 
-The 0.3.0 schemas are exported and included in generated Swift, but have no new runtime handlers yet. Existing `memory.files/read/write/remove/search` behavior is unchanged. New calls remain unavailable until their implementation slices; no empty modules are registered.
+The 0.3.0 schemas are exported and included in generated Swift, but have no new runtime handlers yet. The served `memory.search` method returns sessions only; the file methods are removed. New calls remain unavailable until their implementation slices; no empty modules are registered.
 
 | Contract | Methods | Events |
 | --- | --- | --- |

@@ -1,3 +1,4 @@
+import type { SessionHit } from '@wivyn/protocol';
 import type { Op, Pad, Rejection, MemoryEncodingContext, TurnRef } from '../../runtime/mind.js';
 
 export type NodeKind = 'episode' | 'concept' | 'belief' | 'procedure';
@@ -35,6 +36,7 @@ export type Activation = {
 
 export type ForgetTarget = { nodeId: string } | { turns: readonly TurnRef[] };
 export interface MemoryApi {
+  search(query: string, options?: { project?: string; except?: string; limit?: number }): Promise<{ sessions: SessionHit[] }>;
   forgetting(target: ForgetTarget, now: number): { ops: readonly Op[]; nodeIds: readonly string[] };
   propose(input: unknown, context: MemoryEncodingContext): { ops: readonly Op[]; rejected: readonly Rejection[] };
   blocked(turns: readonly { conversationId: string; requestId: string }[], text: string): boolean;

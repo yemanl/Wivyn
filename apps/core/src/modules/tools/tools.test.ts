@@ -86,7 +86,6 @@ test('saved project cwd survives keyless reopen and drives bash and project inst
   });
   const env = server.env();
   await mkdir(home);
-  await writeFile(join(home, 'USER.md'), 'The owner writes TypeScript.');
   let core = await openCore(root, { env });
   try {
     const conversationId = await core.root();
@@ -104,7 +103,6 @@ test('saved project cwd survives keyless reopen and drives bash and project inst
     assert.deepEqual(['read', 'write', 'edit', 'bash'].filter(name => bodies[0]!.tools?.some(t => t.function.name === name)), ['read', 'write', 'edit', 'bash']);
     const system = JSON.stringify(bodies[0]!.messages.filter(m => m.role === 'system'));
     assert.match(system, /I am Wivyn/);
-    assert.match(system, /The owner writes TypeScript/);
     assert.match(system, /Project-specific durable instructions/);
     assert.ok(system.includes(await realpath(project)));
     await core.conversations.update({ action: 'project', conversationId, cwd: null });

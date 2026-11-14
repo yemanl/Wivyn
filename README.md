@@ -4,17 +4,17 @@
 
 Wivyn is a local-first personal AI agent for the owner's Mac, with strong coding ability. It runs as a **native macOS app** in `apps/macos` over the core ([ADR-0019](docs/DECISIONS/0019-native-core.md); the Electron app was deleted in WIVYN-90, with `1f27b5e` as the last commit that has it). See [Status](docs/STATUS.md).
 
-The core is `apps/core`: Node.js + strict TypeScript, Pi Durable/Pi AI and the SQLite storage (`wivyn.sqlite` and derived memory search index). `packages/protocol` holds the protocol schemas the app and core share. Model, Skills, Web and MCP settings are files in the Wivyn home ([file configuration](docs/CONFIGURATION.md)).
+The core is `apps/core`: Node.js + strict TypeScript, Pi Durable/Pi AI and the SQLite storage (`wivyn.sqlite` module mind databases and a derived session search index). `packages/protocol` holds the protocol schemas the app and core share. Model, Skills, Web and MCP settings are files in the Wivyn home ([file configuration](docs/CONFIGURATION.md)).
 
 ## Wivyn's computer and home ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md))
 
 Every conversation has a real computer: Pi Durable's `read`, `write`, `edit` and `bash`, with no approval step. Tools start in the conversation's selected project directory, or the owner's home directory. **The agent can change or delete anything your user account can**; use git and the transcript to recover.
 
-Wivyn's identity and subjectivity base are neutral code constants in `context`; home files do not set her personality. Memory currently uses `USER.md`, `MEMORY.md` and `projects/<name>-<hash>/MEMORY.md` under the active home (`~/.wivyn` on Stable, `~/.wivyn-dev` in Dev, `~/.wivyn-nightly` in Nightly, or `WIVYN_HOME`). These memories go into prompts with project instructions from `AGENTS.md` or `CLAUDE.md`. [ADR-0022](docs/DECISIONS/0022-mind.md) replaces file memory with module SQLite mind state in subsequent implementation slices.
+Wivyn's identity and subjectivity base are neutral code constants in `context`; home files do not set her personality. Memory and emotion live in core-owned module SQLite stores coordinated through pulse's changeset log ([ADR-0022](docs/DECISIONS/0022-mind.md)). Local recall and bounded turn thoughts precede a request; queued introspection and explicit remember/revise tools write supported memory afterwards. Skills and configuration remain home files. The old file-memory architecture and native page are removed without import; the new mind page is a later slice.
 
 ## Storage and recovery
 
-Only the core owns `wivyn.sqlite` and its WAL files in its data directory (`WIVYN_DATA_DIRECTORY`). This private directory contains prompts, answers and runtime records. No v1 database or memory migration runs. Identity is a code constant; current memory and Skills are home files. Export, retention and secure erasure remain unavailable.
+Only the core owns `wivyn.sqlite` and its WAL files in its data directory (`WIVYN_DATA_DIRECTORY`). This private directory contains prompts, answers and runtime records. No v1 database or memory migration runs. Identity is a code constant; mind state uses module SQLite databases and Skills remain home files. Export, retention and secure erasure remain unavailable.
 
 Exclusive `engine.lock` (in `WIVYN_DATA_DIRECTORY`) and `home.lock` (in `WIVYN_HOME`) directories prevent two core writers. Graceful shutdown aborts an incomplete model call and closes storage before releasing ownership. On restart, configured cores resume pending input from the durable checkpoint; an unfinished model request may be sent again. Committed answers are reused. This is not an exactly-once guarantee for provider requests. SQLite uses upstream WAL with synchronous NORMAL; process-restart tests do not establish power-loss guarantees.
 

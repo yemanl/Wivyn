@@ -15,7 +15,7 @@ public enum StepKind: Equatable, Sendable {
     case "find": self = .find
     case "web_search": self = .webSearch
     case "web_fetch": self = .webFetch
-    case "memory_search", "session_search": self = .memory
+    case "memory_recall", "memory_remember", "memory_revise", "session_search": self = .memory
     case "todo_write": self = .todo
     case "ask_owner": self = .ask
     case "plan_ready": self = .plan

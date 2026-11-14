@@ -261,7 +261,7 @@ enum DesignFixtures {
   private static let asking: [TranscriptItem] = {
     let s = Script()
     s.owner("周末想去镰仓走一天，帮我排个路线，别太赶。")
-    s.tool("memory_search", ["query": .string("镰仓 旅行 偏好")], output: "2026-05 去过江之岛，嫌人多；喜欢早出门。")
+    s.tool("memory_recall", ["query": .string("镰仓 旅行 偏好")], output: "2026-05 去过江之岛，嫌人多；喜欢早出门。")
     s.tool("web_search", ["query": .string("镰仓 一日游 路线 11 月 红叶")], output: """
       {"provider":"brave","query":"镰仓 一日游","results":[
       {"title":"镰仓红叶 2026：最佳观赏期与路线","url":"https://www.kamakura-info.jp/autumn/2026","snippet":"今年的见顷预计在 11 月下旬到 12 月上旬。北镰仓的圆觉寺、明月院最早，长谷寺晚间有点灯。"},

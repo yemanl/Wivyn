@@ -6,9 +6,6 @@ import { defaultChannelPaths, pathsOverlap, resolveCanonicalPath } from './chann
 import { lockDataDirectory, lockHomeDirectory } from './lock.js';
 
 const WHITELIST_FILES = new Set([
-  'USER.md',
-  'MEMORY.md',
-  'VESPER.md',
   'config.json',
   'mcp.json',
   'web.json',
@@ -16,8 +13,6 @@ const WHITELIST_FILES = new Set([
 ]);
 
 const WHITELIST_DIRECTORIES = new Set([
-  'memory',
-  'projects',
   'skills',
 ]);
 

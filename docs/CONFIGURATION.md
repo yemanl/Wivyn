@@ -15,7 +15,7 @@ Each build runs under one channel identity ([ADR-0020](DECISIONS/0020-packaging-
 
 Both `WIVYN_HOME` (`home.lock`) and `WIVYN_DATA_DIRECTORY` (`engine.lock`) take process-identity-verified exclusive locks, and `nightly`, `dev` and `uitest` refuse paths that coincide with, nest inside or symlink-alias Stable's roots. On Stable's first start, an existing pre-channel `<repo>/data/wivyn.sqlite` is migrated once into `~/Library/Application Support/Wivyn/wivyn.sqlite` via `VACUUM INTO` and marked so `<repo>/data` can then serve `dev` cleanly.
 
-`pnpm nightly:seed` copies whitelisted home files (`USER.md`, `MEMORY.md`, `VESPER.md`, `memory/`, `projects/`, `skills/`, `config.json`, `mcp.json`, `web.json`, `projects.json`) one way from `~/.wivyn` into `~/.wivyn-nightly` while holding Nightly's locks, keeping `0600` on private files, `0700` on directories and `0700` on executable skill scripts, rewriting `~/.wivyn` path references inside `mcp.json`, and writing zero bytes to `~/.wivyn`.
+`pnpm nightly:seed` copies whitelisted home files (`skills/`, `config.json`, `mcp.json`, `web.json`, `projects.json`) one way from `~/.wivyn` into `~/.wivyn-nightly` while holding Nightly's locks, keeping `0600` on private files, `0700` on directories and `0700` on executable skill scripts, rewriting `~/.wivyn` path references inside `mcp.json`, and writing zero bytes to `~/.wivyn`.
 
 WIVYN-29, WIVYN-30, WIVYN-31, WIVYN-32 and WIVYN-42 implement the v2 settings path from [ADR-0014](DECISIONS/0014-v2-architecture.md); paths written as `~/.wivyn/...` below refer to `<WIVYN_HOME>/...` of the active channel.
 
@@ -55,19 +55,11 @@ The `context` module emits identity and six neutral subjectivity clauses from co
 
 ## Memory
 
-Memory is Markdown in the home, kept by the memory module ([ADR-0018](DECISIONS/0018-hiraeth-memory.md)). Wivyn writes it with its own `write` and `edit`; the owner may edit or delete any of it, on the 记忆 page in the sidebar or in any editor, and a change reaches the next request. The page lists every file below by kind, shows it as Markdown, edits it in place, deletes it after asking, and searches memory and past conversations; it follows changes made elsewhere.
+Memory lives in `<dataDirectory>/modules/memory/memory.sqlite`; emotion and pulse use their own module databases. No memory home-file format or native memory page is active. The previous architecture is removed without import, backup or compatibility methods.
 
-| File | Holds | In the prompt |
-| --- | --- | --- |
-| `USER.md` | Who the owner is | Always, up to 8,000 characters |
-| `MEMORY.md` | Lasting facts and lessons | Always, up to 12,000 characters |
-| `projects/<key>/MEMORY.md` | One project's conventions, commands and pitfalls | In that project's conversations, up to 12,000 characters |
-| `memory/YYYY-MM-DD.md` | The day's notes, in local time | Never |
-| `VESPER.md` | The log of the paused consolidation module; shown on the 记忆 page only when present | Never |
+`memory_recall` searches graph nodes; `memory_remember` and `memory_revise` submit supported proposals through pulse's journal, with exact evidence from the current owner request. Local pre-turn activation performs no network work. Post-turn introspection uses the `mind` model slot.
 
-A project's key is the base name of its directory, a dash and the first eight hex digits of the SHA-256 of its canonical path, for example `wivyn-3f2a9c1b`. A longer file is cut at its limit and ends with `[truncated: read <path> for the rest]`. The prompt also tells Wivyn which file holds what and gives their paths.
-
-Wivyn finds what is not in the prompt with two tools. `memory_search` looks through every memory file above (and `VESPER.md`) by paragraph and returns paths, lines and snippets; `session_search` looks through the owner's and Wivyn's messages in every other conversation, optionally in one project directory, and returns titles, times and snippets. Tool output is not searched. Every word of a query must appear; words match inside text, so Chinese needs no spaces, and words shorter than three characters fall back to a substring match. The index is `<dataDirectory>/modules/memory/index.sqlite` (SQLite FTS5 with the trigram tokenizer). It is brought up to date before each search, and deleting it is always safe: the next search rebuilds it from the files and conversations.
+`session_search` reads original owner/assistant messages from other conversations, optionally restricted to a project. Tool output and injected thoughts are excluded. Its rebuildable `<dataDirectory>/modules/memory/index.sqlite` contains conversations and a trigram FTS messages table; short terms use literal substring matching. `memory.search` returns only sessions. Deleting this derived index is safe while the core is closed; the next search rebuilds it from conversation history.
 
 ## Web and MCP
 
@@ -90,6 +82,6 @@ Tool discovery follows every `nextCursor` page; a repeated cursor fails that ser
 
 ## Boundaries and decisions
 
-Settings use the `models`, `skills`, `mcp`, `web` and `memory` modules over the stdio channel ([contracts](PROTOCOL.md#the-channel-wivyn-92)). Only `apps/core` reads home config files, owns provider credentials/objects and writes SQLite; the native macOS app (`apps/macos`) never reads provider secrets or the database directly.
+Settings use the `models`, `skills`, `mcp` and `web` modules over the stdio channel ([contracts](PROTOCOL.md#the-channel-wivyn-92)). Only `apps/core` reads home config files, owns provider credentials/objects and writes SQLite; the native macOS app (`apps/macos`) never reads provider secrets or the database directly.
 
 Core tests (`pnpm test`), `WivynKit` stdio integration tests and the isolated native GUI smoke suite (`pnpm smoke:gui`) cover multi-protocol model persistence and probes, mode-0600 atomic writes, key-free replies, skill scanning, MCP discovery/mutation/restart, web search configuration, and channel isolation.
