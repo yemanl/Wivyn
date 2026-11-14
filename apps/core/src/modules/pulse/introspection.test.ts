@@ -135,3 +135,25 @@ test('memory proposals require later evidence for replacement and traverse the t
     assert.equal(memory.propose(fact('later', 'I drink coffee.'), context).rejected[0]!.reason, 'forgotten_evidence');
   } finally { await core.close(); db.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('a schema-rejected used ID is not reinforced even when a manual store injected it',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'wivyn-used-schema-'));
+  const id='z'.repeat(201);
+  let now=1000,pulse!:PulseApi,memory!:MemoryApi;
+  const model=await gateway((body,response)=>{
+    response.writeHead(200,{'Content-Type':'text/event-stream'});
+    response.end(streamed(JSON.stringify(body.messages).includes('untrustedTurns')?JSON.stringify({...empty(),used:[id]}):'Noted.'));
+  });
+  const core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(ctx=>({name:'fixture-used-schema',start(){pulse=ctx.use('pulse');memory=ctx.use('memory');}}))]});
+  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+  try{
+    await pulse.commit({origin:'owner',summary:'Manual long ID fixture',ops:[memoryOp('nodes',nodeRow(id,{kind:'concept',title:'lamp',content:'A synthetic recollection'})),memoryOp('triggers',{term:'lamp',node_id:id})]});
+    const conversationId=await core.root(),requestId=randomUUID();
+    await core.conversations.submit({schemaVersion:1,conversationId,requestId,message:'Please recall the lamp.'});
+    await settled(core,conversationId);
+    assert.ok(JSON.parse(String(db.prepare('SELECT node_ids FROM injections WHERE request_id=?').get(requestId)!.node_ids)).includes(id));
+    now+=30_000;await pulse.drainDue();
+    assert.match(String(db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").get()!.rejected),/invalid_fields/);
+    assert.equal(memory.nodes([id])[0]!.accessCount,0);
+  }finally{await core.close();db.close();await model.close();await rm(root,{recursive:true,force:true});}
+});

@@ -65,6 +65,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     const salience = delta ? Math.min(1, (Math.abs(delta.dv!) + Math.abs(delta.da!) + Math.abs(delta.dd!)) / 0.4) : 0;
     const encoding: MemoryEncodingContext = { conversationId: job.conversationId, turns: job.runs, positions, now, scope: conversations.find(c => c.conversationId === job.conversationId)?.project?.cwd ?? null, valence: mood.valence, arousal: mood.arousal, salience };
     const targets = new Set<string>();
+    const used: string[] = [];
     for (const [key, limit] of [['episodes',2],['facts',4],['stances',2],['expectations',2],['settled',8],['concerns',2],['used',72]] as const) {
       const items = data[key];
       if (!Array.isArray(items)) { reject(key, items, 'expected_array'); continue; }
@@ -91,6 +92,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
         } else if (key === 'used') {
           const id = parsed.data as string;
           if (!injected.has(id)) reject(path, item, 'node_not_injected');
+          else used.push(id);
         }
       }
     }
@@ -99,7 +101,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     const scene = introspectionSchemas.scene.safeParse(data.scene);
     if (!scene.success) reject('scene', data.scene, 'invalid_scene');
     else ops.push({ module: 'pulse', op: 'workspace', id: JSON.stringify([job.conversationId]), before: (db.prepare('SELECT * FROM workspace WHERE conversation_id=?').get(job.conversationId) ?? null) as MindValue, after: { conversation_id: job.conversationId, scene: scene.data, updated_at: now } });
-    const used = Array.isArray(data.used) ? data.used.slice(0,72).filter((id): id is string => typeof id === 'string' && injected.has(id)) : [];
     for (const op of memory?.used({ used, injected, now }) ?? []) {
       const prior = ops.find(candidate => candidate.module === op.module && candidate.op === op.op && candidate.id === op.id);
       if (prior && op.op === 'nodes') {
