@@ -1,3 +1,4 @@
+import type { StanceProposal } from './stances.js';
 import type { EvidenceQuote } from '../../runtime/mind-evidence.js';
 import type { ExpectationProposal } from './expectations.js';
 import type { EvidenceTurn, Op, Ord, TurnRef } from '../../runtime/mind.js';
@@ -13,6 +14,10 @@ export type Stance = {
   status: 'held' | 'revised' | 'withdrawn'; createdAt: number; updatedAt: number;
 };
 export interface SelfApi {
+  heldStances():readonly Stance[];
+  stancesOn(nodeIds:readonly string[]):readonly Stance[];
+  pressureCount(stanceId:string):number;
+  proposeStance(proposal:StanceProposal,context:{conversationId:string;turns:readonly EvidenceTurn[];now:number;basis:readonly string[]}):{ops:readonly Op[];rejection:string|null};
   pendingExpectations(now:number): readonly Expectation[];
   expect(proposal:ExpectationProposal,turn:TurnRef,now:number):Op;
   settleExpectation(proposal:{id:string;outcome:boolean;evidence:readonly EvidenceQuote[]},context:{conversationId:string;turns:readonly EvidenceTurn[];now:number}):{op:Op;missed:boolean};

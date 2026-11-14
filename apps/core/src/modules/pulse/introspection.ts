@@ -40,7 +40,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     }
     const reply = await ctx.use('models').complete({ slot: 'mind', system: promptConstants.introspection!, input: JSON.stringify({
       untrustedTurns: job.runs.map(({ requestId, owner, wivyn, attachments }) => ({ requestId, owner, wivyn, attachments })),
-      pendingExpectations:pending, mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
+      stances:self?.heldStances()??[], pendingExpectations:pending, mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
     }), maxTokens: 6000, timeoutMs: 30000, signal: job.signal });
     if (reply === undefined) throw new Error('mind_model_unavailable');
     const output: unknown = JSON.parse(reply);
@@ -77,7 +77,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     const encoding: MemoryEncodingContext = { conversationId: job.conversationId, turns: job.runs, now, scope: conversations.find(c => c.conversationId === job.conversationId)?.project?.cwd ?? null, valence: mood.valence, arousal: mood.arousal, salience };
     const targets = new Set<string>();
     const used: string[] = [];
-    for (const [key, limit] of [['episodes',2],['facts',4],['stances',2],['expectations',2],['concerns',2],['used',72]] as const) {
+    for (const [key, limit] of [['episodes',2],['facts',4],['expectations',2],['concerns',2],['used',72]] as const) {
       const items = data[key];
       if (!Array.isArray(items)) { reject(key, items, 'expected_array'); continue; }
       for (const [index, item] of items.entries()) {
@@ -109,6 +109,29 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
           else used.push(id);
         }
       }
+    }
+    if(!Array.isArray(data.stances))reject('stances',data.stances,'expected_array');
+    const stanceTargets=new Set<string>();
+    if(Array.isArray(data.stances))for(const [index,item] of data.stances.entries()){
+      const path=`stances[${index}]`;
+      if(index>=2){reject(path,item,'operation_limit');continue;}
+      const parsed=introspectionSchemas.stances.safeParse(item);
+      if(!parsed.success){reject(path,item,'invalid_fields');continue;}
+      try{
+        if(!self)throw new Error('self_unavailable');
+        const proposal=parsed.data;
+        if(proposal.stance&&stanceTargets.has(proposal.stance))throw new Error('duplicate_stance_change');
+        const refs=proposal.evidence.map(quote=>({conversationId:job.conversationId,requestId:quote.requestId}));
+        const basis=new Set(memory?.evidenceNodes(refs)??[]);
+        for(const op of ops)if(op.module==='memory'&&op.op==='evidence'&&op.after){
+          const row=op.after as Record<string,MindValue>;
+          if(refs.some(ref=>ref.conversationId===row.conversation_id&&ref.requestId===row.request_id))basis.add(String(row.node_id));
+        }
+        const result=self.proposeStance(proposal,{conversationId:job.conversationId,turns:job.runs,now,basis:[...basis]});
+        ops.push(...result.ops);
+        if(proposal.stance)stanceTargets.add(proposal.stance);
+        if(result.rejection)reject(path,item,result.rejection);
+      }catch(error){reject(path,item,error instanceof Error?error.message:'invalid_stance');}
     }
     const ownerState = introspectionSchemas.ownerState.safeParse(data.ownerState);
     if (!ownerState.success) reject('ownerState', data.ownerState, 'invalid_owner_state');

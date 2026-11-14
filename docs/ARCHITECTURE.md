@@ -68,7 +68,7 @@ In install order, which is the order of their prompt sections and tools:
 | `notifications` | Announces finished, failed and waiting turns of every conversation for system notifications | `notifications.ts` |
 | `activity` | The live tool activity of the conversation on screen | `activity.ts` |
 | `emotion` | Decayed mood, one-pass resonance, ordinal appraisal proposals, drives, habituation and concerns; root-only mind participant | none yet |
-| `self` | Root-only SQLite participant, immutable next-UTC-day narrative/relationship versions steady ground and quoted expectation settlements/Brier scores; context keeps the base available to children | none yet |
+| `self` | Root-only SQLite participant, immutable next-UTC-day narrative/relationship versions steady ground and quoted expectation settlements/Brier scores and attributed stance events; context keeps the base available to children | none yet |
 | `pulse` | Mind changeset journal, durable job queue and watermarks, preflight rollback and participant replay before conversation recovery; frozen root input thoughts, differential injection records, explicit `memory_remember`/`memory_revise` tools, queued batch introspection and background cue embedding, workspace scenes and durable forgetting context edits and sanitized compaction with persisted summaries/local fallback; startup-only hash verification with visible tamper events, cached-tail commits and SQL rollback conflict checks; no app methods yet | none yet |
 | `conversations` | The registry, admission, the transcript, cancel and the owner's selection | `conversations/` |
 

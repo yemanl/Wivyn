@@ -37,6 +37,7 @@ export type Activation = {
 export type ForgetTarget = { nodeId: string } | { turns: readonly TurnRef[] };
 export type Cue = { nodeId: string; text: string; textHash: string; embedded: { model: string; textHash: string } | null };
 export interface MemoryApi {
+  evidenceNodes(turns:readonly TurnRef[]):readonly string[];
   cues(): readonly Cue[];
   hasCueData(): boolean;
   cueVectors(model: string): readonly { nodeId: string; vector: readonly number[] }[];
