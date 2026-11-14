@@ -64,3 +64,5 @@ Cue weaving now normalizes vectors once per task, updates changed sources only, 
 WIVYN-183 final 1536-dimensional run observed full random/identical rebuild maximum gaps 30.360/36.966 ms, and single-source gaps 12.375/3.960 ms. The earlier independent-vector run reached 62.666 ms, so responsiveness is not consistently below 50 ms and the issue remains In Progress. Both samples and method are retained in the benchmark record.
 
 Forgetting now catches a same-evidence sibling committed while ContextEdit planning awaits. A changed affected set triggers replanning before the final synchronous commit. Retired-column rows in historical journals can cold-rebuild and compensate current memory tables, while new writes still reject removed fields (WIVYN-182 follow-up).
+
+Steady self content and the environment date now share one clock value for each prepared prompt; a date rollover during section rendering cannot split their cache changes across requests (WIVYN-154 follow-up).

@@ -14,16 +14,20 @@ const FILE_LIMIT = 20_000;
  */
 export default defineModule(ctx => {
   const {home,now}=ctx;
+  // Ground and environment must cross the date boundary in the same prepared prompt.
+  const clocks=new WeakMap<object,number>();
+  const promptNow=(input:object)=>{let at=clocks.get(input);if(at===undefined){at=now();clocks.set(input,at);}return at;};
   return {
     name: 'context',
     description: 'Identity, project instructions and the environment in every prompt.',
     sections: [
       section('wivyn', () => `${promptConstants.principles}\n\nYour home is ${home}.`, { tag: false }),
-      section('soul', async ({conversationId}) => {
+      section('soul', async input => {
+        const {conversationId}=input;
         if(!ctx.has('self'))return promptConstants.base;
         const conversations=ctx.use('conversations');
         if(await conversations.idOf(conversationId)!==await conversations.rootOf(conversationId))return promptConstants.base;
-        const ground=ctx.use('self').ground(now());
+        const ground=ctx.use('self').ground(promptNow(input));
         return [ground.base,ground.narrative,ground.relationship].filter(Boolean).join('\n\n');
       }),
       section('project', async ({ env }) => {
@@ -34,10 +38,10 @@ export default defineModule(ctx => {
         }
         return undefined;
       }),
-      section('environment', ({ env }) => [
-        `Working directory: ${env?.cwd ?? homedir()}`,
+      section('environment', input => [
+        `Working directory: ${input.env?.cwd ?? homedir()}`,
         `Platform: ${platform()}`,
-        `Date: ${new Date(now()).toISOString().slice(0, 10)}`,
+        `Date: ${new Date(promptNow(input)).toISOString().slice(0, 10)}`,
       ].join('\n')),
     ],
   };

@@ -55,3 +55,22 @@ test('ground versions activate at the environment UTC boundary, survive restart 
   now=next+86400000;assert.equal(ctx.use('self').ground(now).narrative,'NARRATIVE_VERSION_TWO');
  }finally{await core.close();await model.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('a clock rollover between soul and environment renders causes one combined cache change',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-self-midnight-'));
+ let now=Date.UTC(2026,10,14,23,59,59,999),ctx!:ModuleContext;
+ const systems:string[]=[];
+ const model=await gateway((body,response)=>{systems.push(String(body.messages.find(message=>message.role==='system')?.content));response.writeHead(200,{'Content-Type':'text/event-stream'});response.end(streamed('Synthetic answer.'));});
+ const core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(c=>({name:'fixture-midnight',start(){ctx=c;}}))]});
+ try{
+  const next=Date.UTC(2026,10,15),id=await core.root();
+  await ctx.use('pulse').commit({origin:'owner',summary:'Future midnight ground',ops:version(1,next,'SYNTHETIC_MIDNIGHT_GROUND')});
+  const self=ctx.use('self'),ground=self.ground;
+  self.ground=at=>{const result=ground(at);now=next;return result;};
+  const say=async()=>{await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'Synthetic midnight work.'});await settled(core,id);};
+  await say();self.ground=ground;
+  assert.ok(systems[0]!.includes('Date: 2026-11-14'));assert.equal(systems[0]!.includes('Date: 2026-11-15'),false);assert.equal(systems[0]!.includes('SYNTHETIC_MIDNIGHT_GROUND'),false);
+  await say();assert.ok(systems[1]!.includes('Date: 2026-11-15'));assert.ok(systems[1]!.includes('SYNTHETIC_MIDNIGHT_GROUND'));
+  await say();assert.equal(systems[2],systems[1]);
+ }finally{await core.close();await model.close();await rm(root,{recursive:true,force:true});}
+});
