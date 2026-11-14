@@ -31,9 +31,10 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext):InputContribution{
       const due=emotion?.dueConcerns(now,input.message)??[];
       const activation=ctx.has('memory')?ctx.use('memory').activate({text:input.message,cwd:input.cwd,mood:m0,concerns:due.map(c=>c.summary+' '+c.whenToSurface),exclude:excluded,now}):{focus:[],tips:[],markers:[]};
       const mood=emotion?.resonate(activation.markers,now)??m0;
+      const owner=ctx.has('self')?ctx.use('self').ownerState(now):null;
       const oldMood=previousMood?JSON.parse(String(previousMood.mood)) as Pad:null;
       const gap=prior?Math.max(0,now-Number(prior.created_at)):0;
-      const meaningful=activation.focus.length>0||activation.tips.length>0||due.length>0||dimensions.some(d=>Math.abs(mood[d])>=0.15)||Boolean(mood.felt);
+      const meaningful=activation.focus.length>0||activation.tips.length>0||due.length>0||dimensions.some(d=>Math.abs(mood[d])>=0.15)||Boolean(mood.felt)||Boolean(owner);
       const moodGate=Boolean(emotion)&&meaningful&&(!oldMood||gap>=21600000||dimensions.some(d=>Math.abs(mood[d]-oldMood[d])>=0.15));
       const lines:string[]=[];
       const ids:string[]=[];
@@ -47,6 +48,10 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext):InputContribution{
       // Neutral blank state stays silent, including the first unrelated message.
       if(meaningful&&gap>=10800000)add(`${promptConstants.elapsed}: ${Math.floor(gap/3600000)} ${promptConstants.hours}.`);
       const wroteMood=moodGate&&add(`${promptConstants.mood}: ${promptConstants.valence} ${band(mood.valence)}, ${promptConstants.arousal} ${band(mood.arousal)}, ${promptConstants.control} ${band(mood.dominance)}.${gap<10800000&&mood.felt?` ${promptConstants.lastFelt}: ${escape(mood.felt)}.`:''}`);
+      if(owner){
+        const words=[promptConstants.low,promptConstants.slightlyLow,promptConstants.even,promptConstants.slightlyHigh,promptConstants.high];
+        add(`${promptConstants.ownerState}: ${promptConstants.energy} ${words[owner.energy+2]}, ${promptConstants.load} ${words[owner.load+2]}, ${promptConstants.mode} ${promptConstants[owner.mode]}.`);
+      }
       for(const {node} of activation.focus){
         if(!add(`<m id="${escape(node.id)}" at="${new Date(node.createdAt).toISOString().slice(0,10)}">${escape(node.content)}</m>`,node.id))add(`<tip id="${escape(node.id)}">${escape(node.title)}: ${escape(node.whenToRecall)}</tip>`,node.id);
       }

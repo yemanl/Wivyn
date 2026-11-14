@@ -121,3 +121,10 @@ Apple M4, 10 cores, 16 GiB, Darwin 27.2.0, Node 22.22.3, warm application/filesy
 Both are the same order of magnitude. [Aggregate results](results/background-production.json). Missed-notification restart recovery, retry after a failed history read, cross-conversation later evidence and legacy evidence without an order row have deterministic regression coverage. Evidence order is recorded with new evidence, never backfilled from histories. Cue hashes are cached incrementally.
 
 The previous 32-dimensional weaving candidate measured 62,341.716 ms planning and 2,600.418 ms commit, with a 2,614.867 ms maximum heartbeat gap. That exploratory failure belongs to WIVYN-183; its script/results and asynchronous loop are excluded from WIVYN-180. It is not a 1536-dimensional baseline or a completed weaving fix.
+
+
+## Owner-state pre-turn integration (WIVYN-157)
+
+Run `pnpm exec tsx --conditions=development evals/mind/bench/production.ts /tmp/inner-self.json --inner --owner-state`. The prior complete input workload is unchanged: seed 140, 10k nodes / 79,857 edges, 100 warmup / 500 timed calls, fresh injection rows outside each sample, warm real core/filesystem. Self is installed and a synthetic journaled owner state (energy -1, load 2, delivering) is current. This includes the owner-state SQLite read, expiry check, fixed-word rendering and the same 400-token budget, plus the existing complete contribution path. No model/network or IPC call is timed.
+
+Apple M4 / 10 cores / 16 GiB, Darwin 27.2.0, arm64, Node 22.22.3: **p50 2.807 ms, p95 3.285 ms**, 500/500 inner blocks returned. The unchanged **p95 <15 ms** gate passes. [Aggregate results](results/inner-self-production.json). This is one process sample, not a cold-start or long-history benchmark, and no performance improvement is claimed.

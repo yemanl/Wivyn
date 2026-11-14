@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { openMindStore } from '../../runtime/mind-store.js';
 import { rowParticipant, type RowTable } from '../../runtime/mind-rows.js';
 import { SELF_SCHEMA } from './schema.js';
+import type { OwnerState } from './types.js';
+import type { Op, TurnRef, MindValue } from '../../runtime/mind.js';
 import { promptConstants } from './prompts.js';
 const config=(columns:string):RowTable=>({keys:['id'],columns:columns.split(' ')});
 export const selfTables={
@@ -39,5 +41,14 @@ export async function openSelfStore(directory:string,now:()=>number){
     const n=bounded(narrative,relationship?Math.floor(budget/2):budget);
     return {base:promptConstants.base!,narrative:n,relationship:bounded(relationship,budget-Buffer.byteLength(n))};
   }
-  return {db,participant:rows.participant,ground,close(){db.close();}};
+  function ownerState(at:number):OwnerState|null{
+    const row=db.prepare('SELECT * FROM owner_state WHERE id=1').get();
+    if(!row||at-Number(row.at)>21600000||at<Number(row.at))return null;
+    return {energy:Number(row.energy) as OwnerState['energy'],load:Number(row.load) as OwnerState['load'],mode:row.mode as OwnerState['mode'],note:String(row.note),conversationId:String(row.conversation_id),requestId:String(row.request_id),at:Number(row.at)};
+  }
+  function proposeOwnerState(state:Omit<OwnerState,keyof TurnRef|'at'>,turn:TurnRef,at:number):Op{
+    if([state.energy,state.load].some(v=>!Number.isInteger(v)||v< -2||v>2))throw new Error('invalid_owner_ordinal');
+    return {module:'self',op:'owner_state',id:'[1]',before:(db.prepare('SELECT * FROM owner_state WHERE id=1').get()??null) as MindValue,after:{id:1,energy:state.energy,load:state.load,mode:state.mode,note:state.note,conversation_id:turn.conversationId,request_id:turn.requestId,at}};
+  }
+  return {db,participant:rows.participant,ground,ownerState,proposeOwnerState,close(){db.close();}};
 }

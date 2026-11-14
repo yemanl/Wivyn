@@ -14,6 +14,8 @@ export type Stance = {
   status: 'held' | 'revised' | 'withdrawn'; createdAt: number; updatedAt: number;
 };
 export interface SelfApi {
+  ownerState(now:number):OwnerState|null;
+  proposeOwnerState(state:Omit<OwnerState,keyof TurnRef|'at'>,turn:TurnRef,now:number):Op;
   heldStances():readonly Stance[];
   stancesOn(nodeIds:readonly string[]):readonly Stance[];
   pressureCount(stanceId:string):number;

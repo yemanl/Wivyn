@@ -7,7 +7,7 @@ import { performance } from 'node:perf_hooks';
 import { openMemoryStore, memoryTables } from '../../../apps/core/src/modules/memory/store.js';
 import { nodeRow } from '../../../apps/core/src/testing/memory-node.js';
 import { openCore } from '../../../apps/core/src/testing/core.js';
-import { defineModule } from '../../../apps/core/src/runtime/module.js';
+import { defineModule, type ModuleContext } from '../../../apps/core/src/runtime/module.js';
 import type { InputContribution } from '../../../apps/core/src/modules/conversations/input.js';
 import type { MemoryApi } from '../../../apps/core/src/modules/memory/types.js';
 import { random, topics } from './activation.js';
@@ -31,12 +31,14 @@ try {
   store.db.exec('COMMIT');
   const edges=Number(store.db.prepare('SELECT count(*) AS n FROM edges').get()!.n);
   store.close();
+  let ctx!:ModuleContext;
   let memory!: MemoryApi;
   let input!: InputContribution;
   const inner=process.argv.includes('--inner');
-  const core = await openCore(root,{now:()=>now,extra:[defineModule(ctx=>({name:'fixture-benchmark',start(){memory=ctx.use('memory');input=ctx.contributions('conversations.input').at(-1)!;}}))]});
+  const core = await openCore(root,{now:()=>now,extra:[defineModule(context=>({name:'fixture-benchmark',start(){ctx=context;memory=ctx.use('memory');input=ctx.contributions('conversations.input').at(-1)!;}}))]});
   try {
     const conversationId=await core.root();
+    if(process.argv.includes('--owner-state'))await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic owner-state benchmark',ops:[ctx.use('self').proposeOwnerState({energy:-1,load:2,mode:'delivering',note:'Synthetic note'},{conversationId,requestId:'synthetic-state'},now)]});
     const injectionDb=inner?new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite')):null;
     const samples:number[]=[];
     let returned=0;
@@ -52,7 +54,7 @@ try {
     }
     samples.sort((a,b)=>a-b);
     injectionDb?.close();
-    const result={mode:inner?'complete pulse input contribution, warm core, fresh conversation state':'activation',machine:{cpu:cpus()[0]!.model,cores:cpus().length,ram:totalmem(),platform:platform(),release:release(),arch:arch(),node:process.version},nodes:10000,edges,seed:140,warmup:100,samples:500,cache:'warm application and filesystem; generated isolated store reopened through core',p50:samples[249],p95:samples[474],...(inner?{contributionsReturned:returned}:{focusReturned:returned}),prototypeP95:1.179,target:inner?15:5};
+    const result={ownerState:process.argv.includes('--owner-state'),mode:inner?'complete pulse input contribution, warm core, fresh conversation state':'activation',machine:{cpu:cpus()[0]!.model,cores:cpus().length,ram:totalmem(),platform:platform(),release:release(),arch:arch(),node:process.version},nodes:10000,edges,seed:140,warmup:100,samples:500,cache:'warm application and filesystem; generated isolated store reopened through core',p50:samples[249],p95:samples[474],...(inner?{contributionsReturned:returned}:{focusReturned:returned}),prototypeP95:1.179,target:inner?15:5};
     const output=process.argv[2]??'/tmp/wivyn-activation-production.json';
     await writeFile(output,JSON.stringify(result,null,2)+'\n');
     console.log(JSON.stringify(result,null,2));

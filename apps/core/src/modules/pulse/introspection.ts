@@ -135,6 +135,10 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     }
     const ownerState = introspectionSchemas.ownerState.safeParse(data.ownerState);
     if (!ownerState.success) reject('ownerState', data.ownerState, 'invalid_owner_state');
+    else if(ownerState.data){
+      if(self)ops.push(self.proposeOwnerState(ownerState.data,turn,now));
+      else reject('ownerState',data.ownerState,'self_unavailable');
+    }
     const scene = introspectionSchemas.scene.safeParse(data.scene);
     if (!scene.success) reject('scene', data.scene, 'invalid_scene');
     else ops.push({ module: 'pulse', op: 'workspace', id: JSON.stringify([job.conversationId]), before: (db.prepare('SELECT * FROM workspace WHERE conversation_id=?').get(job.conversationId) ?? null) as MindValue, after: { conversation_id: job.conversationId, scene: scene.data, updated_at: now } });
