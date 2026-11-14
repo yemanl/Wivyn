@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { defineModule } from '../../runtime/module.js';
+import type { MindParticipant, Op } from '../../runtime/mind.js';
+import { openCore } from '../../testing/core.js';
+import { testParticipant } from '../../testing/mind-participant.js';
+import { mindLog } from './log.js';
+
+test('changesets persist rejections, invert once, record conflicts before replay and detect tampering', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-pulse-'));
+  let api!: import('./types.js').PulseApi;
+  let participant!: MindParticipant;
+  let read!: (id: string) => unknown;
+  const observer = defineModule(ctx => ({ name: 'fixture-observer', start() {
+    api = ctx.use('pulse');
+    ({ participant, read } = ctx.use('fixture-self') as { participant: MindParticipant; read: typeof read });
+  } }));
+  const extra = [testParticipant('self'), observer];
+  let core = await openCore(root, { extra, now: () => 1234 });
+  const op = (after: string | null, before: string | null = null): Op => ({ module: 'self', op: 'object', id: 'one', before, after });
+  try {
+    const rejected = await api.commit({ origin: 'owner', summary: 'Rejected fixture', ops: [op('reject')] });
+    assert.equal(rejected.rejected[0]?.reason, 'fixture_rejection');
+    const first = await api.commit({ origin: 'owner', summary: 'First', ops: [op('saved')] });
+    assert.equal(read('one'), 'saved');
+    const restored = await api.revert(first.changesetId);
+    assert.deepEqual(restored.skipped, []);
+    assert.equal(read('one'), null);
+    const next = await api.commit({ origin: 'owner', summary: 'Next', ops: [op('new')] });
+    await api.commit({ origin: 'owner', summary: 'Later', ops: [op('later', 'new')] });
+    const conflict = await api.revert(next.changesetId);
+    assert.equal(conflict.skipped[0]?.reason, 'changed_after_changeset');
+    assert.equal(read('one'), 'later');
+    const db = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    const log = mindLog(db, () => [participant], () => 1234);
+    const records = log.records();
+    assert.equal(records[0]!.ops.length, 0);
+    assert.equal(records[0]!.rejected.length, 1);
+    assert.equal(records.at(-1)!.rejected[0]!.reason, conflict.skipped[0]!.reason);
+    for (const record of records) participant.apply(record);
+    assert.equal(read('one'), 'later');
+    log.verify();
+    db.close();
+    await core.close();
+    core = await openCore(root, { extra });
+    assert.equal(read('one'), 'later');
+    await core.close();
+    const tamper = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    tamper.prepare("UPDATE changesets SET summary='changed' WHERE seq=1").run();
+    tamper.close();
+    await assert.rejects(openCore(root, { extra }), /mind_hash_chain_mismatch/);
+  } finally { await core.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('SIGKILL after the log commit replays participants before conversation recovery', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-pulse-crash-'));
+  try {
+    const exit = await new Promise<string | number | null>((resolve, reject) => {
+      const child = spawn(process.execPath, ['--import', 'tsx', '--conditions=development', 'apps/core/src/testing/mind-crash.ts', root], { stdio: ['ignore', 'ignore', 'pipe'] });
+      let errors = '';
+      child.stderr.on('data', data => { errors += data; });
+      child.on('error', reject);
+      child.on('exit', (code, signal) => signal === 'SIGKILL' ? resolve(signal) : reject(new Error(`${code}: ${errors}`)));
+    });
+    assert.equal(exit, 'SIGKILL');
+    const core = await openCore(root, { extra: [testParticipant('self'), defineModule(ctx => ({ name: 'fixture-recovery', ready() {
+      const { read } = ctx.use('fixture-self') as { read(id: string): unknown };
+      assert.equal(read('one'), 'saved');
+    } }))] });
+    await core.close();
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

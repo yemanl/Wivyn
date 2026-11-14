@@ -38,7 +38,7 @@ export interface MindParticipant {
   readonly name: MindModule;
   validate(ops: readonly Op[], context: ValidationContext): readonly Rejection[];
   apply(changeset: ChangesetRecord): void;
-  revert(changeset: ChangesetRecord): void;
+  conflicts(changeset: ChangesetRecord): readonly Rejection[];
   appliedThrough(): number;
   digest(): Uint8Array;
   onRewind?(turns: readonly TurnRef[], mode: 'remember' | 'erase'): readonly Op[];

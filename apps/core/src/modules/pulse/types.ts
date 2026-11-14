@@ -1,10 +1,8 @@
-import type { ChangesetDraft, TurnRef } from '../../runtime/mind.js';
+import type { ChangesetDraft, Rejection } from '../../runtime/mind.js';
 
 export interface PulseApi {
-  commit(draft: ChangesetDraft): Promise<string>;
-  revert(changesetId: string): Promise<string>;
-  forget(target: { node: string } | { turns: readonly TurnRef[] }): Promise<string>;
-  clock(): number;
+  commit(draft: ChangesetDraft): Promise<{ changesetId: string; rejected: readonly Rejection[] }>;
+  revert(changesetId: string): Promise<{ changesetId: string; skipped: readonly Rejection[] }>;
 }
 
 declare module '../../runtime/module.js' {

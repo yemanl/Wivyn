@@ -67,6 +67,7 @@ In install order, which is the order of their prompt sections and tools:
 | `title` | Names a new conversation from its first message | none |
 | `notifications` | Announces finished, failed and waiting turns of every conversation for system notifications | `notifications.ts` |
 | `activity` | The live tool activity of the conversation on screen | `activity.ts` |
+| `pulse` | Mind changeset journal, preflight rollback and participant replay before conversation recovery; no app methods yet | none yet |
 | `conversations` | The registry, admission, the transcript, cancel and the owner's selection | `conversations/` |
 
 `desktop.ts` in the protocol is served by the app (folder picker, opening links), not by a core module. Per-module detail is in the [core README](../apps/core/README.md); every method is described in [PROTOCOL](PROTOCOL.md).
