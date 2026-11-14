@@ -6,9 +6,9 @@ The zod schemas every call, reply and event between the app and the core is chec
 | --- | --- |
 | `src/wire/envelope.ts` | The call/reply/event envelope, byte limits, error codes |
 | `src/wire/contract.ts` | `defineContract` for a module's methods and events, `createClient` for callers, `serve`/`implement` and `ModuleError` for the module that serves it |
-| `src/modules/<name>.ts` | One file per core module: its contract and every schema it uses. Named as in `apps/core/src/modules/` |
+| `src/modules/<name>.ts` | One file per core module with a protocol contract or shared schemas. Named as in `apps/core/src/modules/` |
 | `src/modules/conversations/` | The largest module, split into `index.ts` (contract), `schemas.ts` (submission, snapshot, metadata, cancel) and `transcript.ts` |
 | `src/swift.ts` | The Swift generator: zod → JSON Schema → `Codable` types in `apps/macos/WivynKit`. `swift.test.ts` fails when the committed file is stale |
 | `src/modules/desktop.ts` | The one contract the app serves itself: the folder picker and opening links |
 
-`pnpm test` runs round-trip and rejection tests beside each file. Development reads source through the `development` export condition; `pnpm build` emits `dist/`. Every method is described in [PROTOCOL](../../docs/PROTOCOL.md).
+From the repository root, `pnpm test` runs round-trip and rejection tests beside the files they cover. Development reads source through the `development` export condition; `pnpm build` emits `dist/`. Every method is described in [PROTOCOL](../../docs/PROTOCOL.md).

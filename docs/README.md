@@ -27,7 +27,7 @@ Start with [ARCHITECTURE](ARCHITECTURE.md) for where things live and [STATUS](ST
 - **Implemented**: demonstrated on `main` with reproducible validation; update STATUS.
 - **Deprecated**: retain history, point to the superseding decision.
 
-Use Linear as the task backlog and progress tracker; commits on `main` are the implementation record. Do not maintain a second independent task board in docs or GitHub Issues. The [Roadmap](archive/ROADMAP.md) gives priorities, not live completion claims.
+Use Linear as the task backlog and progress tracker; commits on `main` are the implementation record. Do not maintain a second independent task board in docs or GitHub Issues. Live priorities live in Linear; [archive/ROADMAP.md](archive/ROADMAP.md) is historical only.
 
 ## Change policy
 

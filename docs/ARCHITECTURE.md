@@ -4,11 +4,11 @@ Where everything lives, and where to look for a given question. The design decis
 
 ## Processes
 
-- **The core** (`apps/core`, Node.js) is the only process that runs the agent. It owns the Pi Durable harness, the one SQLite database (`wivyn.sqlite`) and the provider secrets. It is a fixed table of modules.
+- **The core** (`apps/core`, Node.js) is the only process that runs the agent. It owns the Pi Durable harness, the primary SQLite database (`wivyn.sqlite`, plus the derived memory FTS index) and the provider secrets. It is a fixed table of modules.
 - **The app** (`apps/macos`) is a native macOS app. It starts the core as a child process and talks to it only through the protocol. It never reads the database or the secrets.
 - **The protocol** (`packages/protocol`) is the zod schema of every call, reply and event between them, carried as one JSON object per line over the core's stdin and stdout. A call is `{ id, module, method, input }`; a reply is `{ id, ok, value | code }`; an event is `{ module, event, payload }`.
 
-Identity, memory and skills are files in the Wivyn home (`~/.wivyn`); the database only holds conversations ([CONFIGURATION](CONFIGURATION.md)).
+Identity, memory and skills are files in the Wivyn home (`~/.wivyn` on Stable); the databases only hold conversations and their derived search index ([CONFIGURATION](CONFIGURATION.md)).
 
 ## Repository map
 
@@ -19,7 +19,9 @@ apps/core/                  the core process
     runtime.ts              opens the harness, starts every module, routes calls
     module.ts               the shape of a module (defineModule, ModuleContext, tools, sections, hooks)
     serve.ts, channel.ts    the stdio channel: calls in on stdin, replies and events out on stdout
-    lock.ts                 the data-directory lock that keeps a second core out
+    lock.ts                 exclusive directory locks (engine.lock, home.lock, install.lock)
+    channels.ts, seed.ts    channel path isolation, Stable migration, and nightly:seed
+    packager.ts             macOS bundle verification, signing and staged install
   src/modules/<name>/       one folder per module (table below)
   src/testing/              test helpers: openCore, a fake model gateway, an MCP server
 apps/macos/                 the native app
@@ -58,7 +60,7 @@ In install order, which is the order of their prompt sections and tools:
 | `rewind` | Coordinated file restore and conversation fork before a chosen message | `rewind.ts` |
 | `mcp` | MCP servers from `mcp.json`, with deferred tool discovery | `mcp.ts` |
 | `web` | `web_fetch`, `web_search`, and web search settings (`web.json`) | `web.ts` |
-| `skills` | File Skills from `~/.wivyn/skills` and a project's `.agents/skills` | `skills.ts` |
+| `skills` | File Skills from `<WIVYN_HOME>/skills` and a project's `.agents/skills` / `.wivyn/skills` | `skills.ts` |
 | `processes` | Background processes: `process_start`, `process_output`, `process_kill` | `processes.ts` |
 | `models` | Model configuration, readiness, discovery and probes; provides the models to the harness | `models.ts` |
 | `pins` | Pinned conversations and their order | `pins.ts` |
