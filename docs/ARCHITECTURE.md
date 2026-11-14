@@ -8,7 +8,7 @@ Where everything lives, and where to look for a given question. The design decis
 - **The app** (`apps/macos`) is a native macOS app. It starts the core as a child process and talks to it only through the protocol. It never reads the database or the secrets.
 - **The protocol** (`packages/protocol`) is the zod schema of every call, reply and event between them, carried as one JSON object per line over the core's stdin and stdout. A call is `{ id, module, method, input }`; a reply is `{ id, ok, value | code }`; an event is `{ module, event, payload }`.
 
-Identity, memory and skills are files in the Wivyn home (`~/.wivyn` on Stable); the databases only hold conversations and their derived search index ([CONFIGURATION](CONFIGURATION.md)).
+Identity and the neutral subjectivity base are code constants. Current memory and Skills are home files (`~/.wivyn` on Stable); [ADR-0022](DECISIONS/0022-mind.md) specifies the forthcoming module SQLite mind state. The current databases hold conversations and the derived search index ([CONFIGURATION](CONFIGURATION.md)).
 
 ## Repository map
 
@@ -49,7 +49,7 @@ In install order, which is the order of their prompt sections and tools:
 
 | Module | What it does | Protocol |
 | --- | --- | --- |
-| `context` | Identity (`SOUL.md`), project instructions (`AGENTS.md`/`CLAUDE.md`) and the environment in every prompt | none |
+| `context` | Identity and the neutral subjectivity base (code constants), project instructions (`AGENTS.md`/`CLAUDE.md`) and the environment in every prompt | none |
 | `memory` | Memory files in the prompt; `memory_search` and `session_search` over an FTS index; the memory page's file methods | `memory.ts` |
 | `tools` | The computer: `read`, `write`, `edit`, `bash`, `find`, `grep`, and files a message `@`-mentions | `tools.ts` |
 | `todo` | `todo_write`, the task list for multi-step work | `todo.ts` |

@@ -5,6 +5,7 @@ import { defineTool, defineModule, promptFile, section, Type, ModuleError, type 
 import { memoryFileStore, watchMemory, type MemoryKind } from './files.js';
 import { localDay, localTime, memoryPaths, type MemoryPaths } from './paths.js';
 import { memoryFiles, openSearchIndex, type SearchIndex } from './search.js';
+import { guide, promptConstants } from './prompts.js';
 
 /** Characters of each file in the prompt; Vesper keeps the curated files under them (ADR-0018). */
 const MEMORY_LIMITS = { user: 8_000, memory: 12_000 } as const;
@@ -48,22 +49,6 @@ declare module '../../runtime/module.js' {
 
 /** The prompt limit of each kind of curated file. */
 const LIMITS: Partial<Record<MemoryKind, number>> = { user: MEMORY_LIMITS.user, memory: MEMORY_LIMITS.memory, project: MEMORY_LIMITS.memory };
-
-/** How Wivyn keeps its memory: which file holds what, where it is, and when to write. */
-function guide(paths: MemoryPaths): string {
-  return [
-    'You remember across conversations through Markdown files. They are yours: read them, and write them with write and edit when you learn something worth keeping.',
-    '',
-    `- ${paths.user}: who the owner is: preferences, habits, background. Shown in every conversation.`,
-    `- ${paths.memory}: lasting facts and lessons worth having in every conversation.`,
-    ...paths.project ? [`- ${paths.project}: this project's conventions, commands and pitfalls. Shown in this project's conversations.`] : [],
-    `- ${paths.today}: today's notes: what you did, tried and observed. Not shown; add to it as you go.`,
-    '',
-    'Write when the owner tells you something lasting about themselves or asks you to remember something, and when you learn a command, convention or pitfall that will matter again. Keep the files short and true: fix or remove what is outdated, and keep USER.md under 8,000 characters and each MEMORY.md under 12,000. Never write secrets such as keys or passwords.',
-    '',
-    'What is not shown is still findable: memory_search looks through every memory file, daily notes included, and session_search through past conversations. Search before asking the owner something they may have told you.',
-  ].join('\n');
-}
 
 const lines = (items: readonly string[], none: string) => items.length ? items.join('\n') : none;
 
@@ -133,7 +118,7 @@ export default defineModule(ctx => {
   const memorySearch: ModuleTool = {
     ...defineTool({
       name: 'memory_search',
-      description: 'Search your memory files (USER.md, MEMORY.md, every project memory, daily notes) for paragraphs containing every word of the query. Words match inside text, so Chinese needs no spaces. Returns paths, lines and snippets; read the file for the rest.',
+      description: promptConstants.memorySearch,
       parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 200, description: 'Words to find' }) }),
       replay: 'safe',
       async execute({ query }) {
@@ -147,7 +132,7 @@ export default defineModule(ctx => {
   const sessionSearch: ModuleTool = {
     ...defineTool({
       name: 'session_search',
-      description: "Search past conversations for the owner's and your messages containing every word of the query; tool output is not searched. Returns titles, times and snippets, newest and best matches first.",
+      description: promptConstants.sessionSearch,
       parameters: Type.Object({
         query: Type.String({ minLength: 1, maxLength: 200, description: 'Words to find' }),
         project: Type.Optional(Type.String({ maxLength: 4096, description: 'Only conversations in this project directory' })),

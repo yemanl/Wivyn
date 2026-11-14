@@ -31,6 +31,8 @@ Wivyn runs as a native macOS app over the core ([ADR-0019](DECISIONS/0019-native
 - **Memory, Skills and Web** are files in the home and work without a restart; **MCP** reads `mcp.json` at startup and restarts the core in place to apply changes.
 - **Evaluations** ([EVALS](EVALS.md)): `pnpm eval` runs the coding tasks against a model given in the environment; `pnpm eval:gui` runs them in the installed Wivyn Nightly with its configured model (WIVYN-120), and `pnpm eval:cache` reads the prompt cache share over a fixed twelve-turn conversation there (WIVYN-121); both of those have a first baseline.
 
+- **Blank identity base** (WIVYN-136, WIVYN-137): `context` emits six neutral subjectivity clauses from code constants, creates no `SOUL.md` and ignores an existing one. Dev and Nightly identity files were removed manually; Stable data is untouched. Mind prompt constants and defaults are enumerated in each module's `prompts.ts` and checked for prescribed traits and service flattery in `pnpm test`. File memory remains until its dedicated replacement slice.
+
 ## Not there yet
 
 - **Pruned features** that will not return (WIVYN-130): memory consolidation, which 0.3.0's sleep replaces; the Git review panel, since the main window holds no diff viewer ([PRODUCT](PRODUCT.md)); and `diagram_check`. The last commit that has them is `e247d5f` (WIVYN-87).

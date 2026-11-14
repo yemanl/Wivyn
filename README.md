@@ -10,11 +10,11 @@ The core is `apps/core`: Node.js + strict TypeScript, Pi Durable/Pi AI and the S
 
 Every conversation has a real computer: Pi Durable's `read`, `write`, `edit` and `bash`, with no approval step. Tools start in the conversation's selected project directory, or the owner's home directory. **The agent can change or delete anything your user account can**; use git and the transcript to recover.
 
-Wivyn's identity and memory live in plain files in `~/.wivyn` on Stable (`~/.wivyn-dev` in Dev, `~/.wivyn-nightly` in Nightly, or override with `WIVYN_HOME`): `SOUL.md` (seeded on first start; who Wivyn is), `USER.md` (what Wivyn knows about you), `MEMORY.md` (lasting facts) and `projects/<name>-<hash>/MEMORY.md` (one project's conventions and pitfalls). They go into every prompt, the project memory only in that project, together with `AGENTS.md` or `CLAUDE.md` from the working directory. Wivyn edits them itself, and so can you ([ADR-0018](docs/DECISIONS/0018-hiraeth-memory.md)).
+Wivyn's identity and subjectivity base are neutral code constants in `context`; home files do not set her personality. Memory currently uses `USER.md`, `MEMORY.md` and `projects/<name>-<hash>/MEMORY.md` under the active home (`~/.wivyn` on Stable, `~/.wivyn-dev` in Dev, `~/.wivyn-nightly` in Nightly, or `WIVYN_HOME`). These memories go into prompts with project instructions from `AGENTS.md` or `CLAUDE.md`. [ADR-0022](docs/DECISIONS/0022-mind.md) replaces file memory with module SQLite mind state in subsequent implementation slices.
 
 ## Storage and recovery
 
-Only the core owns `wivyn.sqlite` and its WAL files in its data directory (`WIVYN_DATA_DIRECTORY`). This private directory contains prompts, answers and runtime records. No v1 database or memory migration runs. Identity, memory and skills live as files in the Wivyn home. Export, retention and secure erasure remain unavailable.
+Only the core owns `wivyn.sqlite` and its WAL files in its data directory (`WIVYN_DATA_DIRECTORY`). This private directory contains prompts, answers and runtime records. No v1 database or memory migration runs. Identity is a code constant; current memory and Skills are home files. Export, retention and secure erasure remain unavailable.
 
 Exclusive `engine.lock` (in `WIVYN_DATA_DIRECTORY`) and `home.lock` (in `WIVYN_HOME`) directories prevent two core writers. Graceful shutdown aborts an incomplete model call and closes storage before releasing ownership. On restart, configured cores resume pending input from the durable checkpoint; an unfinished model request may be sent again. Committed answers are reused. This is not an exactly-once guarantee for provider requests. SQLite uses upstream WAL with synchronous NORMAL; process-restart tests do not establish power-loss guarantees.
 

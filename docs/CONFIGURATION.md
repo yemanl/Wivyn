@@ -15,7 +15,7 @@ Each build runs under one channel identity ([ADR-0020](DECISIONS/0020-packaging-
 
 Both `WIVYN_HOME` (`home.lock`) and `WIVYN_DATA_DIRECTORY` (`engine.lock`) take process-identity-verified exclusive locks, and `nightly`, `dev` and `uitest` refuse paths that coincide with, nest inside or symlink-alias Stable's roots. On Stable's first start, an existing pre-channel `<repo>/data/wivyn.sqlite` is migrated once into `~/Library/Application Support/Wivyn/wivyn.sqlite` via `VACUUM INTO` and marked so `<repo>/data` can then serve `dev` cleanly.
 
-`pnpm nightly:seed` copies whitelisted home files (`SOUL.md`, `USER.md`, `MEMORY.md`, `VESPER.md`, `memory/`, `projects/`, `skills/`, `config.json`, `mcp.json`, `web.json`, `projects.json`) one way from `~/.wivyn` into `~/.wivyn-nightly` while holding Nightly's locks, keeping `0600` on private files, `0700` on directories and `0700` on executable skill scripts, rewriting `~/.wivyn` path references inside `mcp.json`, and writing zero bytes to `~/.wivyn`.
+`pnpm nightly:seed` copies whitelisted home files (`USER.md`, `MEMORY.md`, `VESPER.md`, `memory/`, `projects/`, `skills/`, `config.json`, `mcp.json`, `web.json`, `projects.json`) one way from `~/.wivyn` into `~/.wivyn-nightly` while holding Nightly's locks, keeping `0600` on private files, `0700` on directories and `0700` on executable skill scripts, rewriting `~/.wivyn` path references inside `mcp.json`, and writing zero bytes to `~/.wivyn`.
 
 WIVYN-29, WIVYN-30, WIVYN-31, WIVYN-32 and WIVYN-42 implement the v2 settings path from [ADR-0014](DECISIONS/0014-v2-architecture.md); paths written as `~/.wivyn/...` below refer to `<WIVYN_HOME>/...` of the active channel.
 
@@ -44,6 +44,10 @@ description: Use when preparing a reproducible project report.
 ---
 Read the project instructions, run its checks, and cite the resulting artifacts.
 ```
+
+## Identity
+
+The `context` module emits identity and six neutral subjectivity clauses from code constants. It neither creates nor reads `SOUL.md`, including when a file already exists in the active home. There is no persona file to configure. Learned narrative and relationship summaries belong to the later `self` implementation ([ADR-0022](DECISIONS/0022-mind.md)).
 
 ## Memory
 
