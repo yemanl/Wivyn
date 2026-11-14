@@ -5,7 +5,7 @@ Read this file, then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for where ever
 ## What wins when things conflict
 
 1. The owner's request for the current task.
-2. Accepted ADRs, [PRODUCT](docs/PRODUCT.md) and [SECURITY](docs/SECURITY.md).
+2. Accepted ADRs and [PRODUCT](docs/PRODUCT.md).
 3. The code and its tests. [STATUS](docs/STATUS.md) must agree with them.
 
 If a request conflicts with an invariant below, stop and say so instead of working around it.
@@ -15,7 +15,7 @@ If a request conflicts with an invariant below, stop and say so instead of worki
 - Wivyn is a **native macOS desktop app**, not a website ([ADR-0019](docs/DECISIONS/0019-native-core.md)). **Pi Durable is the only Agent runtime** and its only kernel ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md)).
 - The core is a **fixed set of modules, not a plugin platform**: no plugin host, module switches or code extensions loaded at run time. Wivyn extends itself with Skills, scripts and MCP. Parts have **plain industry names, no aliases**; the old wisteria names in code are being removed ([ADR-0019](docs/DECISIONS/0019-native-core.md)).
 - The agent is not gated: writes, shell commands, network access and tool use run without approval. Do not add permission layers, approval flows or capability ceilings.
-- Identity, memory, skills and extensions are files in the Wivyn home (`~/.wivyn`); databases only index them.
+- Skills and extensions remain files in the Wivyn home (`~/.wivyn`); identity and mind state (self, memory, emotion and pulse) have their source of truth in core-owned module SQLite databases ([ADR-0022](docs/DECISIONS/0022-mind.md)).
 - Only the core process (today `apps/core`) owns and writes the SQLite database. The app never depends on Pi Durable or the schema, and talks to the core only through the protocol package.
 - Provider secrets stay in the core; the app never reads them or the database.
 - Never commit secrets, transcripts, private memories, local SQLite data or prompts with private content.
@@ -39,4 +39,4 @@ Use `pnpm run docs`, not `pnpm docs`. The native app's end-to-end check is `pnpm
 
 ## Delivery
 
-Work directly on `main` ([ADR-0012](docs/DECISIONS/0012-direct-to-main.md)): commit verified changes that name their Linear issue, push, and keep the issue's status current. Report what was run and what was not in the issue. Releases, deployments, and changes to security rules or this file are owner-only.
+Work directly on `main` ([ADR-0012](docs/DECISIONS/0012-direct-to-main.md)): commit verified changes that name their Linear issue, push, and keep the issue's status current. Report what was run and what was not in the issue. Releases and deployments are owner-only.

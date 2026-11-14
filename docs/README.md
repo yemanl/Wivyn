@@ -12,7 +12,6 @@ Start with [ARCHITECTURE](ARCHITECTURE.md) for where things live and [STATUS](ST
 | [ARCHITECTURE](ARCHITECTURE.md) | Processes, the repository map, modules, and where to look | Structure changes |
 | [PROTOCOL](PROTOCOL.md) | Every method and event between the app and the core | A contract changes |
 | [CONFIGURATION](CONFIGURATION.md) | The home files: model, Skills, memory, Web and MCP | A home file changes |
-| [SECURITY](SECURITY.md) | Trust boundaries and data handling (owner-maintained) | A boundary changes |
 | [STATUS](STATUS.md) | What works on `main` today | Every change to what Wivyn can do |
 | [WORKFLOW](WORKFLOW.md) | Linear issue → commits on `main` → acceptance | The process changes |
 | [EVALS](EVALS.md) | The coding evaluation and baselines | An evaluation changes |

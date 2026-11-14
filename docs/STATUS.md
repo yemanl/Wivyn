@@ -35,10 +35,6 @@ Wivyn runs as a native macOS app over the core ([ADR-0019](DECISIONS/0019-native
 
 - **Pruned features** that will not return (WIVYN-130): memory consolidation, which 0.3.0's sleep replaces; the Git review panel, since the main window holds no diff viewer ([PRODUCT](PRODUCT.md)); and `diagram_check`. The last commit that has them is `e247d5f` (WIVYN-87).
 
-## Known outdated docs
-
-- [SECURITY](SECURITY.md) still describes the Electron process boundary; the core is now reachable only through its parent's stdin. It is the owner's to rewrite.
-
 ## Verification
 
 `pnpm typecheck && pnpm test && pnpm build && pnpm run docs`, plus `pnpm smoke`, and for the native app `(cd apps/macos/WivynKit && swift test)`, `xcodebuild -project apps/macos/Wivyn.xcodeproj -scheme Wivyn build`, and `pnpm smoke:gui`.

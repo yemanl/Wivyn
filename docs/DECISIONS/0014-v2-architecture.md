@@ -2,7 +2,7 @@
 
 > **Amended** by [ADR-0019](0019-native-core.md) (accepted, 2026-11-13): "everything else a plugin" no longer holds, `evolve` (agent-written extensions) is removed, and the Electron renderer boundary goes with Electron. The kernel, the real computer and the absence of a permission layer stand.
 
-Status: accepted, 2026-10-23 (owner decision on [WIVYN-22](https://linear.app/yeman/issue/WIVYN-22)). Supersedes the agent-side restrictions of [ADR-0003](0003-local-first-safety.md) and the tool gates in [SECURITY](../SECURITY.md).
+Status: accepted, 2026-10-23 (owner decision on [WIVYN-22](https://linear.app/yeman/issue/WIVYN-22)). Supersedes the agent-side restrictions of [ADR-0003](0003-local-first-safety.md) and the tool gates in SECURITY.
 
 ## Context
 

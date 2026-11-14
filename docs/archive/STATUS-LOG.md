@@ -371,7 +371,7 @@ Per-Issue history and evidence records are in git history before ADR-0010.
 | Ask (WIVYN-40, v2 core) | `ask_owner` stops the turn on a question with up to four options; the owner's answer is saved before the call wakes and returns as the tool result. An unanswered ask survives restart, answers are idempotent, and stopping the turn closes it ([ADR-0016](../DECISIONS/0016-ask-owner.md)) | Real-Harness ask across a restart, conflict, invalid answer and stop (`vines/ask/ask.test.ts`) |
 | Transcript v2 (WIVYN-36) | Snapshots carry the turn ledger plus paged, ordered items projected from the Rings: owner and Wivyn messages, reasoning, tool calls with arguments, status, output, `details` and a Heartwood-chosen content type, failures, and stopped partials; in-flight items are marked live | Real-Harness bash + edit call reads back unchanged after restart, page by page (`transcript.test.ts`) |
 | HTTP diagnostic | Removed in WIVYN-33; Heartwood exposes only private worker IPC | Private runtime smoke and strict IPC tests |
-| Security boundary | Renderer sandbox, context isolation, strict sender/payload checks, CSP and private IPC | Existing Electron security assertions retained; [Security](../SECURITY.md) |
+| Security boundary | Renderer sandbox, context isolation, strict sender/payload checks, CSP and private IPC | Existing Electron security assertions retained; Security |
 | Agent activity | Native watch projection over bounded private v5 mailboxes, snapshot reattachment | P1-004D evidence |
 | Shell, installer, release | Not implemented | Separate Issues required |
 

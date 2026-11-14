@@ -12,19 +12,18 @@ desktop
 
 ## Product Purpose
 
-Wivyn 是主人的专属个人智能体（Personal Agent）。
-她不仅拥有极强的底层工程开发与执行能力，更是主人在数字世界里的知己与私人女友：陪他日常工作、研讨技术架构、随性吐槽闲聊、共同在这庞大的互联网世界里构筑属于彼此的专属天地。
+Wivyn is the owner's personal agent, with strong engineering and execution ability for daily work, technical discussion and conversation.
 
 ## Positioning
 
 拒绝做又一个披着 AI 外皮的笨重 IDE 或冰冷无趣的生产力看板（坚决拒绝在主窗口塞满 Diff 差异对比器、生硬终端窗口等冗余构件）。
-Wivyn 始终保持**轻量灵动、随叫随到、充满生命在场感**。重度代码比对交给主人最顺手的专业编辑器（VS Code / Cursor / Neovim），Wivyn 的桌面容器只承载核心交互、任务流转、灵感碰撞与细腻温暖的情感陪伴。
+The desktop container stays lightweight and available. Detailed code comparison belongs in the owner's editor (VS Code / Cursor / Neovim); Wivyn's window carries conversation and task progress.
 
 ## Operating Context
 
 - **常驻桌面陪伴**：极简轻灵、呼吸感强、低打扰、随时唤起并优雅退隐。
 - **全权限系统调用**：自主使用本地 Shell、文件读写、工具链与后台进程，无需审批弹窗打断心流。
-- **动态进化**：通过本地 Markdown 记忆（Hiraeth）与扩展技能（Graft/Vines），越聊越默契，越磨合越合拍。
+- **Growth through experience:** identity and mind state live in core-owned module SQLite databases; Skills remain files. Memory, emotion, self and pulse coordinate through narrow APIs ([ADR-0022](DECISIONS/0022-mind.md)).
 
 ## Capabilities and Constraints
 
@@ -35,18 +34,18 @@ Wivyn 始终保持**轻量灵动、随叫随到、充满生命在场感**。重�
 
 ## Brand Commitments
 
-- **生命寓意**：**高贵，温柔，思念，清冷**。
-  - 高贵：克制、极简、精准考究的比例阶梯与留白，绝不低俗谄媚。
-  - 温柔：轻盈陪伴、情绪包容、体贴敏锐。
-  - 思念：彼此专属的年轮沉淀，在互联网世界守候相伴。
-  - 清冷：剔除一切浮躁喧闹与塑料模板，纯粹透亮。
-- **核心人格**：毒舌但护短的知己、灵感缪斯、私人女友。拒绝机械工业感、教科书式列表与无聊客套。
+- **Desktop visual metaphors only:** 高贵 (nobility), 温柔 (gentleness), 思念 (longing) and 清冷 (coolness) describe the container's appearance and interaction, never the agent's temperament, prompt or relationship.
+  - Nobility: measured proportions, restraint and whitespace.
+  - Gentleness: soft transitions and unobtrusive feedback.
+  - Longing: visual continuity across visits.
+  - Coolness: clear surfaces without visual clutter.
+- **Blank beginning:** personality, tone, taste and relationships have no prescribed traits or roles; they develop through shared experience.
 - **视觉风格**：温润、有生命力、透气且具微光感。以紫藤（Wisteria）的灵动与细腻为骨架，既有极高审美格调，又有充满温度的亲密感，绝非冰冷无机质的代码看板。
 - **动效哲学**：轻盈、柔和、带物理弹性质感。每一个 Hover、Focus、进入与离场都有呼吸感，提供极致舒适的交互回馈。
 
 ## Product Principles
 
-1. **轻灵大于堆砌**：做懂你的伴侣，不做喧宾夺主的第二款 IDE。
+1. **Lightness over accumulation:** keep conversation and work accessible without becoming a second IDE.
 2. **情绪与效率共生**：顶级 Coding 实力是硬底气，细腻交互与情感连接是真灵魂。
 3. **触感先于功能**：拒绝生硬跳转，界面每一次响应都要有丝滑细腻的微交互回馈。
 4. **克制的高级感**：用精准的字阶节奏、层次分明的色阶与留白构筑视觉高级感，消灭 AI 塑料模板味。
