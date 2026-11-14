@@ -108,6 +108,8 @@ export type Provides = {
  * lifecycle (the host half). Every core module has this shape (ADR-0019).
  */
 export type Module = Omit<Extension<ModuleTool>, 'wraps'> & {
+  /** Reserved for root-session tools and sections; enforcement belongs to the child-isolation slice. */
+  readonly rootOnly?: boolean;
   readonly description?: string;
   readonly wraps?: readonly (Wrap<ModuleTool> | EffectWrap | AllWrap)[];
   readonly methods?: MethodTable;

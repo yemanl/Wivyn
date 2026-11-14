@@ -161,7 +161,10 @@ export default defineModule(ctx => {
       }),
     ],
     tools: [memorySearch, sessionSearch],
-    methods: serve(contract, {
+    methods: serve({ ...contract, methods: {
+      files: contract.methods.files, read: contract.methods.read, write: contract.methods.write,
+      remove: contract.methods.remove, search: contract.methods.search,
+    } }, {
       files: async () => ({ files: await files.list(await projects()) }),
       read: async ({ path }) => ({ path, text: await files.read(path) }),
       write: async ({ path, text }) => { await files.write(path, text); return null; },

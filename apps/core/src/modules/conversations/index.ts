@@ -146,9 +146,9 @@ export default defineModule(ctx => {
   }
   const waiting = waitingImages(() => ctx.directory);
   /** What the model reads of a message: its text, its images and what the Modules add for it. */
-  async function contentOf(entry: Entry, message: string, images: readonly MessageImage[], files: readonly string[]) {
+  async function contentOf(entry: Entry, requestId: string, message: string, images: readonly MessageImage[], files: readonly string[]) {
     const added = await Promise.all(ctx.contributions('conversations.input').map(contribute =>
-      contribute({ conversationId: entry.conversationId, message, files, cwd: entry.project?.cwd ?? null }).then(parts => [...parts], () => [])));
+      contribute({ conversationId: entry.conversationId, requestId, message, files, cwd: entry.project?.cwd ?? null }).then(parts => [...parts], () => [])));
     return inputOf(message, images, added, files);
   }
   function sameFiles(left: readonly string[] | undefined, right: readonly string[] | undefined) {
@@ -374,7 +374,7 @@ export default defineModule(ctx => {
     }
     // A message the model already has is not read again: Pi Durable admits a request ID once.
     if (!await submitted(conversation, input.requestId)) {
-      await conversation.submit({ type: 'input', content: await contentOf(entry, input.message, input.images ?? [], input.files ?? []), requestId: input.requestId }, context);
+      await conversation.submit({ type: 'input', content: await contentOf(entry, input.requestId, input.message, input.images ?? [], input.files ?? []), requestId: input.requestId }, context);
     }
     await waiting.drop(input.requestId);
     changed(input.conversationId);
@@ -599,7 +599,7 @@ export default defineModule(ctx => {
         for (const request of (await ledger(conversation)).requests) {
           if (request.inherited || await submitted(conversation, request.requestId)) continue;
           const images = await waiting.read(request.requestId);
-          await conversation.submit({ type: 'input', content: await contentOf(entry, request.message, images, request.files ?? []), requestId: request.requestId }, context);
+          await conversation.submit({ type: 'input', content: await contentOf(entry, request.requestId, request.message, images, request.files ?? []), requestId: request.requestId }, context);
         }
       }
       // Also resubmit any registered child conversation whose first message never reached Pi Durable before a crash.

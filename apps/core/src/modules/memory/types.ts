@@ -1,0 +1,45 @@
+import type { Pad } from '../../runtime/mind.js';
+
+export type NodeKind = 'episode' | 'concept' | 'belief' | 'procedure';
+export type EdgeKind = 'evokes' | 'caused_by' | 'refines' | 'contradicts' | 'relates_to' | 'similar_cue' | 'co_activated';
+export type MemoryNode = {
+  id: string;
+  kind: NodeKind;
+  title: string;
+  content: string;
+  whenToRecall: string;
+  source: 'told' | 'observed' | 'inferred' | 'reflected';
+  confidence: number;
+  valence: number;
+  arousal: number;
+  salience: number;
+  scope: string | null;
+  status: 'active' | 'superseded' | 'archived';
+  supersededBy: string | null;
+  rewound: boolean;
+  validFrom: number | null;
+  validUntil: number | null;
+  createdAt: number;
+  expiredAt: number | null;
+  accessCount: number;
+  recentAccess: readonly number[];
+  generation: number;
+};
+export type Recalled = { node: MemoryNode; score: number };
+export type Tip = { id: string; title: string; whenToRecall: string };
+export type Activation = {
+  focus: readonly Recalled[];
+  tips: readonly Tip[];
+  markers: readonly (Pad & { weight: number })[];
+};
+
+// The file-memory API still owns ModuleApis.memory until its replacement in C1-9.
+export interface MemoryApi {
+  activate(cue: {
+    text: string; cwd: string | null; mood: Pad;
+    concerns: readonly string[]; exclude: ReadonlySet<string>; now: number;
+  }): Activation;
+  recall(query: { text: string; kinds?: readonly NodeKind[]; scope?: string; after?: number; before?: number; limit?: number }, signal?: AbortSignal): Promise<readonly Recalled[]>;
+  nodes(ids: readonly string[]): readonly MemoryNode[];
+  unconsolidated(now: number): number;
+}

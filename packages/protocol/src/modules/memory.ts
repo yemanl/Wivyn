@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineContract } from '../wire/contract.js';
 import { ConversationIdSchema } from './conversations/schemas.js';
+import { ChangesetIdSchema, EdgeViewSchema, EvidenceViewSchema, MindCursorSchema, MindIdSchema, NodeKindSchema, NodeSummarySchema, NodeViewSchema } from './mind.js';
 const SnippetSchema = z.string().max(600);
 
 /** A paragraph of a memory file that matched: the file and the line the paragraph starts on. */
@@ -41,6 +42,19 @@ export type SessionHit = z.input<typeof SessionHitSchema>;
 export const memory = defineContract({
   name: 'memory',
   methods: {
+    nodes: {
+      input: z.strictObject({ query: z.string().trim().min(1).max(200).optional(), kind: NodeKindSchema.optional(), scope: z.string().max(4096).optional(), cursor: MindCursorSchema.optional() }),
+      output: z.strictObject({ nodes: z.array(NodeSummarySchema).max(100), next: MindCursorSchema.nullable() }),
+    },
+    node: {
+      input: z.strictObject({ id: MindIdSchema }),
+      output: z.strictObject({ node: NodeViewSchema, edges: z.array(EdgeViewSchema).max(2_000), evidence: z.array(EvidenceViewSchema).max(1_000) }),
+    },
+    revise: {
+      input: z.strictObject({ id: MindIdSchema, title: z.string().min(1).max(500).optional(), content: z.string().min(1).max(100_000).optional(), whenToRecall: z.string().min(1).max(2_000).optional() }).refine(value => value.title !== undefined || value.content !== undefined || value.whenToRecall !== undefined),
+      output: ChangesetIdSchema,
+    },
+    forget: { input: z.strictObject({ id: MindIdSchema }), output: ChangesetIdSchema },
     files: { input: z.strictObject({}), output: z.strictObject({ files: z.array(MemoryFileSchema).max(2_000) }) },
     read: { input: z.strictObject({ path: PathSchema }), output: z.strictObject({ path: PathSchema, text: z.string().max(1_048_576) }) },
     write: { input: z.strictObject({ path: PathSchema, text: z.string().max(262_144) }), output: z.null() },

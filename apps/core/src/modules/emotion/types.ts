@@ -1,0 +1,20 @@
+import type { Op, Ord, Pad } from '../../runtime/mind.js';
+import type { Activation } from '../memory/types.js';
+
+export type Mood = Pad & { felt: string | null; at: number };
+export type Drive = 'competence' | 'coherence' | 'connection' | 'autonomy';
+export type Concern = {
+  id: string; summary: string; whenToSurface: string; horizonAt: number | null;
+  intensity: number; status: 'open' | 'surfaced' | 'resolved' | 'released' | 'dormant';
+};
+export interface EmotionApi {
+  moodAt(now: number): Mood;
+  resonate(markers: Activation['markers'], now: number): Mood;
+  dueConcerns(now: number, text: string): readonly Concern[];
+  appraise(input: { novelty: Ord; agency: Ord; relational: Ord; drives: Record<Drive, Ord>; felt: string; from: Mood }, now: number): readonly Op[];
+  pressure(now: number): number;
+}
+
+declare module '../../runtime/module.js' {
+  interface ModuleApis { emotion: EmotionApi }
+}

@@ -14,6 +14,7 @@ export type InputPart = { type: 'text'; text: string } | { type: 'image'; data: 
  */
 export type InputContribution = (input: {
   conversationId: string;
+  requestId: string;
   message: string;
   files: readonly string[];
   /** The project's directory; null for a conversation without one, which works in the owner's home. */

@@ -41,3 +41,7 @@ From the repository root, `pnpm test` runs the real Harness and SQLite against d
 ## Mind prompt constants
 
 `context`, `memory`, `emotion`, `self` and `pulse` enumerate every prompt constant and string default in their own `prompts.ts` as `promptConstants: Record<string, string>`. Rendering inserts runtime data around those constants; tests and comments are outside this export. A new module with `index.ts` must supply the export, even if empty. `testing/persona.test.ts` discovers these modules automatically and checks the exported strings against the owner-editable English and Chinese terms in `testing/persona-terms.json`. Tool descriptions also belong in the export when they carry mind instructions. The check runs in `pnpm test`.
+
+## Mind interfaces (WIVYN-138)
+
+`runtime/mind.ts` defines changeset operations, records, participants and shared turn/PAD/ordinal types. `modules/memory/types.ts`, `emotion/types.ts`, `self/types.ts` and `pulse/types.ts` define the graph mind APIs; the existing file-memory API alone still owns `ModuleApis.memory`. The other three type declarations register no runtime module. The typed contribution points are `pulse.participant` and `rewind.after` (`modules/rewind/after.ts`). `Module.rootOnly` declares future child isolation, without enforcing it in this slice. `conversations.input` receives `requestId` at both admission and restart submission. Registry entries may carry `origin: 'owner' | 'pulse'`; omission denotes an owner conversation, without changing existing persisted entries.

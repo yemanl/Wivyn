@@ -1,0 +1,49 @@
+export type MindModule = 'memory' | 'emotion' | 'self' | 'pulse';
+export type Pad = { valence: number; arousal: number; dominance: number };
+export type Ord = -2 | -1 | 0 | 1 | 2;
+export type TurnRef = { conversationId: string; requestId: string };
+export type ChangesetOrigin = 'turn' | 'sleep' | 'tool' | 'owner' | 'rewind' | 'explore';
+export type MindValue = null | boolean | number | string | readonly MindValue[] | { readonly [key: string]: MindValue };
+export type Op = {
+  module: MindModule;
+  op: string;
+  id: string;
+  before: MindValue;
+  after: MindValue;
+};
+export type Rejection = { op: Op; reason: string };
+export type ChangesetDraft = {
+  origin: ChangesetOrigin;
+  turn?: TurnRef;
+  summary: string;
+  ops: readonly Op[];
+  reverts?: string;
+};
+export type ChangesetRecord = ChangesetDraft & {
+  id: string;
+  seq: number;
+  createdAt: number;
+  rejected: readonly Rejection[];
+  prevHash: Uint8Array;
+  hash: Uint8Array;
+};
+export type ValidationContext = {
+  origin: ChangesetOrigin;
+  turn?: TurnRef;
+  now: number;
+  injected: ReadonlySet<string>;
+};
+
+export interface MindParticipant {
+  readonly name: MindModule;
+  validate(ops: readonly Op[], context: ValidationContext): readonly Rejection[];
+  apply(changeset: ChangesetRecord): void;
+  revert(changeset: ChangesetRecord): void;
+  appliedThrough(): number;
+  digest(): Uint8Array;
+  onRewind?(turns: readonly TurnRef[], mode: 'remember' | 'erase'): readonly Op[];
+}
+
+declare module './module.js' {
+  interface ContributionPoints { 'pulse.participant': MindParticipant }
+}

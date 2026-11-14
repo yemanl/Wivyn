@@ -219,3 +219,16 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 ## Desktop contract (`desktop.ts`, legacy)
 
 `@wivyn/protocol` still declares `desktop.chooseDirectory({ defaultPath? })` and `desktop.openLink({ target, cwd })` ([desktop.ts](../packages/protocol/src/modules/desktop.ts)), which share the link-parsing helpers (`linkTarget`, `codePath`, `MAX_LINK_LENGTH` = 2048). `apps/macos` does not serve `desktop.*` over stdio: it opens folders with `NSOpenPanel` and opens external/file links through SwiftUI/AppKit directly.
+
+## Mind contracts (schema only, WIVYN-138)
+
+The 0.3.0 schemas are exported and included in generated Swift, but have no new runtime handlers yet. Existing `memory.files/read/write/remove/search` behavior is unchanged. New calls remain unavailable until their implementation slices; no empty modules are registered.
+
+| Contract | Methods | Events |
+| --- | --- | --- |
+| `memory` | `nodes({query?,kind?,scope?,cursor?})` → `{nodes,next}`; `node({id})` → `{node,edges,evidence}`; `revise({id,title?,content?,whenToRecall?})` → `{changesetId}`; `forget({id})` → `{changesetId}` | existing `changed` |
+| `emotion` | `thread({days})` → daily `date`, `tone` (`low/even/bright`) and `felt`; `concerns({})` → `{concerns}`; `release({id})` → `{changesetId}` | `changed` |
+| `self` | `portrait({})` → `{narrative,dispositions,relationship:{summary}}` | `changed` |
+| `pulse` | `presence({})` → `{text}`; `changesets({cursor?})` → `{changesets,next}`; `changeset({id})` → summary, origin, operations, rejections and reverted state; `revert({id})` → `{changesetId,skipped}`; `status({})` → state, last sleep time and visibility events; `settings({budget?})` → `{budget}` | `changed`, `presence` |
+
+Views contain words, enums and bounded lists. Mood, temperament, relationship strength and activation scores never cross this boundary as floats. Evidence includes the original quote, turn identity and offsets, plus whether the source conversation is available. Operation views carry readable before/after text, not raw database records. Exploration settings use integer per-run and daily token counts. The `mind` model slot and `rewind.apply.eraseMind` arrive with their callers and behavior in later slices.
