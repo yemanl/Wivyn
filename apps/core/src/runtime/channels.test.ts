@@ -394,12 +394,13 @@ test('nightly:seed locks Nightly, preserves script exec bits, rewrites mcp.json 
 test('startCore enforces uitest explicit paths and skips CWD .env in release/uitest channels', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-serve-channel-'));
   const originalCwd = process.cwd();
-  const prevChannel = process.env.WIVYN_CHANNEL;
-  const prevDotEnvProbe = process.env.WIVYN_DOTENV_LEAK_PROBE;
+  // Run inside Wivyn, the shell inherits the host channel's paths, which would satisfy uitest's explicit-path check.
+  const keys = ['WIVYN_CHANNEL', 'WIVYN_DOTENV_LEAK_PROBE', 'WIVYN_HOME', 'WIVYN_DATA_DIRECTORY'] as const;
+  const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
   try {
     await writeFile(join(root, '.env'), 'WIVYN_DOTENV_LEAK_PROBE=leaked\n');
     process.chdir(root);
-    delete process.env.WIVYN_DOTENV_LEAK_PROBE;
 
     const logs: string[] = [];
     const input1 = new PassThrough();
@@ -431,8 +432,9 @@ test('startCore enforces uitest explicit paths and skips CWD .env in release/uit
     await liveChannel.closed;
   } finally {
     process.chdir(originalCwd);
-    if (prevChannel === undefined) delete process.env.WIVYN_CHANNEL; else process.env.WIVYN_CHANNEL = prevChannel;
-    if (prevDotEnvProbe === undefined) delete process.env.WIVYN_DOTENV_LEAK_PROBE; else process.env.WIVYN_DOTENV_LEAK_PROBE = prevDotEnvProbe;
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
+    }
     await rm(root, { recursive: true, force: true });
   }
 });
