@@ -25,6 +25,8 @@ export type RuntimeOptions = {
    * behaviour the owner can turn off is a setting of its own module (ADR-0019).
    */
   readonly off?: readonly string[];
+  /** The clock every Module reads through `ModuleContext.now`; the system clock unless a test or evaluation fakes it. */
+  readonly now?: () => number;
   readonly onEvent?: (event: ModuleEvent) => void;
 };
 
@@ -40,6 +42,7 @@ export async function openRuntime({
   userHome,
   modules: factories,
   off = [],
+  now = Date.now,
   onEvent = () => {},
 }: RuntimeOptions) {
   const { home, dataDirectory, canonicalHome, canonicalDataDirectory } = await validateRuntimePaths({
@@ -72,6 +75,7 @@ export async function openRuntime({
     return {
       home,
       channel,
+      now,
       get directory() {
         if (!self()) throw new Error('directory_before_factory_returned');
         return join(dataDirectory, 'modules', self());

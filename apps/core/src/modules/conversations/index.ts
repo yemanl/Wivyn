@@ -96,7 +96,7 @@ declare module '../../runtime/module.js' {
  * reply was lost is resent unchanged, and start-up resubmits whatever the ledger holds.
  */
 export default defineModule(ctx => {
-  const projects = projectList(join(ctx.home, 'projects.json'));
+  const projects = projectList(join(ctx.home, 'projects.json'), ctx.now);
   const firstMessage = new Set<(conversationId: string, message: string) => void>();
   const workingListeners = new Set<(conversationId: string, working: boolean) => void>();
   let mutations = Promise.resolve();
@@ -177,7 +177,7 @@ export default defineModule(ctx => {
     await root.commit(async tx => {
       const rootLedger = LedgerSchema.parse(await tx.doc(Admissions, root.id));
       const index = await tx.doc(Registry);
-      if (previous === undefined) index.conversations.push({ ...newEntry(rootLedger.conversationId), nativeId: root.id });
+      if (previous === undefined) index.conversations.push({ ...newEntry(rootLedger.conversationId, ctx.now()), nativeId: root.id });
       const parsed = RegistrySchema.parse(index);
       if (parsed.conversations[0]?.nativeId !== root.id || parsed.conversations[0].conversationId !== rootLedger.conversationId) throw new Error('invalid_root_mapping');
     }, context);
@@ -269,7 +269,7 @@ export default defineModule(ctx => {
       : (source.project?.cwd ?? null);
     const forkId = options.forkConversationId ?? randomUUID();
     const entry = {
-      ...newEntry(forkId),
+      ...newEntry(forkId, ctx.now()),
       title: ConversationTitleSchema.parse(title),
       project: historicalCwd ? { cwd: historicalCwd, branch: null } : null,
     };
@@ -329,7 +329,7 @@ export default defineModule(ctx => {
     const pending = turns.some(turn => turn.status === 'pending');
     const readiness = models().readiness();
     return SnapshotSchema.parse({ schemaVersion: 2, conversationId: stored.conversationId, turns, ...transcriptPage(items, page),
-      progress: { durable: false, observedAt: new Date().toISOString(), agent: readiness,
+      progress: { durable: false, observedAt: new Date(ctx.now()).toISOString(), agent: readiness,
         state: readiness === 'unavailable' ? 'unavailable' : pending ? readiness === 'ready' ? 'working' : 'awaiting_configuration' : 'idle' } });
   }
 
@@ -366,7 +366,7 @@ export default defineModule(ctx => {
             ...(parsedThinking.success ? { thinkingLevel: parsedThinking.data } : {}),
           },
         });
-        entry.updatedAt = new Date().toISOString();
+        entry.updatedAt = new Date(ctx.now()).toISOString();
       }, context);
     } catch (error) {
       if (!prior) await waiting.drop(input.requestId);
@@ -452,7 +452,7 @@ export default defineModule(ctx => {
         target.project = cwd ? { cwd, branch: null } : null;
         await configure(tx, conversation.id, { cwd });
       }
-      target.updatedAt = new Date().toISOString();
+      target.updatedAt = new Date(ctx.now()).toISOString();
       return publicEntry(RegistrySchema.parse(index).conversations.find(item => item.conversationId === update.conversationId)!);
     }, context);
     changed(entry.conversationId);
@@ -497,7 +497,7 @@ export default defineModule(ctx => {
         const ledger = await tx.doc(Admissions, native);
         ledger.requests.push({ requestId, message });
         const { conversationId } = LedgerSchema.parse(ledger);
-        index.conversations.push({ ...newEntry(conversationId), title: ConversationTitleSchema.parse(title), nativeId: native, parent });
+        index.conversations.push({ ...newEntry(conversationId, ctx.now()), title: ConversationTitleSchema.parse(title), nativeId: native, parent });
         return conversationId;
       },
       nameIfUntitled: (conversationId, title) => serialize(async () => {
@@ -541,7 +541,7 @@ export default defineModule(ctx => {
         const existing = (await registry()).conversations.find(item => item.conversationId === conversationId);
         if (existing) return publicEntry(existing);
         const cwd = requestedCwd === undefined ? null : await projectDirectory(requestedCwd);
-        const entry = { ...newEntry(conversationId), project: cwd ? { cwd, branch: null } : null };
+        const entry = { ...newEntry(conversationId, ctx.now()), project: cwd ? { cwd, branch: null } : null };
         const model = models().modelFor(undefined);
         const thinkingLevel = models().thinkingFor(model);
         await harness().createConversation({ ownership: { kind: 'ownerless' }, ...(model ? { agent: { model, thinkingLevel } } : {}), init: async (tx, nativeId) => {

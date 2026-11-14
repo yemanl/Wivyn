@@ -56,7 +56,7 @@ export const Selection = defineDoc<{ conversationId: string | null }>({ checkpoi
   kind: 'wivyn.selection', version: 1, scope: 'session', initial: () => ({ conversationId: null }),
 });
 
-export function newEntry(conversationId: string) {
-  const now = new Date().toISOString();
+export function newEntry(conversationId: string, at: number) {
+  const now = new Date(at).toISOString();
   return { conversationId, title: DEFAULT_TITLE, createdAt: now, updatedAt: now, archived: false, project: null };
 }

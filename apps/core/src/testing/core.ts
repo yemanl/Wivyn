@@ -23,13 +23,13 @@ function clientsOver(transport: () => Transport): Clients {
 /**
  * Test-only: a core with the built-in modules on `root/home` and `root/data`, called through Runtime with the typed
  * clients the app uses, so every call crosses the real method schemas. The modules in `off` are left out; title is
- * left out unless a test names conversations.
+ * left out unless a test names conversations. `now` fakes the clock the modules read.
  */
-export async function openCore(root: string, { env = {}, off = ['title'] }: { env?: NodeJS.ProcessEnv; off?: readonly string[] } = {}) {
+export async function openCore(root: string, { env = {}, off = ['title'], now }: { env?: NodeJS.ProcessEnv; off?: readonly string[]; now?: () => number } = {}) {
   const events: ModuleEvent[] = [];
   const home = join(root, 'home');
   await mkdir(home, { recursive: true });
-  const host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: builtInModules({ env }), off, onEvent: event => events.push(event) });
+  const host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: builtInModules({ env }), off, ...(now ? { now } : {}), onEvent: event => events.push(event) });
   const clients = clientsOver(() => ({ call: (module, method, input) => host.call({ module, method, input }), on: () => () => {} }));
   return {
     ...clients,

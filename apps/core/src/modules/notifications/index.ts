@@ -65,12 +65,12 @@ export default defineModule(ctx => {
     start() {
       unsubscribe = ctx.use('conversations').onWorking((conversationId, working) => {
         if (working) {
-          startedAt.set(conversationId, Date.now());
+          startedAt.set(conversationId, ctx.now());
           return;
         }
         const began = startedAt.get(conversationId);
         startedAt.delete(conversationId);
-        void settled(conversationId, began === undefined ? 0 : Date.now() - began).catch(() => {});
+        void settled(conversationId, began === undefined ? 0 : ctx.now() - began).catch(() => {});
       });
     },
     stop() { unsubscribe(); },

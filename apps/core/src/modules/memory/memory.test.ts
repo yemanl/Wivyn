@@ -44,7 +44,7 @@ test('project memory written in one conversation reaches the next one in that pr
     await writeFile(join(home, 'MEMORY.md'), 'The owner keeps notes in Obsidian.');
 
     const a = await firstPrompt(one, 'Remember the verify command.');
-    const paths = memoryPaths(home, one);
+    const paths = memoryPaths(home, one, new Date());
     assert.equal(paths.project, join(home, 'projects', projectKey(one), 'MEMORY.md'));
     assert.match(projectKey(one), /^one-[\w]+-[0-9a-f]{8}$/);
     assert.ok(a.includes(paths.project!) && a.includes(join(home, 'memory', `${localDay(new Date())}.md`)), 'the prompt names where each kind of memory goes');
@@ -144,7 +144,7 @@ test('the page reads, writes and removes memory files only, never through a link
     const project = await realpath(await mkdtemp(join(root, 'site-')));
     const conversationId = await core.root();
     await core.conversations.update({ action: 'project', conversationId, cwd: project });
-    const projectMemory = memoryPaths(home, project).project!;
+    const projectMemory = memoryPaths(home, project, new Date()).project!;
 
     // Before anything is written, the curated files and the project's memory are offered, empty.
     const first = (await core.memory.files({})).files;

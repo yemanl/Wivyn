@@ -26,10 +26,11 @@ you learn who you are.`;
 
 /**
  * Context: who Wivyn is and where it runs. Sections render before each request but only changed text is sent again,
- * so files that rarely change keep the provider's prompt cache warm. The date is the only daily change. It is the
+ * so files that rarely change keep the provider's prompt cache warm. The date, from the core's clock, is the only daily
+ * change. It is the
  * first built-in Module, so its sections come first.
  */
-export default defineModule(async ({ home }) => {
+export default defineModule(async ({ home, now }) => {
   // Seeded once; the owner and Wivyn edit it from then on.
   await writeFile(join(home, 'SOUL.md'), DEFAULT_SOUL, { flag: 'wx' }).catch(error => {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
@@ -51,7 +52,7 @@ export default defineModule(async ({ home }) => {
       section('environment', ({ env }) => [
         `Working directory: ${env?.cwd ?? homedir()}`,
         `Platform: ${platform()}`,
-        `Date: ${new Date().toISOString().slice(0, 10)}`,
+        `Date: ${new Date(now()).toISOString().slice(0, 10)}`,
       ].join('\n')),
     ],
   };

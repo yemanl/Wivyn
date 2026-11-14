@@ -38,7 +38,7 @@ export function localTime(date: Date): string {
 }
 
 /** The memory files for a conversation in `cwd`, or outside any project. */
-export function memoryPaths(home: string, cwd: string | undefined, now = new Date()): MemoryPaths {
+export function memoryPaths(home: string, cwd: string | undefined, now: Date): MemoryPaths {
   const notes = join(home, 'memory');
   return {
     user: join(home, 'USER.md'),

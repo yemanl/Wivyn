@@ -9,7 +9,7 @@ const saved = z.array(SidebarProjectSchema.extend({ hidden: z.boolean() }))
   .refine(items => new Set(items.map(item => item.cwd)).size === items.length);
 
 /** Called on the conversations mutation queue. Hidden entries keep removed projects from being rediscovered. */
-export function projectList(path: string) {
+export function projectList(path: string, now: () => number) {
   async function read(conversations: ConversationMetadata[]) {
     const text = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return '[]';
@@ -45,9 +45,9 @@ export function projectList(path: string) {
       const cwd = input.action === 'add' ? await projectDirectory(input.cwd) : input.cwd;
       let entry = entries.find(item => item.cwd === cwd);
       if (input.action === 'add') {
-        if (!entry) { entry = { cwd, pinned: false, hidden: false, lastUsedAt: new Date().toISOString() }; entries.push(entry); }
+        if (!entry) { entry = { cwd, pinned: false, hidden: false, lastUsedAt: new Date(now()).toISOString() }; entries.push(entry); }
         entry.hidden = false;
-        entry.lastUsedAt = new Date().toISOString();
+        entry.lastUsedAt = new Date(now()).toISOString();
       } else if (entry) {
         if (input.action === 'remove') entry.hidden = true;
         else entry.pinned = input.pinned;
@@ -58,7 +58,7 @@ export function projectList(path: string) {
     async touch(cwd: string, conversations: ConversationMetadata[]) {
       const entries = await read(conversations);
       const entry = entries.find(item => item.cwd === cwd);
-      if (entry && !entry.hidden) { entry.lastUsedAt = new Date().toISOString(); await write(entries); }
+      if (entry && !entry.hidden) { entry.lastUsedAt = new Date(now()).toISOString(); await write(entries); }
     },
   };
 }

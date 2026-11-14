@@ -67,6 +67,11 @@ export type ModuleContext = {
   readonly directory: string;
   /** The active runtime channel (`stable`, `nightly`, `dev` or `uitest`), when launched under one. */
   readonly channel?: RuntimeChannel | undefined;
+  /**
+   * The current time in epoch milliseconds. Every time a Module reasons about (dates in the prompt, timestamps it
+   * saves, durations it reports) comes from here, so tests and evaluations can run the core on a fake clock.
+   */
+  now(): number;
   /** The open Harness. Available once Runtime has opened it, before any `start`. */
   harness(): Harness;
   /**

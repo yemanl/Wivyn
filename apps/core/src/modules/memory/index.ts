@@ -77,7 +77,8 @@ const lines = (items: readonly string[], none: string) => items.length ? items.j
  */
 export default defineModule(ctx => {
   const { home } = ctx;
-  const paths = (cwd?: string) => memoryPaths(home, cwd);
+  const clock = () => new Date(ctx.now());
+  const paths = (cwd?: string) => memoryPaths(home, cwd, clock());
   let index: SearchIndex | undefined;
   let queue = Promise.resolve();
   let watching: ReturnType<typeof watchMemory> | undefined;
@@ -91,7 +92,7 @@ export default defineModule(ctx => {
   }
 
   async function notes(days: number) {
-    const now = new Date();
+    const now = clock();
     const found: { day: string; text: string }[] = [];
     for (let back = 0; back < days; back++) {
       const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 12);
@@ -102,13 +103,13 @@ export default defineModule(ctx => {
   }
 
   function note(lines: readonly string[], title?: string) {
-    const now = new Date();
+    const now = clock();
     const heading = `## ${localTime(now)}${title ? ` · ${oneLine(title)}` : ''}`;
     return files.append(memoryPaths(home, undefined, now).today, `# ${localDay(now)}`, [heading, ...lines.map(text => `- ${oneLine(text)}`)].join('\n'));
   }
 
   function log(title: string, lines: readonly string[], at?: Date) {
-    const when = at ?? new Date();
+    const when = at ?? clock();
     const heading = `## ${localDay(when)} ${localTime(when)} · ${oneLine(title)}`;
     return files.append(paths().vesper, '# Vesper', [heading, ...lines.map(text => `- ${oneLine(text)}`)].join('\n'), at !== undefined);
   }
@@ -182,7 +183,7 @@ export default defineModule(ctx => {
       remove: async ({ path }) => { await files.remove(path); return null; },
       search: ({ query, project }) => search(query, { project }),
     }),
-    api: { limits: MEMORY_LIMITS, today: () => localDay(new Date()), paths, search, read: files.read, replace, notes, note, log } satisfies MemoryApi,
+    api: { limits: MEMORY_LIMITS, today: () => localDay(clock()), paths, search, read: files.read, replace, notes, note, log } satisfies MemoryApi,
     async start() {
       for (const folder of ['memory', 'projects']) await mkdir(join(home, folder), { recursive: true, mode: 0o700 });
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });
