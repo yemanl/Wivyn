@@ -1,0 +1,64 @@
+# Mind activation prototype (WIVYN-140)
+
+Run `pnpm bench:mind --output /tmp/wivyn-mind-benchmark.json`. This uses the pinned Node `22.22.3`, built-in SQLite and existing `tsx`; it does not open the core or any channel home/data directory. Temporary synthetic databases are removed on exit. The generator and algorithms live here rather than in production modules.
+
+Options: `--sizes 10000,50000`, `--degree 8`, `--hub-share 0.2`, `--seed 140`, `--samples 500`, `--warmup 100`, `--epsilon 0.0001`, `--cap 2048`. Degree controls outbound edge density; hub share sends that fraction of edges to the first 1% of nodes, producing an uneven inbound distribution. Each node has English and Chinese text, a unique trigger and a shared topic trigger. The corpus is synthetic; this is a timing and indexing spike, not a recall-quality benchmark on personal experience.
+
+## Measurement
+
+The saved [2026-11-14 result](results/2026-11-14.json) is the first completed run after fixing an INSERT placeholder count error (no timing data existed before that fix). No performance parameters or gates were changed after measurement.
+
+Machine: Apple M4, 10 CPU cores, 16 GiB RAM, arm64, macOS 27.2.1 (Darwin 27.2.0), Node v22.22.3, SQLite 3.51.3. Each size has 8 edges and 2 trigger rows per node. Use 100 warmup queries and 500 timed queries per size; nearest-rank p50/p95, sequential execution in one process. Queries alternate two-character Chinese terms and English substrings and include a unique trigger. Stage timers include ordinary allocation and GC pauses during the sampled loop.
+
+Adjacency is not resident before loading. The load timing includes SQLite reading/sorting edges, constructing typed CSR adjacency, normalizing edge weights and loading node scoring metadata. It is one sample after closing and reopening the newly generated database read-only. Filesystem caches were **not** flushed; this is a cold application graph load with warm filesystem caches, not an OS-cold or fresh-process startup measurement. Automaton construction is also one sample, from already-loaded trigger rows. Memory deltas are observed after explicit GC; they exclude the already-loaded trigger input rows. RSS deltas are neither peak RSS nor an additive memory budget.
+
+Lexical stages rank at most 64 hits each with cue/body weights 2/1, then merge lexical and trigger IDs into at most 64 seeds. Chinese pairs are tokenized in the application into a second FTS index; trigram handles substrings. Diffusion uses alpha 0.4, residual threshold 1e-4, row-normalized edge weights multiplied by source degree^-0.5, and at most 2,048 pushes (thus at most 2,048 distinct touched nodes). Scoring combines normalized diffusion, an access-time baseline with eight exact recent times and older-access approximation, mood congruence beta 0.10 and workspace bias 0.3. The prototype returns twelve ranked nodes.
+
+`activate` covers both lexical queries, trigger matching, merging seeds, diffusion and scoring. `prototypePreTurn` also reads four node bodies, computes one resonance term and builds an inner block with eight tips. It does not include core admission, actual emotion/self/workspace modules, production token budgeting or IPC, and does not establish the full production pre-turn latency target.
+
+## Results
+
+Milliseconds; each cell is p50 / p95 over the mixed query workload.
+
+| Stage | 10,000 nodes / 80,000 edges | 50,000 nodes / 400,000 edges |
+| --- | --- | --- |
+| Trigram lexical seeds | 0.046 / 0.399 | 0.043 / 1.831 |
+| Application CJK bigram seeds | 0.010 / 0.208 | 0.014 / 0.831 |
+| Trigger automaton matching | 0.010 / 0.017 | 0.017 / 0.130 |
+| Forward push | 0.044 / 0.079 | 0.060 / 0.075 |
+| Scoring | 0.556 / 0.807 | 0.595 / 0.631 |
+| Complete prototype activation | 0.862 / 1.179 | 1.674 / 2.496 |
+| Prototype pre-turn | 0.892 / 1.243 | 1.707 / 2.529 |
+
+| Construction / residency | 10,000 nodes | 50,000 nodes |
+| --- | --- | --- |
+| First query, activation / prototype pre-turn (ms) | 1.920 / 1.984 | 4.299 / 4.383 |
+| Graph load including scoring metadata (ms, one sample) | 55.176 | 312.680 |
+| Graph retained heap + external delta (MiB) | 6.902 | 34.515 |
+| Graph RSS delta (MiB) | 41.312 | 120.969 |
+| Automaton build (ms, one sample) | 8.980 | 37.710 |
+| Automaton states / trigger rows | 20,048 / 20,000 | 100,048 / 100,000 |
+| Automaton retained heap delta (MiB) | 7.096 | 35.393 |
+| Automaton RSS delta (MiB) | 3.125 | 0.953 |
+| Trigram / bigram total SQLite table bytes (MiB) | 12.238 / 4.965 | 61.797 / 24.770 |
+| Maximum pushes / touched nodes | 572 / 556 | 568 / 567 |
+| Timed activations reaching the cap | 0 / 500 | 0 / 500 |
+
+Twenty two-character Chinese queries each have 500 relevant nodes at 10k and 2,500 at 50k, established by a full exact substring oracle. All twenty have **0% recall** through direct trigram MATCH and **100% recall** through bigram MATCH and the existing-style LIKE fallback. These recall queries retrieve the full result set, separately from the capped lexical seed timings above. Each query is warmed once and measured 25 times.
+
+Example `咖啡`, milliseconds p50 / p95:
+
+| Retrieval | 10,000 nodes | 50,000 nodes |
+| --- | --- | --- |
+| Trigram MATCH (no results) | 0.0057 / 0.0075 | 0.0057 / 0.0071 |
+| Bigram MATCH (all relevant nodes) | 0.0638 / 0.0740 | 0.2921 / 0.3101 |
+| LIKE fallback (all relevant nodes) | 4.2776 / 4.4243 | 23.4453 / 28.5332 |
+
+Per-query p95 ranges across all twenty words: bigram 0.066–0.090 ms at 10k and 0.286–0.461 ms at 50k; LIKE 4.383–4.935 ms and 23.926–46.179 ms. Trigram's near-zero latency on these terms reflects zero recall.
+
+## Decision gate
+
+- Keep **both** FTS indexes: bigrams avoid the two-character Chinese full scan, while trigram serves English and longer substring queries. Do not route two-character Chinese through the LIKE fallback on the activation path.
+- Retain **epsilon 1e-4**, **64 merged seeds**, and a **2,048-push / touched-node ceiling** for the production starting point. Neither size reached the cap; this timing spike cannot establish approximation quality, recall quality or behavior on denser/adversarial graphs. Those remain deterministic activation/evaluation work.
+- Resident adjacency and scoring metadata plus the automaton are acceptable at this tested scale on the 16 GiB machine: observed retained deltas total about 14.0 MiB at 10k and 69.9 MiB at 50k, excluding input rows and SQLite caches. The 313 ms graph load belongs at startup, not in the pre-turn path. Peak process memory remains unmeasured.
+- The **10k activation p95 < 5 ms gate passes** (1.179 ms). The prototype pre-turn p95 is below 15 ms, but the full core-integrated pre-turn target remains unverified. No production tables or runtime integration are part of this spike.

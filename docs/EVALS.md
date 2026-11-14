@@ -1,6 +1,6 @@
 # Evaluations and performance hill-climbing
 
-Status: **evaluation policy accepted**. The coding evaluation (WIVYN-57, below) is implemented, with a first real-model baseline run through the app (WIVYN-120), and so is a prompt cache baseline (WIVYN-121). Issue #19 includes a small deterministic tool-correctness baseline. A performance baseline is **not implemented**.
+Status: **evaluation policy accepted**. The coding evaluation (WIVYN-57, below) is implemented, with a first real-model baseline run through the app (WIVYN-120), and so is a prompt cache baseline (WIVYN-121). Issue #19 includes a small deterministic tool-correctness baseline. App performance budgets remain unverified; the mind activation prototype has a measured baseline below.
 
 ## Two independent scorecards
 
@@ -226,3 +226,7 @@ A worker exposes a core-side `drainDue(): Promise<number>` adapter to the evalua
 | Presence | Empty output when there is nothing to surface | Signal/noise and exploration outcomes |
 
 Only the harness baselines are implemented here: three turns with a three-day clock advance and window switching, plus separate main/auxiliary model replay with fixed JSON. Date rollover intentionally changes the environment section once, as the existing `prefix.test.ts` requires; after that change, consecutive requests again repeat the entire previous prefix byte for byte. The original prefix test remains in `pnpm test`. No mind quality or performance claim follows from these fixtures.
+
+## Mind activation benchmark (WIVYN-140)
+
+`pnpm bench:mind` generates isolated synthetic SQLite graphs and measures the prototype outside core modules. The [method, full tables and decisions](../evals/mind/bench/README.md) and [raw aggregate result](../evals/mind/bench/results/2026-11-14.json) record the fixed workload, machine, Node/SQLite versions and cache state. At 10k nodes activation p50/p95 was 0.862/1.179 ms; at 50k, 1.674/2.496 ms. The 10k <5 ms gate passed. Bigram recall for all twenty two-character Chinese terms was 100%, direct trigram recall 0%; LIKE also recalled all matches at a higher cost. Keep both indexes and start with residual 1e-4 and a 2,048-push cap. The graph and scoring metadata load took 55.176/312.680 ms (one sample per size, warm filesystem caches). This does not establish production core pre-turn latency, OS-cold startup, peak process memory or mind recall quality.

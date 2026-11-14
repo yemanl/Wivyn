@@ -1,0 +1,1538 @@
+{
+  "timestamp": "2026-11-14T15:42:44.360Z",
+  "sourceHash": "e2f4f9146e0dbfba8a64ad5a918e3abebb05e45e3a5987242bc12039c612a134",
+  "options": {
+    "sizes": [
+      10000,
+      50000
+    ],
+    "degree": 8,
+    "hubShare": 0.2,
+    "seed": 140,
+    "samples": 500,
+    "warmup": 100,
+    "epsilon": 0.0001,
+    "cap": 2048
+  },
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.2.0",
+    "memoryBytes": 17179869184,
+    "node": "v22.22.3"
+  },
+  "state": "Fresh synthetic on-disk databases; read-only reopen after generation, filesystem caches not flushed. Graph/automaton loaded once. First query un-warmed; timed queries after explicit warmup. Single process, sequential sizes, no network/core integration.",
+  "units": {
+    "timings": "ms",
+    "memory": "bytes after explicit GC; RSS is process delta, not peak"
+  },
+  "results": [
+    {
+      "count": 10000,
+      "edges": 80000,
+      "triggers": 20000,
+      "generationMs": 337.36404200000004,
+      "databaseBytes": 28569600,
+      "sqlite": {
+        "version": "3.51.3"
+      },
+      "pages": [
+        {
+          "name": "bi_config",
+          "bytes": 4096
+        },
+        {
+          "name": "bi_content",
+          "bytes": 3428352
+        },
+        {
+          "name": "bi_data",
+          "bytes": 1662976
+        },
+        {
+          "name": "bi_docsize",
+          "bytes": 106496
+        },
+        {
+          "name": "bi_idx",
+          "bytes": 4096
+        },
+        {
+          "name": "edges",
+          "bytes": 1740800
+        },
+        {
+          "name": "nodes",
+          "bytes": 4108288
+        },
+        {
+          "name": "sqlite_schema",
+          "bytes": 4096
+        },
+        {
+          "name": "tri_config",
+          "bytes": 4096
+        },
+        {
+          "name": "tri_content",
+          "bytes": 3428352
+        },
+        {
+          "name": "tri_data",
+          "bytes": 9273344
+        },
+        {
+          "name": "tri_docsize",
+          "bytes": 114688
+        },
+        {
+          "name": "tri_idx",
+          "bytes": 12288
+        },
+        {
+          "name": "triggers",
+          "bytes": 389120
+        }
+      ],
+      "graphLoadMs": 55.17562499999997,
+      "graphMemory": {
+        "heapUsed": 6157240,
+        "external": 1080008,
+        "rss": 43319296
+      },
+      "automatonBuildMs": 8.980000000000018,
+      "automatonMemory": {
+        "heapUsed": 7440456,
+        "external": 0,
+        "rss": 3276800
+      },
+      "automatonStates": 20048,
+      "firstQueryMs": {
+        "activate": 1.9200830000000337,
+        "prototypePreTurn": 1.9840829999999983
+      },
+      "timings": {
+        "trigram": {
+          "p50": 0.04624999999998636,
+          "p95": 0.39866600000004837,
+          "samples": 500
+        },
+        "bigram": {
+          "p50": 0.010292000000049484,
+          "p95": 0.20820900000001075,
+          "samples": 500
+        },
+        "trigger": {
+          "p50": 0.00979199999994762,
+          "p95": 0.017333000000007814,
+          "samples": 500
+        },
+        "spread": {
+          "p50": 0.04441699999995308,
+          "p95": 0.07916599999998652,
+          "samples": 500
+        },
+        "score": {
+          "p50": 0.5558330000000069,
+          "p95": 0.8067080000000715,
+          "samples": 500
+        },
+        "activate": {
+          "p50": 0.8618750000000546,
+          "p95": 1.1790829999999914,
+          "samples": 500
+        },
+        "prototypePreTurn": {
+          "p50": 0.8923329999998941,
+          "p95": 1.2428750000000264,
+          "samples": 500
+        }
+      },
+      "capped": 0,
+      "maxPushes": 572,
+      "maxTouched": 556,
+      "checksum": 794807.6213313761,
+      "cjk": [
+        {
+          "query": "编译",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.006374999999934516,
+              "p95": 0.00966599999992468,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06674999999995634,
+              "p95": 0.09033300000010058,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.198499999999967,
+              "p95": 4.420667000000094,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "数据",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005333000000064203,
+              "p95": 0.0062499999999090505,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06383299999993142,
+              "p95": 0.07254100000000108,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.3943329999999605,
+              "p95": 4.452584000000115,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "快照",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005208000000038737,
+              "p95": 0.006666999999879408,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06362500000000182,
+              "p95": 0.06995800000004238,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.382499999999936,
+              "p95": 4.407124999999951,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "咖啡",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005666999999903055,
+              "p95": 0.0074579999998150015,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06375000000002728,
+              "p95": 0.07399999999984175,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.277624999999944,
+              "p95": 4.424250000000029,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "旅行",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005499999999983629,
+              "p95": 0.00620800000001509,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06262500000002547,
+              "p95": 0.06995899999992616,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.396334000000024,
+              "p95": 4.934999999999945,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "花园",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005458999999973457,
+              "p95": 0.006333000000040556,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06333300000005693,
+              "p95": 0.07883400000014262,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.392041000000063,
+              "p95": 4.428208000000041,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "协议",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.0051249999999072315,
+              "p95": 0.0072079999999914435,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06379100000003746,
+              "p95": 0.07691599999998289,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.374917000000096,
+              "p95": 4.630499999999984,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "记忆",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005750000000034561,
+              "p95": 0.006666999999879408,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06433300000003328,
+              "p95": 0.07016699999985576,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.519250000000056,
+              "p95": 4.572832999999946,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "窗口",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005499999999983629,
+              "p95": 0.006458000000066022,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06466599999998834,
+              "p95": 0.07625000000007276,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.49895800000013,
+              "p95": 4.575375000000349,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "音乐",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005707999999685853,
+              "p95": 0.0063329999998131825,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06495900000027177,
+              "p95": 0.07304199999998673,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.4665829999999005,
+              "p95": 4.49545900000021,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "绘画",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005500000000211003,
+              "p95": 0.006624999999985448,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06258299999990413,
+              "p95": 0.07225000000016735,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.344541999999819,
+              "p95": 4.383457999999791,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "测试",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005042000000230473,
+              "p95": 0.005792000000383268,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.063083000000006,
+              "p95": 0.0693330000003698,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.380583999999999,
+              "p95": 4.45962499999996,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "队列",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005208999999922526,
+              "p95": 0.005959000000075321,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.0643329999998059,
+              "p95": 0.07208300000002055,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.416541999999936,
+              "p95": 4.469417000000249,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "笔记",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.004958999999871594,
+              "p95": 0.005666000000019267,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.05783400000018446,
+              "p95": 0.06587500000023283,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.364749999999731,
+              "p95": 4.383958999999777,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "睡眠",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005124999999679858,
+              "p95": 0.005582999999660387,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06375000000025466,
+              "p95": 0.07175000000006548,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.397875000000113,
+              "p95": 4.427874999999858,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "阅读",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005290999999942869,
+              "p95": 0.0058750000002874,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06595900000002075,
+              "p95": 0.08100000000013097,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.398625000000266,
+              "p95": 4.4952079999998205,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "交往",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005208999999922526,
+              "p95": 0.0072909999998955755,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06316700000024866,
+              "p95": 0.07366699999965931,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.459708000000319,
+              "p95": 4.5168749999998,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "回退",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005749999999807187,
+              "p95": 0.006207999999787717,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.0641659999996591,
+              "p95": 0.07483300000012605,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.443209000000024,
+              "p95": 4.482665999999881,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "设计",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005166999999801192,
+              "p95": 0.005708000000140601,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06370900000001711,
+              "p95": 0.07179099999984828,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.406667000000198,
+              "p95": 4.622833999999784,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "烹饪",
+          "expected": 500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005165999999917403,
+              "p95": 0.005709000000024389,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 0.06312500000012733,
+              "p95": 0.07175000000006548,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 500,
+            "ms": {
+              "p50": 4.4250419999998485,
+              "p95": 4.490833999999722,
+              "samples": 25
+            }
+          }
+        }
+      ],
+      "gate": {
+        "activateP95Under5ms": true,
+        "prototypePreTurnP95Under15ms": true
+      }
+    },
+    {
+      "count": 50000,
+      "edges": 400000,
+      "triggers": 100000,
+      "generationMs": 1973.0003329999995,
+      "databaseBytes": 127574016,
+      "sqlite": {
+        "version": "3.51.3"
+      },
+      "pages": [
+        {
+          "name": "bi_config",
+          "bytes": 4096
+        },
+        {
+          "name": "bi_content",
+          "bytes": 17113088
+        },
+        {
+          "name": "bi_data",
+          "bytes": 8302592
+        },
+        {
+          "name": "bi_docsize",
+          "bytes": 540672
+        },
+        {
+          "name": "bi_idx",
+          "bytes": 12288
+        },
+        {
+          "name": "edges",
+          "bytes": 9080832
+        },
+        {
+          "name": "nodes",
+          "bytes": 20533248
+        },
+        {
+          "name": "sqlite_schema",
+          "bytes": 4096
+        },
+        {
+          "name": "tri_config",
+          "bytes": 4096
+        },
+        {
+          "name": "tri_content",
+          "bytes": 17162240
+        },
+        {
+          "name": "tri_data",
+          "bytes": 47013888
+        },
+        {
+          "name": "tri_docsize",
+          "bytes": 589824
+        },
+        {
+          "name": "tri_idx",
+          "bytes": 28672
+        },
+        {
+          "name": "triggers",
+          "bytes": 2076672
+        }
+      ],
+      "graphLoadMs": 312.6798340000005,
+      "graphMemory": {
+        "heapUsed": 30791640,
+        "external": 5400004,
+        "rss": 126844928
+      },
+      "automatonBuildMs": 37.710000000000036,
+      "automatonMemory": {
+        "heapUsed": 37112400,
+        "external": 0,
+        "rss": 999424
+      },
+      "automatonStates": 100048,
+      "firstQueryMs": {
+        "activate": 4.299250000000029,
+        "prototypePreTurn": 4.383292000000438
+      },
+      "timings": {
+        "trigram": {
+          "p50": 0.042665999999371707,
+          "p95": 1.8305409999993572,
+          "samples": 500
+        },
+        "bigram": {
+          "p50": 0.014417000000321423,
+          "p95": 0.8309580000004644,
+          "samples": 500
+        },
+        "trigger": {
+          "p50": 0.016749999999774445,
+          "p95": 0.1295829999999114,
+          "samples": 500
+        },
+        "spread": {
+          "p50": 0.059500000000298314,
+          "p95": 0.07524999999986903,
+          "samples": 500
+        },
+        "score": {
+          "p50": 0.5951249999998254,
+          "p95": 0.6307499999993524,
+          "samples": 500
+        },
+        "activate": {
+          "p50": 1.674250000000029,
+          "p95": 2.496208000000479,
+          "samples": 500
+        },
+        "prototypePreTurn": {
+          "p50": 1.7070829999993293,
+          "p95": 2.5287500000004,
+          "samples": 500
+        }
+      },
+      "capped": 0,
+      "maxPushes": 568,
+      "maxTouched": 567,
+      "checksum": 803094.8994583117,
+      "cjk": [
+        {
+          "query": "编译",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005666000000019267,
+              "p95": 0.0070420000001831795,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.27833299999929295,
+              "p95": 0.28554199999962293,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 24.193083999999544,
+              "p95": 25.027082999999948,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "数据",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.00574999999935244,
+              "p95": 0.006792000000132248,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2726249999996071,
+              "p95": 0.2900420000005397,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 23.268457999999555,
+              "p95": 24.75554099999954,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "快照",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.00520900000083202,
+              "p95": 0.006416000000172062,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2759170000008453,
+              "p95": 0.2899170000000595,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 22.767041000000972,
+              "p95": 23.926417000000583,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "咖啡",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005708000000595348,
+              "p95": 0.007082999998601736,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2921249999999418,
+              "p95": 0.3101249999999709,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 23.445332999999664,
+              "p95": 28.533167000001413,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "旅行",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005290999999488122,
+              "p95": 0.009000000000014552,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2947910000002594,
+              "p95": 0.3741250000002765,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 26.9184580000001,
+              "p95": 39.288791000000856,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "花园",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005583000000115135,
+              "p95": 0.011290999998891493,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.31912499999998545,
+              "p95": 0.42954199999985576,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 25.090416999999434,
+              "p95": 33.25670900000114,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "协议",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.0058339999995951075,
+              "p95": 0.0072909999998955755,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2977919999993901,
+              "p95": 0.3089589999999589,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 23.98162500000035,
+              "p95": 28.680709000000206,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "记忆",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005625000001600711,
+              "p95": 0.008125000000291038,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.3040000000000873,
+              "p95": 0.46125000000029104,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 23.510167000000365,
+              "p95": 26.93208400000003,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "窗口",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.0061659999992116354,
+              "p95": 0.008708000001206528,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2932920000002923,
+              "p95": 0.32704200000080164,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 23.632458000000042,
+              "p95": 32.29199999999946,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "音乐",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005959000000075321,
+              "p95": 0.007541000000856002,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.29574999999931606,
+              "p95": 0.36504100000092876,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 25.13658299999952,
+              "p95": 46.17920799999956,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "绘画",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005333000000973698,
+              "p95": 0.007416999998895335,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.31808300000011513,
+              "p95": 0.36749999999847205,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 24.116916000000856,
+              "p95": 24.991500000000087,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "测试",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005832999999256572,
+              "p95": 0.007250000000567525,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2884169999997539,
+              "p95": 0.32383300000037707,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 23.24449999999888,
+              "p95": 24.47345900000073,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "队列",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005957999999736785,
+              "p95": 0.007666999999855761,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2927080000008573,
+              "p95": 0.33849999999983993,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 24.58458299999984,
+              "p95": 25.260416999999507,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "笔记",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005375000000640284,
+              "p95": 0.006457999999838648,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2985420000004524,
+              "p95": 0.33016700000007404,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 24.881916000000274,
+              "p95": 25.39087500000096,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "睡眠",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005791999999928521,
+              "p95": 0.007417000000714324,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.28691600000092876,
+              "p95": 0.302958000000217,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 23.42120799999975,
+              "p95": 25.570833000001585,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "阅读",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005458999999973457,
+              "p95": 0.0071250000000873115,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.29100000000107684,
+              "p95": 0.3180830000019341,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 23.3493750000016,
+              "p95": 24.37199999999939,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "交往",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005958000001555774,
+              "p95": 0.007542000003013527,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2948340000002645,
+              "p95": 0.3100000000013097,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 24.051084000002447,
+              "p95": 25.31012499999997,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "回退",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005832999999256572,
+              "p95": 0.006666999997833045,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.2946669999982987,
+              "p95": 0.3169999999990978,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 24.640959000000294,
+              "p95": 27.950082999999722,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "设计",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.005874999998923158,
+              "p95": 0.007750000000669388,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.28995800000120653,
+              "p95": 0.3002919999998994,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 27.858124999998836,
+              "p95": 43.106292000000394,
+              "samples": 25
+            }
+          }
+        },
+        {
+          "query": "烹饪",
+          "expected": 2500,
+          "trigram": {
+            "recall": 0,
+            "returned": 0,
+            "ms": {
+              "p50": 0.0052500000019790605,
+              "p95": 0.007458000000042375,
+              "samples": 25
+            }
+          },
+          "bigram": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 0.30037499999889405,
+              "p95": 0.35350000000107684,
+              "samples": 25
+            }
+          },
+          "likeFallback": {
+            "recall": 1,
+            "returned": 2500,
+            "ms": {
+              "p50": 25.24633299999914,
+              "p95": 26.853750000002037,
+              "samples": 25
+            }
+          }
+        }
+      ],
+      "gate": {
+        "activateP95Under5ms": true,
+        "prototypePreTurnP95Under15ms": true
+      }
+    }
+  ],
+  "passed": true
+}
