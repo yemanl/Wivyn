@@ -288,6 +288,11 @@ export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
 
   return {
     keyFor,
+    /** Every key the effective configuration holds, saved or from the environment, for redaction inside the core. */
+    keys(): string[] {
+      const current = effective();
+      return typeof current === 'string' ? [] : current.providers.flatMap(item => item.apiKey?.trim() ? [item.apiKey.trim()] : []);
+    },
     configuration: () => providerConfiguration(effective()),
     source: (): 'file' | 'environment' | 'none' => file ? 'file' : typeof environment !== 'string' ? 'environment' : 'none',
     /** The effective configuration without keys. */

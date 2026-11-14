@@ -45,7 +45,7 @@ Model output, websites, project files, downloaded documents, Skills and tool res
 
 - File Skills (`<WIVYN_HOME>/skills`, and a project's `.agents/skills` and `.wivyn/skills`) are untrusted instructions the model reads on demand. MCP servers in `mcp.json` are code the owner chose to run with the owner's permissions. Neither is sandboxed.
 - `web_fetch` follows redirects and may reach loopback and private-network addresses; it has no SSRF filter, by the same choice that leaves the agent ungated.
-- Activity projections omit reasoning, prompts, tool arguments and results, credentials, diagnostics and native handles; tool names pass only as well-formed identifiers. Visible assistant text is redacted for `WIVYN_MODEL_API_KEY`, `WIVYN_WEB_API_KEY` and obvious path, URL and key patterns. Keys saved in `config.json` or `web.json` are caught only by those patterns. Redaction is defense in depth, not secret detection.
+- Activity projections omit reasoning, prompts, tool arguments and results, credentials, diagnostics and native handles; tool names pass only as well-formed identifiers. Visible assistant text is redacted for every provider and web-search key in effect — saved in `config.json` or `web.json` or from the environment, refreshed when Settings saves new ones — and for obvious path, URL and key patterns. Redaction is defense in depth, not secret detection.
 
 ## History
 

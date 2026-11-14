@@ -33,6 +33,8 @@ export type ModelsApi = {
   thinkingFor(model: ModelRef | undefined, saved?: ThinkingLevel): ThinkingLevel;
   /** Whether `model` sees images, so a message to it may carry them. */
   seesImages(model: ModelRef | undefined): boolean;
+  /** The provider keys in effect. Core-only: never crosses the protocol. */
+  keys(): string[];
   /** Called after the owner saves a new configuration, with each `provider/model`'s previous default thinking level. */
   onChange(listener: (previousThinking: ReadonlyMap<string, ThinkingLevel>) => Promise<void>): void;
 };
@@ -109,6 +111,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
         modelFor: saved => saved && current.models.getModel(saved.provider, saved.modelId) ? saved : current.model,
         thinkingFor,
         seesImages,
+        keys: () => file.keys(),
         onChange: listener => { listeners.push(listener); },
       } satisfies ModelsApi,
       methods: serve(models, {
