@@ -35,7 +35,12 @@ export type Activation = {
 };
 
 export type ForgetTarget = { nodeId: string } | { turns: readonly TurnRef[] };
+export type Cue = { nodeId: string; text: string; textHash: string; embedded: { model: string; textHash: string } | null };
 export interface MemoryApi {
+  cues(): readonly Cue[];
+  hasCueData(): boolean;
+  cueVectors(model: string): readonly { nodeId: string; vector: readonly number[] }[];
+  embedPlan(input: { model: string | null; values: readonly { nodeId: string; textHash: string; vector: readonly number[] }[]; weave: boolean; now: number }): readonly Op[];
   search(query: string, options?: { project?: string; except?: string; limit?: number }): Promise<{ sessions: SessionHit[] }>;
   forgetting(target: ForgetTarget, now: number): { ops: readonly Op[]; nodeIds: readonly string[] };
   propose(input: unknown, context: MemoryEncodingContext): { ops: readonly Op[]; rejected: readonly Rejection[] };

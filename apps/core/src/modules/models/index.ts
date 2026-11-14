@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { LiveDoc } from '@earendil-works/pi-durable';
 import { ComposerValueSchema, models, serve, ModuleError, ThinkingLevelSchema, type AgentReadiness, type ModelProbeInput, type ModelSlot, type ThinkingLevel } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule, type ModuleFactory } from '../../runtime/module.js';
@@ -34,6 +35,7 @@ export type ModelsApi = {
    * called (its provider is gone, disabled, keyless or not OpenAI-compatible). A request that fails throws.
    */
   embed(texts: readonly string[], signal: AbortSignal): Promise<number[][] | null>;
+  embeddingModel(): { fingerprint: string; dimensions: number } | null;
   /** The model a conversation should use: its saved choice while that model still exists, otherwise the default. */
   modelFor(saved: ModelRef | undefined): ModelRef | undefined;
   /** The thinking level for `model`: `'off'` when the model does not reason, `saved` when given, otherwise the model's configured default (`'medium'`). */
@@ -116,6 +118,10 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           const result = await current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0 });
           if (result.stopReason !== 'stop') throw new Error(result.errorMessage ?? `the model stopped with ${result.stopReason}`);
           return result.content.map(block => block.type === 'text' ? block.text : '').join('');
+        },
+        embeddingModel() {
+          const target=closed?undefined:file.embedding();
+          return target?{fingerprint:createHash('sha256').update(JSON.stringify([target.url,target.modelId,target.dimensions])).digest('hex'),dimensions:target.dimensions}:null;
         },
         async embed(texts, signal) {
           const target = closed ? undefined : file.embedding();

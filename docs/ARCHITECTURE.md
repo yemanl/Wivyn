@@ -50,7 +50,7 @@ In install order, which is the order of their prompt sections and tools:
 | Module | What it does | Protocol |
 | --- | --- | --- |
 | `context` | Identity and the neutral subjectivity base (code constants), project instructions (`AGENTS.md`/`CLAUDE.md`) and the environment in every prompt | none |
-| `memory` | SQLite mind graph, evidence/fingerprint forgetting barriers and participant; `memory_recall`; session-only FTS and `session_search` | `memory.ts` |
+| `memory` | SQLite mind graph, evidence/fingerprint forgetting barriers and participant; `memory_recall`, optional title/cue vectors and similarity edges; session-only FTS and `session_search` | `memory.ts` |
 | `tools` | The computer: `read`, `write`, `edit`, `bash`, `find`, `grep`, and files a message `@`-mentions | `tools.ts` |
 | `todo` | `todo_write`, the task list for multi-step work | `todo.ts` |
 | `plan` | Plan mode: only tools that change nothing (plus `task` with `kind: "explore"`), then `plan_ready` hands the plan in | `plan.ts` |
@@ -68,7 +68,7 @@ In install order, which is the order of their prompt sections and tools:
 | `notifications` | Announces finished, failed and waiting turns of every conversation for system notifications | `notifications.ts` |
 | `activity` | The live tool activity of the conversation on screen | `activity.ts` |
 | `emotion` | Decayed mood, one-pass resonance, ordinal appraisal proposals, drives, habituation and concerns; root-only mind participant | none yet |
-| `pulse` | Mind changeset journal, durable job queue and watermarks, preflight rollback and participant replay before conversation recovery; frozen root input thoughts, differential injection records, explicit `memory_remember`/`memory_revise` tools, queued batch introspection, workspace scenes and durable forgetting context edits and sanitized compaction with persisted summaries/local fallback; startup-only hash verification with visible tamper events, cached-tail commits and SQL rollback conflict checks; no app methods yet | none yet |
+| `pulse` | Mind changeset journal, durable job queue and watermarks, preflight rollback and participant replay before conversation recovery; frozen root input thoughts, differential injection records, explicit `memory_remember`/`memory_revise` tools, queued batch introspection and background cue embedding, workspace scenes and durable forgetting context edits and sanitized compaction with persisted summaries/local fallback; startup-only hash verification with visible tamper events, cached-tail commits and SQL rollback conflict checks; no app methods yet | none yet |
 | `conversations` | The registry, admission, the transcript, cancel and the owner's selection | `conversations/` |
 
 `desktop.ts` in the protocol is served by the app (folder picker, opening links), not by a core module. Per-module detail is in the [core README](../apps/core/README.md); every method is described in [PROTOCOL](PROTOCOL.md).

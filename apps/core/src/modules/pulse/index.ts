@@ -1,3 +1,4 @@
+import { cueJobs } from './embeddings.js';
 import { memoryTools, TOOL_INDEX_SCHEMA } from './tools.js';
 import { CompactionTask } from '@earendil-works/pi-durable';
 import { mindCompaction, SUMMARIES_SCHEMA } from './compaction.js';
@@ -37,7 +38,8 @@ export default defineModule(ctx => {
       participant = rowParticipant(store, 'pulse', { ...workspaceTables, ...forgetTables }, ctx.now).participant;
       log = mindLog(store, () => ctx.contributions('pulse.participant'), ctx.now, draft => draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set());
       forgetting = mindForgetting(store, ctx, log);
-      queue = mindQueue(store, ctx, introspection(store, ctx, log));
+      const cues=cueJobs(store,ctx,log);
+      queue = mindQueue(store, ctx, [introspection(store, ctx, log),cues.handler],cues.scan);
       input = mindInput(store, ctx);
       compaction = mindCompaction(store, ctx);
     },

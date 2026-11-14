@@ -236,3 +236,5 @@ The internal journal now records hash mismatches as durable `tamper` events and 
 Views contain words, enums and bounded lists. Mood, temperament, relationship strength and activation scores never cross this boundary as floats. Evidence includes the original quote, turn identity and offsets, plus whether the source conversation is available. Operation views carry readable before/after text, not raw database records. Exploration settings use integer per-run and daily token counts. The `mind` model slot is implemented for queued post-turn introspection (WIVYN-147); `rewind.apply.eraseMind` remains a later slice.
 
 Child mind isolation (WIVYN-152) is enforced internally at task selection and wrapped execution/replay. Root-only sections are omitted; child memory recall is restricted to concepts/procedures. This adds no wire schema or method.
+
+Optional cue embedding (WIVYN-151) uses the existing `embedding` model configuration. New fingerprint, cue planning and background-job interfaces are core-only; no protocol schema changed.

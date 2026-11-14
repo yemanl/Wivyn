@@ -1,3 +1,4 @@
+import { memoryEmbeddings, cosine } from './embeddings.js';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { memory as contract, serve } from '@wivyn/protocol';
@@ -16,6 +17,7 @@ export default defineModule(ctx => {
   let index: SearchIndex;
   let mind: MemoryStore;
   let activation: ReturnType<typeof activationEngine>;
+  let embeddings: ReturnType<typeof memoryEmbeddings>;
   let encoding: ReturnType<typeof memoryEncoding>;
   let queue = Promise.resolve();
   function search(query: string, { project, except, limit = 10 }: { project?: string; except?: string; limit?: number } = {}) {
@@ -26,6 +28,23 @@ export default defineModule(ctx => {
     queue = task.then(() => {}, () => {});
     return task;
   }
+  async function recallNodes(query: Parameters<MemoryApi['recall']>[0], signal?: AbortSignal) {
+    const local=await activation.recall(query,signal);
+    if(!ctx.has('models'))return local;
+    const model=ctx.use('models').embeddingModel();
+    if(!model)return local;
+    const vectors=await ctx.use('models').embed([query.text],signal??new AbortController().signal).catch(()=>null);
+    signal?.throwIfAborted();
+    if(!vectors?.[0]||ctx.use('models').embeddingModel()?.fingerprint!==model.fingerprint)return local;
+    const candidates=embeddings.cueVectors(model.fingerprint).map(item=>({id:item.nodeId,score:cosine(vectors[0]!,item.vector)})).filter(item=>item.score>=0.75);
+    const merged=new Map(local.map(item=>[item.node.id,item]));
+    for(const candidate of candidates){
+      const node=mind.nodes([candidate.id])[0];
+      if(!node||query.kinds&&!query.kinds.includes(node.kind)||query.scope&&node.scope!==query.scope||query.after!==undefined&&node.createdAt<query.after||query.before!==undefined&&node.createdAt>query.before)continue;
+      if(!merged.has(node.id))merged.set(node.id,{node,score:candidate.score});
+    }
+    return [...merged.values()].sort((a,b)=>b.score-a.score||a.node.id.localeCompare(b.node.id)).slice(0,query.limit??20);
+  }
   const recall: ModuleTool = {
     ...defineTool({ name: 'memory_recall', description: promptConstants.recall!, replay: 'safe',
       parameters: Type.Object({ query: Type.String({minLength:1,maxLength:2000}), kinds: Type.Optional(Type.Array(Type.Union([Type.Literal('episode'),Type.Literal('concept'),Type.Literal('belief'),Type.Literal('procedure')]),{maxItems:4})), scope: Type.Optional(Type.String({maxLength:4096})) }),
@@ -33,7 +52,7 @@ export default defineModule(ctx => {
         const conversations=ctx.use('conversations');
         const child=(await conversations.idOf(api.conversationId))!==(await conversations.rootOf(api.conversationId));
         if(child)kinds=(kinds??['concept','procedure']).filter(kind=>kind==='concept'||kind==='procedure');
-        const recalled = await activation.recall({text:query,...kinds?{kinds}:{},...scope?{scope}:{}},context.abortSignal);
+        const recalled = await recallNodes({text:query,...kinds?{kinds}:{},...scope?{scope}:{}},context.abortSignal);
         return {output:[{type:'text',text:JSON.stringify(recalled.map(({node})=>node))}]};
       },
     }), effect:'none',
@@ -55,8 +74,8 @@ export default defineModule(ctx => {
       name:'memory',validate:(ops,c)=>mind.participant.validate(ops,c),conflicts:r=>mind.participant.conflicts(r),apply:r=>mind.participant.apply(r),appliedThrough:()=>mind.participant.appliedThrough(),digest:()=>mind.participant.digest(),
     }},
     methods:serve({...contract,methods:{search:contract.methods.search}},{search:({query,project})=>search(query,{...project?{project}:{}})}),
-    api:{ search, forgetting:(target,now)=>forgetting(mind,mind.fingerprint)(target,now),propose:(input,context)=>encoding.propose(input,context),blocked:(turns,text)=>encoding.blocked(turns,text),activate:cue=>activation.activate(cue),recall:(query,signal)=>activation.recall(query,signal),used:input=>activation.used(input),nodes:ids=>mind.nodes(ids),unconsolidated:now=>mind.unconsolidated(now) } satisfies MemoryApi,
-    async start(){await mkdir(ctx.directory,{recursive:true,mode:0o700});mind=await openMemoryStore(ctx.directory,ctx.now);encoding=memoryEncoding(mind);activation=activationEngine(mind,undefined,ctx.now);index=await openSearchIndex(join(ctx.directory,'index.sqlite'));},
+    api:{ cues:()=>embeddings.cues(),hasCueData:()=>embeddings.hasCueData(),cueVectors:model=>embeddings.cueVectors(model),embedPlan:input=>embeddings.embedPlan(input),search, forgetting:(target,now)=>forgetting(mind,mind.fingerprint)(target,now),propose:(input,context)=>encoding.propose(input,context),blocked:(turns,text)=>encoding.blocked(turns,text),activate:cue=>activation.activate(cue),recall:recallNodes,used:input=>activation.used(input),nodes:ids=>mind.nodes(ids),unconsolidated:now=>mind.unconsolidated(now) } satisfies MemoryApi,
+    async start(){await mkdir(ctx.directory,{recursive:true,mode:0o700});mind=await openMemoryStore(ctx.directory,ctx.now);embeddings=memoryEmbeddings(mind);encoding=memoryEncoding(mind);activation=activationEngine(mind,undefined,ctx.now);index=await openSearchIndex(join(ctx.directory,'index.sqlite'));},
     async stop(){await queue;index?.close();mind?.close();},
   };
 });
