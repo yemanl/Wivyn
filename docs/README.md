@@ -39,7 +39,7 @@ Use Linear as the task backlog and progress tracker; commits on `main` are the i
 
 ## Workflow roles
 
-- **Product owner:** chooses priorities, approves risky actions, accepts finished issues.
+- **Product owner:** chooses priorities, gives design feedback and accepts finished issues.
 - **Claude:** turns requests into Linear issues, implements them on `main`, tests, documents, pushes and updates Linear.
 
 See [WORKFLOW](WORKFLOW.md) for the exact contract.

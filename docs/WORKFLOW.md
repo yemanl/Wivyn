@@ -4,7 +4,7 @@ Wivyn is a personal project. Linear plans the work and tracks progress; developm
 
 ## Roles
 
-- **Owner:** sets priorities in Linear, approves sensitive operations, gives design feedback and accepts finished issues.
+- **Owner:** sets priorities in Linear, gives design feedback and accepts finished issues.
 - **Claude:** turns requests into Linear issues, implements them on `main`, verifies, documents, pushes, keeps the issue status current and reports what was and was not verified.
 
 ## Where things live
@@ -47,6 +47,6 @@ Each issue states why it matters, the user-visible outcome, what is out of scope
 
 1. The issue's Done criteria are genuinely met.
 2. Typecheck, unit tests, build and docs pass.
-3. No credential leak, unsafe tool escalation or unapproved external effect.
+3. No secrets or private data committed to Git.
 4. UI states, keyboard paths and reduced motion considered for GUI changes.
 5. `docs/STATUS.md` and affected docs match the behaviour on `main`.

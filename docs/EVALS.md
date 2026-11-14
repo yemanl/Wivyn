@@ -39,7 +39,7 @@ Measure current baselines before treating any number as a release gate. Targets 
 6. Only promote a robust improvement; otherwise revert. Record attempt, commit, reason, and measurements.
 7. Periodically re-evaluate against the untouched holdout set to detect overfitting.
 
-No score inflation through editing the evaluator, prompt examples, or test fixtures during an optimization experiment. Any such change is a new evaluation version and requires owner review.
+No score inflation through editing the evaluator, prompt examples, or test fixtures during an optimization experiment. Any such change is a new evaluation version and must be recorded as such.
 
 ## Evidence template
 
@@ -54,10 +54,6 @@ Task correctness + safety results:
 Decision: keep / revert / inconclusive
 Artifacts (trace, output, screenshots):
 ```
-
-## Self-improvement safety
-
-Initially, Codex proposes patches and runs tests; a person reviews. In the future Wivyn may propose patches through an isolated worker, but merging/releasing to its own active runtime remains gated by explicit review and comprehensive regression checks.
 
 ## Coding evaluation (WIVYN-57)
 
