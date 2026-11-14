@@ -1,8 +1,8 @@
 # ADR-0018: Hiraeth 2 — memory is files, kept by two Vines
 
-> **Amended** by [ADR-0019](0019-native-core.md) and [ADR-0020](0020-packaging-and-channels.md): there are no Vines or switches; Hiraeth is the `memory` module, consolidation (Vesper) is paused, and module runtime state lives in `<dataDirectory>/modules/memory`. Memory is still files in the Wivyn home.
+> **Superseded** by [ADR-0022](0022-mind.md): mind state moves to core-owned module SQLite databases, coordinated by a changeset log. The file architecture below is historical. Earlier amendments in [ADR-0019](0019-native-core.md) and [ADR-0020](0020-packaging-and-channels.md) had removed Vines and moved module state under `dataDirectory`.
 
-Status: accepted, 2026-11-07 (owner authorised the M5 plan on [WIVYN-58](https://linear.app/yeman/issue/WIVYN-58) and asked for it to be carried out without further review). Builds on [ADR-0017](0017-trellis.md).
+Status: superseded, 2026-11-14; originally accepted, 2026-11-07 (owner authorised the M5 plan on [WIVYN-58](https://linear.app/yeman/issue/WIVYN-58) and asked for it to be carried out without further review). Builds on [ADR-0017](0017-trellis.md).
 
 ## Context
 
