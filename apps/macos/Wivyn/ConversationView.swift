@@ -54,7 +54,9 @@ struct ConversationView: View {
                      let summary = conversation.turnChanges[reqId],
                      !summary.files.isEmpty
                   {
-                    TurnChangesNote(summary: summary)
+                    TurnChangesNote(summary: summary, canRewind: !busy) {
+                      session.openRewind(requestId: reqId)
+                    }
                   }
                 }
                 .id(block.id)
@@ -169,7 +171,8 @@ private struct OwnerMessage: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .opacity(hovered ? 1 : 0.01)
+        // Faint but visible at rest: a hover-only control was never found (WIVYN-118).
+        .opacity(hovered ? 1 : 0.45)
         .help("回退到此轮之前…")
         .accessibilityLabel("回退到此轮之前")
         .accessibilityIdentifier("transcript.rewind.\(message.requestId ?? "")")

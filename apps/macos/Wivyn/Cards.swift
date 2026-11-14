@@ -194,177 +194,200 @@ struct PlanCard: View {
           CardErrorLine(text: errorMessage)
         }
         HStack(spacing: 10) {
-          Text("开始之前只看不改。想调整，直接在下面说。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-          Spacer(minLength: 0)
-          Button { session.startPlan(callId: callId) } label: {
-            HStack(spacing: 7) {
-              Text(starting ? "正在开始…" : "开始执行")
-              if !starting {
-                Text("⌘↩").font(.system(size: Metrics.meta)).opacity(0.65)
+            Text("开始之前只看不改。想调整，直接在下面说。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+            Spacer(minLength: 0)
+            Button { session.startPlan(callId: callId) } label: {
+              HStack(spacing: 7) {
+                Text(starting ? "正在开始…" : "开始执行")
+                if !starting {
+                  Text("⌘↩").font(.system(size: Metrics.meta)).opacity(0.65)
+                }
               }
             }
+            .buttonStyle(PrimaryButton())
+            .disabled(busy || starting)
+            .keyboardShortcut(.return, modifiers: .command)
+            .accessibilityIdentifier("plan.start")
           }
-          .buttonStyle(PrimaryButton())
-          .disabled(busy || starting)
-          .keyboardShortcut(.return, modifiers: .command)
-          .accessibilityIdentifier("plan.start")
         }
       }
     }
   }
-}
 
-private struct CardErrorLine: View {
-  let text: String
+  private struct CardErrorLine: View {
+    let text: String
 
-  var body: some View {
-    HStack(spacing: 6) {
-      Image(systemName: "exclamationmark.circle.fill")
-        .font(.system(size: 10.5))
-        .foregroundStyle(Palette.rose)
-      Text(text)
-        .font(.system(size: Metrics.meta))
-        .foregroundStyle(Palette.roseInk)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-  }
-}
-
-/// A turn that failed. The core says only that the provider failed, so the line claims no more than that. It is a
-/// line of the transcript, not a banner: the mark is rose, the words are ink.
-struct FailureNote: View {
-  var canRetry = true
-  var retry: () -> Void = {}
-  @State private var hovered = false
-
-  var body: some View {
-    HStack(spacing: 7) {
-      Image(systemName: "exclamationmark.circle.fill").font(.system(size: 11)).foregroundStyle(Palette.rose)
-      Text("模型那边出错了，这一轮没有做完。")
-        .font(.system(size: Metrics.label))
-        .foregroundStyle(Palette.ink2)
-        .accessibilityIdentifier("transcript.failureNote")
-      Button(action: retry) {
-        Text("重试")
-          .font(.system(size: Metrics.label, weight: .medium))
-          .foregroundStyle(!canRetry ? Palette.ink4 : hovered ? Palette.wisteriaHover : Palette.wisteriaInk)
-          .contentShape(.rect)
+    var body: some View {
+      HStack(spacing: 6) {
+        Image(systemName: "exclamationmark.circle.fill")
+          .font(.system(size: 10.5))
+          .foregroundStyle(Palette.rose)
+        Text(text)
+          .font(.system(size: Metrics.meta))
+          .foregroundStyle(Palette.roseInk)
+          .fixedSize(horizontal: false, vertical: true)
       }
-      .buttonStyle(.plain)
-      .disabled(!canRetry)
-      .onHover { hovered = $0 }
-      .accessibilityLabel("重试失败轮次")
-      .accessibilityIdentifier("transcript.retryFailedTurn")
     }
-    .frame(minHeight: 22)
   }
-}
 
-/// A turn the owner stopped: what was written stays, and this marks where it ends.
-struct StoppedNote: View {
-  var body: some View {
-    HStack(spacing: 6) {
-      Image(systemName: "stop.circle").font(.system(size: 10.5))
-      Text("你停下了这一轮")
-        .accessibilityIdentifier("transcript.stoppedNote")
-    }
-    .font(.system(size: Metrics.meta))
-    .foregroundStyle(Palette.ink4)
-  }
-}
+  /// A turn that failed. The core says only that the provider failed, so the line claims no more than that. It is a
+  /// line of the transcript, not a banner: the mark is rose, the words are ink.
+  struct FailureNote: View {
+    var canRetry = true
+    var retry: () -> Void = {}
+    @State private var hovered = false
 
-/// Wivyn's task list on the composer's top edge: one line with where it stands, the whole list on a click.
-struct TodoStrip: View {
-  let todos: [Todo]
-  @State private var open = false
-  @State private var hovered = false
-
-  private var done: Int { todos.count { $0.status == .completed } }
-  private var current: Todo? { todos.first { $0.status == .inProgress } ?? todos.first { $0.status == .pending } }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Button { open.toggle() } label: {
-        HStack(spacing: 8) {
-          Progress(fraction: Double(done) / Double(max(todos.count, 1)))
-          Text(current?.content ?? "都做完了").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2).lineLimit(1).contentTransition(.opacity)
-          Spacer(minLength: 8)
-          Text("\(done)/\(todos.count)").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink4)
-          Image(systemName: "chevron.up").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Palette.ink4)
-            .rotationEffect(.degrees(open ? 180 : 0)).opacity(open || hovered ? 1 : 0.55)
+    var body: some View {
+      HStack(spacing: 7) {
+        Image(systemName: "exclamationmark.circle.fill").font(.system(size: 11)).foregroundStyle(Palette.rose)
+        Text("模型那边出错了，这一轮没有做完。")
+          .font(.system(size: Metrics.label))
+          .foregroundStyle(Palette.ink2)
+          .accessibilityIdentifier("transcript.failureNote")
+        Button(action: retry) {
+          Text("重试")
+            .font(.system(size: Metrics.label, weight: .medium))
+            .foregroundStyle(!canRetry ? Palette.ink4 : hovered ? Palette.wisteriaHover : Palette.wisteriaInk)
+            .contentShape(.rect)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 32)
-        .contentShape(.rect)
+        .buttonStyle(.plain)
+        .disabled(!canRetry)
+        .onHover { hovered = $0 }
+        .accessibilityLabel("重试失败轮次")
+        .accessibilityIdentifier("transcript.retryFailedTurn")
       }
-      .buttonStyle(.plain)
-      .onHover { hovered = $0 }
-      .accessibilityLabel("任务清单，完成 \(done) 项，共 \(todos.count) 项")
+      .frame(minHeight: 22)
+    }
+  }
 
-      if open {
-        Checklist(todos: todos).padding(.horizontal, 14).padding(.bottom, 11).transition(.mist(blur: 5, y: 4))
+  /// A turn the owner stopped: what was written stays, and this marks where it ends.
+  struct StoppedNote: View {
+    var body: some View {
+      HStack(spacing: 6) {
+        Image(systemName: "stop.circle").font(.system(size: 10.5))
+        Text("你停下了这一轮")
+          .accessibilityIdentifier("transcript.stoppedNote")
       }
+      .font(.system(size: Metrics.meta))
+      .foregroundStyle(Palette.ink4)
     }
-    .animation(Motion.reveal ?? Motion.leave, value: open)
-    .animation(Motion.reveal ?? Motion.leave, value: todos)
   }
-}
 
-private struct Progress: View {
-  let fraction: Double
+  /// Wivyn's task list on the composer's top edge: one line with where it stands, the whole list on a click.
+  struct TodoStrip: View {
+    let todos: [Todo]
+    @State private var open = false
+    @State private var hovered = false
 
-  var body: some View {
-    ZStack {
-      Circle().stroke(Palette.line2, lineWidth: 1.6)
-      Circle().trim(from: 0, to: fraction).stroke(fraction >= 1 ? Palette.moss : Palette.wisteria, style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).rotationEffect(.degrees(-90))
-    }
-    .frame(width: 11, height: 11)
-  }
-}
+    private var done: Int { todos.count { $0.status == .completed } }
+    private var current: Todo? { todos.first { $0.status == .inProgress } ?? todos.first { $0.status == .pending } }
 
-// MARK: Turn file changes & Rewind (WIVYN-110 / WIVYN-115)
-
-/// A restrained one-line summary of the files a settled turn modified, opening onto concise file rows on request
-/// without adding a heavy IDE diff pane to the reading column (`PRODUCT.md`).
-struct TurnChangesNote: View {
-  let summary: TurnChangesSummary
-  @State private var open = false
-
-  private var totalAdded: Int { summary.files.reduce(0) { $0 + $1.addedLines } }
-  private var totalRemoved: Int { summary.files.reduce(0) { $0 + $1.removedLines } }
-
-  var body: some View {
-    if !summary.files.isEmpty {
+    var body: some View {
       VStack(alignment: .leading, spacing: 0) {
         Button { open.toggle() } label: {
-          HStack(spacing: 7) {
-            Image(systemName: "doc.badge.gearshape")
-              .font(.system(size: 10.5))
-              .foregroundStyle(Palette.ink4)
-            Text("改了 \(summary.files.count) 个文件")
-              .font(.system(size: Metrics.meta))
-              .foregroundStyle(Palette.ink3)
-            if totalAdded > 0 {
-              Text("+\(totalAdded)")
-                .font(.system(size: Metrics.meta, design: .monospaced))
-                .foregroundStyle(Palette.moss)
-            }
-            if totalRemoved > 0 {
-              Text("−\(totalRemoved)")
-                .font(.system(size: Metrics.meta, design: .monospaced))
-                .foregroundStyle(Palette.roseInk)
-            }
-            Image(systemName: "chevron.right")
-              .font(.system(size: 7.5, weight: .semibold))
-              .foregroundStyle(Palette.ink4)
-              .rotationEffect(.degrees(open ? 90 : 0))
-            Spacer(minLength: 0)
+          HStack(spacing: 8) {
+            Progress(fraction: Double(done) / Double(max(todos.count, 1)))
+            Text(current?.content ?? "都做完了").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2).lineLimit(1).contentTransition(.opacity)
+            Spacer(minLength: 8)
+            Text("\(done)/\(todos.count)").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink4)
+            Image(systemName: "chevron.up").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+              .rotationEffect(.degrees(open ? 180 : 0)).opacity(open || hovered ? 1 : 0.55)
           }
-          .frame(height: 22)
+          .padding(.horizontal, 14)
+          .frame(height: 32)
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("transcript.turnChanges.\(summary.requestId)")
+        .onHover { hovered = $0 }
+        .accessibilityLabel("任务清单，完成 \(done) 项，共 \(todos.count) 项")
+
+        if open {
+          Checklist(todos: todos).padding(.horizontal, 14).padding(.bottom, 11).transition(.mist(blur: 5, y: 4))
+        }
+      }
+      .animation(Motion.reveal ?? Motion.leave, value: open)
+      .animation(Motion.reveal ?? Motion.leave, value: todos)
+    }
+  }
+
+  private struct Progress: View {
+    let fraction: Double
+
+    var body: some View {
+      ZStack {
+        Circle().stroke(Palette.line2, lineWidth: 1.6)
+        Circle().trim(from: 0, to: fraction).stroke(fraction >= 1 ? Palette.moss : Palette.wisteria, style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).rotationEffect(.degrees(-90))
+      }
+      .frame(width: 11, height: 11)
+    }
+  }
+
+  // MARK: Turn file changes & Rewind (WIVYN-110 / WIVYN-115)
+
+  /// A restrained one-line summary of the files a settled turn modified, opening onto concise file rows on request
+  /// without adding a heavy IDE diff pane to the reading column (`PRODUCT.md`).
+  struct TurnChangesNote: View {
+    let summary: TurnChangesSummary
+    var canRewind = false
+    var onRewind: () -> Void = {}
+    @State private var open = false
+
+    private var totalAdded: Int { summary.files.reduce(0) { $0 + $1.addedLines } }
+    private var totalRemoved: Int { summary.files.reduce(0) { $0 + $1.removedLines } }
+
+    var body: some View {
+      if !summary.files.isEmpty {
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: 10) {
+          Button { open.toggle() } label: {
+            HStack(spacing: 7) {
+              Image(systemName: "doc.badge.gearshape")
+                .font(.system(size: 10.5))
+                .foregroundStyle(Palette.ink4)
+              Text("改了 \(summary.files.count) 个文件")
+                .font(.system(size: Metrics.meta))
+                .foregroundStyle(Palette.ink3)
+              if totalAdded > 0 {
+                Text("+\(totalAdded)")
+                  .font(.system(size: Metrics.meta, design: .monospaced))
+                  .foregroundStyle(Palette.moss)
+              }
+              if totalRemoved > 0 {
+                Text("−\(totalRemoved)")
+                  .font(.system(size: Metrics.meta, design: .monospaced))
+                  .foregroundStyle(Palette.roseInk)
+              }
+              Image(systemName: "chevron.right")
+                .font(.system(size: 7.5, weight: .semibold))
+                .foregroundStyle(Palette.ink4)
+                .rotationEffect(.degrees(open ? 90 : 0))
+            }
+            .frame(height: 22)
+            .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("transcript.turnChanges.\(summary.requestId)")
+
+          // The place the owner looks when they want these changes gone; it waits while a turn is running.
+          Button(action: onRewind) {
+            HStack(spacing: 4) {
+              Image(systemName: "arrow.uturn.backward")
+                .font(.system(size: 9.5, weight: .medium))
+              Text("回退")
+                .font(.system(size: Metrics.meta))
+            }
+            .foregroundStyle(Palette.ink3)
+            .frame(height: 22)
+            .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .disabled(!canRewind)
+          .opacity(canRewind ? 1 : 0.4)
+          .help(canRewind ? "回退到此轮之前…" : "这一轮结束后才能回退")
+          .accessibilityLabel("回退到此轮之前")
+          .accessibilityIdentifier("transcript.turnChanges.rewind.\(summary.requestId)")
+          Spacer(minLength: 0)
+        }
 
         if open {
           VStack(alignment: .leading, spacing: 5) {

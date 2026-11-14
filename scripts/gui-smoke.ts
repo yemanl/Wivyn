@@ -453,11 +453,12 @@ try {
   const { value: turn5Id } = await waitForWindow(
     pid,
     windowId,
-    s => /\bid=transcript\.turnChanges\.(\S+?)(?:\s|\])/.exec(s.tree_markdown ?? '')?.[1],
+    s => /\bid=transcript\.turnChanges\.([0-9a-f-]{36})\b/.exec(s.tree_markdown ?? '')?.[1],
     'turn changes summary',
     8_000,
   );
-  await clickId(pid, windowId, `transcript.rewind.${turn5Id}`, 5_000);
+  // The visible entry on the change summary, not the owner message's icon (WIVYN-118).
+  await clickId(pid, windowId, `transcript.turnChanges.rewind.${turn5Id}`, 5_000);
   const { state: rewindSheet } = await waitForWindow(
     pid,
     windowId,
