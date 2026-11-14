@@ -35,7 +35,7 @@ If a request conflicts with an invariant below, stop and say so instead of worki
 pnpm typecheck && pnpm test && pnpm build && pnpm run docs   # every change
 ```
 
-Use `pnpm run docs`, not `pnpm docs`. Until the native app has its XCUITest smoke suite ([ADR-0019](docs/DECISIONS/0019-native-core.md#5-verification)) there is no desktop E2E; the core's fixture tests drive it through the protocol.
+Use `pnpm run docs`, not `pnpm docs`. The native app's end-to-end check is `pnpm smoke:gui` (background GUI smoke through `cua-driver`, [ADR-0019](docs/DECISIONS/0019-native-core.md#5-verification)), with WivynKit `swift test` and `xcodebuild`; the core's fixture tests drive it through the protocol.
 
 ## Delivery
 

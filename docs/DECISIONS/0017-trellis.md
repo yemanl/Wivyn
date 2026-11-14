@@ -1,6 +1,6 @@
 # ADR-0017: Trellis — everything is a Vine
 
-> **Superseded** by [ADR-0019](0019-native-core.md) (proposed, 2026-11-09): Wivyn is no longer a plugin platform. The one channel and the shape of a module stay; the dynamic plugin host, switches, user Vines and contribution points go.
+> **Superseded** by [ADR-0019](0019-native-core.md) (accepted, 2026-11-13): Wivyn is no longer a plugin platform. The one channel and the shape of a module stay; the dynamic plugin host, switches and user Vines go; name-typed `use(name)` and contribution points stay, resolved once over the fixed module table.
 
 Status: accepted, 2026-11-07 (owner authorised the M4.5 plan on [WIVYN-76](https://linear.app/yeman/issue/WIVYN-76) and asked for it to be carried out without further review). Builds on [ADR-0014](0014-v2-architecture.md).
 

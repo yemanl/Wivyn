@@ -81,7 +81,7 @@ Wivyn stays the product name; external packages (`pi-durable`, `chord`, `pele`) 
 
 They were removed in [WIVYN-87](https://linear.app/yeman/issue/WIVYN-87); the last commit that still contains them is `e247d5f`. Until `changes` and `rewind` return, Git is the only undo for the ungated agent, as ADR-0014 already accepted.
 
-The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`, `mcp`, `web` (from the seed), `processes`, `plan`, `todo`, `ask` and `title`. `pins` and `activity` stay separate modules for now: folding them into `conversations` changes protocol method names, and the native spike redesigns that part of the protocol anyway (polling or pushed events for activity), so they are folded, or not, then.
+The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`, `mcp`, `web` (from the seed), `processes`, `plan`, `todo`, `ask` and `title`; `task`, `changes`, `rewind` and `notifications` were added back during the 0.1.0 work. `pins` and `activity` stay separate modules for now: folding them into `conversations` changes protocol method names, and the native spike redesigns that part of the protocol anyway (polling or pushed events for activity), so they are folded, or not, then.
 
 ### 5. Verification
 

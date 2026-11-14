@@ -1,6 +1,6 @@
 # ADR-0006: Electron + React Desktop and Playwright-first verification
 
-> **Superseded** by [ADR-0019](0019-native-core.md) (proposed, 2026-11-09): the desktop becomes a native macOS app. Electron and the Playwright suite stay only until the switch.
+> **Superseded** by [ADR-0019](0019-native-core.md) (accepted, 2026-11-13): the desktop becomes a native macOS app. Electron and the Playwright suite are gone (WIVYN-90).
 
 **Status: accepted technical direction by the owner (2026-10-14); foundation implementation merged in PR #14 (Issue #13).**
 

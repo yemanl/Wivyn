@@ -1,80 +1,52 @@
 # Security and privacy baseline
 
-> **Superseded for the agent, 2026-10-23 ([ADR-0014](DECISIONS/0014-v2-architecture.md)).** Wivyn is for the owner's own use and the agent is not gated: writes, shell, network and tool use need no approval, and the tool gates, approval rules and coding-tool release gate below no longer apply. What still holds: the Electron renderer boundary, provider secrets staying in the Engine, and private data staying out of Git. The rest of this page is history.
-
-Status: **policy adopted**, durable Engine controls merged in PR #4; the Electron Desktop boundary is implemented and tested in merged PR #14 (Issue #13). No production-security claims.
+Wivyn is a native macOS app for one owner on their own Mac ([ADR-0019](DECISIONS/0019-native-core.md)). The agent is not gated ([ADR-0014](DECISIONS/0014-v2-architecture.md)): writes, shell commands, network access and tool use run with the owner's permissions and need no approval. This page records the boundaries that do hold, and what is deliberately left open. No production-security claims.
 
 ## Threat model
 
-Untrusted model output, websites, project files, downloaded documents, and tool results may contain malicious instructions. Agent tools can change the host filesystem, access local credentials, or transmit data over the network. Self-modification adds the risk of security-policy bypass.
+Model output, websites, project files, downloaded documents, Skills and tool results may carry hostile instructions, and the agent acts on the owner's files, shell and network. Wivyn does not try to contain the agent. It keeps the owner's secrets and private data out of places they should not reach (the app, logs, Git, other channels) and keeps one channel's data from corrupting another's.
 
-## Electron Desktop security boundary
+## Processes and the protocol
 
-- Sandbox the renderer; `nodeIntegration: false`, `contextIsolation: true`, restrictive CSP and local packaged content only. Do not enable `webSecurity: false` or dangerous navigation/popups.
-- Only a narrow, validated `contextBridge` preload API reaches main. Never expose raw `ipcRenderer`, generic channels, filesystem operations, provider keys or `require` to the renderer.
-- Electron main validates each IPC request schema and sender; deny unsolicited permission requests and external navigation. Treat LLM output/Markdown as untrusted text.
-- Pi Durable Harness and SQLite stay in a separate Engine worker; the tested Electron utilityProcess loads built ESM and node:sqlite. Worker-owned secrets must not cross UI/logs/artifacts. Fail closed on missing/invalid runtime or startup lock.
-- Production renderer must not call the existing unauthenticated loopback HTTP adapter directly. Prove a private Engine channel (or documented authenticated local IPC) with tests before exposing private conversation data.
-- Playwright E2E on **real Electron** must verify renderer isolation, deterministic Pi Durable persistence, retry safety and process cleanup. Browser-only mock E2E is insufficient.
+- The SwiftUI app starts one core process (`apps/core`, Node 22 with Pi Durable) and talks to it only over the core's stdin and stdout, as NDJSON calls, replies and events ([PROTOCOL](PROTOCOL.md)). There is no network listener and no client authentication beyond that parent-child pipe: it is a same-user, single-machine design.
+- The runtime checks every call against the named module's contract and every reply against its schema. A call line is at most `WIRE_LIMITS.callBytes` (about 19 MB), a reply 16,000,000 bytes and an event 1,000,000 bytes. A failure crosses the channel only as its code; messages and stacks stay in the core.
+- Only the core opens and writes the SQLite database. The app never reads the database or provider secrets and never depends on Pi Durable.
+- Model output and Markdown are untrusted text in the app.
 
-See DESKTOP, E2E, and [ADR-0006](DECISIONS/0006-electron-desktop-e2e.md). The actual Electron suite verifies sandbox preferences, absence of Node globals/raw IPC, blocked HTTP, denied geolocation/popups/navigation, rejected extra-window IPC, safe provider errors, idempotency and cleanup. Local renderer assets also pass the secret/runtime bundle scan.
+## Channels and data directories
 
-## Minimum safeguards before broad tool access
+- Four channels (`stable`, `nightly`, `dev`, `uitest`) each have their own bundle ID, `WIVYN_HOME` and data directory ([ADR-0020](DECISIONS/0020-packaging-and-channels.md), [CONFIGURATION](CONFIGURATION.md#runtime-channels-and-nightlyseed-wivyn-106)). `nightly`, `dev` and `uitest` refuse paths that equal, nest inside or symlink-alias Stable's roots; `uitest` refuses to start without explicit paths. `stable`, `nightly` and `uitest` never load a `.env` from the working directory.
+- `WIVYN_HOME` (`home.lock`) and the data directory (`engine.lock`) each take an exclusive directory lock recording `{ pid, startedAt }`. A leftover lock is reclaimed only when its owner process is provably gone or its PID reused (checked with `ps -o etime=`); a lock without `startedAt` is never reclaimed.
+- `pnpm nightly:seed` copies Stable's home into Nightly's one way, under Nightly's locks, refusing symlinks and hard links; it never writes to Stable.
+- Stable's data lives in `~/Library/Application Support/Wivyn`. The `dev` channel defaults its data directory to `<repo>/data`, which `.gitignore` keeps out of commits; `.gitignore` is defense in depth, not enforcement.
 
-- Local engine binds to `127.0.0.1` by default and rejects untrusted origins. Remote access requires a separate security design.
-- Credentials are engine-only environment variables or trusted local secret storage. They are never bundled into GUI assets or diagnostics.
-- Workspace allowlist; reject filesystem paths escaping configured roots (including symlink traversal).
-- Read-only tools first; write, shell, network upload, destructive actions, and external side effects require explicit bounded permissions or approval.
-- Approval displays action, target, scope, and expected side effects. Denial must fail closed.
-- No unattended irreversible actions; use idempotency keys and recovery checks where possible.
-- Log metadata with redaction and configurable retention. Never log secrets or complete private prompt history as telemetry by default.
-- Memory data must be user-readable, editable, deletable, and not silently shared with providers beyond the explicit model request.
-- Separate trusted app instructions from untrusted retrieved documents and tool output.
-- No automatic merging or deployment of agent-generated code. No self-edit of permission policy without owner review.
+## Packaged app
 
-## Release gate for coding tools
+- `pnpm app:stable` / `pnpm app:nightly` bundle a pinned Node binary, checked by SHA-256 and as an arm64 Mach-O, refuse bundle symlinks that point outside the bundle, sign inside-out with the local Apple Development identity and install atomically under the target channel's install, engine and home locks. Installing one channel never touches another, and an install is refused while that channel's app is running.
+- The bundle is not notarized, and the app runs without the App Sandbox or hardened runtime; there are no entitlements. The bundle's own files are never written at run time.
+- Launched from Finder or the Dock, the app recovers `PATH`, `SSH_AUTH_SOCK`, `LANG` and `LC_ALL` from the owner's login shell (`LoginEnvironment`): the probe runs in its own process group with stdin from `/dev/null`, is killed with its group after 2.5 s, reads at most 64 KB between random markers and imports no other variable — never API keys, `NODE_OPTIONS`, `NODE_PATH` or `WIVYN_*`.
+- The global shortcut uses Carbon `RegisterEventHotKey` and needs no Accessibility or Input Monitoring permission. Notifications use the system's notification center and ask for authorization the first time one is worth posting.
 
-Before enabling writable `read/write/edit/bash` combinations: demonstrate traversal/symlink restrictions, deny-path tests, shell-command policy, approval flows, interrupted-task behavior, and a way to stop ongoing work.
+## Secrets and private data
 
-## Data lifecycle
+- Provider and web-search keys are saved in `<WIVYN_HOME>/config.json` and `web.json` as plain JSON with mode `0600`, or come from `WIVYN_MODEL_API_KEY` / `WIVYN_WEB_API_KEY`. Status replies never carry a key, and their schemas reject one. Keys are not in the macOS Keychain.
+- Model requests refuse redirects (`redirect: 'error'`, including the Google adapter) and URLs with credentials, query strings or fragments. The configured provider receives conversation context.
+- The database holds prompts, answers, tool output and failure records. It is not encrypted; keep it private. Snapshots exclude raw errors and provider diagnostics.
+- Home and data files the core writes (memory, projects, MCP and web settings, change baselines, lock owners) are created with mode `0600` in `0700` directories.
+- SQLite data, memories, keys, transcripts and traces stay out of Git.
 
-SQLite files, user memories, provider keys, transcripts, and local traces live outside Git. Document export and deletion behavior before calling the memory feature complete. `.gitignore` is defense in depth, not permission enforcement.
+## Conversations, subagents and rewind
 
-## Current local engine controls
+- Conversation IDs are strict public UUIDs mapped by core-owned metadata to native handles; unknown IDs are refused. Archive is metadata, not deletion or provider-history erasure. Admission is idempotent by request ID, so a resend after a lost reply cannot duplicate a turn.
+- `task` children are single-level conversations owned by their tool call; they are left out of `conversations.list` and session search. `explore` children can only read and search. While planning is on, tools that can change things are blocked, `task` is limited to `explore`, and the turn ends at `plan_ready`.
+- Change tracking and rewind read files with `lstat` and `O_NOFOLLOW`, refuse symlinked paths and `.git`, lock files and the database, and keep baselines under per-turn and total byte quotas. Rewind restores through an idempotent journal, compares each file with its recorded post-state before touching it, and skips what it cannot prove: a file whose baseline was taken after an unknown-effect command (a shell or background process) in the same turn is reported as incomplete and left alone.
 
-Heartwood starts no network listener; it is reachable only through Electron's private utility-process port. There is no client authentication beyond that process boundary, so this is a same-user local design, not a multi-user one.
+## Skills, MCP, web and Activity
 
-Provider access is opt-in with an explicit endpoint, model and Engine-only key. The configured provider receives conversation context. URL credentials, query strings and fragments are rejected, and provider requests refuse redirects. Main forwards provider settings to Heartwood at startup and deletes them from its own environment before creating the renderer.
+- File Skills (`<WIVYN_HOME>/skills`, and a project's `.agents/skills` and `.wivyn/skills`) are untrusted instructions the model reads on demand. MCP servers in `mcp.json` are code the owner chose to run with the owner's permissions. Neither is sandboxed.
+- `web_fetch` follows redirects and may reach loopback and private-network addresses; it has no SSRF filter, by the same choice that leaves the agent ungated.
+- Activity projections omit reasoning, prompts, tool arguments and results, credentials, diagnostics and native handles; tool names pass only as well-formed identifiers. Visible assistant text is redacted for `WIVYN_MODEL_API_KEY`, `WIVYN_WEB_API_KEY` and obvious path, URL and key patterns. Keys saved in `config.json` or `web.json` are caught only by those patterns. Redaction is defense in depth, not secret detection.
 
-Only Heartwood writes SQLite. An exclusive ownership lock fails closed after crashes until manually recovered. Local data includes prompts, answers, tool output and runtime failure records that can contain provider details; keep it private. This is not encrypted storage. Public snapshots exclude raw errors and provider diagnostics.
+## History
 
-Main limits renderer payloads by schema and byte size, bounds worker requests and timeouts, and validates every reply. The app-local protocol serves only the index and hashed JS/CSS; the CSP denies network, frame and object content. Production preload has no test or fault controls. E2E launches from a temporary working directory with an allowlisted environment and synthetic offline settings, so developer `.env` files and real keys never enter screenshots or traces. Installer hardening, OS secret storage and the Windows lifecycle remain separate gates.
-
-## Conversation boundary
-
-Conversation IDs are strict public UUIDs mapped by Heartwood-owned metadata to native handles. Reads, admissions, request comparisons and answer lookup use the resolved conversation only; unknown IDs are refused. Archive is metadata, not deletion, cancellation or provider-history erasure.
-
-Main keeps no feature state ([ADR-0017](DECISIONS/0017-trellis.md)). It checks each call's sender and envelope and forwards it; Heartwood validates the method's input. The selected conversation is a Heartwood Session document holding only a public ID. An unsent message lives only in the open window; admission is idempotent by request ID, so a resend after a lost reply cannot duplicate a turn.
-
-## Issue #41 unattended E2E host isolation
-
-On macOS, Agents use the Docker/Linux/Xvfb runner, with source allowlisting,
-no host mounts/sockets/environment forwarding, no runtime external network and
-non-root Electron with its Chromium sandbox enabled. The pinned Moby default seccomp
-profile plus three namespace syscall allowances permits nested sandbox namespace creation without privileged mode or
-additional capabilities. Native E2E requires explicit owner opt-in at both
-command, Playwright-config and shared fixture entrypoints (including default CLI
-discovery without `-c`); no Docker failure may trigger native
-fallback. The runner rejects non-Unix Docker endpoints before source upload, pins all
-operations to the resolved socket and uses the daemon-bound default builder;
-remote buildx selections/endpoint overrides cannot redirect builds or cleanup.
-The local CLI/configuration/socket remain trusted, including any socket proxy.
-Only synthetic fixture artifacts are exported to unique host folders.
-See E2E protocol and limits, including consent for any clipboard sentinel
-and cleanup limits after SIGKILL/daemon failure.
-
-## Skills, Vines, MCP and Activity
-
-File Skills in `~/.wivyn/skills` are untrusted instructions the model reads on demand. Vines in `~/.wivyn/extensions` and MCP servers in `mcp.json` are code the owner chose to run with the owner's permissions; neither is sandboxed ([ADR-0014](DECISIONS/0014-v2-architecture.md)).
-
-Activity crosses strict private v5 IPC with a pinned attachment identity and bounded mailboxes. Projections omit reasoning, prompts, tool arguments and results, credentials, diagnostics and native handles; tool names pass only when they are well-formed identifiers. Known private roots and credentials, plus obvious path and secret patterns, are redacted from visible assistant text. Redaction is defense in depth, not general secret detection.
+Earlier versions of this page described the Electron renderer boundary, the loopback HTTP adapter, tool approval gates and the Docker/Xvfb E2E runner. Those went with [ADR-0014](DECISIONS/0014-v2-architecture.md) and [ADR-0019](DECISIONS/0019-native-core.md); Git history keeps them.
