@@ -45,7 +45,7 @@ async function fixture() {
     bodies.push(structuredClone(body) as Body);
     response.end(streamed('Noted.'));
   });
-  const open = () => openCore(root, { extra: [probe] });
+  const open = () => openCore(root, { extra: [probe], off: ['title','pulse'] });
   let core = await open();
   await core.models.save({
     providers: [{ id: 'local', name: 'Local', baseUrl: `http://127.0.0.1:${server.port}/v1`, enabled: true, apiKey: 'synthetic', models: [
