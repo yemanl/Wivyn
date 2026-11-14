@@ -2088,7 +2088,6 @@ public struct RewindPreviewFile: Codable, Hashable, Sendable {
 
   public enum Reason: String, Codable, Hashable, Sendable, CaseIterable {
     case externalEdit = "external_edit"
-    case priorUnknownCommand = "prior_unknown_command"
     case missingBaseline = "missing_baseline"
     case untrackablePath = "untrackable_path"
   }

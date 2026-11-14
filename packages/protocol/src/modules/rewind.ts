@@ -19,7 +19,7 @@ export const RewindPreviewFileSchema = z.strictObject({
   displayPath: PathSchema,
   action: z.enum(['restore', 'delete']),
   status: z.enum(['clean', 'conflict', 'incomplete']),
-  reason: z.enum(['external_edit', 'prior_unknown_command', 'missing_baseline', 'untrackable_path']).optional(),
+  reason: z.enum(['external_edit', 'missing_baseline', 'untrackable_path']).optional(),
 });
 export type RewindPreviewFile = z.infer<typeof RewindPreviewFileSchema>;
 

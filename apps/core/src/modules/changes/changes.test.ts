@@ -61,7 +61,8 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
       return;
     }
 
-    // Turn 3: `bash` runs BEFORE first controlled `write` on `after-bash.txt` -> marks `incompleteBaseline: true`!
+    // Turn 3: `bash` runs BEFORE the first controlled `write` on `after-bash.txt`: the turn has unknown effects, but the
+    // write's baseline is still the file as the write found it.
     if (lastUser.includes('TURN_3_BASH_FIRST')) {
       if (!toolMsgs.length) {
         res.end(toolCalls({ id: 'b1', name: 'bash', arguments: { command: 'echo shell > after-bash.txt' } }));
@@ -120,11 +121,11 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
     assert.equal(t2.files[0]!.viaSubagent, true);
     assert.equal(t2.files[0]!.incompleteBaseline, false);
 
-    // Turn 3 summary: `bash` preceded `write` on `after-bash.txt`, so `hasUnknownEffects` AND `incompleteBaseline` are true!
+    // Turn 3 summary: `bash` preceded `write` on `after-bash.txt`, so the turn has unknown effects; the baseline is complete.
     const t3 = listed.turns.find(t => t.requestId === r3)!;
     assert.equal(t3.hasUnknownEffects, true);
     assert.equal(t3.files[0]!.displayPath, 'after-bash.txt');
-    assert.equal(t3.files[0]!.incompleteBaseline, true);
+    assert.equal(t3.files[0]!.incompleteBaseline, false);
   } finally {
     await core.close();
     await server.close();

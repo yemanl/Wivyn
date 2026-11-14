@@ -12,7 +12,7 @@ import { rewindModule, type RewindFaultPoint } from './index.js';
 
 type Body = { messages: { role: string; content: unknown }[] };
 
-test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces previewToken/conflictDecisions, restores 0755 mode, skips incomplete baselines, and preserves pre-turn-1 model/thinking/project and Todo state', async () => {
+test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces previewToken/conflictDecisions, restores 0755 mode, restores files written after a shell command, and preserves pre-turn-1 model/thinking/project and Todo state', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-rewind-'));
   const projectA = await realpath(await mkdtemp(join(root, 'proj-a-')));
   const projectB = await realpath(await mkdtemp(join(root, 'proj-b-')));
@@ -111,12 +111,13 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
     await settled(core, convId);
 
     // 1. At `A2` (`export const v = 2;\n`), previewing rewind to `r1` sees `app.ts` as CLEAN (matches `A2` post-state, not falsely compared to `A0`!)
-    //    and `tainted.txt` as INCOMPLETE (`prior_unknown_command`).
+    //    and `tainted.txt`, written after a shell command in its turn, as CLEAN too: it still matches its post-state.
     const cleanPreview = await core.rewind.preview({ conversationId: convId, requestId: r1 });
     assert.equal(cleanPreview.undoneTurns, 3);
     assert.equal(cleanPreview.files.find(f => f.path === appFile)?.status, 'clean');
     assert.equal(cleanPreview.files.find(f => f.path === createdFile)?.action, 'delete');
-    assert.equal(cleanPreview.files.find(f => f.path === taintedFile)?.status, 'incomplete');
+    assert.equal(cleanPreview.files.find(f => f.path === taintedFile)?.status, 'clean');
+    assert.equal(cleanPreview.hasUnknownEffects, true);
 
     // 2. External editor modifies `app.ts` (`A2 -> E`):
     //    - Old `cleanPreview.previewToken` is now rejected as `stale_preview`!
@@ -151,7 +152,7 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
     // 3. Rewind to before `r2` with `skip` on `app.ts`:
     //    - Keeps external edit on `app.ts` (`v = 999`);
     //    - Deletes `added.txt` (created in Turn 2);
-    //    - Never touches `tainted.txt` (incomplete baseline -> reported in `skipped`);
+    //    - Restores `tainted.txt` to what the write found (the shell's output); the shell's own change stays;
     //    - Forks conversation at Turn 1, preserving Turn 1's Todo (`['Step 1 done']`), while original `convId` keeps all 3 turns!
     const opSkip = randomUUID();
     const appliedR2 = await core.rewind.apply({
@@ -164,10 +165,11 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
     });
     assert.deepEqual(appliedR2.deleted, [createdFile]);
     assert.ok(appliedR2.skipped.includes(appFile));
-    assert.ok(appliedR2.skipped.includes(taintedFile));
+    assert.ok(!appliedR2.skipped.includes(taintedFile));
+    assert.ok(appliedR2.restored.includes(taintedFile));
     assert.equal(await readFile(appFile, 'utf8'), 'export const v = 999; // hand-edited\n');
     await assert.rejects(stat(createdFile), { code: 'ENOENT' });
-    assert.equal(await readFile(taintedFile, 'utf8'), 'after-shell\n');
+    assert.equal(await readFile(taintedFile, 'utf8'), 'shell\n');
 
     // Idempotent retry with the same `operationId` returns identical result without creating a second fork.
     const retrySameOp = await core.rewind.apply({
@@ -215,6 +217,42 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
     assert.equal(fork0Composer.thinking, 'high');
     const fork0Meta = (await core.conversations.list({})).conversations.find(c => c.conversationId === appliedR1.forkedConversationId);
     assert.equal(fork0Meta?.project?.cwd, projectA, 'pre-Turn-1 historical projectA is restored rather than later projectB');
+  } finally {
+    await core.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('rewind deletes a file created in the same tool batch as a background process', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-rewind-parallel-'));
+  const project = await realpath(await mkdtemp(join(root, 'proj-')));
+  const created = join(project, 'notes.txt');
+  const server = await gateway((body: Body, res) => {
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (body.messages.slice(lastUserIdx + 1).some(m => m.role === 'tool')) return void res.end(streamed('Done.'));
+    // The shape that left the file behind in Nightly: one model message with a write and a process side by side.
+    res.end(toolCalls(
+      { id: 'w1', name: 'write', arguments: { path: 'notes.txt', content: 'hello\n' } },
+      { id: 'p1', name: 'process_start', arguments: { command: 'echo started' } },
+    ));
+  });
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const conversationId = await core.root();
+    await core.conversations.update({ action: 'project', conversationId, cwd: project });
+    const requestId = randomUUID();
+    await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'write and run' }));
+    await settled(core, conversationId);
+    assert.equal(await readFile(created, 'utf8'), 'hello\n');
+
+    const preview = await core.rewind.preview({ conversationId, requestId });
+    assert.equal(preview.hasUnknownEffects, true);
+    assert.deepEqual(preview.files.map(f => [f.path, f.status, f.action]), [[created, 'clean', 'delete']]);
+    const applied = await core.rewind.apply({ operationId: randomUUID(), conversationId, requestId, previewToken: preview.previewToken, mode: 'conversation_and_files' });
+    assert.deepEqual(applied.deleted, [created]);
+    await assert.rejects(stat(created), { code: 'ENOENT' });
   } finally {
     await core.close();
     await server.close();

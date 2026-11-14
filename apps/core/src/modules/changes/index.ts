@@ -25,7 +25,6 @@ export type TurnFileRecord = {
   displayPath: string;
   baseline: ObservedFileState;
   postState: ObservedFileState;
-  taintedByPriorUnknown: boolean;
   viaSubagent: boolean;
   addedLines: number;
   removedLines: number;
@@ -79,8 +78,7 @@ function summarizeTurn(turn: TurnChangeRecord): TurnChangesSummary {
             ? 'deleted'
             : 'modified';
       const incompleteBaseline =
-        f.taintedByPriorUnknown
-        || f.baseline.kind === 'untrackable'
+        f.baseline.kind === 'untrackable'
         || (f.baseline.kind === 'file' && f.baseline.blobHash === null);
       return {
         path: f.path,
@@ -237,8 +235,6 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
               baselineBytes = (await blobs.get(existingFile.baseline.blobHash)) ?? undefined;
             }
 
-            const priorUnknown = Boolean(existingTurn?.hasUnknownEffects || bgRunning);
-
             // Commit baseline BEFORE executing the tool so even an interrupted/crashed write has its baseline recorded!
             if (capturedBaseline) {
               await serializeDocWrite(() =>
@@ -258,7 +254,6 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                       displayPath: displayRelativePath(targetPath, projectCwd),
                       baseline: structuredClone(capturedBaseline!),
                       postState: structuredClone(capturedBaseline!),
-                      taintedByPriorUnknown: priorUnknown || Boolean(turnEntry.hasUnknownEffects),
                       viaSubagent: Boolean(turn.childConversationId),
                       addedLines: 0,
                       removedLines: 0,

@@ -119,19 +119,8 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
           ? { state: { kind: 'untrackable', reason: pathCheck.forbiddenReason } as ObservedFileState }
           : await inspectFileState(filePath, blobs, { storeBlob: false });
 
-        if (first.taintedByPriorUnknown) {
-          evaluatedFiles.push({
-            path: filePath,
-            displayPath: first.displayPath,
-            action,
-            status: 'incomplete',
-            reason: 'prior_unknown_command',
-            targetBaseline,
-            currentState: current.state,
-          });
-          continue;
-        }
-
+        // A command earlier in the turn may already be inside the baseline. Rewind undoes what the file tools wrote, not
+        // commands (the preview says so), so such a file restores like any other once it still matches its post-state.
         if (targetBaseline.kind === 'untrackable' || current.state.kind === 'untrackable') {
           evaluatedFiles.push({
             path: filePath,
