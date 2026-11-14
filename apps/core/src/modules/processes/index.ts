@@ -14,10 +14,21 @@ const MODEL_READ = 16_000;
 /** How often the window hears that a process wrote more, at most. */
 const OUTPUT_EVERY_MS = 250;
 
+export type ProcessesApi = {
+  /** Stops running background processes spawned by `childConversationId`, leaving parent processes running. */
+  killForChild(childConversationId: string): Promise<void>;
+  /** Whether `rootConversationId` currently has any live background processes running. */
+  hasRunning(rootConversationId: string): boolean;
+};
+
+declare module '../../runtime/module.js' {
+  interface ModuleApis { processes: ProcessesApi }
+}
+
 const GUIDE = [
   'Use process_start for a command that keeps running or that you want to check on later: a dev server, a watcher, a long build or test run. Use bash for a command that finishes on its own.',
   'process_start returns at once with the process id. process_output gives what the process wrote since you last read it, and can wait for it to exit; process_kill stops it. Everything a process starts ends with it.',
-  'The owner sees these processes in the Terminal panel. Kill one when it is no longer needed; all of them end when Wivyn closes.',
+  'The owner can inspect and stop running background processes beside the composer. Kill one when it is no longer needed; all of them end when Wivyn closes.',
 ].join('\n');
 
 const IdParameter = Type.String({ pattern: '^p-[0-9a-f]{8}$', description: 'The id process_start returned.' });
@@ -101,10 +112,15 @@ export default defineModule(ctx => {
         cwd: Type.Optional(Type.String({ description: 'The folder to run in, relative to the conversation folder. Defaults to the conversation folder.' })),
       }),
       async execute({ command, cwd }, call) {
-        const owner = await ownerOf(call);
+        const turn = await conversations().activeTurnOf(call.conversationId);
+        if (!turn) throw new Error('This conversation is not registered.');
         const folder = resolve(call.env?.cwd ?? homedir(), cwd ?? '.');
         if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Error(`No folder at ${folder}.`);
-        const job = table.start(owner, command, folder);
+        const job = table.start(turn.rootConversationId, command, folder, {
+          childConversationId: turn.childConversationId,
+          rootRequestId: turn.rootRequestId,
+          taskCallId: call.callId,
+        });
         await within(job.ended, GLANCE_MS);
         return result(job);
       },
@@ -130,6 +146,7 @@ export default defineModule(ctx => {
       },
     }),
     effect: 'none',
+    mutatesState: true,
     content: 'terminal',
   };
 
@@ -146,13 +163,19 @@ export default defineModule(ctx => {
       },
     }),
     effect: 'none',
+    mutatesState: true,
     content: 'terminal',
   };
 
   return {
     name: 'processes',
-    description: 'process_start, process_output and process_kill: commands that run in the background, shown in the Terminal panel.',
+    description: 'process_start, process_output and process_kill: commands that run in the background, controlled beside the composer.',
+    api: {
+      killForChild: childConversationId => table.killForChild(childConversationId),
+      hasRunning: rootConversationId => table.hasRunning(rootConversationId),
+    } satisfies ProcessesApi,
     sections: [section('processes', async input => {
+      if (!input.agent.tools.some(tool => tool.name === PROCESS_TOOLS.start)) return undefined;
       const owner = await conversations().rootOf(input.conversationId);
       const running = owner ? table.list(owner).filter(job => job.running) : [];
       if (!running.length) return GUIDE;

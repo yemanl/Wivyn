@@ -171,6 +171,10 @@ An `ask_owner` call is an ordinary `tool` item ([ADR-0016](DECISIONS/0016-ask-ow
 
 A `plan_ready` call is an ordinary `tool` item. Its `arguments` follow `PlanArgumentsSchema`: `plan`, Markdown, and `steps`, one to 50 short sentences, which the plan module writes to the task list as pending. The call ends its turn. The app's plan card offers 开始执行 while `on` and `ready` is the call's ID and its turn is over: it sets `on` to false, then submits the pinned-`requestId` execution message as the owner.
 
+## Subagents (`task`, WIVYN-109)
+
+A `task` call (`TaskArgumentsSchema` in [task.ts](../packages/protocol/src/modules/task.ts): `{ kind: 'explore' | 'general', description, prompt }`) runs a single-level Pi Durable child conversation owned by the tool call and records `TaskDetailsSchema` (`{ conversationId, kind }`) on the tool item as soon as it starts. Child conversations are excluded from `conversations.list` and `session_search` indexing, and appear inline in the parent turn's trace with their `kind`, `description` and returned report.
+
 ## Background processes (WIVYN-72)
 
 Wivyn starts a background process with `process_start({ command, cwd? })`, reads what it wrote since its last read with `process_output({ id, wait? })` (`wait` seconds, at most 120, for it to exit first) and stops it with `process_kill({ id })` ([processes.ts](../packages/protocol/src/modules/processes.ts)). Each result ends with the process's id, how it stands and its command; its details are the `Process`.

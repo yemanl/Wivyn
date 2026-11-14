@@ -75,12 +75,13 @@ export default defineModule(ctx => {
       },
     }),
     effect: 'none',
+    mutatesState: true,
   };
 
   return {
     name: 'todo',
     description: 'todo_write: Wivyn keeps a task list for multi-step work, shown above the composer.',
-    sections: [section('todo', () => GUIDE)],
+    sections: [section('todo', input => input.agent.tools.some(tool => tool.name === TODO_TOOL) ? GUIDE : undefined)],
     tools: [write],
     api,
     methods: serve(contract, {

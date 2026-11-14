@@ -31,6 +31,12 @@ function environment(): NodeJS.ProcessEnv {
   return { ...env, NO_COLOR: '1' };
 }
 
+export type ProcessOrigin = {
+  readonly childConversationId?: string | undefined;
+  readonly rootRequestId?: string | undefined;
+  readonly taskCallId?: string | undefined;
+};
+
 /**
  * A command running in the background in its own process group, its output kept in an `OutputBuffer`. When the command
  * ends, so does everything it started; `kill` ends them all at once.
@@ -50,7 +56,13 @@ export class BackgroundProcess {
   #endedAt: Date | null = null;
   #killing: Promise<void> | undefined;
 
-  constructor(readonly owner: string, readonly command: string, readonly cwd: string, on: { output(): void; ended(): void }) {
+  constructor(
+    readonly owner: string,
+    readonly command: string,
+    readonly cwd: string,
+    readonly origin: ProcessOrigin,
+    on: { output(): void; ended(): void },
+  ) {
     const child = spawn(SHELL, ['-c', command], { cwd, detached: true, env: environment(), stdio: ['ignore', 'pipe', 'pipe'] });
     this.pid = child.pid;
     const streams = [[child.stdout, plainText()], [child.stderr, plainText()]] as const;
@@ -107,11 +119,11 @@ export function processTable(on: { changed(owner: string): void; output(job: Bac
     for (const job of ended.slice(0, -PROCESS_LIMITS.kept)) jobs.splice(jobs.indexOf(job), 1);
   };
   return {
-    start(owner: string, command: string, cwd: string) {
+    start(owner: string, command: string, cwd: string, origin: ProcessOrigin = {}) {
       if (jobs.filter(job => job.owner === owner && job.running).length >= PROCESS_LIMITS.running) {
         throw new Error(`This conversation already has ${PROCESS_LIMITS.running} processes running. Kill one it no longer needs first.`);
       }
-      const job: BackgroundProcess = new BackgroundProcess(owner, command, cwd, {
+      const job: BackgroundProcess = new BackgroundProcess(owner, command, cwd, origin, {
         output: () => on.output(job),
         ended: () => { prune(owner); on.changed(owner); },
       });
@@ -123,6 +135,12 @@ export function processTable(on: { changed(owner: string): void; output(job: Bac
     /** A conversation's processes, newest first. */
     list: (owner: string) => jobs.filter(job => job.owner === owner).reverse(),
     running: () => jobs.filter(job => job.running),
+    hasRunning: (owner: string) => jobs.some(job => job.owner === owner && job.running),
+    /** Stops only background processes started by `childConversationId`, leaving parent processes untouched. */
+    killForChild: async (childConversationId: string) => {
+      const matching = jobs.filter(job => job.running && job.origin.childConversationId === childConversationId);
+      await Promise.all(matching.map(job => job.kill()));
+    },
     close: async () => { await Promise.all(jobs.map(job => job.kill())); },
   };
 }

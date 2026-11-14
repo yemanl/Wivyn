@@ -207,6 +207,7 @@ private struct StepTile: View {
     case .todo: "checklist"
     case .ask: "questionmark.bubble"
     case .plan: "list.bullet.rectangle"
+    case .task: "arrow.triangle.branch"
     case .mcp, .other: "puzzlepiece.extension"
     }
   }

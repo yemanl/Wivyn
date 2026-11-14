@@ -153,7 +153,7 @@ export default defineModule(ctx => {
       }),
       replay: 'safe',
       async execute({ query, project }, api) {
-        const except = await ctx.use('conversations').idOf(api.conversationId);
+        const except = await ctx.use('conversations').rootOf(api.conversationId);
         const { sessions } = await search(query, { project, except });
         return { output: [{ type: 'text', text: lines(sessions.map(hit => `${hit.title} · ${hit.at.slice(0, 16).replace('T', ' ')} · ${hit.role === 'owner' ? 'owner' : 'Wivyn'}${hit.project ? ` · ${hit.project}` : ''}\n  ${hit.snippet}`), 'No conversation matches.') }] };
       },

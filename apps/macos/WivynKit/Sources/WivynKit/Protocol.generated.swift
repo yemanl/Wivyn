@@ -2026,6 +2026,63 @@ public struct Submission: Codable, Hashable, Sendable {
   }
 }
 
+public struct TaskArguments: Codable, Hashable, Sendable {
+  public var kind: WivynKit.TaskKind
+  public var description: WivynKit.ConversationTitle
+  public var prompt: String
+
+  public init(kind: WivynKit.TaskKind, description: WivynKit.ConversationTitle, prompt: String) {
+    self.kind = kind
+    self.description = description
+    self.prompt = prompt
+  }
+
+  enum CodingKeys: String, CodingKey { case kind; case description; case prompt }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    kind = try container.decode(WivynKit.TaskKind.self, forKey: .kind)
+    description = try container.decode(WivynKit.ConversationTitle.self, forKey: .description)
+    prompt = try container.decode(String.self, forKey: .prompt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(description, forKey: .description)
+    try container.encode(prompt, forKey: .prompt)
+  }
+}
+
+public struct TaskDetails: Codable, Hashable, Sendable {
+  public var conversationId: String
+  public var kind: WivynKit.TaskKind
+
+  public init(conversationId: String, kind: WivynKit.TaskKind) {
+    self.conversationId = conversationId
+    self.kind = kind
+  }
+
+  enum CodingKeys: String, CodingKey { case conversationId; case kind }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    conversationId = try container.decode(String.self, forKey: .conversationId)
+    kind = try container.decode(WivynKit.TaskKind.self, forKey: .kind)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(kind, forKey: .kind)
+  }
+}
+
+public enum TaskKind: String, Codable, Hashable, Sendable, CaseIterable {
+  case explore = "explore"
+  case general = "general"
+}
+
 public enum ThinkingLevel: String, Codable, Hashable, Sendable, CaseIterable {
   case off = "off"
   case low = "low"

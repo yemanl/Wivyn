@@ -117,12 +117,16 @@ export async function openRuntime({
     if (new Set(tasks).size !== tasks.length) throw new Error('duplicate_task');
   }
 
-  /** A module's Pi Durable part. Effect wraps become name wraps over every module's tools with that effect. */
+  /** A module's Pi Durable part. Effect wraps and universal `all` wraps expand over every module's matching tools. */
   function extensionOf(module: Module): Extension<ModuleTool> {
     const tools = [...modules.values()].flatMap(item => item.tools ?? []);
-    const wraps: Wrap<ModuleTool>[] = (module.wraps ?? []).flatMap(wrap => 'effect' in wrap
-      ? tools.filter(tool => effectOf(tool) === wrap.effect).map(tool => ({ tool: tool.name, wrap: wrap.wrap }))
-      : [wrap]);
+    const wraps: Wrap<ModuleTool>[] = (module.wraps ?? []).flatMap(wrap =>
+      'all' in wrap
+        ? tools.map(tool => ({ tool: tool.name, wrap: wrap.wrap }))
+        : 'effect' in wrap
+          ? tools.filter(tool => effectOf(tool) === wrap.effect).map(tool => ({ tool: tool.name, wrap: wrap.wrap }))
+          : [wrap],
+    );
     return {
       name: module.name,
       ...(module.tools ? { tools: module.tools } : {}),

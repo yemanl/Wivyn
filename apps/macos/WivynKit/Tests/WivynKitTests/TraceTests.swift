@@ -86,3 +86,30 @@ private func tool(
   #expect(Step.address("https://www.example.com/guide/kamakura?x=1") == "example.com/guide/kamakura")
   #expect(Step.address("https://example.com/") == "example.com")
 }
+
+@Test func subagentTasksShowKindTargetAndSummary() {
+  let explore = Step(tool(
+    "task",
+    ["kind": .string("explore"), "description": .string("Find protocol schemas"), "prompt": .string("Look up schemas")],
+    status: .done,
+    output: "Found in packages/protocol",
+    details: .object(["conversationId": .string("00000000-0000-0000-0000-000000000001"), "kind": .string("explore")])
+  ))
+  #expect(explore.kind == .task)
+  #expect(explore.verb == "Explore")
+  #expect(explore.doing == "Exploring")
+  #expect(explore.target == "Find protocol schemas")
+  #expect(explore.meta == [StepMeta("explore")])
+
+  let general = Step(tool(
+    "task",
+    ["kind": .string("general"), "description": .string("Update module docs"), "prompt": .string("Edit README")],
+    status: .done,
+    output: "Updated docs",
+    details: .object(["conversationId": .string("00000000-0000-0000-0000-000000000002"), "kind": .string("general")]),
+    seq: 1
+  ))
+  #expect(general.verb == "Delegate")
+  #expect(general.meta == [StepMeta("general")])
+  #expect(Step.summary([.tool(explore.tool), .tool(general.tool)]) == "Explored once, delegated 1 task")
+}

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { AgentDoc, configure, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
+import { AgentDoc, configure, LiveDoc, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
 import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, ModuleError, ThinkingLevelSchema, type ConversationMetadata, type ConversationUpdate, type MessageImage, type Submission, type ThinkingLevel, type TranscriptPage, type Turn } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { inputOf, waitingImages } from './input.js';
@@ -23,6 +23,17 @@ export type ConversationsApi = {
    * so what a subagent leaves running shows where the owner looks. Undefined for one that is not registered.
    */
   rootOf(native: Conversation['id']): Promise<string | undefined>;
+  /**
+   * Attribution for an active tool call in `native`: the root owner conversation, the child conversation (when running
+   * inside a subagent), and the root conversation's currently active `requestId` (if one is running).
+   */
+  activeTurnOf(native: Conversation['id']): Promise<{
+    rootConversationId: string;
+    childConversationId?: string | undefined;
+    rootRequestId?: string | undefined;
+  } | undefined>;
+  /** Public IDs of direct child conversations registered under `parentConversationId`. */
+  childrenOf(parentConversationId: string): Promise<string[]>;
   /** The public metadata of every conversation of the owner's, the archived ones included; children are not listed. */
   list(): Promise<ConversationMetadata[]>;
   /**
@@ -313,6 +324,34 @@ export default defineModule(ctx => {
     return entry?.conversationId;
   }
 
+  async function activeTurnOf(native: Conversation['id']) {
+    const { conversations: entries } = await registry();
+    const byId = new Map(entries.map(item => [item.conversationId, item]));
+    const selfEntry = entries.find(item => item.nativeId === native);
+    if (!selfEntry) return undefined;
+    let rootEntry: Entry | undefined = selfEntry;
+    while (rootEntry?.parent) rootEntry = byId.get(rootEntry.parent);
+    if (!rootEntry) return undefined;
+
+    const rootConv = await harness().conversation(rootEntry.nativeId as Conversation['id'], context);
+    let rootRequestId: string | undefined;
+    if (rootConv) {
+      const turns = await requests(rootConv);
+      rootRequestId = turns.find(item => item.status === 'pending')?.requestId;
+    }
+
+    return {
+      rootConversationId: rootEntry.conversationId,
+      ...(selfEntry.parent ? { childConversationId: selfEntry.conversationId } : {}),
+      ...(rootRequestId ? { rootRequestId } : {}),
+    };
+  }
+
+  async function childrenOf(parentConversationId: string): Promise<string[]> {
+    const { conversations: entries } = await registry();
+    return entries.filter(item => item.parent === parentConversationId).map(item => item.conversationId);
+  }
+
   async function update(update: ConversationUpdate) {
     const { conversation } = await find(update.conversationId);
     const cwd = update.action === 'project' && update.cwd !== null ? await projectDirectory(update.cwd) : null;
@@ -343,6 +382,8 @@ export default defineModule(ctx => {
       resolve: async conversationId => (await find(conversationId, true)).conversation,
       idOf: async native => (await registry()).conversations.find(entry => entry.nativeId === native)?.conversationId,
       rootOf,
+      activeTurnOf,
+      childrenOf,
       list: async () => (await owned()).map(publicEntry),
       async messages(conversationId, after) {
         const { conversation } = await find(conversationId, true);
@@ -436,7 +477,16 @@ export default defineModule(ctx => {
           if (!request) throw new ModuleError('unknown_request');
           return request.status;
         };
-        if (await status() === 'pending') await conversation.abort(context);
+        if (await status() === 'pending') {
+          const childIds = await childrenOf(conversationId);
+          await Promise.all([
+            conversation.abort(context),
+            ...childIds.map(async childId => {
+              const childConv = await find(childId, true).then(found => found.conversation, () => undefined);
+              await childConv?.abort(context).catch(() => {});
+            }),
+          ]);
+        }
         return { requestId, outcome: { status: await status() } };
       },
     }),
@@ -461,6 +511,15 @@ export default defineModule(ctx => {
           if (request.inherited || await submitted(conversation, request.requestId)) continue;
           const images = await waiting.read(request.requestId);
           await conversation.submit({ type: 'input', content: await contentOf(entry, request.message, images, request.files ?? []), requestId: request.requestId }, context);
+        }
+      }
+      // Also resubmit any registered child conversation whose first message never reached Pi Durable before a crash.
+      for (const childEntry of (await registry()).conversations.filter(item => Boolean(item.parent))) {
+        const childFound = await find(childEntry.conversationId, true).catch(() => undefined);
+        if (!childFound) continue;
+        for (const request of (await ledger(childFound.conversation)).requests) {
+          if (request.inherited || await submitted(childFound.conversation, request.requestId)) continue;
+          await childFound.conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
         }
       }
       // Every message is in; what still waits belonged to one that was never admitted.

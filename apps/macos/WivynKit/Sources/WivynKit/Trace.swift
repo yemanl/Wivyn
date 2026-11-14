@@ -2,7 +2,7 @@ import Foundation
 
 /// What kind of step a tool call is in the trace. A name the app does not know (a tool added later) is `.other`.
 public enum StepKind: Equatable, Sendable {
-  case read, write, edit, command, process, grep, find, webSearch, webFetch, memory, todo, ask, plan, mcp, other
+  case read, write, edit, command, process, grep, find, webSearch, webFetch, memory, todo, ask, plan, task, mcp, other
 
   public init(tool name: String) {
     switch name {
@@ -19,6 +19,7 @@ public enum StepKind: Equatable, Sendable {
     case "todo_write": self = .todo
     case "ask_owner": self = .ask
     case "plan_ready": self = .plan
+    case "task": self = .task
     case "tool_search", "tool_call": self = .mcp
     default: self = .other
     }
@@ -96,6 +97,10 @@ public struct Step: Sendable {
     case .todo: ("Update tasks", "Updating tasks")
     case .ask: ("Ask", "Waiting for you")
     case .plan: ("Plan", "Planning")
+    case .task:
+      tool.arguments["kind"]?.string == "explore"
+        ? ("Explore", "Exploring")
+        : ("Delegate", "Delegating")
     case .mcp: tool.name == "tool_search" ? ("Find tools", "Finding tools") : ("Call", "Calling")
     case .other: (tool.name, "Calling \(tool.name)")
     }
@@ -112,6 +117,7 @@ public struct Step: Sendable {
     case .webSearch, .memory: return arguments["query"]?.string ?? ""
     case .webFetch: return Step.address(arguments["url"]?.string ?? "")
     case .mcp: return arguments["name"]?.string ?? arguments["query"]?.string ?? ""
+    case .task: return Step.firstLine(arguments["description"]?.string ?? "")
     case .todo, .ask, .plan: return ""
     case .other:
       guard case .object(let object) = arguments else { return "" }
@@ -154,6 +160,9 @@ public struct Step: Sendable {
     case .todo:
       let todos = self.todos
       return todos.isEmpty ? [] : [StepMeta("\(todos.count { $0.status == .completed })/\(todos.count)")]
+    case .task:
+      let kind = tool.details?["kind"]?.string ?? tool.arguments["kind"]?.string
+      return kind.map { [StepMeta($0)] } ?? []
     default:
       return []
     }
@@ -236,6 +245,9 @@ public struct Step: Sendable {
       case .grep, .find, .webSearch, .memory: count("searched", "time", key)
       case .webFetch: count("opened", "page", step.target)
       case .todo: count("updated tasks", "", "")
+      case .task:
+        if tool.arguments["kind"]?.string == "explore" { count("explored", "time", key) }
+        else { count("delegated", "task", key) }
       case .mcp: tool.name == "tool_search" ? count("searched", "time", key) : count("used", "tool", key)
       case .other: count("used", "tool", key)
       case .ask, .plan: break
