@@ -30,7 +30,7 @@ type EvalResult = Usage & {
 };
 
 const { values } = parseArgs({ options: {
-  task: { type: 'string' }, api: { type: 'string' }, repeat: { type: 'string', default: '1' }, timeout: { type: 'string', default: '20' }, off: { type: 'string' }, keep: { type: 'boolean', default: false },
+  task: { type: 'string' }, api: { type: 'string' }, repeat: { type: 'string', default: '1' }, timeout: { type: 'string', default: '20' }, off: { type: 'string' }, keep: { type: 'boolean', default: false }, preflight: {type:'boolean',default:false},
 } });
 const off = validateOffModules(values.off);
 const model = parseEvalModelEnv(process.env, values.api);
@@ -53,16 +53,27 @@ const output = join(repository, '.evals', new Date().toISOString().replace(/[:.]
 await mkdir(output, { recursive: true });
 const meter = await openMeter(model.baseUrl, model.api);
 const results: EvalResult[] = [];
+let preflight:unknown=null;
 try {
-  for (let repetition = 1; repetition <= repeat; repetition++) {
+  if(values.preflight){
+    const before=meter.usage(),started=Date.now();
+    let models!:import('../apps/core/src/modules/models/index.js').ModelsApi;
+    const {defineModule}=await import('../apps/core/src/runtime/module.js');
+    const probe=await openCore(join(scratch,'preflight'),{off:['title'],env:{WIVYN_MODEL_ENABLED:'1',WIVYN_MODEL_API:model.api,WIVYN_MODEL_BASE_URL:meter.baseUrl,WIVYN_MODEL_ID:model.id,WIVYN_MODEL_API_KEY:model.key},extra:[defineModule(ctx=>({name:'fixture-eval-preflight',start(){models=ctx.use('models');}}))]});
+    try{await models.complete({system:'Reply with OK.',input:'Synthetic availability probe.',maxTokens:16,timeoutMs:30000,signal:new AbortController().signal});preflight={ok:true,elapsedMs:Date.now()-started,usage:meter.since(before)};}
+    catch{preflight={ok:false,elapsedMs:Date.now()-started,blocked:meter.blocked(),usage:meter.since(before)};}
+    finally{await probe.close();}
+  }
+  outer: for (let repetition = 1; repetition <= repeat; repetition++) {
     for (const task of tasks) {
+      if(meter.blocked()||(preflight as {ok?:boolean}|null)?.ok===false)break outer;
       const result = await runTask(task, repetition);
       results.push(result);
       await appendFile(join(output, 'results.jsonl'), `${JSON.stringify(result)}\n`);
       console.log(`${result.passed ? 'pass' : 'FAIL'}  ${task.name.padEnd(20)} ${result.status.padEnd(9)} ${String(result.requests).padStart(3)} requests  ${String(result.toolCalls).padStart(3)} tools  ${result.seconds.toFixed(0).padStart(5)} s`);
     }
   }
-  const summary = summarize(results);
+  const summary = {...summarize(results),preflight,providerBlocked:meter.blocked()};
   await writeFile(join(output, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
   console.log(`\n${summary.passed}/${summary.runs} passed · ${summary.requests} requests · ${summary.toolCalls} tool calls · ${summary.minutes.toFixed(1)} min · tokens in ${summary.inputTokens ?? '?'} / out ${summary.outputTokens ?? '?'}\n${output}`);
 } finally {
@@ -129,6 +140,7 @@ async function finish(core: TestCore, conversationId: string, requestId: string)
   const status = async () => (await core.conversations.snapshot({ conversationId, page: { limit: 0 } })).turns.find(turn => turn.requestId === requestId)?.status ?? 'pending';
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if(meter.blocked()){await core.conversations.cancel({conversationId,requestId});return 'failed';}
     const current = await status();
     if (current !== 'pending') return current;
     await pause(2000);
@@ -156,16 +168,18 @@ async function transcript(core: TestCore, conversationId: string) {
  * protocol reports, streamed or not.
  */
 async function openMeter(target: URL, api: ProviderApi) {
-  const total = { requests: 0, inputTokens: 0, outputTokens: 0 };
-  let reported = false;
+  const total = { requests: 0, inputTokens: 0, outputTokens: 0, reportedRequests:0 };
+  let blocked:number|null=null;
   const server = createServer(async (request, response) => {
     try {
       const body = await readBody(request);
+      if(blocked){response.writeHead(blocked);response.end('{}');return;}
       const headers = new Headers();
       for (const [name, value] of Object.entries(request.headers)) {
         if (typeof value === 'string' && !['host', 'connection', 'content-length', 'accept-encoding'].includes(name)) headers.set(name, value);
       }
       const upstream = await fetch(new URL(request.url ?? '/', target.origin), { method: request.method ?? 'GET', headers, ...body.length ? { body } : {} });
+      if([402,403,429].includes(upstream.status))blocked=upstream.status;
       const completion = isMeteredRequest(request.method, request.url, api);
       if (completion) total.requests++;
       response.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([name]) => !['content-encoding', 'content-length', 'transfer-encoding'].includes(name))));
@@ -173,8 +187,9 @@ async function openMeter(target: URL, api: ProviderApi) {
       const decoder = new TextDecoder();
       if (upstream.body) for await (const part of upstream.body) { response.write(part); if (completion) text += decoder.decode(part, { stream: true }); }
       response.end();
+      if(/insufficient_quota|quota_exceeded|resource_exhausted/i.test(text))blocked=upstream.status;
       const usage = completion ? usageOf(text, api) : undefined;
-      if (usage) { reported = true; total.inputTokens += usage.inputTokens; total.outputTokens += usage.outputTokens; }
+      if (usage) { total.reportedRequests++; total.inputTokens += usage.inputTokens; total.outputTokens += usage.outputTokens; }
     } catch {
       if (!response.headersSent) response.writeHead(502);
       response.end();
@@ -185,11 +200,12 @@ async function openMeter(target: URL, api: ProviderApi) {
   if (!address || typeof address === 'string') throw new Error('The meter has no port.');
   return {
     baseUrl: `http://127.0.0.1:${address.port}${target.pathname.replace(/\/$/, '')}`,
+    blocked:()=>blocked,
     usage: () => ({ ...total }),
     since: (start: typeof total): Usage => ({
       requests: total.requests - start.requests,
-      inputTokens: reported ? total.inputTokens - start.inputTokens : null,
-      outputTokens: reported ? total.outputTokens - start.outputTokens : null,
+      inputTokens: total.reportedRequests-start.reportedRequests===total.requests-start.requests ? total.inputTokens - start.inputTokens : null,
+      outputTokens: total.reportedRequests-start.reportedRequests===total.requests-start.requests ? total.outputTokens - start.outputTokens : null,
     }),
     async close() { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); },
   };

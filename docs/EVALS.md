@@ -339,3 +339,10 @@ Apple M4 / 10 cores / 16 GiB, Darwin 27.2.0, Node 22.22.3; real production hook,
 Official matrix: **18 requests, 1,630,048 input + 14,229 output = 1,644,277 reported tokens**. Calibration/exploration: **28 requests, 2,431,841 input + 19,877 output = 2,451,718 reported tokens**. Combined long-dialogue work: **46 requests, 4,061,889 input + 34,106 output = 4,095,995 reported tokens**, plus two availability probes with unknown usage. Missing usage is not zero. [Official aggregate](../evals/mind/bench/results/compaction-official.json), [calibration/exploration aggregate](../evals/mind/bench/results/compaction-exploratory.json).
 
 The nine official runs meet the zero-degradation gate. Deterministic coverage separately preserves sanitized fallback on timeout, cancellation, storage errors and model failure, one retry, persisted replay and segmented input/output stripping; these error paths always return an own summary. The fixtures test continuation sentinels in synthetic work, not quality on private conversations or every model.
+
+
+## C1 follow-up measurement adapters (WIVYN-153)
+
+`pnpm eval:cache --isolated` uses the exact WIVYN-121 `FILES` and `TURNS` fixtures through a temporary real core/protocol, with raw usage telemetry instead of rounded GUI labels. Pair with `--off memory,emotion,self,pulse`. Missing cache/input numbers remain null. The default GUI command is retained. These adapter changes enable the current source core to be compared without installing a release or touching a channel home. The owner's current Gemini 3.8 Flash replaces the unavailable historical Gemini 4 for both arms; no historical cross-model cache-share comparison is valid.
+
+`pnpm eval --preflight --repeat 2` adds a small availability request before coding. A 402/403/429 or explicit quota error stops new upstream requests and the remaining tasks; partial results and the blocking status remain in the aggregate, and missing request usage is null. Both mind modes run serially with two complete repeats each when the provider stays available.

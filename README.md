@@ -10,7 +10,7 @@ The core is `apps/core`: Node.js + strict TypeScript, Pi Durable/Pi AI and the S
 
 Every conversation has a real computer: Pi Durable's `read`, `write`, `edit` and `bash`, with no approval step. Tools start in the conversation's selected project directory, or the owner's home directory. **The agent can change or delete anything your user account can**; use git and the transcript to recover.
 
-Wivyn's identity and subjectivity base are neutral code constants in `context`; home files do not set her personality. Memory and emotion live in core-owned module SQLite stores coordinated through pulse's changeset log ([ADR-0022](docs/DECISIONS/0022-mind.md)). Local recall and bounded turn thoughts precede a request; queued introspection and explicit remember/revise tools write supported memory afterwards. Skills and configuration remain home files. The old file-memory architecture and native page are removed without import; the new mind page is a later slice.
+Wivyn's identity and subjectivity base are neutral code constants in `context`; home files do not set her personality. Memory, emotion and self live in core-owned module SQLite stores coordinated through pulse's changeset log ([ADR-0022](docs/DECISIONS/0022-mind.md)). Local recall and bounded turn thoughts precede a request; queued introspection and explicit remember/revise tools write supported memory afterwards. Skills and configuration remain home files. The old file-memory architecture and native page are removed without import; the new mind page is a later slice.
 
 ## Storage and recovery
 
@@ -44,3 +44,5 @@ docs/                documentation; start with docs/ARCHITECTURE.md
 ```
 
 [ARCHITECTURE](docs/ARCHITECTURE.md) maps every directory and module and says where to look for a given question. Read [AGENTS.md](AGENTS.md) and the [documentation index](docs/README.md) before contributing. Linear issues define scope.
+
+`pnpm eval:cache --isolated` runs the unchanged twelve-turn WIVYN-121 workload through a temporary real core with exact provider usage telemetry; `--off memory,emotion,self,pulse` supplies the paired mind-off mode. The default command still drives the installed Nightly UI. `pnpm eval --preflight --repeat 2` probes availability first and stops on provider 402/403/429 or an explicit quota error.
