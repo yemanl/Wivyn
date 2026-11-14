@@ -29,6 +29,7 @@ test('activation abstains, follows nonlexical edges/triggers, excludes injected 
     const result = engine.activate(cue('Compiler'));
     const ids = [...result.focus.map(r => r.node.id), ...result.tips.map(t=>t.id)];
     assert.ok(ids.includes('hidden'));
+    assert.ok((await engine.recall({text:'Compiler',limit:20})).length>12, 'explicit recall reaches beyond the pre-turn surface');
     assert.notEqual(result.focus[0]?.node.id, 'hub');
     assert.ok(ids.includes('n14'), 'low-access exploration slot');
     assert.ok(engine.activate(cue('special signal')).focus.some(r => r.node.id === 'triggered'));

@@ -15,7 +15,6 @@ export const activationParameters = Object.freeze({
 });
 const edgeTypes: Record<EdgeKind, number> = { evokes: 1, caused_by: 0.9, refines: 0.8, contradicts: 0.7, relates_to: 0.5, similar_cue: 0.7, co_activated: 1 };
 export type ActivationCue = { text: string; cwd: string | null; mood: Pad; concerns: readonly string[]; exclude: ReadonlySet<string>; now: number };
-const empty = (): Activation => ({ focus: [], tips: [], markers: [] });
 export function activationEngine(store: MemoryStore, parameters: { [K in keyof typeof activationParameters]: number } = activationParameters, clock: () => number = () => 0) {
   if (!Number.isFinite(parameters.mood) || parameters.mood < 0 || parameters.mood > 0.15) throw new Error('mood_coefficient_limit');
   const nodes = new Map<string, MemoryNode>();
@@ -46,7 +45,7 @@ export function activationEngine(store: MemoryStore, parameters: { [K in keyof t
   for (const row of store.db.prepare('SELECT * FROM nodes').all()) update([memoryOp('nodes', row as never)]);
   for (const row of store.db.prepare('SELECT * FROM edges').all()) update([memoryOp('edges', row as never)]);
   store.onChange(update);
-  function activate(cue: ActivationCue): Activation {
+  function rank(cue: ActivationCue): Recalled[] {
     const seeds = store.lexical(cue.text, parameters.seeds);
     if (cue.concerns.length) for (const [id, weight] of store.lexical(cue.concerns.join(' '), parameters.seeds)) seeds.set(id, (seeds.get(id) ?? 0) + weight);
     if (cue.cwd) for (const id of [...(scopes.get(cue.cwd) ?? [])].slice(0, parameters.seeds)) seeds.set(id, (seeds.get(id) ?? 0) + parameters.context);
@@ -55,7 +54,7 @@ export function activationEngine(store: MemoryStore, parameters: { [K in keyof t
     // Scope is only a contextual bias; a matching directory alone must not manufacture relevant memories.
     for (const [id, score] of seeds) if (nodes.get(id)?.scope === cue.cwd && cue.cwd !== null) seeds.set(id, score + parameters.context);
     const selected = [...seeds].filter(([id]) => nodes.get(id)?.status === 'active').sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])).slice(0, parameters.seeds);
-    if (!selected.length || selected[0]![1] < parameters.seedThreshold) return empty();
+    if (!selected.length || selected[0]![1] < parameters.seedThreshold) return [];
     const total = selected.reduce((sum, [, w]) => sum + w, 0);
     const residual = new Map(selected.map(([id,w]) => [id, w / total]));
     const queue = selected.map(([id]) => id);
@@ -76,7 +75,7 @@ export function activationEngine(store: MemoryStore, parameters: { [K in keyof t
       }
     }
     const peak = Math.max(0, ...diffusion.values());
-    if (peak < parameters.diffusionThreshold) return empty();
+    if (peak < parameters.diffusionThreshold) return [];
     const scored: Recalled[] = [];
     for (const [id, value] of diffusion) {
       const node = nodes.get(id);
@@ -91,6 +90,10 @@ export function activationEngine(store: MemoryStore, parameters: { [K in keyof t
       scored.push({ node, score });
     }
     scored.sort((a,b) => b.score - a.score || a.node.id.localeCompare(b.node.id));
+    return scored;
+  }
+  function activate(cue: ActivationCue): Activation {
+    const scored = rank(cue);
     const focus = scored.slice(0, parameters.focus);
     const rest = scored.slice(focus.length);
     const tips = rest.slice(0, parameters.tips);
@@ -102,9 +105,7 @@ export function activationEngine(store: MemoryStore, parameters: { [K in keyof t
   async function recall(query: { text: string; kinds?: readonly MemoryNode['kind'][]; scope?: string; after?: number; before?: number; limit?: number }, signal?: AbortSignal) {
     signal?.throwIfAborted();
     const cue = { text: query.text, cwd: query.scope ?? null, mood: { valence: 0, arousal: 0, dominance: 0 }, concerns: [], exclude: new Set<string>(), now: clock() };
-    const result = activate(cue);
-    const ids = [...result.focus.map(item => item.node.id), ...result.tips.map(item => item.id)];
-    return store.nodes(ids).filter(node => (!query.kinds || query.kinds.includes(node.kind)) && (!query.scope || node.scope === query.scope) && (query.after === undefined || node.createdAt >= query.after) && (query.before === undefined || node.createdAt <= query.before)).slice(0, query.limit ?? 12).map((node, index) => ({ node, score: 1 / (index + 1) }));
+    return rank(cue).filter(({node}) => (!query.kinds || query.kinds.includes(node.kind)) && (!query.scope || node.scope === query.scope) && (query.after === undefined || node.createdAt >= query.after) && (query.before === undefined || node.createdAt <= query.before)).slice(0, query.limit ?? 20);
   }
   function used(input: { used: readonly string[]; injected: ReadonlySet<string>; now: number }): readonly Op[] {
     const confirmed = [...new Set(input.used)].filter(id => input.injected.has(id) && nodes.has(id));
