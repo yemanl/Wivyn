@@ -5,6 +5,8 @@ import { defineTool, defineModule, promptFile, section, Type, ModuleError, type 
 import { memoryFileStore, watchMemory, type MemoryKind } from './files.js';
 import { localDay, localTime, memoryPaths, type MemoryPaths } from './paths.js';
 import { memoryFiles, openSearchIndex, type SearchIndex } from './search.js';
+import { openMemoryStore, type MemoryStore } from './store.js';
+import type { MemoryApi } from './types.js';
 import { guide, promptConstants } from './prompts.js';
 
 /** Characters of each file in the prompt; Vesper keeps the curated files under them (ADR-0018). */
@@ -13,7 +15,7 @@ const HITS = 10;
 /** One line of a memory section: its whitespace collapsed. */
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-export type MemoryApi = {
+export type FileMemoryApi = {
   /** Characters of `USER.md` and of each `MEMORY.md` in the prompt; `replace` refuses text over them. */
   readonly limits: { readonly user: number; readonly memory: number };
   /** Today in local time, as the daily notes name their day: `YYYY-MM-DD`. */
@@ -44,7 +46,7 @@ export type MemoryApi = {
 };
 
 declare module '../../runtime/module.js' {
-  interface ModuleApis { memory: MemoryApi }
+  interface ModuleApis { memory: FileMemoryApi & MemoryApi }
 }
 
 /** The prompt limit of each kind of curated file. */
@@ -65,6 +67,7 @@ export default defineModule(ctx => {
   const clock = () => new Date(ctx.now());
   const paths = (cwd?: string) => memoryPaths(home, cwd, clock());
   let index: SearchIndex | undefined;
+  let mind: MemoryStore;
   let queue = Promise.resolve();
   let watching: ReturnType<typeof watchMemory> | undefined;
   const files = memoryFileStore(home, () => watching?.touched());
@@ -105,7 +108,7 @@ export default defineModule(ctx => {
   }
 
   /** One search at a time: each brings the index up to date before it reads. */
-  function search(query: string, { project, except, limit = HITS }: Parameters<MemoryApi['search']>[1] & object = {}) {
+  function search(query: string, { project, except, limit = HITS }: Parameters<FileMemoryApi['search']>[1] & object = {}) {
     const task = queue.then(async () => {
       if (!index) throw new Error('memory_not_started');
       await index.refresh(await memoryFiles(home), ctx.use('conversations'));
@@ -161,6 +164,14 @@ export default defineModule(ctx => {
       }),
     ],
     tools: [memorySearch, sessionSearch],
+    contributes: { 'pulse.participant': {
+      name: 'memory',
+      validate: (ops, context) => mind.participant.validate(ops, context),
+      conflicts: record => mind.participant.conflicts(record),
+      apply: record => mind.participant.apply(record),
+      appliedThrough: () => mind.participant.appliedThrough(),
+      digest: () => mind.participant.digest(),
+    } },
     methods: serve({ ...contract, methods: {
       files: contract.methods.files, read: contract.methods.read, write: contract.methods.write,
       remove: contract.methods.remove, search: contract.methods.search,
@@ -171,10 +182,11 @@ export default defineModule(ctx => {
       remove: async ({ path }) => { await files.remove(path); return null; },
       search: ({ query, project }) => search(query, { project }),
     }),
-    api: { limits: MEMORY_LIMITS, today: () => localDay(clock()), paths, search, read: files.read, replace, notes, note, log } satisfies MemoryApi,
+    api: { limits: MEMORY_LIMITS, today: () => localDay(clock()), paths, search, read: files.read, replace, notes, note, log, nodes: (ids: readonly string[]) => mind.nodes(ids), unconsolidated: (now: number) => mind.unconsolidated(now) } satisfies FileMemoryApi & MemoryApi,
     async start() {
       for (const folder of ['memory', 'projects']) await mkdir(join(home, folder), { recursive: true, mode: 0o700 });
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });
+      mind = await openMemoryStore(ctx.directory, ctx.now);
       index = await openSearchIndex(join(ctx.directory, 'index.sqlite'));
       watching = watchMemory(home, () => ctx.emit('changed', {}));
     },
@@ -183,6 +195,7 @@ export default defineModule(ctx => {
       watching?.stop();
       watching = undefined;
       index?.close();
+      mind?.close();
       index = undefined;
     },
   };

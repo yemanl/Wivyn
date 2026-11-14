@@ -33,13 +33,7 @@ export type Activation = {
   markers: readonly (Pad & { weight: number })[];
 };
 
-// The file-memory API still owns ModuleApis.memory until its replacement in C1-9.
 export interface MemoryApi {
-  activate(cue: {
-    text: string; cwd: string | null; mood: Pad;
-    concerns: readonly string[]; exclude: ReadonlySet<string>; now: number;
-  }): Activation;
-  recall(query: { text: string; kinds?: readonly NodeKind[]; scope?: string; after?: number; before?: number; limit?: number }, signal?: AbortSignal): Promise<readonly Recalled[]>;
   nodes(ids: readonly string[]): readonly MemoryNode[];
   unconsolidated(now: number): number;
 }

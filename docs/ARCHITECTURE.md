@@ -50,7 +50,7 @@ In install order, which is the order of their prompt sections and tools:
 | Module | What it does | Protocol |
 | --- | --- | --- |
 | `context` | Identity and the neutral subjectivity base (code constants), project instructions (`AGENTS.md`/`CLAUDE.md`) and the environment in every prompt | none |
-| `memory` | Memory files in the prompt; `memory_search` and `session_search` over an FTS index; the memory page's file methods | `memory.ts` |
+| `memory` | SQLite mind graph and participant; existing memory files in the prompt; `memory_search` and `session_search` over an FTS index; the memory page's file methods | `memory.ts` |
 | `tools` | The computer: `read`, `write`, `edit`, `bash`, `find`, `grep`, and files a message `@`-mentions | `tools.ts` |
 | `todo` | `todo_write`, the task list for multi-step work | `todo.ts` |
 | `plan` | Plan mode: only tools that change nothing (plus `task` with `kind: "explore"`), then `plan_ready` hands the plan in | `plan.ts` |
