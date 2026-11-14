@@ -16,6 +16,12 @@ struct ConversationView: View {
       turns: conversation.turns,
       confirmedAnswers: session.confirmedAnswers(for: session.selection)
     )
+    let settledTurnIds = Set(conversation.turns.filter { $0.status != .pending }.map(\.requestId))
+    let lastBlockForTurn: [String: String] = blocks.reduce(into: [:]) { acc, block in
+      if let reqId = block.turnRequestId, settledTurnIds.contains(reqId) {
+        acc[reqId] = block.id
+      }
+    }
     VStack(spacing: 0) {
       if conversation.items.isEmpty {
         StartPage(conversation: conversation)
@@ -41,8 +47,17 @@ struct ConversationView: View {
                 .id("older-history-header")
               }
               ForEach(blocks) { block in
-                blockView(block)
-                  .id(block.id)
+                VStack(alignment: .leading, spacing: 8) {
+                  blockView(block)
+                  if let reqId = block.turnRequestId,
+                     lastBlockForTurn[reqId] == block.id,
+                     let summary = conversation.turnChanges[reqId],
+                     !summary.files.isEmpty
+                  {
+                    TurnChangesNote(summary: summary)
+                  }
+                }
+                .id(block.id)
               }
             }
             .frame(maxWidth: Metrics.column)
@@ -59,12 +74,22 @@ struct ConversationView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
   }
 
   @ViewBuilder
   private func blockView(_ block: TranscriptBlock) -> some View {
     switch block {
-    case .owner(let message): OwnerMessage(message: message).equatable()
+    case .owner(let message):
+      OwnerMessage(
+        message: message,
+        canRewind: !busy && message.requestId != nil,
+        onRewind: {
+          if let reqId = message.requestId {
+            session.openRewind(requestId: reqId)
+          }
+        }
+      )
     case .wivyn(let message): Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
     case .trace(_, let steps, let turnThinking): TraceView(steps: steps, turnThinking: turnThinking).equatable()
     case .ask(let tool): AskCard(step: Step(tool))
@@ -99,17 +124,56 @@ private extension ConversationView {
   }
 }
 
+private extension TranscriptBlock {
+  var turnRequestId: String? {
+    switch self {
+    case .owner(let msg), .wivyn(let msg): msg.requestId
+    case .trace(_, let steps, _):
+      steps.lazy.compactMap { item -> String? in
+        switch item {
+        case .tool(let t): t.requestId
+        case .reasoning(let r): r.requestId
+        case .message(let m): m.requestId
+        case .error(let e): e.requestId
+        case .partial(let p): p.requestId
+        }
+      }.first
+    case .ask(let tool), .plan(let tool): tool.requestId
+    case .failed(_, let reqId): reqId
+    case .stopped: nil
+    }
+  }
+}
+
 /// The owner's words and any attached images/files: set apart by a quiet tinted ground on the right.
-private struct OwnerMessage: View, Equatable {
+private struct OwnerMessage: View {
   let message: TranscriptItem.Message
+  var canRewind = false
+  var onRewind: () -> Void = {}
+  @State private var hovered = false
 
   private var imageCount: Int { message.images ?? 0 }
   private var files: [String] { message.files ?? [] }
   private var hasAttachments: Bool { imageCount > 0 || !files.isEmpty }
 
   var body: some View {
-    HStack {
-      Spacer(minLength: 80)
+    HStack(alignment: .center, spacing: 8) {
+      Spacer(minLength: 72)
+      if canRewind {
+        Button(action: onRewind) {
+          Image(systemName: "arrow.uturn.backward")
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(Palette.ink3)
+            .frame(width: 24, height: 24)
+            .background(Palette.surface.opacity(hovered ? 1 : 0), in: .rect(cornerRadius: 6))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .opacity(hovered ? 1 : 0.01)
+        .help("回退到此轮之前…")
+        .accessibilityLabel("回退到此轮之前")
+        .accessibilityIdentifier("transcript.rewind.\(message.requestId ?? "")")
+      }
       VStack(alignment: .trailing, spacing: 6) {
         if hasAttachments {
           HStack(spacing: 6) {
@@ -142,7 +206,14 @@ private struct OwnerMessage: View, Equatable {
       .padding(.horizontal, 12)
       .padding(.vertical, 8)
       .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
+      .contextMenu {
+        if canRewind {
+          Button("回退到此轮之前…", systemImage: "arrow.uturn.backward", action: onRewind)
+        }
+      }
     }
+    .onHover { hovered = $0 }
+    .animation(Motion.hoverOut, value: hovered)
   }
 
   private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {

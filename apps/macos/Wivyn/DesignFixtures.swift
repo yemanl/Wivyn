@@ -200,7 +200,34 @@ enum DesignFixtures {
     }
     let done = [0, 0, 1, 2, 3, 4][min(stage, 5)]
     let todos = codingTodos.enumerated().map { Todo(content: $1, status: $0 < done ? .completed : $0 == done && reply != codingReply ? .inProgress : .pending) }
-    return Conversation(items: s.items, turns: [Turn(requestId: "r1", message: "", status: .answered), Turn(requestId: "r2", message: "", status: reply == codingReply ? .answered : .pending)], todos: todos)
+    let sampleChanges: [String: TurnChangesSummary] = [
+      "r1": TurnChangesSummary(
+        requestId: "r1",
+        files: [
+          TurnChangedFile(path: "/Users/yem/Developer/Wivyn/apps/core/src/main.ts", displayPath: "apps/core/src/main.ts", action: .modified, addedLines: 2, removedLines: 0, viaSubagent: false, incompleteBaseline: false),
+          TurnChangedFile(path: "/Users/yem/Developer/Wivyn/apps/core/src/runtime/channel.ts", displayPath: "apps/core/src/runtime/channel.ts", action: .created, addedLines: 64, removedLines: 0, viaSubagent: false, incompleteBaseline: false),
+          TurnChangedFile(path: "/Users/yem/Developer/Wivyn/apps/core/src/runtime/serve.ts", displayPath: "apps/core/src/runtime/serve.ts", action: .modified, addedLines: 1, removedLines: 1, viaSubagent: false, incompleteBaseline: false),
+        ],
+        hasUnknownEffects: true
+      ),
+    ]
+    return Conversation(items: s.items, turns: [Turn(requestId: "r1", message: "", status: .answered), Turn(requestId: "r2", message: "", status: reply == codingReply ? .answered : .pending)], todos: todos, turnChanges: sampleChanges)
+  }
+
+  static func rewindPreview(conversationId: String, requestId: String) -> RewindPreview {
+    RewindPreview(
+      conversationId: conversationId,
+      requestId: requestId,
+      previewToken: "sample-preview-token-0001",
+      undoneTurns: requestId == "r1" ? 2 : 1,
+      files: [
+        RewindPreviewFile(path: "/Users/yem/Developer/Wivyn/apps/core/src/main.ts", displayPath: "apps/core/src/main.ts", action: .restore, status: .clean),
+        RewindPreviewFile(path: "/Users/yem/Developer/Wivyn/apps/core/src/runtime/channel.ts", displayPath: "apps/core/src/runtime/channel.ts", action: .delete, status: .clean),
+        RewindPreviewFile(path: "/Users/yem/Developer/Wivyn/apps/macos/Wivyn/CoreCommand.swift", displayPath: "apps/macos/Wivyn/CoreCommand.swift", action: .restore, status: .conflict, reason: .externalEdit),
+      ],
+      hasUnknownEffects: true,
+      hasRunningProcesses: false
+    )
   }
 
   private static func codingScript() -> AsyncStream<Conversation> {

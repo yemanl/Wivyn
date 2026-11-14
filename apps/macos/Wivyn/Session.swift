@@ -8,6 +8,7 @@ struct Conversation {
   var turns: [Turn] = []
   var todos: [Todo] = []
   var plan: PlanState?
+  var turnChanges: [String: TurnChangesSummary] = [:]
   /// What the composer offers: the models, the one this conversation uses and how full its context is.
   var composer: ComposerValue?
   /// The Skills a message can ask for with `/name`.
@@ -15,6 +16,18 @@ struct Conversation {
   /// Whether older transcript items exist before the loaded window (`Snapshot.page.before != nil`).
   var hasMoreHistory = false
   var isLoadingOlder = false
+}
+
+struct RewindSheetState: Equatable {
+  var conversationId: ConversationId
+  var requestId: String
+  var operationId: String
+  var loading = true
+  var applying = false
+  var preview: RewindPreview?
+  var mode: RewindMode = .conversationAndFiles
+  var decisions: [String: RewindConflictDecision] = [:]
+  var error: String?
 }
 
 /// What the page shows: a conversation, the memory page, or settings, which also take the sidebar.
@@ -71,6 +84,7 @@ final class Session {
         finished.remove(selection)
       }
       guard selection != oldValue else { return }
+      rewindSheet = nil
       if let selection {
         consumePendingDraft(into: selection)
       }
@@ -89,6 +103,7 @@ final class Session {
   var searching = false
   var query = ""
   var renaming: ConversationId?
+  var rewindSheet: RewindSheetState?
   private(set) var core: Core?
   /// Sample data instead of a core: `-design YES`.
   let design = UserDefaults.standard.bool(forKey: "design")
@@ -299,6 +314,17 @@ final class Session {
         conversation.todos = todos.todos
       }
       wakePoll(refreshSnapshot: false)
+      return
+    }
+    if let payload = event.decode(Modules.Changes.ChangedEvent.self),
+      payload.conversationId == selection
+    {
+      let token = fence.token()
+      if let list = try? await core.call(Modules.Changes.List.self, .init(conversationId: payload.conversationId)),
+        isCurrent(core, token)
+      {
+        conversation.turnChanges = Dictionary(uniqueKeysWithValues: list.turns.map { ($0.requestId, $0) })
+      }
       return
     }
     if let payload = event.decode(Modules.Plan.ChangedEvent.self),
@@ -701,6 +727,7 @@ final class Session {
     let snapshot = try? await activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId))
     var todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
     var plan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
+    var turnChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
     let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId))
     let skills = try? await activeCore.call(Modules.Skills.List.self, .init(conversationId: conversationId))
     guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
@@ -712,6 +739,9 @@ final class Session {
       }
       if let freshPlan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId)) {
         plan = freshPlan
+      }
+      if let freshChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId)) {
+        turnChanges = freshChanges
       }
       guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
     }
@@ -731,6 +761,7 @@ final class Session {
       turns: transcriptState.turns,
       todos: todos?.todos ?? [],
       plan: plan,
+      turnChanges: Dictionary(uniqueKeysWithValues: (turnChanges?.turns ?? []).map { ($0.requestId, $0) }),
       composer: composer,
       skills: skills ?? [],
       hasMoreHistory: transcriptState.hasMoreHistory,
@@ -835,12 +866,16 @@ final class Session {
     if settled || refreshState || toolsChanged {
       let todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
       let plan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
+      let turnChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
       let composer = (settled || refreshState)
         ? (try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId)))
         : nil
       let latestReadiness = settled ? (try? await activeCore.call(Modules.Models.Readiness.self)) : nil
       guard isCurrent(activeCore, token) else { return }
       if let todos { conversation.todos = todos.todos }
+      if let turnChanges {
+        conversation.turnChanges = Dictionary(uniqueKeysWithValues: turnChanges.turns.map { ($0.requestId, $0) })
+      }
       if let plan {
         conversation.plan = plan
         interactions[conversationId, default: .init()].reconcile(
@@ -1706,6 +1741,141 @@ final class Session {
         guard self.isCurrentConnection(activeCore, connectionGen) else { return }
         self.projectError(error)
       }
+    }
+  }
+
+  // MARK: Rewind (WIVYN-110 / WIVYN-115)
+
+  func openRewind(requestId: String) {
+    guard let conversationId = selection else { return }
+    let opId = UUID().uuidString.lowercased()
+    rewindSheet = RewindSheetState(
+      conversationId: conversationId,
+      requestId: requestId,
+      operationId: opId,
+      loading: true
+    )
+
+    if design {
+      let samplePreview = DesignFixtures.rewindPreview(conversationId: conversationId, requestId: requestId)
+      var defaults: [String: RewindConflictDecision] = [:]
+      for file in samplePreview.files where file.status == .conflict {
+        defaults[file.path] = .skip
+      }
+      rewindSheet?.preview = samplePreview
+      rewindSheet?.decisions = defaults
+      rewindSheet?.loading = false
+      return
+    }
+
+    guard let activeCore = core else {
+      rewindSheet?.loading = false
+      rewindSheet?.error = "核心暂不可用。"
+      return
+    }
+    let token = fence.token()
+    Task { [weak self] in
+      guard let self else { return }
+      do {
+        let preview = try await activeCore.call(
+          Modules.Rewind.Preview.self,
+          .init(conversationId: conversationId, requestId: requestId)
+        )
+        guard self.isCurrent(activeCore, token),
+              self.rewindSheet?.operationId == opId
+        else { return }
+        var defaults: [String: RewindConflictDecision] = [:]
+        for file in preview.files where file.status == .conflict {
+          defaults[file.path] = .skip
+        }
+        self.rewindSheet?.preview = preview
+        self.rewindSheet?.decisions = defaults
+        self.rewindSheet?.mode = preview.files.isEmpty ? .conversationOnly : .conversationAndFiles
+        self.rewindSheet?.loading = false
+      } catch {
+        guard self.isCurrent(activeCore, token),
+              self.rewindSheet?.operationId == opId
+        else { return }
+        self.rewindSheet?.loading = false
+        self.rewindSheet?.error = Self.rewindErrorMessage(error)
+      }
+    }
+  }
+
+  func closeRewind() {
+    guard rewindSheet?.applying != true else { return }
+    rewindSheet = nil
+  }
+
+  func confirmRewind() {
+    guard var sheet = rewindSheet, !sheet.applying, let preview = sheet.preview else { return }
+    sheet.applying = true
+    sheet.error = nil
+    rewindSheet = sheet
+
+    if design {
+      Task { @MainActor [weak self] in
+        try? await Task.sleep(for: .milliseconds(250))
+        self?.rewindSheet = nil
+      }
+      return
+    }
+
+    guard let activeCore = core else {
+      rewindSheet?.applying = false
+      rewindSheet?.error = "核心暂不可用。"
+      return
+    }
+    let connectionGen = fence.connection
+    Task { [weak self] in
+      guard let self else { return }
+      do {
+        let result = try await activeCore.call(
+          Modules.Rewind.Apply.self,
+          .init(
+            operationId: sheet.operationId,
+            conversationId: sheet.conversationId,
+            requestId: sheet.requestId,
+            previewToken: preview.previewToken,
+            mode: sheet.mode,
+            conflictDecisions: sheet.mode == .conversationAndFiles ? sheet.decisions : nil
+          )
+        )
+        guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+        self.rewindSheet = nil
+        _ = try? await self.reload(from: activeCore, connectionGeneration: connectionGen)
+        self.selection = result.forkedConversationId
+      } catch {
+        guard self.isCurrentConnection(activeCore, connectionGen),
+              self.rewindSheet?.operationId == sheet.operationId
+        else { return }
+        self.rewindSheet?.applying = false
+        self.rewindSheet?.error = Self.rewindErrorMessage(error)
+        // Refresh preview automatically if disk changed while the sheet was open.
+        if (error as? CoreError)?.code == "stale_preview",
+           let refreshed = try? await activeCore.call(
+             Modules.Rewind.Preview.self,
+             .init(conversationId: sheet.conversationId, requestId: sheet.requestId)
+           )
+        {
+          var nextDecisions = self.rewindSheet?.decisions ?? [:]
+          for file in refreshed.files where file.status == .conflict && nextDecisions[file.path] == nil {
+            nextDecisions[file.path] = .skip
+          }
+          self.rewindSheet?.preview = refreshed
+          self.rewindSheet?.decisions = nextDecisions
+        }
+      }
+    }
+  }
+
+  private static func rewindErrorMessage(_ error: Error) -> String {
+    switch (error as? CoreError)?.code {
+    case "conversation_busy": "这一轮还在运行，等它停下后再回退。"
+    case "stale_preview": "磁盘文件或对话刚刚发生了新变化，已为你刷新预览，请再确认一次。"
+    case "unresolved_conflicts": "请先为外部修改过的文件选择保留或覆盖。"
+    case "unknown_request": "找不到要回退到的那一轮。"
+    default: "回退未能完成：\((error as? CoreError)?.code ?? error.localizedDescription)"
     }
   }
 }

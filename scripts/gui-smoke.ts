@@ -3,14 +3,14 @@
  * Launches the isolated `UITest` build (`app.wivyn.Wivyn.uitest`) in the background (`delivery_mode: "background"`,
  * zero focus steal) against a deterministic loopback OpenAI-compatible fixture server and temporary `home`/`data`/`cwd`
  * directories, verifying first-run model setup, channel-isolated Skill draft paths, streaming, stop/cancel, failure +
- * retry, conversation switching, `USER.md` editing, and clean quit + relaunch recovery.
+ * retry, conversation switching, turn changes + rewind, `USER.md` editing, and clean quit + relaunch recovery.
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -112,7 +112,7 @@ function alive(pid: number): boolean {
   }
 }
 
-async function startFixtureGateway() {
+async function startFixtureGateway(rewindTarget: string) {
   let turn3FailedOnce = false;
   const heldResponses = new Set<ServerResponse>();
 
@@ -146,6 +146,18 @@ async function startFixtureGateway() {
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    if (lastUserText.includes('TURN-5')) {
+      if (body.messages?.at(-1)?.role === 'tool') {
+        res.write(chunk({ role: 'assistant', content: '已写好 note.txt。' }));
+        res.write(chunk({}, 'stop'));
+      } else {
+        const args = JSON.stringify({ path: rewindTarget, content: 'smoke-v1\n' });
+        res.write(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_rewind', type: 'function', function: { name: 'write', arguments: args } }] }));
+        res.write(chunk({}, 'tool_calls'));
+      }
+      res.end('data: [DONE]\n\n');
+      return;
+    }
     if (lastUserText.includes('TURN-2')) {
       res.write(chunk({ role: 'assistant', content: '正在写到一半…' }));
       heldResponses.add(res);
@@ -186,7 +198,10 @@ await mkdir(homeDir, { recursive: true });
 await mkdir(dataDir, { recursive: true });
 await mkdir(cwdDir, { recursive: true });
 
-const gateway = await startFixtureGateway();
+// Real path, so the absolute tool path never crosses the `/var` → `/private/var` symlink.
+const rewindTarget = join(await realpath(cwdDir), 'note.txt');
+await writeFile(rewindTarget, 'smoke-v0\n');
+const gateway = await startFixtureGateway(rewindTarget);
 const appPath = await resolveUITestAppPath();
 let currentPid = 0;
 
@@ -390,6 +405,39 @@ try {
   await sendComposerMessage(pid, windowId, 'TURN-4');
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('第二段会话的独立回复。'), 'Turn 4 reply in second conversation', 10_000);
 
+  // 6b. A turn that writes a file shows its change summary, and rewinding before it restores the file in a fork.
+  await sendComposerMessage(pid, windowId, 'TURN-5');
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('已写好 note.txt。'), 'Turn 5 reply after write', 10_000);
+  assert.equal(await readFile(rewindTarget, 'utf8'), 'smoke-v1\n', 'Turn 5 wrote the file');
+  const { value: turn5Id } = await waitForWindow(
+    pid,
+    windowId,
+    s => /\bid=transcript\.turnChanges\.(\S+?)(?:\s|\])/.exec(s.tree_markdown ?? '')?.[1],
+    'turn changes summary',
+    8_000,
+  );
+  await clickId(pid, windowId, `transcript.rewind.${turn5Id}`, 5_000);
+  const { state: rewindSheet } = await waitForWindow(
+    pid,
+    windowId,
+    s => findTokenById(s, 'rewind.confirm', true) && (s.tree_markdown ?? '').includes('恢复原内容') ? true : null,
+    'rewind preview',
+    8_000,
+  );
+  assert.ok((rewindSheet.tree_markdown ?? '').includes('note.txt'), 'Rewind preview lists the written file');
+  await clickId(pid, windowId, 'rewind.confirm', 5_000);
+  await waitForWindow(
+    pid,
+    windowId,
+    s => {
+      const md = s.tree_markdown ?? '';
+      return md.includes('第二段会话的独立回复。') && !md.includes('已写好 note.txt。') && !findTokenById(s, 'rewind.confirm') ? true : null;
+    },
+    'forked conversation before Turn 5',
+    10_000,
+  );
+  assert.equal(await readFile(rewindTarget, 'utf8'), 'smoke-v0\n', 'Rewind restored the file');
+
   // 7. Memory USER.md edit & persistence.
   await clickId(pid, windowId, 'sidebar.memory', 5_000);
   const { state: memNow } = await waitForWindow(
@@ -425,7 +473,7 @@ try {
 
   await quitAppCleanly(pid, windowId);
   currentPid = 0;
-  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, memory edit, and relaunch recovery verified in background.');
+  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, memory edit, and relaunch recovery verified in background.');
 } finally {
   if (currentPid && alive(currentPid)) {
     try { process.kill(currentPid, 'SIGTERM'); } catch {}

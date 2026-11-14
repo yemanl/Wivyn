@@ -54,6 +54,8 @@ In install order, which is the order of their prompt sections and tools:
 | `plan` | Plan mode: only tools that change nothing (plus `task` with `kind: "explore"`), then `plan_ready` hands the plan in | `plan.ts` |
 | `ask` | `ask_owner`, a question the owner answers durably | `ask.ts` |
 | `task` | `task`, single-level `explore` and `general` subagents in child conversations | `task.ts` |
+| `changes` | Per-turn file baselines, post-states and bounded content-addressed blobs | `changes.ts` |
+| `rewind` | Coordinated file restore and conversation fork before a chosen message | `rewind.ts` |
 | `mcp` | MCP servers from `mcp.json`, with deferred tool discovery | `mcp.ts` |
 | `web` | `web_fetch`, `web_search`, and web search settings (`web.json`) | `web.ts` |
 | `skills` | File Skills from `~/.wivyn/skills` and a project's `.agents/skills` | `skills.ts` |

@@ -321,3 +321,271 @@ private struct Progress: View {
     .frame(width: 11, height: 11)
   }
 }
+
+// MARK: Turn file changes & Rewind (WIVYN-110 / WIVYN-115)
+
+/// A restrained one-line summary of the files a settled turn modified, opening onto concise file rows on request
+/// without adding a heavy IDE diff pane to the reading column (`PRODUCT.md`).
+struct TurnChangesNote: View {
+  let summary: TurnChangesSummary
+  @State private var open = false
+
+  private var totalAdded: Int { summary.files.reduce(0) { $0 + $1.addedLines } }
+  private var totalRemoved: Int { summary.files.reduce(0) { $0 + $1.removedLines } }
+
+  var body: some View {
+    if !summary.files.isEmpty {
+      VStack(alignment: .leading, spacing: 0) {
+        Button { open.toggle() } label: {
+          HStack(spacing: 7) {
+            Image(systemName: "doc.badge.gearshape")
+              .font(.system(size: 10.5))
+              .foregroundStyle(Palette.ink4)
+            Text("改了 \(summary.files.count) 个文件")
+              .font(.system(size: Metrics.meta))
+              .foregroundStyle(Palette.ink3)
+            if totalAdded > 0 {
+              Text("+\(totalAdded)")
+                .font(.system(size: Metrics.meta, design: .monospaced))
+                .foregroundStyle(Palette.moss)
+            }
+            if totalRemoved > 0 {
+              Text("−\(totalRemoved)")
+                .font(.system(size: Metrics.meta, design: .monospaced))
+                .foregroundStyle(Palette.roseInk)
+            }
+            Image(systemName: "chevron.right")
+              .font(.system(size: 7.5, weight: .semibold))
+              .foregroundStyle(Palette.ink4)
+              .rotationEffect(.degrees(open ? 90 : 0))
+            Spacer(minLength: 0)
+          }
+          .frame(height: 22)
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("transcript.turnChanges.\(summary.requestId)")
+
+        if open {
+          VStack(alignment: .leading, spacing: 5) {
+            ForEach(summary.files, id: \.path) { file in
+              HStack(spacing: 8) {
+                Tag(
+                  text: file.action.label,
+                  tone: file.action == .deleted ? Palette.roseInk : file.action == .created ? Palette.moss : Palette.ink3
+                )
+                Text(file.displayPath)
+                  .font(.system(size: Metrics.meta, design: .monospaced))
+                  .foregroundStyle(Palette.ink2)
+                  .lineLimit(1)
+                  .truncationMode(.middle)
+                if file.viaSubagent {
+                  Tag(text: "子任务")
+                }
+                Spacer(minLength: 8)
+                if file.addedLines > 0 {
+                  Text("+\(file.addedLines)")
+                    .font(.system(size: Metrics.meta, design: .monospaced))
+                    .foregroundStyle(Palette.moss)
+                }
+                if file.removedLines > 0 {
+                  Text("−\(file.removedLines)")
+                    .font(.system(size: Metrics.meta, design: .monospaced))
+                    .foregroundStyle(Palette.roseInk)
+                }
+              }
+            }
+            if summary.hasUnknownEffects {
+              Text("这一轮还执行了终端命令，可能包含未在此列出的其他改动。")
+                .font(.system(size: Metrics.meta))
+                .foregroundStyle(Palette.ink4)
+                .padding(.top, 2)
+            }
+          }
+          .padding(.horizontal, 10)
+          .padding(.vertical, 8)
+          .background(Palette.well, in: .rect(cornerRadius: 8))
+          .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line, lineWidth: 0.5))
+          .padding(.top, 4)
+          .transition(.mist(blur: 4, y: -4))
+        }
+      }
+      .animation(Motion.reveal ?? Motion.leave, value: open)
+    }
+  }
+}
+
+private extension TurnChangedFile.Action {
+  var label: String {
+    switch self {
+    case .created: "新建"
+    case .modified: "修改"
+    case .deleted: "删除"
+    }
+  }
+}
+
+extension RewindMode: @retroactive Identifiable {
+  public var id: Self { self }
+  var label: String {
+    switch self {
+    case .conversationAndFiles: "恢复文件并分叉对话"
+    case .conversationOnly: "仅分叉对话"
+    }
+  }
+}
+
+extension RewindConflictDecision: @retroactive Identifiable {
+  public var id: Self { self }
+  var label: String {
+    switch self {
+    case .skip: "保留现状"
+    case .overwrite: "还原覆盖"
+    }
+  }
+}
+
+struct RewindSheet: View {
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    if let current = session.rewindSheet {
+      let modeBinding = Binding<RewindMode>(
+        get: { session.rewindSheet?.mode ?? current.mode },
+        set: { session.rewindSheet?.mode = $0 }
+      )
+      VStack(alignment: .leading, spacing: 0) {
+        Text("回退到此轮之前")
+          .font(Typeface.display(17))
+          .tracking(0.5)
+          .foregroundStyle(Palette.ink)
+        Text("从这条消息之前分叉出一段新对话继续，原来的对话会完整保留。")
+          .font(.system(size: Metrics.label))
+          .foregroundStyle(Palette.ink3)
+          .padding(.top, 6)
+          .padding(.bottom, 16)
+
+        if current.loading {
+          HStack(spacing: 8) {
+            Spinner(size: 11)
+            Text("正在核对文件与轮次状态…")
+              .font(.system(size: Metrics.label))
+              .foregroundStyle(Palette.ink3)
+          }
+          .padding(.vertical, 24)
+        } else if let preview = current.preview {
+          VStack(alignment: .leading, spacing: 12) {
+            Choice(options: RewindMode.allCases, selection: modeBinding) { Text($0.label) }
+
+            if current.mode == .conversationAndFiles {
+              if preview.hasUnknownEffects || preview.hasRunningProcesses {
+                Banner(
+                  symbol: "exclamationmark.circle",
+                  text: preview.hasRunningProcesses
+                    ? "当前仍有后台进程在运行，回退文件后可能被后台进程再次写入。"
+                    : "被撤回的轮次执行过终端命令，未经过文件工具的外部改动不会被自动撤回。"
+                )
+              }
+
+              if preview.files.isEmpty {
+                Text("这 \(preview.undoneTurns) 轮没有需要恢复的受追踪文件改动，确认后将直接分叉对话。")
+                  .font(.system(size: Metrics.label))
+                  .foregroundStyle(Palette.ink3)
+                  .padding(.vertical, 6)
+              } else {
+                ScrollView {
+                  VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(preview.files.enumerated()), id: \.element.path) { idx, file in
+                      if idx > 0 { Hairline() }
+                      rewindFileRow(file)
+                    }
+                  }
+                  .padding(.horizontal, 10)
+                  .background(Palette.paper, in: .rect(cornerRadius: 9))
+                  .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line, lineWidth: 0.5))
+                }
+                .frame(maxHeight: 220)
+              }
+            } else {
+              Text("磁盘上的文件保持现在这样不动，只从这 \(preview.undoneTurns) 轮之前分叉出新对话。")
+                .font(.system(size: Metrics.label))
+                .foregroundStyle(Palette.ink3)
+                .padding(.vertical, 6)
+            }
+          }
+        }
+
+        if let error = current.error {
+          Text(error)
+            .font(.system(size: Metrics.meta))
+            .foregroundStyle(Palette.roseInk)
+            .padding(.top, 10)
+        }
+
+        Hairline().padding(.top, 16).padding(.bottom, 12).padding(.horizontal, -22)
+        HStack(spacing: 8) {
+          Spacer()
+          Button("取消") { session.closeRewind() }
+            .buttonStyle(QuietButton())
+            .disabled(current.applying)
+          Button {
+            session.confirmRewind()
+          } label: {
+            HStack(spacing: 6) {
+              if current.applying { Spinner(size: 10) }
+              Text(current.applying ? "正在回退…" : "确认回退")
+            }
+          }
+          .buttonStyle(PrimaryButton())
+          .keyboardShortcut(.defaultAction)
+          .disabled(current.loading || current.applying || current.preview == nil)
+          .opacity(current.loading || current.applying || current.preview == nil ? 0.45 : 1)
+          .accessibilityIdentifier("rewind.confirm")
+        }
+      }
+      .padding(.horizontal, 22)
+      .padding(.top, 20)
+      .padding(.bottom, 14)
+      .frame(width: 520)
+    }
+  }
+
+  @ViewBuilder
+  private func rewindFileRow(_ file: RewindPreviewFile) -> some View {
+    let decisionBinding = Binding<RewindConflictDecision>(
+      get: { session.rewindSheet?.decisions[file.path] ?? .skip },
+      set: { session.rewindSheet?.decisions[file.path] = $0 }
+    )
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
+        Text(file.displayPath)
+          .font(.system(size: Metrics.meta, design: .monospaced))
+          .foregroundStyle(Palette.ink)
+          .lineLimit(1)
+          .truncationMode(.middle)
+        Spacer(minLength: 8)
+        switch file.status {
+        case .clean:
+          Tag(
+            text: file.action == .delete ? "删除新建文件" : "恢复原内容",
+            tone: file.action == .delete ? Palette.roseInk : Palette.moss
+          )
+        case .conflict:
+          Tag(text: "外部已修改", tone: Palette.roseInk, ground: Palette.roseSoft)
+        case .incomplete:
+          Tag(text: "基线不完整 · 跳过", tone: Palette.ink4)
+        }
+      }
+      if file.status == .conflict {
+        HStack {
+          Text("此后在外部改过：")
+            .font(.system(size: Metrics.meta))
+            .foregroundStyle(Palette.ink3)
+          Spacer()
+          Choice(options: RewindConflictDecision.allCases, selection: decisionBinding) { Text($0.label) }
+        }
+      }
+    }
+    .padding(.vertical, 9)
+  }
+}

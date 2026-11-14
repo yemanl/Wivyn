@@ -37,6 +37,8 @@ A built-in module's methods and events are declared once in `packages/protocol/s
 | `memory` | The core | `files`, `read`, `write`, `remove`, `search` | `changed` |
 | `todo` | The core | `read` | `changed` |
 | `plan` | The core | `read`, `set` | `changed` |
+| `changes` | The core | `list` | `changed` |
+| `rewind` | The core | `preview`, `apply` | |
 | `processes` | The core | `list`, `output`, `kill` | `changed`, `output` |
 | `tools` | The core | `files` | |
 | `desktop` | The app | `chooseDirectory`, `openLink` | |
@@ -174,6 +176,12 @@ A `plan_ready` call is an ordinary `tool` item. Its `arguments` follow `PlanArgu
 ## Subagents (`task`, WIVYN-109)
 
 A `task` call (`TaskArgumentsSchema` in [task.ts](../packages/protocol/src/modules/task.ts): `{ kind: 'explore' | 'general', description, prompt }`) runs a single-level Pi Durable child conversation owned by the tool call and records `TaskDetailsSchema` (`{ conversationId, kind }`) on the tool item as soon as it starts. Child conversations are excluded from `conversations.list` and `session_search` indexing, and appear inline in the parent turn's trace with their `kind`, `description` and returned report.
+
+## Turn changes and rewind (WIVYN-110)
+
+`changes.list({ conversationId })` ([changes.ts](../packages/protocol/src/modules/changes.ts)) returns `{ conversationId, turns }`, one `TurnChangesSummary` (`{ requestId, files, hasUnknownEffects }`) per turn with controlled file changes or `unknown`-effect commands; `changes.changed` announces updates.
+
+`rewind.preview({ conversationId, requestId })` ([rewind.ts](../packages/protocol/src/modules/rewind.ts)) compares current disk state against each file's expected `postState` across `requestId` and later turns, returning `{ conversationId, requestId, previewToken, undoneTurns, files, hasUnknownEffects, hasRunningProcesses }` (`status`: `clean` | `conflict` | `incomplete`). `rewind.apply({ operationId, conversationId, requestId, previewToken, mode, conflictDecisions? })` validates `previewToken` and per-path decisions under `conversations.withMutationLock` and `changes.withPathLocks`, restores/deletes files via an idempotent journal (`RewindJournalDoc`), forks a new conversation before `requestId` while keeping the original intact, and selects the fork.
 
 ## Background processes (WIVYN-72)
 
