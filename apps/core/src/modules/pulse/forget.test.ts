@@ -137,3 +137,28 @@ test('forgetting removes all siblings, edits their other conversation injections
     assert.equal(memory.blocked([{conversationId:source,requestId:'other-turn'}]),false);
   }finally{graph.close();journal.close();await core.close();await server.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('a sibling committed while context planning awaits joins the final forgetting changeset',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-forget-concurrent-'));
+ let pulse!:PulseApi,memory!:MemoryApi,installRace!:(fn:()=>Promise<void>)=>void;
+ const server=await gateway((_body,res)=>{res.writeHead(200,{'Content-Type':'text/event-stream'});res.end(streamed('Synthetic answer.'));});
+ const core=await openCore(root,{env:server.env(),now:()=>1000,extra:[defineModule(ctx=>({name:'fixture-concurrent-forget',start(){
+  pulse=ctx.use('pulse');memory=ctx.use('memory');const conversations=ctx.use('conversations'),requestEntry=conversations.requestEntry;
+  let race:(()=>Promise<void>)|undefined;
+  installRace=fn=>{race=fn;};
+  conversations.requestEntry=async(...args)=>{const run=race;race=undefined;await run?.();return requestEntry(...args);};
+ }}))]});
+ const graph=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
+ try{
+  const id=await core.root(),source=randomUUID();
+  const say=async(requestId:string)=>{await core.conversations.submit({schemaVersion:1,conversationId:id,requestId,message:'Recall orchard.'});await settled(core,id);};
+  await say(source);
+  const ops=(nodeId:string)=>[memoryOp('nodes',nodeRow(nodeId,{kind:'concept',title:'orchard',when_to_recall:'orchard'})),memoryOp('triggers',{term:'orchard',node_id:nodeId}),memoryOp('evidence',{node_id:nodeId,conversation_id:id,request_id:source,role:'owner',quote:'Recall orchard.',start:0,end:15})];
+  await pulse.commit({origin:'owner',summary:'Initial synthetic fact',ops:ops('initial')});await say(randomUUID());
+  installRace(async()=>{await pulse.commit({origin:'turn',turn:{conversationId:id,requestId:source},summary:'Concurrent evidence sibling',ops:ops('concurrent')});});
+  const result=await pulse.forget({nodeId:'initial'});
+  assert.deepEqual(result.rejected,[]);assert.deepEqual(new Set(result.nodeIds),new Set(['initial','concurrent']));
+  assert.equal(memory.nodes(result.nodeIds).length,0);
+  assert.equal(graph.prepare("SELECT count(*) AS n FROM nodes n JOIN evidence e ON n.id=e.node_id JOIN tombstones t JOIN json_each(t.spans) s ON e.conversation_id=json_extract(s.value,'$[0]') AND e.request_id=json_extract(s.value,'$[1]') WHERE n.status='active'").get()!.n,0);
+ }finally{await core.close();graph.close();await server.close();await rm(root,{recursive:true,force:true});}
+});

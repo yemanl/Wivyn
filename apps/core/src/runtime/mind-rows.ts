@@ -22,13 +22,13 @@ export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Recor
     const row = db.prepare(`SELECT * FROM ${op.op} WHERE ${config.keys.map(k => `${k}=?`).join(' AND ')}`).get(...key(op));
     return row ? row as MindValue : null;
   }
+  // Committed history predates schema removals; only pre-log validation can require the current column set.
   function write(op: Op) {
     const config = table(op);
     const keys = key(op);
     if (op.after === null) { db.prepare(`DELETE FROM ${op.op} WHERE ${config.keys.map(k => `${k}=?`).join(' AND ')}`).run(...keys); return; }
     if (typeof op.after !== 'object' || Array.isArray(op.after)) throw new Error('invalid_row');
     const row = op.after as Record<string, MindValue>;
-    if (canonical(Object.keys(row).sort()) !== canonical([...config.columns].sort())) throw new Error('invalid_row_columns');
     if (canonical(config.keys.map(k => row[k])) !== canonical(keys)) throw new Error('object_key_mismatch');
     const values = config.columns.map(k => {
       const v = row[k];
@@ -40,6 +40,7 @@ export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Recor
     const update = config.columns.filter(k => !config.keys.includes(k));
     db.prepare(`INSERT INTO ${op.op} (${config.columns.join(',')}) VALUES (${config.columns.map(() => '?').join(',')}) ON CONFLICT (${config.keys.join(',')}) ${update.length ? `DO UPDATE SET ${update.map(k => `${k}=excluded.${k}`).join(',')}` : 'DO NOTHING'}`).run(...values);
   }
+  const currentImage=(op:Op,value:MindValue):MindValue=>value!==null&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).filter(([key])=>table(op).columns.includes(key))):value;
   const digest = () => hash(Object.fromEntries(Object.entries(tables).map(([name, config]) => [name, db.prepare(`SELECT * FROM ${name} ORDER BY ${config.keys.join(',')}`).all()])));
   const participant: MindParticipant = {
     name,
@@ -54,6 +55,7 @@ export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Recor
             const id = `${op.op}:${op.id}`;
             if (seen.has(id)) throw new Error('duplicate_object');
             seen.add(id);
+            if(op.after!==null&&typeof op.after==='object'&&!Array.isArray(op.after)&&canonical(Object.keys(op.after).sort())!==canonical([...table(op).columns].sort()))throw new Error('invalid_row_columns');
             if (canonical(read(op)) !== canonical(op.before)) throw new Error('stale_before');
             write(op);
             db.exec('RELEASE mind_operation');
@@ -67,7 +69,7 @@ export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Recor
     },
     conflicts(record) {
       const ops = record.ops.filter(op => op.module === name);
-      const rejected: Rejection[] = ops.flatMap(op => canonical(read(op)) === canonical(op.after) ? [] : [{ op, reason: 'state_differs' }]);
+      const rejected: Rejection[] = ops.flatMap(op => canonical(read(op)) === canonical(currentImage(op,op.after)) ? [] : [{ op, reason: 'state_differs' }]);
       // A later dependent row must also prevent removal of the row it references.
       for (const op of ops) if (op.before === null && op.after !== null && !rejected.some(r => r.op === op)) {
         const row = op.after as Record<string, MindValue>;

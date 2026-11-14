@@ -45,32 +45,37 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: Return
     return ctx.use('conversations').withMutationLock(async () => {
       await recover();
       const memory = ctx.use('memory');
-      const initial = memory.forgetting(target, ctx.now());
-      const ids = new Set(initial.nodeIds);
-      const edits: Op[] = [];
-      for (const row of db.prepare('SELECT * FROM injections ORDER BY rowid').all()) {
-        const nodes = JSON.parse(String(row.node_ids)) as string[];
-        if (!nodes.some(id => ids.has(id))) continue;
-        const conversationId = String(row.conversation_id), requestId = String(row.request_id);
-        const native = await ctx.use('conversations').resolve(conversationId);
-        const entryId = await ctx.use('conversations').requestEntry(conversationId, requestId);
-        const entry = (await native.context(context)).entries.find(entry => entry.id === entryId);
-        const content = removeNodes(String(row.content), ids);
-        const messages = (entry?.model ?? []).map(message => message.role === 'user' && Array.isArray(message.content) ? {
-          ...message, content: message.content.map((block,index) => index > 0 && block.type === 'text' && block.text.startsWith('<inner>') ? { ...block, text: content } : block),
-        } : message);
-        edits.push({ module: 'pulse', op: 'context_edits', id: JSON.stringify([randomUUID()]), before: null, after: null });
-        const op = edits.at(-1)!;
-        op.after = { id: JSON.parse(op.id)[0], conversation_id: conversationId, request_id: requestId, entry_id: entryId ?? null, messages: JSON.stringify(messages), state: entry ? 'pending' : 'unreachable', created_at: ctx.now() };
-        edits.push({ module: 'pulse', op: 'injections', id: JSON.stringify([conversationId,requestId]), before: row as MindValue, after: { ...row, node_ids: JSON.stringify(nodes.filter(id => !ids.has(id))), content, tokens: innerTokens(content) } as MindValue });
+      for(;;){
+        const initial = memory.forgetting(target, ctx.now());
+        const ids = new Set(initial.nodeIds);
+        const edits: Op[] = [];
+        for (const row of db.prepare('SELECT * FROM injections ORDER BY rowid').all()) {
+          const nodes = JSON.parse(String(row.node_ids)) as string[];
+          if (!nodes.some(id => ids.has(id))) continue;
+          const conversationId = String(row.conversation_id), requestId = String(row.request_id);
+          const native = await ctx.use('conversations').resolve(conversationId);
+          const entryId = await ctx.use('conversations').requestEntry(conversationId, requestId);
+          const entry = (await native.context(context)).entries.find(entry => entry.id === entryId);
+          const content = removeNodes(String(row.content), ids);
+          const messages = (entry?.model ?? []).map(message => message.role === 'user' && Array.isArray(message.content) ? {
+            ...message, content: message.content.map((block,index) => index > 0 && block.type === 'text' && block.text.startsWith('<inner>') ? { ...block, text: content } : block),
+          } : message);
+          edits.push({ module: 'pulse', op: 'context_edits', id: JSON.stringify([randomUUID()]), before: null, after: null });
+          const op = edits.at(-1)!;
+          op.after = { id: JSON.parse(op.id)[0], conversation_id: conversationId, request_id: requestId, entry_id: entryId ?? null, messages: JSON.stringify(messages), state: entry ? 'pending' : 'unreachable', created_at: ctx.now() };
+          edits.push({ module: 'pulse', op: 'injections', id: JSON.stringify([conversationId,requestId]), before: row as MindValue, after: { ...row, node_ids: JSON.stringify(nodes.filter(id => !ids.has(id))), content, tokens: innerTokens(content) } as MindValue });
+        }
+        const prepared=memory.forgetting(target,ctx.now());
+        // Planning reads contexts asynchronously; new evidence siblings must join both deletion and context plans.
+        if(prepared.nodeIds.length!==ids.size||prepared.nodeIds.some(id=>!ids.has(id)))continue;
+        const result = log.commit({ origin: 'owner', summary: 'Forgot memory behind evidence barriers', ops: [...prepared.ops,...edits] });
+        for (const op of edits.filter(op => op.op === 'context_edits')) {
+          const row = op.after as Record<string,MindValue>;
+          if (row.state === 'unreachable') event(String(row.id),String(row.conversation_id),String(row.request_id));
+        }
+        await recover();
+        return {...result,nodeIds:prepared.nodeIds};
       }
-      const result = log.commit({ origin: 'owner', summary: 'Forgot memory behind evidence barriers', ops: [...initial.ops,...edits] });
-      for (const op of edits.filter(op => op.op === 'context_edits')) {
-        const row = op.after as Record<string,MindValue>;
-        if (row.state === 'unreachable') event(String(row.id),String(row.conversation_id),String(row.request_id));
-      }
-      await recover();
-      return {...result,nodeIds:initial.nodeIds};
     });
   }
   return { forget, recover };
