@@ -91,11 +91,12 @@ struct AskCard: View {
         Mark(text: answering ? "正在提交回答…" : "等你回答") { WaitingDot() }
         VStack(alignment: .leading, spacing: 3) {
           Text(question.text).font(.system(size: Metrics.body, weight: .semibold)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink)
+            .textSelection(.enabled)
+          // The detail is Markdown like any reply; as plain text its backticks and asterisks showed (WIVYN-116).
           if let detail = question.detail {
-            Text(detail).font(.system(size: Metrics.body)).lineSpacing(Metrics.bodyLeading).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink2)
+            Prose(text: detail, live: false).padding(.horizontal, -Prose.bleed)
           }
         }
-        .textSelection(.enabled)
         if !question.options.isEmpty {
           Rows {
             ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in

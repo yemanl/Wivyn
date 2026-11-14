@@ -275,7 +275,7 @@ enum DesignFixtures {
     s.wivyn("路线大致有了：北镰仓进，长谷出，中间翻一小段山。只差一件事要你定。")
     s.tool("ask_owner", [
       "question": .string("周六几点出门？"),
-      "detail": .string("圆觉寺八点半开门，旅行团一般十点以后到。早去的话上午基本是空的。"),
+      "detail": .string("圆觉寺**八点半**开门，旅行团一般十点以后到。早去的话上午基本是空的，`北鎌倉` 站出来走两分钟就到。"),
       "options": .array([
         .object(["label": .string("七点出门"), "description": .string("八点半到北镰仓，上午清静，下午四点前能回")]),
         .object(["label": .string("九点出门"), "description": .string("睡够再走，寺里人多一些，傍晚在由比滨看日落")]),

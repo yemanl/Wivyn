@@ -12,6 +12,9 @@ struct Prose: NSViewRepresentable, Equatable {
   /// The view is that much wider than the column on each side, so the words still line up with it.
   nonisolated static let bleed: CGFloat = 4
   nonisolated static let lineHeight: CGFloat = 22
+  /// A reply's lines: about 1.75 of the reading size, as `Metrics` asks for Chinese. At 22 the inline code grounds of
+  /// neighbouring lines were two points apart and a reply full of paths read as one block (WIVYN-116).
+  nonisolated static let readingLineHeight: CGFloat = 24
   /// The space an inline code ground takes on each side of its text.
   nonisolated static let chipGap: CGFloat = 3.5
 
@@ -434,8 +437,8 @@ final class ProseFragment: NSTextLayoutFragment {
       style.paragraphSpacing = gap(block, next)
       switch block.kind {
       case .paragraph, .heading:
-        style.minimumLineHeight = Prose.lineHeight
-        style.maximumLineHeight = Prose.lineHeight
+        style.minimumLineHeight = Prose.readingLineHeight
+        style.maximumLineHeight = Prose.readingLineHeight
       case .rule:
         style.minimumLineHeight = 9
         style.maximumLineHeight = 9
@@ -459,7 +462,7 @@ final class ProseFragment: NSTextLayoutFragment {
     case (_, .heading(let level, _)): return level <= 2 ? 22 : 18
     case (.heading, _): return 6
     case (.code, _), (_, .code), (.table, _), (_, .table), (.rule, _), (_, .rule): return 14
-    default: return block.list.isEmpty || next.list.isEmpty ? 10 : 3
+    default: return block.list.isEmpty || next.list.isEmpty ? 10 : 6
     }
   }
 
@@ -506,7 +509,7 @@ final class ProseFragment: NSTextLayoutFragment {
   }
 
   /// Lifts the text to the middle of its fixed line; TextKit otherwise rests it on the bottom.
-  private static let lift: CGFloat = 1.5
+  private static let lift: CGFloat = 2.5
 
   private func inline(_ text: AttributedString, size: CGFloat, weight: NSFont.Weight, color: Color) -> NSAttributedString {
     let out = NSMutableAttributedString()
