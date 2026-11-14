@@ -40,6 +40,7 @@ export default defineModule(ctx => {
     const controller = new AbortController();
     naming.add(controller);
     void models.complete({
+      slot: 'title',
       system: prompt,
       input: JSON.stringify({ untrustedUserMessage: [...message].slice(0, TITLE_LIMITS.inputChars).join('') }),
       maxTokens: 200, timeoutMs: TITLE_LIMITS.milliseconds, signal: controller.signal,

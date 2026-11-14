@@ -1,5 +1,5 @@
 import { LiveDoc } from '@earendil-works/pi-durable';
-import { ComposerValueSchema, models, serve, ModuleError, ThinkingLevelSchema, type AgentReadiness, type ModelProbeInput, type ThinkingLevel } from '@wivyn/protocol';
+import { ComposerValueSchema, models, serve, ModuleError, ThinkingLevelSchema, type AgentReadiness, type ModelProbeInput, type ModelSlot, type ThinkingLevel } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule, type ModuleFactory } from '../../runtime/module.js';
 import { openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
@@ -7,9 +7,10 @@ import { ModelProbeError, probeModel } from './probe.js';
 
 type ModelRef = { provider: string; modelId: string };
 
-/** What other Modules get from `use('models')`. */
-/** One request to the default model outside any conversation. */
+/** One request to a model outside any conversation. */
 export type CompletionRequest = {
+  /** The slot whose model answers; the default model when the slot has none, or none that still exists. */
+  slot?: ModelSlot;
   system: string;
   /** The one user message. Untrusted text goes inside JSON in it, and the system prompt says so. */
   input: string;
@@ -22,9 +23,9 @@ export type CompletionRequest = {
 export type ModelsApi = {
   readiness(): AgentReadiness;
   /**
-   * One request to the default model, for a Module that needs a model of its own: the reply's text, or undefined while
-   * no model is ready. `maxTokens` is capped at the model's. A request that fails or does not finish throws. It is not
-   * retried.
+   * One request to the slot's model, or the default one, for a Module that needs a model of its own: the reply's text,
+   * or undefined while no model is ready. `maxTokens` is capped at the model's. A request that fails or does not finish
+   * throws. It is not retried.
    */
   complete(request: CompletionRequest): Promise<string | undefined>;
   /** The model a conversation should use: its saved choice while that model still exists, otherwise the default. */
@@ -101,8 +102,10 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
       },
       api: {
         readiness,
-        async complete({ system, input, maxTokens, timeoutMs, signal, temperature = 0.2 }) {
-          const model = readiness() === 'ready' && current.model ? current.models.getModel(current.model.provider, current.model.modelId) : undefined;
+        async complete({ slot, system, input, maxTokens, timeoutMs, signal, temperature = 0.2 }) {
+          if (readiness() !== 'ready' || !current.model) return undefined;
+          const chosen = slot && current.slots[slot];
+          const model = (chosen && current.models.getModel(chosen.provider, chosen.modelId)) ?? current.models.getModel(current.model.provider, current.model.modelId);
           if (!model) return undefined;
           const result = await current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0 });
           if (result.stopReason !== 'stop') throw new Error(result.errorMessage ?? `the model stopped with ${result.stopReason}`);

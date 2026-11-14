@@ -25,6 +25,7 @@ struct ModelSettingsPage: View {
         ForEach(models.providers, id: \.id) { provider in
           ProviderSection(provider: provider, defaultModel: models.defaultModel)
         }
+        SlotGroup(models: models)
         CompactionGroup(compaction: models.compaction)
       } else if store.loaded {
         EmptyNote(title: "还没有模型", note: "添加一家服务商，贴上 Key，Wivyn 就能开口了。\n原生支持 Anthropic、OpenAI Responses、Gemini 与所有 OpenAI 兼容接口（含本机 Ollama）。") {
@@ -215,6 +216,53 @@ private struct NumberField: View {
       .foregroundStyle(Palette.ink)
       .focused($focused)
       .modifier(FieldRing(lit: focused, invalid: invalid))
+  }
+}
+
+/// Which model does the small jobs Wivyn calls a model for on its own. Only jobs that exist are listed.
+private struct SlotGroup: View {
+  let models: ModelStatusValue
+  @Environment(Session.self) private var session
+
+  private var choices: [(provider: ProviderStatus, model: ConfiguredModel)] {
+    models.providers.filter { $0.enabled && $0.configured }.flatMap { provider in provider.models.map { (provider, $0) } }
+  }
+
+  /// The chosen model while it is still there; a slot naming a model that is gone follows the default, as the core does.
+  private var title: (provider: ProviderStatus, model: ConfiguredModel)? {
+    guard let slot = models.slots?.title else { return nil }
+    return choices.first { $0.provider.id == slot.provider && $0.model.id == slot.modelId }
+  }
+
+  var body: some View {
+    SettingsGroup(title: "用途") {
+      SettingsRow(title: "给对话起名", note: "新对话的标题由它来起。挑个便宜快的就够。") {
+        Menu {
+          Button("跟随默认模型") { session.settings.setTitleModel(nil) }
+          Divider()
+          ForEach(choices.indices, id: \.self) { index in
+            let choice = choices[index]
+            Button("\(choice.model.label ?? choice.model.id) · \(choice.provider.name)") {
+              session.settings.setTitleModel(DefaultModelRef(provider: choice.provider.id, modelId: choice.model.id))
+            }
+          }
+        } label: {
+          HStack(spacing: 5) {
+            Text(title.map { $0.model.label ?? $0.model.id } ?? "跟随默认模型")
+              .font(.system(size: Metrics.label, weight: .medium))
+              .foregroundStyle(Palette.ink)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.ink3)
+          }
+          .padding(.horizontal, 10)
+          .frame(height: 26)
+          .background(Palette.well, in: .rect(cornerRadius: 7))
+          .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+          .contentShape(.rect)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .accessibilityIdentifier("models.titleSlot")
+      }
+    }
   }
 }
 

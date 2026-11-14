@@ -1355,20 +1355,23 @@ public struct ModelInput: Codable, Hashable, Sendable {
   public var providers: [WivynKit.ProviderInput]
   public var defaultModel: WivynKit.DefaultModelRef
   public var compaction: WivynKit.CompactionPreference
+  public var slots: WivynKit.ModelSlots?
 
-  public init(providers: [WivynKit.ProviderInput], defaultModel: WivynKit.DefaultModelRef, compaction: WivynKit.CompactionPreference) {
+  public init(providers: [WivynKit.ProviderInput], defaultModel: WivynKit.DefaultModelRef, compaction: WivynKit.CompactionPreference, slots: WivynKit.ModelSlots? = nil) {
     self.providers = providers
     self.defaultModel = defaultModel
     self.compaction = compaction
+    self.slots = slots
   }
 
-  enum CodingKeys: String, CodingKey { case providers; case defaultModel; case compaction }
+  enum CodingKeys: String, CodingKey { case providers; case defaultModel; case compaction; case slots }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     providers = try container.decode([WivynKit.ProviderInput].self, forKey: .providers)
     defaultModel = try container.decode(WivynKit.DefaultModelRef.self, forKey: .defaultModel)
     compaction = try container.decode(WivynKit.CompactionPreference.self, forKey: .compaction)
+    slots = try container.decodeIfPresent(WivynKit.ModelSlots.self, forKey: .slots)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -1376,6 +1379,7 @@ public struct ModelInput: Codable, Hashable, Sendable {
     try container.encode(providers, forKey: .providers)
     try container.encode(defaultModel, forKey: .defaultModel)
     try container.encode(compaction, forKey: .compaction)
+    try container.encodeIfPresent(slots, forKey: .slots)
   }
 }
 
@@ -1457,26 +1461,49 @@ public struct ModelSettings: Codable, Hashable, Sendable {
   }
 }
 
+public struct ModelSlots: Codable, Hashable, Sendable {
+  public var title: WivynKit.DefaultModelRef?
+
+  public init(title: WivynKit.DefaultModelRef? = nil) {
+    self.title = title
+  }
+
+  enum CodingKeys: String, CodingKey { case title }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    title = try container.decodeIfPresent(WivynKit.DefaultModelRef.self, forKey: .title)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encodeIfPresent(title, forKey: .title)
+  }
+}
+
 public struct ModelStatusValue: Codable, Hashable, Sendable {
   public var providers: [WivynKit.ProviderStatus]
   public var defaultModel: WivynKit.DefaultModelRef
   public var compaction: WivynKit.CompactionPreference
+  public var slots: WivynKit.ModelSlots?
   public var configured: Bool
 
-  public init(providers: [WivynKit.ProviderStatus], defaultModel: WivynKit.DefaultModelRef, compaction: WivynKit.CompactionPreference, configured: Bool) {
+  public init(providers: [WivynKit.ProviderStatus], defaultModel: WivynKit.DefaultModelRef, compaction: WivynKit.CompactionPreference, slots: WivynKit.ModelSlots? = nil, configured: Bool) {
     self.providers = providers
     self.defaultModel = defaultModel
     self.compaction = compaction
+    self.slots = slots
     self.configured = configured
   }
 
-  enum CodingKeys: String, CodingKey { case providers; case defaultModel; case compaction; case configured }
+  enum CodingKeys: String, CodingKey { case providers; case defaultModel; case compaction; case slots; case configured }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     providers = try container.decode([WivynKit.ProviderStatus].self, forKey: .providers)
     defaultModel = try container.decode(WivynKit.DefaultModelRef.self, forKey: .defaultModel)
     compaction = try container.decode(WivynKit.CompactionPreference.self, forKey: .compaction)
+    slots = try container.decodeIfPresent(WivynKit.ModelSlots.self, forKey: .slots)
     configured = try container.decode(Bool.self, forKey: .configured)
   }
 
@@ -1485,6 +1512,7 @@ public struct ModelStatusValue: Codable, Hashable, Sendable {
     try container.encode(providers, forKey: .providers)
     try container.encode(defaultModel, forKey: .defaultModel)
     try container.encode(compaction, forKey: .compaction)
+    try container.encodeIfPresent(slots, forKey: .slots)
     try container.encode(configured, forKey: .configured)
   }
 }

@@ -65,3 +65,41 @@ test('with the title module left out a conversation keeps the default title', as
     assert.equal(await titleOf(core, conversationId), 'Conversation');
   } finally { await core.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('naming uses the title slot\'s model when one is set, and the default model otherwise', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-title-slot-'));
+  const asked: { model: string; naming: boolean }[] = [];
+  const model = await gateway((body, response) => {
+    asked.push({ model: body.model, naming: JSON.stringify(body.messages[0]).includes('You name conversations') });
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('Named'));
+  });
+  const core = await openCore(root, { off: [] });
+  const configuration = (slots?: { title: { provider: string; modelId: string } }) => ({
+    providers: [{ id: 'local', name: 'Local', baseUrl: `http://127.0.0.1:${model.port}/v1`, enabled: true, apiKey: 'synthetic', models: [
+      { id: 'big', contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: false },
+      { id: 'small', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false },
+    ] }],
+    defaultModel: { provider: 'local', modelId: 'big' },
+    compaction: { enabled: true, thresholdPercent: 85 as const },
+    ...(slots ? { slots } : {}),
+  });
+  const named = async () => {
+    const { conversationId } = await core.conversations.create({ conversationId: randomUUID() });
+    await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Hello' }));
+    await until(async () => await titleOf(core, conversationId) === 'Named');
+    await until(() => asked.filter(item => !item.naming).length === asked.filter(item => item.naming).length);
+    return asked.splice(0).sort((a, b) => Number(a.naming) - Number(b.naming)).map(item => item.model);
+  };
+  try {
+    await core.models.save(configuration({ title: { provider: 'local', modelId: 'small' } }));
+    assert.deepEqual((await core.models.settings({})).model?.slots, { title: { provider: 'local', modelId: 'small' } });
+    assert.deepEqual(await named(), ['big', 'small'], 'the answer uses the default model, the name the slot\'s');
+
+    await core.models.save(configuration());
+    assert.deepEqual(await named(), ['big', 'big'], 'without a slot the name uses the default model');
+
+    await core.models.save(configuration({ title: { provider: 'local', modelId: 'gone' } }));
+    assert.deepEqual(await named(), ['big', 'big'], 'a slot naming a model that is not there falls back to the default');
+  } finally { await core.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
+});

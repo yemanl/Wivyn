@@ -15,6 +15,7 @@ import {
   type AgentReadiness,
   type CompactionPreference,
   type ModelInput,
+  type ModelSlots,
   type ModelStatus,
   type ProviderApi,
   type ThinkingLevel,
@@ -32,6 +33,7 @@ export type ProviderConfiguration = {
   model: { provider: string; modelId: string } | undefined;
   compaction: CompactionPreference;
   thinking: ReadonlyMap<string, ThinkingLevel>;
+  slots: ModelSlots;
 };
 
 /** Where the configuration came from: an input, or the reason there is none to use. */
@@ -182,15 +184,15 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
   const models = createModels();
   const thinking = new Map<string, ThinkingLevel>();
   if (input === 'not_configured' || input === 'misconfigured') {
-    return { models, readiness: input, model: undefined, compaction: DEFAULT_COMPACTION, thinking };
+    return { models, readiness: input, model: undefined, compaction: DEFAULT_COMPACTION, thinking, slots: {} };
   }
   const enabled = input.providers.filter(item => item.enabled);
   const defaultProvider = enabled.find(item => item.id === input.defaultModel.provider);
   if (!defaultProvider || !defaultProvider.models.some(item => item.id === input.defaultModel.modelId)) {
-    return { models, readiness: 'misconfigured', model: undefined, compaction: input.compaction, thinking };
+    return { models, readiness: 'misconfigured', model: undefined, compaction: input.compaction, thinking, slots: {} };
   }
   if (!defaultProvider.apiKey?.trim()) {
-    return { models, readiness: 'not_configured', model: undefined, compaction: input.compaction, thinking };
+    return { models, readiness: 'not_configured', model: undefined, compaction: input.compaction, thinking, slots: {} };
   }
 
   for (const item of enabled) {
@@ -222,7 +224,7 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
       api: createGuardedStreams(api, item.id, endpointTag),
     }));
   }
-  return { models, readiness: 'ready', model: { ...input.defaultModel }, compaction: input.compaction, thinking };
+  return { models, readiness: 'ready', model: { ...input.defaultModel }, compaction: input.compaction, thinking, slots: input.slots ?? {} };
 }
 
 /**
@@ -308,6 +310,7 @@ export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
         })),
         defaultModel: current.defaultModel,
         compaction: current.compaction,
+        ...(current.slots ? { slots: current.slots } : {}),
         configured,
       };
     },

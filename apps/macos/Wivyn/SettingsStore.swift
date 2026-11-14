@@ -167,7 +167,8 @@ final class SettingsStore {
         ProviderInput(id: $0.id, name: $0.name, api: $0.api, baseUrl: $0.baseUrl, enabled: $0.enabled, models: $0.models)
       },
       defaultModel: models?.defaultModel ?? DefaultModelRef(provider: "", modelId: ""),
-      compaction: models?.compaction ?? CompactionPreference(enabled: true, thresholdPercent: .v85)
+      compaction: models?.compaction ?? CompactionPreference(enabled: true, thresholdPercent: .v85),
+      slots: models?.slots
     )
     change(&input)
     // The default has to be a model that is still there and enabled.
@@ -191,7 +192,7 @@ final class SettingsStore {
             configured: $0.apiKey != nil || known.contains($0.id)
           )
         },
-        defaultModel: input.defaultModel, compaction: input.compaction, configured: true)
+        defaultModel: input.defaultModel, compaction: input.compaction, slots: input.slots, configured: true)
       return true
     }
     guard let core else { return false }
@@ -213,6 +214,11 @@ final class SettingsStore {
 
   func setCompaction(_ compaction: CompactionPreference) {
     Task { _ = await save { $0.compaction = compaction } }
+  }
+
+  /// The model that names new conversations; nil follows the default model.
+  func setTitleModel(_ model: DefaultModelRef?) {
+    Task { _ = await save { $0.slots = model.map { ModelSlots(title: $0) } } }
   }
 
   func update(_ model: ConfiguredModel, in provider: String) {

@@ -61,10 +61,21 @@ export const DefaultModelRefSchema = z.strictObject({
   modelId: z.string().trim().min(1).max(200),
 });
 
+/**
+ * The model each slot uses, for a Module that calls a model of its own (`title` names conversations). A slot left out,
+ * or naming a model that is no longer there, uses the default model. Only slots with a caller are listed.
+ */
+export const ModelSlotsSchema = z.strictObject({
+  title: DefaultModelRefSchema.optional(),
+});
+export type ModelSlots = z.infer<typeof ModelSlotsSchema>;
+export type ModelSlot = keyof ModelSlots;
+
 export const ModelInputSchema = z.strictObject({
   providers: z.array(ProviderInputSchema).min(1).max(16),
   defaultModel: DefaultModelRefSchema,
   compaction: CompactionPreferenceSchema.default({ enabled: true, thresholdPercent: 85 }),
+  slots: ModelSlotsSchema.optional(),
 }).superRefine((value, ctx) => {
   if (new Set(value.providers.map(item => item.id)).size !== value.providers.length) ctx.addIssue({ code: 'custom', message: 'Duplicate provider id' });
   const target = value.providers.find(item => item.id === value.defaultModel.provider && item.enabled);
@@ -76,6 +87,7 @@ export const ModelStatusSchema = z.strictObject({
   providers: z.array(ProviderStatusSchema).min(1).max(16),
   defaultModel: DefaultModelRefSchema,
   compaction: CompactionPreferenceSchema,
+  slots: ModelSlotsSchema.optional(),
   configured: z.boolean(),
 }).nullable();
 export type ModelStatus = z.infer<typeof ModelStatusSchema>;
