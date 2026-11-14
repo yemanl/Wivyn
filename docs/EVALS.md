@@ -1,6 +1,6 @@
 # Evaluations and performance hill-climbing
 
-Status: **evaluation policy accepted**. The coding evaluation (WIVYN-57, below) is implemented; its first real-model baseline has **not been run yet**. Issue #19 includes a small deterministic tool-correctness baseline. A performance baseline is **not implemented**.
+Status: **evaluation policy accepted**. The coding evaluation (WIVYN-57, below) is implemented, with a first real-model baseline run through the app (WIVYN-120), and so is a prompt cache baseline (WIVYN-121). Issue #19 includes a small deterministic tool-correctness baseline. A performance baseline is **not implemented**.
 
 ## Two independent scorecards
 
@@ -113,7 +113,51 @@ pnpm eval --off memory                             # without memory
 
 `--off` validates module names against `BUILT_IN_MODULE_NAMES` and switches those modules off for every run (while refusing required core modules `conversations`, `models` and `tools`); the `title` module is always off, so every counted request is the task's. Results and the summary record the list, so a run with memory and one without can be compared. Adding a task means adding a folder: pin a commit, write the patch that removes the implementation and its tests, and check that the original passes and the patched tree fails.
 
-**Baseline.** Not run yet. The agent that built the runner had no model configured and did not use the owner's key. A dry run against a local fake model confirmed the whole path: export, patch, install, real turn, tool call, request and token counting, hidden tests. The owner records the first baseline here, from two runs with the same model, together with the variation between them.
+**Through the app.** `pnpm eval:gui` runs the same tasks in the installed Wivyn Nightly, with the model the owner configured there, so the key stays in the app and nothing reads `config.json`. Each task is prepared and judged as above; in between, `cua-driver` works the app in the background (the same driver as `pnpm smoke:gui`): a new conversation, the task's folder as its project, the task as one message, and the stop button after `--timeout`. Nightly must not be running: the task folders are added to its project list before it starts and hidden again after it quits. Results go to `.evals/gui-<time>/`.
+
+```sh
+pnpm app:nightly                       # Nightly from the current main
+pnpm eval:gui --repeat 2               # all ten tasks, twice
+pnpm eval:gui --task open-link         # one task
+```
+
+It differs from `pnpm eval` in three ways. It counts no model requests or tokens, because no meter sits between the app and the provider. No module can be left out, so it runs with whatever memory files Nightly's home holds. The title module names each conversation, which costs a request but does not touch the task.
+
+**Baseline.** First baseline, 2026-11-14, through the app (`pnpm eval:gui --repeat 2 --timeout 20`): Wivyn Nightly `0.1.0-nightly.15b8ccb`, default model `antigravity/gemini-4-hydrogen` (as the composer names it; its protocol is not shown there), Apple M4 MacBook Pro, macOS 27.2.1. Nightly's home held its own `SOUL.md`, `USER.md`, `MEMORY.md` and project memory, so this is Wivyn with memory on.
+
+| Run | Passed | Every turn | Total | Median | Fastest / slowest |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 10/10 | completed | 18.4 min | 113 s | 75 s / 143 s |
+| 2 | 10/10 | completed | 17.9 min | 104 s | 83 s / 141 s |
+
+Both runs passed every task, so there is no spread in the score. Wall time per task moved between runs by 8 s (`tabs-store`) to 46 s (`sse-probe`), 22 s on average: a difference under about 45 s on one task is noise. Time runs from opening the conversation to the end of the turn; the hidden tests run after it.
+
+What this baseline can and cannot show: the set is saturated for this model. It catches a regression (a task that stops passing, or turns that get much slower), which is what 0.3.0 needs from it ("switching the mind on does not make coding worse"), but it cannot show an improvement. Harder tasks, from the native period, are a separate issue.
+
+## Prompt cache baseline (WIVYN-121)
+
+`pnpm eval:cache` runs one fixed conversation in the installed Wivyn Nightly, with its default model: a small project (`fruit-ledger`: a README, a CSV and two scripts with one bug) and twelve turns that read, run, fix, edit and summarise, so most turns call tools. After each turn it opens the composer's context panel and reads what that turn's **last** model request reported: the context, the tokens read back from the provider's cache (缓存读回) and the tokens newly written to it (新写入). The panel rounds to three figures (`45.2k`), enough for a share. The share is cache read over context. The script and the turns are in [scripts/cache-gui.ts](../scripts/cache-gui.ts); results go to `.evals/cache-<time>/summary.json`.
+
+It measures only the protocol the default model speaks; another protocol needs the owner to switch the default model in Settings and run it again.
+
+First baseline, 2026-11-14 (`pnpm eval:cache`): Wivyn Nightly `0.1.0-nightly.15b8ccb`, default model `antigravity/gemini-4-hydrogen`, Apple M4 MacBook Pro, macOS 27.2.1. Every turn completed.
+
+| Turn | Context | Read back | Share |
+| --- | --- | --- | --- |
+| 1 | 5.7k | 0 | 0% |
+| 2 | 5.8k | 3.6k | 62.1% |
+| 3 | 6.0k | 3.8k | 63.3% |
+| 4 | 6.7k | 3.9k | 58.2% |
+| 5 | 7.1k | 4.9k | 69.0% |
+| 6 | 7.2k | 5.1k | 70.8% |
+| 7 | 7.5k | 5.3k | 70.7% |
+| 8 | 7.6k | 5.5k | 72.4% |
+| 9 | 7.9k | 5.5k | 69.6% |
+| 10 | 8.4k | 6.2k | 73.8% |
+| 11 | 8.5k | 6.4k | 75.3% |
+| 12 | 8.9k | 6.4k | 71.9% |
+
+Mean share 63.1% over all twelve turns, **68.8% from the second turn on** (the first has nothing to read back). The provider never reported a cache write (新写入 stayed 0), so the write side is not measured on this protocol. What is read back grows in steps and stays about 2–2.5k tokens behind the context, so the most recent part of each request is never served from cache. One run; the share has no spread yet.
 
 ## Issue #3 correctness evidence
 
