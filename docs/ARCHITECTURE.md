@@ -67,6 +67,7 @@ In install order, which is the order of their prompt sections and tools:
 | `title` | Names a new conversation from its first message | none |
 | `notifications` | Announces finished, failed and waiting turns of every conversation for system notifications | `notifications.ts` |
 | `activity` | The live tool activity of the conversation on screen | `activity.ts` |
+| `emotion` | Decayed mood, one-pass resonance, ordinal appraisal proposals, drives, habituation and concerns; root-only mind participant | none yet |
 | `pulse` | Mind changeset journal, preflight rollback and participant replay before conversation recovery; no app methods yet | none yet |
 | `conversations` | The registry, admission, the transcript, cancel and the owner's selection | `conversations/` |
 
