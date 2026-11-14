@@ -51,6 +51,8 @@ export type ConversationsApi = {
   turns(conversationId: string): Promise<Turn[]>;
   /** Root mind work ranges from durable admissions; inherited turns are already accounted for. */
   settledRuns(conversationId: string): Promise<SettledRun[]>;
+  /** The active context boundary changes after compaction/context edits, clearing per-context mind exclusions. */
+  inputState(conversationId: string): Promise<{ root: boolean; epoch: number }>;
   /**
    * A new conversation of the owner's, titled `title`, with this one's history up to just before `requestId`'s
    * message: the turns before it, as they settled, its agent and project, and every conversation document as its
@@ -487,6 +489,11 @@ export default defineModule(ctx => {
         ...(files?.length ? { files } : {}),
         status,
       })),
+      async inputState(conversationId) {
+        const { conversation, entry } = await find(conversationId, true);
+        const marker = await conversation.commit(tx => tx.latestHeadMarker(conversation.id), context);
+        return { root: !entry.parent, epoch: marker?.id ?? 0 };
+      },
       async settledRuns(conversationId) {
         const { conversation, entry } = await find(conversationId, true);
         if (entry.parent) return [];

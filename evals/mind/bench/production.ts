@@ -2,11 +2,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { cpus, totalmem, release, platform, arch } from 'node:os';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { performance } from 'node:perf_hooks';
 import { openMemoryStore, memoryTables } from '../../../apps/core/src/modules/memory/store.js';
 import { nodeRow } from '../../../apps/core/src/testing/memory-node.js';
 import { openCore } from '../../../apps/core/src/testing/core.js';
 import { defineModule } from '../../../apps/core/src/runtime/module.js';
+import type { InputContribution } from '../../../apps/core/src/modules/conversations/input.js';
 import type { MemoryApi } from '../../../apps/core/src/modules/memory/types.js';
 import { random, topics } from './activation.js';
 const root = await mkdtemp(join(tmpdir(), 'wivyn-production-bench-'));
@@ -30,24 +32,30 @@ try {
   const edges=Number(store.db.prepare('SELECT count(*) AS n FROM edges').get()!.n);
   store.close();
   let memory!: MemoryApi;
-  const core = await openCore(root,{now:()=>now,extra:[defineModule(ctx=>({name:'fixture-benchmark',start(){memory=ctx.use('memory');}}))]});
+  let input!: InputContribution;
+  const inner=process.argv.includes('--inner');
+  const core = await openCore(root,{now:()=>now,extra:[defineModule(ctx=>({name:'fixture-benchmark',start(){memory=ctx.use('memory');input=ctx.contributions('conversations.input').at(-1)!;}}))]});
   try {
+    const conversationId=await core.root();
+    const injectionDb=inner?new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite')):null;
     const samples:number[]=[];
     let returned=0;
     for(let i=-100;i<500;i++){
       const at=i+100;
       const [english,chinese]=topics[at%topics.length]!;
       const text=`${at%2?english:chinese} anchor-${at%10000}!`;
+      if(inner)injectionDb!.exec('DELETE FROM injections');
       const start=performance.now();
-      const result=memory.activate({text,cwd:`/synthetic/${at%32}`,mood:{valence:0,arousal:0,dominance:0},concerns:[],exclude:new Set(),now});
+      const result=inner?await input({conversationId,requestId:`benchmark-${at}`,message:text,files:[],cwd:`/synthetic/${at%32}`}):memory.activate({text,cwd:`/synthetic/${at%32}`,mood:{valence:0,arousal:0,dominance:0},concerns:[],exclude:new Set(),now});
       const elapsed=performance.now()-start;
-      if(i>=0){samples.push(elapsed);returned+=result.focus.length;}
+      if(i>=0){samples.push(elapsed);returned+=Array.isArray(result)?result.length:(result as ReturnType<MemoryApi['activate']>).focus.length;}
     }
     samples.sort((a,b)=>a-b);
-    const result={machine:{cpu:cpus()[0]!.model,cores:cpus().length,ram:totalmem(),platform:platform(),release:release(),arch:arch(),node:process.version},nodes:10000,edges,seed:140,warmup:100,samples:500,cache:'warm application and filesystem; generated isolated store reopened through core',p50:samples[249],p95:samples[474],focusReturned:returned,prototypeP95:1.179,target:5};
+    injectionDb?.close();
+    const result={mode:inner?'complete pulse input contribution, warm core, fresh conversation state':'activation',machine:{cpu:cpus()[0]!.model,cores:cpus().length,ram:totalmem(),platform:platform(),release:release(),arch:arch(),node:process.version},nodes:10000,edges,seed:140,warmup:100,samples:500,cache:'warm application and filesystem; generated isolated store reopened through core',p50:samples[249],p95:samples[474],...(inner?{contributionsReturned:returned}:{focusReturned:returned}),prototypeP95:1.179,target:inner?15:5};
     const output=process.argv[2]??'/tmp/wivyn-activation-production.json';
     await writeFile(output,JSON.stringify(result,null,2)+'\n');
     console.log(JSON.stringify(result,null,2));
-    if(result.p95!>=5)process.exitCode=1;
+    if(result.p95!>=result.target)process.exitCode=1;
   } finally {await core.close();}
 }finally{await rm(root,{recursive:true,force:true});}

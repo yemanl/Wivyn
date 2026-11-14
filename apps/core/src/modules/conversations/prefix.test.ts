@@ -66,3 +66,50 @@ test('each request repeats the previous request byte for byte, until the date tu
     assert.equal(divergence(bodies[4]!, bodies[5]!), -1, 'the prefix is stable again after the new date');
   } finally { await core.close(); await server.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('three frozen inner turns preserve prefix bytes and stay out of ledger transcript search and Activity',async()=>{
+  const { defineModule, BACKGROUND_CONTEXT }=await import('../../runtime/module.js');
+  const { Admissions }=await import('./registry.js');
+  const { memoryOp }=await import('../memory/store.js');
+  const { nodeRow }=await import('../../testing/memory-node.js');
+  const { DatabaseSync }=await import('node:sqlite');
+  const root=await mkdtemp(join(tmpdir(),'wivyn-inner-prefix-'));
+  const bodies:Body[]=[];
+  const server=await gateway((body,res)=>{bodies.push(structuredClone(body) as Body);res.writeHead(200,{'Content-Type':'text/event-stream'});res.end(streamed('Done.'));});
+  let pulse!:import('../pulse/types.js').PulseApi;
+  let context!:import('../../runtime/module.js').ModuleContext;
+  const core=await openCore(root,{env:server.env(),now:()=>Date.UTC(2026,10,14,12),extra:[defineModule(ctx=>({name:'fixture-inner',start(){context=ctx;pulse=ctx.use('pulse');}}))]});
+  try{
+    const conversationId=await core.root();
+    const words=['orchid','rivulet','quartz'];
+    await pulse.commit({origin:'owner',summary:'Synthetic memories',ops:words.map((word,i)=>memoryOp('nodes',nodeRow(word,{title:word,when_to_recall:word,content:`INNER_PRIVATE_SYNTHETIC_${i}: I recorded ${word}.`})))});
+    const stream=await core.activity.attach({conversationId});
+    for(const word of words){
+      await core.conversations.submit(SubmissionSchema.parse({schemaVersion:1,conversationId,requestId:randomUUID(),message:`Recall ${word}`}));await settled(core,conversationId);
+      const current=bodies.at(-1)!;
+      assert.ok(JSON.stringify(current.messages.at(-1)).includes('<inner>'));
+      const snapshot=await core.conversations.snapshot({conversationId});
+      assert.ok(!JSON.stringify(snapshot).includes('<inner>'));
+      assert.ok(!JSON.stringify(snapshot).includes('INNER_PRIVATE_SYNTHETIC'));
+      const activity=await core.activity.poll({streamId:stream.streamId});
+      assert.ok(!JSON.stringify(activity).includes('<inner>'));
+    }
+    assert.equal(bodies.length,3);
+    assert.equal(divergence(bodies[0]!,bodies[1]!),-1);
+    assert.equal(divergence(bodies[1]!,bodies[2]!),-1);
+    const native=await context.use('conversations').resolve(conversationId);
+    const ledger=await context.harness().snapshot(Admissions,native.id,BACKGROUND_CONTEXT);
+    assert.ok(!JSON.stringify(ledger).includes('<inner>'));
+    assert.ok(!JSON.stringify(await context.use('conversations').messages(conversationId)).includes('INNER_PRIVATE_SYNTHETIC'));
+    assert.equal((await core.memory.search({query:'INNER_PRIVATE_SYNTHETIC'})).sessions.length,0);
+    const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+    const rows=db.prepare('SELECT * FROM injections WHERE tokens>0').all();
+    assert.equal(rows.length,3);
+    assert.ok(rows.every(row=>Number(row.tokens)<=400));
+    assert.equal(new Set(rows.flatMap(row=>JSON.parse(String(row.node_ids)))) .size,3);
+    db.close();
+    await core.conversations.submit(SubmissionSchema.parse({schemaVersion:1,conversationId,requestId:randomUUID(),message:'Unrelated zebras'}));await settled(core,conversationId);
+    assert.ok(!JSON.stringify(bodies.at(-1)!.messages.at(-1)).includes('<inner>'));
+    await core.activity.detach({streamId:stream.streamId});
+  }finally{await core.close();await server.close();await rm(root,{recursive:true,force:true});}
+});

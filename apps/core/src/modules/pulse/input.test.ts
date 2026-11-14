@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { openCore,gateway,streamed,settled } from '../../testing/core.js';
+import { defineModule } from '../../runtime/module.js';
+import type { InputContribution } from '../conversations/input.js';
+import { memoryOp } from '../memory/store.js';
+import { nodeRow } from '../../testing/memory-node.js';
+
+test('input repeats a frozen request across restart, gates mood and tolerates either missing module',async()=>{
+  for(const off of [[],['memory'],['emotion']]){
+    const root=await mkdtemp(join(tmpdir(),'wivyn-inner-missing-'));
+    let now=1000;
+    const server=await gateway((_body,res)=>{res.writeHead(200,{'Content-Type':'text/event-stream'});res.end(streamed('Synthetic'));});
+    let contribute!:InputContribution;
+    let pulse!:import('./types.js').PulseApi;
+    const extra=[defineModule(ctx=>({name:'fixture-input',start(){contribute=ctx.contributions('conversations.input').at(-1)!;pulse=ctx.use('pulse');}}))];
+    let core=await openCore(root,{env:server.env(),off:['title',...off],now:()=>now,extra});
+    try{
+      const conversationId=await core.root();
+      if(!off.includes('memory'))await pulse.commit({origin:'owner',summary:'Synthetic',ops:[memoryOp('nodes',nodeRow('one',{title:'orchid',when_to_recall:'orchid',content:'Synthetic orchid memory'}))]});
+      const input={conversationId,requestId:randomUUID(),message:'orchid',files:[],cwd:null};
+      const first=await contribute(input);
+      assert.equal(first.length,off.includes('memory')?0:1);
+      if(first.length)assert.match(JSON.stringify(first),/<m id=/);
+      assert.deepEqual(await contribute(input),first);
+      await core.close();now+=21600000;
+      core=await openCore(root,{env:server.env(),off:['title',...off],now:()=>now,extra});
+      assert.deepEqual(await contribute(input),first);
+      const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+      assert.equal(db.prepare('SELECT count(*) AS n FROM injections WHERE request_id=?').get(input.requestId)!.n,1);db.close();
+      const unrelated=await contribute({...input,requestId:randomUUID(),message:'unrelated zebras'});
+      assert.equal(unrelated.length,0);
+    }finally{await core.close();await server.close();await rm(root,{recursive:true,force:true});}
+  }
+});
+
+test('mood differences gate repeated lines, failures are logged, and compaction clears node exclusions',async()=>{
+  const { CompactionTask }=await import('@earendil-works/pi-durable');
+  const { hook,BACKGROUND_CONTEXT }=await import('../../runtime/module.js');
+  const root=await mkdtemp(join(tmpdir(),'wivyn-inner-epoch-'));
+  let now=1000;
+  const server=await gateway((_body,res)=>{res.writeHead(200,{'Content-Type':'text/event-stream'});res.end(streamed('Synthetic result'));});
+  let contribute!:InputContribution;
+  let ctx!:import('../../runtime/module.js').ModuleContext;
+  const core=await openCore(root,{env:server.env(),now:()=>now,extra:[defineModule(context=>({name:'fixture-input-epoch',hooks:[hook(CompactionTask,{async beforeCompact(){return {summary:'Synthetic context summary'};}})],start(){ctx=context;contribute=context.contributions('conversations.input').at(-1)!;}}))]});
+  try{
+    const conversationId=await core.root();
+    const input=(message:string)=>({conversationId,requestId:randomUUID(),message,files:[],cwd:null});
+    const emotion=ctx.use('emotion');
+    await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic appraisal',ops:emotion.appraise({turn:{conversationId,requestId:randomUUID()},novelty:2,agency:2,relational:0,drives:{competence:2,coherence:2,connection:2,autonomy:2},felt:'A synthetic event',from:emotion.moodAt(now)},now)});
+    assert.match(JSON.stringify(await contribute(input('Unrelated zebras'))),/Mood:/);
+    assert.equal((await contribute(input('Unrelated zebras'))).length,0);
+    now+=21600000;
+    assert.match(JSON.stringify(await contribute(input('Unrelated zebras'))),/Mood:/);
+    const memory=ctx.use('memory');const original=memory.activate;
+    const errors:string[]=[];const log=console.error;
+    try{
+      memory.activate=()=>{throw new Error('synthetic private failure detail');};console.error=(...parts:unknown[])=>{errors.push(parts.join(' '));};
+      assert.deepEqual(await contribute(input('error fixture')),[]);
+      assert.ok(errors.some(line=>line.includes('pulse input failed')));
+      assert.ok(!errors.join().includes('private failure detail'));
+    }finally{memory.activate=original;console.error=log;}
+    await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic memory',ops:[memoryOp('nodes',nodeRow('one',{title:'orchid',when_to_recall:'orchid',content:'A synthetic orchid memory'}))]});
+    for(let i=0;i<12;i++){
+      await core.conversations.submit({schemaVersion:1,conversationId,requestId:randomUUID(),message:`orchid ${'synthetic padding '.repeat(200)}`});await settled(core,conversationId);
+    }
+    assert.ok(!JSON.stringify(await contribute(input('orchid'))).includes('<m id='));
+    const native=await ctx.use('conversations').resolve(conversationId);
+    const before=await ctx.use('conversations').inputState(conversationId);
+    const task=await native.compact(undefined,BACKGROUND_CONTEXT);
+    await ctx.harness().waitForTask(task,BACKGROUND_CONTEXT);
+    const after=await ctx.use('conversations').inputState(conversationId);
+    assert.notEqual(after.epoch,before.epoch);
+    assert.ok(JSON.stringify(await contribute(input('orchid'))).includes('<m id='));
+  }finally{await core.close();await server.close();await rm(root,{recursive:true,force:true});}
+});
