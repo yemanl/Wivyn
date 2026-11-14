@@ -6,6 +6,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import * as protocol from '@wivyn/protocol';
 import { createClient, type Client, type Contract, type Snapshot, type ModuleEvent, type Transport } from '@wivyn/protocol';
 import { openRuntime } from '../runtime/runtime.js';
+import type { ModuleFactory } from '../runtime/module.js';
 import { builtInModules } from '../modules/index.js';
 
 type Protocol = typeof protocol;
@@ -25,11 +26,17 @@ function clientsOver(transport: () => Transport): Clients {
  * clients the app uses, so every call crosses the real method schemas. The modules in `off` are left out; title is
  * left out unless a test names conversations. `now` fakes the clock the modules read.
  */
-export async function openCore(root: string, { env = {}, off = ['title'], now }: { env?: NodeJS.ProcessEnv; off?: readonly string[]; now?: () => number } = {}) {
+export async function openCore(root: string, { env = {}, off = ['title'], now, extra = [] }: {
+  env?: NodeJS.ProcessEnv;
+  off?: readonly string[];
+  now?: () => number;
+  /** Test-only modules installed after the built-in ones, for a test that observes the harness from inside. */
+  extra?: readonly ModuleFactory[];
+} = {}) {
   const events: ModuleEvent[] = [];
   const home = join(root, 'home');
   await mkdir(home, { recursive: true });
-  const host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: builtInModules({ env }), off, ...(now ? { now } : {}), onEvent: event => events.push(event) });
+  const host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: [...builtInModules({ env }), ...extra], off, ...(now ? { now } : {}), onEvent: event => events.push(event) });
   const clients = clientsOver(() => ({ call: (module, method, input) => host.call({ module, method, input }), on: () => () => {} }));
   return {
     ...clients,
