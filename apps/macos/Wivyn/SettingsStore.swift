@@ -168,7 +168,7 @@ final class SettingsStore {
       },
       defaultModel: models?.defaultModel ?? DefaultModelRef(provider: "", modelId: ""),
       compaction: models?.compaction ?? CompactionPreference(enabled: true, thresholdPercent: .v85),
-      slots: models?.slots
+      slots: models?.slots, embedding: models?.embedding
     )
     change(&input)
     // The default has to be a model that is still there and enabled.
@@ -192,7 +192,7 @@ final class SettingsStore {
             configured: $0.apiKey != nil || known.contains($0.id)
           )
         },
-        defaultModel: input.defaultModel, compaction: input.compaction, slots: input.slots, configured: true)
+        defaultModel: input.defaultModel, compaction: input.compaction, slots: input.slots, embedding: input.embedding, configured: true)
       return true
     }
     guard let core else { return false }

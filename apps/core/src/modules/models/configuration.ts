@@ -20,6 +20,7 @@ import {
   type ProviderApi,
   type ThinkingLevel,
 } from '@wivyn/protocol';
+import { embeddingTarget } from './embedding.js';
 import { googleGenerativeAiRedirectSafeApi, normalizeGoogleBaseUrl, redirectSafeFetch } from './google-adapter.js';
 
 export const GATEWAY_CONTEXT_WINDOW = 32_768;
@@ -296,6 +297,11 @@ export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
       return typeof current === 'string' ? [] : current.providers.flatMap(item => item.apiKey?.trim() ? [item.apiKey.trim()] : []);
     },
     configuration: () => providerConfiguration(effective()),
+    /** Where the Embedding model is reached, with its key; undefined when none can be called. */
+    embedding() {
+      const current = effective();
+      return embeddingTarget(current, typeof current === 'string' ? undefined : current.embedding);
+    },
     source: (): 'file' | 'environment' | 'none' => file ? 'file' : typeof environment !== 'string' ? 'environment' : 'none',
     /** The effective configuration without keys. */
     status(): ModelStatus {
@@ -311,6 +317,7 @@ export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
         defaultModel: current.defaultModel,
         compaction: current.compaction,
         ...(current.slots ? { slots: current.slots } : {}),
+        ...(current.embedding ? { embedding: current.embedding } : {}),
         configured,
       };
     },

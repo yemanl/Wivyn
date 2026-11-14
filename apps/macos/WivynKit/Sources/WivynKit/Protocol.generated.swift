@@ -1124,6 +1124,34 @@ public struct DefaultModelRef: Codable, Hashable, Sendable {
   }
 }
 
+public struct EmbeddingModel: Codable, Hashable, Sendable {
+  public var provider: String
+  public var modelId: String
+  public var dimensions: Int
+
+  public init(provider: String, modelId: String, dimensions: Int) {
+    self.provider = provider
+    self.modelId = modelId
+    self.dimensions = dimensions
+  }
+
+  enum CodingKeys: String, CodingKey { case provider; case modelId; case dimensions }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    provider = try container.decode(String.self, forKey: .provider)
+    modelId = try container.decode(String.self, forKey: .modelId)
+    dimensions = try container.decode(Int.self, forKey: .dimensions)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(provider, forKey: .provider)
+    try container.encode(modelId, forKey: .modelId)
+    try container.encode(dimensions, forKey: .dimensions)
+  }
+}
+
 public struct FileSkill: Codable, Hashable, Sendable {
   public var name: String
   public var description: String
@@ -1356,15 +1384,17 @@ public struct ModelInput: Codable, Hashable, Sendable {
   public var defaultModel: WivynKit.DefaultModelRef
   public var compaction: WivynKit.CompactionPreference
   public var slots: WivynKit.ModelSlots?
+  public var embedding: WivynKit.EmbeddingModel?
 
-  public init(providers: [WivynKit.ProviderInput], defaultModel: WivynKit.DefaultModelRef, compaction: WivynKit.CompactionPreference, slots: WivynKit.ModelSlots? = nil) {
+  public init(providers: [WivynKit.ProviderInput], defaultModel: WivynKit.DefaultModelRef, compaction: WivynKit.CompactionPreference, slots: WivynKit.ModelSlots? = nil, embedding: WivynKit.EmbeddingModel? = nil) {
     self.providers = providers
     self.defaultModel = defaultModel
     self.compaction = compaction
     self.slots = slots
+    self.embedding = embedding
   }
 
-  enum CodingKeys: String, CodingKey { case providers; case defaultModel; case compaction; case slots }
+  enum CodingKeys: String, CodingKey { case providers; case defaultModel; case compaction; case slots; case embedding }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1372,6 +1402,7 @@ public struct ModelInput: Codable, Hashable, Sendable {
     defaultModel = try container.decode(WivynKit.DefaultModelRef.self, forKey: .defaultModel)
     compaction = try container.decode(WivynKit.CompactionPreference.self, forKey: .compaction)
     slots = try container.decodeIfPresent(WivynKit.ModelSlots.self, forKey: .slots)
+    embedding = try container.decodeIfPresent(WivynKit.EmbeddingModel.self, forKey: .embedding)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -1380,6 +1411,7 @@ public struct ModelInput: Codable, Hashable, Sendable {
     try container.encode(defaultModel, forKey: .defaultModel)
     try container.encode(compaction, forKey: .compaction)
     try container.encodeIfPresent(slots, forKey: .slots)
+    try container.encodeIfPresent(embedding, forKey: .embedding)
   }
 }
 
@@ -1486,17 +1518,19 @@ public struct ModelStatusValue: Codable, Hashable, Sendable {
   public var defaultModel: WivynKit.DefaultModelRef
   public var compaction: WivynKit.CompactionPreference
   public var slots: WivynKit.ModelSlots?
+  public var embedding: WivynKit.EmbeddingModel?
   public var configured: Bool
 
-  public init(providers: [WivynKit.ProviderStatus], defaultModel: WivynKit.DefaultModelRef, compaction: WivynKit.CompactionPreference, slots: WivynKit.ModelSlots? = nil, configured: Bool) {
+  public init(providers: [WivynKit.ProviderStatus], defaultModel: WivynKit.DefaultModelRef, compaction: WivynKit.CompactionPreference, slots: WivynKit.ModelSlots? = nil, embedding: WivynKit.EmbeddingModel? = nil, configured: Bool) {
     self.providers = providers
     self.defaultModel = defaultModel
     self.compaction = compaction
     self.slots = slots
+    self.embedding = embedding
     self.configured = configured
   }
 
-  enum CodingKeys: String, CodingKey { case providers; case defaultModel; case compaction; case slots; case configured }
+  enum CodingKeys: String, CodingKey { case providers; case defaultModel; case compaction; case slots; case embedding; case configured }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1504,6 +1538,7 @@ public struct ModelStatusValue: Codable, Hashable, Sendable {
     defaultModel = try container.decode(WivynKit.DefaultModelRef.self, forKey: .defaultModel)
     compaction = try container.decode(WivynKit.CompactionPreference.self, forKey: .compaction)
     slots = try container.decodeIfPresent(WivynKit.ModelSlots.self, forKey: .slots)
+    embedding = try container.decodeIfPresent(WivynKit.EmbeddingModel.self, forKey: .embedding)
     configured = try container.decode(Bool.self, forKey: .configured)
   }
 
@@ -1513,6 +1548,7 @@ public struct ModelStatusValue: Codable, Hashable, Sendable {
     try container.encode(defaultModel, forKey: .defaultModel)
     try container.encode(compaction, forKey: .compaction)
     try container.encodeIfPresent(slots, forKey: .slots)
+    try container.encodeIfPresent(embedding, forKey: .embedding)
     try container.encode(configured, forKey: .configured)
   }
 }

@@ -71,11 +71,23 @@ export const ModelSlotsSchema = z.strictObject({
 export type ModelSlots = z.infer<typeof ModelSlotsSchema>;
 export type ModelSlot = keyof ModelSlots;
 
+/**
+ * The Embedding model: one model of a configured provider, reached at that provider's OpenAI-compatible
+ * `/embeddings`, and the length of the vectors it returns.
+ */
+export const EmbeddingModelSchema = z.strictObject({
+  provider: z.string().trim().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+  modelId: z.string().trim().min(1).max(200),
+  dimensions: z.number().int().min(1).max(16_384),
+});
+export type EmbeddingModel = z.infer<typeof EmbeddingModelSchema>;
+
 export const ModelInputSchema = z.strictObject({
   providers: z.array(ProviderInputSchema).min(1).max(16),
   defaultModel: DefaultModelRefSchema,
   compaction: CompactionPreferenceSchema.default({ enabled: true, thresholdPercent: 85 }),
   slots: ModelSlotsSchema.optional(),
+  embedding: EmbeddingModelSchema.optional(),
 }).superRefine((value, ctx) => {
   if (new Set(value.providers.map(item => item.id)).size !== value.providers.length) ctx.addIssue({ code: 'custom', message: 'Duplicate provider id' });
   const target = value.providers.find(item => item.id === value.defaultModel.provider && item.enabled);
@@ -88,6 +100,7 @@ export const ModelStatusSchema = z.strictObject({
   defaultModel: DefaultModelRefSchema,
   compaction: CompactionPreferenceSchema,
   slots: ModelSlotsSchema.optional(),
+  embedding: EmbeddingModelSchema.optional(),
   configured: z.boolean(),
 }).nullable();
 export type ModelStatus = z.infer<typeof ModelStatusSchema>;

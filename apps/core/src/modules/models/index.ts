@@ -3,6 +3,7 @@ import { ComposerValueSchema, models, serve, ModuleError, ThinkingLevelSchema, t
 import { BACKGROUND_CONTEXT as context, defineModule, type ModuleFactory } from '../../runtime/module.js';
 import { openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
+import { embed } from './embedding.js';
 import { ModelProbeError, probeModel } from './probe.js';
 
 type ModelRef = { provider: string; modelId: string };
@@ -28,6 +29,11 @@ export type ModelsApi = {
    * throws. It is not retried.
    */
   complete(request: CompletionRequest): Promise<string | undefined>;
+  /**
+   * One vector per text from the Embedding model in `config.json`, or null when none is configured or it cannot be
+   * called (its provider is gone, disabled, keyless or not OpenAI-compatible). A request that fails throws.
+   */
+  embed(texts: readonly string[], signal: AbortSignal): Promise<number[][] | null>;
   /** The model a conversation should use: its saved choice while that model still exists, otherwise the default. */
   modelFor(saved: ModelRef | undefined): ModelRef | undefined;
   /** The thinking level for `model`: `'off'` when the model does not reason, `saved` when given, otherwise the model's configured default (`'medium'`). */
@@ -110,6 +116,10 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           const result = await current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0 });
           if (result.stopReason !== 'stop') throw new Error(result.errorMessage ?? `the model stopped with ${result.stopReason}`);
           return result.content.map(block => block.type === 'text' ? block.text : '').join('');
+        },
+        async embed(texts, signal) {
+          const target = closed ? undefined : file.embedding();
+          return target ? embed(target, texts, signal) : null;
         },
         modelFor: saved => saved && current.models.getModel(saved.provider, saved.modelId) ? saved : current.model,
         thinkingFor,
