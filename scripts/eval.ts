@@ -3,8 +3,8 @@
  * implementation at a pinned commit and hides its tests. Wivyn gets the issue as one message in a fresh export of that
  * tree, through the real Runtime, the built-in Modules and a real model; then the hidden tests decide.
  *
- *   WIVYN_MODEL_ENABLED=1 WIVYN_MODEL_BASE_URL=… WIVYN_MODEL_ID=… WIVYN_MODEL_API_KEY=… \
- *     pnpm eval [--task a,b] [--repeat 2] [--timeout 20] [--off memory] [--keep]
+ *   WIVYN_MODEL_ENABLED=1 WIVYN_MODEL_BASE_URL=… WIVYN_MODEL_ID=… WIVYN_MODEL_API_KEY=… [WIVYN_MODEL_API=…] \
+ *     pnpm eval [--task a,b] [--api <protocol>] [--repeat 2] [--timeout 20] [--off memory] [--keep]
  *
  * `--off` leaves modules out of every run, to compare Wivyn with and without them; the
  * title module is always left out, so every model request counted is the task's. Results go to the ignored `.evals/<time>/`. Model requests and tokens are counted by a loopback proxy in front of the
@@ -19,8 +19,9 @@ import { dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { SubmissionSchema, TRANSCRIPT_LIMITS, type TranscriptItem, type Turn } from '@wivyn/protocol';
+import { SubmissionSchema, TRANSCRIPT_LIMITS, type ProviderApi, type TranscriptItem, type Turn } from '@wivyn/protocol';
 import { openCore, type TestCore } from '../apps/core/src/testing/core.js';
+import { collectTaskMetrics, isMeteredRequest, parseEvalModelEnv, usageOf, validateOffModules } from '../apps/core/src/testing/eval.js';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const TASKS = join(repository, 'evals', 'coding');
@@ -30,18 +31,22 @@ type Task = { name: string; patch: string; issue: string; start: string; tests: 
 
 type Usage = { requests: number; inputTokens: number | null; outputTokens: number | null };
 type EvalResult = Usage & {
-  task: string; issue: string; repetition: number; model: string; off: string[]; passed: boolean;
-  status: Turn['status'] | 'timeout'; toolCalls: number; seconds: number;
+  task: string; issue: string; repetition: number; model: string; api: ProviderApi; off: string[]; passed: boolean;
+  status: Turn['status'] | 'timeout'; toolCalls: number; taskCalls: number; subagentToolCalls: number; seconds: number;
 };
 
 const { values } = parseArgs({ options: {
-  task: { type: 'string' }, repeat: { type: 'string', default: '1' }, timeout: { type: 'string', default: '20' }, off: { type: 'string' }, keep: { type: 'boolean', default: false },
+  task: { type: 'string' }, api: { type: 'string' }, repeat: { type: 'string', default: '1' }, timeout: { type: 'string', default: '20' }, off: { type: 'string' }, keep: { type: 'boolean', default: false },
 } });
-const off = [...new Set(['title', ...values.off?.split(',').filter(Boolean) ?? []])];
+const off = validateOffModules(values.off);
+const model = parseEvalModelEnv(process.env, values.api);
 
-const model = modelFromEnvironment();
-// Nothing the agent runs inherits the key, and nothing it tests touches the owner's home.
-for (const key of Object.keys(process.env)) if (key.startsWith('WIVYN_MODEL_')) delete process.env[key];
+// Nothing the agent runs inherits provider/channel env, and nothing it tests touches the owner's home.
+for (const key of Object.keys(process.env)) {
+  if (key.startsWith('WIVYN_MODEL_') || ['WIVYN_CHANNEL', 'WIVYN_DATA_DIRECTORY', 'WIVYN_WEB_API_KEY', 'WIVYN_OFF'].includes(key)) {
+    delete process.env[key];
+  }
+}
 const scratch = await mkdtemp(join(tmpdir(), 'wivyn-eval-'));
 process.env.WIVYN_HOME = join(scratch, 'tests-home');
 
@@ -52,7 +57,7 @@ if (!Number.isInteger(repeat) || repeat < 1 || !(timeoutMs > 0)) throw new Error
 
 const output = join(repository, '.evals', new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(output, { recursive: true });
-const meter = await openMeter(model.baseUrl);
+const meter = await openMeter(model.baseUrl, model.api);
 const results: EvalResult[] = [];
 try {
   for (let repetition = 1; repetition <= repeat; repetition++) {
@@ -69,12 +74,6 @@ try {
 } finally {
   await meter.close();
   if (!values.keep) await rm(scratch, { recursive: true, force: true });
-}
-
-function modelFromEnvironment() {
-  const { WIVYN_MODEL_BASE_URL: base, WIVYN_MODEL_ID: id, WIVYN_MODEL_API_KEY: key } = process.env;
-  if (!base || !id || !key) throw new Error('Set WIVYN_MODEL_BASE_URL, WIVYN_MODEL_ID and WIVYN_MODEL_API_KEY (an OpenAI-compatible endpoint) to run the evaluation.');
-  return { baseUrl: new URL(base), id, key };
 }
 
 async function loadTasks(names?: string[]): Promise<Task[]> {
@@ -100,9 +99,19 @@ async function runTask(task: Task, repetition: number): Promise<EvalResult> {
   await prepareProject(task, project);
   const before = meter.usage();
   const started = Date.now();
-  const core = await openCore(join(root, 'wivyn'), { off, env: { WIVYN_MODEL_ENABLED: '1', WIVYN_MODEL_BASE_URL: meter.baseUrl, WIVYN_MODEL_ID: model.id, WIVYN_MODEL_API_KEY: model.key } });
+  const core = await openCore(join(root, 'wivyn'), {
+    off,
+    env: {
+      WIVYN_MODEL_ENABLED: '1',
+      WIVYN_MODEL_API: model.api,
+      WIVYN_MODEL_BASE_URL: meter.baseUrl,
+      WIVYN_MODEL_ID: model.id,
+      WIVYN_MODEL_API_KEY: model.key,
+    },
+  });
   let status: EvalResult['status'];
   let items: TranscriptItem[] = [];
+  let taskMetrics = { taskCalls: 0, subagentToolCalls: 0 };
   try {
     const conversationId = await core.root();
     await core.conversations.update({ action: 'project', conversationId, cwd: project });
@@ -110,13 +119,29 @@ async function runTask(task: Task, repetition: number): Promise<EvalResult> {
     await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: task.prompt + INSTRUCTIONS }));
     status = await finish(core, conversationId, requestId);
     items = await transcript(core, conversationId);
+    taskMetrics = await collectTaskMetrics(items, childId => transcript(core, childId));
   } finally { await core.close(); }
   const seconds = (Date.now() - started) / 1000;
   const usage = meter.since(before);
   const answer = items.flatMap(item => item.type === 'message' && item.role === 'wivyn' ? [item.text] : []).join('\n\n');
   await writeFile(join(output, `${task.name}-${repetition}.answer.md`), answer);
   const passed = await check(task, project, join(output, `${task.name}-${repetition}.check.log`));
-  return { task: task.name, issue: task.issue, repetition, model: model.id, off, passed, status, toolCalls: items.filter(item => item.type === 'tool').length, seconds, ...usage };
+  const rootToolCalls = items.filter(item => item.type === 'tool').length;
+  return {
+    task: task.name,
+    issue: task.issue,
+    repetition,
+    model: model.id,
+    api: model.api,
+    off,
+    passed,
+    status,
+    toolCalls: rootToolCalls + taskMetrics.subagentToolCalls,
+    taskCalls: taskMetrics.taskCalls,
+    subagentToolCalls: taskMetrics.subagentToolCalls,
+    seconds,
+    ...usage,
+  };
 }
 
 /** The pinned tree without its history, with the task's implementation and tests removed, as one fresh commit. */
@@ -170,10 +195,10 @@ async function check(task: Task, project: string, log: string) {
 }
 
 /**
- * A loopback proxy in front of the provider. It counts chat completion requests and reads the token usage that
- * OpenAI-compatible responses report, streamed or not.
+ * A loopback proxy in front of the provider. It counts model requests and reads the token usage that any supported
+ * protocol reports, streamed or not.
  */
-async function openMeter(target: URL) {
+async function openMeter(target: URL, api: ProviderApi) {
   const total = { requests: 0, inputTokens: 0, outputTokens: 0 };
   let reported = false;
   const server = createServer(async (request, response) => {
@@ -184,15 +209,15 @@ async function openMeter(target: URL) {
         if (typeof value === 'string' && !['host', 'connection', 'content-length', 'accept-encoding'].includes(name)) headers.set(name, value);
       }
       const upstream = await fetch(new URL(request.url ?? '/', target.origin), { method: request.method ?? 'GET', headers, ...body.length ? { body } : {} });
-      const completion = request.method === 'POST' && request.url?.endsWith('/chat/completions');
+      const completion = isMeteredRequest(request.method, request.url, api);
       if (completion) total.requests++;
       response.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([name]) => !['content-encoding', 'content-length', 'transfer-encoding'].includes(name))));
       let text = '';
       const decoder = new TextDecoder();
       if (upstream.body) for await (const part of upstream.body) { response.write(part); if (completion) text += decoder.decode(part, { stream: true }); }
       response.end();
-      const usage = completion ? usageOf(text) : undefined;
-      if (usage) { reported = true; total.inputTokens += usage.prompt_tokens; total.outputTokens += usage.completion_tokens; }
+      const usage = completion ? usageOf(text, api) : undefined;
+      if (usage) { reported = true; total.inputTokens += usage.inputTokens; total.outputTokens += usage.outputTokens; }
     } catch {
       if (!response.headersSent) response.writeHead(502);
       response.end();
@@ -213,25 +238,13 @@ async function openMeter(target: URL) {
   };
 }
 
-type ReportedUsage = { prompt_tokens: number; completion_tokens: number };
-
-/** The last usage a response reports: the final SSE chunk of a stream, or the body of a plain response. */
-function usageOf(text: string): ReportedUsage | undefined {
-  const bodies = text.trimStart().startsWith('{') ? [text] : text.split(/\r?\n/).filter(line => line.startsWith('data:')).map(line => line.slice(5).trim());
-  let found: ReportedUsage | undefined;
-  for (const body of bodies) {
-    let usage: Partial<ReportedUsage> | undefined;
-    try { usage = (JSON.parse(body) as { usage?: Partial<ReportedUsage> }).usage; } catch { continue; } // [DONE] or a split line
-    if (typeof usage?.prompt_tokens === 'number' && typeof usage.completion_tokens === 'number') found = { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens };
-  }
-  return found;
-}
-
 function summarize(list: EvalResult[]) {
   const sum = (pick: (result: EvalResult) => number | null) => list.some(result => pick(result) === null) ? null : list.reduce((total, result) => total + pick(result)!, 0);
   return {
-    model: model.id, off, runs: list.length, passed: list.filter(result => result.passed).length,
-    requests: sum(result => result.requests)!, toolCalls: sum(result => result.toolCalls)!, minutes: sum(result => result.seconds)! / 60,
+    model: model.id, api: model.api, off, runs: list.length, passed: list.filter(result => result.passed).length,
+    requests: sum(result => result.requests)!, toolCalls: sum(result => result.toolCalls)!,
+    taskCalls: sum(result => result.taskCalls)!, subagentToolCalls: sum(result => result.subagentToolCalls)!,
+    minutes: sum(result => result.seconds)! / 60,
     inputTokens: sum(result => result.inputTokens), outputTokens: sum(result => result.outputTokens),
     tasks: Object.fromEntries(tasks.map(task => [task.name, list.filter(result => result.task === task.name).map(result => result.passed)])),
   };

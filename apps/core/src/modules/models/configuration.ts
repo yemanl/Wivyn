@@ -11,6 +11,7 @@ import type { Models } from '@earendil-works/pi-ai/models';
 import {
   ModelInputSchema,
   ModuleError,
+  ProviderApiSchema,
   type AgentReadiness,
   type CompactionPreference,
   type ModelInput,
@@ -226,13 +227,17 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
 
 /**
  * The gateway in the environment, used while `config.json` does not exist: `WIVYN_MODEL_ENABLED=1` with
- * `WIVYN_MODEL_BASE_URL` (https, or http on loopback), `WIVYN_MODEL_ID`, optional `WIVYN_MODEL_IDS` (a JSON array)
- * and `WIVYN_MODEL_API_KEY`. Ambient keys of other tools are never read.
+ * `WIVYN_MODEL_BASE_URL` (https, or http on loopback), `WIVYN_MODEL_ID`, optional `WIVYN_MODEL_API`
+ * (`openai-completions` | `openai-responses` | `anthropic-messages` | `google-generative-ai`), optional
+ * `WIVYN_MODEL_IDS` (a JSON array) and `WIVYN_MODEL_API_KEY`. Ambient keys of other tools are never read.
  */
 export function environmentSource(env: NodeJS.ProcessEnv): Source {
   if (!env.WIVYN_MODEL_ENABLED || env.WIVYN_MODEL_ENABLED === '0') return 'not_configured';
   const modelId = env.WIVYN_MODEL_ID?.trim();
   if (env.WIVYN_MODEL_ENABLED !== '1' || !modelId) return 'misconfigured';
+  const rawApi = env.WIVYN_MODEL_API?.trim();
+  const parsedApi = rawApi ? ProviderApiSchema.safeParse(rawApi) : { success: true as const, data: 'openai-completions' as const };
+  if (!parsedApi.success) return 'misconfigured';
   let base: URL;
   try { base = new URL(env.WIVYN_MODEL_BASE_URL ?? ''); } catch { return 'misconfigured'; }
   if (base.username || base.password || base.search || base.hash ||
@@ -244,7 +249,7 @@ export function environmentSource(env: NodeJS.ProcessEnv): Source {
     providers: [{
       id: GATEWAY,
       name: 'Wivyn gateway',
-      api: 'openai-completions',
+      api: parsedApi.data,
       baseUrl: base.href,
       enabled: true,
       ...(apiKey ? { apiKey } : {}),

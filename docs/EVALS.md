@@ -88,29 +88,30 @@ Every patch was checked: the original passes its tests, and the patched tree fai
 1. exports the pinned tree with `git archive`, so there is no history to copy from;
 2. applies the patch and commits the result as one `start` commit;
 3. installs dependencies offline;
-4. opens the real Trellis with the built-in Vines in a temporary home (`openHeartwood`, as the tests do), with the `--off` Vines switched off;
+4. opens the real Runtime with the built-in modules in a temporary home (`openCore`, as the tests do), with the `--off` modules switched off;
 5. binds the conversation to that project and sends the issue as one message;
 6. waits for the turn to end, and cancels it after `--timeout` minutes (default 20);
 7. puts the hidden tests back and runs them. The task passes when they pass.
 
 Results go to the ignored `.evals/<time>/`: `results.jsonl`, `summary.json`, and each task's answer and test log.
 
-**What it records.** Pass or fail, the turn's status, tool calls, wall time, model requests and tokens. Requests and tokens are counted by a loopback proxy in front of the provider, so nothing inside Wivyn is instrumented. Tokens are `null` when the provider does not report usage.
+**What it records.** Pass or fail, the turn's status, tool calls (root plus `task` subagent child conversations, along with `taskCalls` and `subagentToolCalls`), wall time, model requests and tokens. Requests and tokens are counted by a loopback proxy in front of the provider across all four protocols (`openai-completions`, `openai-responses`, `anthropic-messages`, `google-generative-ai`), so nothing inside Wivyn is instrumented. Tokens are `null` when the provider does not report usage.
 
 **Isolation.**
 
-- The model comes from `WIVYN_MODEL_ENABLED`, `WIVYN_MODEL_BASE_URL`, `WIVYN_MODEL_ID` and `WIVYN_MODEL_API_KEY`, the same variables the models Vine reads. The endpoint must be OpenAI-compatible.
-- The runner removes these variables from its own environment before Wivyn runs anything, so commands Wivyn runs never see the key.
+- The model comes from `WIVYN_MODEL_ENABLED`, `WIVYN_MODEL_BASE_URL`, `WIVYN_MODEL_ID`, `WIVYN_MODEL_API_KEY`, and optional `WIVYN_MODEL_API` (or `--api`, defaulting to `openai-completions`), the same variables the `models` module reads.
+- The runner removes `WIVYN_MODEL_*`, `WIVYN_CHANNEL`, `WIVYN_DATA_DIRECTORY`, `WIVYN_WEB_API_KEY` and `WIVYN_OFF` from its own environment before Wivyn runs anything, so commands Wivyn runs never see the key or host channel state.
 - `WIVYN_HOME` points at a temporary directory, and the owner's `~/.wivyn` is never touched.
 - The export has no Git history. Wivyn's shell is ungated (ADR-0014), so it could still read the developer's checkout on the same machine; the message does not mention it.
 
 ```sh
 WIVYN_MODEL_ENABLED=1 WIVYN_MODEL_BASE_URL=https://… WIVYN_MODEL_ID=… WIVYN_MODEL_API_KEY=… pnpm eval
+WIVYN_MODEL_API=anthropic-messages WIVYN_MODEL_BASE_URL=https://… WIVYN_MODEL_ID=… WIVYN_MODEL_API_KEY=… pnpm eval --task open-link
 pnpm eval --task open-link,sse-probe --repeat 2   # a subset, twice
-pnpm eval --off hiraeth,vesper                     # without memory
+pnpm eval --off memory                             # without memory
 ```
 
-`--off` switches Vines off for every run, as `~/.wivyn/vines.json` would (WIVYN-81); the title Vine is always off, so every counted request is the task's. Results and the summary record the list, so a run with memory and one without can be compared. Adding a task means adding a folder: pin a commit, write the patch that removes the implementation and its tests, and check that the original passes and the patched tree fails.
+`--off` validates module names against `BUILT_IN_MODULE_NAMES` and switches those modules off for every run (while refusing required core modules `conversations`, `models` and `tools`); the `title` module is always off, so every counted request is the task's. Results and the summary record the list, so a run with memory and one without can be compared. Adding a task means adding a folder: pin a commit, write the patch that removes the implementation and its tests, and check that the original passes and the patched tree fails.
 
 **Baseline.** Not run yet. The agent that built the runner had no model configured and did not use the owner's key. A dry run against a local fake model confirmed the whole path: export, patch, install, real turn, tool call, request and token counting, hidden tests. The owner records the first baseline here, from two runs with the same model, together with the variation between them.
 

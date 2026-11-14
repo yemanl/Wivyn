@@ -19,6 +19,14 @@ import tools from './tools/index.js';
 import todo from './todo/index.js';
 import web from './web/index.js';
 
+export const BUILT_IN_MODULE_NAMES = [
+  'context', 'memory', 'tools', 'todo', 'plan', 'ask', 'task', 'changes', 'rewind',
+  'mcp', 'web', 'skills', 'processes', 'models', 'pins', 'title', 'notifications',
+  'activity', 'conversations',
+] as const;
+
+export const REQUIRED_EVAL_MODULES = ['conversations', 'models', 'tools'] as const;
+
 /**
  * The core modules in install order, which is the order of their prompt sections and tools: Context comes first, so who
  * Wivyn is opens every prompt, and Memory's memory follows it. Nothing else depends on it: work that needs other
