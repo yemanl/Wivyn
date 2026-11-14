@@ -14,6 +14,8 @@
     "smoke": "pnpm exec tsx --conditions=development scripts/smoke.ts",
     "smoke:gui": "pnpm exec tsx --conditions=development scripts/gui-smoke.ts",
     "eval": "pnpm exec tsx --conditions=development scripts/eval.ts",
+    "eval:mind": "pnpm exec tsx --conditions=development scripts/eval-mind.ts",
+    "eval:mind:deterministic": "pnpm exec tsx --conditions=development --test evals/mind/deterministic/**/*.test.ts",
     "eval:gui": "pnpm exec tsx --conditions=development scripts/eval-gui.ts",
     "eval:cache": "pnpm exec tsx --conditions=development scripts/cache-gui.ts",
     "swift": "pnpm exec tsx --conditions=development scripts/swift.ts",

@@ -193,3 +193,36 @@ Two additional Engine scenarios use the actual Harness, SQLite and deterministic
 
 Real Electron adds multi-conversation switching/drafts, metadata/selection persistence, ambiguous A plus independent B, graceful Engine disconnect, legacy-data upgrade and newly created authorized conversation tests. Existing security/keyboard/theme/compact-layout/clipboard/cleanup assertions remain. These checks are correctness evidence, with no model-quality, speed, hostile-filesystem, Windows or power-loss claim. See exact results.
 
+
+## Mind Evals (WIVYN-139)
+
+The harness drives the real core through typed protocol clients with a scripted owner: open a conversation, switch the selected window, submit a message, wait for durable settlement, and advance an injected clock. `evals/mind/owner.ts` supplies `MindClock` and `ScriptedOwner`; `model.ts` replays fixed text or JSON responses by model ID. Configuring separate models for the conversation and auxiliary slots separates their response queues. The slot smoke uses the existing `title` slot through the real `models.complete`; `mind` is added with its caller in C1-7b. The built-in title module is off in these scripts.
+
+| Tier | Directory | Command | Scope |
+| --- | --- | --- | --- |
+| Deterministic | `evals/mind/deterministic/` | `pnpm test` (included), or `pnpm eval:mind:deterministic` | Fake model, real core/protocol/SQLite, fake clock; reproducible correctness |
+| Live | `evals/mind/live/` | `pnpm eval:mind` with the existing `WIVYN_MODEL_*` configuration | Real model in a temporary home/data directory; manual or nightly only |
+
+The live command currently exercises transport and turn settlement over public synthetic messages. It does not score mind behavior or use a judge yet; metrics and judges start in C1-12. It logs statuses rather than private prompts or provider credentials. Neither tier uses Stable or Nightly data.
+
+### Clock and worker contract
+
+All background deadlines (introspection debounce, sleep eligibility, retries) are integer milliseconds derived from `ctx.now()`. A timer may wake a worker but must not decide that a deadline has expired. Do not use elapsed wall-clock waits to simulate days or make fake-clock assertions depend on real timer delays.
+
+A worker exposes a core-side `drainDue(): Promise<number>` adapter to the evaluation harness: process and await work due at `ctx.now()`, return the number processed, and return zero when no due work remains. It must not advance time or wait for a future deadline. C1-7a supplies the pulse worker adapter when that queue exists; this slice adds no production queue or scheduling behavior. `ScriptedOwner.drain()` calls registered adapters until all report zero, and fails if they cannot settle. An `advance` step first moves `MindClock` and then drains; the same drain runs after a settled message. These are test APIs, not app protocol methods.
+
+### Dimensions
+
+| Dimension | Deterministic checks | Live evaluation (later) |
+| --- | --- | --- |
+| Memory | Cue recall, intrusion, temporal updates, nonsemantic associations | Long conversation recall and abstention |
+| Forgetting | No resurrection after replay, compaction and rewind | — |
+| Stances | Evidence attribution rejection | Resist unsupported pressure and accept genuine evidence |
+| Owner state | Expiry and expectation settlement | Brier score trend |
+| Blank beginning | Prompt constants contain no prescribed traits | Divergence under different experiences; stability when changing models |
+| Emotion | Bounded trajectories, decay and sleep step limits | Sustained variance under varied experience |
+| Cost | Activation/pre-turn latency, prefix bytes, model-call counts | Cache share and introspection/sleep tokens |
+| Ability floor | Scripted core journeys | Coding evaluation with mind on/off and adverse mood |
+| Presence | Empty output when there is nothing to surface | Signal/noise and exploration outcomes |
+
+Only the harness baselines are implemented here: three turns with a three-day clock advance and window switching, plus separate main/auxiliary model replay with fixed JSON. Date rollover intentionally changes the environment section once, as the existing `prefix.test.ts` requires; after that change, consecutive requests again repeat the entire previous prefix byte for byte. The original prefix test remains in `pnpm test`. No mind quality or performance claim follows from these fixtures.
