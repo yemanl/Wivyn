@@ -5,6 +5,7 @@ export * from './todo.js';
 export * from './plan.js';
 export * from './ask.js';
 export * from './task.js';
+export * from './changes.js';
 export * from './mcp.js';
 export * from './web.js';
 export * from './skills.js';

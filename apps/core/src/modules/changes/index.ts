@@ -1,0 +1,357 @@
+import { homedir } from 'node:os';
+import { CHANGES_LIMITS, changes as contract, serve, TASK_TOOL, TurnChangesSummarySchema, type TurnChangesSummary } from '@wivyn/protocol';
+import {
+  BACKGROUND_CONTEXT as context,
+  defineDoc,
+  defineModule,
+  effectOf,
+  type ModuleTool,
+} from '../../runtime/module.js';
+import { openBlobStore, type BlobStore } from './blobs.js';
+import {
+  countLineChanges,
+  displayRelativePath,
+  inspectFileState,
+  resolveObservedTargetPath,
+  statesEqual,
+  type ObservedFileState,
+} from './observe.js';
+
+export type { ObservedFileState } from './observe.js';
+export type { BlobStore } from './blobs.js';
+
+export type TurnFileRecord = {
+  path: string;
+  displayPath: string;
+  baseline: ObservedFileState;
+  postState: ObservedFileState;
+  taintedByPriorUnknown: boolean;
+  viaSubagent: boolean;
+  addedLines: number;
+  removedLines: number;
+};
+
+export type TurnChangeRecord = {
+  requestId: string;
+  files: TurnFileRecord[];
+  hasUnknownEffects: boolean;
+  turnBlobBytes: number;
+};
+
+const MAX_KEPT_TURNS = 200;
+
+const TurnChangesDoc = defineDoc<{ turns: TurnChangeRecord[] }>({
+  kind: 'wivyn.turn-changes-v2',
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'current',
+  initial: () => ({ turns: [] }),
+  checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
+});
+
+export type ChangesApi = {
+  /** Recorded turn change entries for `conversationId`, filtered to turns present in its ledger. */
+  turns(conversationId: string): Promise<TurnChangeRecord[]>;
+  /** Reads an immutable baseline blob by SHA-256. */
+  readBlob(hash: string): Promise<Buffer | null>;
+  /** Underlying bounded blob store for inspection/testing. */
+  blobs(): BlobStore;
+  /** Acquires ordered per-path mutexes so controlled writes and `rewind.apply` never interleave on the same file. */
+  withPathLocks<T>(paths: readonly string[], operation: () => Promise<T>): Promise<T>;
+  /** Collects unreferenced blobs across all conversations. */
+  gcBlobs(): Promise<number>;
+};
+
+declare module '../../runtime/module.js' {
+  interface ModuleApis { changes: ChangesApi }
+}
+
+function summarizeTurn(turn: TurnChangeRecord): TurnChangesSummary {
+  const effectiveFiles = turn.files
+    .filter(f => !statesEqual(f.baseline, f.postState))
+    .slice(0, CHANGES_LIMITS.filesPerTurn)
+    .map(f => {
+      const action: 'created' | 'modified' | 'deleted' =
+        f.baseline.kind === 'absent'
+          ? 'created'
+          : f.postState.kind === 'absent'
+            ? 'deleted'
+            : 'modified';
+      const incompleteBaseline =
+        f.taintedByPriorUnknown
+        || f.baseline.kind === 'untrackable'
+        || (f.baseline.kind === 'file' && f.baseline.blobHash === null);
+      return {
+        path: f.path,
+        displayPath: f.displayPath,
+        action,
+        addedLines: f.addedLines,
+        removedLines: f.removedLines,
+        viaSubagent: f.viaSubagent,
+        incompleteBaseline,
+      };
+    });
+  return TurnChangesSummarySchema.parse({
+    requestId: turn.requestId,
+    files: effectiveFiles,
+    hasUnknownEffects: turn.hasUnknownEffects,
+  });
+}
+
+export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: number; maxTotalBytes?: number } = {}) {
+  return defineModule(ctx => {
+    const conversations = () => ctx.use('conversations');
+    const blobs = openBlobStore(() => ctx.directory, options);
+
+    // Ordered canonical-path lock table preventing cross-conversation write / rewind interleaving.
+    const pathQueues = new Map<string, Promise<void>>();
+
+    async function withPathLocks<T>(rawPaths: readonly string[], operation: () => Promise<T>): Promise<T> {
+      const ordered = [...new Set(rawPaths)].sort();
+      if (!ordered.length) return operation();
+
+      const releases: (() => void)[] = [];
+      for (const pathKey of ordered) {
+        const prev = pathQueues.get(pathKey) ?? Promise.resolve();
+        let releaseCurrent!: () => void;
+        const current = new Promise<void>(resolveLock => { releaseCurrent = resolveLock; });
+        const chained = prev.then(() => current);
+        pathQueues.set(pathKey, chained);
+        await prev;
+        releases.push(() => {
+          releaseCurrent();
+          if (pathQueues.get(pathKey) === chained) {
+            pathQueues.delete(pathKey);
+          }
+        });
+      }
+
+      try {
+        return await operation();
+      } finally {
+        for (const release of releases.reverse()) release();
+      }
+    }
+
+    let docWriteQueue = Promise.resolve();
+    function serializeDocWrite<T>(fn: () => Promise<T>): Promise<T> {
+      const next = docWriteQueue.then(fn);
+      docWriteQueue = next.then(() => {}, () => {});
+      return next;
+    }
+
+    async function referencedBlobHashes(): Promise<Set<string>> {
+      const refs = new Set<string>();
+      const listed = await conversations().list();
+      for (const conv of listed) {
+        const handle = await conversations().resolve(conv.conversationId).catch(() => null);
+        if (!handle) continue;
+        const doc = await ctx.harness().snapshot(TurnChangesDoc, handle.id, context);
+        for (const turn of doc?.turns ?? []) {
+          for (const file of turn.files) {
+            if (file.baseline.kind === 'file' && file.baseline.blobHash) {
+              refs.add(file.baseline.blobHash);
+            }
+          }
+        }
+      }
+      return refs;
+    }
+
+    async function gcBlobs(): Promise<number> {
+      const refs = await referencedBlobHashes();
+      return blobs.collectGarbage(refs);
+    }
+
+    async function markUnknownInActiveTurn(nativeConversationId: Parameters<ReturnType<typeof conversations>['activeTurnOf']>[0]) {
+      const turn = await conversations().activeTurnOf(nativeConversationId);
+      if (!turn?.rootRequestId) return;
+      const rootHandle = await conversations().resolve(turn.rootConversationId).catch(() => null);
+      if (!rootHandle) return;
+      const requestId = turn.rootRequestId;
+
+      await serializeDocWrite(() =>
+        rootHandle.commit(async tx => {
+          const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
+          let entry = doc.turns.find(t => t.requestId === requestId);
+          if (!entry) {
+            entry = { requestId, files: [], hasUnknownEffects: true, turnBlobBytes: 0 };
+            doc.turns.push(entry);
+          } else {
+            entry.hasUnknownEffects = true;
+          }
+          if (doc.turns.length > MAX_KEPT_TURNS) {
+            doc.turns.splice(0, doc.turns.length - MAX_KEPT_TURNS);
+          }
+        }, context),
+      );
+    }
+
+    function wrapFilesTool(tool: ModuleTool): ModuleTool {
+      return {
+        ...tool,
+        async execute(args, call, callCtx) {
+          const argObj = (args ?? {}) as { path?: unknown };
+          const rawPath = typeof argObj.path === 'string' ? argObj.path : null;
+          if (!rawPath) {
+            return tool.execute(args, call, callCtx);
+          }
+
+          const turn = await conversations().activeTurnOf(call.conversationId);
+          if (!turn?.rootRequestId) {
+            return tool.execute(args, call, callCtx);
+          }
+
+          const baseCwd = call.env?.cwd ?? homedir();
+          const resolvedTarget = await resolveObservedTargetPath(rawPath, baseCwd);
+          const targetPath = resolvedTarget.path;
+
+          return withPathLocks([targetPath], async () => {
+            const rootHandle = await conversations().resolve(turn.rootConversationId);
+            const rootList = await conversations().list();
+            const projectCwd = rootList.find(c => c.conversationId === turn.rootConversationId)?.project?.cwd ?? null;
+            const requestId = turn.rootRequestId!;
+            const bgRunning = ctx.has('processes') ? ctx.use('processes').hasRunning(turn.rootConversationId) : false;
+
+            const existingDoc = await ctx.harness().snapshot(TurnChangesDoc, rootHandle.id, context);
+            const existingTurn = existingDoc?.turns.find(t => t.requestId === requestId);
+            const existingFile = existingTurn?.files.find(f => f.path === targetPath);
+            const turnUsedBytes = existingTurn?.turnBlobBytes ?? 0;
+
+            // Capture baseline ONLY before the first controlled touch of `targetPath` in this root turn!
+            let capturedBaseline: ObservedFileState | undefined;
+            let addedBlobBytes = 0;
+            let baselineBytes: Buffer | undefined;
+
+            if (!existingFile) {
+              if (resolvedTarget.forbiddenReason) {
+                capturedBaseline = { kind: 'untrackable', reason: resolvedTarget.forbiddenReason };
+              } else {
+                const inspected = await inspectFileState(targetPath, blobs, { storeBlob: true, turnUsedBytes });
+                capturedBaseline = inspected.state;
+                addedBlobBytes = inspected.addedBlobBytes;
+                baselineBytes = inspected.bytes;
+              }
+            } else if (existingFile.baseline.kind === 'file' && existingFile.baseline.blobHash) {
+              baselineBytes = (await blobs.get(existingFile.baseline.blobHash)) ?? undefined;
+            }
+
+            const priorUnknown = Boolean(existingTurn?.hasUnknownEffects || bgRunning);
+
+            // Commit baseline BEFORE executing the tool so even an interrupted/crashed write has its baseline recorded!
+            if (capturedBaseline) {
+              await serializeDocWrite(() =>
+                rootHandle.commit(async tx => {
+                  const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
+                  let turnEntry = doc.turns.find(t => t.requestId === requestId);
+                  if (!turnEntry) {
+                    doc.turns.push({ requestId, files: [], hasUnknownEffects: bgRunning, turnBlobBytes: 0 });
+                    turnEntry = doc.turns.at(-1)!;
+                  } else if (bgRunning) {
+                    turnEntry.hasUnknownEffects = true;
+                  }
+                  if (!turnEntry.files.some(f => f.path === targetPath)) {
+                    turnEntry.turnBlobBytes += addedBlobBytes;
+                    turnEntry.files.push({
+                      path: targetPath,
+                      displayPath: displayRelativePath(targetPath, projectCwd),
+                      baseline: structuredClone(capturedBaseline!),
+                      postState: structuredClone(capturedBaseline!),
+                      taintedByPriorUnknown: priorUnknown || Boolean(turnEntry.hasUnknownEffects),
+                      viaSubagent: Boolean(turn.childConversationId),
+                      addedLines: 0,
+                      removedLines: 0,
+                    });
+                  }
+                  if (doc.turns.length > MAX_KEPT_TURNS) {
+                    doc.turns.splice(0, doc.turns.length - MAX_KEPT_TURNS);
+                  }
+                }, context),
+              );
+            }
+
+            try {
+              return await tool.execute(args, call, callCtx);
+            } finally {
+              // Always record actual post-state on disk after the tool settles (success or error).
+              const postInspected = resolvedTarget.forbiddenReason
+                ? { state: { kind: 'untrackable', reason: resolvedTarget.forbiddenReason } as ObservedFileState, bytes: undefined }
+                : await inspectFileState(targetPath, blobs, { storeBlob: false });
+              const lineDelta = countLineChanges(baselineBytes, postInspected.bytes);
+
+              let evicted = false;
+              await serializeDocWrite(() =>
+                rootHandle.commit(async tx => {
+                  const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
+                  const turnEntry = doc.turns.find(t => t.requestId === requestId);
+                  const fileEntry = turnEntry?.files.find(f => f.path === targetPath);
+                  if (fileEntry) {
+                    fileEntry.postState = postInspected.state;
+                    fileEntry.addedLines = lineDelta.addedLines;
+                    fileEntry.removedLines = lineDelta.removedLines;
+                    if (turn.childConversationId) fileEntry.viaSubagent = true;
+                  }
+                  if (doc.turns.length > MAX_KEPT_TURNS) {
+                    doc.turns.splice(0, doc.turns.length - MAX_KEPT_TURNS);
+                    evicted = true;
+                  }
+                }, context),
+              );
+              if (evicted) await gcBlobs().catch(() => {});
+              ctx.emit('changed', { conversationId: turn.rootConversationId, requestId });
+            }
+          });
+        },
+      };
+    }
+
+    async function turnsForConversation(conversationId: string): Promise<TurnChangeRecord[]> {
+      const handle = await conversations().resolve(conversationId);
+      const validIds = new Set(await conversations().requestIds(conversationId));
+      const doc = await ctx.harness().snapshot(TurnChangesDoc, handle.id, context);
+      return (doc?.turns ?? []).filter(t => validIds.has(t.requestId));
+    }
+
+    return {
+      name: 'changes',
+      description: 'Per-turn file baselines, post-states and bounded content-addressed blobs for safe rewind.',
+      wraps: [
+        { effect: 'files', wrap: wrapFilesTool },
+        {
+          all: true,
+          wrap: (tool: ModuleTool): ModuleTool => {
+            if (effectOf(tool) !== 'unknown' || tool.name === TASK_TOOL) return tool;
+            return {
+              ...tool,
+              async execute(args, call, callCtx) {
+                await markUnknownInActiveTurn(call.conversationId);
+                return tool.execute(args, call, callCtx);
+              },
+            };
+          },
+        },
+      ],
+      api: {
+        turns: turnsForConversation,
+        readBlob: hash => blobs.get(hash),
+        blobs: () => blobs,
+        withPathLocks,
+        gcBlobs,
+      } satisfies ChangesApi,
+      methods: serve(contract, {
+        async list({ conversationId }) {
+          const turns = await turnsForConversation(conversationId);
+          return {
+            conversationId,
+            turns: turns
+              .map(summarizeTurn)
+              .filter(t => t.files.length > 0 || t.hasUnknownEffects),
+          };
+        },
+      }),
+    };
+  });
+}
+
+export default changesModule();
