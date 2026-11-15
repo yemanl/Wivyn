@@ -22,7 +22,7 @@ async function fixture(){
   const open=()=>openCore(root,{env:server.env(),now:()=>now,extra});
   let core=await open();
   const say=async(message:string)=>{const id=await core.root();await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message});await settled(core,id);};
-  return {root,get core(){return core;},get pulse(){return pulse;},setRunner(fn:typeof runner){runner=fn;},advance(ms:number){now+=ms;},say,
+  return {root,port:server.port,get core(){return core;},get pulse(){return pulse;},get context(){return context;},get now(){return now;},setRunner(fn:typeof runner){runner=fn;},advance(ms:number){now+=ms;},say,
     async child(){
       const parent=await core.root();
       const requestId=randomUUID();
@@ -88,14 +88,43 @@ test('worker checkpoint resumes without replaying completed ranges and shutdown 
   }finally{await f.close();}
 });
 
-test('retry ceiling prevents a failed earlier range from being skipped',async()=>{
-  const f=await fixture();let attempts=0;
-  f.setRunner(async()=>{attempts++;throw new Error('synthetic failure');});
+for(const hours of [2,24])test(`outage for ${hours} hours preserves ordered batches and permits sleep after recovery`,async()=>{
+  const f=await fixture(),requests=new Map<string,number>(),completed:string[]=[];
+  const resumeAt=f.now+30000+hours*3600000;
+  f.setRunner(async job=>{
+    requests.set(job.id,(requests.get(job.id)??0)+1);
+    if(f.now<resumeAt)throw new Error('synthetic unavailable');
+    completed.push(...job.runs.map(run=>run.requestId));
+  });
+  const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
   try{
-    await f.say('Retry fixture');f.advance(30000);
-    await f.pulse.drainDue();f.advance(30000);await f.pulse.drainDue();f.advance(60000);await f.pulse.drainDue();
-    assert.equal(attempts,3);f.advance(3600000);assert.equal(await f.pulse.drainDue(),0);
-  }finally{await f.close();}
+    await f.say('First ordered range');f.advance(30000);await f.pulse.drainDue();
+    await f.say('Second ordered range');
+    for(let tick=0;tick<hours*120;tick++){f.advance(30000);await f.pulse.drainDue();}
+    assert.ok([...requests.values()].every(n=>n<=35));
+    while(Number(db.prepare("SELECT count(*) AS n FROM jobs WHERE kind='introspect' AND state='pending'").get()!.n)){
+      const at=Number(db.prepare("SELECT min(not_before) AS at FROM jobs WHERE kind='introspect' AND state='pending'").get()!.at);
+      f.advance(Math.max(30000,at-f.now));await f.pulse.drainDue();
+    }
+    const turns=await f.context.use('conversations').settledRuns(await f.core.root());
+    assert.deepEqual(completed,turns.map(run=>run.requestId));
+    assert.equal(new Set(completed).size,2);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE kind='mind_backoff'").get()!.n,1);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE kind='mind_recovered'").get()!.n,1);
+    f.advance(86400000);await f.pulse.drainDue();
+    assert.ok(f.pulse.sleeps().length);assert.ok(f.pulse.sleeps().every(row=>row.state==='completed'));
+    console.log(JSON.stringify({outageHours:hours,requests:[...requests.values()]}));
+  }finally{db.close();await f.close();}
+});
+
+test('model settings wake a backoff task immediately',async()=>{
+ const f=await fixture();let requests=0;
+ f.setRunner(async()=>{if(++requests===1)throw new Error('synthetic offline');});
+ try{
+  await f.say('Settings retry');f.advance(30000);await f.pulse.drainDue();assert.equal(requests,1);
+  await f.core.models.save({providers:[{id:'fixture',name:'Fixture',baseUrl:`http://127.0.0.1:${f.port}/v1`,models:[{id:'offline',contextWindow:32768,maxTokens:4096}],apiKey:'synthetic'}],defaultModel:{provider:'fixture',modelId:'offline'}});
+  await f.pulse.drainDue();assert.equal(requests,2);
+ }finally{await f.close();}
 });
 
 test('SIGKILL after a durable checkpoint resumes only the remaining run',async()=>{
@@ -139,7 +168,7 @@ test('a failed history read remains dirty and retries without another notificati
   const db=new DatabaseSync(':memory:');db.exec(QUEUE_SCHEMA+REWIND_SCHEMA);
   let reads=0,fail=false;
   let notify!:(id:string,working:boolean)=>void;
-  const ctx={now:()=>1000,has:()=>true,contributions:()=>[],use:()=>({
+  const ctx={now:()=>1000,has:(name:string)=>name==='conversations',contributions:()=>[],use:()=>({
     list:async()=>[{conversationId:'synthetic'}],
     settledRuns:async()=>{reads++;if(fail){fail=false;throw new Error('synthetic read failure');}return [];},
     onWorking:(listener:typeof notify)=>{notify=listener;return ()=>{};},
@@ -152,4 +181,24 @@ test('a failed history read remains dirty and retries without another notificati
     await queue.drainDue();assert.equal(reads,3);
     await queue.drainDue();assert.equal(reads,3);
   }finally{await queue.stop();db.close();}
+});
+
+test('opening an old failed queue migrates it to pending and executes the preserved range',async()=>{
+ const f=await fixture(),seen:string[]=[];
+ try{
+  await f.say('Legacy failed range');
+  await f.core.close();
+  const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
+  const rows=db.prepare('SELECT * FROM jobs').all();
+  const {QUEUE_SCHEMA}=await import('./queue.js');
+  db.exec('DROP TABLE jobs; DROP TABLE watermarks;'+QUEUE_SCHEMA);
+  const put=db.prepare("INSERT INTO jobs VALUES (?,?,?,?,?,?,'failed',3,?,?,?)");
+  for(const row of rows)put.run(row.id!,row.kind!,row.conversation_id!,row.through_entry!,row.phase!,row.checkpoint!,row.not_before!,row.created_at!,row.updated_at!);
+  db.exec('PRAGMA user_version=12');db.close();
+  f.setRunner(async job=>{seen.push(...job.runs.map(run=>run.requestId));});
+  await f.reopen();f.advance(30000);await f.pulse.drainDue();assert.equal(seen.length,1);
+  const migrated=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
+  assert.equal(migrated.prepare("SELECT state FROM jobs WHERE kind='introspect'").get()!.state,'done');
+  assert.throws(()=>migrated.prepare("UPDATE jobs SET state='failed'").run(),/CHECK/);migrated.close();
+ }finally{await f.close();}
 });

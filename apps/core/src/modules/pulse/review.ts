@@ -21,7 +21,10 @@ export function sleepReview(ctx:ModuleContext):SleepPhase{
   if(!input.candidates.length&&!input.episodes.length&&!input.state.dispositions.length&&!input.state.autobiography.length&&!input.state.relationshipEvents.length)return {ops:[]};
   const result=await ctx.use('models').complete({slot:'mind',system:promptConstants.review!,input:serialize(),maxTokens:6000,timeoutMs:30000,signal});
   if(result===undefined)throw new Error('mind_model_unavailable');signal.throwIfAborted();
-  const raw:unknown=JSON.parse(result),context={now:ctx.now(),candidates:input.candidates,episodes:memory.episodeBasis(episodes.map(episode=>episode.id)).filter(episode=>input.episodes.some(node=>node.id===episode.id)||state.basisIds.includes(episode.id))};
+  let raw:unknown;
+  try{raw=JSON.parse(result);}catch{raw=null;}
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray((raw as {verdicts?:unknown}).verdicts))return {ops:[],rejected:[{op:{module:'self',op:'review',id:'output',before:null,after:JSON.stringify(raw)},reason:'invalid_review_object'}]};
+  const context={now:ctx.now(),candidates:input.candidates,episodes:memory.episodeBasis(episodes.map(episode=>episode.id)).filter(episode=>input.episodes.some(node=>node.id===episode.id)||state.basisIds.includes(episode.id))};
   const planned=self.reviewPlan(raw,context);
   const beliefs=(raw as {beliefs?:unknown})?.beliefs;
   if(Array.isArray(beliefs))for(const [index,item]of beliefs.entries()){

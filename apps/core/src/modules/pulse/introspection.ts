@@ -44,13 +44,18 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
       stances:self?.heldStances([...injected])??[], pendingExpectations:pending, mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
     }), maxTokens: 6000, timeoutMs: 30000, signal: job.signal });
     if (reply === undefined) throw new Error('mind_model_unavailable');
-    const output: unknown = JSON.parse(reply);
+    let output: unknown;
+    try { output = JSON.parse(reply); } catch { output = null; }
     now = ctx.now();
     job.signal.throwIfAborted();
     const rejected: Rejection[] = [];
     const reject = (path: string, value: unknown, reason: string) => rejected.push({ op: { module: 'pulse', op: 'introspection', id: path, before: null, after: JSON.stringify(value) ?? null }, reason });
     const data = output !== null && typeof output === 'object' && !Array.isArray(output) ? output as Record<string, unknown> : {};
-    if (data !== output) reject('$', output, 'invalid_introspection_object');
+    if (data !== output) {
+      reject('$', output, 'invalid_introspection_object');
+      log.commit({ origin:'turn', turn, summary:'Rejected malformed introspection', ops:[...self?.expireExpectations(now)??[],...emotion?.settle(mood,now)??[]], rejected },injected);
+      return;
+    }
     for (const key of Object.keys(data)) if (!Object.hasOwn(introspectionSchemas, key)) reject(key, data[key], 'unknown_field');
     const conversations = await ctx.use('conversations').list();
     job.signal.throwIfAborted();

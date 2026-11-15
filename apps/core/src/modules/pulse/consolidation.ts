@@ -18,7 +18,9 @@ export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
   const result=await ctx.use('models').complete({slot:'mind',system:promptConstants.consolidation!,input:serialize(),maxTokens:6000,timeoutMs:30000,signal});
   if(result===undefined)throw new Error('mind_model_unavailable');
   signal.throwIfAborted();
-  const output:unknown=JSON.parse(result),items=(output as {reflections?:unknown})?.reflections;
+  let output:unknown;
+  try{output=JSON.parse(result);}catch{output=null;}
+  const items=(output as {reflections?:unknown})?.reflections;
   const ops:Op[]=[],rejected:Rejection[]=[];
   if(!Array.isArray(items))rejected.push({op:{module:'memory',op:'reflection',id:'output',before:null,after:JSON.stringify(output)},reason:'expected_reflections_array'});
   const targets=new Set<string>();

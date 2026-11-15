@@ -83,7 +83,7 @@ test('one introspection call encodes a merged batch, rejects individual proposal
   } finally { await core.close(); db.close(); graph.close(); feelings.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
 });
 
-test('confirmation skip requires every condition and JSON parse failures remain retryable', async () => {
+test('confirmation skip requires every condition and malformed output settles mood without blocking later batches', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-introspect-skip-'));
   let now = 1000;
   let pulse!: PulseApi;
@@ -106,10 +106,15 @@ test('confirmation skip requires every condition and JSON parse failures remain 
     await core.conversations.submit({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'I like tea.' });
     await settled(core, conversationId); now += 30_000; await pulse.drainDue();
     assert.equal(calls, 1);
-    assert.equal(db.prepare("SELECT attempts FROM jobs WHERE state='pending'").get()!.attempts, 1);
-    malformed = false; now += 30_000; await pulse.drainDue();
+    assert.equal(db.prepare("SELECT count(*) AS n FROM jobs WHERE state='pending'").get()!.n, 0);
+    const rejected=JSON.parse(String(db.prepare("SELECT rejected FROM changesets ORDER BY seq DESC LIMIT 1").get()!.rejected));
+    assert.equal(rejected.length,1);assert.equal(rejected[0].reason,'invalid_introspection_object');
+    assert.ok(JSON.parse(String(db.prepare("SELECT ops FROM changesets ORDER BY seq DESC LIMIT 1").get()!.ops)).some((op:{module:string;op:string})=>op.module==='emotion'&&op.op==='mood'));
+    malformed = false;
+    await core.conversations.submit({schemaVersion:1,conversationId,requestId:randomUUID(),message:'The next batch has new information.'});
+    await settled(core,conversationId);now += 30_000; await pulse.drainDue();
     assert.equal(calls, 2);
-    assert.equal(db.prepare('SELECT count(*) AS n FROM changesets').get()!.n, 2);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM changesets').get()!.n, 3);
   } finally { await core.close(); db.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
 });
 

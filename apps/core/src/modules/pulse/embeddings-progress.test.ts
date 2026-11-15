@@ -1,3 +1,4 @@
+import { LOG_SCHEMA } from './log.js';
 import { REWIND_SCHEMA } from './rewind.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -14,7 +15,7 @@ type Vector={model:string;textHash:string;vector:readonly number[]};
 type Item={nodeId:string;text:string;textHash:string;embedded:Vector|null};
 async function fixture(){
  const root=await mkdtemp(join(tmpdir(),'wivyn-cue-progress-')),db=new DatabaseSync(join(root,'pulse.sqlite'));
- db.exec(QUEUE_SCHEMA+CUE_JOB_INDEX_SCHEMA+REWIND_SCHEMA);
+ db.exec(LOG_SCHEMA+QUEUE_SCHEMA+CUE_JOB_INDEX_SCHEMA+REWIND_SCHEMA);
  const items=new Map<string,Item>(Array.from({length:12},(_,i)=>{const id=`node-${String(i).padStart(2,'0')}`;return [id,{nodeId:id,text:id,textHash:id,embedded:null}];}));
  const graph=new Map<string,string[]>();let model='model-a',interrupt=false,interrupted=false,interruptCleanup=false;
  const op=(kind:string,id:string,after:Op['after']):Op=>({module:'memory',op:kind,id:JSON.stringify([id]),before:null,after});
@@ -33,7 +34,7 @@ async function fixture(){
    }
   },
  };
- const models={embeddingModel:()=>({fingerprint:model}),embed:async(texts:readonly string[])=>texts.map(text=>text.startsWith('changed')?[0,1]:[1,0])};
+ const models={onChange:()=>{},embeddingModel:()=>({fingerprint:model}),embed:async(texts:readonly string[])=>texts.map(text=>text.startsWith('changed')?[0,1]:[1,0])};
  const conversations={list:async()=>[],settledRuns:async()=>[],onWorking:()=>()=>{}};
  const services={models,memory,conversations};
  const ctx={now:()=>1000,has:(name:string)=>name in services,use:(name:keyof typeof services)=>services[name],contributions:()=>[]} as unknown as ModuleContext;

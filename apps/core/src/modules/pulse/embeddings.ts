@@ -18,7 +18,7 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof 
     const completed=latest?.state==='done'&&latest.model===model&&latest.complete===1;
     const pending=model?memory.cues().some(cue=>cue.embedded?.model!==model||cue.embedded.textHash!==cue.textHash)||!completed&&memory.cues().length>0:memory.hasCueData();
     if(!pending)return;
-    if(db.prepare("SELECT 1 FROM jobs WHERE kind='embed' AND json_extract(checkpoint,'$.model') IS ? AND state IN ('pending','running','failed')").get(model))return;
+    if(db.prepare("SELECT 1 FROM jobs WHERE kind='embed' AND json_extract(checkpoint,'$.model') IS ? AND state IN ('pending','running')").get(model))return;
     const full=model===null||!completed||!memory.cues().some(cue=>cue.embedded)||memory.cues().some(cue=>cue.embedded&&cue.embedded.model!==model);
     const checkpoint=JSON.stringify({model,stage:full?'cleanup':'embed',full,changed:[],cursor:null,complete:false} satisfies Progress);
     db.prepare("INSERT INTO jobs VALUES (?,'embed',NULL,NULL,NULL,?,'pending',0,?,?,?)").run(randomUUID(),checkpoint,ctx.now(),ctx.now(),ctx.now());
