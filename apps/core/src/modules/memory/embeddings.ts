@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import { createHash } from 'node:crypto';
 import type { Op } from '../../runtime/mind.js';
 import { setImmediate as yieldLoop } from 'node:timers/promises';
@@ -11,17 +12,25 @@ export function cosine(a: readonly number[], b: readonly number[]): number {
   for(let i=0;i<a.length;i++){dot+=a[i]!*b[i]!;aa+=a[i]!**2;bb+=b[i]!**2;}
   return aa&&bb?dot/Math.sqrt(aa*bb):0;
 }
-export function memoryEmbeddings(store: MemoryStore) {
+export async function memoryEmbeddings(store: MemoryStore) {
   const db=store.db;
   const cache = new Map<string, Cue>();
   function refresh(id:string) {
     const row=db.prepare("SELECT n.id,n.title,n.when_to_recall,e.model,e.text_hash FROM nodes n LEFT JOIN cue_embeddings e ON e.node_id=n.id WHERE n.id=? AND n.status='active'").get(id);
     if(!row){cache.delete(id);return;}
+    cacheRow(row);
+  }
+  function cacheRow(row:Record<string,unknown>){
+    const id=String(row.id);
     const text=cueText(String(row.title),String(row.when_to_recall));
     const prior=cache.get(id);
     cache.set(id,{nodeId:id,text,textHash:prior?.text===text?prior.textHash:textHash(text),embedded:row.model===null?null:{model:String(row.model),textHash:Buffer.from(row.text_hash as Uint8Array).toString('hex')}});
   }
-  for(const row of db.prepare("SELECT id FROM nodes WHERE status='active'").all())refresh(String(row.id));
+  let started=performance.now();
+  for(const row of db.prepare("SELECT n.id,n.title,n.when_to_recall,e.model,e.text_hash FROM nodes n LEFT JOIN cue_embeddings e ON e.node_id=n.id WHERE n.status='active'").iterate()){
+    cacheRow(row);
+    if(performance.now()-started>=4){await yieldLoop();started=performance.now();}
+  }
   store.onChange(ops=>{
     const ids=new Set<string>();
     for(const op of ops)if(op.op==='nodes'||op.op==='cue_embeddings') {

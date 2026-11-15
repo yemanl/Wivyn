@@ -20,7 +20,7 @@ for(const identical of [false,true]){
  let store=await openMemoryStore(join(root,'memory'),()=>now);
  const journal=await openMindStore(join(root,'pulse/pulse.sqlite'),[LOG_SCHEMA,QUEUE_SCHEMA,APPLIED_SCHEMA]);
  const emotion=await openEmotionStore(join(root,'emotion'),()=>now),self=await openSelfStore(join(root,'self'),()=>now);
- const pulse=rowParticipant(journal,'pulse',{},()=>now).participant;
+ const pulse=(await rowParticipant(journal,'pulse',{},()=>now)).participant;
  try{
   const columns=memoryTables.nodes.columns;
   const insert=store.db.prepare(`INSERT INTO nodes(${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')})`);
@@ -36,7 +36,7 @@ for(const identical of [false,true]){
    embed.run(row.id,'synthetic-1536',dimensions,vector,hash);
   }
   store.db.exec('COMMIT');store.close();store=await openMemoryStore(join(root,'memory'),()=>now);
-  const embeddings=memoryEmbeddings(store),log=mindLog(journal,()=>[store.participant,emotion.participant,self.participant,pulse],()=>now);log.replay();
+  const embeddings=await memoryEmbeddings(store),log=mindLog(journal,()=>[store.participant,emotion.participant,self.participant,pulse],()=>now);log.replay();
   for(const single of [false,true]){
    const cue=embeddings.cues()[0]!;
    if(single){

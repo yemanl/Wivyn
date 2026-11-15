@@ -16,8 +16,8 @@ const lines = (items: readonly string[], none: string) => items.length ? items.j
 export default defineModule(ctx => {
   let index: SearchIndex;
   let mind: MemoryStore;
-  let activation: ReturnType<typeof activationEngine>;
-  let embeddings: ReturnType<typeof memoryEmbeddings>;
+  let activation: Awaited<ReturnType<typeof activationEngine>>;
+  let embeddings: Awaited<ReturnType<typeof memoryEmbeddings>>;
   let encoding: ReturnType<typeof memoryEncoding>;
   let queue = Promise.resolve();
   function search(query: string, { project, except, limit = 10 }: { project?: string; except?: string; limit?: number } = {}) {
@@ -75,7 +75,7 @@ export default defineModule(ctx => {
     }},
     methods:serve({...contract,methods:{search:contract.methods.search}},{search:({query,project})=>search(query,{...project?{project}:{}})}),
     api:{ evidenceNodes:turns=>mind.db.prepare("SELECT DISTINCT e.node_id FROM evidence e JOIN json_each(?) t ON e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId')").all(JSON.stringify(turns)).map(row=>String(row.node_id)),cues:()=>embeddings.cues(),hasCueData:()=>embeddings.hasCueData(),cueVectors:model=>embeddings.cueVectors(model),embedPlan:input=>embeddings.embedPlan(input),clearCuePlan:(model,limit)=>embeddings.clearCuePlan(model,limit),weaveBatches:input=>embeddings.weaveBatches(input),search, forgetting:(target,now)=>forgetting(mind)(target,now),propose:(input,context)=>encoding.propose(input,context),blocked:turns=>encoding.blocked(turns),activate:cue=>activation.activate(cue),recall:recallNodes,used:input=>activation.used(input),nodes:ids=>mind.nodes(ids),unconsolidated:now=>mind.unconsolidated(now) } satisfies MemoryApi,
-    async start(){await mkdir(ctx.directory,{recursive:true,mode:0o700});mind=await openMemoryStore(ctx.directory,ctx.now);embeddings=memoryEmbeddings(mind);encoding=memoryEncoding(mind);activation=activationEngine(mind,undefined,ctx.now);index=await openSearchIndex(join(ctx.directory,'index.sqlite'));},
+    async start(){await mkdir(ctx.directory,{recursive:true,mode:0o700});mind=await openMemoryStore(ctx.directory,ctx.now);embeddings=await memoryEmbeddings(mind);encoding=memoryEncoding(mind);activation=await activationEngine(mind,undefined,ctx.now);index=await openSearchIndex(join(ctx.directory,'index.sqlite'));},
     async stop(){await queue;index?.close();mind?.close();},
   };
 });

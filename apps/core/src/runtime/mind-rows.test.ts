@@ -14,7 +14,7 @@ test('historical rows survive column removal, cold replay and compensation while
  const path=join(root,'memory/memory.sqlite');
  try{
   const old=await openMindStore(path,[MEMORY_SCHEMA,'CREATE TABLE evidence_order(conversation_id TEXT,request_id TEXT,entry INTEGER,PRIMARY KEY(conversation_id,request_id));']);
-  const participant=rowParticipant(old,'memory',{...memoryTables,tombstones:{keys:['id'],columns:['id','scope','spans','simhash','created_at']}},()=>1000).participant;
+  const participant=(await rowParticipant(old,'memory',{...memoryTables,tombstones:{keys:['id'],columns:['id','scope','spans','simhash','created_at']}},()=>1000)).participant;
   const row={id:'historical',scope:'turns',spans:'[["synthetic","old"]]',simhash:null,created_at:1000};
   const record=mindLog(journal,()=>[participant],()=>1000).commit({origin:'owner',summary:'Synthetic historical barrier',ops:[{module:'memory',op:'tombstones',id:'["historical"]',before:null,after:row}]});
   old.close();for(const suffix of ['','-wal','-shm'])await rm(path+suffix,{force:true});

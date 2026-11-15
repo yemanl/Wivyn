@@ -22,7 +22,7 @@ export const dayOf=(now:number)=>Date.parse(dateOf(now)+'T00:00:00.000Z');
 function bounded(text:string,bytes:number){let result='';for(const character of text){if(Buffer.byteLength(result+character)>bytes)break;result+=character;}return result;}
 export async function openSelfStore(directory:string,now:()=>number){
   const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`]);
-  const rows=rowParticipant(db,'self',selfTables,now);
+  const rows=await rowParticipant(db,'self',selfTables,now);
   const validate=rows.participant.validate;
   rows.participant.validate=(ops,context)=>{
     const rejected=ops.flatMap(op=>{

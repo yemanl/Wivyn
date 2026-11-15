@@ -1,4 +1,6 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { setImmediate } from 'node:timers/promises';
+import { performance } from 'node:perf_hooks';
 import type { DatabaseSync } from 'node:sqlite';
 import { canonical, hash, transaction } from '../../runtime/mind-store.js';
 import type { ChangesetDraft, ChangesetRecord, MindParticipant, Rejection, Op } from '../../runtime/mind.js';
@@ -26,20 +28,32 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
   const records = () => db.prepare('SELECT * FROM changesets ORDER BY seq').all().map(decode);
   let initialized = false;
   let tail = { seq: 0, hash: new Uint8Array() as Uint8Array };
-  function verify() {
+  let stopped = false;
+  let verification: Promise<void> | undefined;
+  async function verify() {
     let previous: Uint8Array = new Uint8Array();
-    for (const row of db.prepare('SELECT * FROM changesets ORDER BY seq').iterate()) {
-      const record = decode(row);
-      if (!equalHash(record.prevHash, previous) || !equalHash(hash(payload(record)), record.hash)) {
-        db.prepare('INSERT INTO events VALUES (?,?,?,?)').run(randomUUID(), 'tamper', canonical({ reason: 'mind_hash_chain_mismatch', seq: record.seq }), now());
-        break;
+    let through = 0;
+    // Yield before reading so opening the core never waits for historical chain validation.
+    await setImmediate();
+    let started = performance.now();
+    while (!stopped) {
+      const rows = db.prepare('SELECT * FROM changesets WHERE seq > ? ORDER BY seq LIMIT 32').all(through);
+      if (!rows.length) return;
+      for (const row of rows) {
+        if (stopped) return;
+        const record = decode(row);
+        if (!equalHash(record.prevHash, previous) || !equalHash(hash(payload(record)), record.hash)) {
+          db.prepare('INSERT INTO events VALUES (?,?,?,?)').run(randomUUID(), 'tamper', canonical({ reason: 'mind_hash_chain_mismatch', seq: record.seq }), now());
+          return;
+        }
+        previous = record.hash;
+        through = record.seq;
+        if (performance.now() - started >= 4) { await setImmediate(); started = performance.now(); }
       }
-      previous = record.hash;
     }
   }
   function replay() {
     if (!initialized) {
-      verify();
       const last = db.prepare('SELECT seq, hash FROM changesets ORDER BY seq DESC LIMIT 1').get();
       tail = { seq: Number(last?.seq ?? 0), hash: (last?.hash ?? new Uint8Array()) as Uint8Array };
       initialized = true;
@@ -103,5 +117,5 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const ops: Op[] = [...original.ops].reverse().filter(op => !skipped.some(r => canonical(r.op) === canonical(op))).map(op => ({ ...op, before: op.after, after: op.before }));
     return { changesetId: append({ origin: 'owner', summary: `Reverted ${id}`, reverts: id, ops }, skipped), skipped };
   }
-  return { commit, revert, replay, verify, records };
+  return { commit, revert, replay, verify, records, startVerification() { verification ??= verify(); return verification; }, async close() { stopped = true; await verification; } };
 }

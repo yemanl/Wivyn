@@ -45,7 +45,8 @@ test('changesets persist rejections, invert once, record conflicts before replay
     assert.equal(records.at(-1)!.rejected[0]!.reason, conflict.skipped[0]!.reason);
     for (const record of records) participant.apply(record);
     assert.equal(read('one'), 'later');
-    log.verify();
+    await log.verify();
+    await log.close();
     db.close();
     await core.close();
     core = await openCore(root, { off:['title','self'], extra });
@@ -56,6 +57,7 @@ test('changesets persist rejections, invert once, record conflicts before replay
     tamper.close();
     core = await openCore(root, { off:['title','self'], extra });
     const inspect = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    for (let i=0;i<100&&!inspect.prepare("SELECT 1 FROM events WHERE kind='tamper'").get();i++) await new Promise(resolve=>setImmediate(resolve));
     const events = inspect.prepare("SELECT * FROM events WHERE kind='tamper'").all();
     assert.equal(events.length, 1);
     assert.deepEqual(JSON.parse(String(events[0]!.detail)), { reason: 'mind_hash_chain_mismatch', seq: 1 });
@@ -107,7 +109,34 @@ test('a failed participant catches up from the cached durable tail before the ne
     log.replay();
     assert.deepEqual(seen, [1, 2]);
     assert.equal(log.records().length, 2);
-    log.verify();
+    await log.verify();
+    await log.close();
     assert.equal(journal.prepare('SELECT count(*) AS n FROM events').get()!.n, 0);
   } finally { journal.close(); store.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('background verification yields, includes concurrent appends and reports a late corrupted record',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-chain-background-'));
+ const db=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA]);
+ const log=mindLog(db,()=>[],()=>1234);
+ try{
+  for(let i=0;i<1000;i++)log.commit({origin:'owner',summary:'Synthetic chain',ops:[]});
+  let completed=false;
+  const verification=log.startVerification().then(()=>{completed=true;});
+  assert.equal(completed,false);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(completed,false);
+  log.commit({origin:'owner',summary:'Appended during verification',ops:[]});
+  db.prepare("UPDATE changesets SET summary='corrupt appended record' WHERE seq=1001").run();
+  await verification;
+  const events=db.prepare("SELECT detail FROM events WHERE kind='tamper'").all();
+  assert.equal(events.length,1);assert.equal(JSON.parse(String(events[0]!.detail)).seq,1001);
+  db.prepare("DELETE FROM events").run();
+  // A fresh intact chain can be appended to while verification is yielding without a false positive.
+  db.prepare("UPDATE changesets SET summary='Appended during verification' WHERE seq=1001").run();
+  const intact=log.verify();
+  for(let i=0;i<5;i++){await new Promise(resolve=>setImmediate(resolve));log.commit({origin:'owner',summary:'Concurrent valid append',ops:[]});}
+  await intact;
+  assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE kind='tamper'").get()!.n,0);
+ }finally{await log.close();db.close();await rm(root,{recursive:true,force:true});}
 });

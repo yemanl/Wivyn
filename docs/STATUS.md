@@ -73,3 +73,5 @@ Cue checkpoint follow-up (WIVYN-183) now distinguishes a normally stopped task f
 ## Verification
 
 `pnpm typecheck && pnpm test && pnpm build && pnpm run docs`, plus `pnpm smoke`, and for the native app `(cd apps/macos/WivynKit && swift test)`, `xcodebuild -project apps/macos/Wivyn.xcodeproj -scheme Wivyn build`, and `pnpm smoke:gui`.
+
+Mind journal verification now runs in yielded background pages while startup replays only missing participant records. All four participants update Merkle digests from dirty keys, including direct injection/context-edit writes. WIVYN-184 measured real four-participant commit p95 at 3.370/2.268/1.203 ms with 0/10k/50k injections; a 10k-node/80k-edge/50k-log/50k-injection core started 846.069 ms slower than empty, with a 7.949 ms maximum startup heartbeat gap. These are warm synthetic local measurements, without model or IPC latency.

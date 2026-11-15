@@ -30,7 +30,7 @@ const tables = {
 export async function openEmotionStore(directory:string, now:()=>number, p:EmotionParameters=emotionParameters) {
   checkParameters(p);
   const db=await openMindStore(join(directory,'emotion.sqlite'),[SCHEMA]);
-  const rows=rowParticipant(db,'emotion',tables,now);
+  const rows=await rowParticipant(db,'emotion',tables,now);
   function op(table:keyof typeof tables, after:Record<string,MindValue>):Op {
     const id=JSON.stringify(tables[table].keys.map(key=>after[key]));
     const base={module:'emotion' as const,op:table,id,before:null,after};

@@ -14,7 +14,7 @@ test('activation abstains, follows nonlexical edges/triggers, excludes injected 
   const store = await openMemoryStore(root, () => 1000);
   const db = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA]);
   const log = mindLog(db, () => [store.participant], () => 1000);
-  const engine = activationEngine(store);
+  const engine = await activationEngine(store);
   try {
     const rows = ['seed', 'hidden', 'triggered', 'hub', ...Array.from({length: 15},(_,i) => `n${i}`)].map(id => nodeRow(id, { title: id === 'seed' ? 'Compiler anchor' : id, content: id, when_to_recall: id, access_count: id === 'n14' ? 0 : 100 }));
     log.commit({ origin: 'owner', summary: 'Fixture graph', ops: [
@@ -40,6 +40,6 @@ test('activation abstains, follows nonlexical edges/triggers, excludes injected 
     assert.equal(store.nodes(['seed'])[0]!.accessCount, 101);
     assert.equal(store.nodes(['triggered'])[0]!.accessCount, 100);
     assert.ok(store.db.prepare("SELECT 1 FROM edges WHERE src='hidden' AND dst='seed' AND kind='co_activated'").get());
-    assert.throws(()=>activationEngine(store, {...activationParameters, mood:0.151}), /coefficient_limit/);
+    await assert.rejects(()=>activationEngine(store, {...activationParameters, mood:0.151}), /coefficient_limit/);
   } finally { db.close(); store.close(); await rm(root,{recursive:true,force:true}); }
 });

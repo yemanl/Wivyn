@@ -1,3 +1,5 @@
+import { setImmediate } from 'node:timers/promises';
+import { performance } from 'node:perf_hooks';
 import type { Op, Pad } from '../../runtime/mind.js';
 import { memoryOp, nodeFromRow, type MemoryStore } from './store.js';
 import type { Activation, EdgeKind, MemoryNode, Recalled } from './types.js';
@@ -15,7 +17,7 @@ export const activationParameters = Object.freeze({
 });
 const edgeTypes: Record<EdgeKind, number> = { evokes: 1, caused_by: 0.9, refines: 0.8, contradicts: 0.7, relates_to: 0.5, similar_cue: 0.7, co_activated: 1 };
 export type ActivationCue = { text: string; cwd: string | null; mood: Pad; concerns: readonly string[]; exclude: ReadonlySet<string>; now: number };
-export function activationEngine(store: MemoryStore, parameters: { [K in keyof typeof activationParameters]: number } = activationParameters, clock: () => number = () => 0) {
+export async function activationEngine(store: MemoryStore, parameters: { [K in keyof typeof activationParameters]: number } = activationParameters, clock: () => number = () => 0) {
   if (!Number.isFinite(parameters.mood) || parameters.mood < 0 || parameters.mood > 0.15) throw new Error('mood_coefficient_limit');
   const nodes = new Map<string, MemoryNode>();
   const adjacency = new Map<string, Map<string, { dst: string; kind: EdgeKind; weight: number }>>();
@@ -42,8 +44,11 @@ export function activationEngine(store: MemoryStore, parameters: { [K in keyof t
       }
     }
   }
-  for (const row of store.db.prepare('SELECT * FROM nodes').all()) update([memoryOp('nodes', row as never)]);
-  for (const row of store.db.prepare('SELECT * FROM edges').all()) update([memoryOp('edges', row as never)]);
+  let started=performance.now();
+  for(const table of ['nodes','edges'] as const)for(const row of store.db.prepare(`SELECT * FROM ${table}`).iterate()){
+    update([memoryOp(table,row as never)]);
+    if(performance.now()-started>=4){await setImmediate();started=performance.now();}
+  }
   store.onChange(update);
   function rank(cue: ActivationCue): Recalled[] {
     const seeds = store.lexical(cue.text, parameters.seeds);

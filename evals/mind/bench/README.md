@@ -175,3 +175,22 @@ The queue now records explicit completion and trusts the globally latest task fo
 Run `pnpm exec tsx --conditions=development evals/mind/bench/cue-jobs.ts /tmp/cue-jobs.json` for the new production lookup/index SQL. One old completed cue task precedes 100,000 completed introspection tasks in a temporary WAL database. Same-process sequential before/after, 10 warmup and 100 measured calls, warm filesystem; seeding, assertions and index creation are outside query timing. Apple M4 / 10 cores / 16 GiB / Darwin 27.2.0 / Node 22.22.3: **p50/p95 2.572/2.864 ms before, 0.001500/0.001834 ms after**, with `SCAN jobs` replaced by `SEARCH jobs USING INDEX jobs_kind`. One-sample index creation took 14.472 ms. [Aggregate and query plans](results/cue-job-lookup.json). This isolates metadata lookup; it does not replace or relax the full-weave 50 ms gate.
 
 The comparison, normalization and 16-operation batching are unchanged by this follow-up. No new 1,536-dimensional whole-path result is claimed. The retained 62.666 ms independent-vector gap remains unexplained, so WIVYN-183 stays In Progress.
+
+
+## Four-participant commit and startup (WIVYN-184)
+
+Run `pnpm exec tsx --conditions=development evals/mind/bench/participant.ts /tmp/participant.json`. The real core installs all four production participants. Each synthetic introspection commit applies an emotion appraisal, self owner state and pulse workspace update, while memory participates without operations. Seeding and proposal construction are outside timing. Each injection row contains 700 bytes of content; sizes run sequentially in one process, 100 warmup and 500 timed commits per size. No model/network requests, channel homes, OS cache flush or concurrent benchmarks. Time comes from the fake core clock; elapsed measurements use performance.now.
+
+Apple M4, 10 cores, 16 GiB, Darwin 27.2.0, arm64, Node 22.22.3:
+
+| Injection rows | Commit p50 | Commit p95 |
+| --- | --- | --- |
+| 0 | 1.025 ms | 3.370 ms |
+| 10,000 | 1.024 ms | 2.268 ms |
+| 50,000 | 0.899 ms | 1.203 ms |
+
+All remain below 5 ms and in the same order of magnitude. This is a warm single-process sample, not evidence of lower cost with larger histories. Startup measures opening the same real core through the first successful `conversations.list` protocol call. The loaded fixture has exactly 10,000 nodes, 80,000 edges, 50,000 valid chain records and 50,000 injection rows. Applied watermarks represent an already reconciled store. Empty startup **26.390 ms**, loaded **872.459 ms**, difference **846.069 ms** (<1 s). A setImmediate heartbeat spans startup and first call: maximum **6.137 ms empty / 7.949 ms loaded** (<50 ms). Background chain validation is started but is deliberately not awaited for readiness. [Final aggregate](results/participant-production.json).
+
+The [first candidate](results/participant-first.json) passed commits (p95 2.060/2.214/1.996 ms) but failed loaded startup: +1,204.198 ms and a 95.649 ms maximum gap. The final implementation uses binary-framed Merkle leaves/parents, prepares canonical field order once, yields graph and cue initialization, and replaces the cue cache's per-node query with one joined scan. Intermediate samples also failed the unchanged 1 s threshold; they are not presented as passing results. The first full suite exposed SQLite outer-UPSERT conflict handling overriding trigger `OR IGNORE`; explicit trigger `ON CONFLICT DO NOTHING` fixes the actual forgetting path without changing its assertions.
+
+Regression tests cover all four participant names under commits, partial rejection, direct writes, application failure after durable logging, rollback and restart. Recorded roots equal full Merkle rebuilds; a no-operation participant uses its resident digest. Background validation yields before scanning, detects a corrupted record appended mid-scan and accepts concurrent intact appends without a false tamper event. No protocol/native app changes.

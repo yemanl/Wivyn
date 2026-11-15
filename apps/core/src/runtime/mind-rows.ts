@@ -1,11 +1,12 @@
 import { rowMerkle } from './mind-merkle.js';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { appliedThrough, applyOnce, canonical, hash } from './mind-store.js';
+import { appliedThrough, applyOnce, canonical } from './mind-store.js';
 import type { MindModule, MindParticipant, MindValue, Op, Rejection } from './mind.js';
 
 export type RowTable = { keys: readonly string[]; columns: readonly string[]; blobs?: readonly string[] };
-export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Record<string, RowTable>, now: () => number, changed: (ops: readonly Op[]) => void = () => {}, incremental = false) {
-  const merkle=incremental?rowMerkle(db,tables):undefined;
+export async function rowParticipant(db: DatabaseSync, name: MindModule, tables: Record<string, RowTable>, now: () => number, changed: (ops: readonly Op[]) => void = () => {}) {
+  const merkle=rowMerkle(db,tables);
+  await merkle.rebuildAsync();
   function table(op: Op) {
     const config = tables[op.op];
     if (!config) throw new Error('unknown_mind_operation');
@@ -41,7 +42,21 @@ export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Recor
     db.prepare(`INSERT INTO ${op.op} (${config.columns.join(',')}) VALUES (${config.columns.map(() => '?').join(',')}) ON CONFLICT (${config.keys.join(',')}) ${update.length ? `DO UPDATE SET ${update.map(k => `${k}=excluded.${k}`).join(',')}` : 'DO NOTHING'}`).run(...values);
   }
   const currentImage=(op:Op,value:MindValue):MindValue=>value!==null&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).filter(([key])=>table(op).columns.includes(key))):value;
-  const digest = () => hash(Object.fromEntries(Object.entries(tables).map(([name, config]) => [name, db.prepare(`SELECT * FROM ${name} ORDER BY ${config.keys.join(',')}`).all()])));
+  // SQLite rolls these derived dirty keys back with validation savepoints and failed writes.
+  db.exec('CREATE TEMP TABLE mind_dirty(table_name TEXT, object_key TEXT, PRIMARY KEY(table_name,object_key)) WITHOUT ROWID');
+  for (const [name, config] of Object.entries(tables)) for (const event of ['INSERT','UPDATE','DELETE']) {
+    const source = event === 'DELETE' ? 'old' : 'new';
+    db.exec(`CREATE TEMP TRIGGER mind_dirty_${name}_${event} AFTER ${event} ON main.${name} BEGIN
+      INSERT INTO mind_dirty VALUES ('${name}',json_array(${config.keys.map(key=>`${source}.${key}`).join(',')})) ON CONFLICT DO NOTHING; END`);
+  }
+  function refresh(dirty: readonly { table_name: string; object_key: string }[]) {
+    for (const key of dirty) {
+      const op = { op:key.table_name, id:key.object_key } as Op;
+      const row=read(op);
+      const identity=Object.fromEntries(table(op).keys.map((key,i)=>[key,JSON.parse(op.id)[i]]));
+      merkle.set(op.op,(row??identity) as Record<string,unknown>,row!==null);
+    }
+  }
   const participant: MindParticipant = {
     name,
     validate(ops) {
@@ -89,18 +104,21 @@ export function rowParticipant(db: DatabaseSync, name: MindModule, tables: Recor
     apply(record) {
       const ops = record.ops.filter(op => op.module === name);
       const fresh = appliedThrough(db) < record.seq;
+      let dirty: { table_name: string; object_key: string }[] = [];
       try {
-        applyOnce(db, record, now(), () => { for (const op of ops) {
-          write(op);
-          if(merkle){const row=read(op);merkle.set(op.op,(row??op.before) as Record<string,unknown>,row!==null);}
-        } }, merkle?()=>merkle.digest():digest);
-      }catch(error){
-        if(merkle)for(const op of ops){const row=read(op);merkle.set(op.op,(row??op.after??op.before) as Record<string,unknown>,row!==null);}
+        applyOnce(db, record, now(), () => {
+          for (const op of ops) write(op);
+          dirty = db.prepare('SELECT * FROM mind_dirty').all() as typeof dirty;
+          refresh(dirty);
+          db.exec('DELETE FROM mind_dirty');
+        }, () => merkle.digest());
+      } catch(error) {
+        refresh(dirty);
         throw error;
       }
       if (fresh && ops.length) changed(ops);
     },
-    appliedThrough: () => appliedThrough(db), digest:merkle?()=>merkle.rebuild():digest,
+    appliedThrough: () => appliedThrough(db), digest:()=>merkle.rebuild(),
   };
   return { participant, read };
 }

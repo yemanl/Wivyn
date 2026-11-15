@@ -58,7 +58,7 @@ export async function openMemoryStore(directory: string, now: () => number) {
   }
   for (const row of db.prepare('SELECT * FROM triggers').all()) triggers.update(String(row.term), String(row.node_id), true);
   triggers.build();
-  const base = rowParticipant(db, 'memory', memoryTables, now, update, true);
+  const base = await rowParticipant(db, 'memory', memoryTables, now, update);
   db.exec(`CREATE TRIGGER IF NOT EXISTS nodes_index_delete AFTER DELETE ON nodes BEGIN
     DELETE FROM nodes_fts WHERE rowid=old.rowid; DELETE FROM nodes_bi WHERE rowid=old.rowid; END;`);
   // The SQL function keeps derived indexes in the same transaction, including validation savepoints.
