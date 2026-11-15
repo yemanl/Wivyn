@@ -11,8 +11,8 @@ export const QUEUE_SCHEMA=`CREATE TABLE jobs (
 );
 CREATE TABLE watermarks(conversation_id TEXT PRIMARY KEY, introspected_entry INTEGER, introspected_at INTEGER);
 CREATE INDEX jobs_due ON jobs(state,not_before);`;
-export type MindJob = { id:string; kind:'introspect'|'sleep'|'embed'|'explore'; conversationId:string; runs:readonly SettledRun[]; signal:AbortSignal; model?:string|null; checkpoint(throughEntry:number):void };
-export type MindJobHandler={kind:MindJob['kind'];run(job:MindJob):Promise<void>};
+export type MindJob = { id:string; runs:readonly SettledRun[]; signal:AbortSignal; model?:string|null; checkpoint(throughEntry:number):void } & ({kind:'sleep';conversationId?:never}|{kind:'introspect'|'embed'|'explore';conversationId:string});
+export type MindJobHandler={kind:MindJob['kind'];run(job:MindJob):Promise<void|{paused:true}>};
 declare module '../../runtime/module.js' { interface ContributionPoints { 'pulse.job': MindJobHandler } }
 const DEBOUNCE=30000, MAX_WAIT=300000, MAX_TURNS=6, MAX_TOKENS=12000, MAX_ATTEMPTS=3;
 export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly MindJobHandler[]=[],reconcile?:()=>void){
@@ -67,7 +67,7 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
     let processed=0;
     while(!stopped){
       const handlers=[...ctx.contributions('pulse.job'),...builtin];
-      const due=db.prepare("SELECT * FROM jobs WHERE state='pending' AND not_before<=? ORDER BY not_before,created_at,id").all(ctx.now()).find(job=>handlers.some(h=>h.kind===job.kind)&&!db.prepare("SELECT 1 FROM jobs WHERE conversation_id=? AND state IN ('pending','running','failed') AND through_entry<? LIMIT 1").get(String(job.conversation_id),Number(job.through_entry)));
+      const due=db.prepare("SELECT * FROM jobs WHERE state='pending' AND not_before<=? ORDER BY (kind='introspect') DESC,not_before,created_at,id").all(ctx.now()).find(job=>handlers.some(h=>h.kind===job.kind)&&!(job.kind==='sleep'&&db.prepare("SELECT 1 FROM jobs WHERE kind='introspect' AND (state='failed' OR state='running' OR (state='pending' AND not_before<=?))").get(ctx.now()))&&!db.prepare("SELECT 1 FROM jobs WHERE conversation_id=? AND state IN ('pending','running','failed') AND through_entry<? LIMIT 1").get(String(job.conversation_id),Number(job.through_entry)));
       if(!due)break;
       const handler=handlers.find(h=>h.kind===due.kind)!;
       const id=String(due.id),conversationId=due.conversation_id===null?'':String(due.conversation_id);
@@ -89,8 +89,9 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
         transaction(db,()=>writeMark(throughEntry));
       };
       try{
-        await handler.run({id,kind:due.kind as MindJob['kind'],conversationId,runs,signal,checkpoint,...due.kind==='embed'?{model:(JSON.parse(String(due.checkpoint)) as {model:string|null}).model}:{}});
+        const result=await handler.run({id,kind:due.kind as MindJob['kind'],...due.kind==='sleep'?{}:{conversationId},runs,signal,checkpoint,...due.kind==='embed'?{model:(JSON.parse(String(due.checkpoint)) as {model:string|null}).model}:{}} as MindJob);
         signal.throwIfAborted();
+        if(result?.paused){db.prepare("UPDATE jobs SET state='pending',attempts=max(0,attempts-1),updated_at=? WHERE id=?").run(ctx.now(),id);break;}
         transaction(db,()=>{if(introspect)writeMark(runs.at(-1)!.throughEntry);db.prepare("UPDATE jobs SET state='done',updated_at=? WHERE id=?").run(ctx.now(),id);});
         processed++;
       }catch(error){

@@ -1,0 +1,90 @@
+import { randomUUID } from 'node:crypto';
+import { setImmediate } from 'node:timers/promises';
+import type { DatabaseSync } from 'node:sqlite';
+import { localDay } from '../../runtime/local-day.js';
+import { transaction } from '../../runtime/mind-store.js';
+import type { ModuleContext } from '../../runtime/module.js';
+import type { Op, Rejection } from '../../runtime/mind.js';
+import type { MindJobHandler } from './queue.js';
+import type { mindLog } from './log.js';
+export const SLEEP_SCHEMA=`ALTER TABLE changesets ADD COLUMN sleep_id TEXT;
+ALTER TABLE changesets ADD COLUMN sleep_phase INTEGER;
+CREATE UNIQUE INDEX changesets_sleep_phase ON changesets(sleep_id,sleep_phase);
+CREATE TABLE sleeps(id TEXT PRIMARY KEY, day TEXT NOT NULL UNIQUE, started_at INTEGER NOT NULL, ended_at INTEGER, phase INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL CHECK(state IN ('sleeping','completed','rolling_back','reverted')));
+CREATE TABLE sleep_activity(id INTEGER PRIMARY KEY CHECK(id=1), at INTEGER NOT NULL, day TEXT NOT NULL);`;
+export type SleepPhaseContext={id:string;phase:number;since:number;now:number;signal:AbortSignal};
+export type SleepPhase={phase:1|2|3|4;plan(context:SleepPhaseContext):Promise<{ops:readonly Op[];rejected?:readonly Rejection[]}>};
+declare module '../../runtime/module.js'{interface ContributionPoints{'pulse.sleep':readonly SleepPhase[]}}
+export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof mindLog>){
+ const active=new Set<string>();
+ let interrupted=false,unsubscribe=()=>{};
+ const lastEnd=()=>Number(db.prepare("SELECT max(ended_at) AS at FROM sleeps WHERE ended_at IS NOT NULL AND state<>'reverted'").get()?.at??-1);
+ const activity=()=>db.prepare('SELECT * FROM sleep_activity WHERE id=1').get()!;
+ const idle=()=>!active.size&&ctx.now()-Number(activity().at)>=1200000;
+ function scan(){
+  if(!idle())return;
+  const pending=db.prepare("SELECT 1 FROM sleeps WHERE state IN ('sleeping','rolling_back')").get();
+  if(pending)return;
+  const at=ctx.now(),day=localDay(at).date;
+  if(db.prepare('SELECT 1 FROM sleeps WHERE day=?').get(day))return;
+  const pressure=(ctx.has('memory')?ctx.use('memory').unconsolidated(at,lastEnd()):0)+(ctx.has('emotion')?ctx.use('emotion').pressure(at):0);
+  // Curiosity has no implemented state yet; its pressure contribution is zero.
+  const end=lastEnd();
+  const previous=end>=0?localDay(end).date:activity().day;
+  if(pressure<3&&previous===day)return;
+  const id=randomUUID();
+  transaction(db,()=>{
+   db.prepare("INSERT INTO sleeps(id,day,started_at,state) VALUES (?,?,?,'sleeping')").run(id,day,at);
+   db.prepare("INSERT INTO jobs VALUES (?,'sleep',NULL,NULL,'0',?,'pending',0,?,?,?)").run(id,JSON.stringify({sleepId:id}),at,at,at);
+  });
+ }
+ async function rollback(id:string){
+  for(const row of db.prepare('SELECT id FROM changesets WHERE sleep_id=? ORDER BY sleep_phase DESC').all(id)){
+   const original=String(row.id);
+   if(!db.prepare('SELECT 1 FROM changesets WHERE reverts=?').get(original)){
+    const reverted=db.prepare('SELECT o.id AS original,c.id AS compensation FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=?').all(id);
+    log.revert(original,reverted.flatMap(row=>[String(row.original),String(row.compensation)]));
+   }
+   await setImmediate();
+  }
+  db.prepare("UPDATE sleeps SET state='reverted' WHERE id=?").run(id);
+ }
+ const handler:MindJobHandler={kind:'sleep',async run(job){
+  let row=db.prepare('SELECT * FROM sleeps WHERE id=?').get(job.id);
+  if(!row)throw new Error('unknown_sleep');
+  if(row.state==='rolling_back'){await rollback(job.id);return;}
+  if(row.state!=='sleeping')return;
+  if(!idle())return {paused:true};
+  interrupted=false;
+  for(let phase=Number(row.phase)+1;phase<=4;phase++){
+   const at=ctx.now();
+   const phaseHandler=ctx.contributions('pulse.sleep').flat().find(handler=>handler.phase===phase);
+   const planned=await phaseHandler?.plan({id:job.id,phase,since:lastEnd(),now:at,signal:job.signal})??{ops:[]};
+   job.signal.throwIfAborted();
+   row=db.prepare('SELECT * FROM sleeps WHERE id=?').get(job.id)!;
+   if(row.state!=='sleeping')return {paused:true};
+   // A running phase finishes; foreground activity stops the next phase at this boundary.
+   log.commit({origin:'sleep',sleep:{id:job.id,phase},summary:`Sleep ${job.id} phase ${phase}`,ops:planned.ops,...planned.rejected?{rejected:planned.rejected}:{}});
+   await setImmediate();
+   if(phase<4&&(interrupted||!idle()))return {paused:true};
+  }
+ }};
+ return {handler,scan,
+  records:()=>db.prepare('SELECT * FROM sleeps ORDER BY started_at,id').all().map(row=>({...row,changesets:db.prepare('SELECT id,sleep_phase FROM changesets WHERE sleep_id=? ORDER BY sleep_phase').all(String(row.id))})),
+  requestRevert(id:string){
+   if(!db.prepare('SELECT 1 FROM sleeps WHERE id=?').get(id))throw new Error('unknown_sleep');
+   transaction(db,()=>{db.prepare("UPDATE sleeps SET state='rolling_back' WHERE id=? AND state<>'reverted'").run(id);db.prepare("UPDATE jobs SET state='pending',attempts=0,not_before=?,updated_at=? WHERE id=?").run(ctx.now(),ctx.now(),id);});
+  },
+  skipped:(id:string)=>db.prepare('SELECT c.rejected FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=? ORDER BY o.sleep_phase DESC').all(id).flatMap(row=>JSON.parse(String(row.rejected)) as Rejection[]),
+  async start(){
+   const at=ctx.now(),old=db.prepare('SELECT * FROM sleep_activity WHERE id=1').get();
+   // Restart begins a fresh idle interval without reading transcripts; retain the prior calendar day for crossing detection.
+   db.prepare('INSERT INTO sleep_activity VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at').run(at,old?.day??localDay(at).date);
+   if(ctx.has('conversations')){
+    unsubscribe=ctx.use('conversations').onWorking((id,working)=>{interrupted=true;if(working)active.add(id);else active.delete(id);db.prepare('UPDATE sleep_activity SET at=? WHERE id=1').run(ctx.now());});
+    for(const conversation of await ctx.use('conversations').list())if(ctx.use('conversations').isWorking(conversation.conversationId))active.add(conversation.conversationId);
+   }
+   for(const row of db.prepare("SELECT id FROM sleeps WHERE state='rolling_back'").all())await rollback(String(row.id));
+  },stop(){unsubscribe();},
+ };
+}

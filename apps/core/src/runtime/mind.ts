@@ -14,6 +14,7 @@ export type Op = {
 export type Rejection = { op: Op; reason: string };
 export type ChangesetDraft = {
   origin: ChangesetOrigin;
+  sleep?: { id:string; phase:number };
   turn?: TurnRef;
   summary: string;
   ops: readonly Op[];
@@ -30,6 +31,7 @@ export type ChangesetRecord = ChangesetDraft & {
 };
 export type ValidationContext = {
   origin: ChangesetOrigin;
+  sleep?: { id:string; phase:number };
   turn?: TurnRef;
   now: number;
   injected: ReadonlySet<string>;

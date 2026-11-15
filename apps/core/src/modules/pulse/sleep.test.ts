@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { spawn } from 'node:child_process';
+import { openCore,gateway,streamed,settled,until } from '../../testing/core.js';
+import { defineModule,type ModuleContext } from '../../runtime/module.js';
+import { memoryOp } from '../memory/store.js';
+import { nodeRow } from '../../testing/memory-node.js';
+const pressure=(at:number)=>Array.from({length:3},(_,i)=>memoryOp('nodes',nodeRow(`pressure-${i}`,{salience:1,created_at:at})));
+
+test('sleep requires idle pressure or local crossing, drains introspection and yields only at a phase boundary',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-sleep-'));let now=1000,ctx!:ModuleContext;
+ let release!:()=>void,entered=false,hold=true;
+ const called:number[]=[];
+ const model=await gateway((_body,res)=>{res.writeHead(200,{'Content-Type':'text/event-stream'});res.end(streamed('Synthetic answer'));});
+ const extra=[defineModule(c=>({name:'fixture-sleep',start(){ctx=c;},contributes:{'pulse.sleep':[1,2,3,4].map(phase=>({phase:phase as 1|2|3|4,async plan(){called.push(phase);if(phase===1&&hold){entered=true;await new Promise<void>(resolve=>{release=resolve;});}return {ops:[]};}}))}}))];
+ let core=await openCore(root,{env:model.env(),now:()=>now,extra});
+ try{
+  const pulse=ctx.use('pulse');await pulse.commit({origin:'owner',summary:'Pressure fixture',ops:pressure(now)});
+  now+=1199999;await pulse.drainDue();assert.equal(pulse.sleeps().length,0);
+  now++;const draining=pulse.drainDue();await until(()=>entered);
+  const conversationId=await core.root();await core.conversations.submit({schemaVersion:1,conversationId,requestId:randomUUID(),message:'好'});
+  await until(()=>ctx.use('conversations').isWorking(conversationId));release();await draining;await settled(core,conversationId);
+  assert.deepEqual(called,[1]);assert.equal(pulse.sleeps()[0]!.phase,1);
+  // Restart does not turn downtime into an idle interval.
+  await core.close();hold=false;now+=1200000;core=await openCore(root,{env:model.env(),now:()=>now,extra});
+  await ctx.use('pulse').drainDue();assert.equal(ctx.use('pulse').sleeps()[0]!.phase,1);
+  now+=1200000;await ctx.use('pulse').drainDue();assert.deepEqual(called,[1,2,3,4]);
+  assert.equal(ctx.use('pulse').sleeps()[0]!.state,'completed');
+  assert.equal((ctx.use('pulse').sleeps()[0]!.changesets as unknown[]).length,4);
+  await ctx.use('pulse').drainDue();assert.equal(ctx.use('pulse').sleeps().length,1);
+  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+  assert.equal(db.prepare("SELECT conversation_id FROM jobs WHERE kind='sleep'").get()!.conversation_id,null);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM jobs WHERE kind='introspect' AND state='done'").get()!.n,1);db.close();
+ }finally{release?.();await core.close();await model.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('night rollback restores all participant truth including objects changed by successive phases',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-sleep-revert-'));let now=1000,ctx!:ModuleContext;
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-sleep-ops',start(){ctx=c;},contributes:{'pulse.sleep':[1,2,3,4].map(phase=>({phase:phase as 1|2|3|4,async plan(){
+  return {ops:[memoryOp('nodes',nodeRow(`sleep-${phase}`,{created_at:now})),c.use('self').expect({about:'world',claim:`Synthetic expectation ${phase}`,confidence:1,settleBy:new Date(now+86400000).toISOString()},{conversationId:'synthetic',requestId:`phase-${phase}`},now),c.use('emotion').concern({id:`sleep-${phase}`,status:'open',summary:'Synthetic concern'},now),{module:'pulse' as const,op:'workspace',id:'["sleep-shared"]',before:phase===1?null:{conversation_id:'sleep-shared',scene:`Synthetic phase ${phase-1}`,updated_at:now},after:{conversation_id:'sleep-shared',scene:`Synthetic phase ${phase}`,updated_at:now}}]};
+ } }))}}))]});
+ try{
+  await ctx.use('pulse').commit({origin:'owner',summary:'Pressure',ops:pressure(now)});
+  const before=ctx.contributions('pulse.participant').map(p=>Buffer.from(p.digest()).toString('hex'));
+  now+=1200000;await ctx.use('pulse').drainDue();const night=ctx.use('pulse').sleeps()[0]!;
+  const reverted=await ctx.use('pulse').revertSleep(String(night.id));assert.deepEqual(reverted.skipped,[]);
+  assert.deepEqual(ctx.contributions('pulse.participant').map(p=>Buffer.from(p.digest()).toString('hex')),before);
+  assert.equal(ctx.use('pulse').sleeps()[0]!.state,'reverted');
+  assert.deepEqual((await ctx.use('pulse').revertSleep(String(night.id))).skipped,[]);
+ }finally{await core.close();await rm(root,{recursive:true,force:true});}
+});
+
+for(const mode of ['phase','rollback'])test(`SIGKILL during sleep ${mode} resumes exactly once`,async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-sleep-crash-'));
+ try{
+  await new Promise<void>((resolve,reject)=>{
+   const child=spawn(process.execPath,['--import','tsx','--conditions=development','apps/core/src/testing/sleep-crash.ts',root,mode],{stdio:['ignore','ignore','pipe']});let errors='';child.stderr.on('data',data=>{errors+=data;});child.on('error',reject);child.on('exit',(code,signal)=>signal==='SIGKILL'?resolve():reject(new Error(`${code}: ${errors}`)));
+  });
+  let now=2401000,ctx!:ModuleContext;
+  const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-recover',start(){ctx=c;}}))]});
+  try{
+   if(mode==='phase'){now+=1200000;await ctx.use('pulse').drainDue();}
+   const row=ctx.use('pulse').sleeps()[0]!;assert.equal(row.state,mode==='phase'?'completed':'reverted');
+   assert.equal((row.changesets as unknown[]).length,4);
+   const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+   if(mode==='rollback')assert.equal(db.prepare('SELECT count(*) AS n FROM changesets WHERE reverts IS NOT NULL').get()!.n,4);db.close();
+  }finally{await core.close();}
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('cross-midnight completion consumes its start date and old episodes do not keep pressure high',async t=>{
+ const previous=process.env.TZ;process.env.TZ='America/New_York';t.after(()=>{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;});
+ const root=await mkdtemp(join(tmpdir(),'wivyn-sleep-calendar-'));let now=new Date(2026,2,7,23,39).getTime(),ctx!:ModuleContext;
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-crossing',start(){ctx=c;},contributes:{'pulse.sleep':[{phase:1,async plan(){now+=120000;return {ops:[]};}}]}}))]});
+ try{
+  await ctx.use('pulse').commit({origin:'owner',summary:'Pressure',ops:pressure(now)});
+  now+=1200000;await ctx.use('pulse').drainDue();
+  assert.equal(ctx.use('pulse').sleeps()[0]!.day,'2026-03-07');
+  assert.equal(ctx.use('pulse').sleeps()[0]!.state,'completed');
+  now+=1200000;await ctx.use('pulse').drainDue();assert.equal(ctx.use('pulse').sleeps().length,1);
+  now=new Date(2026,2,9,0,1).getTime();await ctx.use('pulse').drainDue();assert.equal(ctx.use('pulse').sleeps().length,2);
+ }finally{await core.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('sleep compensation skips and reports a later foreground edit',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-sleep-conflict-'));let now=1000,ctx!:ModuleContext;
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-conflict',start(){ctx=c;},contributes:{'pulse.sleep':[{phase:1,async plan(){return {ops:[memoryOp('nodes',nodeRow('sleep-node',{kind:'concept'}))]};}}]}}))]});
+ try{
+  const pulse=ctx.use('pulse');await pulse.commit({origin:'owner',summary:'Pressure',ops:pressure(now)});now+=1200000;await pulse.drainDue();
+  const db=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));const row=db.prepare("SELECT * FROM nodes WHERE id='sleep-node'").get()!;db.close();
+  await pulse.commit({origin:'owner',summary:'Later edit',ops:[memoryOp('nodes',{...row,confidence:0.4} as never,row as never)]});
+  const result=await pulse.revertSleep(String(pulse.sleeps()[0]!.id));assert.ok(result.skipped.some(item=>item.reason==='changed_after_changeset'));
+  assert.equal(ctx.use('memory').nodes(['sleep-node'])[0]!.confidence,0.4);
+ }finally{await core.close();await rm(root,{recursive:true,force:true});}
+});

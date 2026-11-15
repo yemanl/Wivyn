@@ -52,5 +52,5 @@ export interface MemoryApi {
   recall(query: { text: string; kinds?: readonly NodeKind[]; scope?: string; after?: number; before?: number; limit?: number }, signal?: AbortSignal): Promise<readonly Recalled[]>;
   used(input: { used: readonly string[]; injected: ReadonlySet<string>; now: number }): readonly Op[];
   nodes(ids: readonly string[]): readonly MemoryNode[];
-  unconsolidated(now: number): number;
+  unconsolidated(now: number,since?:number): number;
 }

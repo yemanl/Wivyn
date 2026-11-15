@@ -20,6 +20,7 @@ export function batchInjections(db: DatabaseSync, conversationId: string, reques
 }
 export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnType<typeof mindLog>): MindJobHandler {
   async function run(job: MindJob) {
+    if(job.kind!=='introspect')throw new Error('invalid_introspection_job');
     const last = job.runs.at(-1)!;
     const turn = { conversationId: job.conversationId, requestId: last.requestId };
     if (db.prepare("SELECT 1 FROM changesets WHERE origin='turn' AND conversation_id=? AND request_id=?").get(turn.conversationId, turn.requestId)) return;

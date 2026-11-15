@@ -83,7 +83,7 @@ export async function openMemoryStore(directory: string, now: () => number) {
   }
   return { db, participant: base.participant, triggers, nodes, lexical,
     onChange(listener: (ops: readonly Op[]) => void) { listeners.add(listener); return () => listeners.delete(listener); },
-    unconsolidated(at: number) { return Number(db.prepare("SELECT coalesce(sum(salience),0) AS pressure FROM nodes WHERE kind='episode' AND status='active' AND created_at<=?").get(at)!.pressure); },
+    unconsolidated(at: number,since=-1) { return Number(db.prepare("SELECT coalesce(sum(salience),0) AS pressure FROM nodes WHERE kind='episode' AND status='active' AND created_at<=? AND created_at>?").get(at,since)!.pressure); },
     close() { db.close(); },
   };
 }

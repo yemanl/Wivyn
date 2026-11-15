@@ -18,6 +18,7 @@ function decode(row: Record<string, unknown>): ChangesetRecord {
   return {
     id: String(row.id), seq: Number(row.seq), origin: row.origin as ChangesetRecord['origin'],
     ...(row.conversation_id === null ? {} : { turn: { conversationId: String(row.conversation_id), requestId: String(row.request_id) } }),
+    ...(row.sleep_id == null ? {} : { sleep: { id:String(row.sleep_id),phase:Number(row.sleep_phase) } }),
     summary: String(row.summary), ops: JSON.parse(String(row.ops)), rejected: JSON.parse(String(row.rejected)),
     ...(row.reverts === null ? {} : { reverts: String(row.reverts) }),
     createdAt: Number(row.created_at), prevHash: row.prev_hash as Uint8Array, hash: row.hash as Uint8Array,
@@ -71,6 +72,11 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
       const record = { ...base, hash: hash(base) };
       db.prepare('INSERT INTO changesets (seq,id,origin,conversation_id,request_id,summary,ops,rejected,reverts,created_at,prev_hash,hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(record.seq, record.id, record.origin, record.turn?.conversationId ?? null, record.turn?.requestId ?? null, record.summary, canonical(record.ops), canonical(rejected), record.reverts ?? null, record.createdAt, record.prevHash, record.hash);
+      if(record.sleep){
+        db.prepare('UPDATE changesets SET sleep_id=?,sleep_phase=? WHERE id=?').run(record.sleep.id,record.sleep.phase,record.id);
+        db.prepare("UPDATE sleeps SET phase=?,ended_at=?,state=? WHERE id=?").run(record.sleep.phase,record.sleep.phase===4?record.createdAt:null,record.sleep.phase===4?'completed':'sleeping',record.sleep.id);
+        db.prepare('UPDATE jobs SET phase=?,checkpoint=? WHERE id=?').run(String(record.sleep.phase),JSON.stringify({sleepId:record.sleep.id,phase:record.sleep.phase}),record.sleep.id);
+      }
       return record;
     });
     // Advance after the durable append even if application fails; the next call catches participants up.
@@ -90,7 +96,7 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const ops = draft.ops.filter(op => !rejected.some(r => canonical(r.op) === canonical(op)));
     return { changesetId: append({ ...draft, ops }, rejected), rejected };
   }
-  function revert(id: string) {
+  function revert(id: string, restored:readonly string[] = []) {
     replay();
     const row = db.prepare('SELECT * FROM changesets WHERE id=?').get(id);
     if (!row) throw new Error('unknown_changeset');
@@ -101,8 +107,9 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
       if (!available.some(p => p.name === op.module)) skipped.push({ op, reason: 'participant_unavailable' });
       else if (db.prepare(`SELECT 1 FROM changesets AS c, json_each(c.ops) AS o
         WHERE c.seq > ? AND json_extract(o.value, '$.module') = ?
-          AND json_extract(o.value, '$.op') = ? AND json_extract(o.value, '$.id') = ? LIMIT 1`)
-        .get(original.seq, op.module, op.op, op.id)) skipped.push({ op, reason: 'changed_after_changeset' });
+          AND json_extract(o.value, '$.op') = ? AND json_extract(o.value, '$.id') = ?
+          AND c.id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`)
+        .get(original.seq, op.module, op.op, op.id,JSON.stringify(restored))) skipped.push({ op, reason: 'changed_after_changeset' });
     }
     // Removing a conflicted dependent can make its parent impossible to remove too.
     let changed = true;
