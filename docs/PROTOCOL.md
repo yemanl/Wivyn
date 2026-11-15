@@ -35,7 +35,7 @@ A built-in module's methods and events are declared once in `packages/protocol/s
 | `skills` | The core | `list`, `read` | |
 | `mcp` | The core | `list`, `save`, `remove` | |
 | `web` | The core | `settings`, `save` | |
-| `memory` | The core | `search` (sessions only) | `changed` |
+| `memory` | The core | `search`, `nodes`, `node`, `revise`, `forget` | `changed` |
 | `todo` | The core | `read` | `changed` |
 | `plan` | The core | `read`, `set` | `changed` |
 | `changes` | The core | `list` | `changed` |
@@ -213,21 +213,21 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 - **Skills** ([skills.ts](../packages/protocol/src/modules/skills.ts)): `list({ conversationId?, cwd? })` returns up to 256 `FileSkill` metadata entries without instructions; `read({ name, conversationId?, cwd? })` returns the full `FileSkill`. Errors: `unknown_skill`, `invalid_metadata`, `skill_too_large`.
 - **MCP** ([mcp.ts](../packages/protocol/src/modules/mcp.ts)): `list({})` returns startup server states (`connected` | `failed`); `save({ json })` and `remove({ name })` update `mcp.json` and return `{ servers, pending, stale }` so the app can prompt for an in-place core restart. Errors: `invalid_mcp_config`.
 - **Web** ([web.ts](../packages/protocol/src/modules/web.ts)): `settings({})` and `save({ provider, apiKey?, baseUrl? })` return `{ provider, configured, source, baseUrl? }` without returning any key. Errors: `invalid_web_config`, `key_required`.
-- **Memory** ([memory.ts](../packages/protocol/src/modules/memory.ts)): `search({ query, project? })` returns `{ sessions }` over original conversation text. File listing/read/write/remove and file-search replies are deleted. Graph contracts below remain schema-only until their app implementation slices.
+- **Memory** ([memory.ts](../packages/protocol/src/modules/memory.ts)): `search({ query, project? })` returns `{ sessions }` over original conversation text. File listing/read/write/remove and file-search replies are deleted. Graph methods are implemented as described below.
 - **Todo** ([todo.ts](../packages/protocol/src/modules/todo.ts)): `read({ conversationId })` returns `{ conversationId, todos }` (`unknown_conversation` if unregistered); `changed({ conversationId })` announces task list updates.
 
 ## Desktop contract (`desktop.ts`, legacy)
 
 `@wivyn/protocol` still declares `desktop.chooseDirectory({ defaultPath? })` and `desktop.openLink({ target, cwd })` ([desktop.ts](../packages/protocol/src/modules/desktop.ts)), which share the link-parsing helpers (`linkTarget`, `codePath`, `MAX_LINK_LENGTH` = 2048). `apps/macos` does not serve `desktop.*` over stdio: it opens folders with `NSOpenPanel` and opens external/file links through SwiftUI/AppKit directly.
 
-## Mind contracts (schema only, WIVYN-138)
+## Mind contracts (WIVYN-138, WIVYN-170)
 
-The 0.3.0 schemas are exported and included in generated Swift, but have no new runtime handlers yet. The served `memory.search` method returns sessions only; the file methods are removed. New calls remain unavailable until their implementation slices; no empty modules are registered.
+Memory and emotion methods are served by the core and included in generated Swift. Self and pulse wire handlers remain WIVYN-171. The existing memory.search still returns original-message sessions only; removed file methods remain absent.
 
 | Contract | Methods | Events |
 | --- | --- | --- |
-| `memory` | `nodes({query?,kind?,scope?,cursor?})` → `{nodes,next}`; `node({id})` → `{node,edges,evidence}`; `revise({id,title?,content?,whenToRecall?})` → `{changesetId}`; `forget({id})` → `{changesetId}` | existing `changed` |
-| `emotion` | `thread({days})` → daily `date`, `tone` (`low/even/bright`) and `felt`; `concerns({})` → `{concerns}`; `release({id})` → `{changesetId}` | `changed` |
+| `memory` | `nodes({query?,kind?,scope?,cursor?})` → `{nodes,next}`; `node({id,edgesCursor?,evidenceCursor?})` → `{node,edges,evidence,nextEdges,nextEvidence}`; `revise({id,title?,content?,whenToRecall?})` → `{changesetId,nodeId}`; `forget({id})` → `{changesetId}` | existing `changed` |
+| `emotion` | `thread({days})` → daily `date`, `tone` (`low/even/bright`) and `felt`; `concerns({cursor?})` → `{concerns,next}`; `release({id})` → `{changesetId}` | `changed` |
 | `self` | `portrait({})` → `{narrative,dispositions,relationship:{summary}}` | `changed` |
 | `pulse` | `presence({})` → `{text}`; `changesets({cursor?})` → `{changesets,next}`; `changeset({id})` → summary, origin, operations, rejections and reverted state; `revert({id})` → `{changesetId,skipped}`; `status({})` → state, last sleep time and visibility events; `settings({budget?})` → `{budget}` | `changed`, `presence` |
 
@@ -238,3 +238,8 @@ Views contain words, enums and bounded lists. Mood, temperament, relationship st
 Child mind isolation (WIVYN-152) is enforced internally at task selection and wrapped execution/replay. Root-only sections are omitted; child memory recall is restricted to concepts/procedures. This adds no wire schema or method.
 
 Optional cue embedding (WIVYN-151) uses the existing `embedding` model configuration. New fingerprint, cue planning and background-job interfaces are core-only; no protocol schema changed.
+
+
+Memory/emotion reads are pure mind views. Node browsing and unfinished concerns use keyed pages of at most 100. Detail edges and evidence each have an independent 100-row cursor; edge order visits outgoing then incoming edges, without duplicate self-links. Cursors bind filters and the viewed node; invalid reuse returns `invalid_cursor`. Search uses lexical FTS and CJK bigrams, with no model calls. Evidence retains original quotes and marks absent source conversations unavailable. Owner revision appends a new non-episode version, retains original evidence/triggers, supersedes the old row and returns the new nodeId; an episode returns `episode_immutable`. Revise, forget and concern release are orchestrated by pulse with origin owner. Memory/emotion receive action contributions and never depend on pulse.
+
+Emotion thread covers requested local calendar dates, oldest first. Tone uses the last sample in each local day: valence <= -0.15 is low, >= 0.15 bright, otherwise even; a day without samples is even. Felt contains the last 100 original appraisal sentences in chronological order. Indexed date ranges and keyed pages avoid unbounded truth-table reads. Changed events follow actual participant application, including compensation. No continuous affect, relationship values or graph scores are exposed. Cursor strings allow 2,000 characters, and concern text 4,000, matching current internal bounds (WIVYN-170).

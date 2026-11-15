@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const MindIdSchema = z.string().min(1).max(200);
-export const MindCursorSchema = z.string().min(1).max(400);
+export const MindCursorSchema = z.string().min(1).max(2_000);
 export const NodeKindSchema = z.enum(['episode', 'concept', 'belief', 'procedure']);
 export const NodeSourceSchema = z.enum(['told', 'observed', 'inferred', 'reflected']);
 export const EdgeKindSchema = z.enum(['evokes', 'caused_by', 'refines', 'contradicts', 'relates_to', 'similar_cue', 'co_activated']);
@@ -27,7 +27,7 @@ export const EvidenceViewSchema = z.strictObject({
   available: z.boolean(),
 });
 export const ConcernViewSchema = z.strictObject({
-  id: MindIdSchema, summary: z.string().max(2_000), whenToSurface: z.string().max(2_000),
+  id: MindIdSchema, summary: z.string().max(4_000), whenToSurface: z.string().max(4_000),
   horizonAt: z.iso.datetime().nullable(), status: z.enum(['open', 'surfaced', 'resolved', 'released', 'dormant']),
 });
 export const DispositionViewSchema = z.strictObject({

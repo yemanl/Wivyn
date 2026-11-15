@@ -1,3 +1,4 @@
+import { EMOTION_VIEW_SCHEMA } from './views.js';
 import { join } from 'node:path';
 import { APPLIED_SCHEMA, openMindStore } from '../../runtime/mind-store.js';
 import { rowParticipant, type RowTable } from '../../runtime/mind-rows.js';
@@ -29,10 +30,10 @@ const tables = {
   habituation:config(['key'],'key level updated_at'),
   concerns:config(['id'],'id summary when_to_surface horizon_at intensity status origin_conversation origin_request surfaced_at created_at updated_at'),
 };
-export async function openEmotionStore(directory:string, now:()=>number, p:EmotionParameters=emotionParameters) {
+export async function openEmotionStore(directory:string, now:()=>number, p:EmotionParameters=emotionParameters,changed:()=>void=()=>{}) {
   checkParameters(p);
-  const db=await openMindStore(join(directory,'emotion.sqlite'),[SCHEMA]);
-  const rows=await rowParticipant(db,'emotion',tables,now);
+  const db=await openMindStore(join(directory,'emotion.sqlite'),[SCHEMA,EMOTION_VIEW_SCHEMA]);
+  const rows=await rowParticipant(db,'emotion',tables,now,()=>changed());
   function op(table:keyof typeof tables, after:Record<string,MindValue>):Op {
     const id=JSON.stringify(tables[table].keys.map(key=>after[key]));
     const base={module:'emotion' as const,op:table,id,before:null,after};

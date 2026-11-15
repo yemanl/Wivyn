@@ -111,3 +111,6 @@ Truth digest reconciliation now compares the startup scan against the last compa
 
 
 WIVYN-169 remains In Progress after its prerequisite crash-WAL probe: read-only VACUUM exports valid truth but rebuilds the source SHM file. Default mind snapshot/manifest/import cleanup/backup and --blank remain unimplemented; the home-assets seed is unchanged. All probes use temporary directories. See ADR-0020 for the exact zero-write blocker.
+
+
+Memory/emotion protocol handlers now serve graph browse/search, bounded detail/evidence, versioned owner revision and forgetting, daily tone/original felt, paged unfinished concerns and owner release. Reads leave mind state unchanged. Pulse owns owner write orchestration through memory.actions/emotion.actions contributions, preserving dependency direction. All writes retain owner origin and participant changed events; views omit continuous affect/relationship/graph scores. Schemas and generated Swift add detail cursors, revised nodeId and concern pagination. Native UI is unchanged (WIVYN-170).

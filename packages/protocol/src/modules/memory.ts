@@ -20,12 +20,12 @@ export const memory = defineContract({
       output: z.strictObject({ nodes: z.array(NodeSummarySchema).max(100), next: MindCursorSchema.nullable() }),
     },
     node: {
-      input: z.strictObject({ id: MindIdSchema }),
-      output: z.strictObject({ node: NodeViewSchema, edges: z.array(EdgeViewSchema).max(2_000), evidence: z.array(EvidenceViewSchema).max(1_000) }),
+      input: z.strictObject({ id: MindIdSchema,edgesCursor:MindCursorSchema.optional(),evidenceCursor:MindCursorSchema.optional() }),
+      output: z.strictObject({ nextEdges:MindCursorSchema.nullable(),nextEvidence:MindCursorSchema.nullable(),node: NodeViewSchema, edges: z.array(EdgeViewSchema).max(100), evidence: z.array(EvidenceViewSchema).max(100) }),
     },
     revise: {
       input: z.strictObject({ id: MindIdSchema, title: z.string().min(1).max(500).optional(), content: z.string().min(1).max(100_000).optional(), whenToRecall: z.string().min(1).max(2_000).optional() }).refine(value => value.title !== undefined || value.content !== undefined || value.whenToRecall !== undefined),
-      output: ChangesetIdSchema,
+      output: ChangesetIdSchema.extend({nodeId:MindIdSchema}),
     },
     forget: { input: z.strictObject({ id: MindIdSchema }), output: ChangesetIdSchema },
     search: {

@@ -13,10 +13,13 @@ The zod schemas every call, reply and event between the app and the core is chec
 
 From the repository root, `pnpm test` runs round-trip and rejection tests beside the files they cover. Development reads source through the `development` export condition; `pnpm build` emits `dist/`. Every method is described in [PROTOCOL](../../docs/PROTOCOL.md).
 
-The mind contracts (`emotion`, `self`, `pulse` and graph methods on `memory`) are schema-only until their implementation slices. Their shared view schemas are in `modules/mind.ts`; no continuous mood or relationship values cross the protocol. Exporting these contracts generates Swift types without installing runtime handlers.
+Memory graph and emotion methods are implemented; self and pulse handlers remain their implementation slice. Their shared view schemas are in `modules/mind.ts`; no continuous mood or relationship values cross the protocol. Exporting these contracts generates Swift types without installing runtime handlers.
 
 `ModelSlotsSchema` includes `title` and `mind`: the latter selects the post-turn introspection model, with the same default-model fallback. Both generate optional model references for the native settings page.
 
-The file-memory methods and file view types are removed. `memory.search` returns only `{ sessions }`; graph contracts remain schema-only.
+The file-memory methods and file view types are removed. `memory.search` returns only `{ sessions }`; graph methods are served with bounded node/edge/evidence pagination.
 
 `rewind.apply` accepts optional `eraseMind` (default false); generated Swift carries the field. The core journals the choice and coordinates mind effects after restoring/forking. The confirmation switch is a later UI slice (WIVYN-162).
+
+
+WIVYN-170 adds independent edge/evidence cursors and next fields to memory.node, returns nodeId from versioned owner revision, and pages emotion.concerns. MindCursor allows 2,000 characters and concern text 4,000 to match current persisted content. Generated Swift carries these fields; no native UI is introduced.
