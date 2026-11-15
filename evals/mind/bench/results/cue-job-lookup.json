@@ -1,0 +1,33 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "fixture": {
+    "oldestCompletedCueTask": 1,
+    "newerCompletedIntrospectionTasks": 100000,
+    "warmup": 10,
+    "samples": 100,
+    "units": "milliseconds"
+  },
+  "method": "Same temporary WAL database, warm filesystem, sequential before/after index. Production query and appended index SQL imported directly. Seed, index construction and assertions are outside query timing. Allocation/GC included. No core channel or model request.",
+  "sql": "SELECT state,json_extract(checkpoint,'$.model') AS model,json_extract(checkpoint,'$.complete') AS complete FROM jobs WHERE kind='embed' ORDER BY rowid DESC LIMIT 1",
+  "before": {
+    "p50": 2.5720420000000104,
+    "p95": 2.8640419999999835,
+    "plan": [
+      "SCAN jobs"
+    ]
+  },
+  "indexBuildMs": 14.471833000000004,
+  "after": {
+    "p50": 0.0015000000000213731,
+    "p95": 0.0018340000000307555,
+    "plan": [
+      "SEARCH jobs USING INDEX jobs_kind (kind=?)"
+    ]
+  }
+}

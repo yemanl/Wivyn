@@ -5,18 +5,22 @@ import type { ModuleContext } from '../../runtime/module.js';
 import type { MindJobHandler } from './queue.js';
 import type { mindLog } from './log.js';
 export const CUE_OP_LIMIT=16;
-type Progress={model:string|null;stage:'cleanup'|'embed'|'weave';full:boolean;changed:string[];cursor:string|null};
+export const CUE_JOB_INDEX_SCHEMA='CREATE INDEX jobs_kind ON jobs(kind);';
+export const LATEST_CUE_JOB_SQL="SELECT state,json_extract(checkpoint,'$.model') AS model,json_extract(checkpoint,'$.complete') AS complete FROM jobs WHERE kind='embed' ORDER BY rowid DESC LIMIT 1";
+type Progress={model:string|null;stage:'cleanup'|'embed'|'weave';full:boolean;changed:string[];cursor:string|null;complete:boolean};
 export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof mindLog>){
   function scan(){
     if(!ctx.has('models')||!ctx.has('memory'))return;
     const model=ctx.use('models').embeddingModel()?.fingerprint??null;
     const memory=ctx.use('memory');
-    const completed=Boolean(db.prepare("SELECT 1 FROM jobs WHERE kind='embed' AND state='done' AND json_extract(checkpoint,'$.model') IS ? AND json_extract(checkpoint,'$.stage')='weave' LIMIT 1").get(model));
+    // Cue data is shared: a later task for any model invalidates an earlier completion.
+    const latest=db.prepare(LATEST_CUE_JOB_SQL).get();
+    const completed=latest?.state==='done'&&latest.model===model&&latest.complete===1;
     const pending=model?memory.cues().some(cue=>cue.embedded?.model!==model||cue.embedded.textHash!==cue.textHash)||!completed&&memory.cues().length>0:memory.hasCueData();
     if(!pending)return;
     if(db.prepare("SELECT 1 FROM jobs WHERE kind='embed' AND json_extract(checkpoint,'$.model') IS ? AND state IN ('pending','running','failed')").get(model))return;
     const full=model===null||!completed||!memory.cues().some(cue=>cue.embedded)||memory.cues().some(cue=>cue.embedded&&cue.embedded.model!==model);
-    const checkpoint=JSON.stringify({model,stage:full?'cleanup':'embed',full,changed:[],cursor:null} satisfies Progress);
+    const checkpoint=JSON.stringify({model,stage:full?'cleanup':'embed',full,changed:[],cursor:null,complete:false} satisfies Progress);
     db.prepare("INSERT INTO jobs VALUES (?,'embed',NULL,NULL,NULL,?,'pending',0,?,?,?)").run(randomUUID(),checkpoint,ctx.now(),ctx.now(),ctx.now());
   }
   const handler:MindJobHandler={kind:'embed',async run(job){
@@ -28,6 +32,8 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof 
     const active=()=>{job.signal.throwIfAborted();return current()===model;};
     const checkpoint=()=>db.prepare('UPDATE jobs SET checkpoint=?,phase=?,updated_at=? WHERE id=?').run(JSON.stringify(progress),progress.cursor,ctx.now(),job.id);
     if(!active())return;
+    // Full tasks visit every source; only incremental tasks need a durable changed-ID list.
+    if(progress.full&&progress.changed.length){progress.changed=[];checkpoint();}
     if(progress.stage==='cleanup'){
       while(active()){
         const ops=memory.clearCuePlan(model,CUE_OP_LIMIT);
@@ -44,7 +50,7 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof 
         const batch=memory.cues().filter(cue=>cue.embedded?.model!==model||cue.embedded.textHash!==cue.textHash).slice(0,CUE_OP_LIMIT);
         if(!batch.length)break;
         // Persist the affected IDs before committing vectors, so a crash cannot lose incremental weaving work.
-        progress.changed=[...new Set([...progress.changed,...batch.map(cue=>cue.nodeId)])];checkpoint();
+        if(!progress.full){progress.changed=[...new Set([...progress.changed,...batch.map(cue=>cue.nodeId)])];checkpoint();}
         const vectors=await models.embed(batch.map(cue=>cue.text),job.signal);
         if(!active())return;
         if(!vectors)throw new Error('embedding_unavailable');
@@ -62,6 +68,8 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof 
       progress.cursor=batch.cursor;checkpoint();
       await yieldLoop();
     }
+    if(!active())return;
+    progress.complete=true;checkpoint();
   }};
   return {scan,handler};
 }

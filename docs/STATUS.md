@@ -64,6 +64,8 @@ Startup background reconciliation now subscribes before its first history read, 
 
 Current C1 follow-up (WIVYN-153, real-model source f7507a8) used the owner's Gemini 3.8 Flash default and unchanged fixed payloads. Cache on/off each answered 12/12 turns, with mean read share 67.8913%/60.6613% from turn two; this pair did not lower the share, while its on arm made more requests. Current-owner-state contribution p50/p95 was 2.882/3.439 ms and three deterministic seeds retained zero temperament. Coding ran serially: on completed two repetitions, 20/20 file checks with 18 answered/two timeouts; off completed 12/20 planned turns, 11/12 checks, then HTTP403 stopped the remaining eight. Whole coding non-regression remains unconfirmed and WIVYN-153 stays In Progress. No further real-model request followed the rejection. [Report and usage limits](EVALS.md#c1-follow-up-results-wivyn-153-source-f7507a8).
 
+Cue checkpoint follow-up (WIVYN-183) now distinguishes a normally stopped task from a completed rebuild, trusts only the globally latest matching model, and repairs a switch back after partial incremental work or shared-graph cleanup. Full tasks keep constant ID-list metadata; an appended kind index serves the latest-task query. Temporary SQLite/real-queue regressions and the existing real-core crash/model-switch cases pass. The metadata query microbenchmark is separate from the unresolved 1,536-dimensional 50 ms event-loop gate, so the issue remains In Progress.
+
 ## Not there yet
 
 - **Pruned features** that will not return (WIVYN-130): memory consolidation, which 0.3.0's sleep replaces; the Git review panel, since the main window holds no diff viewer ([PRODUCT](PRODUCT.md)); and `diagram_check`. The last commit that has them is `e247d5f` (WIVYN-87).
