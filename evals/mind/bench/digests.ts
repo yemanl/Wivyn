@@ -13,7 +13,8 @@ import { mindLog } from '../../../apps/core/src/modules/pulse/log.js';
 const now=1794672000000;
 const root=await mkdtemp(join(tmpdir(),'wivyn-digests-bench-'));
 let ctx!:ModuleContext;
-const observer=defineModule(context=>({name:'fixture-benchmark',start(){ctx=context;}}));
+let startupDigests:Record<string,number>={};
+const observer=defineModule(context=>({name:'fixture-benchmark',start(){ctx=context;startupDigests={};for(const participant of ctx.contributions('pulse.participant')){const check=participant.checkDigest?.bind(participant);if(check)participant.checkDigest=async initial=>{const at=performance.now();const result=await check(initial);if(initial)startupDigests[participant.name]=performance.now()-at;return result;};}}}));
 const open=(path:string)=>openCore(path,{env:{},now:()=>now,extra:[observer]});
 const digestTimings:Record<string,number>[]=[];
 async function seed(path:string,injections:number,full:boolean){
@@ -52,9 +53,10 @@ try{
   let running=true,previous=performance.now(),maxGap=0;
   const heartbeat=(async()=>{while(running){await setImmediate();const at=performance.now();maxGap=Math.max(maxGap,at-previous);previous=at;}})();
   const start=performance.now();const core=await open(path);await core.conversations.list({});const elapsed=performance.now()-start;
-  await setImmediate();running=false;await heartbeat;
+  await setImmediate();const startupGap=maxGap;
+  const readyStart=performance.now();await ctx.use('pulse').whenReady();const treeReadyMs=performance.now()-start,backgroundWaitMs=performance.now()-readyStart;running=false;await heartbeat;
   const timings:Record<string,number>={full:Number(full)};for(const participant of ctx.contributions('pulse.participant')){const at=performance.now();await participant.checkDigest?.();timings[participant.name]=performance.now()-at;}digestTimings.push(timings);
-  startup.push({full,elapsedMs:elapsed,maxEventLoopGapMs:maxGap});console.log(startup.at(-1));await core.close();
+  startup.push({full,elapsedMs:elapsed,treeReadyMs,backgroundWaitMs,startupDigests:{...startupDigests},maxEventLoopGapMs:startupGap,maxThroughTreeGapMs:maxGap});console.log(startup.at(-1));await core.close();
  }
  const result={machine:{cpu:cpus()[0]?.model,cores:cpus().length,memoryGiB:totalmem()/2**30,os:release(),arch:arch(),node:process.version},method:'Warm filesystem; real core, four production participants. No models/network. Startup opens the real core then calls conversations.list; full fixture: 50k nodes, exactly 80k edges, 50k hash-chain records, 50k injections of 700 bytes. Seeded applied watermarks represent an already reconciled store. setImmediate heartbeat spans startup through first protocol call. Seed and teardown excluded.',digestTimings,startup,startupDifferenceMs:startup[1]!.elapsedMs-startup[0]!.elapsedMs,realModelRequests:0};
  await writeFile(process.argv[2]??'/tmp/wivyn-digests.json',JSON.stringify(result,null,2)+'\n');

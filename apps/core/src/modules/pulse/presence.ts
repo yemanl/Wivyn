@@ -3,14 +3,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
 import type { SleepPhase } from './sleep.js';
-import type { mindLog } from './log.js';
+import type { MindLog } from './log.js';
 import { promptConstants } from './prompts.js';
 export const PRESENCE_INPUT_TOKEN_LIMIT=8000;
 export const PRESENCE_SCHEMA=`CREATE TABLE presence(id INTEGER PRIMARY KEY CHECK(id=1),text TEXT,source TEXT,composed_at INTEGER NOT NULL,shown_at INTEGER);
 CREATE TABLE curiosities(id TEXT PRIMARY KEY,question TEXT NOT NULL,origin_conversation TEXT,origin_request TEXT,intensity REAL NOT NULL,status TEXT NOT NULL CHECK(status IN ('open','exploring','answered','dropped')),exploration TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);`;
 export const presenceTables={presence:{keys:['id'],columns:['id','text','source','composed_at','shown_at']},curiosities:{keys:['id'],columns:['id','question','origin_conversation','origin_request','intensity','status','exploration','created_at','updated_at']}};
 const outputSchema=z.strictObject({concerns:z.array(z.strictObject({id:z.string(),status:z.enum(['resolved','dormant'])})).max(32),curiosity:z.string().nullable(),presence:z.strictObject({text:z.string().trim().min(1).max(400).refine(text=>!/[\r\n]/.test(text)),source:z.strictObject({kind:z.enum(['concern','insight','curiosity']),id:z.string()})}).nullable()});
-export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>ReturnType<typeof mindLog>){
+export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog){
  const current=()=>db().prepare('SELECT * FROM presence WHERE id=1').get();
  const read=()=>{const row=current();return {text:row&&row.shown_at===null?row.text as string|null:null,composedAt:row?Number(row.composed_at):null};};
  const phase:SleepPhase={phase:4,async plan({id,now,signal}){
@@ -55,7 +55,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Ret
  return {phase,read,notify(){const value=read();ctx.emit('presence',{text:value.text,composedAt:value.composedAt===null?null:new Date(value.composedAt).toISOString()});},
   async markShown(composedAt:number){
    const row=current();if(!row||row.composed_at!==composedAt||row.shown_at!==null||!row.text)return;
-   log().commit({origin:'owner',summary:'Viewed waking presence',ops:[{module:'pulse',op:'presence',id:'[1]',before:row as MindValue,after:{...row,shown_at:ctx.now()} as MindValue}]});
+   await log().commit({origin:'owner',summary:'Viewed waking presence',ops:[{module:'pulse',op:'presence',id:'[1]',before:row as MindValue,after:{...row,shown_at:ctx.now()} as MindValue}]});
   },
  };
 }

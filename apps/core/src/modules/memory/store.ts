@@ -58,7 +58,7 @@ export async function openMemoryStore(directory: string, now: () => number) {
   }
   for (const row of db.prepare('SELECT * FROM triggers').all()) triggers.update(String(row.term), String(row.node_id), true);
   triggers.build();
-  const base = await rowParticipant(db, 'memory', memoryTables, now, update);
+  const base = await rowParticipant(db, 'memory', memoryTables, now, update, true);
   const apply=base.participant.apply,conflicts=base.participant.conflicts;
   // Immutable historical vector rows are retired derivations; new proposals still reject the unknown operation.
   base.participant.apply=record=>apply({...record,ops:record.ops.filter(op=>op.op!=='cue_embeddings')});

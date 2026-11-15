@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { MindValue,Op,Rejection } from '../../runtime/mind.js';
 import { mindCursor,mindPosition } from '../../runtime/mind-cursor.js';
-import type { mindLog } from './log.js';
+import type { MindLog } from './log.js';
 import type { mindSleep } from './sleep.js';
 import type { wakingPresence } from './presence.js';
 export const PULSE_VIEW_SCHEMA=`CREATE TABLE exploration_settings(id INTEGER PRIMARY KEY CHECK(id=1),per_run_tokens INTEGER NOT NULL,daily_tokens INTEGER NOT NULL,updated_at INTEGER NOT NULL);
@@ -31,7 +31,7 @@ export function operationView(op:Op):OpView{
  };
  return {module:op.module,op:op.op.slice(0,100),id:op.id.slice(0,4000),summary:`${op.after===null?'Removed':op.before===null?'Added':'Updated'} ${op.module}.${op.op}`.slice(0,2000),before:display(op.before),after:display(op.after)};
 }
-export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>ReturnType<typeof mindLog>,sleep:()=>ReturnType<typeof mindSleep>,presence:()=>ReturnType<typeof wakingPresence>){
+export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog,sleep:()=>ReturnType<typeof mindSleep>,presence:()=>ReturnType<typeof wakingPresence>){
  const summary=(row:Record<string,unknown>):ChangesetSummary=>({id:String(row.id),summary:String(row.summary).slice(0,2000),origin:row.origin as ChangesetSummary['origin'],createdAt:new Date(Number(row.created_at)).toISOString(),reverted:!!db().prepare('SELECT 1 FROM changesets WHERE reverts=? LIMIT 1').get(String(row.id))});
  function operationPage(id:string,field:'ops'|'rejected',cursor?:string){
   const position=mindPosition(cursor,[field,id]);if(position!==null&&(!Number.isSafeInteger(position)||Number(position)<0))throw new ModuleError('invalid_cursor');
@@ -56,8 +56,8 @@ export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>ReturnT
   revert:async({id}:{id:string})=>{
    const row=db().prepare('SELECT sleep_id FROM changesets WHERE id=?').get(id);if(!row)throw new ModuleError('unknown_changeset');
    let result:{changesetId:string;skipped:readonly Rejection[]};
-   if(row.sleep_id!==null){const reverted=await sleep().revert(String(row.sleep_id));const receipt=log().commit({origin:'owner',summary:`Reverted sleep ${row.sleep_id}`,ops:[],rejected:reverted.skipped});result={changesetId:receipt.changesetId,skipped:reverted.skipped};}
-   else result=log().revert(id);
+   if(row.sleep_id!==null){const reverted=await sleep().revert(String(row.sleep_id));const receipt=await log().commit({origin:'owner',summary:`Reverted sleep ${row.sleep_id}`,ops:[],rejected:reverted.skipped});result={changesetId:receipt.changesetId,skipped:reverted.skipped};}
+   else result=await log().revert(id);
    const skipped=operationPage(result.changesetId,'rejected');
    return {changesetId:result.changesetId,skipped:(skipped.rows as Rejection[]).map(rejectionView),nextSkipped:skipped.next};
   },
@@ -71,7 +71,7 @@ export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>ReturnT
     events:rows.slice(0,100).map(row=>({id:String(row.id),kind:row.kind as 'tamper'|'escape'|'mind_backoff'|'mind_recovered'|'compaction_degraded'|'forget_unreachable',detail:visibilityDetail(String(row.detail)),at:new Date(Number(row.at)).toISOString()})),nextEvents:rows.length>100?mindCursor(['events'],[Number(rows[99]!.at),String(rows[99]!.id)]):null};
   },
   settings:async({budget:requested}:z.input<typeof pulse.methods.settings.input>)=>{
-   if(requested){const before=db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();const result=log().commit({origin:'owner',summary:'Updated exploration budget',ops:[{module:'pulse',op:'exploration_settings',id:'[1]',before:(before??null) as MindValue,after:{id:1,per_run_tokens:requested.perRunTokens,daily_tokens:requested.dailyTokens,updated_at:ctx.now()}}]});if(result.rejected.length)throw new ModuleError('mind_change_rejected');}
+   if(requested){const before=db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();const result=await log().commit({origin:'owner',summary:'Updated exploration budget',ops:[{module:'pulse',op:'exploration_settings',id:'[1]',before:(before??null) as MindValue,after:{id:1,per_run_tokens:requested.perRunTokens,daily_tokens:requested.dailyTokens,updated_at:ctx.now()}}]});if(result.rejected.length)throw new ModuleError('mind_change_rejected');}
    return {budget:budget()};
   },
  };

@@ -6,7 +6,7 @@ import { transaction } from '../../runtime/mind-store.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
 import type { MindJobHandler } from './queue.js';
-import type { mindLog } from './log.js';
+import type { MindLog } from './log.js';
 export const SLEEP_SCHEMA=`ALTER TABLE changesets ADD COLUMN sleep_id TEXT;
 ALTER TABLE changesets ADD COLUMN sleep_phase INTEGER;
 CREATE UNIQUE INDEX changesets_sleep_phase ON changesets(sleep_id,sleep_phase);
@@ -15,7 +15,7 @@ CREATE TABLE sleep_activity(id INTEGER PRIMARY KEY CHECK(id=1), at INTEGER NOT N
 export type SleepPhaseContext={id:string;phase:number;changesetId:string;since:number;now:number;signal:AbortSignal;modelNeeded?:boolean};
 export type SleepPhase={phase:1|2|3|4;plan(context:SleepPhaseContext):Promise<{ops:readonly Op[];data?:MindValue;rejected?:readonly Rejection[]}>};
 declare module '../../runtime/module.js'{interface ContributionPoints{'pulse.sleep':readonly SleepPhase[]}}
-export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof mindLog>,verifyDigests:()=>Promise<void>=async()=>{}){
+export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDigests:()=>Promise<void>=async()=>{}){
  const active=new Set<string>();
  let interrupted=false,unsubscribe=()=>{};
  const lastEnd=()=>Number(db.prepare("SELECT max(ended_at) AS at FROM sleeps WHERE ended_at IS NOT NULL AND state<>'reverted'").get()?.at??-1);
@@ -43,7 +43,7 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeo
    const original=String(row.id);
    if(!db.prepare('SELECT 1 FROM changesets WHERE reverts=?').get(original)){
     const reverted=db.prepare('SELECT o.id AS original,c.id AS compensation FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=?').all(id);
-    log.revert(original,reverted.flatMap(row=>[String(row.original),String(row.compensation)]));
+    await log.revert(original,reverted.flatMap(row=>[String(row.original),String(row.compensation)]));
    }
    await setImmediate();
   }
@@ -69,7 +69,7 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeo
    row=db.prepare('SELECT * FROM sleeps WHERE id=?').get(job.id)!;
    if(row.state!=='sleeping')return {paused:true};
    // A running phase finishes; foreground activity stops the next phase at this boundary.
-   log.commit({origin:'sleep',id:changesetId,sleep:{id:job.id,phase,...'data' in planned?{data:planned.data}:{}},summary:`Sleep ${job.id} phase ${phase}`,ops:planned.ops,...planned.rejected?{rejected:planned.rejected}:{}});
+   await log.commit({origin:'sleep',id:changesetId,sleep:{id:job.id,phase,...'data' in planned?{data:planned.data}:{}},summary:`Sleep ${job.id} phase ${phase}`,ops:planned.ops,...planned.rejected?{rejected:planned.rejected}:{}});
    await setImmediate();
    if(phase<4&&(interrupted||!idle()))return {paused:true};
   }

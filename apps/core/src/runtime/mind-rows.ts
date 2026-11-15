@@ -4,10 +4,10 @@ import { appliedThrough, applyOnce, canonical } from './mind-store.js';
 import type { MindModule, MindParticipant, MindValue, Op, Rejection } from './mind.js';
 
 export type RowTable = { keys: readonly string[]; columns: readonly string[]; blobs?: readonly string[]; digest?:false|readonly string[] };
-export async function rowParticipant(db: DatabaseSync, name: MindModule, tables: Record<string, RowTable>, now: () => number, changed: (ops: readonly Op[]) => void = () => {}) {
+export async function rowParticipant(db: DatabaseSync, name: MindModule, tables: Record<string, RowTable>, now: () => number, changed: (ops: readonly Op[]) => void = () => {}, deferred = false) {
   const digestTables=Object.fromEntries(Object.entries(tables).filter(([,config])=>config.digest!==false).map(([name,config])=>[name,{...config,columns:Array.isArray(config.digest)?config.digest:config.columns}]));
   let merkle=rowMerkle(db,digestTables);
-  await merkle.rebuildAsync();
+
   const mismatch=(actual:Uint8Array)=>{
     const row=db.prepare('SELECT seq,digest FROM applied ORDER BY seq DESC LIMIT 1').get();
     if(!row)return null;
@@ -16,7 +16,9 @@ export async function rowParticipant(db: DatabaseSync, name: MindModule, tables:
     if(!expected.subarray(0,-32).equals(value.subarray(0,-32)))return null;
     return expected.equals(value)?null:{seq:Number(row.seq),expected,actual};
   };
-  const initial=mismatch(merkle.digest());
+  let initialization: Promise<ReturnType<typeof mismatch>> | undefined;
+  const initialize = () => initialization ??= merkle.rebuildAsync().then(mismatch);
+  if (!deferred) await initialize();
   function table(op: Op) {
     const config = tables[op.op];
     if (!config) throw new Error('unknown_mind_operation');
@@ -70,7 +72,8 @@ export async function rowParticipant(db: DatabaseSync, name: MindModule, tables:
   const participant: MindParticipant = {
     name,
     async checkDigest(startup=false){
-      if(startup)return initial;
+      if(startup)return initialize();
+      await initialize();
       for(;;){
         const through=appliedThrough(db),check=rowMerkle(db,digestTables);
         const actual=await check.rebuildAsync();
@@ -120,6 +123,7 @@ export async function rowParticipant(db: DatabaseSync, name: MindModule, tables:
       return rejected;
     },
     apply(record) {
+      if (!initialization) initialization = Promise.resolve(mismatch(merkle.rebuild()));
       const ops = record.ops.filter(op => op.module === name);
       const fresh = appliedThrough(db) < record.seq;
       let dirty: { table_name: string; object_key: string }[] = [];

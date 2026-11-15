@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { defineTool, Type, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
-import type { mindLog } from './log.js';
+import type { MindLog } from './log.js';
 import { promptConstants } from './prompts.js';
 export const TOOL_INDEX_SCHEMA = `CREATE INDEX changesets_tool_key ON changesets(summary) WHERE origin='tool';`;
-export function memoryTools(database: () => DatabaseSync, ctx: ModuleContext, log: () => ReturnType<typeof mindLog>): ModuleTool[] {
+export function memoryTools(database: () => DatabaseSync, ctx: ModuleContext, log: () => MindLog): ModuleTool[] {
   return (['remember','revise'] as const).map(kind => ({
     ...defineTool({
       name:`memory_${kind}`,description:promptConstants[kind]!,replay:'safe',
@@ -31,7 +31,7 @@ export function memoryTools(database: () => DatabaseSync, ctx: ModuleContext, lo
         const prepared=ctx.use('memory').propose({op:kind==='revise'?'supersede':'add',...fields,kind:input.kind??'concept',source:'told',confidence:3,evidence:[{requestId:turn.requestId,role:'owner',text:quote}]}, {conversationId:turn.conversationId,turns:turns.filter(t=>t.requestId===turn.requestId),now,scope:listed.find(c=>c.conversationId===turn.conversationId)?.project?.cwd??null,valence:0,arousal:0,salience:0});
         const rejected=[...prepared.rejected];
         if(kind==='revise'&&!input.target)rejected.push({op:{module:'memory',op:'proposal',id:'target',before:null,after:null},reason:'revision_target_required'});
-        const result=log().commit({origin:'tool',turn,summary,ops:rejected.length?[]:prepared.ops,rejected});
+        const result=await log().commit({origin:'tool',turn,summary,ops:rejected.length?[]:prepared.ops,rejected});
         return {output:[{type:'text',text:JSON.stringify({...result,nodes:result.rejected.length?[]:prepared.ops.filter(op=>op.op==='nodes'&&op.before===null).map(op=>(op.after as {id:string}).id)})}]};
       },
     }),effect:'none',mutatesState:true,

@@ -140,3 +140,29 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
   }
   return { commit, revert, replay, verify, records, startVerification() { verification ??= verify(); return verification; }, async close() { stopped = true; await verification; } };
 }
+
+// One FIFO protects every production write while startup reconciliation owns the derived trees.
+export function readyMindLog(log: ReturnType<typeof mindLog>, ready: () => Promise<void>) {
+  let pending: Promise<unknown> = Promise.resolve();
+  let initialization: Promise<void> | undefined;
+  let initialized = false, queued = 0;
+  const open = () => initialization ??= ready().then(() => { initialized = true; });
+  function enqueue<T>(action: () => T): Promise<T> {
+    // Keep preflight through application synchronous once the startup queue has drained.
+    if (initialized && !queued) {
+      try { return Promise.resolve(action()); } catch (error) { return Promise.reject(error); }
+    }
+    queued++;
+    const next = pending.then(open).then(action).finally(() => { queued--; });
+    pending = next.catch(() => {});
+    return next;
+  }
+  return { ...log, open,
+    commit: (...args: Parameters<typeof log.commit>) => enqueue(() => log.commit(...args)),
+    revert: (...args: Parameters<typeof log.revert>) => enqueue(() => log.revert(...args)),
+    replay: () => enqueue(() => log.replay()),
+    async close() { await pending; await log.close(); },
+  };
+}
+
+export type MindLog = ReturnType<typeof mindLog> | ReturnType<typeof readyMindLog>;

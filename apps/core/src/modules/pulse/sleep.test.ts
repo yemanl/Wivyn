@@ -64,6 +64,7 @@ for(const mode of ['phase','rollback'])test(`SIGKILL during sleep ${mode} resume
   let now=2401000,ctx!:ModuleContext;
   const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-recover',start(){ctx=c;}}))]});
   try{
+   await ctx.use('pulse').whenReady();
    if(mode==='phase'){now+=1200000;await ctx.use('pulse').drainDue();}
    const row=ctx.use('pulse').sleeps()[0]!;assert.equal(row.state,mode==='phase'?'completed':'reverted');
    assert.equal((row.changesets as unknown[]).length,4);

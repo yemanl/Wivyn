@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
 import type { ForgetTarget } from '../memory/types.js';
-import type { mindLog } from './log.js';
+import type { MindLog } from './log.js';
 import { innerTokens } from './input.js';
 export const FORGET_SCHEMA = `CREATE TABLE context_edits(
  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, request_id TEXT NOT NULL,
@@ -19,7 +19,7 @@ const attribute = (value: string) => value.replaceAll('&','&amp;').replaceAll('<
 export function removeNodes(content: string, ids: ReadonlySet<string>): string {
   return content.replace(/<(m|tip) id="([^"]*)"[^>]*>[\s\S]*?<\/\1>/g, (match, _tag, id: string) => [...ids].some(node => attribute(node) === id) ? '' : match);
 }
-export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: ReturnType<typeof mindLog>) {
+export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLog) {
   function event(id: string, conversationId: string, requestId: string) {
     db.prepare('INSERT OR IGNORE INTO events VALUES (?,?,?,?)').run(id, 'forget_unreachable', canonical({conversationId,requestId,reason:'outside_active_context'}), ctx.now());
   }
@@ -67,7 +67,7 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: Return
         const prepared=memory.forgetting(target,ctx.now());
         // Planning reads contexts asynchronously; new evidence siblings must join both deletion and context plans.
         if(prepared.nodeIds.length!==ids.size||prepared.nodeIds.some(id=>!ids.has(id)))continue;
-        const result = log.commit({ origin, summary: 'Forgot memory behind evidence barriers', ops: [...extra,...prepared.ops,...(ctx.has('self')?ctx.use('self').forgetEpisodes(prepared.nodeIds,memory.episodeBasis(ctx.use('self').reviewState().basisIds.filter(id=>!prepared.nodeIds.includes(id))),ctx.now()):[]),...edits] });
+        const result = await log.commit({ origin, summary: 'Forgot memory behind evidence barriers', ops: [...extra,...prepared.ops,...(ctx.has('self')?ctx.use('self').forgetEpisodes(prepared.nodeIds,memory.episodeBasis(ctx.use('self').reviewState().basisIds.filter(id=>!prepared.nodeIds.includes(id))),ctx.now()):[]),...edits] });
         for (const op of edits.filter(op => op.op === 'context_edits')) {
           const row = op.after as Record<string,MindValue>;
           if (row.state === 'unreachable') event(String(row.id),String(row.conversation_id),String(row.request_id));

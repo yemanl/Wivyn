@@ -72,7 +72,7 @@ test('SIGKILL after compensation append recovers both reflection removal and its
  const root=await mkdtemp(join(tmpdir(),'wivyn-reflection-crash-'));
  try{
   await new Promise<void>((resolve,reject)=>{const child=spawn(process.execPath,['--import','tsx','--conditions=development','apps/core/src/testing/reflection-crash.ts',root],{stdio:['ignore','ignore','pipe']});let errors='';child.stderr.on('data',data=>{errors+=data;});child.on('error',reject);child.on('exit',(code,signal)=>signal==='SIGKILL'?resolve():reject(new Error(`${code}: ${errors}`)));});
-  const core=await openCore(root,{env:{},now:()=>1000});
+  const core=await openCore(root,{env:{},now:()=>1000,extra:[defineModule(ctx=>({name:'fixture-recovery',async ready(){await ctx.use('pulse').whenReady();}}))]});
   try{const db=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));assert.equal(db.prepare("SELECT count(*) AS n FROM nodes WHERE source='reflected'").get()!.n,0);assert.equal(db.prepare("SELECT count(*) AS n FROM tombstones WHERE scope='reflection'").get()!.n,1);db.close();}finally{await core.close();}
  }finally{await rm(root,{recursive:true,force:true});}
 });

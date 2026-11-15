@@ -3,12 +3,12 @@ import { setImmediate as yieldLoop } from 'node:timers/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { MindJobHandler } from './queue.js';
-import type { mindLog } from './log.js';
+import type { MindLog } from './log.js';
 export const CUE_OP_LIMIT=16;
 export const CUE_JOB_INDEX_SCHEMA='CREATE INDEX jobs_kind ON jobs(kind);';
 export const LATEST_CUE_JOB_SQL="SELECT state,json_extract(checkpoint,'$.model') AS model,json_extract(checkpoint,'$.complete') AS complete FROM jobs WHERE kind='embed' ORDER BY rowid DESC LIMIT 1";
 type Progress={model:string|null;stage:'cleanup'|'embed'|'weave';full:boolean;changed:string[];cursor:string|null;complete:boolean};
-export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof mindLog>){
+export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:MindLog){
   function scan(){
     if(!ctx.has('models')||!ctx.has('memory'))return;
     const model=ctx.use('models').embeddingModel()?.fingerprint??null;
@@ -40,7 +40,7 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof 
         const ops=memory.clearCueEdges(CUE_OP_LIMIT);
         const removed=memory.clearCueVectors(model,CUE_OP_LIMIT);
         if(!ops.length&&!removed)break;
-        if(ops.length)log.commit({origin:'tool',summary:'Removed obsolete cue derivations',ops});
+        if(ops.length)await log.commit({origin:'tool',summary:'Removed obsolete cue derivations',ops});
         await yieldLoop();
       }
       if(!active()||model===null)return;
@@ -65,7 +65,7 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof 
     for await(const batch of memory.weaveBatches({model,nodeIds:progress.full?null:progress.changed,after:progress.cursor,now:ctx.now(),signal:job.signal})){
       if(!active())return;
       if(batch.ops.length>CUE_OP_LIMIT)throw new Error('cue_operation_limit');
-      if(batch.ops.length)log.commit({origin:'tool',summary:'Wove a bounded cue neighborhood',ops:batch.ops});
+      if(batch.ops.length)await log.commit({origin:'tool',summary:'Wove a bounded cue neighborhood',ops:batch.ops});
       progress.cursor=batch.cursor;checkpoint();
       await yieldLoop();
     }

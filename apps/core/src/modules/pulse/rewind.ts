@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { RewindAfter } from '../rewind/after.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { ChangesetRecord,MindValue,Op,TurnRef } from '../../runtime/mind.js';
-import type { mindLog } from './log.js';
+import type { MindLog } from './log.js';
 import type { mindForgetting } from './forget.js';
 export const REWIND_SCHEMA='CREATE TABLE rewind_steps(operation_id TEXT NOT NULL,step TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(operation_id,step)); CREATE TABLE rewound_turns(conversation_id TEXT NOT NULL,request_id TEXT NOT NULL,mode TEXT NOT NULL,PRIMARY KEY(conversation_id,request_id));';
 export const rewindTables={rewound_turns:{keys:['conversation_id','request_id'],columns:['conversation_id','request_id','mode']},rewind_steps:{keys:['operation_id','step'],columns:['operation_id','step','at']}};
@@ -19,13 +19,13 @@ function owner(op:Op,record:ChangesetRecord):TurnRef|undefined{
  }
  return op.module==='pulse'&&op.op==='workspace'?record.turn:undefined;
 }
-export function rewindMind(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof mindLog>,forgetting:ReturnType<typeof mindForgetting>):RewindAfter{
+export function rewindMind(db:DatabaseSync,ctx:ModuleContext,log:MindLog,forgetting:ReturnType<typeof mindForgetting>):RewindAfter{
  return async input=>{
-  log.replay();
+  await log.replay();
   const done=(step:string)=>Boolean(db.prepare('SELECT 1 FROM rewind_steps WHERE operation_id=? AND step=?').get(input.operationId,step));
   const marker=(step:string):Op=>({module:'pulse',op:'rewind_steps',id:JSON.stringify([input.operationId,step]),before:null,after:{operation_id:input.operationId,step,at:ctx.now()}});
   const participants=ctx.contributions('pulse.participant');
-  if(!done('participants'))log.commit({origin:'rewind',summary:'Applied rewind participant policy',ops:[...input.turns.map(turn=>({module:'pulse' as const,op:'rewound_turns',id:JSON.stringify([turn.conversationId,turn.requestId]),before:(db.prepare('SELECT * FROM rewound_turns WHERE conversation_id=? AND request_id=?').get(turn.conversationId,turn.requestId)??null) as MindValue,after:{conversation_id:turn.conversationId,request_id:turn.requestId,mode:input.mode}})),...participants.flatMap(participant=>participant.onRewind?.(input.turns,input.mode)??[]),marker('participants')]});
+  if(!done('participants'))await log.commit({origin:'rewind',summary:'Applied rewind participant policy',ops:[...input.turns.map(turn=>({module:'pulse' as const,op:'rewound_turns',id:JSON.stringify([turn.conversationId,turn.requestId]),before:(db.prepare('SELECT * FROM rewound_turns WHERE conversation_id=? AND request_id=?').get(turn.conversationId,turn.requestId)??null) as MindValue,after:{conversation_id:turn.conversationId,request_id:turn.requestId,mode:input.mode}})),...participants.flatMap(participant=>participant.onRewind?.(input.turns,input.mode)??[]),marker('participants')]});
   if(input.mode==='erase'){
    const records=log.records().filter(record=>record.origin==='turn'||record.origin==='tool').reverse();
    const restored:string[]=[];
@@ -38,7 +38,7 @@ export function rewindMind(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<type
      const turn=owner(op,record);return turn&&input.turns.some(ref=>ref.conversationId===turn.conversationId&&ref.requestId===turn.requestId);
     });
     if(!selected.length)continue;
-    const result=log.revert(record.id,restored,selected,[marker(step)]);restored.push(record.id,result.changesetId);
+    const result=await log.revert(record.id,restored,selected,[marker(step)]);restored.push(record.id,result.changesetId);
    }
    if(!done('forget'))await forgetting.forgetUnlocked({turns:input.turns},[marker('forget')],'rewind');
   }

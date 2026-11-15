@@ -65,7 +65,7 @@ test('cue embeddings are optional, weave top-eight edges offline, rebuild by fin
     await pulse.drainDue();assert.equal(requests.length,4);
     await core.close();db.close();
     for(const suffix of ['','-wal','-shm'])await rm(path+suffix,{force:true});
-    core=await openCore(root,{now:()=>1000,extra});db=new DatabaseSync(path);
+    core=await openCore(root,{now:()=>1000,extra});await pulse.whenReady();db=new DatabaseSync(path);
     assert.equal(db.prepare('SELECT count(*) AS n FROM cue_embeddings').get()!.n,0);
     assert.equal(db.prepare("SELECT count(*) AS n FROM edges WHERE kind='similar_cue'").get()!.n,96);
     await pulse.drainDue();assert.equal(requests.length,5);

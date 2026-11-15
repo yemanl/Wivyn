@@ -19,10 +19,11 @@ test('sqlite3 truth edits are visible before sleep and at startup, deduplicated 
   await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic truth',ops:[memoryOp('nodes',nodeRow('a')),memoryOp('nodes',nodeRow('b')),memoryOp('edges',{src:'a',dst:'b',kind:'relates_to',weight:0.4,updated_at:now}),{module:'pulse',op:'curiosities',id:'["curious"]',before:null,after:{id:'curious',question:'Original question',origin_conversation:null,origin_request:null,intensity:0.2,status:'open',exploration:null,created_at:now,updated_at:now}}]});
   for(const [name,sql]of [['memory',"UPDATE edges SET weight=0.7"],['emotion','UPDATE mood SET valence=0.1'],['self',"UPDATE relationship SET summary='Outside edit'"],['pulse',"UPDATE curiosities SET question='Outside question'"]])execFileSync('sqlite3',[path(name!),sql!]);
   await core.close();core=await openCore(root,options);
+  await ctx.use('pulse').whenReady();
   const db=new DatabaseSync(path('pulse'));
   const events=()=>db.prepare("SELECT detail FROM events WHERE kind='tamper'").all();
   assert.equal(events().length,4);assert.deepEqual(new Set(events().map(row=>JSON.parse(String(row.detail)).module)),new Set(['memory','emotion','self','pulse']));
-  await core.close();core=await openCore(root,options);assert.equal(events().length,4);
+  await core.close();core=await openCore(root,options);await ctx.use('pulse').whenReady();assert.equal(events().length,4);
   ctx.use('models').complete=async()=>'{"concerns":[],"curiosity":null,"presence":null}';now+=86400000;await ctx.use('pulse').drainDue();assert.equal(events().length,4);
   const memory=new DatabaseSync(path('memory'));assert.equal(memory.prepare('SELECT weight FROM edges').get()!.weight,0.7);memory.close();
   execFileSync('sqlite3',[path('emotion'),'UPDATE mood SET valence=0.2']);
@@ -40,6 +41,7 @@ test('crash replay converges without digest false positives and runtime edits re
   for(let restart=0;restart<2;restart++){
    let ctx!:ModuleContext;const core=await openCore(root,{env:{},now:()=>1000,extra:[defineModule(c=>({name:'fixture-replay-observer',start(){ctx=c;}}))]});
    try{
+    await ctx.use('pulse').whenReady();
     const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
     assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE kind='tamper'").get()!.n,0);
     assert.equal(ctx.use('memory').nodes(['crash-tail']).length,1);
@@ -50,4 +52,34 @@ test('crash replay converges without digest false positives and runtime edits re
    }finally{await core.close();}
   }
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('startup admits protocol reads while tool and owner writes wait in the pulse FIFO',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-digest-barrier-'));
+ let ctx!:ModuleContext,release!:()=>void,entered!:()=>void;
+ const held=new Promise<void>(resolve=>{release=resolve;}),began=new Promise<void>(resolve=>{entered=resolve;});
+ const core=await openCore(root,{env:{},now:()=>1000,extra:[defineModule(c=>({name:'fixture-digest-barrier',start(){
+  ctx=c;const participant=c.contributions('pulse.participant').find(p=>p.name==='memory')!;
+  const check=participant.checkDigest!.bind(participant);
+  participant.checkDigest=async initial=>{if(initial){entered();await held;}return check(initial);};
+ }}))]});
+ try{
+  await began;const id=await core.root();assert.ok(id);
+  const conversations=ctx.use('conversations');
+  conversations.activeTurnOf=async()=>({rootConversationId:id,rootRequestId:'synthetic'});
+  conversations.evidenceTurns=async()=>[{requestId:'synthetic',entry:1,owner:'Remember this synthetic fact.',wivyn:''}];
+  let completed=false;
+  const tool=ctx.tool('memory_remember')!;
+  const write=tool.execute!({title:'Synthetic fact',content:'A synthetic fact.',whenToRecall:'Synthetic',quote:'Remember this synthetic fact.'},{conversationId:'synthetic',taskId:'task',callId:'call'} as never,{} as never).then(value=>{completed=true;return value;});
+  // Let the tool finish its evidence reads and enter the same gate as all other writers.
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  const owner=ctx.use('pulse').commit({origin:'owner',summary:'After tool',ops:[memoryOp('nodes',nodeRow('after-tool'))]});
+  await new Promise<void>(resolve=>setImmediate(resolve));assert.equal(completed,false);
+  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM changesets').get()!.n,0);
+  release();await write;assert.deepEqual((await owner).rejected,[]);
+  assert.deepEqual(db.prepare('SELECT origin FROM changesets ORDER BY seq').all().map(row=>row.origin),['tool','owner']);
+  for(const participant of ctx.contributions('pulse.participant'))assert.equal(await participant.checkDigest?.(),null);
+  assert.equal(ctx.use('memory').nodes(['after-tool']).length,1);db.close();
+ }finally{release();await core.close();await rm(root,{recursive:true,force:true});}
 });

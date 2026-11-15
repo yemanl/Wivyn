@@ -98,6 +98,7 @@ export type ConversationsApi = {
 };
 
 declare module '../../runtime/module.js' {
+  interface ContributionPoints { 'conversations.recovery': () => Promise<void> }
   interface ModuleApis { conversations: ConversationsApi }
 }
 
@@ -113,6 +114,7 @@ export default defineModule(ctx => {
   let mutations = Promise.resolve();
   let creations = Promise.resolve();
   let stopped = false;
+  let recovery: Promise<void> | undefined;
   /** The owner's conversations with live work: their own runs or a child's, read from the task graph. */
   let working = new Set<string>();
   let graph: TaskGraphWatch | undefined;
@@ -642,32 +644,38 @@ export default defineModule(ctx => {
      * Saved messages that never reached the model go in now, with their images and what the Modules add, and runs
      * resume only now, when every Module whose tools, hooks and contributions they need runs.
      */
-    async ready() {
+    ready() {
       if (models().readiness() !== 'ready') return;
-      const kept = await waiting.ids();
-      for (const entry of await owned()) {
-        const { conversation } = await find(entry.conversationId);
-        for (const request of (await ledger(conversation)).requests) {
-          if (request.inherited || await submitted(conversation, request.requestId)) continue;
-          const images = await waiting.read(request.requestId);
-          await conversation.submit({ type: 'input', content: await contentOf(entry, request.requestId, request.message, images, request.files ?? []), requestId: request.requestId }, context);
+      recovery = (async () => {
+        for (const prepare of ctx.contributions('conversations.recovery')) await prepare();
+        if(stopped)return;
+        const kept = await waiting.ids();
+        for (const entry of await owned()) {
+          const { conversation } = await find(entry.conversationId);
+          for (const request of (await ledger(conversation)).requests) {
+            if (request.inherited || await submitted(conversation, request.requestId)) continue;
+            const images = await waiting.read(request.requestId);
+            await conversation.submit({ type: 'input', content: await contentOf(entry, request.requestId, request.message, images, request.files ?? []), requestId: request.requestId }, context);
+          }
         }
-      }
-      // Also resubmit any registered child conversation whose first message never reached Pi Durable before a crash.
-      for (const childEntry of (await registry()).conversations.filter(item => Boolean(item.parent))) {
-        const childFound = await find(childEntry.conversationId, true).catch(() => undefined);
-        if (!childFound) continue;
-        for (const request of (await ledger(childFound.conversation)).requests) {
-          if (request.inherited || await submitted(childFound.conversation, request.requestId)) continue;
-          await childFound.conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
+        // Also resubmit any registered child conversation whose first message never reached Pi Durable before a crash.
+        for (const childEntry of (await registry()).conversations.filter(item => Boolean(item.parent))) {
+          const childFound = await find(childEntry.conversationId, true).catch(() => undefined);
+          if (!childFound) continue;
+          for (const request of (await ledger(childFound.conversation)).requests) {
+            if (request.inherited || await submitted(childFound.conversation, request.requestId)) continue;
+            await childFound.conversation.submit({ type: 'input', content: request.message, requestId: request.requestId }, context);
+          }
         }
-      }
-      // Every message is in; what still waits belonged to one that was never admitted.
-      await Promise.all(kept.map(waiting.drop));
-      harness().resume();
+        // Every message is in; what still waits belonged to one that was never admitted.
+        await Promise.all(kept.map(waiting.drop));
+        harness().resume();
+      })();
+      void recovery.catch(error=>console.error('conversation recovery failed',error instanceof Error?error.name:'Error'));
     },
     async stop() {
       stopped = true;
+      await recovery;
       await graph?.stop();
       await Promise.all([mutations, creations]);
     },

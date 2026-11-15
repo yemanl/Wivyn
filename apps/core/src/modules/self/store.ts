@@ -28,7 +28,7 @@ export const selfTables={
 function bounded(text:string,bytes:number){let result='';for(const character of text){if(Buffer.byteLength(result+character)>bytes)break;result+=character;}return result;}
 export async function openSelfStore(directory:string,now:()=>number,changed:()=>void=()=>{}){
   const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`, `CREATE TABLE expectation_voids(expectation_id TEXT PRIMARY KEY REFERENCES expectations(id), reason TEXT NOT NULL CHECK(reason IN ('expired','rewound')), at INTEGER NOT NULL);`, REVIEW_SCHEMA, SELF_REWIND_SCHEMA,SELF_VIEW_SCHEMA]);
-  const rows=await rowParticipant(db,'self',selfTables,now,()=>changed());
+  const rows=await rowParticipant(db,'self',selfTables,now,()=>changed(),true);
   const validate=rows.participant.validate;
   rows.participant.validate=(ops,context)=>{
     const rejected=ops.flatMap(op=>{

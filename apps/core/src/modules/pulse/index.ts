@@ -19,7 +19,7 @@ import { rowParticipant } from '../../runtime/mind-rows.js';
 import { introspection, batchInjections, WORKSPACE_SCHEMA, workspaceTables } from './introspection.js';
 import { defineModule, hook } from '../../runtime/module.js';
 import { openMindStore } from '../../runtime/mind-store.js';
-import { mindLog, LOG_SCHEMA } from './log.js';
+import { mindLog, readyMindLog, LOG_SCHEMA } from './log.js';
 import { mindQueue, QUEUE_SCHEMA, RETRY_SCHEMA } from './queue.js';
 import { mindInput, INJECTIONS_SCHEMA } from './input.js';
 import type { InputContribution } from '../conversations/input.js';
@@ -27,7 +27,11 @@ import type { PulseApi } from './types.js';
 
 export default defineModule(ctx => {
   let store: Awaited<ReturnType<typeof openMindStore>>;
-  let log: ReturnType<typeof mindLog>;
+  let log: ReturnType<typeof readyMindLog>;
+  let initialize: () => Promise<void>;
+  let startup: Promise<void> | undefined;
+  let background: Promise<void> | undefined;
+  let stopping = false;
   let verifyDigests:ReturnType<typeof mindDigests>;
   let sleep:ReturnType<typeof mindSleep>;
   let queue: ReturnType<typeof mindQueue>;
@@ -38,6 +42,7 @@ export default defineModule(ctx => {
   let forgetting: ReturnType<typeof mindForgetting>;
   let participant: Awaited<ReturnType<typeof rowParticipant>>['participant'];
   const api: PulseApi = {
+    whenReady:async()=>{await background;},
     presence:()=>presence.read(),
     markPresenceShown:at=>presence.markShown(at),
     sleeps:()=>sleep.records(),
@@ -45,17 +50,19 @@ export default defineModule(ctx => {
     forget: target => forgetting.forget(target),
     async commit(draft) { return log.commit(draft); },
     async revert(id) { return log.revert(id); },
-    drainDue: () => queue.drainDue(),
+    drainDue: async () => { await background; return queue.drainDue(); },
   };
   return {
     name: 'pulse', rootOnly: true, api,methods:serve(contract,pulseViews(()=>store,ctx,()=>log,()=>sleep,()=>presence)),
     tools: memoryTools(()=>store,ctx,()=>log),
     hooks: [hook(CompactionTask,{ beforeCompact: (...args) => compaction.beforeCompact(...args) })],
-    contributes: { 'memory.actions':ownerMindActions(ctx,()=>log,()=>forgetting).memory,'emotion.actions':ownerMindActions(ctx,()=>log,()=>forgetting).emotion, 'rewind.after':input=>{queue.invalidate(input.turns);return rewindMind(store,ctx,log,forgetting)(input);}, 'pulse.sleep':[sleepConsolidation(ctx),sleepReview(ctx,()=>store),{phase:3,plan:context=>sleepEmotion(store,ctx).plan(context)},{phase:4,plan:context=>presence.phase.plan(context)}], 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', checkDigest:initial=>participant.checkDigest!(initial), validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },
+    contributes: { 'conversations.recovery':()=>log.open(), 'memory.actions':ownerMindActions(ctx,()=>log,()=>forgetting).memory,'emotion.actions':ownerMindActions(ctx,()=>log,()=>forgetting).emotion, 'rewind.after':input=>{queue.invalidate(input.turns);return rewindMind(store,ctx,log,forgetting)(input);}, 'pulse.sleep':[sleepConsolidation(ctx),sleepReview(ctx,()=>store),{phase:3,plan:context=>sleepEmotion(store,ctx).plan(context)},{phase:4,plan:context=>presence.phase.plan(context)}], 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', checkDigest:initial=>participant.checkDigest!(initial), validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },
     async start() {
       store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA, FORGET_SCHEMA, SUMMARIES_SCHEMA, TOOL_INDEX_SCHEMA, "DELETE FROM jobs WHERE kind='embed';", CUE_JOB_INDEX_SCHEMA, SLEEP_SCHEMA, CONSOLIDATION_SCHEMA, REWIND_SCHEMA, RETRY_SCHEMA, REVIEW_QUEUE_SCHEMA, WORKSPACE_ACTIVITY_SCHEMA, PRESENCE_SCHEMA,PULSE_VIEW_SCHEMA]);
-      participant = (await rowParticipant(store, 'pulse', { ...workspaceTables, ...forgetTables,...rewindTables,...reviewTables,...presenceTables,...pulseViewTables }, ctx.now,ops=>{const visible=(value:unknown)=>{const row=value as {text?:string|null;shown_at?:number|null}|null;return row&&row.shown_at==null?row.text??null:null;};if(ops.some(op=>op.op==='presence'&&visible(op.before)!==visible(op.after)))presence.notify();})).participant;
-      log = mindLog(store, () => ctx.contributions('pulse.participant'), ctx.now, draft => draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set(),()=>ctx.emit('changed',{}));
+      participant = (await rowParticipant(store, 'pulse', { ...workspaceTables, ...forgetTables,...rewindTables,...reviewTables,...presenceTables,...pulseViewTables }, ctx.now,ops=>{const visible=(value:unknown)=>{const row=value as {text?:string|null;shown_at?:number|null}|null;return row&&row.shown_at==null?row.text??null:null;};if(ops.some(op=>op.op==='presence'&&visible(op.before)!==visible(op.after)))presence.notify();},true)).participant;
+      const journal = mindLog(store, () => ctx.contributions('pulse.participant'), ctx.now, draft => draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set(),()=>ctx.emit('changed',{}));
+      initialize = () => startup ??= (async () => { await verifyDigests(true); journal.replay(); void journal.startVerification(); await forgetting.recover(); })();
+      log = readyMindLog(journal, initialize);
       presence=wakingPresence(()=>store,ctx,()=>log);
       forgetting = mindForgetting(store, ctx, log);
       verifyDigests=mindDigests(store,ctx);
@@ -66,7 +73,7 @@ export default defineModule(ctx => {
       input = mindInput(store, ctx,workspace);
       compaction = mindCompaction(store, ctx);
     },
-    async ready() { await verifyDigests(true); log.replay(); void log.startVerification(); await forgetting.recover(); await sleep.start(); await workspace.start(); await queue.start(); },
-    async stop() { sleep?.stop(); await workspace?.stop(); await queue?.stop(); await log?.close(); store?.close(); },
+    ready() { const sleepStart = sleep.start(); background = (async () => { await log.open(); await sleepStart; if(stopping)return; await workspace.start(); await queue.start(); })(); void background.catch(error=>console.error('pulse startup failed',error instanceof Error?error.name:'Error')); },
+    async stop() { stopping = true; await background; sleep?.stop(); await workspace?.stop(); await queue?.stop(); await log?.close(); store?.close(); },
   };
 });

@@ -64,6 +64,7 @@ test('forgetting blocks every old conversation, edits only injected nodes and su
     const forgotten=journal.prepare("SELECT rejected FROM changesets ORDER BY seq DESC LIMIT 1").get()!;
     assert.deepEqual(JSON.parse(String(forgotten.rejected)),[]);
     await core.close();core=await openCore(root,{extra,now:()=>now});
+    await pulse.whenReady();
     assert.equal(journal.prepare("SELECT count(*) AS n FROM context_edits WHERE state='pending'").get()!.n,0);
     assert.equal(memory.nodes(['forgotten']).length,0);
     for(const table of ['evidence','triggers','cue_embeddings']) assert.equal(graph.prepare(`SELECT count(*) AS n FROM ${table} WHERE node_id='forgotten'`).get()!.n,0);

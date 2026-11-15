@@ -25,6 +25,7 @@ test('changesets persist rejections, invert once, record conflicts before replay
   let core = await openCore(root, { off:['title','self'], extra, now: () => 1234 });
   const op = (after: string | null, before: string | null = null): Op => ({ module: 'self', op: 'object', id: 'one', before, after });
   try {
+    await api.whenReady();
     const rejected = await api.commit({ origin: 'owner', summary: 'Rejected fixture', ops: [op('reject')] });
     assert.equal(rejected.rejected[0]?.reason, 'fixture_rejection');
     const first = await api.commit({ origin: 'owner', summary: 'First', ops: [op('saved')] });
@@ -50,6 +51,7 @@ test('changesets persist rejections, invert once, record conflicts before replay
     db.close();
     await core.close();
     core = await openCore(root, { off:['title','self'], extra });
+    await api.whenReady();
     assert.equal(read('one'), 'later');
     await core.close();
     const tamper = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
@@ -78,7 +80,8 @@ test('SIGKILL after the log commit replays participants before conversation reco
       child.on('exit', (code, signal) => signal === 'SIGKILL' ? resolve(signal) : reject(new Error(`${code}: ${errors}`)));
     });
     assert.equal(exit, 'SIGKILL');
-    const core = await openCore(root, { off:['title','self'], extra: [testParticipant('self'), defineModule(ctx => ({ name: 'fixture-recovery', ready() {
+    const core = await openCore(root, { off:['title','self'], extra: [testParticipant('self'), defineModule(ctx => ({ name: 'fixture-recovery', async ready() {
+      await ctx.use('pulse').whenReady();
       const { read } = ctx.use('fixture-self') as { read(id: string): unknown };
       assert.equal(read('one'), 'saved');
     } }))] });
