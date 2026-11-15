@@ -1,3 +1,4 @@
+import { sleepEmotion } from './emotion.js';
 import { sleepConsolidation, CONSOLIDATION_SCHEMA } from './consolidation.js';
 import { mindSleep, SLEEP_SCHEMA } from './sleep.js';
 import { cueJobs, CUE_JOB_INDEX_SCHEMA } from './embeddings.js';
@@ -37,7 +38,7 @@ export default defineModule(ctx => {
     name: 'pulse', rootOnly: true, api,
     tools: memoryTools(()=>store,ctx,()=>log),
     hooks: [hook(CompactionTask,{ beforeCompact: (...args) => compaction.beforeCompact(...args) })],
-    contributes: { 'pulse.sleep':[sleepConsolidation(ctx)], 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },
+    contributes: { 'pulse.sleep':[sleepConsolidation(ctx),{phase:3,plan:context=>sleepEmotion(store,ctx).plan(context)}], 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },
     async start() {
       store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA, FORGET_SCHEMA, SUMMARIES_SCHEMA, TOOL_INDEX_SCHEMA, "DELETE FROM jobs WHERE kind='embed';", CUE_JOB_INDEX_SCHEMA, SLEEP_SCHEMA, CONSOLIDATION_SCHEMA]);
       participant = (await rowParticipant(store, 'pulse', { ...workspaceTables, ...forgetTables }, ctx.now)).participant;

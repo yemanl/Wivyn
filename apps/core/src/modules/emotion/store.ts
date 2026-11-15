@@ -20,6 +20,8 @@ INSERT INTO temperament VALUES(1,0,0,0,1,NULL);
 INSERT INTO drives(name) VALUES('competence'),('coherence'),('connection'),('autonomy');`;
 const config=(keys:string[], columns:string):RowTable=>({keys,columns:columns.split(' ')});
 const tables = {
+  temperament:config(['id'],'id valence arousal dominance gain updated_at'),
+  temperament_history:config(['at'],'at valence arousal dominance gain changeset_id basis'),
   mood:config(['id'],'id valence arousal dominance felt at'),
   mood_samples:config(['at'],'at valence arousal dominance'),
   appraisals:config(['conversation_id','request_id'],'conversation_id request_id novelty agency relational drive_impact felt dv da dd at'),
@@ -82,7 +84,8 @@ export async function openEmotionStore(directory:string, now:()=>number, p:Emoti
   }
   const validate=rows.participant.validate;
   rows.participant.validate=(ops,context)=>{
-    const rejected=ops.flatMap(op=>op.op==='drives'&&op.before!==null&&op.after!==null&&(op.before as Record<string,MindValue>).sensitivity!==(op.after as Record<string,MindValue>).sensitivity?[{op,reason:'sensitivity_requires_sleep'}]:[]);
+    const rejected=ops.flatMap(op=>context.origin!=='sleep'&&op.op==='drives'&&op.before!==null&&op.after!==null&&(op.before as Record<string,MindValue>).sensitivity!==(op.after as Record<string,MindValue>).sensitivity?[{op,reason:'sensitivity_requires_sleep'}]:[]);
+    rejected.push(...ops.filter(op=>(op.op==='temperament'||op.op==='temperament_history')&&context.origin!=='sleep').map(op=>({op,reason:'temperament_requires_sleep'})));
     return [...rejected,...validate(ops.filter(op=>!rejected.some(r=>r.op===op)),context)];
   };
   return {db,participant:rows.participant,moodAt,resonate,appraise,dueConcerns,concern,concerns,

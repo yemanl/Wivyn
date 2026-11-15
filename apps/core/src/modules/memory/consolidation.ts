@@ -22,5 +22,5 @@ export function consolidation(store:MemoryStore){
    return memoryOp('tombstones',{id:`reflection-${record.id}-${JSON.parse(op.id)[0]}`,scope:'reflection',spans:reflectionPositions(turns),created_at:now});
   });
  }
- return {replay,archive,revertEffects};
+ return {replay,archive,revertEffects,reappraise(ids:readonly string[],now:number){return ids.flatMap(id=>{const row=store.db.prepare("SELECT * FROM nodes WHERE id=? AND kind='episode'").get(id);return row?[memoryOp('nodes',{...row,arousal:Number(row.arousal)*0.9} as MindValue,row as MindValue)]:[];});}};
 }

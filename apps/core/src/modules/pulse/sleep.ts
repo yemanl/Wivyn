@@ -12,7 +12,7 @@ ALTER TABLE changesets ADD COLUMN sleep_phase INTEGER;
 CREATE UNIQUE INDEX changesets_sleep_phase ON changesets(sleep_id,sleep_phase);
 CREATE TABLE sleeps(id TEXT PRIMARY KEY, day TEXT NOT NULL UNIQUE, started_at INTEGER NOT NULL, ended_at INTEGER, phase INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL CHECK(state IN ('sleeping','completed','rolling_back','reverted')));
 CREATE TABLE sleep_activity(id INTEGER PRIMARY KEY CHECK(id=1), at INTEGER NOT NULL, day TEXT NOT NULL);`;
-export type SleepPhaseContext={id:string;phase:number;since:number;now:number;signal:AbortSignal};
+export type SleepPhaseContext={id:string;phase:number;changesetId:string;since:number;now:number;signal:AbortSignal};
 export type SleepPhase={phase:1|2|3|4;plan(context:SleepPhaseContext):Promise<{ops:readonly Op[];data?:MindValue;rejected?:readonly Rejection[]}>};
 declare module '../../runtime/module.js'{interface ContributionPoints{'pulse.sleep':readonly SleepPhase[]}}
 export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof mindLog>){
@@ -57,14 +57,14 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeo
   if(!idle())return {paused:true};
   interrupted=false;
   for(let phase=Number(row.phase)+1;phase<=4;phase++){
-   const at=ctx.now();
+   const at=ctx.now(),changesetId=randomUUID();
    const phaseHandler=ctx.contributions('pulse.sleep').flat().filter(handler=>handler.phase===phase).at(-1);
-   const planned=await phaseHandler?.plan({id:job.id,phase,since:lastEnd(),now:at,signal:job.signal})??{ops:[]};
+   const planned=await phaseHandler?.plan({id:job.id,phase,changesetId,since:lastEnd(),now:at,signal:job.signal})??{ops:[]};
    job.signal.throwIfAborted();
    row=db.prepare('SELECT * FROM sleeps WHERE id=?').get(job.id)!;
    if(row.state!=='sleeping')return {paused:true};
    // A running phase finishes; foreground activity stops the next phase at this boundary.
-   log.commit({origin:'sleep',sleep:{id:job.id,phase,...'data' in planned?{data:planned.data}:{}},summary:`Sleep ${job.id} phase ${phase}`,ops:planned.ops,...planned.rejected?{rejected:planned.rejected}:{}});
+   log.commit({origin:'sleep',id:changesetId,sleep:{id:job.id,phase,...'data' in planned?{data:planned.data}:{}},summary:`Sleep ${job.id} phase ${phase}`,ops:planned.ops,...planned.rejected?{rejected:planned.rejected}:{}});
    await setImmediate();
    if(phase<4&&(interrupted||!idle()))return {paused:true};
   }

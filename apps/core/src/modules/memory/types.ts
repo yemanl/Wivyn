@@ -38,6 +38,7 @@ export type Activation = {
 export type ForgetTarget = { nodeId: string } | { turns: readonly TurnRef[] };
 export type Cue = { nodeId: string; text: string; textHash: string; embedded: { model: string; textHash: string } | null };
 export interface MemoryApi {
+  reappraise(ids:readonly string[],now:number):readonly Op[];
   replay(since:number,now:number):{episodes:readonly MemoryNode[];neighbors:readonly (MemoryNode|{id:string;kind:NodeKind;source:string;generation:number})[]};
   archive(now:number):readonly Op[];
   reflect(raw:unknown,allowed:readonly string[],now:number):{ops:readonly Op[];rejected:readonly Rejection[]};

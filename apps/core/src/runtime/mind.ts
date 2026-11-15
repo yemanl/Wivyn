@@ -14,6 +14,7 @@ export type Op = {
 export type Rejection = { op: Op; reason: string };
 export type ChangesetDraft = {
   origin: ChangesetOrigin;
+  id?:string;
   sleep?: { id:string; phase:number; data?:MindValue };
   turn?: TurnRef;
   summary: string;
@@ -31,6 +32,7 @@ export type ChangesetRecord = ChangesetDraft & {
 };
 export type ValidationContext = {
   origin: ChangesetOrigin;
+  id?:string;
   sleep?: { id:string; phase:number; data?:MindValue };
   turn?: TurnRef;
   now: number;

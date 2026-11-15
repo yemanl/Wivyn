@@ -68,7 +68,7 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
   }
   function append(draft: ChangesetDraft, rejected: readonly Rejection[]) {
     const record = transaction(db, () => {
-      const base = { ...draft, id: randomUUID(), seq: tail.seq + 1, createdAt: now(), rejected, prevHash: tail.hash };
+      const base = { ...draft, id: draft.id??randomUUID(), seq: tail.seq + 1, createdAt: now(), rejected, prevHash: tail.hash };
       const record = { ...base, hash: hash(base) };
       db.prepare('INSERT INTO changesets (seq,id,origin,conversation_id,request_id,summary,ops,rejected,reverts,created_at,prev_hash,hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(record.seq, record.id, record.origin, record.turn?.conversationId ?? null, record.turn?.requestId ?? null, record.summary, canonical(record.ops), canonical(rejected), record.reverts ?? null, record.createdAt, record.prevHash, record.hash);
