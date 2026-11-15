@@ -1,3 +1,4 @@
+import { REVIEW_SCHEMA } from './review.js';
 import { localDay } from '../../runtime/local-day.js';
 import { join } from 'node:path';
 import { openMindStore } from '../../runtime/mind-store.js';
@@ -8,6 +9,8 @@ import type { Op, TurnRef, MindValue } from '../../runtime/mind.js';
 import { promptConstants } from './prompts.js';
 const config=(columns:string):RowTable=>({keys:['id'],columns:columns.split(' ')});
 export const selfTables={
+  ground_basis:{keys:['kind','version','episode_id'],columns:['kind','version','episode_id']},
+  relationship_impacts:{keys:['event_id'],columns:['event_id','trust','ease','resonance']},
   narrative:config('id text generation live_from updated_at'),
   autobiography:config('id at text episodes created_at'),
   dispositions:config('id kind statement strength status support counter first_seen updated_at'),
@@ -21,7 +24,7 @@ export const selfTables={
 };
 function bounded(text:string,bytes:number){let result='';for(const character of text){if(Buffer.byteLength(result+character)>bytes)break;result+=character;}return result;}
 export async function openSelfStore(directory:string,now:()=>number){
-  const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`, `CREATE TABLE expectation_voids(expectation_id TEXT PRIMARY KEY REFERENCES expectations(id), reason TEXT NOT NULL CHECK(reason IN ('expired','rewound')), at INTEGER NOT NULL);`]);
+  const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`, `CREATE TABLE expectation_voids(expectation_id TEXT PRIMARY KEY REFERENCES expectations(id), reason TEXT NOT NULL CHECK(reason IN ('expired','rewound')), at INTEGER NOT NULL);`, REVIEW_SCHEMA]);
   const rows=await rowParticipant(db,'self',selfTables,now);
   const validate=rows.participant.validate;
   rows.participant.validate=(ops,context)=>{
@@ -29,6 +32,8 @@ export async function openSelfStore(directory:string,now:()=>number){
       if(op.op!=='narrative'&&op.op!=='relationship')return [];
       const after=op.after as {live_from?:number}|null;
       // Version eligibility is decided before logging; reads never persist a day-boundary decision.
+      const empty=op.after as {text?:string;summary?:string}|null;
+      if(context.forgetting&&op.before===null&&empty&&(op.op==='narrative'?empty.text:empty.summary)===''&&Number(after?.live_from)>=localDay(context.now).start)return [];
       return op.before!==null||!after||after.live_from!==localDay(context.now).nextStart?[{op,reason:'ground_requires_new_next_day_version'}]:[];
     });
     return [...rejected,...validate(ops.filter(op=>!rejected.some(r=>r.op===op)),context)];

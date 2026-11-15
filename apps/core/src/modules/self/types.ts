@@ -1,3 +1,5 @@
+import type { selfReview, ReviewContext } from './review.js';
+import type { EpisodeBasis } from '../../runtime/mind-episodes.js';
 import type { StanceProposal } from './stances.js';
 import type { EvidenceQuote } from '../../runtime/mind-evidence.js';
 import type { ExpectationProposal } from './expectations.js';
@@ -14,6 +16,9 @@ export type Stance = {
   status: 'held' | 'revised' | 'withdrawn'; createdAt: number; updatedAt: number;
 };
 export interface SelfApi {
+  reviewState():ReturnType<ReturnType<typeof selfReview>['state']>;
+  reviewPlan(raw:unknown,context:ReviewContext):ReturnType<ReturnType<typeof selfReview>['plan']>;
+  forgetEpisodes(ids:readonly string[],remaining:readonly EpisodeBasis[],now:number):readonly Op[];
   ownerState(now:number):OwnerState|null;
   proposeOwnerState(state:Omit<OwnerState,keyof TurnRef|'at'>,turn:TurnRef,now:number):Op;
   heldStances(nodeIds?:readonly string[]):readonly Stance[];

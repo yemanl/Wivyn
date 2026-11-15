@@ -1,0 +1,123 @@
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+import { independentEpisodes,type EpisodeBasis } from '../../runtime/mind-episodes.js';
+import { localDay } from '../../runtime/local-day.js';
+import type { MindValue,Op,Rejection } from '../../runtime/mind.js';
+export const REVIEW_SCHEMA=`CREATE TABLE ground_basis(kind TEXT NOT NULL CHECK(kind IN ('narrative','relationship')),version INTEGER NOT NULL,episode_id TEXT NOT NULL,PRIMARY KEY(kind,version,episode_id));
+CREATE TABLE relationship_impacts(event_id TEXT PRIMARY KEY REFERENCES relationship_events(id),trust INTEGER NOT NULL,ease INTEGER NOT NULL,resonance INTEGER NOT NULL);`;
+export type ReviewCandidate={id:string;statement:string;support:readonly string[];counter:readonly string[]};
+export type ReviewContext={now:number;candidates:readonly ReviewCandidate[];episodes:readonly EpisodeBasis[]};
+const text=z.string().min(1).max(4000),ids=z.array(z.string().min(1)).min(1).max(40);
+const disposition=z.strictObject({candidate:z.string(),kind:z.enum(['taste','habit','value','aversion']),statement:text,episodes:ids});
+const biography=z.strictObject({candidate:z.string(),text,episodes:ids});
+const ordinal=z.number().int().min(-2).max(2);
+const event=z.strictObject({candidate:z.string(),kind:z.enum(['shared_win','friction','repair','lore','disclosure']),text,episodes:ids,impact:z.strictObject({trust:ordinal,ease:ordinal,resonance:ordinal})});
+const clip=(value:number,lo=-1,hi=1)=>Math.max(lo,Math.min(hi,value));
+export function selfReview(db:DatabaseSync){
+ const op=(table:string,keys:readonly string[],after:Record<string,MindValue>|null,before?:Record<string,MindValue>):Op=>{
+  const row=after??before!,key=keys.map(key=>row[key]);
+  return {module:'self',op:table,id:JSON.stringify(key),before:(before??db.prepare(`SELECT * FROM ${table} WHERE ${keys.map(key=>`${key}=?`).join(' AND ')}`).get(...key as (string|number)[])??null) as MindValue,after};
+ };
+ const jsonIds=(value:unknown)=>JSON.parse(String(value)) as string[];
+ function state(){
+  const dispositions=db.prepare("SELECT * FROM dispositions WHERE status<>'retired' ORDER BY updated_at DESC,id LIMIT 64").all();
+  const autobiography=db.prepare('SELECT * FROM autobiography ORDER BY at DESC,id LIMIT 32').all();
+  const relationshipEvents=db.prepare('SELECT * FROM relationship_events ORDER BY at DESC,id LIMIT 64').all();
+  const row=db.prepare('SELECT trust,ease,resonance FROM relationship ORDER BY live_from DESC,id DESC LIMIT 1').get()!;
+  const basisIds=[...new Set([...db.prepare('SELECT support,counter FROM dispositions').all().flatMap(row=>[...jsonIds(row.support),...jsonIds(row.counter)]),...db.prepare('SELECT episodes FROM autobiography').all().flatMap(row=>jsonIds(row.episodes)),...db.prepare('SELECT episode FROM relationship_events').all().flatMap(row=>jsonIds(row.episode))])];
+  return {dispositions,autobiography,relationshipEvents,relationship:row,basisIds};
+ }
+ const eligible=(basis:readonly EpisodeBasis[])=>{const independent=independentEpisodes(basis.filter(episode=>!episode.rewound));return independent.length>=3&&new Set(independent.map(episode=>localDay(episode.createdAt).date)).size>=3;};
+ function plan(raw:unknown,context:ReviewContext){
+  const data=raw!==null&&typeof raw==='object'?raw as Record<string,unknown>:{};
+  const ops:Op[]=[],rejected:Rejection[]=[];
+  const reject=(id:string,value:unknown,reason:string)=>rejected.push({op:{module:'self',op:'review',id,before:null,after:JSON.stringify(value)??null},reason});
+  const verdicts=new Map<string,'keep'|'weaken'|'drop'>();
+  // Finish the entire verdict pass before examining any proposal.
+  for(const value of Array.isArray(data.verdicts)?data.verdicts:[]){
+   const parsed=z.strictObject({candidate:z.string(),decision:z.enum(['keep','weaken','drop'])}).safeParse(value);
+   if(parsed.success&&context.candidates.some(candidate=>candidate.id===parsed.data.candidate)&&!verdicts.has(parsed.data.candidate))verdicts.set(parsed.data.candidate,parsed.data.decision);
+  }
+  const valid=(candidate:string,evidence:readonly string[])=>{
+   if(!verdicts.has(candidate))throw new Error('counterexample_verdict_required');
+   if(verdicts.get(candidate)==='drop')throw new Error('candidate_abandoned');
+   if(evidence.some(id=>!context.episodes.some(episode=>episode.id===id)))throw new Error('unknown_episode_basis');
+  };
+  const covered=new Set(state().basisIds.filter(id=>context.episodes.some(episode=>episode.id===id)));
+  const impacts={trust:0,ease:0,resonance:0};
+  const seen=new Set<string>();
+  for(const [field,schema]of [['dispositions',disposition],['autobiography',biography],['relationshipEvents',event]] as const){
+   for(const [index,item]of (Array.isArray(data[field])?data[field]:[]).entries()){
+    const parsed=schema.safeParse(item),path=`${field}[${index}]`;
+    if(index>=8||!parsed.success){reject(path,item,'invalid_review_proposal');continue;}
+    const value=parsed.data;
+    try{
+     valid(value.candidate,value.episodes);
+     const evidence=[...new Set(value.episodes)];
+     if(field==='dispositions'){
+      if(seen.has(value.candidate))throw new Error('duplicate_disposition');seen.add(value.candidate);
+      const proposed=disposition.parse(value),before=db.prepare('SELECT * FROM dispositions WHERE id=?').get(value.candidate);
+      const support=[...new Set([...(before?jsonIds(before.support):[]),...evidence])];
+      const basis=context.episodes.filter(episode=>support.includes(episode.id));
+      const held=verdicts.get(value.candidate)==='keep'&&eligible(basis);
+      ops.push(op('dispositions',['id'],{id:before?String(before.id):randomUUID(),kind:proposed.kind,statement:proposed.statement,strength:Math.min(1,independentEpisodes(basis).length/6)*(verdicts.get(value.candidate)==='weaken'?0.5:1),status:held?'held':'candidate',support:JSON.stringify(support),counter:JSON.stringify(context.candidates.find(candidate=>candidate.id===value.candidate)!.counter),first_seen:Number(before?.first_seen??context.now),updated_at:context.now}));
+     }else if(field==='autobiography'){
+      const proposed=biography.parse(value);ops.push(op('autobiography',['id'],{id:randomUUID(),at:context.now,text:proposed.text,episodes:JSON.stringify(evidence),created_at:context.now}));
+     }else{
+      const proposed=event.parse(value),id=randomUUID();
+      if(typeof data.relationshipSummary!=='string'||!Array.isArray(data.summaryEpisodes)||!evidence.every(id=>(data.summaryEpisodes as unknown[]).includes(id)))throw new Error('relationship_summary_required');
+      ops.push(op('relationship_events',['id'],{id,kind:proposed.kind,text:proposed.text,episode:JSON.stringify(evidence),at:context.now}),op('relationship_impacts',['event_id'],{event_id:id,...proposed.impact}));
+      for(const dim of ['trust','ease','resonance'] as const)impacts[dim]+=proposed.impact[dim];
+     }
+     for(const id of evidence)covered.add(id);
+    }catch(error){reject(path,item,error instanceof Error?error.message:'invalid_review');}
+   }
+  }
+  const summaryIds=Array.isArray(data.summaryEpisodes)?[...new Set(data.summaryEpisodes.filter((id):id is string=>typeof id==='string'))]:[];
+  if(summaryIds.length&&summaryIds.every(id=>covered.has(id))){
+   for(const kind of ['narrative','relationship'] as const){
+    const value=kind==='narrative'?data.narrative:data.relationshipSummary;
+    if(typeof value!=='string'||value.length>4000)continue;
+    const id=Number(db.prepare(`SELECT coalesce(max(id),0)+1 AS id FROM ${kind}`).get()!.id),live=localDay(context.now).nextStart;
+    const prior=db.prepare('SELECT * FROM relationship ORDER BY live_from DESC,id DESC LIMIT 1').get()!;
+    const after=kind==='narrative'?{id,text:value,generation:id,live_from:live,updated_at:context.now}:{id,trust:clip(Number(prior.trust)+clip(0.01*impacts.trust,-0.02,0.02)),ease:clip(Number(prior.ease)+clip(0.01*impacts.ease,-0.02,0.02)),resonance:clip(Number(prior.resonance)+clip(0.01*impacts.resonance,-0.02,0.02)),summary:value,live_from:live,updated_at:context.now};
+    ops.push(op(kind,['id'],after));
+    for(const episode_id of summaryIds)ops.push(op('ground_basis',['kind','version','episode_id'],{kind,version:id,episode_id}));
+   }
+  }else if(data.narrative||data.relationshipSummary)reject('summaryEpisodes',data.summaryEpisodes,'summary_requires_underlying_evidence');
+  return {ops,rejected,verdicts};
+ }
+ function forget(ids:readonly string[],remaining:readonly EpisodeBasis[],now:number):readonly Op[]{
+  const forgotten=new Set(ids),ops:Op[]=[];
+  for(const row of db.prepare('SELECT * FROM dispositions').all()){
+   const support=jsonIds(row.support).filter(id=>!forgotten.has(id)),counter=jsonIds(row.counter).filter(id=>!forgotten.has(id));
+   if(support.length!==jsonIds(row.support).length||counter.length!==jsonIds(row.counter).length)ops.push(op('dispositions',['id'],{...row,support:JSON.stringify(support),counter:JSON.stringify(counter),status:row.status==='held'&&!eligible(remaining.filter(episode=>support.includes(episode.id)))?'candidate':String(row.status),updated_at:now} as Record<string,MindValue>));
+  }
+  for(const row of db.prepare('SELECT * FROM autobiography').all()){
+   const sources=jsonIds(row.episodes),kept=sources.filter(id=>!forgotten.has(id));
+   if(kept.length!==sources.length)ops.push(op('autobiography',['id'],kept.length?{...row,episodes:JSON.stringify(kept)} as Record<string,MindValue>:null,row as Record<string,MindValue>));
+  }
+  for(const row of db.prepare('SELECT * FROM relationship_events').all()){
+   const sources=jsonIds(row.episode),kept=sources.filter(id=>!forgotten.has(id));
+   if(kept.length===sources.length)continue;
+   if(!kept.length){const impact=db.prepare('SELECT * FROM relationship_impacts WHERE event_id=?').get(String(row.id));if(impact)ops.push(op('relationship_impacts',['event_id'],null,impact as Record<string,MindValue>));}
+   ops.push(op('relationship_events',['id'],kept.length?{...row,episode:JSON.stringify(kept)} as Record<string,MindValue>:null,row as Record<string,MindValue>));
+  }
+  const basis=db.prepare('SELECT * FROM ground_basis').all().filter(row=>forgotten.has(String(row.episode_id)));
+  for(const row of basis)ops.push(op('ground_basis',['kind','version','episode_id'],null,row as Record<string,MindValue>));
+  for(const kind of ['narrative','relationship'] as const){
+   const today=localDay(now).start,current=db.prepare(`SELECT * FROM ${kind} WHERE live_from<=? ORDER BY live_from DESC,id DESC LIMIT 1`).get(today);
+   const affected=[...new Set(basis.filter(row=>row.kind===kind).map(row=>Number(row.version)))];
+   const dates=new Set<number>();
+   for(const id of affected){const row=db.prepare(`SELECT * FROM ${kind} WHERE id=?`).get(id)!;if(Number(row.live_from)>=today||current?.id===row.id)dates.add(Math.max(today,Number(row.live_from)));}
+   let id=Number(db.prepare(`SELECT coalesce(max(id),0)+1 AS id FROM ${kind}`).get()!.id);
+   for(const live of dates){
+    const prior=db.prepare('SELECT * FROM relationship ORDER BY live_from DESC,id DESC LIMIT 1').get()!;
+    ops.push(op(kind,['id'],kind==='narrative'?{id,text:'',generation:id,live_from:live,updated_at:now}:{id,trust:Number(prior.trust),ease:Number(prior.ease),resonance:Number(prior.resonance),summary:'',live_from:live,updated_at:now}));id++;
+   }
+  }
+  return ops;
+ }
+ return {state,plan,forget};
+}

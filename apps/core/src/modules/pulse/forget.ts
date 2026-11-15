@@ -68,7 +68,7 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: Return
         const prepared=memory.forgetting(target,ctx.now());
         // Planning reads contexts asynchronously; new evidence siblings must join both deletion and context plans.
         if(prepared.nodeIds.length!==ids.size||prepared.nodeIds.some(id=>!ids.has(id)))continue;
-        const result = log.commit({ origin: 'owner', summary: 'Forgot memory behind evidence barriers', ops: [...prepared.ops,...edits] });
+        const result = log.commit({ origin: 'owner', summary: 'Forgot memory behind evidence barriers', ops: [...prepared.ops,...(ctx.has('self')?ctx.use('self').forgetEpisodes(prepared.nodeIds,memory.episodeBasis(ctx.use('self').reviewState().basisIds.filter(id=>!prepared.nodeIds.includes(id))),ctx.now()):[]),...edits] });
         for (const op of edits.filter(op => op.op === 'context_edits')) {
           const row = op.after as Record<string,MindValue>;
           if (row.state === 'unreachable') event(String(row.id),String(row.conversation_id),String(row.request_id));

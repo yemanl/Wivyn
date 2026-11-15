@@ -37,6 +37,7 @@ export type ValidationContext = {
   turn?: TurnRef;
   now: number;
   injected: ReadonlySet<string>;
+  forgetting?:boolean;
 };
 
 export interface MindParticipant {

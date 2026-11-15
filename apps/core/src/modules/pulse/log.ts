@@ -93,7 +93,7 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const rejected: Rejection[] = [...draft.rejected ?? []];
     const available = participants();
     for (const op of draft.ops) if (!available.some(p => p.name === op.module)) rejected.push({ op, reason: 'participant_unavailable' });
-    for (const participant of available) rejected.push(...participant.validate(draft.ops.filter(op => op.module === participant.name), { origin: draft.origin, ...(draft.turn ? { turn: draft.turn } : {}), now: now(), injected }));
+    for (const participant of available) rejected.push(...participant.validate(draft.ops.filter(op => op.module === participant.name), { origin: draft.origin, ...(draft.turn ? { turn: draft.turn } : {}), now: now(), injected,forgetting:draft.ops.some(op=>op.module==='memory'&&op.op==='tombstones'&&op.after!==null&&['node','turns'].includes(String((op.after as Record<string,unknown>).scope)))&&draft.ops.some(op=>op.module==='memory'&&op.op==='nodes'&&op.after===null) }));
     const ops = draft.ops.filter(op => !rejected.some(r => canonical(r.op) === canonical(op)));
     return { changesetId: append({ ...draft, ops }, rejected), rejected };
   }

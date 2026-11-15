@@ -70,8 +70,8 @@ test('real sleep phase three journals its basis, decays replayed arousal only an
   for(let i=0;i<3;i++)ops.push(memoryOp('nodes',nodeRow(`episode-${i}`,{created_at:now,salience:1,arousal:0.8,valence:-0.3})),memoryOp('evidence',{node_id:`episode-${i}`,conversation_id:`c-${i}`,request_id:`r-${i}`,role:'owner',quote:'Synthetic quote',start:0,end:15}));
   // Separate commits preserve chronological mood samples without duplicate-object proposals.
   for(const op of ops)await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic source state',ops:[op]});
-  let calls=0;ctx.use('models').complete=async()=>{calls++;return JSON.stringify({reflections:[]});};
-  now+=1200000;await ctx.use('pulse').drainDue();assert.equal(calls,1);
+  const calls:string[]=[];ctx.use('models').complete=async request=>{calls.push(request.system);return JSON.stringify({reflections:[]});};
+  now+=1200000;await ctx.use('pulse').drainDue();assert.equal(calls.length,2);assert.ok(calls.every(system=>!system.includes('temperament_history')));
   const node=ctx.use('memory').nodes(['episode-0'])[0]!;assert.ok(Math.abs(node.arousal-0.72)<1e-12);assert.equal(node.valence,-0.3);
   const db=new DatabaseSync(join(root,'data/modules/emotion/emotion.sqlite')),journal=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
   const row=db.prepare('SELECT * FROM temperament_history').get()!;assert.equal(JSON.parse(String(row.basis)).activeDays,5);assert.ok(Number(row.valence)>0);
