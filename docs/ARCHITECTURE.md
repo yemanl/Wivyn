@@ -95,6 +95,6 @@ Pulse reconciles all root conversations once at startup, then only conversations
 
 Pulse owns bounded segmented checkpoint summaries and sanitized fallback; models supplies key-free default completion limits. WIVYN-181's Gemini 3.8 Flash matrix passed nine long-dialogue runs without degradation; the calibrated injected-clock limit is 73 seconds.
 
-Forgetting stabilizes affected node IDs across asynchronous context planning, then logs a fresh synchronous memory plan. Historical row replay projects removed columns while new proposals remain strict against the current schema; this keeps the journal recoverable after a column removal.
+Forgetting stabilizes affected node IDs across asynchronous context planning, then logs a fresh synchronous memory plan. Historical row replay projects removed columns while new proposals remain strict against the current schema; this keeps the journal recoverable after a column removal ([ADR-0024](DECISIONS/0024-journal-row-projection.md)).
 
 Context shares one prompt-preparation clock snapshot between self ground and the environment date, including a rollover between section renders.
