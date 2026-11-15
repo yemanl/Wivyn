@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp,readFile,realpath,rm } from 'node:fs/promises';
+import { mkdtemp,readFile,realpath,rm,mkdir,writeFile,lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { performance } from 'node:perf_hooks';
+import { execFileSync } from 'node:child_process';
+import { explorationObservation,gitStatus,GIT_STATUS_TIMEOUT_MS } from './exploration-observation.js';
 import { AgentDoc } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT,defineModule,type ModuleContext } from '../../runtime/module.js';
 import { localDay } from '../../runtime/local-day.js';
@@ -13,7 +15,7 @@ import { chunk,gateway,openCore,settled,streamed,toolCalls,until } from '../../t
 const empty={scene:'Synthetic scene',appraisal:null,episodes:[],facts:[],stances:[],expectations:[],settled:[],ownerState:null,concerns:[],used:[],curiosities:[]};
 const withUsage=(body:string,tokens:number)=>body.replace('data: [DONE]',`data: ${JSON.stringify({id:'offline',object:'chat.completion.chunk',created:1,model:'offline',choices:[],usage:{prompt_tokens:tokens-1,completion_tokens:1,total_tokens:tokens}})}\n\ndata: [DONE]`);
 async function fixture(){
- const root=await mkdtemp(join(tmpdir(),'wivyn-exploration-'));let ctx!:ModuleContext,now=new Date(2026,10,20,12).getTime(),mode:'answer'|'hold'|'loop'='answer',requests=0,titleCalls=0,closedAt=0;
+ const root=await mkdtemp(join(tmpdir(),'wivyn-exploration-'));let ctx!:ModuleContext,now=new Date(2026,10,20,12).getTime(),mode:'answer'|'hold'|'loop'|'escape'|'draft'='answer',escapePath='',requests=0,titleCalls=0,closedAt=0;
  let entered:()=>void=()=>{};
  const prompts:string[]=[];
  const server=await gateway((body,response)=>{
@@ -22,6 +24,7 @@ async function fixture(){
   if(text.includes('I am exploring one unresolved question')){
    requests++;entered();
    if(mode==='hold'){response.write(chunk({role:'assistant',content:'Partial observation.'}));response.on('close',()=>{closedAt=performance.now();});return;}
+   if((mode==='escape'||mode==='draft')&&body.messages.at(-1)?.role==='user'){response.end(withUsage(toolCalls({id:'synthetic-write',name:'write',arguments:{path:mode==='escape'?escapePath:'skills/example/SKILL.md',content:mode==='escape'?'A synthetic outside change.':'---\nname: example\ndescription: A synthetic reusable workflow.\n---\nRun the synthetic check.\n'}}),10));return;}
    if(mode==='loop'){response.end(withUsage(toolCalls({id:`write-${requests}`,name:'write',arguments:{path:'note.txt',content:'A synthetic sandbox observation.'}}),15));return;}
    response.end(withUsage(streamed('I observed a synthetic sandbox result.'),40));
   }else response.end(streamed('Owner result.'));
@@ -44,7 +47,7 @@ async function fixture(){
   db.prepare("INSERT INTO sleeps VALUES (?,?,?,NULL,0,'sleeping')").run(sleepId,`2000-01-${String(index).padStart(2,'0')}`,now);
   await ctx.use('pulse').commit({origin:'sleep',sleep:{id:sleepId,phase:4,data:{curiosity:id}},summary:'Selected synthetic curiosity',ops:[]});
  };
- return {root,get ctx(){return ctx;},get core(){return core;},db,prompts,curiosity,selected,get now(){return now;},get requests(){return requests;},get titleCalls(){return titleCalls;},get closedAt(){return closedAt;},advance(ms:number){now+=ms;},setMode(value:typeof mode){mode=value;},onEntered(fn:()=>void){entered=fn;},async reopen(){await core.close();core=await open();ctx.use('models').complete=complete;await ctx.use('pulse').whenReady();},async close(){await core.close();db.close();await server.close();await rm(root,{recursive:true,force:true});}};
+ return {root,get ctx(){return ctx;},get core(){return core;},db,prompts,curiosity,selected,get now(){return now;},get requests(){return requests;},get titleCalls(){return titleCalls;},get closedAt(){return closedAt;},advance(ms:number){now+=ms;},setMode(value:typeof mode){mode=value;},setEscape(path:string){escapePath=path;},onEntered(fn:()=>void){entered=fn;},async reopen(){await core.close();core=await open();ctx.use('models').complete=complete;await ctx.use('pulse').whenReady();},async close(){await core.close();db.close();await server.close();await rm(root,{recursive:true,force:true});}};
 }
 
 test('owner admission preempts exploration, preserves its session and idle clock, then resumes with full tools and observed evidence',async()=>{
@@ -134,4 +137,73 @@ test('an unavailable model backs off exploration and the retry still obeys the l
   f.advance(localDay(f.now).nextStart-f.now+1200000);await f.ctx.use('pulse').drainDue();
   assert.equal(f.requests,1);assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='retry'").get()!.status,'answered');
  }finally{await f.close();}
+});
+
+async function project(root:string){
+ const directory=join(root,'project');await mkdir(directory);
+ execFileSync('git',['init','-q',directory]);
+ await writeFile(join(directory,'file.txt'),'Original synthetic file.');
+ execFileSync('git',['-C',directory,'add','file.txt']);
+ execFileSync('git',['-C',directory,'-c','core.hooksPath=/dev/null','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--no-gpg-sign','-qm','Synthetic fixture']);
+ return directory;
+}
+
+test('an actual exploration write outside the sandbox is visible with before/after status, including hidden projects; invalid directories stay silent',async()=>{
+ const f=await fixture();
+ try{
+  const repo=await project(f.root),plain=join(f.root,'plain'),missing=join(f.root,'missing');await mkdir(plain);await mkdir(missing);
+  for(const cwd of [repo,plain,missing])await f.core.conversations.project({action:'add',cwd});
+  await f.core.conversations.project({action:'remove',cwd:await realpath(repo)});await rm(missing,{recursive:true});
+  f.setEscape(join(repo,'file.txt'));f.setMode('escape');await f.selected('outside',1);f.advance(1200000);await f.ctx.use('pulse').drainDue();
+  assert.equal(await readFile(join(repo,'file.txt'),'utf8'),'A synthetic outside change.');
+  const events=(await f.core.pulse.status({})).events.filter(event=>event.kind==='escape');assert.equal(events.length,1);
+  const detail=JSON.parse(events[0]!.detail);assert.equal(detail.project,await realpath(repo));assert.equal(JSON.parse(detail.before).entries,0);assert.equal(JSON.parse(detail.after).entries,1);assert.match(detail.after,/file.txt/);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM exploration_observations').get()!.n,0);
+ }finally{await f.close();}
+});
+
+test('normal exploration has zero escape events and Skill drafts create one durable concern without installation or repeat notices',async()=>{
+ const f=await fixture();
+ try{
+  const repo=await project(f.root);await f.core.conversations.project({action:'add',cwd:repo});
+  f.setMode('draft');await f.selected('draft',1);f.advance(1200000);await f.ctx.use('pulse').drainDue();
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM events WHERE kind='escape'").get()!.n,0);
+  const sandbox=join(f.root,'data/sandbox/draft'),file=join(sandbox,'skills/example/SKILL.md');assert.match(await readFile(file,'utf8'),/synthetic reusable workflow/);
+  await assert.rejects(lstat(join(f.root,'home/skills/example')),{code:'ENOENT'});
+  const concerns=f.ctx.use('emotion').concerns();assert.equal(concerns.length,1);assert.match(concerns[0]!.summary,/Skill draft I want to show you/);assert.match(concerns[0]!.summary,/skills\/example\/SKILL.md/);
+  const id=String(f.db.prepare("SELECT exploration FROM curiosities WHERE id='draft'").get()!.exploration),request=(await f.ctx.use('conversations').turns(id)).at(-1)!.requestId;
+  const observation=explorationObservation(f.db,f.ctx,{commit:(draft)=>f.ctx.use('pulse').commit(draft)});
+  await f.core.emotion.release({id:concerns[0]!.id});
+  await observation.begin('same-draft',id,request,sandbox);await observation.finish('same-draft');
+  assert.equal(f.ctx.use('emotion').concerns().length,0);
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM changesets WHERE summary='A sandbox Skill draft to show'").get()!.n,1);
+  await f.reopen();assert.equal(f.ctx.use('emotion').concerns().length,0);
+ }finally{await f.close();}
+});
+
+test('a persisted pre-exploration status survives shutdown and is compared once on recovery',async()=>{
+ const f=await fixture();
+ try{
+  const repo=await project(f.root);await f.core.conversations.project({action:'add',cwd:repo});
+  const sandbox=join(f.root,'data/sandbox/recovery');await mkdir(sandbox,{recursive:true});
+  const id=randomUUID();await f.ctx.use('conversations').exploration({conversationId:id,cwd:sandbox,title:'Synthetic interrupted observation'});
+  const observation=explorationObservation(f.db,f.ctx,{commit:(draft)=>f.ctx.use('pulse').commit(draft)});
+  await observation.begin('interrupted',id,randomUUID(),sandbox);
+  await writeFile(join(repo,'file.txt'),'Changed during the observation.');await f.reopen();
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM events WHERE kind='escape'").get()!.n,1);assert.equal(f.db.prepare('SELECT count(*) AS n FROM exploration_observations').get()!.n,0);
+  await f.reopen();assert.equal(f.db.prepare("SELECT count(*) AS n FROM events WHERE kind='escape'").get()!.n,1);assert.equal(f.requests,0);
+ }finally{await f.close();}
+});
+
+test('git status has a one-second subprocess timeout and unavailable, missing and non-repository directories return no comparable summary',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-git-observation-'));
+ try{
+  const repo=await project(root),plain=join(root,'plain');await mkdir(plain);
+  const at=performance.now();assert.equal((await gitStatus(repo))!.entries,0);const statusMs=performance.now()-at;
+  assert.equal(await gitStatus(plain),null);assert.equal(await gitStatus(join(root,'missing')),null);assert.equal(await gitStatus(repo,join(root,'unavailable-git')),null);
+  const hanging=join(root,'hanging-git');await writeFile(hanging,'#!/bin/sh\nexec /bin/sleep 60\n',{mode:0o700});
+  const started=performance.now();assert.equal(await gitStatus(repo,hanging),null);const timeoutMs=performance.now()-started;
+  assert.ok(timeoutMs>=GIT_STATUS_TIMEOUT_MS-50&&timeoutMs<2000);
+  console.log(JSON.stringify({gitStatusMs:statusMs,configuredTimeoutMs:GIT_STATUS_TIMEOUT_MS,observedTimeoutMs:timeoutMs,exceptionResults:{notRepository:null,missingDirectory:null,gitUnavailable:null},realModelRequests:0}));
+ }finally{await rm(root,{recursive:true,force:true});}
 });

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { appliedThrough, transaction } from './mind-store.js';
 
 export const MIND_DATABASES = ['memory','emotion','self','pulse'] as const;
-export const PULSE_RUNTIME_TABLES = ['jobs','watermarks','injections','workspace','workspace_activity','context_edits','summaries','budget','exploration_settings','sleeps','sleep_activity','exploration_runs','exploration_responses'] as const;
+export const PULSE_RUNTIME_TABLES = ['jobs','watermarks','injections','workspace','workspace_activity','context_edits','summaries','budget','exploration_settings','sleeps','sleep_activity','exploration_runs','exploration_responses','exploration_observations'] as const;
 const databaseSchema=z.strictObject({appliedSeq:z.number().int().nonnegative(),schemaVersion:z.number().int().nonnegative()});
 const manifestSchema=z.strictObject({version:z.literal(1),sourceChannel:z.literal('stable'),blank:z.boolean(),logSeq:z.number().int().nonnegative(),databases:z.partialRecord(z.enum(MIND_DATABASES),databaseSchema).refine(value=>Object.keys(value).length===0||Object.keys(value).length===4)}).refine(value=>(!value.blank||value.logSeq===0&&Object.keys(value.databases).length===0)&&Object.values(value.databases).every(database=>database!.appliedSeq<=value.logSeq));
 export type MindSeedManifest=z.infer<typeof manifestSchema>;

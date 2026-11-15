@@ -1,3 +1,4 @@
+import { explorationObservation } from './exploration-observation.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { resolve,join } from 'node:path';
@@ -16,6 +17,7 @@ CREATE TABLE exploration_responses(id TEXT PRIMARY KEY,conversation_id TEXT NOT 
 CREATE INDEX exploration_responses_conversation ON exploration_responses(conversation_id);`;
 const sumUsage=(state:UsageState|undefined)=>state?Object.values(state.models).concat(Object.values(state.tools)).reduce((sum,usage)=>sum+usage.totalTokens,0):0;
 export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,idle:()=>boolean){
+ const observations=explorationObservation(db,ctx,log);
  let activeJob:string|undefined,activeId:string|undefined;
  let active:Conversation|undefined,stopReason:'owner'|'budget'|'stop'|undefined,abort:Promise<void>|undefined,unsubscribe=()=>{},stopped=false;
  const settings=()=>{const row=db.prepare('SELECT * FROM exploration_settings WHERE id=1').get();return {perRun:Number(row?.per_run_tokens??80000),daily:Number(row?.daily_tokens??300000)};};
@@ -100,6 +102,8 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
    job.signal.throwIfAborted();
    if(!canRun())stop('owner');
    if(stopReason)return {paused:true};
+   await observations.begin(job.id,conversationId,requestId,cwd);
+   job.signal.throwIfAborted();if(stopReason)return {paused:true};
    const submission=await ctx.use('conversations').appendExploration({conversationId,requestId,message});
    const outcome=await submission.wait(context);
    await monitor();await abort;
@@ -111,6 +115,7 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
    if(timer)clearInterval(timer);await monitoring;await abort;
    charge(job.id,await usage(conversationId));
    active=undefined;activeJob=undefined;activeId=undefined;job.signal.removeEventListener('abort',onAbort);
+   await observations.finish(job.id);
    await state(curiosityId,answered?'answered':'open',conversationId);
   }
  }};
@@ -139,6 +144,7 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
     const handle=await ctx.use('conversations').resolve(row.conversationId);await handle.abort(context);
     for(const run of db.prepare('SELECT job_id FROM exploration_runs WHERE conversation_id=?').all(row.conversationId))charge(String(run.job_id),await usage(row.conversationId));
    }
+   await observations.recover();
    for(const row of db.prepare("SELECT id FROM curiosities WHERE status='exploring'").all())await state(String(row.id),'open');
   },async stop(){stopped=true;unsubscribe();stop('stop');await abort;},
  };

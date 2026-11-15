@@ -13,7 +13,7 @@ export const pulseViewTables={exploration_settings:{keys:['id'],columns:['id','p
 function visibilityDetail(raw:string){
  try{
   const value=JSON.parse(raw) as Record<string,unknown>;
-  const safe=Object.fromEntries(['reason','module','expected','actual','jobId','kind','conversationId','requestId','taskId'].filter(key=>typeof value[key]==='string').map(key=>[key,String(value[key]).slice(0,512)]));
+  const safe=Object.fromEntries(['reason','module','expected','actual','jobId','kind','conversationId','requestId','taskId','project','before','after'].filter(key=>typeof value[key]==='string').map(key=>[key,String(value[key]).slice(0,key==='before'||key==='after'?1200:512)]));
   if(Number.isSafeInteger(value.seq))safe.seq=String(value.seq);
   return JSON.stringify(safe).slice(0,4000);
  }catch{return 'Visibility event';}

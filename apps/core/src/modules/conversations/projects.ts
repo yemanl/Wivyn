@@ -39,6 +39,7 @@ export function projectList(path: string, now: () => number) {
     } finally { await rm(temporary, { force: true }); }
   }
   return {
+    async directories(conversations:ConversationMetadata[]){return (await read(conversations)).map(entry=>entry.cwd);},
     async list(conversations: ConversationMetadata[]) { return visible(await read(conversations)); },
     async update(input: ProjectUpdate, conversations: ConversationMetadata[]) {
       const entries = await read(conversations);

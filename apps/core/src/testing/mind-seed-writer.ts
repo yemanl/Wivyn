@@ -24,6 +24,7 @@ INSERT INTO exploration_settings VALUES (1,1,1,1000);
 INSERT INTO budget VALUES ('2000-01-01',123);
 INSERT INTO exploration_runs VALUES ('source','source',NULL,123,123,80000,1000);
 INSERT INTO sleeps VALUES ('source','2000-01-01',1000,1000,4,'completed');`);
+db.prepare("INSERT INTO exploration_observations VALUES ('source','source','request',?,'{}',1000)").run(join(root,'sandbox/unused'));
 let running=false,timer:ReturnType<typeof setInterval>|undefined;
 process.on('message',async(message:{type:string;id:number})=>{
  try{

@@ -44,6 +44,7 @@ export type ConversationsApi = {
   list(): Promise<ConversationMetadata[]>;
   exploration(input:{conversationId:string;cwd:string;title:string}):Promise<Conversation>;
   appendExploration(input:{conversationId:string;requestId:string;message:string}):ReturnType<Conversation['submit']>;
+  projectDirectories():Promise<readonly string[]>;
   workspaces():Promise<(ConversationMetadata&{origin?:'owner'|'pulse'})[]>;
   /**
    * The owner's and Wivyn's messages in the entries after `after`, oldest first, and the last entry read, so an index
@@ -505,6 +506,7 @@ export default defineModule(ctx => {
       activeTurnOf,
       childrenOf,
       list: async () => (await owned()).map(publicEntry),
+      projectDirectories:async()=>projects.directories((await owned()).map(publicEntry)),
       workspaces: async () => (await roots()).map(entry=>({...publicEntry(entry),...entry.origin?{origin:entry.origin}:{}})),
       async messages(conversationId, after) {
         const { conversation } = await find(conversationId, true);
