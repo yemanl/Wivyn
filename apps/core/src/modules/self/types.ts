@@ -16,7 +16,7 @@ export type Stance = {
   status: 'held' | 'revised' | 'withdrawn'; createdAt: number; updatedAt: number;
 };
 export interface SelfApi {
-  reviewState():ReturnType<ReturnType<typeof selfReview>['state']>;
+  reviewState(reviewed?:Readonly<Record<string,number>>):ReturnType<ReturnType<typeof selfReview>['state']>;
   reviewPlan(raw:unknown,context:ReviewContext):ReturnType<ReturnType<typeof selfReview>['plan']>;
   forgetEpisodes(ids:readonly string[],remaining:readonly EpisodeBasis[],now:number):readonly Op[];
   ownerState(now:number):OwnerState|null;

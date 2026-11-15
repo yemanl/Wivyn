@@ -5,16 +5,18 @@ import { promptConstants } from './prompts.js';
 export const CONSOLIDATION_SCHEMA='ALTER TABLE changesets ADD COLUMN sleep_data TEXT;';
 export const SLEEP_INPUT_TOKEN_LIMIT=16000;
 export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
- return {phase:1,async plan({since,now,signal}){
+ return {phase:1,async plan({since,now,signal,modelNeeded}){
   if(!ctx.has('memory'))return {ops:[],data:{replayed:[]}};
-  const memory=ctx.use('memory'),input=memory.replay(since,now);
+  const memory=ctx.use('memory');
+  if(modelNeeded===false)return {ops:memory.archive(now),data:{replayed:[]}};
+  const input=memory.replay(since,now);
   const episodes=[...input.episodes],neighbors=[...input.neighbors];
   const serialize=()=>JSON.stringify({episodes,neighbors});
   while(Buffer.byteLength(promptConstants.consolidation!)+Buffer.byteLength(serialize())>SLEEP_INPUT_TOKEN_LIMIT-1000){
    if(neighbors.length)neighbors.pop();else if(episodes.length)episodes.pop();else throw new Error('sleep_prompt_exceeds_budget');
   }
   const ids=episodes.map(node=>node.id);
-  if(!episodes.length)return {ops:memory.archive(now),data:{replayed:[]}};
+  if(!episodes.length&&modelNeeded!==true)return {ops:memory.archive(now),data:{replayed:[]}};
   const result=await ctx.use('models').complete({slot:'mind',system:promptConstants.consolidation!,input:serialize(),maxTokens:6000,timeoutMs:30000,signal});
   if(result===undefined)throw new Error('mind_model_unavailable');
   signal.throwIfAborted();

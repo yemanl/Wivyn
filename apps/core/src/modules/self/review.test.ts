@@ -48,5 +48,77 @@ test('review counts evidence and verdicts in code, rebuilds next-day ground and 
   const journal=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));const ops=JSON.parse(String(journal.prepare('SELECT ops FROM changesets WHERE id=?').get(forgotten.changesetId)!.ops)) as {module:string}[];assert.ok(ops.some(op=>op.module==='memory'));assert.ok(ops.some(op=>op.module==='self'));journal.close();
   const immediate=self.reviewPlan({narrative:'Cannot use normal path',relationshipSummary:'',summaryEpisodes:['b']},{now,candidates,episodes}).ops.find(op=>op.op==='narrative');
   if(immediate)assert.equal((immediate.after as {live_from:number}).live_from,localDay(now).nextStart);
+  now+=1200000;await pulse.drainDue();assert.equal(calls.length,4,'forgotten blank summaries re-enable both model phases');
  }finally{await core.close();db.close();await rm(root,{recursive:true,force:true});}
+});
+
+async function reviewFixture(){
+ const root=await mkdtemp(join(tmpdir(),'wivyn-review-gaps-'));let now=new Date(2026,10,20,12).getTime(),ctx!:ModuleContext;
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-review-gaps',start(){ctx=c;}}))]});
+ const db=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
+ const addEpisode=async(id:string)=>ctx.use('pulse').commit({origin:'owner',summary:'Synthetic new episode',ops:[memoryOp('nodes',nodeRow(id,{created_at:now,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:id,request_id:id,role:'owner',quote:'Synthetic quote',start:0,end:15})]});
+ return {ctx,db,addEpisode,get now(){return now;},advance(ms:number){now+=ms;},async close(){db.close();await core.close();await rm(root,{recursive:true,force:true});}};
+}
+
+test('64 dispositions and 24 beliefs leave room for new episodes; verdicts persist without proposals',async()=>{
+ const f=await reviewFixture();
+ try{
+  const dispositions=Array.from({length:64},(_,i)=>({id:`a-d-${String(i).padStart(2,'0')}`,kind:'value',statement:'Synthetic prior preference',strength:0.8,status:'held',support:'[]',counter:'[]',first_seen:f.now,updated_at:f.now}));
+  await f.ctx.use('pulse').commit({origin:'owner',summary:'Full existing candidates',ops:[...dispositions.map(row=>({module:'self' as const,op:'dispositions',id:JSON.stringify([row.id]),before:null,after:row})),...Array.from({length:24},(_,i)=>memoryOp('nodes',nodeRow(`belief-${i}`,{kind:'belief',source:'inferred',created_at:f.now})))]});
+  let calls=0;
+  f.ctx.use('models').complete=async request=>{
+   if(request.system===promptConstants.consolidation)return '{"reflections":[]}';
+   calls++;const input=JSON.parse(request.input);
+   assert.ok(input.candidates.length<=24);
+   const fresh=input.candidates.find((c:{id:string})=>c.id===`fresh-${calls}`);assert.ok(fresh);
+   if(calls>1)assert.ok(!input.candidates.some((c:{id:string})=>c.id==='a-d-00'));
+   return JSON.stringify({verdicts:[{candidate:fresh.id,decision:'keep'},...input.candidates.filter((c:{id:string})=>c.id==='a-d-00'||c.id==='a-d-01').map((c:{id:string})=>({candidate:c.id,decision:c.id==='a-d-00'?'drop':'weaken'}))],dispositions:[{candidate:fresh.id,kind:'habit',statement:'Synthetic new habit',episodes:[fresh.id]}]});
+  };
+  await f.addEpisode('fresh-1');f.advance(86400000);await f.ctx.use('pulse').drainDue();
+  assert.equal(f.db.prepare("SELECT status FROM dispositions WHERE id='a-d-00'").get()!.status,'retired');
+  assert.equal(f.db.prepare("SELECT strength FROM dispositions WHERE id='a-d-01'").get()!.strength,0.4);
+  assert.equal(f.db.prepare("SELECT status FROM dispositions WHERE id='a-d-01'").get()!.status,'candidate');
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM dispositions WHERE statement='Synthetic new habit'").get()!.n,1);
+  f.advance(86400000);await f.addEpisode('fresh-2');await f.ctx.use('pulse').drainDue();assert.equal(calls,2);
+ }finally{await f.close();}
+});
+
+test('30 repeated relationship events change metrics once; invalid summary leaves the complete group untouched',async()=>{
+ const f=await reviewFixture();
+ try{
+  await f.addEpisode('source');
+  await f.ctx.use('pulse').commit({origin:'owner',summary:'Persistent review candidate',ops:[{module:'self',op:'dispositions',id:'["review-source"]',before:null,after:{id:'review-source',kind:'value',statement:'Synthetic source candidate',strength:0.2,status:'candidate',support:'["source"]',counter:'[]',first_seen:f.now,updated_at:f.now}}]});
+  const self=f.ctx.use('self'),context=()=>({now:f.now,candidates:[{id:'review-source',statement:'Synthetic',support:['source'],counter:[]}],episodes:f.ctx.use('memory').episodeBasis(['source'])});
+  const output={verdicts:[{candidate:'review-source',decision:'keep'}],autobiography:[{candidate:'review-source',text:'Synthetic autobiography',episodes:['source']}],relationshipEvents:[{candidate:'review-source',kind:'shared_win',text:'Synthetic event',episodes:['source'],impact:{trust:2,ease:-1,resonance:1}}],relationshipSummary:'Synthetic summary',summaryEpisodes:['source']};
+  const rejected=self.reviewPlan({...output,summaryEpisodes:['unknown']},context());
+  assert.ok(!rejected.ops.some(op=>['relationship','relationship_events','relationship_impacts'].includes(op.op)));
+  const tooLong=self.reviewPlan({...output,relationshipSummary:'x'.repeat(4001)},context());
+  assert.ok(!tooLong.ops.some(op=>['relationship','relationship_events','relationship_impacts'].includes(op.op)));
+  let requests=0;
+  f.ctx.use('models').complete=async request=>{
+   if(request.system===promptConstants.consolidation)return '{"reflections":[]}';
+   requests++;return JSON.stringify(output);
+  };
+  for(let night=0;night<30;night++){
+   f.advance(86400000);await f.addEpisode(`new-${night}`);await f.ctx.use('pulse').drainDue();
+  }
+  assert.equal(requests,30);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM relationship_events').get()!.n,1);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM relationship_impacts').get()!.n,1);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM autobiography').get()!.n,1);
+  const row=f.db.prepare('SELECT trust,ease,resonance FROM relationship ORDER BY id DESC LIMIT 1').get()!;
+  assert.deepEqual({...row},{trust:0.02,ease:-0.01,resonance:0.01});console.log(JSON.stringify({repeatedNights:30,relationship:row}));
+ }finally{await f.close();}
+});
+
+test('30 nights without new episodes or blank summaries make zero model requests',async()=>{
+ const f=await reviewFixture();let calls=0;
+ try{
+  await f.addEpisode('old-source');
+  await f.ctx.use('pulse').commit({origin:'owner',summary:'Existing self content',ops:[{module:'self',op:'dispositions',id:'["existing"]',before:null,after:{id:'existing',kind:'value',statement:'Synthetic retained preference',strength:0.2,status:'candidate',support:'["old-source"]',counter:'[]',first_seen:f.now,updated_at:f.now}}]});
+  f.ctx.use('models').complete=async request=>{calls++;return request.system===promptConstants.consolidation?'{"reflections":[]}':'{"verdicts":[]}';};
+  f.advance(86400000);await f.ctx.use('pulse').drainDue();assert.equal(calls,2);calls=0;
+  for(let night=0;night<30;night++){f.advance(86400000);await f.ctx.use('pulse').drainDue();}
+  assert.equal(calls,0);assert.equal(f.ctx.use('pulse').sleeps().length,31);assert.ok(f.ctx.use('pulse').sleeps().every(row=>row.state==='completed'));
+ }finally{await f.close();}
 });

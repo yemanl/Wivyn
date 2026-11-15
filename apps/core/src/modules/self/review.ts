@@ -20,13 +20,16 @@ export function selfReview(db:DatabaseSync){
   return {module:'self',op:table,id:JSON.stringify(key),before:(before??db.prepare(`SELECT * FROM ${table} WHERE ${keys.map(key=>`${key}=?`).join(' AND ')}`).get(...key as (string|number)[])??null) as MindValue,after};
  };
  const jsonIds=(value:unknown)=>JSON.parse(String(value)) as string[];
- function state(){
-  const dispositions=db.prepare("SELECT * FROM dispositions WHERE status<>'retired' ORDER BY updated_at DESC,id LIMIT 64").all();
+ function state(reviewed:Readonly<Record<string,number>>={}){
+  const dispositions=db.prepare("SELECT d.* FROM dispositions d LEFT JOIN json_each(?) r ON r.key=d.id WHERE status<>'retired' ORDER BY coalesce(r.value,-1),d.id LIMIT 64").all(JSON.stringify(reviewed));
   const autobiography=db.prepare('SELECT * FROM autobiography ORDER BY at DESC,id LIMIT 32').all();
   const relationshipEvents=db.prepare('SELECT * FROM relationship_events ORDER BY at DESC,id LIMIT 64').all();
   const row=db.prepare('SELECT trust,ease,resonance FROM relationship ORDER BY live_from DESC,id DESC LIMIT 1').get()!;
   const basisIds=[...new Set([...db.prepare('SELECT support,counter FROM dispositions').all().flatMap(row=>[...jsonIds(row.support),...jsonIds(row.counter)]),...db.prepare('SELECT episodes FROM autobiography').all().flatMap(row=>jsonIds(row.episodes)),...db.prepare('SELECT episode FROM relationship_events').all().flatMap(row=>jsonIds(row.episode))])];
-  return {dispositions,autobiography,relationshipEvents,relationship:row,basisIds};
+  const narrative=db.prepare('SELECT id,text FROM narrative ORDER BY live_from DESC,id DESC LIMIT 1').get();
+  const relationship=db.prepare('SELECT id,summary FROM relationship ORDER BY live_from DESC,id DESC LIMIT 1').get();
+  const needsRebuild=!!(narrative&&Number(narrative.id)>0&&narrative.text===''||relationship&&Number(relationship.id)>0&&relationship.summary==='');
+  return {dispositions,autobiography,relationshipEvents,relationship:row,basisIds,needsRebuild};
  }
  const eligible=(basis:readonly EpisodeBasis[])=>{const independent=independentEpisodes(basis.filter(episode=>!episode.rewound));return independent.length>=3&&new Set(independent.map(episode=>localDay(episode.createdAt).date)).size>=3;};
  function plan(raw:unknown,context:ReviewContext){
@@ -39,6 +42,11 @@ export function selfReview(db:DatabaseSync){
    const parsed=z.strictObject({candidate:z.string(),decision:z.enum(['keep','weaken','drop'])}).safeParse(value);
    if(parsed.success&&context.candidates.some(candidate=>candidate.id===parsed.data.candidate)&&!verdicts.has(parsed.data.candidate))verdicts.set(parsed.data.candidate,parsed.data.decision);
   }
+  for(const [id,decision] of verdicts){
+   const before=db.prepare("SELECT * FROM dispositions WHERE id=? AND status<>'retired'").get(id);
+   if(before&&decision!=='keep')ops.push(op('dispositions',['id'],{...before,strength:decision==='weaken'?Number(before.strength)*0.5:Number(before.strength),status:decision==='drop'?'retired':'candidate',updated_at:context.now} as Record<string,MindValue>));
+  }
+  const recorded={autobiography:new Set(db.prepare('SELECT value FROM autobiography,json_each(episodes)').all().map(row=>String(row.value))),relationshipEvents:new Set(db.prepare('SELECT value FROM relationship_events,json_each(episode)').all().map(row=>String(row.value)))};
   const valid=(candidate:string,evidence:readonly string[])=>{
    if(!verdicts.has(candidate))throw new Error('counterexample_verdict_required');
    if(verdicts.get(candidate)==='drop')throw new Error('candidate_abandoned');
@@ -61,13 +69,19 @@ export function selfReview(db:DatabaseSync){
       const support=[...new Set([...(before?jsonIds(before.support):[]),...evidence])];
       const basis=context.episodes.filter(episode=>support.includes(episode.id));
       const held=verdicts.get(value.candidate)==='keep'&&eligible(basis);
-      ops.push(op('dispositions',['id'],{id:before?String(before.id):randomUUID(),kind:proposed.kind,statement:proposed.statement,strength:Math.min(1,independentEpisodes(basis).length/6)*(verdicts.get(value.candidate)==='weaken'?0.5:1),status:held?'held':'candidate',support:JSON.stringify(support),counter:JSON.stringify(context.candidates.find(candidate=>candidate.id===value.candidate)!.counter),first_seen:Number(before?.first_seen??context.now),updated_at:context.now}));
+      const previous=ops.findIndex(operation=>operation.op==='dispositions'&&operation.id===JSON.stringify([value.candidate]));
+      if(previous>=0)ops.splice(previous,1);
+      ops.push(op('dispositions',['id'],{id:before?String(before.id):randomUUID(),kind:proposed.kind,statement:proposed.statement,strength:verdicts.get(value.candidate)==='weaken'&&before?Number(before.strength)*0.5:Math.min(1,independentEpisodes(basis).length/6)*(verdicts.get(value.candidate)==='weaken'?0.5:1),status:held?'held':'candidate',support:JSON.stringify(support),counter:JSON.stringify(context.candidates.find(candidate=>candidate.id===value.candidate)!.counter),first_seen:Number(before?.first_seen??context.now),updated_at:context.now}));
      }else if(field==='autobiography'){
+      if(!evidence.some(id=>!recorded.autobiography.has(id)))throw new Error('duplicate_episode_support');
+      evidence.forEach(id=>recorded.autobiography.add(id));
       const proposed=biography.parse(value);ops.push(op('autobiography',['id'],{id:randomUUID(),at:context.now,text:proposed.text,episodes:JSON.stringify(evidence),created_at:context.now}));
      }else{
+      if(!evidence.some(id=>!recorded.relationshipEvents.has(id)))throw new Error('duplicate_episode_support');
       const proposed=event.parse(value),id=randomUUID();
       if(typeof data.relationshipSummary!=='string'||!Array.isArray(data.summaryEpisodes)||!evidence.every(id=>(data.summaryEpisodes as unknown[]).includes(id)))throw new Error('relationship_summary_required');
       ops.push(op('relationship_events',['id'],{id,kind:proposed.kind,text:proposed.text,episode:JSON.stringify(evidence),at:context.now}),op('relationship_impacts',['event_id'],{event_id:id,...proposed.impact}));
+      evidence.forEach(id=>recorded.relationshipEvents.add(id));
       for(const dim of ['trust','ease','resonance'] as const)impacts[dim]+=proposed.impact[dim];
      }
      for(const id of evidence)covered.add(id);
@@ -86,6 +100,12 @@ export function selfReview(db:DatabaseSync){
     for(const episode_id of summaryIds)ops.push(op('ground_basis',['kind','version','episode_id'],{kind,version:id,episode_id}));
    }
   }else if(data.narrative||data.relationshipSummary)reject('summaryEpisodes',data.summaryEpisodes,'summary_requires_underlying_evidence');
+  if(!ops.some(operation=>operation.op==='relationship')){
+   for(let i=ops.length-1;i>=0;i--)if(ops[i]!.op==='relationship_events'||ops[i]!.op==='relationship_impacts'){
+    if(ops[i]!.op==='relationship_events')reject('relationshipEvents',ops[i]!.after,'relationship_summary_rejected');
+    ops.splice(i,1);
+   }
+  }
   return {ops,rejected,verdicts};
  }
  function forget(ids:readonly string[],remaining:readonly EpisodeBasis[],now:number):readonly Op[]{
