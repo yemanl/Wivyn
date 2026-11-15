@@ -123,6 +123,13 @@ Both are the same order of magnitude. [Aggregate results](results/background-pro
 The previous 32-dimensional weaving candidate measured 62,341.716 ms planning and 2,600.418 ms commit, with a 2,614.867 ms maximum heartbeat gap. That exploratory failure belongs to WIVYN-183; its script/results and asynchronous loop are excluded from WIVYN-180. It is not a 1536-dimensional baseline or a completed weaving fix.
 
 
+### Startup notification follow-up (WIVYN-180)
+
+Subscribe to settled-run notifications before awaiting the initial full reconciliation. The conversation notification API does not replay past events; a recovered run finishing during the first snapshot otherwise disappears from the dirty set. A temporary SQLite / real-queue regression observes zero processed runs before the fix and one afterward, with the expected watermark. Subsequent idle work still has no history scan.
+
+The unchanged background fixture was rerun after this repair, with self now installed: 100 × 200 turns, **60,002.127 ms / zero history reads**. At 10 / 100 conversations, handler p50/p95 was **0.652/0.897 ms** and **0.877/1.325 ms**, respectively (10 warmup, 50 samples; same Apple M4 / 10 cores / 16 GiB / Darwin 27.2.0 / Node 22.22.3). Both remain in the same order of magnitude. [Follow-up aggregate](results/background-startup-followup.json). The original process sample remains above; these runs do not establish a performance improvement.
+
+
 ## Owner-state pre-turn integration (WIVYN-157)
 
 Run `pnpm exec tsx --conditions=development evals/mind/bench/production.ts /tmp/inner-self.json --inner --owner-state`. The prior complete input workload is unchanged: seed 140, 10k nodes / 79,857 edges, 100 warmup / 500 timed calls, fresh injection rows outside each sample, warm real core/filesystem. Self is installed and a synthetic journaled owner state (energy -1, load 2, delivering) is current. This includes the owner-state SQLite read, expiry check, fixed-word rendering and the same 400-token budget, plus the existing complete contribution path. No model/network or IPC call is timed.

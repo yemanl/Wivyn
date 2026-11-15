@@ -66,3 +66,5 @@ WIVYN-183 final 1536-dimensional run observed full random/identical rebuild maxi
 Forgetting now catches a same-evidence sibling committed while ContextEdit planning awaits. A changed affected set triggers replanning before the final synchronous commit. Retired-column rows in historical journals can cold-rebuild and compensate current memory tables, while new writes still reject removed fields (WIVYN-182 follow-up).
 
 Steady self content and the environment date now share one clock value for each prepared prompt; a date rollover during section rendering cannot split their cache changes across requests (WIVYN-154 follow-up).
+
+Startup background reconciliation now subscribes before its first history read, preserving notifications from recovered runs that settle during that read. The regression processes the missed run and advances its watermark. A fresh unchanged 100 × 200-turn benchmark recorded zero history reads in 60,002.127 ms; non-model handler p50/p95 for 10/100 conversations was 0.652/0.897 and 0.877/1.325 ms (WIVYN-180 follow-up).

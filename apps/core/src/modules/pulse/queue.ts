@@ -112,8 +112,9 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
     async start(){
       if(!ctx.has('conversations'))return;
       db.prepare("UPDATE jobs SET state='pending',attempts=max(0,attempts-1) WHERE state='running'").run();
-      await scheduleScan();
+      // Recovered runs may settle while the initial scan awaits history.
       unsubscribe=ctx.use('conversations').onWorking((id,working)=>{if(working)defer(id);else {dirty.add(id);void scheduleScan().catch(()=>{});}});
+      await scheduleScan();
       timer=setInterval(()=>{void drainDue().catch(error=>console.error('pulse worker failed',error instanceof Error?error.name:'Error'));},1000);timer.unref();
     },
     async stop(){stopped=true;unsubscribe();if(timer)clearInterval(timer);controller?.abort();await Promise.all([scans,running]);},
