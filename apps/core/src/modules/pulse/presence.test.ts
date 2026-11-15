@@ -4,14 +4,17 @@ import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { memoryOp } from '../memory/store.js';
+import { nodeRow } from '../../testing/memory-node.js';
+import type { ModuleFactory } from '../../runtime/module.js';
 import { openCore } from '../../testing/core.js';
 import { defineModule,type ModuleContext } from '../../runtime/module.js';
 import { promptConstants } from './prompts.js';
 import { PRESENCE_INPUT_TOKEN_LIMIT } from './presence.js';
 
-async function fixture(){
+async function fixture(extra:ModuleFactory[]=[]){
  const root=await mkdtemp(join(tmpdir(),'wivyn-presence-'));let now=new Date(2026,10,20,12).getTime(),ctx!:ModuleContext;
- const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-presence',start(){ctx=c;}}))]});
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-presence',start(){ctx=c;}})),...extra]});
  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
  return {root,core,db,ctx,get now(){return now;},advance(ms:number){now+=ms;},async close(){db.close();await core.close();await rm(root,{recursive:true,force:true});}};
 }
@@ -56,4 +59,15 @@ for(const malformed of [false,true])test(`phase four ${malformed?'rejects malfor
   f.advance(30000);await f.ctx.use('pulse').drainDue();assert.equal(f.ctx.use('pulse').sleeps()[0]!.state,'completed');assert.equal(f.ctx.use('pulse').presence().text,null);
   const phase=f.db.prepare('SELECT rejected FROM changesets WHERE sleep_phase=4').get()!;assert.equal(JSON.parse(String(phase.rejected))[0].reason,malformed?'invalid_waking_output':'presence_requires_worthy_source');
  }finally{await f.close();}
+});
+
+test('a reflection forgotten while phase four awaits its model cannot become a presence',async()=>{
+ const f=await fixture([defineModule(c=>({name:'fixture-waking-reflection',contributes:{'pulse.sleep':[{phase:1,async plan(){return {ops:[memoryOp('nodes',nodeRow('pending-insight',{kind:'belief',source:'reflected',content:'A synthetic new insight',created_at:c.now()}))]};}}]}}))]);
+ let enter!:()=>void,release!:()=>void;const began=new Promise<void>(resolve=>{enter=resolve;});
+ try{
+  f.ctx.use('models').complete=async()=>{enter();await new Promise<void>(resolve=>{release=resolve;});return JSON.stringify({concerns:[],curiosity:null,presence:{text:'A synthetic new insight.',source:{kind:'insight',id:'pending-insight'}}});};
+  f.advance(86400000);const drain=f.ctx.use('pulse').drainDue();await began;
+  await f.ctx.use('pulse').forget({nodeId:'pending-insight'});release();await drain;
+  assert.equal(f.ctx.use('pulse').presence().text,null);assert.equal(f.ctx.use('pulse').sleeps()[0]!.state,'completed');
+ }finally{release?.();await f.close();}
 });

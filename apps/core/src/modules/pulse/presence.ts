@@ -17,7 +17,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Ret
   const concerns=ctx.has('emotion')?ctx.use('emotion').concerns().filter(row=>row.status==='open'||row.status==='surfaced').slice(0,32):[];
   const curiosities=db().prepare("SELECT id,question,intensity FROM curiosities WHERE status='open' ORDER BY intensity DESC,created_at,id LIMIT 16").all();
   const rows=db().prepare('SELECT ops FROM changesets WHERE sleep_id=? AND sleep_phase=1').all(id);
-  const insights=rows.flatMap(row=>(JSON.parse(String(row.ops)) as Op[]).filter(op=>op.module==='memory'&&op.op==='nodes'&&op.before===null&&op.after&&(op.after as Record<string,MindValue>).source==='reflected').map(op=>{const node=op.after as Record<string,MindValue>;return {id:String(node.id),content:String(node.content)};})).slice(0,8);
+  const insights=rows.flatMap(row=>(JSON.parse(String(row.ops)) as Op[]).filter(op=>op.module==='memory'&&op.op==='nodes'&&op.before===null&&op.after&&(op.after as Record<string,MindValue>).source==='reflected').map(op=>{const node=op.after as Record<string,MindValue>;return {id:String(node.id),content:String(node.content)};})).filter(node=>ctx.has('memory')&&ctx.use('memory').nodes([node.id]).some(current=>current.status==='active'&&current.source==='reflected')).slice(0,8);
   const serialize=()=>JSON.stringify({concerns,curiosities,insights});
   while(Buffer.byteLength(promptConstants.waking!)+Buffer.byteLength(serialize())+1000>PRESENCE_INPUT_TOKEN_LIMIT){
    if(curiosities.length)curiosities.pop();else if(concerns.length)concerns.pop();else if(insights.length)insights.pop();else throw new Error('presence_prompt_exceeds_budget');
@@ -35,7 +35,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Ret
     const changed=new Set<string>();
     for(const change of parsed.data.concerns){
      if(changed.has(change.id)||!concerns.some(row=>row.id===change.id)){reject(change,'unknown_or_duplicate_concern');continue;}
-     ops.push(ctx.use('emotion').concern(change,ctx.now()));changed.add(change.id);
+     try{ops.push(ctx.use('emotion').concern(change,ctx.now()));changed.add(change.id);}catch{reject(change,'invalid_current_concern');}
     }
     if(parsed.data.curiosity!==null){
      if(curiosities.some(row=>row.id===parsed.data.curiosity))selected=parsed.data.curiosity;
@@ -44,7 +44,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Ret
     const proposal=parsed.data.presence;
     if(proposal){
      const ref=proposal.source;
-     const worthy=ref.kind==='insight'?insights.some(row=>row.id===ref.id):ref.kind==='curiosity'?selected===ref.id&&curiosities.some(row=>row.id===ref.id&&Number(row.intensity)>=0.6):concerns.some(row=>row.id===ref.id&&(row.intensity>=0.6||row.horizonAt!==null&&row.horizonAt<=now)&&!changed.has(ref.id));
+     const worthy=ref.kind==='insight'?insights.some(row=>row.id===ref.id)&&ctx.has('memory')&&ctx.use('memory').nodes([ref.id]).some(node=>node.status==='active'&&node.source==='reflected'):ref.kind==='curiosity'?selected===ref.id&&!!db().prepare("SELECT 1 FROM curiosities WHERE id=? AND status='open' AND intensity>=0.6").get(ref.id):ctx.has('emotion')&&ctx.use('emotion').concerns().some(row=>row.id===ref.id&&['open','surfaced'].includes(row.status)&&(row.intensity>=0.6||row.horizonAt!==null&&row.horizonAt<=ctx.now())&&!changed.has(ref.id));
      if(worthy){text=proposal.text;source=JSON.stringify(ref);}else reject(proposal,'presence_requires_worthy_source');
     }
    }
