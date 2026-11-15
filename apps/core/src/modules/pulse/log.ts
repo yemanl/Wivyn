@@ -90,6 +90,15 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     replay();
     if (draft.reverts) throw new Error('use_revert');
     if (draft.origin === 'turn' && !draft.turn) throw new Error('mind_turn_required');
+    draft={...draft,ops:draft.ops.map(op=>{
+      if(op.turn||op.module==='memory'||op.op==='expectation_voids'||draft.rejected?.some(rejection=>canonical(rejection.op)===canonical(op)))return op;
+      const row=(op.after??op.before) as Record<string,unknown>|null;
+      let turn=row?.conversation_id&&row?.request_id?{conversationId:String(row.conversation_id),requestId:String(row.request_id)}:undefined;
+      if(op.op==='expectations'&&row?.settled_request)turn={conversationId:String(row.settled_conversation),requestId:String(row.settled_request)};
+      if(op.op==='stances'){const event=draft.ops.find(event=>event.op==='stance_events'&&(event.after as Record<string,unknown>|null)?.stance_id===row?.id)?.after as Record<string,unknown>|undefined;if(event)turn={conversationId:String(event.conversation_id),requestId:String(event.request_id)};}
+      turn??=draft.turn;
+      return turn?{...op,turn}:op;
+    })};
     const rejected: Rejection[] = [...draft.rejected ?? []];
     const available = participants();
     for (const op of draft.ops) if (!available.some(p => p.name === op.module)) rejected.push({ op, reason: 'participant_unavailable' });
@@ -97,11 +106,12 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const ops = draft.ops.filter(op => !rejected.some(r => canonical(r.op) === canonical(op)));
     return { changesetId: append({ ...draft, ops }, rejected), rejected };
   }
-  function revert(id: string, restored:readonly string[] = []) {
+  function revert(id: string, restored:readonly string[] = [], selected?:readonly Op[],extra:readonly Op[] = []) {
     replay();
     const row = db.prepare('SELECT * FROM changesets WHERE id=?').get(id);
     if (!row) throw new Error('unknown_changeset');
-    const original = decode(row);
+    const decoded=decode(row);
+    const original = selected?{...decoded,ops:decoded.ops.filter(op=>selected.some(candidate=>canonical(candidate)===canonical(op)))}:decoded;
     const skipped: Rejection[] = [];
     const available = participants();
     for (const op of original.ops) {
@@ -125,7 +135,7 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const ops: Op[] = [...original.ops].reverse().filter(op => !skipped.some(r => canonical(r.op) === canonical(op))).map(op => ({ ...op, before: op.after, after: op.before }));
     const candidate={...original,ops:original.ops.filter(op=>!skipped.some(r=>canonical(r.op)===canonical(op)))};
     const effects=available.flatMap(participant=>participant.revertEffects?.(candidate,now())??[]);
-    return { changesetId: append({ origin: 'owner', summary: `Reverted ${id}`, reverts: id, ops:[...ops,...effects] }, skipped), skipped };
+    return { changesetId: append({ origin: 'owner', summary: `Reverted ${id}`, reverts: id, ops:[...ops,...effects,...extra] }, skipped), skipped };
   }
   return { commit, revert, replay, verify, records, startVerification() { verification ??= verify(); return verification; }, async close() { stopped = true; await verification; } };
 }

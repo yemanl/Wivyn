@@ -18,12 +18,14 @@ const DEBOUNCE=30000, MAX_WAIT=300000, MAX_TURNS=6, MAX_TOKENS=12000, MAX_ATTEMP
 export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly MindJobHandler[]=[],reconcile?:()=>void){
   let stopped=false;
   let running:Promise<number>|undefined;
+  let runningTurns:readonly {conversationId:string;requestId:string}[]=[];
   let controller:AbortController|undefined;
   let scans=Promise.resolve();
   const dirty = new Set<string>();
   let initial = true;
   let timer:ReturnType<typeof setInterval>|undefined;
   let unsubscribe=()=>{};
+  const allowed=(id:string,requestId:string)=>!db.prepare('SELECT 1 FROM rewound_turns WHERE conversation_id=? AND request_id=?').get(id,requestId);
   const watermark=(id:string)=>Number(db.prepare('SELECT introspected_entry FROM watermarks WHERE conversation_id=?').get(id)?.introspected_entry??-1);
   async function scan(){
     if(stopped||!ctx.has('conversations'))return;
@@ -36,7 +38,7 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
     for(const id of ids){
       dirty.delete(id);
       let runs: readonly SettledRun[];
-      try { runs=(await conversations.settledRuns(id)).filter(run=>run.entry>watermark(id)); }
+      try { runs=(await conversations.settledRuns(id)).filter(run=>run.entry>watermark(id)&&allowed(id,run.requestId)); }
       catch (error) { dirty.add(id); throw error; }
       if(stopped) return;
       transaction(db,()=>{
@@ -72,9 +74,10 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
       const handler=handlers.find(h=>h.kind===due.kind)!;
       const id=String(due.id),conversationId=due.conversation_id===null?'':String(due.conversation_id);
       const introspect=due.kind==='introspect';
-      const runs=introspect?(await ctx.use('conversations').settledRuns(conversationId)).filter(run=>run.entry>watermark(conversationId)&&run.throughEntry<=Number(due.through_entry)):[];
+      const runs=introspect?(await ctx.use('conversations').settledRuns(conversationId)).filter(run=>run.entry>watermark(conversationId)&&run.throughEntry<=Number(due.through_entry)&&allowed(conversationId,run.requestId)):[];
       if(stopped)break;
       if(introspect&&!runs.length){db.prepare("UPDATE jobs SET state='done',updated_at=? WHERE id=?").run(ctx.now(),id);processed++;continue;}
+      runningTurns=runs.map(run=>({conversationId,requestId:run.requestId}));
       controller=new AbortController();
       const signal=controller.signal;
       db.prepare("UPDATE jobs SET state='running',attempts=attempts+1,updated_at=? WHERE id=?").run(ctx.now(),id);
@@ -100,7 +103,7 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
         db.prepare('UPDATE jobs SET state=?,not_before=?,updated_at=? WHERE id=?').run(attempts>=MAX_ATTEMPTS?'failed':'pending',ctx.now()+DEBOUNCE*attempts,ctx.now(),id);
         console.error('pulse job failed',error instanceof Error?error.name:'Error');
         processed++;
-      }finally{controller=undefined;}
+      }finally{controller=undefined;runningTurns=[];}
     }
     return processed;
   }
@@ -109,7 +112,7 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
     if(!running){running=work().finally(()=>{running=undefined;});}
     return running;
   }
-  return {drainDue,
+  return {drainDue,invalidate(turns:readonly {conversationId:string;requestId:string}[]){if(runningTurns.some(run=>turns.some(turn=>turn.conversationId===run.conversationId&&turn.requestId===run.requestId)))controller?.abort();},
     async start(){
       if(!ctx.has('conversations'))return;
       db.prepare("UPDATE jobs SET state='pending',attempts=max(0,attempts-1) WHERE state='running'").run();

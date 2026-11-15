@@ -1,3 +1,4 @@
+import { REWIND_SCHEMA } from './rewind.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp,rm } from 'node:fs/promises';
@@ -13,7 +14,7 @@ type Vector={model:string;textHash:string;vector:readonly number[]};
 type Item={nodeId:string;text:string;textHash:string;embedded:Vector|null};
 async function fixture(){
  const root=await mkdtemp(join(tmpdir(),'wivyn-cue-progress-')),db=new DatabaseSync(join(root,'pulse.sqlite'));
- db.exec(QUEUE_SCHEMA+CUE_JOB_INDEX_SCHEMA);
+ db.exec(QUEUE_SCHEMA+CUE_JOB_INDEX_SCHEMA+REWIND_SCHEMA);
  const items=new Map<string,Item>(Array.from({length:12},(_,i)=>{const id=`node-${String(i).padStart(2,'0')}`;return [id,{nodeId:id,text:id,textHash:id,embedded:null}];}));
  const graph=new Map<string,string[]>();let model='model-a',interrupt=false,interrupted=false,interruptCleanup=false;
  const op=(kind:string,id:string,after:Op['after']):Op=>({module:'memory',op:kind,id:JSON.stringify([id]),before:null,after});

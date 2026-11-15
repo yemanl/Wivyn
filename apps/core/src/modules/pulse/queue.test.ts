@@ -1,3 +1,4 @@
+import { REWIND_SCHEMA } from './rewind.js';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -135,7 +136,7 @@ test('merging is bounded to six runs and owner activity cannot defer a batch pas
 
 test('a failed history read remains dirty and retries without another notification',async()=>{
   const { mindQueue, QUEUE_SCHEMA }=await import('./queue.js');
-  const db=new DatabaseSync(':memory:');db.exec(QUEUE_SCHEMA);
+  const db=new DatabaseSync(':memory:');db.exec(QUEUE_SCHEMA+REWIND_SCHEMA);
   let reads=0,fail=false;
   let notify!:(id:string,working:boolean)=>void;
   const ctx={now:()=>1000,has:()=>true,contributions:()=>[],use:()=>({

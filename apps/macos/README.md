@@ -98,3 +98,5 @@ pnpm smoke:gui
 No third-party Swift packages: each needs the owner's approval first.
 
 The old file-memory page, store, project menu and sidebar entry are removed (WIVYN-150). There is no replacement page before the native mind-view slice.
+
+`rewind.apply` accepts optional `eraseMind` (default false); generated Swift carries the field. The core journals the choice and coordinates mind effects after restoring/forking. The confirmation switch is a later UI slice (WIVYN-162).

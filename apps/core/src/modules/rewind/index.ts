@@ -1,3 +1,5 @@
+import type { TurnRef } from '../../runtime/mind.js';
+import './after.js';
 import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmod, lstat, mkdir, open, rename, rm, unlink } from 'node:fs/promises';
@@ -37,6 +39,9 @@ type JournalEntry = {
   forkTitle: string;
   forkedConversationId: string;
   mode: RewindMode;
+  eraseMind:boolean;
+  undoneTurns:TurnRef[];
+  afterApplied:number;
   steps: JournalStep[];
   restored: string[];
   deleted: string[];
@@ -57,7 +62,8 @@ const RewindJournalDoc = defineDoc<{ entries: JournalEntry[] }>({
 export type RewindFaultPoint =
   | 'after_journal_init'
   | 'after_first_file'
-  | 'before_fork';
+  | 'before_fork'
+  | 'after_mind';
 
 type EvaluatedFile = RewindPreviewFile & {
   targetBaseline: ObservedFileState;
@@ -299,6 +305,13 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
         select: true,
       });
 
+      const handlers=ctx.contributions('rewind.after');
+      for(let index=initial.afterApplied;index<handlers.length;index++){
+        await handlers[index]!({operationId:initial.operationId,conversationId:initial.conversationId,forkedConversationId:initial.forkedConversationId,turns:initial.undoneTurns,mode:initial.eraseMind?'erase':'remember'});
+        if(injectFaults)await options.onFault?.('after_mind');
+        await ctx.harness().commit(async tx=>{const doc=await tx.doc(RewindJournalDoc);doc.entries.find(entry=>entry.operationId===operationId)!.afterApplied=index+1;},context);
+      }
+
       let finalResult!: RewindApplyResult;
       await ctx.harness().commit(async tx => {
         const doc = await tx.doc(RewindJournalDoc);
@@ -347,6 +360,7 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
                 existingJournal.conversationId !== input.conversationId
                 || existingJournal.requestId !== input.requestId
                 || existingJournal.mode !== input.mode
+                || existingJournal.eraseMind !== (input.eraseMind??false)
               ) {
                 throw new ModuleError('operation_id_conflict');
               }
@@ -411,6 +425,8 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
               const forkedConversationId = randomUUID();
               const title = forkTitle(verified.sourceTitle);
 
+              const turns=await conversations().turns(input.conversationId);
+              const undoneTurns=turns.slice(turns.findIndex(turn=>turn.requestId===input.requestId)).map(turn=>({conversationId:input.conversationId,requestId:turn.requestId}));
               await ctx.harness().commit(async tx => {
                 const doc = await tx.doc(RewindJournalDoc);
                 doc.entries.push({
@@ -420,6 +436,9 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
                   forkTitle: title,
                   forkedConversationId,
                   mode: input.mode,
+                  eraseMind:input.eraseMind??false,
+                  undoneTurns,
+                  afterApplied:0,
                   steps,
                   restored: [],
                   deleted: [],

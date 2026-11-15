@@ -46,6 +46,7 @@ export const RewindApplyInputSchema = z.strictObject({
   requestId: SubmissionSchema.shape.requestId,
   previewToken: z.string().min(16).max(128),
   mode: RewindModeSchema,
+  eraseMind: z.boolean().optional(),
   conflictDecisions: z.record(PathSchema, RewindConflictDecisionSchema).optional(),
 });
 export type RewindApplyInput = z.infer<typeof RewindApplyInputSchema>;

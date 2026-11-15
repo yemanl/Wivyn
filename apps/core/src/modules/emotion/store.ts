@@ -88,7 +88,10 @@ export async function openEmotionStore(directory:string, now:()=>number, p:Emoti
     rejected.push(...ops.filter(op=>(op.op==='temperament'||op.op==='temperament_history')&&context.origin!=='sleep').map(op=>({op,reason:'temperament_requires_sleep'})));
     return [...rejected,...validate(ops.filter(op=>!rejected.some(r=>r.op===op)),context)];
   };
-  return {db,participant:rows.participant,moodAt,resonate,appraise,dueConcerns,concern,concerns,
+  return {db,participant:rows.participant,rewind(turns:readonly TurnRef[],mode:'remember'|'erase'){
+    if(mode==='erase')return [];
+    return db.prepare("SELECT c.* FROM concerns c JOIN json_each(?) t ON c.origin_conversation=json_extract(t.value,'$.conversationId') AND c.origin_request=json_extract(t.value,'$.requestId') WHERE c.status IN ('open','surfaced')").all(JSON.stringify(turns)).map(row=>op('concerns',{...row,status:'dormant',updated_at:now()} as Record<string,MindValue>));
+  },moodAt,resonate,appraise,dueConcerns,concern,concerns,
     settle:(from:Mood,at:number)=>[op('mood',{id:1,...from,at}),op('mood_samples',{valence:from.valence,arousal:from.arousal,dominance:from.dominance,at})],
     pressure:(_at:number)=>Number(db.prepare("SELECT count(*)*.5 AS pressure FROM concerns WHERE status IN ('open','surfaced')").get()!.pressure),close(){db.close();}};
 }

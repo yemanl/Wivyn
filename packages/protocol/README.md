@@ -18,3 +18,5 @@ The mind contracts (`emotion`, `self`, `pulse` and graph methods on `memory`) ar
 `ModelSlotsSchema` includes `title` and `mind`: the latter selects the post-turn introspection model, with the same default-model fallback. Both generate optional model references for the native settings page.
 
 The file-memory methods and file view types are removed. `memory.search` returns only `{ sessions }`; graph contracts remain schema-only.
+
+`rewind.apply` accepts optional `eraseMind` (default false); generated Swift carries the field. The core journals the choice and coordinates mind effects after restoring/forking. The confirmation switch is a later UI slice (WIVYN-162).

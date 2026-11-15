@@ -2386,18 +2386,20 @@ public struct RewindApplyInput: Codable, Hashable, Sendable {
   public var requestId: String
   public var previewToken: String
   public var mode: WivynKit.RewindMode
+  public var eraseMind: Bool?
   public var conflictDecisions: [String: WivynKit.RewindConflictDecision]?
 
-  public init(operationId: String, conversationId: String, requestId: String, previewToken: String, mode: WivynKit.RewindMode, conflictDecisions: [String: WivynKit.RewindConflictDecision]? = nil) {
+  public init(operationId: String, conversationId: String, requestId: String, previewToken: String, mode: WivynKit.RewindMode, eraseMind: Bool? = nil, conflictDecisions: [String: WivynKit.RewindConflictDecision]? = nil) {
     self.operationId = operationId
     self.conversationId = conversationId
     self.requestId = requestId
     self.previewToken = previewToken
     self.mode = mode
+    self.eraseMind = eraseMind
     self.conflictDecisions = conflictDecisions
   }
 
-  enum CodingKeys: String, CodingKey { case operationId; case conversationId; case requestId; case previewToken; case mode; case conflictDecisions }
+  enum CodingKeys: String, CodingKey { case operationId; case conversationId; case requestId; case previewToken; case mode; case eraseMind; case conflictDecisions }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -2406,6 +2408,7 @@ public struct RewindApplyInput: Codable, Hashable, Sendable {
     requestId = try container.decode(String.self, forKey: .requestId)
     previewToken = try container.decode(String.self, forKey: .previewToken)
     mode = try container.decode(WivynKit.RewindMode.self, forKey: .mode)
+    eraseMind = try container.decodeIfPresent(Bool.self, forKey: .eraseMind)
     conflictDecisions = try container.decodeIfPresent([String: WivynKit.RewindConflictDecision].self, forKey: .conflictDecisions)
   }
 
@@ -2416,6 +2419,7 @@ public struct RewindApplyInput: Codable, Hashable, Sendable {
     try container.encode(requestId, forKey: .requestId)
     try container.encode(previewToken, forKey: .previewToken)
     try container.encode(mode, forKey: .mode)
+    try container.encodeIfPresent(eraseMind, forKey: .eraseMind)
     try container.encodeIfPresent(conflictDecisions, forKey: .conflictDecisions)
   }
 }

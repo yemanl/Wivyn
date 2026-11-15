@@ -1,3 +1,4 @@
+import { SELF_REWIND_SCHEMA } from './rewind.js';
 import { REVIEW_SCHEMA } from './review.js';
 import { localDay } from '../../runtime/local-day.js';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import type { Op, TurnRef, MindValue } from '../../runtime/mind.js';
 import { promptConstants } from './prompts.js';
 const config=(columns:string):RowTable=>({keys:['id'],columns:columns.split(' ')});
 export const selfTables={
+  rewound_stance_events:{keys:['event_id'],columns:['event_id']},
   ground_basis:{keys:['kind','version','episode_id'],columns:['kind','version','episode_id']},
   relationship_impacts:{keys:['event_id'],columns:['event_id','trust','ease','resonance']},
   narrative:config('id text generation live_from updated_at'),
@@ -24,7 +26,7 @@ export const selfTables={
 };
 function bounded(text:string,bytes:number){let result='';for(const character of text){if(Buffer.byteLength(result+character)>bytes)break;result+=character;}return result;}
 export async function openSelfStore(directory:string,now:()=>number){
-  const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`, `CREATE TABLE expectation_voids(expectation_id TEXT PRIMARY KEY REFERENCES expectations(id), reason TEXT NOT NULL CHECK(reason IN ('expired','rewound')), at INTEGER NOT NULL);`, REVIEW_SCHEMA]);
+  const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`, `CREATE TABLE expectation_voids(expectation_id TEXT PRIMARY KEY REFERENCES expectations(id), reason TEXT NOT NULL CHECK(reason IN ('expired','rewound')), at INTEGER NOT NULL);`, REVIEW_SCHEMA, SELF_REWIND_SCHEMA]);
   const rows=await rowParticipant(db,'self',selfTables,now);
   const validate=rows.participant.validate;
   rows.participant.validate=(ops,context)=>{
