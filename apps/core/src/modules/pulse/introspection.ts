@@ -57,7 +57,8 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       return;
     }
     for (const key of Object.keys(data)) if (!Object.hasOwn(introspectionSchemas, key)) reject(key, data[key], 'unknown_field');
-    const conversations = await ctx.use('conversations').list();
+    const conversations = await ctx.use('conversations').workspaces();
+    const exploring=conversations.some(row=>row.conversationId===job.conversationId&&row.origin==='pulse');
     job.signal.throwIfAborted();
     const ops: Op[] = [...self?.expireExpectations(now)??[]];
     const appraisal = introspectionSchemas.appraisal.safeParse(data.appraisal);
@@ -93,7 +94,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
         if (!parsed.success) { reject(path, item, 'invalid_fields'); continue; }
         if (key === 'episodes' || key === 'facts') {
           if (!memory) { reject(path, item, 'memory_unavailable'); continue; }
-          const proposal = key === 'episodes' ? { ...parsed.data as object, op: 'add', kind: 'episode', source: 'observed', confidence: 3 } : parsed.data;
+          const proposal = key === 'episodes' ? { ...parsed.data as object, op: 'add', kind: 'episode', source: 'observed', confidence: 3 } : exploring?{...parsed.data as object,source:'observed'}:parsed.data;
           const target = (proposal as { target?: string }).target;
           if (target && targets.has(target)) { reject(path, item, 'duplicate_supersession'); continue; }
           const prepared = memory.propose(proposal, encoding);
@@ -141,9 +142,17 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     }
     const ownerState = introspectionSchemas.ownerState.safeParse(data.ownerState);
     if (!ownerState.success) reject('ownerState', data.ownerState, 'invalid_owner_state');
-    else if(ownerState.data){
+    else if(ownerState.data&&!exploring){
       if(self)ops.push(self.proposeOwnerState(ownerState.data,turn,now));
       else reject('ownerState',data.ownerState,'self_unavailable');
+    }
+    const curiosities=data.curiosities??[];
+    if(!Array.isArray(curiosities))reject('curiosities',curiosities,'expected_array');
+    else for(const [index,item]of curiosities.entries()){
+      if(index>=1){reject(`curiosities[${index}]`,item,'operation_limit');continue;}
+      const parsed=introspectionSchemas.curiosities.safeParse(item);
+      if(!parsed.success){reject(`curiosities[${index}]`,item,'invalid_fields');continue;}
+      const id=randomUUID();ops.push({module:'pulse',op:'curiosities',id:JSON.stringify([id]),before:null,after:{id,question:parsed.data.question,intensity:parsed.data.intensity/3,origin_conversation:job.conversationId,origin_request:last.requestId,status:'open',exploration:null,created_at:now,updated_at:now}});
     }
     const scene = introspectionSchemas.scene.safeParse(data.scene);
     if (!scene.success) reject('scene', data.scene, 'invalid_scene');

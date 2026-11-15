@@ -35,7 +35,7 @@ async function fixture(){
   },
  };
  const models={onChange:()=>{},embeddingModel:()=>({fingerprint:model}),embed:async(texts:readonly string[])=>texts.map(text=>text.startsWith('changed')?[0,1]:[1,0])};
- const conversations={list:async()=>[],settledRuns:async()=>[],onWorking:()=>()=>{}};
+ const conversations={workspaces:async()=>[],settledRuns:async()=>[],onWorking:()=>()=>{}};
  const services={models,memory,conversations};
  const ctx={now:()=>1000,has:(name:string)=>name in services,use:(name:keyof typeof services)=>services[name],contributions:()=>[]} as unknown as ModuleContext;
  const log={commit({ops}:{ops:readonly Op[]}){for(const operation of ops){

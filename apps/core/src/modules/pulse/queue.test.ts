@@ -168,7 +168,7 @@ test('a failed history read remains dirty and retries without another notificati
   let reads=0,fail=false;
   let notify!:(id:string,working:boolean)=>void;
   const ctx={now:()=>1000,has:(name:string)=>name==='conversations',contributions:()=>[],use:()=>({
-    list:async()=>[{conversationId:'synthetic'}],
+    workspaces:async()=>[{conversationId:'synthetic'}],
     settledRuns:async()=>{reads++;if(fail){fail=false;throw new Error('synthetic read failure');}return [];},
     onWorking:(listener:typeof notify)=>{notify=listener;return ()=>{};},
   })} as unknown as ModuleContext;
@@ -190,7 +190,7 @@ test('opening an old failed queue migrates it to pending and executes the preser
   const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
   const rows=db.prepare('SELECT * FROM jobs').all();
   const {QUEUE_SCHEMA}=await import('./queue.js');
-  db.exec('DROP TABLE exploration_settings; DROP INDEX events_page; DROP INDEX sleeps_state_started; DROP INDEX sleeps_state_ended; DROP INDEX curiosities_state; DROP INDEX changesets_reverts; DROP TABLE presence; DROP TABLE curiosities; DROP TABLE workspace_activity; DROP TABLE candidate_reviews; DROP TABLE jobs; DROP TABLE watermarks;'+QUEUE_SCHEMA);
+  db.exec('DROP TABLE budget; DROP TABLE exploration_runs; DROP TABLE exploration_responses; DROP TABLE exploration_settings; DROP INDEX events_page; DROP INDEX sleeps_state_started; DROP INDEX sleeps_state_ended; DROP INDEX curiosities_state; DROP INDEX changesets_reverts; DROP TABLE presence; DROP TABLE curiosities; DROP TABLE workspace_activity; DROP TABLE candidate_reviews; DROP TABLE jobs; DROP TABLE watermarks;'+QUEUE_SCHEMA);
   const put=db.prepare("INSERT INTO jobs VALUES (?,?,?,?,?,?,'failed',3,?,?,?)");
   for(const row of rows)put.run(row.id!,row.kind!,row.conversation_id!,row.through_entry!,row.phase!,row.checkpoint!,row.not_before!,row.created_at!,row.updated_at!);
   db.exec('PRAGMA user_version=12');db.close();

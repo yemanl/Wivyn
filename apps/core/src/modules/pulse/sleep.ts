@@ -27,8 +27,8 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
   if(pending)return;
   const at=ctx.now(),day=localDay(at).date;
   if(db.prepare('SELECT 1 FROM sleeps WHERE day=?').get(day))return;
-  const pressure=(ctx.has('memory')?ctx.use('memory').unconsolidated(at,lastEnd()):0)+(ctx.has('emotion')?ctx.use('emotion').pressure(at):0);
-  // Curiosity has no implemented state yet; its pressure contribution is zero.
+  const pressure=(ctx.has('memory')?ctx.use('memory').unconsolidated(at,lastEnd()):0)+(ctx.has('emotion')?ctx.use('emotion').pressure(at):0)+0.2*Number(db.prepare("SELECT count(*) AS n FROM curiosities WHERE status IN ('open','exploring')").get()!.n);
+
   const end=lastEnd();
   const previous=end>=0?localDay(end).date:activity().day;
   if(pressure<3&&previous===day)return;
@@ -74,7 +74,7 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
    if(phase<4&&(interrupted||!idle()))return {paused:true};
   }
  }};
- return {handler,scan,async revert(id:string){this.requestRevert(id);await rollback(id);const row=db.prepare('SELECT c.id FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=? ORDER BY c.seq DESC LIMIT 1').get(id);return {changesetId:row?String(row.id):null,skipped:this.skipped(id)};},
+ return {handler,scan,idle,async revert(id:string){this.requestRevert(id);await rollback(id);const row=db.prepare('SELECT c.id FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=? ORDER BY c.seq DESC LIMIT 1').get(id);return {changesetId:row?String(row.id):null,skipped:this.skipped(id)};},
   records:()=>db.prepare('SELECT * FROM sleeps ORDER BY started_at,id').all().map(row=>({...row,changesets:db.prepare('SELECT id,sleep_phase FROM changesets WHERE sleep_id=? ORDER BY sleep_phase').all(String(row.id))})),
   requestRevert(id:string){
    if(!db.prepare('SELECT 1 FROM sleeps WHERE id=?').get(id))throw new Error('unknown_sleep');
@@ -86,7 +86,7 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
    // Restart begins a fresh idle interval without reading transcripts; retain the prior calendar day for crossing detection.
    db.prepare('INSERT INTO sleep_activity VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at').run(at,old?.day??localDay(at).date);
    if(ctx.has('conversations')){
-    unsubscribe=ctx.use('conversations').onWorking((id,working)=>{interrupted=true;if(working)active.add(id);else active.delete(id);db.prepare('UPDATE sleep_activity SET at=? WHERE id=1').run(ctx.now());});
+    unsubscribe=ctx.use('conversations').onWorking((id,working,activity)=>{if(activity?.origin==='pulse'&&!activity.ownerMessage)return;interrupted=true;if(working)active.add(id);else active.delete(id);db.prepare('UPDATE sleep_activity SET at=? WHERE id=1').run(ctx.now());});
     for(const conversation of await ctx.use('conversations').list())if(ctx.use('conversations').isWorking(conversation.conversationId))active.add(conversation.conversationId);
    }
    for(const row of db.prepare("SELECT id FROM sleeps WHERE state='rolling_back'").all())await rollback(String(row.id));

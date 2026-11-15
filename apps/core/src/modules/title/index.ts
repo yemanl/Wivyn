@@ -34,7 +34,8 @@ export default defineModule(ctx => {
   let stopped = false;
   let unsubscribe = () => {};
 
-  function name(conversationId: string, message: string) {
+  async function name(conversationId: string, message: string) {
+    if(!(await ctx.use('conversations').list()).some(row=>row.conversationId===conversationId))return;
     const models = ctx.use('models');
     if (models.readiness() !== 'ready' || stopped) return;
     const controller = new AbortController();

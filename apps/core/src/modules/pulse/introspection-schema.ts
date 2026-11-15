@@ -13,9 +13,11 @@ export const introspectionSchemas = {
   settled: z.strictObject({ id: text, outcome: z.boolean(), evidence: z.array(quote).min(1).max(8) }),
   ownerState: z.strictObject({ energy: ordinal, load: ordinal, mode: z.enum(['exploring','delivering','venting','chatting','unknown']), note: text }).nullable(),
   concerns: z.strictObject({ op: z.enum(['open','resolve','release']), id: text.optional(), summary: text, whenToSurface: text, horizonAt: z.iso.datetime().optional() }),
+  curiosities: z.strictObject({question:z.string().trim().min(1).max(4000),intensity:z.union([z.literal(1),z.literal(2),z.literal(3)])}),
   used: z.string().min(1).max(200),
 };
 export const IntrospectionSchema = z.strictObject({
+  curiosities:z.array(introspectionSchemas.curiosities).max(1).default([]),
   scene: introspectionSchemas.scene, appraisal: introspectionSchemas.appraisal,
   episodes: z.array(introspectionSchemas.episodes).max(2), facts: z.array(introspectionSchemas.facts).max(4),
   stances: z.array(introspectionSchemas.stances).max(2), expectations: z.array(introspectionSchemas.expectations).max(2),

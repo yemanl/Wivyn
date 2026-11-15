@@ -30,7 +30,7 @@ export default defineModule(ctx => {
     contributes: { 'conversations.input': ({ message, files, cwd }) => attachContext(message, files, cwd ?? homedir()) },
     methods: serve(tools, {
       async files({ conversationId, query }) {
-        const conversation = (await ctx.use('conversations').list()).find(item => item.conversationId === conversationId);
+        const conversation = (await ctx.use('conversations').workspaces()).find(item => item.conversationId === conversationId);
         if (!conversation) throw new ModuleError('unknown_conversation');
         const root = conversation.project?.cwd ?? null;
         return { root, files: root ? rankFiles(await listed(root).catch(() => []), query) : [] };

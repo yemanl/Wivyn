@@ -141,7 +141,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
 
     async function referencedBlobHashes(): Promise<Set<string>> {
       const refs = new Set<string>();
-      const listed = await conversations().list();
+      const listed = await conversations().workspaces();
       for (const conv of listed) {
         const handle = await conversations().resolve(conv.conversationId).catch(() => null);
         if (!handle) continue;
@@ -207,7 +207,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
 
           return withPathLocks([targetPath], async () => {
             const rootHandle = await conversations().resolve(turn.rootConversationId);
-            const rootList = await conversations().list();
+            const rootList = await conversations().workspaces();
             const projectCwd = rootList.find(c => c.conversationId === turn.rootConversationId)?.project?.cwd ?? null;
             const requestId = turn.rootRequestId!;
             const bgRunning = ctx.has('processes') ? ctx.use('processes').hasRunning(turn.rootConversationId) : false;

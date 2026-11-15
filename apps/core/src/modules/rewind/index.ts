@@ -80,7 +80,7 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
       evaluatedFiles: EvaluatedFile[];
       sourceTitle: string;
     }> {
-      const list = await conversations().list();
+      const list = await conversations().workspaces();
       const sourceMeta = list.find(c => c.conversationId === conversationId);
       if (!sourceMeta) throw new ModuleError('unknown_conversation');
 

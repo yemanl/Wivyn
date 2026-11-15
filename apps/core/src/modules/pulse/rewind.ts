@@ -12,7 +12,7 @@ function owner(op:Op,record:ChangesetRecord):TurnRef|undefined{
  if(!row)return;
  if(op.op==='expectations'&&row.settled_request)return {conversationId:String(row.settled_conversation),requestId:String(row.settled_request)};
  if(row.conversation_id&&row.request_id)return {conversationId:String(row.conversation_id),requestId:String(row.request_id)};
- if(op.op==='concerns'&&row.origin_conversation&&row.origin_request)return {conversationId:String(row.origin_conversation),requestId:String(row.origin_request)};
+ if(['concerns','curiosities'].includes(op.op)&&row.origin_conversation&&row.origin_request)return {conversationId:String(row.origin_conversation),requestId:String(row.origin_request)};
  if(op.op==='stances'){
   const event=record.ops.find(candidate=>candidate.op==='stance_events'&&(candidate.after as Record<string,MindValue>|null)?.stance_id===row.id);
   if(event)return owner(event,record);

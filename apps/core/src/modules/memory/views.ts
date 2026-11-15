@@ -51,7 +51,7 @@ export function memoryViews(store:()=>MemoryStore,ctx:ModuleContext){
    if(evidencePosition!==null&&(!Array.isArray(evidencePosition)||evidencePosition.length!==4||evidencePosition.slice(0,3).some(item=>typeof item!=='string')||!Number.isInteger(evidencePosition[3])))throw new ModuleError('invalid_cursor');
    const start=(evidencePosition??['','','',-1]) as SQLInputValue[];
    const evidence=db.prepare('SELECT * FROM evidence WHERE node_id=? AND (conversation_id,request_id,role,start)>(?,?,?,?) ORDER BY conversation_id,request_id,role,start LIMIT 101').all(id,...start);
-   const exists=new Set(await ctx.use('conversations').ids());
+   const exists=new Set(await ctx.use('conversations').ids(undefined,{includeExploration:true}));
    const tail=evidence[99];
    return {node:{...summary(row),content:String(row.content),supersededBy:row.superseded_by as string|null} satisfies NodeView,
     edges:edges.slice(0,100).map(row=>({from:String(row.src),to:String(row.dst),kind:row.kind})),

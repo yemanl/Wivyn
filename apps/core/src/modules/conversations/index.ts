@@ -14,6 +14,7 @@ import { messagesOf, projectTranscript, transcriptPage, turnStatus, type Convers
 export type { ConversationMessage } from './transcript.js';
 export type { InputContribution, InputPart } from './input.js';
 
+export type WorkingActivity = {origin:'owner'|'pulse';ownerMessage?:boolean};
 export type SettledRun = { requestId: string; entry: number; throughEntry: number; text: string; tokens: number; owner: string; wivyn: string; attachments: boolean };
 
 /** What other Modules get from `use('conversations')`. */
@@ -35,11 +36,14 @@ export type ConversationsApi = {
     rootConversationId: string;
     childConversationId?: string | undefined;
     rootRequestId?: string | undefined;
+    origin?:'owner'|'pulse';
   } | undefined>;
   /** Public IDs of direct child conversations registered under `parentConversationId`. */
   childrenOf(parentConversationId: string): Promise<string[]>;
   /** The public metadata of every conversation of the owner's, the archived ones included; children are not listed. */
   list(): Promise<ConversationMetadata[]>;
+  exploration(input:{conversationId:string;cwd:string;title:string}):Promise<Conversation>;
+  appendExploration(input:{conversationId:string;requestId:string;message:string}):ReturnType<Conversation['submit']>;
   workspaces():Promise<(ConversationMetadata&{origin?:'owner'|'pulse'})[]>;
   /**
    * The owner's and Wivyn's messages in the entries after `after`, oldest first, and the last entry read, so an index
@@ -47,7 +51,7 @@ export type ConversationsApi = {
    */
   messages(conversationId: string, after?: number): Promise<{ messages: ConversationMessage[]; last: number | undefined }>;
   /** The public ID of every conversation of the owner's; read inside `tx` when given, so a check and a write share one commit. */
-  ids(tx?: Tx): Promise<string[]>;
+  ids(tx?: Tx, options?:{includeExploration?:boolean}): Promise<string[]>;
   /** The conversation's admitted request IDs, oldest first. */
   requestIds(conversationId: string): Promise<string[]>;
   /** The conversation's turns, oldest first: each admitted message and how it settled. */
@@ -87,7 +91,7 @@ export type ConversationsApi = {
   /** Called after the first message of a conversation that still has the default title is admitted. Returns its removal. */
   onFirstMessage(listener: (conversationId: string, message: string) => void): () => void;
   /** Called when one of the owner's conversations starts or stops working, its subagents included. Returns its removal. */
-  onWorking(listener: (conversationId: string, working: boolean) => void): () => void;
+  onWorking(listener: (conversationId: string, working: boolean, activity?:WorkingActivity) => void): () => void;
   /**
    * Make `native`, a conversation a Module has just created in `tx` for one of its calls, a child of `parent`: it gets a
    * public ID and `title`, and its first message is recorded under `requestId`, so its transcript reads like any other.
@@ -110,7 +114,7 @@ declare module '../../runtime/module.js' {
 export default defineModule(ctx => {
   const projects = projectList(join(ctx.home, 'projects.json'), ctx.now);
   const firstMessage = new Set<(conversationId: string, message: string) => void>();
-  const workingListeners = new Set<(conversationId: string, working: boolean) => void>();
+  const workingListeners = new Set<(conversationId: string, working: boolean, activity?:WorkingActivity) => void>();
   let mutations = Promise.resolve();
   let creations = Promise.resolve();
   let stopped = false;
@@ -132,8 +136,9 @@ export default defineModule(ctx => {
   const changed = (conversationId: string) => ctx.emit('changed', { conversationId });
   const registry = async () => RegistrySchema.parse(await harness().snapshot(Registry, context));
   const publicEntry = ({ nativeId: _nativeId, parent: _parent, origin: _origin, ...entry }: Entry) => ConversationMetadataSchema.parse(entry);
-  /** The owner's conversations: every one but the children. */
-  const owned = async () => (await registry()).conversations.filter(entry => !entry.parent);
+  /** Roots retain pulse sessions for internal recovery and evidence, while owner lists omit them. */
+  const roots = async () => (await registry()).conversations.filter(entry => !entry.parent);
+  const owned = async () => (await roots()).filter(entry => entry.origin !== 'pulse');
 
   /** A conversation by public ID. A child is found only for reading (`children`); the owner never acts on one. */
   async function find(conversationId: string, children = false) {
@@ -203,7 +208,7 @@ export default defineModule(ctx => {
    */
   async function configureAll(previousThinking?: ReadonlyMap<string, ThinkingLevel>) {
     const handles: Conversation[] = [];
-    for (const entry of await owned()) {
+    for (const entry of await roots()) {
       const { conversation } = await find(entry.conversationId);
       if ((await ledger(conversation)).conversationId !== entry.conversationId) throw new Error('invalid_ledger_mapping');
       await configureOne(conversation, previousThinking);
@@ -385,6 +390,7 @@ export default defineModule(ctx => {
       if (!prior) await waiting.drop(input.requestId);
       throw error;
     }
+    for(const listener of workingListeners)listener(input.conversationId,true,{origin:entry.origin??'owner',ownerMessage:true});
     // A message the model already has is not read again: Pi Durable admits a request ID once.
     if (!await submitted(conversation, input.requestId)) {
       await conversation.submit({ type: 'input', content: await contentOf(entry, input.requestId, input.message, input.images ?? [], input.files ?? []), requestId: input.requestId }, context);
@@ -410,7 +416,8 @@ export default defineModule(ctx => {
     working = next;
     for (const id of flipped) {
       changed(id);
-      for (const listener of workingListeners) listener(id, next.has(id));
+      const entry=(await registry()).conversations.find(entry=>entry.conversationId===id);
+      for (const listener of workingListeners) listener(id, next.has(id),{origin:entry?.origin??'owner'});
     }
   }
   async function rootOf(native: Conversation['id']) {
@@ -440,7 +447,7 @@ export default defineModule(ctx => {
     return {
       rootConversationId: rootEntry.conversationId,
       ...(selfEntry.parent ? { childConversationId: selfEntry.conversationId } : {}),
-      ...(rootRequestId ? { rootRequestId } : {}),
+      ...(rootRequestId ? { rootRequestId,origin:(await ledger(rootConv!)).requests.find(row=>row.requestId===rootRequestId)?.origin??'owner' as const } : {}),
     };
   }
 
@@ -478,17 +485,33 @@ export default defineModule(ctx => {
     api: {
       resolve: async conversationId => (await find(conversationId, true)).conversation,
       idOf: async native => (await registry()).conversations.find(entry => entry.nativeId === native)?.conversationId,
+      exploration: input => serialize(async()=>{
+        const existing=(await registry()).conversations.find(row=>row.conversationId===input.conversationId);
+        if(existing){if(existing.origin!=='pulse')throw new Error('exploration_identity_conflict');return (await find(input.conversationId)).conversation;}
+        const cwd=await projectDirectory(input.cwd),model=models().modelFor(undefined),thinkingLevel=models().thinkingFor(model);
+        const conversation=await harness().createConversation({ownership:{kind:'ownerless'},...(model?{agent:{model,thinkingLevel}}:{}),init:async(tx,nativeId)=>{
+          (await tx.doc(Admissions,nativeId)).conversationId=input.conversationId;
+          await configure(tx,nativeId,{cwd});
+          (await tx.doc(Registry)).conversations.push({...newEntry(input.conversationId,ctx.now()),title:ConversationTitleSchema.parse(input.title.slice(0,100)),project:{cwd,branch:null},origin:'pulse',nativeId});
+        }},context);
+        return conversation;
+      },'creations'),
+      async appendExploration({conversationId,requestId,message}){
+        const {entry,conversation}=await find(conversationId);if(entry.origin!=='pulse')throw new Error('not_exploration');
+        await conversation.commit(async tx=>{const doc=await tx.doc(Admissions,conversation.id);if(!doc.requests.some(row=>row.requestId===requestId))doc.requests.push({requestId,message,origin:'pulse'});},context);
+        return conversation.submit({type:'input',content:message,requestId},context);
+      },
       rootOf,
       activeTurnOf,
       childrenOf,
       list: async () => (await owned()).map(publicEntry),
-      workspaces: async () => (await owned()).map(entry=>({...publicEntry(entry),...entry.origin?{origin:entry.origin}:{}})),
+      workspaces: async () => (await roots()).map(entry=>({...publicEntry(entry),...entry.origin?{origin:entry.origin}:{}})),
       async messages(conversationId, after) {
         const { conversation } = await find(conversationId, true);
         const [entries, admitted] = await Promise.all([entriesOf(conversation, after), requests(conversation)]);
         return { messages: messagesOf(entries, admitted), last: entries.at(-1)?.id ?? after };
       },
-      ids: async tx => (tx ? RegistrySchema.parse(await tx.doc(Registry)) : await registry()).conversations.filter(entry => !entry.parent).map(entry => entry.conversationId),
+      ids: async (tx,options) => (tx ? RegistrySchema.parse(await tx.doc(Registry)) : await registry()).conversations.filter(entry => !entry.parent&&(options?.includeExploration||entry.origin!=='pulse')).map(entry => entry.conversationId),
       requestIds: async conversationId => (await ledger((await find(conversationId, true)).conversation)).requests.map(request => request.requestId),
       turns: async conversationId => (await requests((await find(conversationId, true)).conversation)).map(({ requestId, message, images, files, status }) => ({
         requestId,
@@ -498,13 +521,13 @@ export default defineModule(ctx => {
         status,
       })),
       async evidenceTurns(conversationId) {
-        const { conversation } = await find(conversationId, true);
-        const [entries, admitted] = await Promise.all([entriesOf(conversation), requests(conversation)]);
+        const { conversation,entry } = await find(conversationId, true);
+        const [entries, admitted,stored] = await Promise.all([entriesOf(conversation), requests(conversation),ledger(conversation)]);
         const messages = messagesOf(entries, admitted);
         return admitted.flatMap((request,index) => {
           if (request.entry === undefined) return [];
           const next = admitted.slice(index+1).find(r => r.entry !== undefined)?.entry ?? Infinity;
-          return [{requestId:request.requestId,entry:request.entry,owner:stripInner(request.message),wivyn:stripInner(messages.filter(m => m.role === 'wivyn' && m.entry >= request.entry! && m.entry < next).map(m => m.text).join('\n\n'))}];
+          return [{requestId:request.requestId,entry:request.entry,owner:stored.requests.find(row=>row.requestId===request.requestId)?.origin==='pulse'?'':stripInner(request.message),wivyn:stripInner(messages.filter(m => m.role === 'wivyn' && m.entry >= request.entry! && m.entry < next).map(m => m.text).join('\n\n'))}];
         });
       },
       async requestEntry(conversationId, requestId) {
@@ -532,7 +555,7 @@ export default defineModule(ctx => {
           const throughEntry = range.at(-1)?.id ?? request.entry;
           const text = messages.filter(m => m.entry >= request.entry! && m.entry <= throughEntry).map(m => m.text).join('\n');
           const wivyn = stripInner(messages.filter(m => m.entry >= request.entry! && m.entry <= throughEntry && m.role === 'wivyn').map(m => m.text).join('\n\n'));
-          result.push({ requestId: request.requestId, entry: request.entry, throughEntry, text, tokens: Buffer.byteLength(text, 'utf8'), owner: stripInner(request.message), wivyn, attachments: Boolean(request.images || request.files?.length) });
+          result.push({ requestId: request.requestId, entry: request.entry, throughEntry, text, tokens: Buffer.byteLength(text, 'utf8'), owner: stored.requests.find(row=>row.requestId===request.requestId)?.origin==='pulse'?'':stripInner(request.message), wivyn, attachments: Boolean(request.images || request.files?.length) });
         }
         return result;
       },
@@ -660,7 +683,9 @@ export default defineModule(ctx => {
         }
         // Also resubmit any registered child conversation whose first message never reached Pi Durable before a crash.
         for (const childEntry of (await registry()).conversations.filter(item => Boolean(item.parent))) {
-          const childFound = await find(childEntry.conversationId, true).catch(() => undefined);
+          const root=await rootOf(childEntry.nativeId as Conversation['id']);
+        if((await roots()).find(entry=>entry.conversationId===root)?.origin==='pulse')continue;
+        const childFound = await find(childEntry.conversationId, true).catch(() => undefined);
           if (!childFound) continue;
           for (const request of (await ledger(childFound.conversation)).requests) {
             if (request.inherited || await submitted(childFound.conversation, request.requestId)) continue;

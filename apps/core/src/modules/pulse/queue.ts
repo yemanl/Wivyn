@@ -43,7 +43,7 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
     if(stopped||!ctx.has('conversations'))return;
     const conversations=ctx.use('conversations');
     if (initial) {
-      for (const conversation of await conversations.list()) dirty.add(conversation.conversationId);
+      for (const conversation of await conversations.workspaces()) dirty.add(conversation.conversationId);
       initial = false;
     }
     const ids = [...dirty];
@@ -54,11 +54,11 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
       catch (error) { dirty.add(id); throw error; }
       if(stopped) return;
       transaction(db,()=>{
-        const pending=db.prepare("SELECT * FROM jobs WHERE conversation_id=? AND state IN ('pending','running') ORDER BY through_entry").all(id);
+        const pending=db.prepare("SELECT * FROM jobs WHERE kind='introspect' AND conversation_id=? AND state IN ('pending','running') ORDER BY through_entry").all(id);
         let last=Math.max(watermark(id),...pending.map(job=>Number(job.through_entry)));
         const fresh=runs.filter(run=>run.entry>last);
         for(const run of fresh){
-          const tail=db.prepare("SELECT * FROM jobs WHERE conversation_id=? AND state='pending' AND attempts=0 ORDER BY through_entry DESC LIMIT 1").get(id);
+          const tail=db.prepare("SELECT * FROM jobs WHERE kind='introspect' AND conversation_id=? AND state='pending' AND attempts=0 ORDER BY through_entry DESC LIMIT 1").get(id);
           const checkpoint=tail?JSON.parse(String(tail.checkpoint)) as {entries:number[];tokens:number}:null;
           if(tail&&checkpoint&&checkpoint.entries.length<MAX_TURNS&&checkpoint.tokens+run.tokens<=MAX_TOKENS){
             checkpoint.entries.push(run.entry);checkpoint.tokens+=run.tokens;
@@ -81,7 +81,7 @@ export function mindQueue(db:DatabaseSync,ctx:ModuleContext,builtin:readonly Min
     let processed=0;
     while(!stopped){
       const handlers=[...ctx.contributions('pulse.job'),...builtin];
-      const due=db.prepare("SELECT * FROM jobs WHERE state='pending' AND not_before<=? ORDER BY (kind='introspect') DESC,not_before,created_at,id").all(ctx.now()).find(job=>handlers.some(h=>h.kind===job.kind)&&!(job.kind==='sleep'&&db.prepare("SELECT 1 FROM jobs WHERE kind='introspect' AND state IN ('pending','running')").get())&&!db.prepare("SELECT 1 FROM jobs WHERE conversation_id=? AND state IN ('pending','running') AND through_entry<? LIMIT 1").get(String(job.conversation_id),Number(job.through_entry)));
+      const due=db.prepare("SELECT * FROM jobs WHERE state='pending' AND not_before<=? ORDER BY (kind='introspect') DESC,(kind='sleep') DESC,not_before,created_at,id").all(ctx.now()).find(job=>handlers.some(h=>h.kind===job.kind)&&!(job.kind==='sleep'&&db.prepare("SELECT 1 FROM jobs WHERE kind='introspect' AND state IN ('pending','running')").get())&&!db.prepare("SELECT 1 FROM jobs WHERE conversation_id=? AND state IN ('pending','running') AND through_entry<? LIMIT 1").get(String(job.conversation_id),Number(job.through_entry)));
       if(!due)break;
       const handler=handlers.find(h=>h.kind===due.kind)!;
       const id=String(due.id),conversationId=due.conversation_id===null?'':String(due.conversation_id);

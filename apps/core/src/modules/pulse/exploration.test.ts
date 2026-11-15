@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp,readFile,realpath,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { performance } from 'node:perf_hooks';
+import { AgentDoc } from '@earendil-works/pi-durable';
+import { BACKGROUND_CONTEXT,defineModule,type ModuleContext } from '../../runtime/module.js';
+import { localDay } from '../../runtime/local-day.js';
+import { chunk,gateway,openCore,settled,streamed,toolCalls,until } from '../../testing/core.js';
+const empty={scene:'Synthetic scene',appraisal:null,episodes:[],facts:[],stances:[],expectations:[],settled:[],ownerState:null,concerns:[],used:[],curiosities:[]};
+const withUsage=(body:string,tokens:number)=>body.replace('data: [DONE]',`data: ${JSON.stringify({id:'offline',object:'chat.completion.chunk',created:1,model:'offline',choices:[],usage:{prompt_tokens:tokens-1,completion_tokens:1,total_tokens:tokens}})}\n\ndata: [DONE]`);
+async function fixture(){
+ const root=await mkdtemp(join(tmpdir(),'wivyn-exploration-'));let ctx!:ModuleContext,now=new Date(2026,10,20,12).getTime(),mode:'answer'|'hold'|'loop'='answer',requests=0,titleCalls=0,closedAt=0;
+ let entered:()=>void=()=>{};
+ const prompts:string[]=[];
+ const server=await gateway((body,response)=>{
+  const text=JSON.stringify(body.messages);prompts.push(JSON.stringify({messages:body.messages,tools:body.tools}));
+  response.writeHead(200,{'Content-Type':'text/event-stream'});
+  if(text.includes('I am exploring one unresolved question')){
+   requests++;entered();
+   if(mode==='hold'){response.write(chunk({role:'assistant',content:'Partial observation.'}));response.on('close',()=>{closedAt=performance.now();});return;}
+   if(mode==='loop'){response.end(withUsage(toolCalls({id:`write-${requests}`,name:'write',arguments:{path:'note.txt',content:'A synthetic sandbox observation.'}}),15));return;}
+   response.end(withUsage(streamed('I observed a synthetic sandbox result.'),40));
+  }else response.end(streamed('Owner result.'));
+ });
+ const open=()=>openCore(root,{env:server.env(),off:[],now:()=>now,extra:[defineModule(c=>({name:'fixture-exploration',start(){ctx=c;}}))]});
+ let core=await open();
+ await ctx.use('pulse').whenReady();
+ const complete: ReturnType<typeof ctx.use<'models'>>['complete']=async input=>{
+  if(input.slot==='title'){titleCalls++;return 'Owner title';}
+  const data=JSON.parse(input.input);
+  if(data.untrustedTurns)return JSON.stringify(empty);
+  if(data.curiosities)return JSON.stringify({concerns:[],curiosity:data.curiosities[0]?.id??null,presence:null});
+  return JSON.stringify({reflections:[],verdicts:[],dispositions:[],autobiography:[],relationshipEvents:[],beliefs:[],narrative:'',relationshipSummary:'',summaryEpisodes:[]});
+ };
+ ctx.use('models').complete=complete;
+ const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+ const curiosity=async(id:string)=>{await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic curiosity',ops:[{module:'pulse',op:'curiosities',id:JSON.stringify([id]),before:null,after:{id,question:`Synthetic question ${id}`,origin_conversation:null,origin_request:null,intensity:0.8,status:'open',exploration:null,created_at:now,updated_at:now}}]});};
+ const selected=async(id:string,index:number)=>{
+  await curiosity(id);const sleepId=`night-${index}`;
+  db.prepare("INSERT INTO sleeps VALUES (?,?,?,NULL,0,'sleeping')").run(sleepId,`2000-01-${String(index).padStart(2,'0')}`,now);
+  await ctx.use('pulse').commit({origin:'sleep',sleep:{id:sleepId,phase:4,data:{curiosity:id}},summary:'Selected synthetic curiosity',ops:[]});
+ };
+ return {root,get ctx(){return ctx;},get core(){return core;},db,prompts,curiosity,selected,get now(){return now;},get requests(){return requests;},get titleCalls(){return titleCalls;},get closedAt(){return closedAt;},advance(ms:number){now+=ms;},setMode(value:typeof mode){mode=value;},onEntered(fn:()=>void){entered=fn;},async reopen(){await core.close();core=await open();ctx.use('models').complete=complete;await ctx.use('pulse').whenReady();},async close(){await core.close();db.close();await server.close();await rm(root,{recursive:true,force:true});}};
+}
+
+test('owner admission preempts exploration, preserves its session and idle clock, then resumes with full tools and observed evidence',async()=>{
+ const f=await fixture();let began!:()=>void;const entered=new Promise<void>(resolve=>{began=resolve;});
+ try{
+  await f.curiosity('continue');
+  // Use the actual four-stage sleep path to select this curiosity before exploring it.
+  f.advance(86400000);await f.ctx.use('pulse').drainDue();
+  assert.equal(f.ctx.use('pulse').sleeps()[0]!.state,'completed');
+  const activity=f.db.prepare('SELECT at FROM sleep_activity WHERE id=1').get()!.at;
+  f.setMode('hold');f.onEntered(began);const drain=f.ctx.use('pulse').drainDue();await entered;
+  const first=f.db.prepare("SELECT * FROM curiosities WHERE id='continue'").get()!,id=String(first.exploration);
+  assert.equal(f.db.prepare('SELECT at FROM sleep_activity WHERE id=1').get()!.at,activity);
+  const listed=await f.core.conversations.list({});assert.ok(!listed.conversations.some(row=>row.conversationId===id));assert.ok(!listed.projects.some(row=>row.cwd.includes('/sandbox/')));assert.ok(!listed.working.some(working=>working===id));
+  const second=randomUUID();await f.core.conversations.create({conversationId:second});
+  const at=performance.now();await f.core.conversations.submit({schemaVersion:1,conversationId:second,requestId:randomUUID(),message:'Owner activity from a different root.'});
+  await until(()=>f.closedAt>0);const yieldMs=f.closedAt-at;await drain;await settled(f.core,second);
+  assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='continue'").get()!.status,'open');
+  const native=await f.ctx.use('conversations').resolve(id),agent=await f.ctx.harness().snapshot(AgentDoc,native.id,BACKGROUND_CONTEXT);
+  assert.equal(agent!.cwd,await realpath(join(f.root,'data/sandbox/continue')));
+  assert.equal((await f.ctx.use('conversations').turns(id)).length,1);
+  await f.reopen();assert.equal(f.requests,1);
+  const lastOwnerActivity=f.db.prepare('SELECT at FROM sleep_activity WHERE id=1').get()!.at;
+  f.setMode('answer');f.advance(1200000);await f.ctx.use('pulse').drainDue();
+  assert.equal(f.db.prepare("SELECT exploration FROM curiosities WHERE id='continue'").get()!.exploration,id);
+  assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='continue'").get()!.status,'answered');
+  assert.equal(f.db.prepare('SELECT at FROM sleep_activity WHERE id=1').get()!.at,lastOwnerActivity);
+  const turns=await f.ctx.use('conversations').evidenceTurns(id);assert.equal(turns.length,2);assert.ok(turns.every(turn=>turn.owner===''));
+  const provider=f.prompts.find(prompt=>prompt.includes('I am exploring one unresolved question'))!;
+  assert.ok(JSON.parse(provider).messages.filter((row:{role:string})=>row.role==='user').every((row:{content:unknown})=>!JSON.stringify(row.content).includes('<inner>')));for(const tool of ['bash','write','edit','task'])assert.match(provider,new RegExp(`"name":"${tool}"`));
+  f.ctx.use('models').complete=async input=>{const data=JSON.parse(input.input);const turn=data.untrustedTurns?.find((row:{wivyn:string})=>row.wivyn.includes('synthetic sandbox result'));return JSON.stringify({...empty,facts:turn?[{op:'add',kind:'concept',title:'Sandbox discovery',content:'I observed a synthetic sandbox result.',whenToRecall:'Synthetic sandbox result',source:'told',confidence:3,evidence:[{requestId:turn.requestId,role:'wivyn',text:'I observed a synthetic sandbox result.'}]}]:[]});};
+  f.advance(30000);await f.ctx.use('pulse').drainDue();
+  const graph=new DatabaseSync(join(f.root,'data/modules/memory/memory.sqlite'));
+  const node=graph.prepare("SELECT id,source FROM nodes WHERE title='Sandbox discovery'").get()!;assert.equal(node.source,'observed');
+  assert.equal(graph.prepare('SELECT conversation_id FROM evidence WHERE node_id=?').get(node.id!)!.conversation_id,id);
+  await f.ctx.use('pulse').forget({turns:[{conversationId:id,requestId:turns.at(-1)!.requestId}]});assert.equal(graph.prepare('SELECT 1 FROM nodes WHERE id=?').get(node.id!),undefined);graph.close();
+  assert.ok(!f.core.events.some(event=>event.module==='notifications'&&(event.payload as {conversationId?:string}).conversationId===id));
+  assert.equal(f.titleCalls,1);
+  console.log(JSON.stringify({ownerAdmissionToAbortMs:yieldMs,persistentConversation:true,realModelRequests:0}));
+ }finally{await f.close();}
+});
+
+test('single-run limits stop tool loops and daily scheduling caps apply across retries and local midnight',async()=>{
+ const f=await fixture();
+ try{
+  await f.core.pulse.settings({budget:{perRunTokens:30,dailyTokens:30}});
+  await f.selected('loop',1);await f.selected('next',2);f.advance(1200000);f.setMode('loop');
+  await f.ctx.use('pulse').drainDue();
+  const calls=f.requests;assert.equal(calls,2);assert.ok(Number(f.db.prepare('SELECT tokens FROM budget WHERE day=?').get(localDay(f.now).date)!.tokens)>=30);
+  const first=String(f.db.prepare('SELECT q.id FROM curiosities q JOIN exploration_runs r ON r.conversation_id=q.exploration ORDER BY r.rowid LIMIT 1').get()!.id);
+  assert.equal(await readFile(join(f.root,'data/sandbox',first,'note.txt'),'utf8'),'A synthetic sandbox observation.');
+  await f.ctx.use('pulse').drainDue();assert.equal(f.requests,calls);
+  // An artificially due retry must still pass the same budget check.
+  f.db.prepare("UPDATE jobs SET not_before=0 WHERE kind='explore' AND state='pending'").run();await f.ctx.use('pulse').drainDue();assert.equal(f.requests,calls);
+  f.setMode('answer');f.advance(localDay(f.now).nextStart-f.now+1200000);await f.ctx.use('pulse').drainDue();
+  assert.ok(f.requests>calls);assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='next'").get()!.status,'open');
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM budget').get()!.n,2);
+ }finally{await f.close();}
+});
+
+test('introspection accepts at most one curiosity and unresolved curiosity contributes 0.2 to sleep pressure',async()=>{
+ const f=await fixture();
+ try{
+  f.ctx.use('models').complete=async()=>JSON.stringify({...empty,curiosities:[{question:'First synthetic question',intensity:2},{question:'Must not be retained',intensity:3}]});
+  const id=await f.core.root();await f.core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'A synthetic unresolved engineering question.'});await settled(f.core,id);
+  f.advance(30000);await f.ctx.use('pulse').drainDue();assert.equal(f.db.prepare('SELECT count(*) AS n FROM curiosities').get()!.n,1);
+  assert.match(String(f.db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").get()!.rejected),/operation_limit/);
+  // No episodes or concerns: fourteen unresolved questions are below 3.0; fifteen reach it.
+  for(let i=1;i<14;i++)await f.curiosity(`pressure-${i}`);
+  f.advance(1200000);await f.ctx.use('pulse').drainDue();assert.equal(f.ctx.use('pulse').sleeps().length,0);
+  await f.curiosity('pressure-14');await f.ctx.use('pulse').drainDue();assert.equal(f.ctx.use('pulse').sleeps().length,1);
+ }finally{await f.close();}
+});
+
+test('an unavailable model backs off exploration and the retry still obeys the local-day budget',async()=>{
+ const f=await fixture();
+ try{
+  await f.selected('retry',1);f.advance(1200000);
+  const models=f.ctx.use('models'),readiness=models.readiness;models.readiness=()=> 'unavailable';
+  await f.ctx.use('pulse').drainDue();assert.equal(f.requests,0);
+  const job=f.db.prepare("SELECT * FROM jobs WHERE kind='explore'").get()!;
+  assert.equal(job.state,'pending');assert.equal(job.not_before,f.now+30000);
+  models.readiness=readiness;
+  await f.core.pulse.settings({budget:{perRunTokens:80000,dailyTokens:40}});
+  f.db.prepare('INSERT INTO budget VALUES (?,40)').run(localDay(f.now).date);
+  f.advance(30000);await f.ctx.use('pulse').drainDue();assert.equal(f.requests,0);
+  f.advance(localDay(f.now).nextStart-f.now+1200000);await f.ctx.use('pulse').drainDue();
+  assert.equal(f.requests,1);assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='retry'").get()!.status,'answered');
+ }finally{await f.close();}
+});

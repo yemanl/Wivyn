@@ -32,6 +32,7 @@ export default defineModule(ctx => {
   async function turnOf(native: ConversationId) {
     const turn = await ctx.use('conversations').activeTurnOf(native);
     if (!turn?.rootRequestId || turn.childConversationId) return undefined;
+    if((await ctx.use('conversations').workspaces()).some(row=>row.conversationId===turn.rootConversationId&&row.origin==='pulse'))return undefined;
     return { conversationId: turn.rootConversationId, requestId: turn.rootRequestId };
   }
 
@@ -63,7 +64,8 @@ export default defineModule(ctx => {
     description: 'Announces finished, failed and waiting turns of the owner\'s conversations for system notifications.',
     wraps: [{ all: true, wrap: (tool: ModuleTool) => tool.name === ASK_TOOL || tool.name === PLAN_TOOL ? announced(tool) : tool }],
     start() {
-      unsubscribe = ctx.use('conversations').onWorking((conversationId, working) => {
+      unsubscribe = ctx.use('conversations').onWorking((conversationId, working, activity) => {
+        if(activity?.origin==='pulse')return;
         if (working) {
           startedAt.set(conversationId, ctx.now());
           return;

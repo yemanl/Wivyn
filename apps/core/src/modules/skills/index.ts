@@ -57,7 +57,7 @@ export default defineModule(async ctx => {
     if (options?.cwd) return options.cwd;
     if (options?.conversationId && ctx.has('conversations')) {
       try {
-        const convs = await ctx.use('conversations').list();
+        const convs = await ctx.use('conversations').workspaces();
         const target = convs.find(c => c.conversationId === options.conversationId);
         if (target?.project?.cwd) return target.project.cwd;
       } catch {

@@ -21,7 +21,7 @@ export function memoryTools(database: () => DatabaseSync, ctx: ModuleContext, lo
         if(!active?.rootRequestId||active.childConversationId)throw new Error('root_owner_turn_required');
         const turn={conversationId:active.rootConversationId,requestId:active.rootRequestId};
         const turns=await conversations.evidenceTurns(turn.conversationId);
-        const listed=await conversations.list();
+        const listed=await conversations.workspaces();
         context.abortSignal?.throwIfAborted();
         const summary=`memory_${kind} ${api.taskId}:${api.callId}`;
         const prior=db.prepare("SELECT id,ops,rejected FROM changesets WHERE origin='tool' AND summary=?").get(summary);
