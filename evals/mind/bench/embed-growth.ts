@@ -1,0 +1,35 @@
+import { mkdtemp,rm,stat,writeFile } from 'node:fs/promises';
+import { tmpdir,cpus,totalmem,release } from 'node:os';
+import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { openMemoryStore,memoryTables } from '../../../apps/core/src/modules/memory/store.js';
+import { memoryEmbeddings } from '../../../apps/core/src/modules/memory/embeddings.js';
+import { nodeRow } from '../../../apps/core/src/testing/memory-node.js';
+import { openEmotionStore } from '../../../apps/core/src/modules/emotion/store.js';
+import { openSelfStore } from '../../../apps/core/src/modules/self/store.js';
+import { openMindStore } from '../../../apps/core/src/runtime/mind-store.js';
+import { rowParticipant } from '../../../apps/core/src/runtime/mind-rows.js';
+import { LOG_SCHEMA,mindLog } from '../../../apps/core/src/modules/pulse/log.js';
+import { QUEUE_SCHEMA,mindQueue } from '../../../apps/core/src/modules/pulse/queue.js';
+import { WORKSPACE_SCHEMA } from '../../../apps/core/src/modules/pulse/introspection.js';
+import { REWIND_SCHEMA } from '../../../apps/core/src/modules/pulse/rewind.js';
+import { cueJobs,CUE_JOB_INDEX_SCHEMA } from '../../../apps/core/src/modules/pulse/embeddings.js';
+import type { ModuleContext } from '../../../apps/core/src/runtime/module.js';
+const root=await mkdtemp(join(tmpdir(),'wivyn-embed-growth-')),now=1794672000000,nodes=10000,dimensions=1536;
+let memory=await openMemoryStore(join(root,'memory'),()=>now);
+const path=join(root,'pulse.sqlite'),journal=await openMindStore(path,[LOG_SCHEMA,QUEUE_SCHEMA,WORKSPACE_SCHEMA,REWIND_SCHEMA,CUE_JOB_INDEX_SCHEMA]);
+const emotion=await openEmotionStore(join(root,'emotion'),()=>now),self=await openSelfStore(join(root,'self'),()=>now),pulse=(await rowParticipant(journal,'pulse',{},()=>now)).participant;
+try{
+ const columns=memoryTables.nodes.columns,insert=memory.db.prepare(`INSERT INTO nodes(${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')})`);
+ memory.db.exec('BEGIN');for(let i=0;i<nodes;i++){const row=nodeRow(String(i).padStart(5,'0'),{kind:'concept',title:`Synthetic cue ${i}`,when_to_recall:'Shared synthetic cue'});insert.run(...columns.map(key=>row[key as keyof typeof row] as string|number|null));}memory.db.exec('COMMIT');memory.close();memory=await openMemoryStore(join(root,'memory'),()=>now);
+ const embeddings=await memoryEmbeddings(memory),participants=[memory.participant,emotion.participant,self.participant,pulse];
+ let embeddingRequests=0;
+ const services={memory:embeddings,models:{embeddingModel:()=>({fingerprint:'synthetic-1536'}),embed:async(texts:readonly string[])=>{embeddingRequests++;return texts.map(()=>Array.from({length:dimensions},()=>1/Math.sqrt(dimensions)));}},conversations:{list:async()=>[],settledRuns:async()=>[],onWorking:()=>()=>{}}};
+ const ctx={now:()=>now,has:(name:string)=>name in services,use:(name:keyof typeof services)=>services[name],contributions:()=>[]} as unknown as ModuleContext;
+ const log=mindLog(journal,()=>participants,()=>now),cues=cueJobs(journal,ctx,log),queue=mindQueue(journal,ctx,[cues.handler],cues.scan);
+ const size=async()=>{journal.exec('PRAGMA wal_checkpoint(TRUNCATE)');return (await stat(path)).size;};
+ const beforeBytes=await size(),start=performance.now();await queue.start();await queue.drainDue();const elapsedMs=performance.now()-start;await queue.stop();
+ const afterBytes=await size();
+ const result={machine:{cpu:cpus()[0]?.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},method:'10k synthetic nodes, 1536-dimensional identical fake embeddings through production cue job/queue and all four real row participants. Node seeding excluded. WAL fully checkpointed/truncated before each pulse.sqlite file-size measurement. Includes cache embedding and 80k journaled similar_cue edges; no network/provider or channel paths.',nodes,dimensions,embeddingRequests,realModelRequests:0,elapsedMs,beforeBytes,afterBytes,growthBytes:afterBytes-beforeBytes,vectors:Number(memory.db.prepare('SELECT count(*) AS n FROM cue_embeddings').get()!.n),edges:Number(memory.db.prepare("SELECT count(*) AS n FROM edges WHERE kind='similar_cue'").get()!.n),changesets:Number(journal.prepare('SELECT count(*) AS n FROM changesets').get()!.n),vectorJournalOperations:Number(journal.prepare("SELECT count(*) AS n FROM changesets,json_each(changesets.ops) op WHERE json_extract(op.value,'$.op')='cue_embeddings'").get()!.n)};
+ await writeFile(process.argv[2]??'/tmp/wivyn-embed-growth.json',JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));await log.close();
+}finally{memory.close();emotion.close();self.close();journal.close();await rm(root,{recursive:true,force:true});}

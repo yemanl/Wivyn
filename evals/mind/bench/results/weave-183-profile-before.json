@@ -1,0 +1,150 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "method": "1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.",
+  "results": [
+    {
+      "maxCursorMs": 12.914999999993597,
+      "gc": {
+        "count": 973,
+        "maxMs": 2.420083999633789,
+        "overlapWorst": []
+      },
+      "eventLoopDelay": {
+        "maxMs": 13.697023,
+        "p50Ms": 0.998911,
+        "p95Ms": 1.061887,
+        "p99Ms": 1.075199
+      },
+      "worstGap": {
+        "start": 114361.672917,
+        "end": 114374.654958,
+        "duration": 12.982040999995661
+      },
+      "identical": false,
+      "single": false,
+      "nodes": 10000,
+      "dimensions": 1536,
+      "elapsedMs": 131047.67379100001,
+      "maxEventLoopGapMs": 12.982040999995661,
+      "maxCommitMs": 0,
+      "changesets": 0,
+      "operations": 0,
+      "sources": 10000,
+      "edges": 0,
+      "opLimit": 16,
+      "passes": true
+    },
+    {
+      "maxCursorMs": 0.054124999995110556,
+      "gc": {
+        "count": 66,
+        "maxMs": 1.1060409545898438,
+        "overlapWorst": [
+          {
+            "start": 133950.490083,
+            "duration": 0.16862499713897705
+          }
+        ]
+      },
+      "eventLoopDelay": {
+        "maxMs": 4.263935,
+        "p50Ms": 0.884735,
+        "p95Ms": 2.428927,
+        "p99Ms": 3.131391
+      },
+      "worstGap": {
+        "start": 133948.693417,
+        "end": 133953.823333,
+        "duration": 5.129916000005323
+      },
+      "identical": false,
+      "single": true,
+      "nodes": 10000,
+      "dimensions": 1536,
+      "elapsedMs": 172.36529200000223,
+      "maxEventLoopGapMs": 5.129916000005323,
+      "maxCommitMs": 1.1985419999982696,
+      "changesets": 1,
+      "operations": 1,
+      "sources": 1,
+      "edges": 1,
+      "opLimit": 16,
+      "passes": true
+    },
+    {
+      "maxCursorMs": 2.3919170000008307,
+      "gc": {
+        "count": 260,
+        "maxMs": 5.681374967098236,
+        "overlapWorst": []
+      },
+      "eventLoopDelay": {
+        "maxMs": 11.747327,
+        "p50Ms": 1.098751,
+        "p95Ms": 1.993727,
+        "p99Ms": 4.036607
+      },
+      "worstGap": {
+        "start": 142871.970917,
+        "end": 142879.92075,
+        "duration": 7.949832999991486
+      },
+      "identical": true,
+      "single": false,
+      "nodes": 10000,
+      "dimensions": 1536,
+      "elapsedMs": 12286.201459000004,
+      "maxEventLoopGapMs": 7.949832999991486,
+      "maxCommitMs": 7.8712499999965075,
+      "changesets": 10000,
+      "operations": 80000,
+      "sources": 10000,
+      "edges": 80000,
+      "opLimit": 16,
+      "passes": true
+    },
+    {
+      "maxCursorMs": 0.0625,
+      "gc": {
+        "count": 13,
+        "maxMs": 1.6271250247955322,
+        "overlapWorst": [
+          {
+            "start": 148966.41975,
+            "duration": 0.10862499475479126
+          }
+        ]
+      },
+      "eventLoopDelay": {
+        "maxMs": 3.178495,
+        "p50Ms": 0.830975,
+        "p95Ms": 2.410495,
+        "p99Ms": 3.010559
+      },
+      "worstGap": {
+        "start": 148963.559375,
+        "end": 148966.622083,
+        "duration": 3.062707999983104
+      },
+      "identical": true,
+      "single": true,
+      "nodes": 10000,
+      "dimensions": 1536,
+      "elapsedMs": 152.09270800001104,
+      "maxEventLoopGapMs": 3.062707999983104,
+      "maxCommitMs": 1.7891250000102445,
+      "changesets": 1,
+      "operations": 8,
+      "sources": 1,
+      "edges": 79992,
+      "opLimit": 16,
+      "passes": true
+    }
+  ]
+}

@@ -35,7 +35,7 @@ export function rowMerkle(db:DatabaseSync,tables:Record<string,RowTable>){
   for(let i=BUCKETS-1;i;i--)tree[i]=pair(tree[i*2]!,tree[i*2+1]!);
   return digest();
  }
- function digest(){return Buffer.concat([Buffer.from('merkle-v2:'),tree[1]!]);}
+ function digest(){return Buffer.concat([Buffer.from('merkle-v3:'),tree[1]!]);}
  async function rebuildAsync(){
   for(const entries of buckets)entries.clear();
   let started=performance.now();

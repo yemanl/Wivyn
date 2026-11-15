@@ -35,7 +35,6 @@ export const memoryTables = {
   triggers: config(['term','node_id'], 'term node_id'),
   evidence: config(['node_id','conversation_id','request_id','role','start'], 'node_id conversation_id request_id role quote start end'),
   tombstones: config(['id'], 'id scope spans created_at'),
-  cue_embeddings: { ...config(['node_id'], 'node_id model dims vector text_hash'), blobs: ['vector','text_hash'] },
 };
 export const memoryOp = (table: keyof typeof memoryTables, after: MindValue, before: MindValue = null): Op => {
   const row = (after ?? before) as Record<string, MindValue>;
@@ -45,7 +44,7 @@ export function nodeFromRow(row: Record<string, unknown>): MemoryNode {
   return Object.fromEntries(Object.entries(row).map(([k,v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), k === 'rewound' ? Boolean(v) : k === 'recent_access' ? JSON.parse(String(v)) : v])) as MemoryNode;
 }
 export async function openMemoryStore(directory: string, now: () => number) {
-  const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA, `CREATE TABLE evidence_order(conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY(conversation_id,request_id));`, 'ALTER TABLE tombstones DROP COLUMN simhash;', "CREATE INDEX cue_edges_kind ON edges(kind,src); CREATE INDEX cue_vectors_model ON cue_embeddings(model,node_id);"]);
+  const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA, `CREATE TABLE evidence_order(conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY(conversation_id,request_id));`, 'ALTER TABLE tombstones DROP COLUMN simhash;', "CREATE INDEX cue_edges_kind ON edges(kind,src); CREATE INDEX cue_vectors_model ON cue_embeddings(model,node_id);", "CREATE TRIGGER nodes_cue_delete AFTER DELETE ON nodes BEGIN DELETE FROM cue_embeddings WHERE node_id=old.id; END;"]);
   const triggers = new TriggerIndex();
   const listeners = new Set<(ops: readonly Op[]) => void>();
   function update(ops: readonly Op[]) {
@@ -59,6 +58,10 @@ export async function openMemoryStore(directory: string, now: () => number) {
   for (const row of db.prepare('SELECT * FROM triggers').all()) triggers.update(String(row.term), String(row.node_id), true);
   triggers.build();
   const base = await rowParticipant(db, 'memory', memoryTables, now, update);
+  const apply=base.participant.apply,conflicts=base.participant.conflicts;
+  // Immutable historical vector rows are retired derivations; new proposals still reject the unknown operation.
+  base.participant.apply=record=>apply({...record,ops:record.ops.filter(op=>op.op!=='cue_embeddings')});
+  base.participant.conflicts=record=>conflicts({...record,ops:record.ops.filter(op=>op.op!=='cue_embeddings')});
   db.exec(`CREATE TRIGGER IF NOT EXISTS nodes_index_delete AFTER DELETE ON nodes BEGIN
     DELETE FROM nodes_fts WHERE rowid=old.rowid; DELETE FROM nodes_bi WHERE rowid=old.rowid; END;`);
   // The SQL function keeps derived indexes in the same transaction, including validation savepoints.

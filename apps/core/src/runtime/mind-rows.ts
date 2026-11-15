@@ -88,7 +88,7 @@ export async function rowParticipant(db: DatabaseSync, name: MindModule, tables:
       // A later dependent row must also prevent removal of the row it references.
       for (const op of ops) if (op.before === null && op.after !== null && !rejected.some(r => r.op === op)) {
         const row = op.after as Record<string, MindValue>;
-        for (const { name: dependent } of db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all()) {
+        for (const dependent of Object.keys(tables)) {
           const foreign = db.prepare(`PRAGMA foreign_key_list("${String(dependent).replaceAll('"', '""')}")`).all();
           for (const fk of foreign.filter(fk => fk.table === op.op)) {
             const references = db.prepare(`SELECT * FROM "${String(dependent).replaceAll('"', '""')}" WHERE "${String(fk.from)}"=?`).all(row[String(fk.to)] as SQLInputValue);

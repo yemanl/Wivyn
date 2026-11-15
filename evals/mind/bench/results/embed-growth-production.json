@@ -1,0 +1,22 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "method": "10k synthetic nodes, 1536-dimensional identical fake embeddings through production cue job/queue and all four real row participants. Node seeding excluded. WAL fully checkpointed/truncated before each pulse.sqlite file-size measurement. Includes cache embedding and 80k journaled similar_cue edges; no network/provider or channel paths.",
+  "nodes": 10000,
+  "dimensions": 1536,
+  "embeddingRequests": 625,
+  "realModelRequests": 0,
+  "elapsedMs": 11839.518875,
+  "beforeBytes": 86016,
+  "afterBytes": 22704128,
+  "growthBytes": 22618112,
+  "vectors": 10000,
+  "edges": 80000,
+  "changesets": 10000,
+  "vectorJournalOperations": 0
+}

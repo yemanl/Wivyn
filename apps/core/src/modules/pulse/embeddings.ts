@@ -30,15 +30,17 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof 
     const model=progress.model;
     const current=()=>models.embeddingModel()?.fingerprint??null;
     const active=()=>{job.signal.throwIfAborted();return current()===model;};
-    const checkpoint=()=>db.prepare('UPDATE jobs SET checkpoint=?,phase=?,updated_at=? WHERE id=?').run(JSON.stringify(progress),progress.cursor,ctx.now(),job.id);
+    const writeCheckpoint=db.prepare('UPDATE jobs SET checkpoint=?,phase=?,updated_at=? WHERE id=?');
+    const checkpoint=()=>writeCheckpoint.run(JSON.stringify(progress),progress.cursor,ctx.now(),job.id);
     if(!active())return;
     // Full tasks visit every source; only incremental tasks need a durable changed-ID list.
     if(progress.full&&progress.changed.length){progress.changed=[];checkpoint();}
     if(progress.stage==='cleanup'){
       while(active()){
-        const ops=memory.clearCuePlan(model,CUE_OP_LIMIT);
-        if(!ops.length)break;
-        log.commit({origin:'tool',summary:'Removed obsolete cue derivations',ops});
+        const ops=memory.clearCueEdges(CUE_OP_LIMIT);
+        const removed=memory.clearCueVectors(model,CUE_OP_LIMIT);
+        if(!ops.length&&!removed)break;
+        if(ops.length)log.commit({origin:'tool',summary:'Removed obsolete cue derivations',ops});
         await yieldLoop();
       }
       if(!active()||model===null)return;
@@ -54,8 +56,7 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeof 
         const vectors=await models.embed(batch.map(cue=>cue.text),job.signal);
         if(!active())return;
         if(!vectors)throw new Error('embedding_unavailable');
-        const ops=memory.embedPlan({model,values:batch.map((cue,index)=>({nodeId:cue.nodeId,textHash:cue.textHash,vector:vectors[index]!})),now:ctx.now()});
-        if(ops.length)log.commit({origin:'tool',summary:'Embedded node titles and recall cues',ops});
+        await memory.writeCueVectors({model,values:batch.map((cue,index)=>({nodeId:cue.nodeId,textHash:cue.textHash,vector:vectors[index]!})),now:ctx.now()},job.signal);
         await yieldLoop();
       }
       if(!active())return;

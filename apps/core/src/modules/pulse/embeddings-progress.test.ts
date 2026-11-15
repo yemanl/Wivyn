@@ -20,11 +20,9 @@ async function fixture(){
  const op=(kind:string,id:string,after:Op['after']):Op=>({module:'memory',op:kind,id:JSON.stringify([id]),before:null,after});
  const memory={
   cues:()=>[...items.values()],hasCueData:()=>graph.size>0||[...items.values()].some(i=>i.embedded),
-  clearCuePlan:(current:string|null,limit:number)=>[
-   ...[...graph].flatMap(([src,neighbors])=>neighbors.map(dst=>op('clear-edge',src+'>'+dst,null))),
-   ...[...items.values()].filter(i=>i.embedded&&i.embedded.model!==current).map(i=>op('clear-vector',i.nodeId,null)),
-  ].slice(0,limit),
-  embedPlan:({model,values}:{model:string;values:readonly {nodeId:string;textHash:string;vector:readonly number[]}[]})=>values.map(value=>op('vector',value.nodeId,{model,textHash:value.textHash,vector:[...value.vector]})),
+  clearCueEdges:(limit:number)=>[...[...graph].flatMap(([src,neighbors])=>neighbors.map(dst=>op('clear-edge',src+'>'+dst,null)))].slice(0,limit),
+  clearCueVectors:(current:string|null,limit:number)=>{const rows=[...items.values()].filter(i=>i.embedded&&i.embedded.model!==current).slice(0,limit);for(const item of rows)item.embedded=null;return rows.length;},
+  writeCueVectors:async({model,values}:{model:string;values:readonly {nodeId:string;textHash:string;vector:readonly number[]}[]})=>{for(const value of values)items.get(value.nodeId)!.embedded={model,textHash:value.textHash,vector:[...value.vector]};return values.length;},
   async *weaveBatches({nodeIds,after}:{nodeIds:readonly string[]|null;after:string|null}){
    for(const id of nodeIds??[...items.keys()]){
     if(after!==null&&id<=after)continue;

@@ -1,7 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir, cpus, release, totalmem } from 'node:os';
 import { join } from 'node:path';
-import { performance } from 'node:perf_hooks';
+import { performance,PerformanceObserver,monitorEventLoopDelay } from 'node:perf_hooks';
 import { setImmediate as yieldLoop } from 'node:timers/promises';
 import { openMemoryStore, memoryTables } from '../../../apps/core/src/modules/memory/store.js';
 import { memoryEmbeddings } from '../../../apps/core/src/modules/memory/embeddings.js';
@@ -41,21 +42,27 @@ for(const identical of [false,true]){
    const cue=embeddings.cues()[0]!;
    if(single){
     const vector=identical?Array.from({length:dimensions},()=>-1/Math.sqrt(dimensions)):(()=>{const bytes=Buffer.from(store.db.prepare('SELECT vector FROM cue_embeddings ORDER BY node_id LIMIT 1 OFFSET 1').get()!.vector as Uint8Array);return Array.from({length:dimensions},(_,d)=>bytes.readFloatLE(d*4));})();
-    log.commit({origin:'tool',summary:'Synthetic changed vector outside weave timer',ops:embeddings.embedPlan({model:'synthetic-1536',values:[{nodeId:cue.nodeId,textHash:cue.textHash,vector}],now})});
+    await embeddings.writeCueVectors({model:'synthetic-1536',values:[{nodeId:cue.nodeId,textHash:cue.textHash,vector}],now},new AbortController().signal);
    }
-   let measuring=true,previous=performance.now(),maxGap=0,commitMax=0,changesets=0,operations=0,sources=0;
-   async function observe(){while(measuring){await yieldLoop();const at=performance.now();maxGap=Math.max(maxGap,at-previous);previous=at;}}
+   let measuring=true,previous=performance.now(),maxGap=0,commitMax=0,cursorMax=0,changesets=0,operations=0,sources=0;
+   const gaps:{start:number;end:number;duration:number}[]=[],gc:{start:number;duration:number}[]=[];
+   const gcObserver=new PerformanceObserver(list=>{for(const entry of list.getEntries())gc.push({start:entry.startTime,duration:entry.duration});});gcObserver.observe({entryTypes:['gc']});
+   const delay=monitorEventLoopDelay({resolution:1});delay.enable();
+   async function observe(){while(measuring){await yieldLoop();const at=performance.now();if(at-previous>maxGap){maxGap=at-previous;gaps.push({start:previous,end:at,duration:at-previous});}previous=at;}}
+   const writeCursor=journal.prepare('UPDATE jobs SET phase=?,checkpoint=? WHERE id=?');
    const jobId=`${identical}-${single}`;journal.prepare("INSERT INTO jobs VALUES (?,'embed',NULL,NULL,NULL,?,'running',0,?,?,?)").run(jobId,JSON.stringify({model:'synthetic-1536',cursor:null}),now,now,now);
    const observer=observe(),start=performance.now();
    for await(const batch of embeddings.weaveBatches({model:'synthetic-1536',nodeIds:single?[cue.nodeId]:null,after:null,now,signal:new AbortController().signal})){
     if(batch.ops.length>16)throw new Error('operation_limit');
     if(batch.ops.length){const at=performance.now();const committed=log.commit({origin:'tool',summary:'Synthetic bounded cue weave',ops:batch.ops});commitMax=Math.max(commitMax,performance.now()-at);if(committed.rejected.length)throw new Error('rejected_weave');changesets++;operations+=batch.ops.length;}
-    journal.prepare('UPDATE jobs SET phase=?,checkpoint=? WHERE id=?').run(batch.cursor,JSON.stringify({model:'synthetic-1536',cursor:batch.cursor}),jobId);
+    const cursorStart=performance.now();writeCursor.run(batch.cursor,JSON.stringify({model:'synthetic-1536',cursor:batch.cursor}),jobId);cursorMax=Math.max(cursorMax,performance.now()-cursorStart);
     sources++;if(!single&&sources%1000===0)console.error(`progress identical=${identical} sources=${sources}/${nodes}`);
    }
    const elapsedMs=performance.now()-start;await yieldLoop();measuring=false;await observer;
-   const result={identical,single,nodes,dimensions,elapsedMs,maxEventLoopGapMs:maxGap,maxCommitMs:commitMax,changesets,operations,sources,edges:Number(store.db.prepare("SELECT count(*) AS n FROM edges WHERE kind='similar_cue'").get()!.n),opLimit:16,passes:maxGap<50};results.push(result);console.log(JSON.stringify(result));
+   delay.disable();gcObserver.disconnect();
+   const worst=gaps.at(-1);
+   const result={maxCursorMs:cursorMax,gc:{count:gc.length,maxMs:Math.max(0,...gc.map(entry=>entry.duration)),overlapWorst:worst?gc.filter(entry=>entry.start<worst.end&&entry.start+entry.duration>worst.start):[]},eventLoopDelay:{maxMs:delay.max/1e6,p50Ms:delay.percentile(50)/1e6,p95Ms:delay.percentile(95)/1e6,p99Ms:delay.percentile(99)/1e6},worstGap:worst,identical,single,nodes,dimensions,elapsedMs,maxEventLoopGapMs:maxGap,maxCommitMs:commitMax,changesets,operations,sources,edges:Number(store.db.prepare("SELECT count(*) AS n FROM edges WHERE kind='similar_cue'").get()!.n),opLimit:16,passes:maxGap<50};results.push(result);console.log(JSON.stringify(result));
   }
  }finally{store.close();emotion.close();self.close();journal.close();await rm(root,{recursive:true,force:true});}
 }
-await writeFile(process.argv[2]??'/tmp/wivyn-weave.json',JSON.stringify({machine:{cpu:cpus()[0]!.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},method:'1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.',results},null,2)+'\n');
+await writeFile(process.argv[2]??'/tmp/wivyn-weave.json',JSON.stringify({source:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),machine:{cpu:cpus()[0]!.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},method:'1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.',results},null,2)+'\n');

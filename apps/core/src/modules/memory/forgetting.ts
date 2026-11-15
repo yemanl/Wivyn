@@ -15,7 +15,7 @@ export function forgetting(store: MemoryStore) {
     const ids=new Set(selected.map(row=>String(row.id)));
     const tombstones=[memoryOp('tombstones',{id:randomUUID(),scope:'nodeId' in target?'node':'turns',spans:JSON.stringify(positions.map(turn=>[turn.conversationId,turn.requestId])),created_at:now})];
     const ops: Op[] = [...tombstones];
-    for (const table of ['edges','triggers','evidence','cue_embeddings'] as const) {
+    for (const table of ['edges','triggers','evidence'] as const) {
       for (const row of store.db.prepare(`SELECT * FROM ${table}`).all()) {
         if (table === 'edges' ? ids.has(String(row.src)) || ids.has(String(row.dst)) : ids.has(String(row.node_id))) ops.push(memoryOp(table, null, row as never));
       }
