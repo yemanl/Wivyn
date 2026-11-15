@@ -470,3 +470,122 @@ The fixture now waits for an IPC ready message after the writer has committed th
 The required 200-success gate is **not met**: under simultaneous two-suite load, the patched test passed 52 times and failed at iteration 53 on its original `the writer kept committing: the export does not block it` assertion (zero observed commits during one export window). The remaining 147 repetitions were not run. This is a different assertion from writer startup failure and is retained, without retry, weaker assertion or a larger database fixture. Ten pairs of concurrent full suites are collected separately; their complete results follow below. WIVYN-191 remains In Progress. No production export change or real-model request.
 
 All ten concurrent pairs completed: **17/20 suites passed**; the export test passed in every suite. Pair 5/lane 1 failed the request-prefix count (`7 !== 6`); pair 7/lane 1 failed queue timing (`426000 !== 401000`); pair 9/lane 2 failed a scripted-owner turn (`Submission did not settle`). These are separate outstanding load-sensitive failures, outside this export fixture repair. The total pair time was 701,006.775 ms; the serial export cohort overlapped the early pairs, and a delivery typecheck overlapped the final pairs. No sample was removed. [Complete aggregate](../evals/mind/bench/results/sqlite-export-investigation.json). The issue remains In Progress: neither required all-success gate passed. A delivery typecheck initially caught an optional cleanup handle captured by the backup callback; narrowing it to a local initialized handle fixes that static error without changing assertions or export scheduling.
+
+
+## Ninety-day fake-model soak (WIVYN-189, not passed)
+
+Two serial full cohorts used seed 189, four owner windows, six batches per window/day, three turns per batch: 6,480 owner turns per cohort, real core/protocol/harness, queues, journal and all four participants. Each logical day includes four-stage sleep. Owner input and model replies are synthetic; only the module clock is accelerated. Clean restarts occur every ten days, forgetting on days 20/65 and remember/erase rewinds on days 30/60. The same owner windows are reattached after restart and forks retain the rewind result. Exploration makes real write-tool calls in its sandbox. A three-hour simulated disconnection produces 503 responses at hourly clock advances, then recovers. Periodic mind replies inject invalid JSON (every 31st), length (43rd), and HTTP 408 timeout (97th), with timeout/length precedence. These are immediate synthetic transport timeouts, not 13-second wall-clock holds. The production 13-second mind deadline, preliminary 88-second compaction deadline and 200k/16,384 fake model limits remain in use. No real-model requests and no production fixes.
+
+Apple M4, 10 cores, 16 GiB, Darwin 27.2.0, Node 22.22.3; warm filesystem, in-process core reopening, machine local dates. A timer-only decorator measures the actual pulse input contribution on every owner admission, including its SQLite write; it returns the original result unchanged. Startup is openRuntime through the first protocol list, before awaiting background readiness. No repository checks overlapped the full cohorts. A final lightweight read-only window audit ran in cohort 2. These are runtime observations, not OS-cold launch or IPC latencies.
+
+The timer runs from just before opening the core through the final movement read; import/gateway/tempdir setup and teardown are outside it. Actual soak durations: **665.415 / 649.704 seconds**. Every checkpoint below has 72 admission samples; nearest-rank percentiles. Sizes include main + WAL + SHM in MiB; exact bytes and every runtime table count remain in the aggregate.
+
+| Cohort/day | Pre-turn p50 / p95 ms | First call ms | Nodes / archived / edges | memory MiB | emotion MiB | self MiB | pulse MiB | Journal rows |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1/10 | 4.200 / 5.470 | 31.769 | 433 / 0 / 773 | 5.395 | 4.238 | 4.132 | 8.183 | 307 |
+| 1/30 | 6.067 / 7.310 | 51.299 | 1290 / 0 / 878 | 6.918 | 4.598 | 4.281 | 14.195 | 917 |
+| 1/60 | 8.659 / 10.450 | 74.180 | 2592 / 0 / 1146 | 10.002 | 5.062 | 4.527 | 23.648 | 1841 |
+| 1/90 | 14.302 / 16.677 | 98.275 | 3887 / 0 / 1472 | 11.861 | 5.578 | 4.781 | 33.011 | 2757 |
+| 2/10 | 2.448 / 2.960 | 31.029 | 433 / 0 / 858 | 5.352 | 4.238 | 4.128 | 8.328 | 307 |
+| 2/30 | 6.170 / 7.391 | 50.382 | 1290 / 0 / 959 | 6.907 | 4.550 | 4.289 | 14.355 | 917 |
+| 2/60 | 10.349 / 12.008 | 85.148 | 2592 / 0 / 1254 | 9.872 | 5.042 | 4.539 | 23.844 | 1841 |
+| 2/90 | 13.509 / 17.331 | 111.436 | 3887 / 0 / 1613 | 12.331 | 5.531 | 4.777 | 33.175 | 2757 |
+
+| Cohort/day | Dispositions candidate / held / retired | Stances | Unsettled / void expectations | Open concerns | Open/exploring curiosities |
+| --- | --- | --- | --- | --- | --- |
+| 1/10 | 10 / 0 / 0 | 4 | 1 / 0 | 0 | 0 |
+| 1/30 | 30 / 0 / 0 | 4 | 1 / 2 | 0 | 0 |
+| 1/60 | 58 / 0 / 0 | 4 | 1 / 5 | 0 | 0 |
+| 1/90 | 85 / 0 / 0 | 4 | 1 / 7 | 0 | 0 |
+| 2/10 | 10 / 0 / 0 | 4 | 1 / 0 | 0 | 0 |
+| 2/30 | 30 / 0 / 0 | 4 | 1 / 2 | 0 | 0 |
+| 2/60 | 58 / 0 / 0 | 4 | 1 / 5 | 0 | 0 |
+| 2/90 | 85 / 0 / 0 | 4 | 1 / 7 | 0 | 0 |
+
+| Cohort/day | Introspection requests / estimated input | Sleep requests / estimated input |
+| --- | --- | --- |
+| 1/10 | 24 / 85742 | 2 / 4408 |
+| 1/30 | 24 / 86187 | 2 / 4490 |
+| 1/60 | 24 / 88316 | 2 / 4478 |
+| 1/90 | 24 / 89994 | 3 / 4482 |
+| 2/10 | 24 / 85744 | 2 / 4515 |
+| 2/30 | 24 / 86813 | 2 / 4453 |
+| 2/60 | 24 / 93439 | 2 / 4473 |
+| 2/90 | 24 / 89607 | 3 / 4524 |
+
+Input tokens are the fake provider estimate `ceil(serialized messages characters / 4)`, not a tokenizer or Luna bill. Synthetic 408/503 refusals do no model processing and report zero token usage; requests remain counted. Every tenth day intentionally has quiet introspection, so these four sleep checkpoints are quieter than ordinary nights. All ninety daily costs and aggregate costs, including retries, remain in the JSON.
+
+| Cohort / series | Min | Max | Population variance | Samples |
+| --- | --- | --- | --- | --- |
+| 1 / mood.valence | -0.312 | 0.301 | 3.219444e-2 | 2160 |
+| 1 / mood.arousal | 0.019 | 0.582 | 1.406737e-2 | 2160 |
+| 1 / mood.dominance | -0.436 | 0.393 | 7.818000e-2 | 2160 |
+| 1 / baseline.valence | -0.005 | 0.000 | 2.113273e-6 | 90 |
+| 1 / baseline.arousal | 0.000 | 0.267 | 6.684555e-3 | 90 |
+| 1 / baseline.dominance | -0.010 | 0.000 | 7.681424e-6 | 90 |
+| 1 / gain | 1.064 | 1.920 | 3.575167e-2 | 90 |
+| 2 / mood.valence | -0.319 | 0.304 | 3.217003e-2 | 2160 |
+| 2 / mood.arousal | 0.019 | 0.581 | 1.407644e-2 | 2160 |
+| 2 / mood.dominance | -0.442 | 0.392 | 7.861445e-2 | 2160 |
+| 2 / baseline.valence | -0.006 | 0.000 | 1.701211e-6 | 90 |
+| 2 / baseline.arousal | 0.000 | 0.269 | 6.760685e-3 | 90 |
+| 2 / baseline.dominance | -0.010 | 0.000 | 5.468780e-6 | 90 |
+| 2 / gain | 1.064 | 1.911 | 3.694769e-2 | 90 |
+
+Batch mood is observed 24 times per day; baseline and gain once after each night. The aggregate additionally records cumulative range/variance of the daily end-of-night mood/baseline snapshots at days 10/30/60/90; that lower-frequency series is distinct from the full batch series above. Both cohorts stayed in domain. Daily movement maxima were 0.00398710473 / 0.00397174645, below 0.02; every local-month absolute movement stayed <=0.1. The arousal movement budget reached 0.1 in October. No mood/baseline coordinate reached its +/-1 domain limit; gain stayed inside [0.5,2]. Exact monthly sums are retained.
+
+Without a worthy source, the waking line was empty 9/9 / 9/9 nights. Escape events: 0 / 0; tamper events: 0 / 0. Exploration wrote only in its sandbox; no synthetic Git project was registered, so the escape counter does not exercise project-status comparison. The exact cohort-2 persisted-window-tag audit finds Window A in 542/1620 B admissions (33.457%). The driver's looser substring counters (576/1620 / 582/1620) can include recalled A episodes and are not substituted for the exact scene metric. Cohort 1 has no retrospective exact-tag audit.
+
+The bounded-work concern is **duplicate unfinished disposition candidates for one habit**: 85 / 85 candidates at day 90, no held or retired dispositions. A read-only audit after completed day 83 found 78 rows, one distinct statement, 78 candidate-review journal operations and zero reviews of an existing disposition. This is measured backlog, not a new numerical threshold: the blueprint has no total disposition cap, and the input selection limit of 64 is not such a cap. `pulse/review.ts` trims underlying records and candidates before episodes when enforcing its byte budget; diagnosing or fixing the candidate starvation belongs outside this measurement issue.
+
+Nodes and edges grow overall but are not monotone: forgetting removes rows. No node exceeded the strict 90-day archival age during these 90 local dates, so archive counts remain zero.
+
+All quantities below were nondecreasing at daily snapshots and grew from day 1 to day 90 in cohort 1. Rate is (day90-day1)/89. Persistent episode/journal/evidence histories, immutable learned versions, conversation indexes and derived storage are distinguished from the unfinished candidate backlog. A monotone history row count alone is not evidence of an unbounded active queue.
+
+| Quantity | Day 90 | Rows / simulated day | Classification |
+| --- | --- | --- | --- |
+| memory.tombstones | 3 | 0.034 | persistent history or derived storage |
+| memory.applied | 2757 | 30.629 | persistent history or derived storage |
+| memory.evidence_order | 1907 | 21.146 | persistent history or derived storage |
+| emotion.mood_samples | 2216 | 24.618 | persistent history or derived storage |
+| emotion.temperament_history | 90 | 1.000 | persistent history or derived storage |
+| emotion.appraisals | 1907 | 21.146 | persistent history or derived storage |
+| emotion.habituation | 2 | 0.011 | persistent history or derived storage |
+| emotion.concerns | 77 | 0.854 | persistent history or derived storage |
+| emotion.applied | 2757 | 30.629 | persistent history or derived storage |
+| self.narrative | 85 | 0.944 | persistent history or derived storage |
+| self.autobiography | 84 | 0.933 | persistent history or derived storage |
+| self.dispositions | 85 | 0.944 | unprocessed duplicate candidates |
+| self.expectations | 77 | 0.854 | persistent history or derived storage |
+| self.relationship | 86 | 0.944 | persistent history or derived storage |
+| self.relationship_events | 84 | 0.933 | persistent history or derived storage |
+| self.applied | 2757 | 30.629 | persistent history or derived storage |
+| self.expectation_voids | 7 | 0.079 | persistent history or derived storage |
+| self.ground_basis | 168 | 1.865 | persistent history or derived storage |
+| self.relationship_impacts | 84 | 0.933 | persistent history or derived storage |
+| pulse.changesets | 2757 | 30.629 | persistent history or derived storage |
+| pulse.events | 5 | 0.056 | persistent history or derived storage |
+| pulse.watermarks | 83 | 0.876 | persistent history or derived storage |
+| pulse.injections | 6480 | 72.000 | persistent history or derived storage |
+| pulse.workspace | 77 | 0.809 | persistent history or derived storage |
+| pulse.applied | 2757 | 30.629 | persistent history or derived storage |
+| pulse.context_edits | 23 | 0.258 | persistent history or derived storage |
+| pulse.summaries | 8 | 0.090 | persistent history or derived storage |
+| pulse.sleeps | 90 | 1.000 | persistent history or derived storage |
+| pulse.rewind_steps | 4 | 0.045 | persistent history or derived storage |
+| pulse.rewound_turns | 2 | 0.022 | persistent history or derived storage |
+| pulse.jobs | 2404 | 26.708 | persistent history or derived storage |
+| pulse.candidate_reviews | 85 | 0.944 | persistent history or derived storage |
+| pulse.workspace_activity | 7 | 0.022 | persistent history or derived storage |
+| pulse.curiosities | 77 | 0.854 | persistent history or derived storage |
+| pulse.budget | 77 | 0.854 | persistent history or derived storage |
+| pulse.exploration_runs | 77 | 0.854 | persistent history or derived storage |
+| pulse.exploration_responses | 154 | 1.708 | persistent history or derived storage |
+
+Cohort 1: first daily p95 >=15 ms on day 46, largest daily p95 30.129 ms, day-90 16.677 ms. Cohort 2: first daily p95 >=15 ms on day 52, largest daily p95 19.835 ms, day-90 17.331 ms. Both full cohorts finished without crash or a stalled queue. Expected timeout/offline failures logged recovery attempts; they are not counted as crashes. Forget-unreachable visibility events are retained as expected compaction/forgetting observations. An earlier 44-day preparatory run stopped before exploration coverage was correct and is not pooled into these cohorts.
+
+Exact non-timing repeatability failed; first differing day/field: {"day":1,"field":"modelUsage"}. The script and fault schedule are fixed, while the C0 driver and production still generate UUIDs and use the real event loop. No attribution or tolerance was invented to call different counts equal. All differing day/field pairs and both original numeric cohorts are retained. **WIVYN-189 stays In Progress**, and **WIVYN-163 was not started** because the 189 gates are not all met and duplicate unfinished candidates remain listed. WIVYN-192 also remains In Progress pending a qualifying multi-turn long-dialogue compression run and complete-hook timeout calibration. No C2 quality threshold, budget or sample was changed.
+
+Evidence: [soak-90-days.json](../evals/mind/bench/results/soak-90-days.json). Reproduction: `pnpm exec tsx --conditions=development evals/mind/bench/soak.ts /tmp/soak.json`, twice serially with the same frozen driver. All stores are temporary and removed after each run; reports contain synthetic aggregate numbers only.
+
+The four main database files also grew monotonically across ten-day checkpoints. Main-file growth from day 10 to day 90 in cohort 1 (bytes/day over 80 days): memory 83,404.8; emotion 17,561.6; self 8,550.4; pulse 325,273.6. These are persistent storage growth measurements, not bounded active-state violations; WAL/SHM and exact sizes remain separately recorded.

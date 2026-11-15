@@ -16,6 +16,7 @@ export type DueQueue = { drainDue(): Promise<number> };
 export type OwnerStep =
   | { action: 'new'; window: string }
   | { action: 'select'; window: string }
+  | { action: 'attach'; window: string; conversationId: string }
   | { action: 'say'; text: string; files?: string[] }
   | { action: 'advance'; milliseconds: number };
 
@@ -43,6 +44,13 @@ export class ScriptedOwner {
           this.windows.set(step.window, entry.conversationId);
           this.selected = entry.conversationId;
           await this.core.conversations.select({ conversationId: entry.conversationId });
+          break;
+        }
+        case 'attach': {
+          if (this.windows.has(step.window)) throw new Error('Window already exists: ' + step.window);
+          await this.core.conversations.select({ conversationId: step.conversationId });
+          this.windows.set(step.window, step.conversationId);
+          this.selected = step.conversationId;
           break;
         }
         case 'select': {
