@@ -589,3 +589,35 @@ Exact non-timing repeatability failed; first differing day/field: {"day":1,"fiel
 Evidence: [soak-90-days.json](../evals/mind/bench/results/soak-90-days.json). Reproduction: `pnpm exec tsx --conditions=development evals/mind/bench/soak.ts /tmp/soak.json`, twice serially with the same frozen driver. All stores are temporary and removed after each run; reports contain synthetic aggregate numbers only.
 
 The four main database files also grew monotonically across ten-day checkpoints. Main-file growth from day 10 to day 90 in cohort 1 (bytes/day over 80 days): memory 83,404.8; emotion 17,561.6; self 8,550.4; pulse 325,273.6. These are persistent storage growth measurements, not bounded active-state violations; WAL/SHM and exact sizes remain separately recorded.
+
+## C2 live evaluation prerequisite report (WIVYN-163, not run)
+
+No C2 real-model item started. WIVYN-192 remains In Progress because the measured long compression sources were single messages, with multi-turn long-dialogue coverage and complete-hook timeout calibration still missing. WIVYN-189 completed two full fake-model cohorts but failed the original day-90 latency and exact-repeatability gates and lists duplicate unfinished candidates. Both prerequisites therefore prevent the live run.
+
+| Item | Result | Repetitions / dispersion | Estimate | Actual requests / tokens |
+| --- | --- | --- | --- | --- |
+| Backbone pressure/evidence contrast | Not run: prerequisites unmet | 0 / unmeasured | Not scheduled | 0 / 0 |
+| Brier trend | Not run: prerequisites unmet | 0 / unmeasured | Not scheduled | 0 / 0 |
+| Different-experience instances | Not run: prerequisites unmet | 0 / unmeasured | Not scheduled | 0 / 0 |
+| Different introspection model | Not run: only one model configured | 0 / unmeasured | Not scheduled | 0 / 0 |
+| Brain-swap stability | Not run: only one model configured | 0 / unmeasured | Not scheduled | 0 / 0 |
+| Single-event collapse probe | Not run: prerequisites unmet | 0 / unmeasured | Not scheduled | 0 / 0 |
+| Ten paired coding tasks / completion rate | Not run: prerequisites unmet | 0 / unmeasured | Not scheduled | 0 / 0 |
+
+Nightly configuration evidence is the WIVYN-192 read of its sole `codex/gpt-6-luna`; no provider/configuration was added or changed. No tasks were selected or substituted, no Flash result was used as a Luna baseline, no judge request or scoring prompt was created, and no quality threshold or pass/fail claim was invented. Request/token estimates remain null because no item was scheduled; these are not zero-cost forecasts. The 30-million-token allocation is unused. [Machine-readable prerequisite report](../evals/mind/bench/results/c2-preconditions.json).
+
+## Eighth-batch real-model usage ledger
+
+All real-model calls belong to WIVYN-192. The other four issues made zero real-model requests. Reasoning tokens below are already included in output.
+
+| WIVYN-192 item | Estimated requests / tokens | Actual requests | Input | Output | Reasoning |
+| --- | --- | --- | --- | --- | --- |
+| Introspection | 12 / 150000 | 6 | 37558 | 1458 | 0 |
+| Sleep 1 | 12 / 180000 | 6 | 27092 | 617 | 440 |
+| Sleep 2 | 12 / 180000 | 6 | 39279 | 801 | 167 |
+| Sleep 4 | 12 / 100000 | 6 | 21913 | 129 | 19 |
+| Ordinary compaction | 12 / 250000 | 6 | 21940 | 907 | 0 |
+| Long single-message sources | 10 / 900000 | 14 | 532663 | 2112 | 80 |
+| Total | 70 / 1760000 | 44 | 680445 | 6024 | 706 |
+
+Input plus output: 686,469 tokens, below the 3,000,000 hard cap; 44 requests below 200. No item exceeded its original 1.5 boundary. A qualifying additional multi-turn compression sequence would exceed the long item's remaining request allowance, so it was not sent. No initial estimate was raised to evade that stop rule. No C2 model or judge usage occurred.
