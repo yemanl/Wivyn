@@ -66,3 +66,4 @@ for(const identical of [false,true]){
  }finally{store.close();emotion.close();self.close();journal.close();await rm(root,{recursive:true,force:true});}
 }
 await writeFile(process.argv[2]??'/tmp/wivyn-weave.json',JSON.stringify({source:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),machine:{cpu:cpus()[0]!.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},method:'1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.',results},null,2)+'\n');
+if(results.some(result=>(result as {passes:boolean}).passes===false))process.exitCode=1;

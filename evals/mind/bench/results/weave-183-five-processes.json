@@ -1,0 +1,997 @@
+{
+  "reason": "Final a3df7c8 main after the midnight-DST fix. Five sequential independent processes; all 20 loads pass the unchanged <50 ms max-heartbeat gate.",
+  "gateMs": 50,
+  "realModelRequests": 0,
+  "processCount": 5,
+  "loadCount": 20,
+  "allPassed": true,
+  "runs": [
+    {
+      "process": 1,
+      "source": "a3df7c8b7103e3a94fff30276c7933f0ff2a7eb8",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "ram": 17179869184,
+        "release": "27.2.0",
+        "node": "v22.22.3"
+      },
+      "method": "1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.",
+      "results": [
+        {
+          "maxCursorMs": 4.88408299999719,
+          "gc": {
+            "count": 316,
+            "maxMs": 1.6805419921875,
+            "overlapWorst": [
+              {
+                "start": 1081.620417,
+                "duration": 0.6777080297470093
+              },
+              {
+                "start": 1082.300917,
+                "duration": 0.08979099988937378
+              },
+              {
+                "start": 1082.530667,
+                "duration": 0.2599579691886902
+              },
+              {
+                "start": 1089.705917,
+                "duration": 0.9308329820632935
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 7.471103,
+            "p50Ms": 2.510847,
+            "p95Ms": 4.157439,
+            "p99Ms": 4.653055
+          },
+          "worstGap": {
+            "start": 1073.971833,
+            "end": 1091.090833,
+            "duration": 17.118999999999915
+          },
+          "identical": false,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 50782.998333,
+          "maxEventLoopGapMs": 17.118999999999915,
+          "maxCommitMs": 0,
+          "changesets": 0,
+          "operations": 0,
+          "sources": 10000,
+          "edges": 0,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.05358400000113761,
+          "gc": {
+            "count": 16,
+            "maxMs": 0.964667022228241,
+            "overlapWorst": [
+              {
+                "start": 51866.906167,
+                "duration": 0.22337502241134644
+              },
+              {
+                "start": 51867.193167,
+                "duration": 0.09491604566574097
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 7.614463,
+            "p50Ms": 1.216511,
+            "p95Ms": 1.947647,
+            "p99Ms": 4.341759
+          },
+          "worstGap": {
+            "start": 51858.579792,
+            "end": 51873.718292,
+            "duration": 15.138500000000931
+          },
+          "identical": false,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 146.41091600000073,
+          "maxEventLoopGapMs": 15.138500000000931,
+          "maxCommitMs": 1.9216250000026776,
+          "changesets": 1,
+          "operations": 1,
+          "sources": 1,
+          "edges": 1,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 3.1355420000036247,
+          "gc": {
+            "count": 242,
+            "maxMs": 6.747416019439697,
+            "overlapWorst": [
+              {
+                "start": 52957.64275,
+                "duration": 1.2981669902801514
+              },
+              {
+                "start": 52959.055583,
+                "duration": 0.3118339776992798
+              },
+              {
+                "start": 52959.724333,
+                "duration": 0.7367500066757202
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 11.059199,
+            "p50Ms": 1.035263,
+            "p95Ms": 1.839103,
+            "p99Ms": 3.467263
+          },
+          "worstGap": {
+            "start": 52947.290792,
+            "end": 52966.509625,
+            "duration": 19.218832999998995
+          },
+          "identical": true,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 10952.366917,
+          "maxEventLoopGapMs": 19.218832999998995,
+          "maxCommitMs": 9.367958000002545,
+          "changesets": 10000,
+          "operations": 80000,
+          "sources": 10000,
+          "edges": 80000,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.04158299999835435,
+          "gc": {
+            "count": 11,
+            "maxMs": 1.5625,
+            "overlapWorst": [
+              {
+                "start": 63909.917708,
+                "duration": 1.2125840187072754
+              },
+              {
+                "start": 63911.133375,
+                "duration": 0.12329202890396118
+              },
+              {
+                "start": 63911.345958,
+                "duration": 0.22666698694229126
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 7.929855,
+            "p50Ms": 0.850431,
+            "p95Ms": 2.414591,
+            "p99Ms": 4.222975
+          },
+          "worstGap": {
+            "start": 63902.252417,
+            "end": 63918.367125,
+            "duration": 16.114707999993698
+          },
+          "identical": true,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 145.1238330000051,
+          "maxEventLoopGapMs": 16.114707999993698,
+          "maxCommitMs": 1.8631660000028205,
+          "changesets": 1,
+          "operations": 8,
+          "sources": 1,
+          "edges": 79992,
+          "opLimit": 16,
+          "passes": true
+        }
+      ],
+      "maxEventLoopGapMs": 19.218832999998995,
+      "measuredWorkloadTotalMs": 62026.89999900001
+    },
+    {
+      "process": 2,
+      "source": "a3df7c8b7103e3a94fff30276c7933f0ff2a7eb8",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "ram": 17179869184,
+        "release": "27.2.0",
+        "node": "v22.22.3"
+      },
+      "method": "1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.",
+      "results": [
+        {
+          "maxCursorMs": 4.5555830000012065,
+          "gc": {
+            "count": 317,
+            "maxMs": 2.6025829911231995,
+            "overlapWorst": [
+              {
+                "start": 1080.133292,
+                "duration": 0.6390830278396606
+              },
+              {
+                "start": 1080.775542,
+                "duration": 0.0878329873085022
+              },
+              {
+                "start": 1080.979792,
+                "duration": 0.265874981880188
+              },
+              {
+                "start": 1081.678417,
+                "duration": 2.6025829911231995
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 8.269823,
+            "p50Ms": 2.488319,
+            "p95Ms": 4.139007,
+            "p99Ms": 4.624383
+          },
+          "worstGap": {
+            "start": 1072.114167,
+            "end": 1091.016042,
+            "duration": 18.901875000000018
+          },
+          "identical": false,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 50159.719292,
+          "maxEventLoopGapMs": 18.901875000000018,
+          "maxCommitMs": 0,
+          "changesets": 0,
+          "operations": 0,
+          "sources": 10000,
+          "edges": 0,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.03191700000024866,
+          "gc": {
+            "count": 16,
+            "maxMs": 0.8989999890327454,
+            "overlapWorst": [
+              {
+                "start": 51241.288792,
+                "duration": 0.20775002241134644
+              },
+              {
+                "start": 51241.498667,
+                "duration": 0.07954204082489014
+              },
+              {
+                "start": 51241.628917,
+                "duration": 0.19395798444747925
+              },
+              {
+                "start": 51248.40075,
+                "duration": 0.7445420026779175
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 5.820415,
+            "p50Ms": 1.027583,
+            "p95Ms": 1.892351,
+            "p99Ms": 5.259263
+          },
+          "worstGap": {
+            "start": 51233.63375,
+            "end": 51249.288875,
+            "duration": 15.655124999997497
+          },
+          "identical": false,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 139.78399999999965,
+          "maxEventLoopGapMs": 15.655124999997497,
+          "maxCommitMs": 1.7937090000050375,
+          "changesets": 1,
+          "operations": 1,
+          "sources": 1,
+          "edges": 1,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 2.3506670000060694,
+          "gc": {
+            "count": 245,
+            "maxMs": 3.5787500143051147,
+            "overlapWorst": [
+              {
+                "start": 52358.741875,
+                "duration": 0.5964999794960022
+              },
+              {
+                "start": 52359.654917,
+                "duration": 0.09954202175140381
+              },
+              {
+                "start": 52359.85025,
+                "duration": 0.2685420513153076
+              },
+              {
+                "start": 52363.665959,
+                "duration": 0.6863750219345093
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 6.254591,
+            "p50Ms": 1.026047,
+            "p95Ms": 1.848319,
+            "p99Ms": 3.381247
+          },
+          "worstGap": {
+            "start": 52349.896584,
+            "end": 52367.604167,
+            "duration": 17.707582999995793
+          },
+          "identical": true,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 10845.916083000004,
+          "maxEventLoopGapMs": 17.707582999995793,
+          "maxCommitMs": 6.200166999995417,
+          "changesets": 10000,
+          "operations": 80000,
+          "sources": 10000,
+          "edges": 80000,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.02658299999893643,
+          "gc": {
+            "count": 9,
+            "maxMs": 1.1566250324249268,
+            "overlapWorst": [
+              {
+                "start": 63205.88125,
+                "duration": 0.8479170203208923
+              },
+              {
+                "start": 63206.73225,
+                "duration": 0.09108400344848633
+              },
+              {
+                "start": 63206.899084,
+                "duration": 0.2318750023841858
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 6.795263,
+            "p50Ms": 0.807935,
+            "p95Ms": 2.336767,
+            "p99Ms": 4.227071
+          },
+          "worstGap": {
+            "start": 63198.35875,
+            "end": 63213.66,
+            "duration": 15.301250000004075
+          },
+          "identical": true,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 142.7879580000008,
+          "maxEventLoopGapMs": 15.301250000004075,
+          "maxCommitMs": 1.8902909999960684,
+          "changesets": 1,
+          "operations": 8,
+          "sources": 1,
+          "edges": 79992,
+          "opLimit": 16,
+          "passes": true
+        }
+      ],
+      "maxEventLoopGapMs": 18.901875000000018,
+      "measuredWorkloadTotalMs": 61288.207333000006
+    },
+    {
+      "process": 3,
+      "source": "a3df7c8b7103e3a94fff30276c7933f0ff2a7eb8",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "ram": 17179869184,
+        "release": "27.2.0",
+        "node": "v22.22.3"
+      },
+      "method": "1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.",
+      "results": [
+        {
+          "maxCursorMs": 37.89662500000122,
+          "gc": {
+            "count": 319,
+            "maxMs": 2.48370897769928,
+            "overlapWorst": []
+          },
+          "eventLoopDelay": {
+            "maxMs": 40.599551,
+            "p50Ms": 2.506751,
+            "p95Ms": 4.157439,
+            "p99Ms": 4.648959
+          },
+          "worstGap": {
+            "start": 31940.73,
+            "end": 31981.337917,
+            "duration": 40.60791700000118
+          },
+          "identical": false,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 50358.13783299999,
+          "maxEventLoopGapMs": 40.60791700000118,
+          "maxCommitMs": 0,
+          "changesets": 0,
+          "operations": 0,
+          "sources": 10000,
+          "edges": 0,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.052083000002312474,
+          "gc": {
+            "count": 14,
+            "maxMs": 1.0722090005874634,
+            "overlapWorst": [
+              {
+                "start": 51461.536792,
+                "duration": 0.22462499141693115
+              },
+              {
+                "start": 51461.763625,
+                "duration": 0.10999995470046997
+              },
+              {
+                "start": 51461.931625,
+                "duration": 0.20433300733566284
+              },
+              {
+                "start": 51468.825083,
+                "duration": 0.7152499556541443
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 4.993023,
+            "p50Ms": 0.835583,
+            "p95Ms": 2.213887,
+            "p99Ms": 4.243455
+          },
+          "worstGap": {
+            "start": 51453.599458,
+            "end": 51469.692458,
+            "duration": 16.093000000000757
+          },
+          "identical": false,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 138.13354200000322,
+          "maxEventLoopGapMs": 16.093000000000757,
+          "maxCommitMs": 2.1309170000022277,
+          "changesets": 1,
+          "operations": 1,
+          "sources": 1,
+          "edges": 1,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 2.375207999997656,
+          "gc": {
+            "count": 241,
+            "maxMs": 6.289665997028351,
+            "overlapWorst": [
+              {
+                "start": 52483.273875,
+                "duration": 1.1342920064926147
+              },
+              {
+                "start": 52484.499667,
+                "duration": 0.24012500047683716
+              },
+              {
+                "start": 52490.777417,
+                "duration": 0.9698330163955688
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 9.822207,
+            "p50Ms": 1.041407,
+            "p95Ms": 1.832959,
+            "p99Ms": 3.555327
+          },
+          "worstGap": {
+            "start": 52472.396917,
+            "end": 52491.940167,
+            "duration": 19.543250000002445
+          },
+          "identical": true,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 11034.261583,
+          "maxEventLoopGapMs": 19.543250000002445,
+          "maxCommitMs": 7.428749999999127,
+          "changesets": 10000,
+          "operations": 80000,
+          "sources": 10000,
+          "edges": 80000,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.03862500000104774,
+          "gc": {
+            "count": 10,
+            "maxMs": 1.6500419974327087,
+            "overlapWorst": [
+              {
+                "start": 63517.523792,
+                "duration": 0.8459999561309814
+              },
+              {
+                "start": 63518.372917,
+                "duration": 0.11825001239776611
+              },
+              {
+                "start": 63518.581875,
+                "duration": 0.20520800352096558
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 6.819839,
+            "p50Ms": 0.867839,
+            "p95Ms": 1.970175,
+            "p99Ms": 6.307839
+          },
+          "worstGap": {
+            "start": 63509.3355,
+            "end": 63525.498667,
+            "duration": 16.163166999998793
+          },
+          "identical": true,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 154.75245899999572,
+          "maxEventLoopGapMs": 16.163166999998793,
+          "maxCommitMs": 2.048084000001836,
+          "changesets": 1,
+          "operations": 8,
+          "sources": 1,
+          "edges": 79992,
+          "opLimit": 16,
+          "passes": true
+        }
+      ],
+      "maxEventLoopGapMs": 40.60791700000118,
+      "measuredWorkloadTotalMs": 61685.28541699999
+    },
+    {
+      "process": 4,
+      "source": "a3df7c8b7103e3a94fff30276c7933f0ff2a7eb8",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "ram": 17179869184,
+        "release": "27.2.0",
+        "node": "v22.22.3"
+      },
+      "method": "1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.",
+      "results": [
+        {
+          "maxCursorMs": 4.799417000001995,
+          "gc": {
+            "count": 317,
+            "maxMs": 2.683041989803314,
+            "overlapWorst": [
+              {
+                "start": 1289.130417,
+                "duration": 0.6430000066757202
+              },
+              {
+                "start": 1289.775875,
+                "duration": 0.0906670093536377
+              },
+              {
+                "start": 1289.993834,
+                "duration": 0.3218330144882202
+              },
+              {
+                "start": 1290.74225,
+                "duration": 2.683041989803314
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 8.212479,
+            "p50Ms": 2.533375,
+            "p95Ms": 4.139007,
+            "p99Ms": 4.628479
+          },
+          "worstGap": {
+            "start": 1281.156,
+            "end": 1300.144834,
+            "duration": 18.988833999999997
+          },
+          "identical": false,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 51802.102542,
+          "maxEventLoopGapMs": 18.988833999999997,
+          "maxCommitMs": 0,
+          "changesets": 0,
+          "operations": 0,
+          "sources": 10000,
+          "edges": 0,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.05308299999887822,
+          "gc": {
+            "count": 14,
+            "maxMs": 1.085584044456482,
+            "overlapWorst": [
+              {
+                "start": 53093.34875,
+                "duration": 0.21950000524520874
+              },
+              {
+                "start": 53093.621334,
+                "duration": 0.09970802068710327
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 7.884799,
+            "p50Ms": 0.975871,
+            "p95Ms": 2.113535,
+            "p99Ms": 7.319551
+          },
+          "worstGap": {
+            "start": 53085.126209,
+            "end": 53100.235209,
+            "duration": 15.10899999999674
+          },
+          "identical": false,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 153.5268750000032,
+          "maxEventLoopGapMs": 15.10899999999674,
+          "maxCommitMs": 3.3340840000018943,
+          "changesets": 1,
+          "operations": 1,
+          "sources": 1,
+          "edges": 1,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 2.3514169999980368,
+          "gc": {
+            "count": 244,
+            "maxMs": 3.5503339767456055,
+            "overlapWorst": [
+              {
+                "start": 54116.501459,
+                "duration": 0.9159999489784241
+              },
+              {
+                "start": 54117.421084,
+                "duration": 0.11383301019668579
+              },
+              {
+                "start": 54117.641542,
+                "duration": 0.468500018119812
+              },
+              {
+                "start": 54124.61575,
+                "duration": 0.7460000514984131
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 8.081407,
+            "p50Ms": 1.039871,
+            "p95Ms": 1.863679,
+            "p99Ms": 3.518463
+          },
+          "worstGap": {
+            "start": 54106.276417,
+            "end": 54125.54225,
+            "duration": 19.265832999997656
+          },
+          "identical": true,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 11013.053291000004,
+          "maxEventLoopGapMs": 19.265832999997656,
+          "maxCommitMs": 8.028166999996756,
+          "changesets": 10000,
+          "operations": 80000,
+          "sources": 10000,
+          "edges": 80000,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.06120799999916926,
+          "gc": {
+            "count": 9,
+            "maxMs": 1.1802079677581787,
+            "overlapWorst": [
+              {
+                "start": 65130.153125,
+                "duration": 0.6898750066757202
+              },
+              {
+                "start": 65130.846125,
+                "duration": 0.09383398294448853
+              },
+              {
+                "start": 65131.0305,
+                "duration": 0.2164589762687683
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 7.458815,
+            "p50Ms": 1.007103,
+            "p95Ms": 1.579007,
+            "p99Ms": 4.255743
+          },
+          "worstGap": {
+            "start": 65121.936459,
+            "end": 65137.706667,
+            "duration": 15.77020800000173
+          },
+          "identical": true,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 147.86545800000022,
+          "maxEventLoopGapMs": 15.77020800000173,
+          "maxCommitMs": 2.0593749999970896,
+          "changesets": 1,
+          "operations": 8,
+          "sources": 1,
+          "edges": 79992,
+          "opLimit": 16,
+          "passes": true
+        }
+      ],
+      "maxEventLoopGapMs": 19.265832999997656,
+      "measuredWorkloadTotalMs": 63116.54816600001
+    },
+    {
+      "process": 5,
+      "source": "a3df7c8b7103e3a94fff30276c7933f0ff2a7eb8",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "ram": 17179869184,
+        "release": "27.2.0",
+        "node": "v22.22.3"
+      },
+      "method": "1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.",
+      "results": [
+        {
+          "maxCursorMs": 5.031790999997611,
+          "gc": {
+            "count": 316,
+            "maxMs": 2.588374972343445,
+            "overlapWorst": [
+              {
+                "start": 1144.926833,
+                "duration": 0.6780419945716858
+              },
+              {
+                "start": 1145.607833,
+                "duration": 0.09549999237060547
+              },
+              {
+                "start": 1145.841417,
+                "duration": 0.31345802545547485
+              },
+              {
+                "start": 1146.589,
+                "duration": 2.588374972343445
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 7.614463,
+            "p50Ms": 2.502655,
+            "p95Ms": 4.147199,
+            "p99Ms": 4.636671
+          },
+          "worstGap": {
+            "start": 1136.238667,
+            "end": 1155.8585,
+            "duration": 19.61983299999997
+          },
+          "identical": false,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 50475.210167,
+          "maxEventLoopGapMs": 19.61983299999997,
+          "maxCommitMs": 0,
+          "changesets": 0,
+          "operations": 0,
+          "sources": 10000,
+          "edges": 0,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.02862499999901047,
+          "gc": {
+            "count": 14,
+            "maxMs": 1.0080829858779907,
+            "overlapWorst": [
+              {
+                "start": 51621.977667,
+                "duration": 0.24045801162719727
+              },
+              {
+                "start": 51622.282042,
+                "duration": 0.10895800590515137
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 7.548927,
+            "p50Ms": 1.246207,
+            "p95Ms": 2.314239,
+            "p99Ms": 4.808703
+          },
+          "worstGap": {
+            "start": 51613.887958,
+            "end": 51628.896333,
+            "duration": 15.008374999997613
+          },
+          "identical": false,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 146.877625000001,
+          "maxEventLoopGapMs": 15.008374999997613,
+          "maxCommitMs": 1.7356250000011642,
+          "changesets": 1,
+          "operations": 1,
+          "sources": 1,
+          "edges": 1,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 2.991541999996116,
+          "gc": {
+            "count": 239,
+            "maxMs": 6.724208950996399,
+            "overlapWorst": [
+              {
+                "start": 52626.943875,
+                "duration": 1.1215829849243164
+              },
+              {
+                "start": 52628.161667,
+                "duration": 0.32204097509384155
+              },
+              {
+                "start": 52634.5605,
+                "duration": 0.9972079992294312
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 16.056319,
+            "p50Ms": 1.043455,
+            "p95Ms": 1.861631,
+            "p99Ms": 3.583999
+          },
+          "worstGap": {
+            "start": 52616.655417,
+            "end": 52635.73575,
+            "duration": 19.080332999998063
+          },
+          "identical": true,
+          "single": false,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 11140.361749999996,
+          "maxEventLoopGapMs": 19.080332999998063,
+          "maxCommitMs": 15.866082999993523,
+          "changesets": 10000,
+          "operations": 80000,
+          "sources": 10000,
+          "edges": 80000,
+          "opLimit": 16,
+          "passes": true
+        },
+        {
+          "maxCursorMs": 0.05262500000389991,
+          "gc": {
+            "count": 9,
+            "maxMs": 1.2964999675750732,
+            "overlapWorst": [
+              {
+                "start": 63767.468333,
+                "duration": 0.543749988079071
+              },
+              {
+                "start": 63768.014625,
+                "duration": 0.09341698884963989
+              },
+              {
+                "start": 63768.185,
+                "duration": 0.20200002193450928
+              }
+            ]
+          },
+          "eventLoopDelay": {
+            "maxMs": 7.106559,
+            "p50Ms": 0.951295,
+            "p95Ms": 1.881087,
+            "p99Ms": 4.243455
+          },
+          "worstGap": {
+            "start": 63759.79525,
+            "end": 63774.713875,
+            "duration": 14.918624999998428
+          },
+          "identical": true,
+          "single": true,
+          "nodes": 10000,
+          "dimensions": 1536,
+          "elapsedMs": 148.54641699999775,
+          "maxEventLoopGapMs": 14.918624999998428,
+          "maxCommitMs": 1.7597090000053868,
+          "changesets": 1,
+          "operations": 8,
+          "sources": 1,
+          "edges": 79992,
+          "opLimit": 16,
+          "passes": true
+        }
+      ],
+      "maxEventLoopGapMs": 19.61983299999997,
+      "measuredWorkloadTotalMs": 61910.99595899999
+    }
+  ]
+}
