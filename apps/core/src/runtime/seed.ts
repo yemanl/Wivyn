@@ -1,3 +1,4 @@
+import { stageMindSeed, installMindSeed, type MindSeedManifest, type MIND_DATABASES } from './mind-seed.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmod, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -32,6 +33,9 @@ const MAX_STABILITY_ATTEMPTS = 3;
 
 export type SeedResult = {
   sourceHome: string;
+  sourceDataDirectory: string;
+  mindManifest: MindSeedManifest;
+  mindBackup: string;
   targetHome: string;
   targetDataDirectory: string;
   copiedFiles: string[];
@@ -235,6 +239,10 @@ async function captureWhitelistedSource(sourceHome: string): Promise<CapturedFil
  */
 export async function seedChannelHome(options: {
   sourceHome?: string;
+  sourceDataDirectory?: string;
+  blank?: boolean;
+  /** Test hook after a database snapshot; the source writer remains live. */
+  afterMindExport?: (name: typeof MIND_DATABASES[number]) => Promise<void> | void;
   targetHome?: string;
   targetDataDirectory?: string;
   userHome?: string;
@@ -247,8 +255,9 @@ export async function seedChannelHome(options: {
   const nightlyDefaults = defaultChannelPaths('nightly', { userHome: canonicalUserHome });
   const rawSourceHome = resolve(options.sourceHome ?? stableDefaults.home);
 
-  const [sourceHome, targetHome, targetDataDirectory, canonicalStableHome, canonicalStableData] = await Promise.all([
+  const [sourceHome, sourceDataDirectory, targetHome, targetDataDirectory, canonicalStableHome, canonicalStableData] = await Promise.all([
     resolveCanonicalPath(rawSourceHome),
+    resolveCanonicalPath(options.sourceDataDirectory ?? stableDefaults.dataDirectory),
     resolveCanonicalPath(options.targetHome ?? nightlyDefaults.home),
     resolveCanonicalPath(options.targetDataDirectory ?? nightlyDefaults.dataDirectory),
     resolveCanonicalPath(stableDefaults.home),
@@ -256,7 +265,10 @@ export async function seedChannelHome(options: {
   ]);
 
   if (
-    pathsOverlap(sourceHome, targetHome)
+    pathsOverlap(sourceDataDirectory, targetHome)
+    || pathsOverlap(sourceDataDirectory, targetDataDirectory)
+    || pathsOverlap(sourceDataDirectory, sourceHome)
+    || pathsOverlap(sourceHome, targetHome)
     || pathsOverlap(sourceHome, targetDataDirectory)
     || pathsOverlap(targetHome, targetDataDirectory)
     || pathsOverlap(targetHome, canonicalStableHome)
@@ -284,8 +296,12 @@ export async function seedChannelHome(options: {
   const stagingRoot = join(targetHome, `.seed-staging-${runId}`);
   const backupRoot = join(targetHome, `.seed-backup-${runId}`);
 
+  let mindStaging: string | undefined;
   try {
     const captured = await captureWhitelistedSource(sourceHome);
+    const mind = await stageMindSeed(sourceDataDirectory, targetDataDirectory, options.blank, options.afterMindExport);
+    mindStaging = mind.staging;
+    let mindBackup: string;
     let rewrittenMcpServers: string[] = [];
     let externalMcpServers: string[] = [];
 
@@ -331,6 +347,7 @@ export async function seedChannelHome(options: {
         await rename(join(stagingRoot, name), join(targetHome, name));
         installedFromStaging.push(name);
       }
+      mindBackup = await installMindSeed(mind.staging, targetDataDirectory);
     } catch (swapError) {
       for (const name of installedFromStaging.reverse()) {
         await rm(join(targetHome, name), { recursive: true, force: true }).catch(() => {});
@@ -346,6 +363,9 @@ export async function seedChannelHome(options: {
 
     return {
       sourceHome,
+      sourceDataDirectory,
+      mindManifest: mind.manifest,
+      mindBackup,
       targetHome,
       targetDataDirectory,
       copiedFiles,
@@ -353,6 +373,7 @@ export async function seedChannelHome(options: {
       externalMcpServers,
     };
   } finally {
+    if (mindStaging) await rm(mindStaging, { recursive: true, force: true });
     await rm(stagingRoot, { recursive: true, force: true }).catch(() => {});
     await rm(backupRoot, { recursive: true, force: true }).catch(() => {});
     await releaseHome();

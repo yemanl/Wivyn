@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
-test('read-only VACUUM after SIGKILL preserves truth and WAL but rebuilds source SHM, blocking zero-write mind seed',async()=>{
+test('read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM',async()=>{
  const root=await mkdtemp(join(tmpdir(),'wivyn-seed-crashed-wal-')),source=join(root,'source.sqlite');
  try{
   await new Promise<void>((resolve,reject)=>{

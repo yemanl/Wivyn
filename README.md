@@ -48,3 +48,6 @@ docs/                documentation; start with docs/ARCHITECTURE.md
 `pnpm eval:cache --isolated` runs the unchanged twelve-turn WIVYN-121 workload through a temporary real core with exact provider usage telemetry; `--off memory,emotion,self,pulse` supplies the paired mind-off mode. The default command still drives the installed Nightly UI. `pnpm eval --preflight --repeat 2` probes availability first and stops on provider 402/403/429 or an explicit quota error.
 
 Evaluation usage is tracked per upstream request. Reports retain known token subtotals and an explicit unreported-request count when a total is unknown; provider limits stop forwarding, while ordinary model text mentioning quota does not.
+
+
+`pnpm nightly:seed` exports Stable's four mind databases read-only and copies whitelisted configuration/Skills to Nightly. Existing Nightly mind databases are retained in a backup directory before replacement. `pnpm nightly:seed --blank` skips mind export and removes the active Nightly mind databases into that backup. Source main/WAL files are unchanged; SQLite may rebuild its SHM index. See [ADR-0020](docs/DECISIONS/0020-packaging-and-channels.md) for isolation, replay and runtime cleanup. Seeding actual installed channels is an owner operation.
