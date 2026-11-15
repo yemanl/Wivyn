@@ -68,3 +68,9 @@ Claude Code and Codex define declarative `plugin.json` bundles (`skills/` + `.mc
 - Module runtime directories live under `dataDirectory/modules/<name>`, keeping `~/.wivyn` for configuration and Skills, with mind truth in module databases.
 - Every future module (`task`, `changes`, `rewind`, notifications) builds on channel-isolated `dataDirectory` state from the start.
 - Review if Wivyn is ever distributed to machines outside the owner's Apple Development team.
+
+## Mind seed implementation blocker (WIVYN-169)
+
+The required crashed-WAL probe now runs in `seed-wal.test.ts`, entirely in temporary source/target directories. On Node 22.22.3 after a real SIGKILL, a read-only `VACUUM INTO` completes and exports valid committed rows, but rebuilding the WAL index changes the source `-shm` bytes and mtime. The main SQLite file and WAL remain unchanged. An initial standalone sample took 0.630 ms; this is one tiny fixture, not a throughput measurement.
+
+Consequently a read-only connection alone does not establish the required zero-write source guarantee. The existing home-assets seed is unchanged; default mind export, manifest/import cleanup, destination backup and `--blank` are not implemented. WIVYN-169 stays In Progress pending a coherent export design that handles crashed WAL without touching any source file. Do not treat successful SQLite export or intact main-file hashes as proof that the whole source directory was untouched. No real Stable or Nightly directory was used in this probe.

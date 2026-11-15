@@ -108,3 +108,6 @@ Sleep phase 4 uses one bounded mind completion to sort open concerns, select an 
 
 
 Truth digest reconciliation now compares the startup scan against the last compatible applied digest before replay, and independently rebuilds in yielded slices before sleep. Matching-scope mismatches produce stable-ID tamper events without repair or write gates; crash replay and runtime writes have deterministic zero-false-positive coverage. Current scope tags distinguish schema changes from tampering; old scope records get a current reference on the next normal application. Derived vectors/FTS and instance runtime records (workspace, injections, ContextEdit delivery, scheduling and caches) are excluded; all journaled memory access counters remain included. The 50k-node startup gate is still open: +1284.999 ms against <1000 ms, longest loaded gap 7.231 ms; WIVYN-168 remains In Progress. Exact scope and retained samples are in ADR-0023 and the benchmark README.
+
+
+WIVYN-169 remains In Progress after its prerequisite crash-WAL probe: read-only VACUUM exports valid truth but rebuilds the source SHM file. Default mind snapshot/manifest/import cleanup/backup and --blank remain unimplemented; the home-assets seed is unchanged. All probes use temporary directories. See ADR-0020 for the exact zero-write blocker.
