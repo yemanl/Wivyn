@@ -254,3 +254,41 @@ Apple M4 / 10 cores / 16 GiB / Darwin 27.2.0 / arm64 / Node 22.22.3:
 | Final, experiment reverted | 32.532 ms | 1,317.531 ms | 1,284.999 ms | 7.231 ms | fail: difference |
 
 The experiment replaced per-field mapping/canonical calls with a primitive loop; it demonstrated no improvement and was reverted. All samples are retained: [first](results/digests-startup-first.json), [experiment](results/digests-startup-experiment.json), [final](results/digests-startup-final.json). Final separate loaded digest elapsed times: memory **844.549 ms**, emotion **3.858 ms**, self **5.117 ms**, pulse **3.697 ms**. Functional reconciliation, deduplication, direct sqlite3 edits and crash replay pass; **WIVYN-168 remains In Progress** because the 50k-node startup difference exceeds 1 s. No smaller sample or altered threshold substitutes for that missing gate.
+
+
+## Bounded twenty-process attribution closure (WIVYN-183)
+
+The architecture verdict replaces another broad four-load rerun with exactly twenty serial independent processes of the **identical-vector full rebuild only**. Run `pnpm exec tsx --conditions=development evals/mind/bench/weave-cohort.ts /tmp/weave-attribution 1 20`; a range such as `1 3`, then `4 3`, continues the same cohort without concurrent processes. The runner preserves a failed result and continues collecting the requested cohort. Source `72f7347`, Apple M4 / 10 cores / 16 GiB / Darwin 27.2.0 / Node 22.22.3 / SQLite 3.51.3. Every process used 10k nodes / 1536 dimensions / 10k changesets / 80k operations and final edges; no network/models/channel directories. No other task tests or benchmarks ran concurrently. The production source later received unrelated relationship-validation and waking-source corrections; this timed source remains explicitly `72f7347`.
+
+Instrumentation lives only in `sqlite-profile.ts` and this benchmark entry. It wraps the actual production planner/journal/participants and records transaction wall/process CPU, native COMMIT, other SQLite calls and NOOP probe overhead. Default FULL synchronous and 1000-frame autocheckpoint are asserted from every opened database. NOOP reports checkpointed-frame changes without doing checkpoint work (verified separately in a temporary WAL fixture). An automatic checkpoint's independent duration is **unavailable**: it runs inside COMMIT. The enclosing COMMIT time is a measured upper bound, not a checkpoint-only measurement. The profile includes its probe overhead and is not an uninstrumented speed comparison.
+
+All twenty results were read individually: **20/20 pass**, max gap **18.851 ms**, max commit **13.083 ms**. [All process results and slowest commit segments](results/weave-183-twenty.json), [compressed GC/progress traces](results/weave-183-twenty-traces.tar.gz), [separate exploratory pilot](results/weave-183-attribution-pilot.json). The pilot is not pooled into the twenty-run decision. All raw JSON/settings/PIDs and trace hashes remain available.
+
+Transaction columns below describe that process's slowest complete commit, in milliseconds; they exclude surrounding validation and NOOP probe overhead, which are separately retained in JSON.
+
+| Process | Total ms | Max gap ms | Max commit ms | Journal txn | Memory txn | Emotion txn | Self txn | Pulse txn |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 11585.063 | 16.005 | 12.776 | 11.788 | 0.453 | 0.064 | 0.068 | 0.074 |
+| 2 | 11701.841 | 16.625 | 5.854 | 0.086 | 2.462 | 2.028 | 0.096 | 0.120 |
+| 3 | 11747.285 | 16.880 | 4.307 | 0.086 | 1.748 | 0.059 | 0.060 | 1.851 |
+| 4 | 11866.233 | 16.599 | 6.502 | 0.090 | 1.012 | 0.052 | 0.043 | 0.046 |
+| 5 | 11953.055 | 16.531 | 6.983 | 0.104 | 0.460 | 0.048 | 0.044 | 0.051 |
+| 6 | 12157.200 | 18.851 | 8.582 | 4.137 | 3.828 | 0.071 | 0.044 | 0.043 |
+| 7 | 11927.709 | 16.407 | 11.239 | 0.363 | 4.474 | 0.292 | 0.199 | 0.164 |
+| 8 | 11881.588 | 16.164 | 13.083 | 0.073 | 12.541 | 0.049 | 0.041 | 0.047 |
+| 9 | 11980.764 | 15.837 | 5.504 | 0.089 | 4.659 | 0.056 | 0.043 | 0.045 |
+| 10 | 11909.909 | 16.164 | 8.664 | 0.097 | 5.029 | 0.061 | 2.878 | 0.076 |
+| 11 | 12045.169 | 17.066 | 7.914 | 0.101 | 0.856 | 0.178 | 0.051 | 0.467 |
+| 12 | 11931.211 | 16.707 | 4.491 | 2.109 | 1.661 | 0.062 | 0.059 | 0.087 |
+| 13 | 11696.549 | 15.888 | 3.986 | 2.714 | 0.489 | 0.048 | 0.042 | 0.056 |
+| 14 | 11844.397 | 16.255 | 8.204 | 0.129 | 7.310 | 0.108 | 0.086 | 0.090 |
+| 15 | 11899.013 | 16.858 | 4.109 | 0.099 | 1.568 | 0.065 | 0.056 | 1.852 |
+| 16 | 12183.533 | 16.435 | 7.517 | 0.069 | 5.663 | 0.066 | 1.158 | 0.061 |
+| 17 | 11875.193 | 16.924 | 6.369 | 0.079 | 0.421 | 0.043 | 0.039 | 5.396 |
+| 18 | 11994.931 | 16.790 | 8.070 | 0.096 | 0.365 | 0.067 | 0.051 | 0.065 |
+| 19 | 11761.428 | 16.726 | 8.673 | 0.098 | 6.040 | 0.094 | 0.495 | 0.066 |
+| 20 | 12302.493 | 17.179 | 5.234 | 0.089 | 2.483 | 0.041 | 0.037 | 1.735 |
+
+The largest complete commit (process 8) spent 0.072834 / 12.541084 / 0.048708 / 0.041042 / 0.046750 ms in journal/memory/emotion/self/pulse transactions. Native COMMIT portions were 0.034542 / 12.272041 / 0.037333 / 0.030417 / 0.036375 ms. Memory's checkpoint count rose 0→1006 with log 990→1006; its COMMIT includes the automatic checkpoint. Total commit CPU 1.413 ms, NOOP probes 0.013375 ms, outside-transaction SQLite calls 0.285545 ms; independent automatic-checkpoint time null, explicit checkpoint calls 0 ms. Across the cohort max GC was 6.109 ms and max cursor write 3.650 ms. Neither a >50 ms commit nor the historical 4.5-second pause recurred.
+
+Per the architecture verdict, select result 3 and close as **environment jitter**: one occurrence in the earlier ten identical-full runs across two five-process cohorts, zero in the later twenty. Preserve the old failed sample and do not infer its missing native segment. No production commit/durability/checkpoint setting changed. WIVYN-183 is Done under this bounded closure; ADR-0023 records the decision and limitations.

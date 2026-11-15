@@ -1,0 +1,212 @@
+{
+  "source": "72f7347053d5bc513e2f2b1871e00f46a1aeaf66",
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "benchmarkSourceSha256": "cd1c780e47e0346898e5bbfa609ebba072181a394bbc8909f295016dc969bf1a",
+  "method": "Benchmark-only SQLite wrappers; default synchronous/autocheckpoint unchanged, NOOP probes around each transaction, wall/process CPU/native COMMIT timing. 1536 dense dimensions; seed183 signed uniform independent vectors and separate all-identical worst case. Warm synthetic SQLite, production planner and journal validation/hash/apply/Merkle digest over memory/emotion/self/pulse participants, plus durable job cursor updates, setImmediate heartbeat including loads/comparisons/commits. Single-node vector mutation is outside weave timer. No models/network or channel directories.",
+  "results": [
+    {
+      "sqlite": [
+        {
+          "name": "pulse",
+          "synchronous": 2,
+          "autocheckpoint": 1000,
+          "sqlite": "3.51.3"
+        },
+        {
+          "name": "memory",
+          "synchronous": 2,
+          "autocheckpoint": 1000,
+          "sqlite": "3.51.3"
+        },
+        {
+          "name": "emotion",
+          "synchronous": 2,
+          "autocheckpoint": 1000,
+          "sqlite": "3.51.3"
+        },
+        {
+          "name": "self",
+          "synchronous": 2,
+          "autocheckpoint": 1000,
+          "sqlite": "3.51.3"
+        }
+      ],
+      "slowestCommit": {
+        "wallMs": 6.891041999999288,
+        "cpuMs": 1.42,
+        "transactions": [
+          {
+            "database": "pulse",
+            "phase": "journal",
+            "wallMs": 0.09974999999940337,
+            "cpuMs": 0.074,
+            "beginMs": 0.0013330000001587905,
+            "commitMs": 0.06033399999978428,
+            "commitCpuMs": 0.036,
+            "nativeStatementsMs": 0.008708000003025518,
+            "before": {
+              "busy": 0,
+              "log": 80,
+              "checkpointed": 0
+            },
+            "after": {
+              "busy": 0,
+              "log": 83,
+              "checkpointed": 0
+            },
+            "automaticCheckpoint": false,
+            "automaticCheckpointCommitUpperBoundMs": null
+          },
+          {
+            "database": "memory",
+            "phase": "memory participant",
+            "wallMs": 4.921832999998514,
+            "cpuMs": 0.617,
+            "beginMs": 0.0011249999988649506,
+            "commitMs": 4.512500000000728,
+            "commitCpuMs": 0.242,
+            "nativeStatementsMs": 0.25116600000364997,
+            "before": {
+              "busy": 0,
+              "log": 575,
+              "checkpointed": 0
+            },
+            "after": {
+              "busy": 0,
+              "log": 594,
+              "checkpointed": 0
+            },
+            "automaticCheckpoint": false,
+            "automaticCheckpointCommitUpperBoundMs": null
+          },
+          {
+            "database": "emotion",
+            "phase": "emotion participant",
+            "wallMs": 0.04620799999975134,
+            "cpuMs": 0.033,
+            "beginMs": 0.0011249999988649506,
+            "commitMs": 0.03504200000134006,
+            "commitCpuMs": 0.022,
+            "nativeStatementsMs": 0.0081659999978001,
+            "before": {
+              "busy": 0,
+              "log": 661,
+              "checkpointed": 0
+            },
+            "after": {
+              "busy": 0,
+              "log": 664,
+              "checkpointed": 0
+            },
+            "automaticCheckpoint": false,
+            "automaticCheckpointCommitUpperBoundMs": null
+          },
+          {
+            "database": "self",
+            "phase": "self participant",
+            "wallMs": 0.5450830000008864,
+            "cpuMs": 0.071,
+            "beginMs": 0.001209000000017113,
+            "commitMs": 0.5343749999992724,
+            "commitCpuMs": 0.06,
+            "nativeStatementsMs": 0.0077489999966928735,
+            "before": {
+              "busy": 0,
+              "log": 827,
+              "checkpointed": 0
+            },
+            "after": {
+              "busy": 0,
+              "log": 829,
+              "checkpointed": 0
+            },
+            "automaticCheckpoint": false,
+            "automaticCheckpointCommitUpperBoundMs": null
+          },
+          {
+            "database": "pulse",
+            "phase": "pulse participant",
+            "wallMs": 0.7367919999996957,
+            "cpuMs": 0.122,
+            "beginMs": 0.0012920000008307397,
+            "commitMs": 0.7237079999995331,
+            "commitCpuMs": 0.108,
+            "nativeStatementsMs": 0.007457000001522829,
+            "before": {
+              "busy": 0,
+              "log": 83,
+              "checkpointed": 0
+            },
+            "after": {
+              "busy": 0,
+              "log": 86,
+              "checkpointed": 0
+            },
+            "automaticCheckpoint": false,
+            "automaticCheckpointCommitUpperBoundMs": null
+          }
+        ],
+        "outsideNativeMs": 0.48658500000601634,
+        "probeMs": 0.01983499999914784,
+        "explicitCheckpointMs": 0,
+        "automaticCheckpointMs": null
+      },
+      "automaticCheckpointCommits": 311,
+      "maxAutomaticCheckpointCommitMs": 3.684500000000071,
+      "automaticCheckpointTiming": "Automatic checkpoints run inside native COMMIT; only the enclosing call is timed. NOOP frame counters observe work without initiating it. Separate automatic checkpoint duration is unavailable.",
+      "maxCursorMs": 3.075249999999869,
+      "gc": {
+        "count": 263,
+        "maxMs": 2.6953750252723694,
+        "overlapWorst": [
+          {
+            "start": 1424.131875,
+            "duration": 0.6601250171661377
+          },
+          {
+            "start": 1424.795291,
+            "duration": 0.08833396434783936
+          },
+          {
+            "start": 1425.008958,
+            "duration": 0.25954198837280273
+          },
+          {
+            "start": 1431.417666,
+            "duration": 0.6434999704360962
+          }
+        ]
+      },
+      "eventLoopDelay": {
+        "maxMs": 6.955007,
+        "p50Ms": 1.091583,
+        "p95Ms": 1.979391,
+        "p99Ms": 3.444735
+      },
+      "worstGap": {
+        "start": 1416.594583,
+        "end": 1432.269083,
+        "duration": 15.674499999999853
+      },
+      "identical": true,
+      "single": false,
+      "nodes": 10000,
+      "dimensions": 1536,
+      "elapsedMs": 11835.438458999999,
+      "maxEventLoopGapMs": 15.674499999999853,
+      "maxCommitMs": 6.891041999999288,
+      "changesets": 10000,
+      "operations": 80000,
+      "sources": 10000,
+      "edges": 80000,
+      "opLimit": 16,
+      "passes": true
+    }
+  ]
+}
