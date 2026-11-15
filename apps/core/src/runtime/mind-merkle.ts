@@ -6,6 +6,7 @@ import { canonical } from './mind-store.js';
 import type { RowTable } from './mind-rows.js';
 const BUCKETS=4096;
 export function rowMerkle(db:DatabaseSync,tables:Record<string,RowTable>){
+ const format=Buffer.from(`merkle-v4:${createHash('sha256').update(canonical(Object.fromEntries(Object.entries(tables).map(([name,config])=>[name,{keys:config.keys,columns:config.columns}])))).digest('hex')}:`);
  const buckets=Array.from({length:BUCKETS},()=>new Map<string,Uint8Array>());
  const tree:Uint8Array[]=Array.from({length:BUCKETS*2},()=>new Uint8Array(32));
  const columns=Object.fromEntries(Object.entries(tables).map(([table,config])=>[table,[...config.columns].sort((a,b)=>a.localeCompare(b,'en')).map(key=>({key,prefix:JSON.stringify(key)+':'}))]));
@@ -35,7 +36,7 @@ export function rowMerkle(db:DatabaseSync,tables:Record<string,RowTable>){
   for(let i=BUCKETS-1;i;i--)tree[i]=pair(tree[i*2]!,tree[i*2+1]!);
   return digest();
  }
- function digest(){return Buffer.concat([Buffer.from('merkle-v3:'),tree[1]!]);}
+ function digest(){return Buffer.concat([format,tree[1]!]);}
  async function rebuildAsync(){
   for(const entries of buckets)entries.clear();
   let started=performance.now();

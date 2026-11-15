@@ -8,7 +8,7 @@ import type { mindLog } from './log.js';
 import { introspectionSchemas } from './introspection-schema.js';
 import { promptConstants } from './prompts.js';
 export const WORKSPACE_SCHEMA = `CREATE TABLE workspace(conversation_id TEXT PRIMARY KEY, scene TEXT NOT NULL, updated_at INTEGER NOT NULL); ${APPLIED_SCHEMA}`;
-export const workspaceTables = { workspace: { keys: ['conversation_id'], columns: ['conversation_id','scene','updated_at'] } };
+export const workspaceTables = { workspace: { digest:false as const,keys: ['conversation_id'], columns: ['conversation_id','scene','updated_at'] } };
 const confirmations = new Set(['好','嗯','哦','收到','继续','好的','行','ok','okay','yes','thanks','谢谢']);
 export function batchInjections(db: DatabaseSync, conversationId: string, requestIds: readonly string[]): Set<string> {
   const ids = new Set<string>();

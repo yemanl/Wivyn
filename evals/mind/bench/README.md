@@ -239,3 +239,18 @@ The final cohort meets the five-process sub-gate, but **WIVYN-183 remains In Pro
 ## Workspace input (WIVYN-164)
 
 Ran the unchanged `production.ts /tmp/wivyn-164-inner.json --inner --owner-state`: seed 140, 10,000 nodes / 79,857 edges, 100 warmup and 500 timed fresh-injection samples, current owner state. Apple M4 / 10 cores / 16 GiB / Darwin 27.2.0 / arm64 / Node 22.22.3, warm real core and temporary SQLite, no model/network/IPC. Complete contribution p50 **4.084 ms**, p95 **5.218 ms**, 500/500 returned contributions; unchanged 15 ms gate passes. This repeats the previous workload, which has one owner window; multi-window differences and compaction resets are covered by deterministic core tests. [Aggregate](results/inner-workspace.json). No performance improvement claim.
+
+
+## Truth digest reconciliation (WIVYN-168)
+
+`digests.ts` measures real-core startup through the first protocol list, with an unchanged 1 s startup-difference and 50 ms longest-gap gate, now using the issue's 50,000 nodes plus exactly 80,000 edges, 50,000 journal rows and 50,000 injections of 700 bytes. Seeding and teardown are excluded; roots are temporary, clocks fake, filesystem warm, models/network absent. Four production participants rebuild their initial digests in yielded scans. A separate post-start `checkDigest` measurement includes asynchronous scheduling and may overlap the production background chain checker; it is elapsed time, not isolated CPU time. The historical applied fixture marker is deliberately not a current digest reference; functional current-tag comparison and crash replay are tested separately.
+
+Apple M4 / 10 cores / 16 GiB / Darwin 27.2.0 / arm64 / Node 22.22.3:
+
+| Sample | Empty startup | Loaded startup | Difference | Longest loaded gap | Gate |
+| --- | --- | --- | --- | --- | --- |
+| First | 31.718 ms | 1,206.020 ms | 1,174.302 ms | 8.189 ms | fail: difference |
+| Serialization experiment | 29.869 ms | 1,226.952 ms | 1,197.084 ms | 7.223 ms | fail: difference |
+| Final, experiment reverted | 32.532 ms | 1,317.531 ms | 1,284.999 ms | 7.231 ms | fail: difference |
+
+The experiment replaced per-field mapping/canonical calls with a primitive loop; it demonstrated no improvement and was reverted. All samples are retained: [first](results/digests-startup-first.json), [experiment](results/digests-startup-experiment.json), [final](results/digests-startup-final.json). Final separate loaded digest elapsed times: memory **844.549 ms**, emotion **3.858 ms**, self **5.117 ms**, pulse **3.697 ms**. Functional reconciliation, deduplication, direct sqlite3 edits and crash replay pass; **WIVYN-168 remains In Progress** because the 50k-node startup difference exceeds 1 s. No smaller sample or altered threshold substitutes for that missing gate.

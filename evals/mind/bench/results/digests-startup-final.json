@@ -1,0 +1,41 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memoryGiB": 16,
+    "os": "27.2.0",
+    "arch": "arm64",
+    "node": "v22.22.3"
+  },
+  "method": "Warm filesystem; real core, four production participants. No models/network. Startup opens the real core then calls conversations.list; full fixture: 50k nodes, exactly 80k edges, 50k hash-chain records, 50k injections of 700 bytes. Seeded applied watermarks represent an already reconciled store. setImmediate heartbeat spans startup through first protocol call. Seed and teardown excluded.",
+  "digestTimings": [
+    {
+      "full": 0,
+      "memory": 4.030958000000055,
+      "emotion": 5.935707999999977,
+      "self": 5.5,
+      "pulse": 3.6153340000000753
+    },
+    {
+      "full": 1,
+      "memory": 844.5485829999998,
+      "emotion": 3.858083999999508,
+      "self": 5.117167000000336,
+      "pulse": 3.696750000000975
+    }
+  ],
+  "startup": [
+    {
+      "full": false,
+      "elapsedMs": 32.53166599999997,
+      "maxEventLoopGapMs": 7.323624999999993
+    },
+    {
+      "full": true,
+      "elapsedMs": 1317.5310840000002,
+      "maxEventLoopGapMs": 7.231416999999965
+    }
+  ],
+  "startupDifferenceMs": 1284.9994180000003,
+  "realModelRequests": 0
+}

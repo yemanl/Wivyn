@@ -3,10 +3,20 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { appliedThrough, applyOnce, canonical } from './mind-store.js';
 import type { MindModule, MindParticipant, MindValue, Op, Rejection } from './mind.js';
 
-export type RowTable = { keys: readonly string[]; columns: readonly string[]; blobs?: readonly string[] };
+export type RowTable = { keys: readonly string[]; columns: readonly string[]; blobs?: readonly string[]; digest?:false|readonly string[] };
 export async function rowParticipant(db: DatabaseSync, name: MindModule, tables: Record<string, RowTable>, now: () => number, changed: (ops: readonly Op[]) => void = () => {}) {
-  const merkle=rowMerkle(db,tables);
+  const digestTables=Object.fromEntries(Object.entries(tables).filter(([,config])=>config.digest!==false).map(([name,config])=>[name,{...config,columns:Array.isArray(config.digest)?config.digest:config.columns}]));
+  let merkle=rowMerkle(db,digestTables);
   await merkle.rebuildAsync();
+  const mismatch=(actual:Uint8Array)=>{
+    const row=db.prepare('SELECT seq,digest FROM applied ORDER BY seq DESC LIMIT 1').get();
+    if(!row)return null;
+    const expected=Buffer.from(row.digest as Uint8Array),value=Buffer.from(actual);
+    // Scope tags distinguish schema/digest changes from evidence of an out-of-band write.
+    if(!expected.subarray(0,-32).equals(value.subarray(0,-32)))return null;
+    return expected.equals(value)?null:{seq:Number(row.seq),expected,actual};
+  };
+  const initial=mismatch(merkle.digest());
   function table(op: Op) {
     const config = tables[op.op];
     if (!config) throw new Error('unknown_mind_operation');
@@ -44,7 +54,7 @@ export async function rowParticipant(db: DatabaseSync, name: MindModule, tables:
   const currentImage=(op:Op,value:MindValue):MindValue=>value!==null&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).filter(([key])=>table(op).columns.includes(key))):value;
   // SQLite rolls these derived dirty keys back with validation savepoints and failed writes.
   db.exec('CREATE TEMP TABLE mind_dirty(table_name TEXT, object_key TEXT, PRIMARY KEY(table_name,object_key)) WITHOUT ROWID');
-  for (const [name, config] of Object.entries(tables)) for (const event of ['INSERT','UPDATE','DELETE']) {
+  for (const [name, config] of Object.entries(digestTables)) for (const event of ['INSERT','UPDATE','DELETE']) {
     const source = event === 'DELETE' ? 'old' : 'new';
     db.exec(`CREATE TEMP TRIGGER mind_dirty_${name}_${event} AFTER ${event} ON main.${name} BEGIN
       INSERT INTO mind_dirty VALUES ('${name}',json_array(${config.keys.map(key=>`${source}.${key}`).join(',')})) ON CONFLICT DO NOTHING; END`);
@@ -59,6 +69,14 @@ export async function rowParticipant(db: DatabaseSync, name: MindModule, tables:
   }
   const participant: MindParticipant = {
     name,
+    async checkDigest(startup=false){
+      if(startup)return initial;
+      for(;;){
+        const through=appliedThrough(db),check=rowMerkle(db,digestTables);
+        const actual=await check.rebuildAsync();
+        if(through===appliedThrough(db)){const result=mismatch(actual);merkle=check;return result;}
+      }
+    },
     validate(ops) {
       const rejected: Rejection[] = [];
       const seen = new Set<string>();

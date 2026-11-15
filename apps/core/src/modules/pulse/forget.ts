@@ -12,8 +12,8 @@ export const FORGET_SCHEMA = `CREATE TABLE context_edits(
  entry_id INTEGER, messages TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','applied','unreachable')), created_at INTEGER NOT NULL
 );`;
 export const forgetTables = {
-  context_edits: { keys: ['id'], columns: ['id','conversation_id','request_id','entry_id','messages','state','created_at'] },
-  injections: { keys: ['conversation_id','request_id'], columns: ['conversation_id','request_id','node_ids','tokens','mood','created_at','epoch','mood_written','content'] },
+  context_edits: { digest:false as const,keys: ['id'], columns: ['id','conversation_id','request_id','entry_id','messages','state','created_at'] },
+  injections: { digest:false as const,keys: ['conversation_id','request_id'], columns: ['conversation_id','request_id','node_ids','tokens','mood','created_at','epoch','mood_written','content'] },
 };
 const attribute = (value: string) => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 export function removeNodes(content: string, ids: ReadonlySet<string>): string {

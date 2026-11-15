@@ -41,7 +41,9 @@ export type ValidationContext = {
   forgetting?:boolean;
 };
 
+export type DigestMismatch={seq:number;expected:Uint8Array;actual:Uint8Array};
 export interface MindParticipant {
+  checkDigest?(initial?:boolean):Promise<DigestMismatch|null>;
   readonly name: MindModule;
   validate(ops: readonly Op[], context: ValidationContext): readonly Rejection[];
   apply(changeset: ChangesetRecord): void;
