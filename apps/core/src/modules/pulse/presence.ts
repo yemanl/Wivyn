@@ -6,6 +6,7 @@ import type { SleepPhase } from './sleep.js';
 import type { MindLog } from './log.js';
 import { promptConstants } from './prompts.js';
 import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
+import { dropCuriosities } from './curiosities.js';
 export const PRESENCE_INPUT_TOKEN_LIMIT=8000;
 export const PRESENCE_SCHEMA=`CREATE TABLE presence(id INTEGER PRIMARY KEY CHECK(id=1),text TEXT,source TEXT,composed_at INTEGER NOT NULL,shown_at INTEGER);
 CREATE TABLE curiosities(id TEXT PRIMARY KEY,question TEXT NOT NULL,origin_conversation TEXT,origin_request TEXT,intensity REAL NOT NULL,status TEXT NOT NULL CHECK(status IN ('open','exploring','answered','dropped')),exploration TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);`;
@@ -29,7 +30,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Min
   if(concerns.length||curiosities.length||insights.length){
    const reply=await completeMind(ctx,{slot:'mind',system:promptConstants.waking!,input:serialize(),maxTokens:2000,timeoutMs:MIND_TIMEOUT_MS,signal});
    signal.throwIfAborted();
-   if(typeof reply!=='string')return {ops:[{module:'pulse',op:'presence',id:'[1]',before:(current()??null) as MindValue,after:{id:1,text:null,source:null,composed_at:ctx.now(),shown_at:null}}],rejected:[reply],data:{curiosity:null}};
+   if(typeof reply!=='string')return {ops:[...dropCuriosities(db(),ctx.now(),null),{module:'pulse',op:'presence',id:'[1]',before:(current()??null) as MindValue,after:{id:1,text:null,source:null,composed_at:ctx.now(),shown_at:null}}],rejected:[reply],data:{curiosity:null}};
    let raw:unknown;try{raw=JSON.parse(reply);}catch{raw=null;}
    const parsed=outputSchema.safeParse(raw);
    if(!parsed.success)reject(raw,'invalid_waking_output');
@@ -40,7 +41,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Min
      try{ops.push(ctx.use('emotion').concern(change,ctx.now()));changed.add(change.id);}catch{reject(change,'invalid_current_concern');}
     }
     if(parsed.data.curiosity!==null){
-     if(curiosities.some(row=>row.id===parsed.data.curiosity))selected=parsed.data.curiosity;
+     if(curiosities.some(row=>row.id===parsed.data.curiosity)&&db().prepare("SELECT 1 FROM curiosities WHERE id=? AND status='open'").get(parsed.data.curiosity))selected=parsed.data.curiosity;
      else reject(parsed.data.curiosity,'unknown_curiosity');
     }
     const proposal=parsed.data.presence;
@@ -51,6 +52,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Min
     }
    }
   }
+  ops.push(...dropCuriosities(db(),ctx.now(),selected));
   ops.push({module:'pulse',op:'presence',id:'[1]',before:(current()??null) as MindValue,after:{id:1,text,source,composed_at:ctx.now(),shown_at:null}});
   return {ops,rejected,data:{curiosity:selected}};
  }};

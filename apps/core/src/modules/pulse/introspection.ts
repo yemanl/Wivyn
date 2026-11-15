@@ -8,6 +8,7 @@ import type { MindLog } from './log.js';
 import { introspectionSchemas } from './introspection-schema.js';
 import { promptConstants } from './prompts.js';
 import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
+import { curiosityAdmission } from './curiosities.js';
 export const WORKSPACE_SCHEMA = `CREATE TABLE workspace(conversation_id TEXT PRIMARY KEY, scene TEXT NOT NULL, updated_at INTEGER NOT NULL); ${APPLIED_SCHEMA}`;
 export const workspaceTables = { workspace: { digest:false as const,keys: ['conversation_id'], columns: ['conversation_id','scene','updated_at'] } };
 const confirmations = new Set(['好','嗯','哦','收到','继续','好的','行','ok','okay','yes','thanks','谢谢']);
@@ -158,6 +159,8 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       if(index>=1){reject(`curiosities[${index}]`,item,'operation_limit');continue;}
       const parsed=introspectionSchemas.curiosities.safeParse(item);
       if(!parsed.success){reject(`curiosities[${index}]`,item,'invalid_fields');continue;}
+      const admission=curiosityAdmission(db,parsed.data.question);
+      if(admission){reject(`curiosities[${index}]`,item,admission);continue;}
       const id=randomUUID();ops.push({module:'pulse',op:'curiosities',id:JSON.stringify([id]),before:null,after:{id,question:parsed.data.question,intensity:parsed.data.intensity/3,origin_conversation:job.conversationId,origin_request:last.requestId,status:'open',exploration:null,created_at:now,updated_at:now}});
     }
     const scene = introspectionSchemas.scene.safeParse(data.scene);
