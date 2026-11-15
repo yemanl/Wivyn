@@ -301,3 +301,12 @@ Ran the existing `digests.ts` once with the exact preceding 50,000 nodes, 80,000
 Empty/loaded first-call startup: **41.215/730.857 ms**, difference **689.642 ms** (<1 s). Longest empty/loaded startup interval: **12.892/7.168 ms**. Loaded initial tree scan elapsed times: memory **669.889 ms**, emotion **3.500 ms**, self **3.670 ms**, pulse **5.606 ms**, total **682.666 ms**. Background readiness occurred **1,405.509 ms** from startup; waiting after the first-call heartbeat took **670.604 ms**. The heartbeat continued through tree completion: maximum **12.997 ms** (<50 ms). These are elapsed yielded scans, not isolated CPU measurements. [Complete aggregate](results/digests-background.json). Historical failing samples remain above.
 
 The unchanged `production.ts --inner --owner-state` ran separately: seed 140, 10k nodes/79,857 edges, 100 warmup/500 measured fresh-injection contributions. **p50 3.259 ms / p95 3.841 ms**, 500/500 nonempty contributions, below 15 ms. [Input aggregate](results/inner-digests-background.json). No across-process performance improvement is inferred from this input sample.
+
+
+## Native scheduling recovery boundary (WIVYN-168 follow-up)
+
+After the other three assigned issues, reran the exact `digests.ts` workload and `production.ts --inner --owner-state` serially, with no task tests/benchmarks overlapping them. Same Apple M4/10 cores/16 GiB, Darwin 27.2.0, arm64, Node 22.22.3; temporary real core, warm filesystem, injected state clock, no network/models. No sample, threshold or graph-loading change.
+
+Empty/loaded first protocol calls: **42.718/684.093 ms**, difference **641.374 ms**. Longest empty/loaded startup intervals: **21.305/9.639 ms**; longest loaded interval through tree completion **14.668 ms**. Initial memory/emotion/self/pulse scan elapsed times: **645.923/3.789/3.743/7.009 ms**, sum **660.463 ms**. Background readiness was **1,334.995 ms** from startup. [Complete startup and digest measurements](results/digests-recovery.json), including the original separate post-start digest rebuilds. These elapsed scans yield; they are not isolated CPU measurements.
+
+The unchanged 10k-node/79,857-edge/seed-140 input workload, with owner state, 100 warmup and 500 timed fresh-injection samples, measured **p50 4.248 ms / p95 5.015 ms**, with 500/500 contributions and the original 15 ms gate. [Complete input aggregate](results/inner-recovery.json). Both gates pass. The earlier 689.642 ms startup difference and 3.259/3.841 ms input sample remain above; independent samples are not used to infer an improvement.

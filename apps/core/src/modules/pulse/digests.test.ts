@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawn,execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { defineModule,type ModuleContext } from '../../runtime/module.js';
-import { openCore } from '../../testing/core.js';
+import { gateway,openCore,settled,streamed,until } from '../../testing/core.js';
 import { memoryOp } from '../memory/store.js';
 import { nodeRow } from '../../testing/memory-node.js';
 
@@ -82,4 +82,25 @@ test('startup admits protocol reads while tool and owner writes wait in the puls
   for(const participant of ctx.contributions('pulse.participant'))assert.equal(await participant.checkDigest?.(),null);
   assert.equal(ctx.use('memory').nodes(['after-tool']).length,1);db.close();
  }finally{release();await core.close();await rm(root,{recursive:true,force:true});}
+});
+
+
+test('an early owner admission prepares its contribution without letting native scheduling bypass startup reconciliation',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-startup-admission-'));
+ let release!:()=>void,prepared=false,calls=0;
+ const held=new Promise<void>(resolve=>{release=resolve;});
+ const model=await gateway((_body,response)=>{calls++;response.writeHead(200,{'Content-Type':'text/event-stream'});response.end(streamed('Synthetic answer'));});
+ const core=await openCore(root,{env:model.env(),now:()=>1000,extra:[defineModule(ctx=>({name:'fixture-early-admission',start(){
+  const participant=ctx.contributions('pulse.participant').find(p=>p.name==='memory')!,check=participant.checkDigest!.bind(participant);
+  participant.checkDigest=async initial=>{if(initial)await held;return check(initial);};
+ },contributes:{'conversations.input':async()=>{prepared=true;return [];}}}))]});
+ let admission:Promise<unknown>|undefined;
+ try{
+  const id=await core.root();
+  admission=core.conversations.submit({schemaVersion:1,conversationId:id,requestId:'11111111-1111-4111-8111-111111111111',message:'Synthetic early owner admission.'});
+  await until(()=>prepared);
+  await new Promise<void>(resolve=>setTimeout(resolve,100));
+  assert.equal(calls,0);
+  release();await admission;await settled(core,id);assert.equal(calls,1);
+ }finally{release();await admission?.catch(()=>{});await core.close();await model.close();await rm(root,{recursive:true,force:true});}
 });

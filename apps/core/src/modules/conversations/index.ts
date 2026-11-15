@@ -394,7 +394,10 @@ export default defineModule(ctx => {
     for(const listener of workingListeners)listener(input.conversationId,true,{origin:entry.origin??'owner',ownerMessage:true});
     // A message the model already has is not read again: Pi Durable admits a request ID once.
     if (!await submitted(conversation, input.requestId)) {
-      await conversation.submit({ type: 'input', content: await contentOf(entry, input.requestId, input.message, input.images ?? [], input.files ?? []), requestId: input.requestId }, context);
+      const content = await contentOf(entry, input.requestId, input.message, input.images ?? [], input.files ?? []);
+      // Native submission enables all saved scheduling, so recovery preparation must precede it.
+      await recovery;
+      await conversation.submit({ type: 'input', content, requestId: input.requestId }, context);
     }
     await waiting.drop(input.requestId);
     changed(input.conversationId);
@@ -670,10 +673,9 @@ export default defineModule(ctx => {
      * resume only now, when every Module whose tools, hooks and contributions they need runs.
      */
     ready() {
-      if (models().readiness() !== 'ready') return;
       recovery = (async () => {
         for (const prepare of ctx.contributions('conversations.recovery')) await prepare();
-        if(stopped)return;
+        if(stopped||models().readiness()!=='ready')return;
         const kept = await waiting.ids();
         for (const entry of await owned()) {
           const { conversation } = await find(entry.conversationId);

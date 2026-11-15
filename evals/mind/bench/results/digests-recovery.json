@@ -1,0 +1,59 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memoryGiB": 16,
+    "os": "27.2.0",
+    "arch": "arm64",
+    "node": "v22.22.3"
+  },
+  "method": "Warm filesystem; real core, four production participants. No models/network. Startup opens the real core then calls conversations.list; full fixture: 50k nodes, exactly 80k edges, 50k hash-chain records, 50k injections of 700 bytes. Seeded applied watermarks represent an already reconciled store. setImmediate heartbeat spans startup through first protocol call. Seed and teardown excluded.",
+  "digestTimings": [
+    {
+      "full": 0,
+      "memory": 5.097540999999978,
+      "emotion": 7.542790999999966,
+      "self": 6.90295900000001,
+      "pulse": 4.093166999999994
+    },
+    {
+      "full": 1,
+      "memory": 955.4713749999992,
+      "emotion": 4.103124999999636,
+      "self": 7.081082999999126,
+      "pulse": 4.68883299999834
+    }
+  ],
+  "startup": [
+    {
+      "full": false,
+      "elapsedMs": 42.71825000000001,
+      "treeReadyMs": 46.764291999999955,
+      "backgroundWaitMs": 0.12037499999996726,
+      "startupDigests": {
+        "memory": 11.482624999999985,
+        "emotion": 4.215332999999987,
+        "self": 3.954250000000002,
+        "pulse": 4.123665999999957
+      },
+      "maxEventLoopGapMs": 21.30504200000007,
+      "maxThroughTreeGapMs": 21.30504200000007
+    },
+    {
+      "full": true,
+      "elapsedMs": 684.0925409999991,
+      "treeReadyMs": 1334.9947079999993,
+      "backgroundWaitMs": 646.8665000000001,
+      "startupDigests": {
+        "memory": 645.923499999999,
+        "emotion": 3.7885839999999007,
+        "self": 3.7425829999992857,
+        "pulse": 7.00854100000106
+      },
+      "maxEventLoopGapMs": 9.638582999999926,
+      "maxThroughTreeGapMs": 14.667999999999665
+    }
+  ],
+  "startupDifferenceMs": 641.3742909999991,
+  "realModelRequests": 0
+}
