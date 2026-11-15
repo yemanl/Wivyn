@@ -52,7 +52,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Ret
   ops.push({module:'pulse',op:'presence',id:'[1]',before:(current()??null) as MindValue,after:{id:1,text,source,composed_at:ctx.now(),shown_at:null}});
   return {ops,rejected,data:{curiosity:selected}};
  }};
- return {phase,read,notify(){ctx.emit('presence',{text:read().text});},
+ return {phase,read,notify(){const value=read();ctx.emit('presence',{text:value.text,composedAt:value.composedAt===null?null:new Date(value.composedAt).toISOString()});},
   async markShown(composedAt:number){
    const row=current();if(!row||row.composed_at!==composedAt||row.shown_at!==null||!row.text)return;
    log().commit({origin:'owner',summary:'Viewed waking presence',ops:[{module:'pulse',op:'presence',id:'[1]',before:row as MindValue,after:{...row,shown_at:ctx.now()} as MindValue}]});

@@ -11,7 +11,8 @@ test('implemented mind reads coexist with unserved later contracts and removed f
   try {
     await core.memory.search({query:'synthetic'});
     await assert.rejects(core.host.call({module:'memory',method:'files',input:{}}),/unknown_method/);
-    await assert.rejects(core.host.call({ module: 'pulse', method: 'status', input: {} }), /unknown_method/);
+    assert.equal((await core.pulse.status({})).state,'awake');
+    assert.equal((await core.self.portrait({})).narrative,'');
     assert.deepEqual(await core.memory.nodes({}),{nodes:[],next:null});
     assert.deepEqual(await core.emotion.concerns({}),{concerns:[],next:null});
     await assert.rejects(core.host.call({ module: 'emotion', method: 'status', input: {} }), /unknown_method/);

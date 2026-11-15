@@ -25,7 +25,7 @@ function decode(row: Record<string, unknown>): ChangesetRecord {
   };
 }
 const equalHash = (a: Uint8Array, b: Uint8Array) => a.length === b.length && timingSafeEqual(a, b);
-export function mindLog(db: DatabaseSync, participants: () => readonly MindParticipant[], now: () => number, injectedFor: (draft: ChangesetDraft) => ReadonlySet<string> = () => new Set()) {
+export function mindLog(db: DatabaseSync, participants: () => readonly MindParticipant[], now: () => number, injectedFor: (draft: ChangesetDraft) => ReadonlySet<string> = () => new Set(),changed:(record:ChangesetRecord)=>void=()=>{}) {
   const records = () => db.prepare('SELECT * FROM changesets ORDER BY seq').all().map(decode);
   let initialized = false;
   let tail = { seq: 0, hash: new Uint8Array() as Uint8Array };
@@ -83,6 +83,7 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     // Advance after the durable append even if application fails; the next call catches participants up.
     tail = { seq: record.seq, hash: record.hash };
     for (const participant of participants()) participant.apply(record);
+    changed(record);
     return record.id;
   }
   function commit(draft: ChangesetDraft, injected: ReadonlySet<string> = injectedFor(draft)) {

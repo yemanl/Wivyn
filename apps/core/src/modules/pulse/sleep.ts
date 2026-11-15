@@ -48,6 +48,8 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeo
    await setImmediate();
   }
   db.prepare("UPDATE sleeps SET state='reverted' WHERE id=?").run(id);
+  db.prepare("UPDATE jobs SET state='done',updated_at=? WHERE id=?").run(ctx.now(),id);
+  ctx.emit('changed',{});
  }
  const handler:MindJobHandler={kind:'sleep',async run(job){
   let row=db.prepare('SELECT * FROM sleeps WHERE id=?').get(job.id);
@@ -72,7 +74,7 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:ReturnType<typeo
    if(phase<4&&(interrupted||!idle()))return {paused:true};
   }
  }};
- return {handler,scan,
+ return {handler,scan,async revert(id:string){this.requestRevert(id);await rollback(id);const row=db.prepare('SELECT c.id FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=? ORDER BY c.seq DESC LIMIT 1').get(id);return {changesetId:row?String(row.id):null,skipped:this.skipped(id)};},
   records:()=>db.prepare('SELECT * FROM sleeps ORDER BY started_at,id').all().map(row=>({...row,changesets:db.prepare('SELECT id,sleep_phase FROM changesets WHERE sleep_id=? ORDER BY sleep_phase').all(String(row.id))})),
   requestRevert(id:string){
    if(!db.prepare('SELECT 1 FROM sleeps WHERE id=?').get(id))throw new Error('unknown_sleep');

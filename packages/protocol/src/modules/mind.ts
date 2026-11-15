@@ -31,7 +31,7 @@ export const ConcernViewSchema = z.strictObject({
   horizonAt: z.iso.datetime().nullable(), status: z.enum(['open', 'surfaced', 'resolved', 'released', 'dormant']),
 });
 export const DispositionViewSchema = z.strictObject({
-  id: MindIdSchema, kind: z.enum(['taste', 'habit', 'value', 'aversion']), statement: z.string().max(2_000),
+  id: MindIdSchema, kind: z.enum(['taste', 'habit', 'value', 'aversion']), statement: z.string().max(4_000),
   status: z.enum(['candidate', 'held', 'retired']),
 });
 export const ChangesetSummarySchema = z.strictObject({
@@ -39,12 +39,12 @@ export const ChangesetSummarySchema = z.strictObject({
   createdAt: z.iso.datetime(), reverted: z.boolean(),
 });
 export const OpViewSchema = z.strictObject({
-  module: MindModuleSchema, op: z.string().min(1).max(100), id: MindIdSchema,
+  module: MindModuleSchema, op: z.string().min(1).max(100), id: z.string().min(1).max(4_000),
   summary: z.string().max(2_000), before: z.string().max(100_000).nullable(), after: z.string().max(100_000).nullable(),
 });
 export const RejectedOpViewSchema = z.strictObject({ op: OpViewSchema, reason: z.string().max(2_000) });
 export const VisibilityEventSchema = z.strictObject({
-  id: MindIdSchema, kind: z.enum(['tamper', 'escape']), detail: z.string().max(4_000), at: z.iso.datetime(),
+  id: MindIdSchema, kind: z.enum(['tamper', 'escape','mind_backoff','mind_recovered','compaction_degraded','forget_unreachable']), detail: z.string().max(4_000), at: z.iso.datetime(),
 });
 export const ExplorationBudgetSchema = z.strictObject({
   perRunTokens: z.number().int().positive().max(10_000_000),

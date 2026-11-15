@@ -1,0 +1,78 @@
+import { ModuleError,pulse,type ChangesetSummary,type OpView } from '@wivyn/protocol';
+import type { z } from 'zod';
+import type { DatabaseSync } from 'node:sqlite';
+import type { ModuleContext } from '../../runtime/module.js';
+import type { MindValue,Op,Rejection } from '../../runtime/mind.js';
+import { mindCursor,mindPosition } from '../../runtime/mind-cursor.js';
+import type { mindLog } from './log.js';
+import type { mindSleep } from './sleep.js';
+import type { wakingPresence } from './presence.js';
+export const PULSE_VIEW_SCHEMA=`CREATE TABLE exploration_settings(id INTEGER PRIMARY KEY CHECK(id=1),per_run_tokens INTEGER NOT NULL,daily_tokens INTEGER NOT NULL,updated_at INTEGER NOT NULL);
+CREATE INDEX events_page ON events(at DESC,id DESC);CREATE INDEX sleeps_state_started ON sleeps(state,started_at DESC);CREATE INDEX sleeps_state_ended ON sleeps(state,ended_at DESC);CREATE INDEX curiosities_state ON curiosities(status,id);CREATE INDEX changesets_reverts ON changesets(reverts);`;
+export const pulseViewTables={exploration_settings:{keys:['id'],columns:['id','per_run_tokens','daily_tokens','updated_at'],digest:false as const}};
+function visibilityDetail(raw:string){
+ try{
+  const value=JSON.parse(raw) as Record<string,unknown>;
+  const safe=Object.fromEntries(['reason','module','expected','actual','jobId','kind','conversationId','requestId','taskId'].filter(key=>typeof value[key]==='string').map(key=>[key,String(value[key]).slice(0,512)]));
+  if(Number.isSafeInteger(value.seq))safe.seq=String(value.seq);
+  return JSON.stringify(safe).slice(0,4000);
+ }catch{return 'Visibility event';}
+}
+const visibleFields:Record<string,readonly string[]>={
+ nodes:['title','content','when_to_recall','kind','status','source','scope'],edges:['src','dst','kind'],triggers:['term','node_id'],evidence:['quote','role','conversation_id','request_id'],tombstones:['scope'],
+ mood:['felt'],appraisals:['felt'],concerns:['summary','when_to_surface','status'],narrative:['text'],autobiography:['text'],dispositions:['kind','statement','status'],stances:['topic','position','status'],expectations:['about','claim'],relationship:['summary'],relationship_events:['kind','text'],presence:['text'],curiosities:['question','status'],workspace:['scene'],
+};
+export function operationView(op:Op):OpView{
+ const display=(value:MindValue)=>{
+  if(value===null)return null;
+  const row=typeof value==='object'&&!Array.isArray(value)?value as Record<string,MindValue>:{};
+  const strings=Object.fromEntries((visibleFields[op.op]??[]).filter(key=>typeof row[key]==='string').map(key=>[key,row[key]]));
+  return (Object.keys(strings).length?JSON.stringify(strings):`${op.op} record`).slice(0,100000);
+ };
+ return {module:op.module,op:op.op.slice(0,100),id:op.id.slice(0,4000),summary:`${op.after===null?'Removed':op.before===null?'Added':'Updated'} ${op.module}.${op.op}`.slice(0,2000),before:display(op.before),after:display(op.after)};
+}
+export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>ReturnType<typeof mindLog>,sleep:()=>ReturnType<typeof mindSleep>,presence:()=>ReturnType<typeof wakingPresence>){
+ const summary=(row:Record<string,unknown>):ChangesetSummary=>({id:String(row.id),summary:String(row.summary).slice(0,2000),origin:row.origin as ChangesetSummary['origin'],createdAt:new Date(Number(row.created_at)).toISOString(),reverted:!!db().prepare('SELECT 1 FROM changesets WHERE reverts=? LIMIT 1').get(String(row.id))});
+ function operationPage(id:string,field:'ops'|'rejected',cursor?:string){
+  const position=mindPosition(cursor,[field,id]);if(position!==null&&(!Number.isSafeInteger(position)||Number(position)<0))throw new ModuleError('invalid_cursor');
+  const rows=db().prepare(`SELECT j.key,j.value FROM changesets c,json_each(c.${field}) j WHERE c.id=? AND j.key>? LIMIT 101`).all(id,position as number|null??-1);
+  return {rows:rows.slice(0,100).map(row=>JSON.parse(String(row.value)) as Op|Rejection),next:rows.length>100?mindCursor([field,id],Number(rows[99]!.key)):null};
+ }
+ const rejectionView=(rejection:Rejection)=>({op:operationView(rejection.op),reason:rejection.reason.slice(0,2000)});
+ const budget=()=>{const row=db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();return row?{perRunTokens:Number(row.per_run_tokens),dailyTokens:Number(row.daily_tokens)}:{perRunTokens:80000,dailyTokens:300000};};
+ return {
+  presence:async()=>{const value=presence().read();return {text:value.text,composedAt:value.composedAt===null?null:new Date(value.composedAt).toISOString()};},
+  presenceShown:async({composedAt}:{composedAt:string})=>{await presence().markShown(Date.parse(composedAt));return null;},
+  changesets:async({cursor}:z.input<typeof pulse.methods.changesets.input>)=>{
+   const position=mindPosition(cursor,['changesets']);if(position!==null&&(!Number.isSafeInteger(position)||Number(position)<1))throw new ModuleError('invalid_cursor');
+   const rows=db().prepare('SELECT seq,id,summary,origin,created_at FROM changesets WHERE seq<? ORDER BY seq DESC LIMIT 101').all(position as number|null??Number.MAX_SAFE_INTEGER);
+   return {changesets:rows.slice(0,100).map(summary),next:rows.length>100?mindCursor(['changesets'],Number(rows[99]!.seq)):null};
+  },
+  changeset:async({id,opsCursor,rejectedCursor}:z.input<typeof pulse.methods.changeset.input>)=>{
+   const row=db().prepare('SELECT id,summary,origin,created_at FROM changesets WHERE id=?').get(id);if(!row)throw new ModuleError('unknown_changeset');
+   const ops=operationPage(id,'ops',opsCursor),rejected=operationPage(id,'rejected',rejectedCursor);
+   return {...summary(row),ops:(ops.rows as Op[]).map(operationView),rejected:(rejected.rows as Rejection[]).map(rejectionView),nextOps:ops.next,nextRejected:rejected.next};
+  },
+  revert:async({id}:{id:string})=>{
+   const row=db().prepare('SELECT sleep_id FROM changesets WHERE id=?').get(id);if(!row)throw new ModuleError('unknown_changeset');
+   let result:{changesetId:string;skipped:readonly Rejection[]};
+   if(row.sleep_id!==null){const reverted=await sleep().revert(String(row.sleep_id));const receipt=log().commit({origin:'owner',summary:`Reverted sleep ${row.sleep_id}`,ops:[],rejected:reverted.skipped});result={changesetId:receipt.changesetId,skipped:reverted.skipped};}
+   else result=log().revert(id);
+   const skipped=operationPage(result.changesetId,'rejected');
+   return {changesetId:result.changesetId,skipped:(skipped.rows as Rejection[]).map(rejectionView),nextSkipped:skipped.next};
+  },
+  status:async({cursor}:z.input<typeof pulse.methods.status.input>)=>{
+   const position=mindPosition(cursor,['events']);if(position!==null&&(!Array.isArray(position)||position.length!==2||!Number.isSafeInteger(position[0])||typeof position[1]!=='string'))throw new ModuleError('invalid_cursor');
+   const [at,id]=(position??[Number.MAX_SAFE_INTEGER,'\uffff']) as [number,string];
+   const rows=db().prepare("SELECT id,kind,detail,at FROM events WHERE (at,id)<(?,?) AND kind IN ('tamper','escape','mind_backoff','mind_recovered','compaction_degraded','forget_unreachable') ORDER BY at DESC,id DESC LIMIT 101").all(at,id);
+   const asleep=!!db().prepare("SELECT 1 FROM sleeps WHERE state='sleeping' LIMIT 1").get(),exploring=!!db().prepare("SELECT 1 FROM curiosities WHERE status='exploring' LIMIT 1").get();
+   const last=db().prepare("SELECT ended_at FROM sleeps WHERE state='completed' ORDER BY ended_at DESC LIMIT 1").get();
+   return {state:asleep?'sleeping' as const:exploring?'exploring' as const:'awake' as const,lastSleepAt:last?new Date(Number(last.ended_at)).toISOString():null,
+    events:rows.slice(0,100).map(row=>({id:String(row.id),kind:row.kind as 'tamper'|'escape'|'mind_backoff'|'mind_recovered'|'compaction_degraded'|'forget_unreachable',detail:visibilityDetail(String(row.detail)),at:new Date(Number(row.at)).toISOString()})),nextEvents:rows.length>100?mindCursor(['events'],[Number(rows[99]!.at),String(rows[99]!.id)]):null};
+  },
+  settings:async({budget:requested}:z.input<typeof pulse.methods.settings.input>)=>{
+   if(requested){const before=db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();const result=log().commit({origin:'owner',summary:'Updated exploration budget',ops:[{module:'pulse',op:'exploration_settings',id:'[1]',before:(before??null) as MindValue,after:{id:1,per_run_tokens:requested.perRunTokens,daily_tokens:requested.dailyTokens,updated_at:ctx.now()}}]});if(result.rejected.length)throw new ModuleError('mind_change_rejected');}
+   return {budget:budget()};
+  },
+ };
+}

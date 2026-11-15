@@ -1,3 +1,5 @@
+import { pulse as contract,serve } from '@wivyn/protocol';
+import { pulseViews,PULSE_VIEW_SCHEMA,pulseViewTables } from './views.js';
 import { ownerMindActions } from './owner.js';
 import { mindDigests } from './digests.js';
 import { wakingPresence, PRESENCE_SCHEMA, presenceTables } from './presence.js';
@@ -39,21 +41,21 @@ export default defineModule(ctx => {
     presence:()=>presence.read(),
     markPresenceShown:at=>presence.markShown(at),
     sleeps:()=>sleep.records(),
-    async revertSleep(id){sleep.requestRevert(id);await queue.drainDue();return {skipped:sleep.skipped(id)};},
+    async revertSleep(id){return sleep.revert(id);},
     forget: target => forgetting.forget(target),
     async commit(draft) { return log.commit(draft); },
     async revert(id) { return log.revert(id); },
     drainDue: () => queue.drainDue(),
   };
   return {
-    name: 'pulse', rootOnly: true, api,
+    name: 'pulse', rootOnly: true, api,methods:serve(contract,pulseViews(()=>store,ctx,()=>log,()=>sleep,()=>presence)),
     tools: memoryTools(()=>store,ctx,()=>log),
     hooks: [hook(CompactionTask,{ beforeCompact: (...args) => compaction.beforeCompact(...args) })],
     contributes: { 'memory.actions':ownerMindActions(ctx,()=>log,()=>forgetting).memory,'emotion.actions':ownerMindActions(ctx,()=>log,()=>forgetting).emotion, 'rewind.after':input=>{queue.invalidate(input.turns);return rewindMind(store,ctx,log,forgetting)(input);}, 'pulse.sleep':[sleepConsolidation(ctx),sleepReview(ctx,()=>store),{phase:3,plan:context=>sleepEmotion(store,ctx).plan(context)},{phase:4,plan:context=>presence.phase.plan(context)}], 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', checkDigest:initial=>participant.checkDigest!(initial), validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },
     async start() {
-      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA, FORGET_SCHEMA, SUMMARIES_SCHEMA, TOOL_INDEX_SCHEMA, "DELETE FROM jobs WHERE kind='embed';", CUE_JOB_INDEX_SCHEMA, SLEEP_SCHEMA, CONSOLIDATION_SCHEMA, REWIND_SCHEMA, RETRY_SCHEMA, REVIEW_QUEUE_SCHEMA, WORKSPACE_ACTIVITY_SCHEMA, PRESENCE_SCHEMA]);
-      participant = (await rowParticipant(store, 'pulse', { ...workspaceTables, ...forgetTables,...rewindTables,...reviewTables,...presenceTables }, ctx.now,ops=>{const visible=(value:unknown)=>{const row=value as {text?:string|null;shown_at?:number|null}|null;return row&&row.shown_at==null?row.text??null:null;};if(ops.some(op=>op.op==='presence'&&visible(op.before)!==visible(op.after)))presence.notify();})).participant;
-      log = mindLog(store, () => ctx.contributions('pulse.participant'), ctx.now, draft => draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set());
+      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA, FORGET_SCHEMA, SUMMARIES_SCHEMA, TOOL_INDEX_SCHEMA, "DELETE FROM jobs WHERE kind='embed';", CUE_JOB_INDEX_SCHEMA, SLEEP_SCHEMA, CONSOLIDATION_SCHEMA, REWIND_SCHEMA, RETRY_SCHEMA, REVIEW_QUEUE_SCHEMA, WORKSPACE_ACTIVITY_SCHEMA, PRESENCE_SCHEMA,PULSE_VIEW_SCHEMA]);
+      participant = (await rowParticipant(store, 'pulse', { ...workspaceTables, ...forgetTables,...rewindTables,...reviewTables,...presenceTables,...pulseViewTables }, ctx.now,ops=>{const visible=(value:unknown)=>{const row=value as {text?:string|null;shown_at?:number|null}|null;return row&&row.shown_at==null?row.text??null:null;};if(ops.some(op=>op.op==='presence'&&visible(op.before)!==visible(op.after)))presence.notify();})).participant;
+      log = mindLog(store, () => ctx.contributions('pulse.participant'), ctx.now, draft => draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set(),()=>ctx.emit('changed',{}));
       presence=wakingPresence(()=>store,ctx,()=>log);
       forgetting = mindForgetting(store, ctx, log);
       verifyDigests=mindDigests(store,ctx);

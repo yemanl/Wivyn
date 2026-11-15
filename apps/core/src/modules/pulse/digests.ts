@@ -7,7 +7,7 @@ export function mindDigests(db:DatabaseSync,ctx:ModuleContext){
    const result=await participant.checkDigest?.(initial);if(!result)continue;
    const detail={reason:'mind_digest_mismatch',module:participant.name,seq:result.seq,expected:Buffer.from(result.expected).toString('hex'),actual:Buffer.from(result.actual).toString('hex')};
    const id='digest:'+createHash('sha256').update(JSON.stringify([detail.module,detail.expected,detail.actual])).digest('hex');
-   db.prepare('INSERT OR IGNORE INTO events VALUES (?,?,?,?)').run(id,'tamper',JSON.stringify(detail),ctx.now());
+   if(db.prepare('INSERT OR IGNORE INTO events VALUES (?,?,?,?)').run(id,'tamper',JSON.stringify(detail),ctx.now()).changes)ctx.emit('changed',{});
   }
  };
 }

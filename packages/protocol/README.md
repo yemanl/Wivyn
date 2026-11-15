@@ -13,7 +13,7 @@ The zod schemas every call, reply and event between the app and the core is chec
 
 From the repository root, `pnpm test` runs round-trip and rejection tests beside the files they cover. Development reads source through the `development` export condition; `pnpm build` emits `dist/`. Every method is described in [PROTOCOL](../../docs/PROTOCOL.md).
 
-Memory graph and emotion methods are implemented; self and pulse handlers remain their implementation slice. Their shared view schemas are in `modules/mind.ts`; no continuous mood or relationship values cross the protocol. Exporting these contracts generates Swift types without installing runtime handlers.
+All four mind contracts have core handlers. Their shared view schemas are in `modules/mind.ts`; no continuous mood or relationship values cross the protocol. Exporting these contracts generates Swift types without installing runtime handlers.
 
 `ModelSlotsSchema` includes `title` and `mind`: the latter selects the post-turn introspection model, with the same default-model fallback. Both generate optional model references for the native settings page.
 
@@ -23,3 +23,6 @@ The file-memory methods and file view types are removed. `memory.search` returns
 
 
 WIVYN-170 adds independent edge/evidence cursors and next fields to memory.node, returns nodeId from versioned owner revision, and pages emotion.concerns. MindCursor allows 2,000 characters and concern text 4,000 to match current persisted content. Generated Swift carries these fields; no native UI is introduced.
+
+
+WIVYN-171 pages self.portrait, pulse changeset operations/rejections and status events, separates presenceShown from presence reads, adds composedAt to presence replies/events and returns skipped reasons plus a continuation from revert. Visibility kinds include durable backoff/recovery and compaction/forgetting diagnostics. OpView supports composite row identifiers. Budget settings are persisted core state; no exploration execution or UI is added.

@@ -1943,12 +1943,12 @@ public struct Notice: Codable, Hashable, Sendable {
 public struct OpView: Codable, Hashable, Sendable {
   public var module: WivynKit.MindModule
   public var op: String
-  public var id: WivynKit.MindId
+  public var id: String
   public var summary: String
   public var before: String?
   public var after: String?
 
-  public init(module: WivynKit.MindModule, op: String, id: WivynKit.MindId, summary: String, before: String? = nil, after: String? = nil) {
+  public init(module: WivynKit.MindModule, op: String, id: String, summary: String, before: String? = nil, after: String? = nil) {
     self.module = module
     self.op = op
     self.id = id
@@ -1963,7 +1963,7 @@ public struct OpView: Codable, Hashable, Sendable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     module = try container.decode(WivynKit.MindModule.self, forKey: .module)
     op = try container.decode(String.self, forKey: .op)
-    id = try container.decode(WivynKit.MindId.self, forKey: .id)
+    id = try container.decode(String.self, forKey: .id)
     summary = try container.decode(String.self, forKey: .summary)
     before = try container.decodeIfPresent(String.self, forKey: .before)
     after = try container.decodeIfPresent(String.self, forKey: .after)
@@ -3452,6 +3452,10 @@ public struct VisibilityEvent: Codable, Hashable, Sendable {
   public enum Kind: String, Codable, Hashable, Sendable, CaseIterable {
     case tamper = "tamper"
     case escape = "escape"
+    case mindBackoff = "mind_backoff"
+    case mindRecovered = "mind_recovered"
+    case compactionDegraded = "compaction_degraded"
+    case forgetUnreachable = "forget_unreachable"
   }
 }
 
@@ -4869,21 +4873,51 @@ public enum Modules {
 
       public struct Output: Codable, Hashable, Sendable {
         public var text: String?
+        public var composedAt: String?
 
-        public init(text: String? = nil) {
+        public init(text: String? = nil, composedAt: String? = nil) {
           self.text = text
+          self.composedAt = composedAt
         }
 
-        enum CodingKeys: String, CodingKey { case text }
+        enum CodingKeys: String, CodingKey { case text; case composedAt }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           text = try container.decodeIfPresent(String.self, forKey: .text)
+          composedAt = try container.decodeIfPresent(String.self, forKey: .composedAt)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(text, forKey: .text)
+          try container.encode(composedAt, forKey: .composedAt)
+        }
+      }
+    }
+
+    public enum PresenceShown: Method {
+      public static let module = "pulse"
+      public static let method = "presenceShown"
+      public typealias Output = Nothing
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var composedAt: String
+
+        public init(composedAt: String) {
+          self.composedAt = composedAt
+        }
+
+        enum CodingKeys: String, CodingKey { case composedAt }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          composedAt = try container.decode(String.self, forKey: .composedAt)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(composedAt, forKey: .composedAt)
         }
       }
     }
@@ -4943,21 +4977,29 @@ public enum Modules {
 
       public struct Input: Codable, Hashable, Sendable {
         public var id: WivynKit.MindId
+        public var opsCursor: WivynKit.MindCursor?
+        public var rejectedCursor: WivynKit.MindCursor?
 
-        public init(id: WivynKit.MindId) {
+        public init(id: WivynKit.MindId, opsCursor: WivynKit.MindCursor? = nil, rejectedCursor: WivynKit.MindCursor? = nil) {
           self.id = id
+          self.opsCursor = opsCursor
+          self.rejectedCursor = rejectedCursor
         }
 
-        enum CodingKeys: String, CodingKey { case id }
+        enum CodingKeys: String, CodingKey { case id; case opsCursor; case rejectedCursor }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           id = try container.decode(WivynKit.MindId.self, forKey: .id)
+          opsCursor = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .opsCursor)
+          rejectedCursor = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .rejectedCursor)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(id, forKey: .id)
+          try container.encodeIfPresent(opsCursor, forKey: .opsCursor)
+          try container.encodeIfPresent(rejectedCursor, forKey: .rejectedCursor)
         }
       }
 
@@ -4967,20 +5009,24 @@ public enum Modules {
         public var origin: WivynKit.ChangesetOrigin
         public var createdAt: String
         public var reverted: Bool
+        public var nextOps: WivynKit.MindCursor?
+        public var nextRejected: WivynKit.MindCursor?
         public var ops: [WivynKit.OpView]
         public var rejected: [WivynKit.RejectedOpView]
 
-        public init(id: WivynKit.MindId, summary: String, origin: WivynKit.ChangesetOrigin, createdAt: String, reverted: Bool, ops: [WivynKit.OpView], rejected: [WivynKit.RejectedOpView]) {
+        public init(id: WivynKit.MindId, summary: String, origin: WivynKit.ChangesetOrigin, createdAt: String, reverted: Bool, nextOps: WivynKit.MindCursor? = nil, nextRejected: WivynKit.MindCursor? = nil, ops: [WivynKit.OpView], rejected: [WivynKit.RejectedOpView]) {
           self.id = id
           self.summary = summary
           self.origin = origin
           self.createdAt = createdAt
           self.reverted = reverted
+          self.nextOps = nextOps
+          self.nextRejected = nextRejected
           self.ops = ops
           self.rejected = rejected
         }
 
-        enum CodingKeys: String, CodingKey { case id; case summary; case origin; case createdAt; case reverted; case ops; case rejected }
+        enum CodingKeys: String, CodingKey { case id; case summary; case origin; case createdAt; case reverted; case nextOps; case nextRejected; case ops; case rejected }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -4989,6 +5035,8 @@ public enum Modules {
           origin = try container.decode(WivynKit.ChangesetOrigin.self, forKey: .origin)
           createdAt = try container.decode(String.self, forKey: .createdAt)
           reverted = try container.decode(Bool.self, forKey: .reverted)
+          nextOps = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .nextOps)
+          nextRejected = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .nextRejected)
           ops = try container.decode([WivynKit.OpView].self, forKey: .ops)
           rejected = try container.decode([WivynKit.RejectedOpView].self, forKey: .rejected)
         }
@@ -5000,6 +5048,8 @@ public enum Modules {
           try container.encode(origin, forKey: .origin)
           try container.encode(createdAt, forKey: .createdAt)
           try container.encode(reverted, forKey: .reverted)
+          try container.encode(nextOps, forKey: .nextOps)
+          try container.encode(nextRejected, forKey: .nextRejected)
           try container.encode(ops, forKey: .ops)
           try container.encode(rejected, forKey: .rejected)
         }
@@ -5032,24 +5082,28 @@ public enum Modules {
 
       public struct Output: Codable, Hashable, Sendable {
         public var changesetId: WivynKit.MindId
-        public var skipped: [WivynKit.OpView]
+        public var nextSkipped: WivynKit.MindCursor?
+        public var skipped: [WivynKit.RejectedOpView]
 
-        public init(changesetId: WivynKit.MindId, skipped: [WivynKit.OpView]) {
+        public init(changesetId: WivynKit.MindId, nextSkipped: WivynKit.MindCursor? = nil, skipped: [WivynKit.RejectedOpView]) {
           self.changesetId = changesetId
+          self.nextSkipped = nextSkipped
           self.skipped = skipped
         }
 
-        enum CodingKeys: String, CodingKey { case changesetId; case skipped }
+        enum CodingKeys: String, CodingKey { case changesetId; case nextSkipped; case skipped }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           changesetId = try container.decode(WivynKit.MindId.self, forKey: .changesetId)
-          skipped = try container.decode([WivynKit.OpView].self, forKey: .skipped)
+          nextSkipped = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .nextSkipped)
+          skipped = try container.decode([WivynKit.RejectedOpView].self, forKey: .skipped)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(changesetId, forKey: .changesetId)
+          try container.encode(nextSkipped, forKey: .nextSkipped)
           try container.encode(skipped, forKey: .skipped)
         }
       }
@@ -5058,23 +5112,45 @@ public enum Modules {
     public enum Status: Method {
       public static let module = "pulse"
       public static let method = "status"
-      public typealias Input = Empty
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var cursor: WivynKit.MindCursor?
+
+        public init(cursor: WivynKit.MindCursor? = nil) {
+          self.cursor = cursor
+        }
+
+        enum CodingKeys: String, CodingKey { case cursor }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          cursor = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .cursor)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encodeIfPresent(cursor, forKey: .cursor)
+        }
+      }
 
       public struct Output: Codable, Hashable, Sendable {
+        public var nextEvents: WivynKit.MindCursor?
         public var state: State
         public var lastSleepAt: String?
         public var events: [WivynKit.VisibilityEvent]
 
-        public init(state: State, lastSleepAt: String? = nil, events: [WivynKit.VisibilityEvent]) {
+        public init(nextEvents: WivynKit.MindCursor? = nil, state: State, lastSleepAt: String? = nil, events: [WivynKit.VisibilityEvent]) {
+          self.nextEvents = nextEvents
           self.state = state
           self.lastSleepAt = lastSleepAt
           self.events = events
         }
 
-        enum CodingKeys: String, CodingKey { case state; case lastSleepAt; case events }
+        enum CodingKeys: String, CodingKey { case nextEvents; case state; case lastSleepAt; case events }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
+          nextEvents = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .nextEvents)
           state = try container.decode(State.self, forKey: .state)
           lastSleepAt = try container.decodeIfPresent(String.self, forKey: .lastSleepAt)
           events = try container.decode([WivynKit.VisibilityEvent].self, forKey: .events)
@@ -5082,6 +5158,7 @@ public enum Modules {
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(nextEvents, forKey: .nextEvents)
           try container.encode(state, forKey: .state)
           try container.encode(lastSleepAt, forKey: .lastSleepAt)
           try container.encode(events, forKey: .events)
@@ -5152,21 +5229,25 @@ public enum Modules {
 
       public struct Payload: Codable, Hashable, Sendable {
         public var text: String?
+        public var composedAt: String?
 
-        public init(text: String? = nil) {
+        public init(text: String? = nil, composedAt: String? = nil) {
           self.text = text
+          self.composedAt = composedAt
         }
 
-        enum CodingKeys: String, CodingKey { case text }
+        enum CodingKeys: String, CodingKey { case text; case composedAt }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           text = try container.decodeIfPresent(String.self, forKey: .text)
+          composedAt = try container.decodeIfPresent(String.self, forKey: .composedAt)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(text, forKey: .text)
+          try container.encode(composedAt, forKey: .composedAt)
         }
       }
     }
@@ -5192,23 +5273,45 @@ public enum Modules {
     public enum Portrait: Method {
       public static let module = "self"
       public static let method = "portrait"
-      public typealias Input = Empty
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var cursor: WivynKit.MindCursor?
+
+        public init(cursor: WivynKit.MindCursor? = nil) {
+          self.cursor = cursor
+        }
+
+        enum CodingKeys: String, CodingKey { case cursor }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          cursor = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .cursor)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encodeIfPresent(cursor, forKey: .cursor)
+        }
+      }
 
       public struct Output: Codable, Hashable, Sendable {
+        public var next: WivynKit.MindCursor?
         public var narrative: String
         public var dispositions: [WivynKit.DispositionView]
         public var relationship: Relationship
 
-        public init(narrative: String, dispositions: [WivynKit.DispositionView], relationship: Relationship) {
+        public init(next: WivynKit.MindCursor? = nil, narrative: String, dispositions: [WivynKit.DispositionView], relationship: Relationship) {
+          self.next = next
           self.narrative = narrative
           self.dispositions = dispositions
           self.relationship = relationship
         }
 
-        enum CodingKeys: String, CodingKey { case narrative; case dispositions; case relationship }
+        enum CodingKeys: String, CodingKey { case next; case narrative; case dispositions; case relationship }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
+          next = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .next)
           narrative = try container.decode(String.self, forKey: .narrative)
           dispositions = try container.decode([WivynKit.DispositionView].self, forKey: .dispositions)
           relationship = try container.decode(Relationship.self, forKey: .relationship)
@@ -5216,6 +5319,7 @@ public enum Modules {
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(next, forKey: .next)
           try container.encode(narrative, forKey: .narrative)
           try container.encode(dispositions, forKey: .dispositions)
           try container.encode(relationship, forKey: .relationship)

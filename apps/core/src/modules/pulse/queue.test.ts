@@ -54,8 +54,7 @@ test('fake-clock debounce merges three turns, excludes children, and restart cat
     assert.equal(batches.length,1);assert.equal(batches[0]!.length,3);
     assert.equal(await f.pulse.drainDue(),0);
     await f.child();f.advance(30000);assert.equal(await f.pulse.drainDue(),0);
-    const observer=await f.core.host.call({module:'pulse',method:'status',input:{}}).catch(error=>error);
-    assert.match(String(observer),/unknown_method/);
+    assert.equal((await f.core.pulse.status({})).state,'awake');
     // Removing the queued row models a settlement whose ephemeral notification never reached pulse.
     await f.say('Synthetic missed signal');
     await f.reopen();
@@ -191,7 +190,7 @@ test('opening an old failed queue migrates it to pending and executes the preser
   const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
   const rows=db.prepare('SELECT * FROM jobs').all();
   const {QUEUE_SCHEMA}=await import('./queue.js');
-  db.exec('DROP TABLE presence; DROP TABLE curiosities; DROP TABLE workspace_activity; DROP TABLE candidate_reviews; DROP TABLE jobs; DROP TABLE watermarks;'+QUEUE_SCHEMA);
+  db.exec('DROP TABLE exploration_settings; DROP INDEX events_page; DROP INDEX sleeps_state_started; DROP INDEX sleeps_state_ended; DROP INDEX curiosities_state; DROP INDEX changesets_reverts; DROP TABLE presence; DROP TABLE curiosities; DROP TABLE workspace_activity; DROP TABLE candidate_reviews; DROP TABLE jobs; DROP TABLE watermarks;'+QUEUE_SCHEMA);
   const put=db.prepare("INSERT INTO jobs VALUES (?,?,?,?,?,?,'failed',3,?,?,?)");
   for(const row of rows)put.run(row.id!,row.kind!,row.conversation_id!,row.through_entry!,row.phase!,row.checkpoint!,row.not_before!,row.created_at!,row.updated_at!);
   db.exec('PRAGMA user_version=12');db.close();
