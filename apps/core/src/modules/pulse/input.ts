@@ -1,3 +1,4 @@
+import { localDay } from '../../runtime/local-day.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { Pad } from '../../runtime/mind.js';
@@ -53,7 +54,7 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext):InputContribution{
         add(`${promptConstants.ownerState}: ${promptConstants.energy} ${words[owner.energy+2]}, ${promptConstants.load} ${words[owner.load+2]}, ${promptConstants.mode} ${promptConstants[owner.mode]}.`);
       }
       for(const {node} of activation.focus){
-        if(!add(`<m id="${escape(node.id)}" at="${new Date(node.createdAt).toISOString().slice(0,10)}">${escape(node.content)}</m>`,node.id))add(`<tip id="${escape(node.id)}">${escape(node.title)}: ${escape(node.whenToRecall)}</tip>`,node.id);
+        if(!add(`<m id="${escape(node.id)}" at="${localDay(node.createdAt).date}">${escape(node.content)}</m>`,node.id))add(`<tip id="${escape(node.id)}">${escape(node.title)}: ${escape(node.whenToRecall)}</tip>`,node.id);
       }
       for(const tip of activation.tips)add(`<tip id="${escape(tip.id)}">${escape(tip.title)}: ${escape(tip.whenToRecall)}</tip>`,tip.id);
       for(const concern of due)add(`<concern id="${escape(concern.id)}">${escape(concern.summary)}</concern>`);

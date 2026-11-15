@@ -1,3 +1,4 @@
+import { localDay } from '../../runtime/local-day.js';
 import { join } from 'node:path';
 import { openMindStore } from '../../runtime/mind-store.js';
 import { rowParticipant, type RowTable } from '../../runtime/mind-rows.js';
@@ -17,8 +18,6 @@ export const selfTables={
   relationship:config('id trust ease resonance summary live_from updated_at'),
   relationship_events:config('id kind text episode at'),
 };
-export const dateOf=(now:number)=>new Date(now).toISOString().slice(0,10);
-export const dayOf=(now:number)=>Date.parse(dateOf(now)+'T00:00:00.000Z');
 function bounded(text:string,bytes:number){let result='';for(const character of text){if(Buffer.byteLength(result+character)>bytes)break;result+=character;}return result;}
 export async function openSelfStore(directory:string,now:()=>number){
   const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`]);
@@ -29,12 +28,12 @@ export async function openSelfStore(directory:string,now:()=>number){
       if(op.op!=='narrative'&&op.op!=='relationship')return [];
       const after=op.after as {live_from?:number}|null;
       // Version eligibility is decided before logging; reads never persist a day-boundary decision.
-      return op.before!==null||!after||after.live_from!==dayOf(now())+86400000?[{op,reason:'ground_requires_new_next_day_version'}]:[];
+      return op.before!==null||!after||after.live_from!==localDay(context.now).nextStart?[{op,reason:'ground_requires_new_next_day_version'}]:[];
     });
     return [...rejected,...validate(ops.filter(op=>!rejected.some(r=>r.op===op)),context)];
   };
   function ground(at:number){
-    const day=dayOf(at);
+    const day=localDay(at).start;
     const narrative=String(db.prepare('SELECT text FROM narrative WHERE live_from<=? ORDER BY live_from DESC,id DESC LIMIT 1').get(day)?.text??'');
     const relationship=String(db.prepare('SELECT summary FROM relationship WHERE live_from<=? ORDER BY live_from DESC,id DESC LIMIT 1').get(day)?.summary??'');
     const budget=Math.max(0,1800-Buffer.byteLength(promptConstants.base!)-4);

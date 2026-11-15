@@ -9,14 +9,17 @@ import { configure } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT,defineModule,type ModuleContext } from '../../runtime/module.js';
 import { openCore,gateway,streamed,settled,until } from '../../testing/core.js';
 import { promptConstants } from '../context/prompts.js';
+import { localDay } from '../../runtime/local-day.js';
 import type { Op } from '../../runtime/mind.js';
 const version=(id:number,live:number,text:string):Op[]=>[
  {module:'self',op:'narrative',id:JSON.stringify([id]),before:null,after:{id,text,generation:id,live_from:live,updated_at:live-1}},
  {module:'self',op:'relationship',id:JSON.stringify([id]),before:null,after:{id,trust:0,ease:0,resonance:0,summary:text+' relationship',live_from:live,updated_at:live-1}},
 ];
-test('ground versions activate at the environment UTC boundary, survive restart and never enter children',async()=>{
+for(const zone of ['Asia/Shanghai','America/New_York','Europe/Berlin']) {
+test(`ground versions activate at the local boundary in ${zone}, survive restart and never enter children`,async t=>{
+ const previous=process.env.TZ;process.env.TZ=zone;t.after(()=>{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;});
  const root=await mkdtemp(join(tmpdir(),'wivyn-self-'));
- let now=Date.UTC(2026,10,14,23,59),ctx!:ModuleContext;
+ let now=new Date(2026,10,14,23,59).getTime(),ctx!:ModuleContext;
  const calls:string[]=[];
  const model=await gateway((body,response)=>{calls.push(JSON.stringify(body.messages));response.writeHead(200,{'Content-Type':'text/event-stream'});response.end(streamed('Synthetic answer.'));});
  const extra=[defineModule(c=>({name:'fixture-self',start(){ctx=c;}}))];
@@ -27,14 +30,14 @@ test('ground versions activate at the environment UTC boundary, survive restart 
   const say=async()=>{await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'Synthetic work.'});await settled(core,id);};
   assert.deepEqual(ctx.use('self').ground(now),{base:promptConstants.base,narrative:'',relationship:''});
   await say();const before=calls.at(-1)!;
-  const next=Date.UTC(2026,10,15);
+  const next=new Date(2026,10,15).getTime();
   const committed=await ctx.use('pulse').commit({origin:'owner',summary:'Manual future ground',ops:version(1,next,'NARRATIVE_VERSION_ONE')});
   assert.deepEqual(committed.rejected,[]);
   await say();assert.doesNotMatch(calls.at(-1)!,/NARRATIVE_VERSION/);
   assert.match(before,/2026-11-14/);
   await core.close();core=await open();assert.equal(ctx.use('self').ground(now).narrative,'');
   now=next;await say();assert.match(calls.at(-1)!,/NARRATIVE_VERSION_ONE/);assert.match(calls.at(-1)!,/2026-11-15/);
-  await ctx.use('pulse').commit({origin:'owner',summary:'Next future version',ops:version(2,next+86400000,'NARRATIVE_VERSION_TWO')});
+  await ctx.use('pulse').commit({origin:'owner',summary:'Next future version',ops:version(2,localDay(next).nextStart,'NARRATIVE_VERSION_TWO')});
   await say();assert.doesNotMatch(calls.at(-1)!,/NARRATIVE_VERSION_TWO/);
   const rejected=await ctx.use('pulse').commit({origin:'owner',summary:'Reject same-day rewrite',ops:version(3,next,'MUST_NOT_APPEAR')});
   assert.equal(rejected.rejected.length,2);
@@ -52,18 +55,19 @@ test('ground versions activate at the environment UTC boundary, survive restart 
   assert.ok(calls.at(-1)!.includes('I am Wivyn'));
   const db=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
   assert.deepEqual({...db.prepare('SELECT trust,ease,resonance,summary FROM relationship WHERE id=0').get()},{trust:0,ease:0,resonance:0,summary:''});db.close();
-  now=next+86400000;assert.equal(ctx.use('self').ground(now).narrative,'NARRATIVE_VERSION_TWO');
+  now=localDay(next).nextStart;assert.equal(ctx.use('self').ground(now).narrative,'NARRATIVE_VERSION_TWO');
  }finally{await core.close();await model.close();await rm(root,{recursive:true,force:true});}
 });
 
-test('a clock rollover between soul and environment renders causes one combined cache change',async()=>{
+test(`a local clock rollover in ${zone} between soul and environment causes one combined cache change`,async t=>{
+ const previous=process.env.TZ;process.env.TZ=zone;t.after(()=>{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;});
  const root=await mkdtemp(join(tmpdir(),'wivyn-self-midnight-'));
- let now=Date.UTC(2026,10,14,23,59,59,999),ctx!:ModuleContext;
+ let now=new Date(2026,10,14,23,59,59,999).getTime(),ctx!:ModuleContext;
  const systems:string[]=[];
  const model=await gateway((body,response)=>{systems.push(String(body.messages.find(message=>message.role==='system')?.content));response.writeHead(200,{'Content-Type':'text/event-stream'});response.end(streamed('Synthetic answer.'));});
  const core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(c=>({name:'fixture-midnight',start(){ctx=c;}}))]});
  try{
-  const next=Date.UTC(2026,10,15),id=await core.root();
+  const next=new Date(2026,10,15).getTime(),id=await core.root();
   await ctx.use('pulse').commit({origin:'owner',summary:'Future midnight ground',ops:version(1,next,'SYNTHETIC_MIDNIGHT_GROUND')});
   const self=ctx.use('self'),ground=self.ground;
   self.ground=at=>{const result=ground(at);now=next;return result;};
@@ -74,3 +78,5 @@ test('a clock rollover between soul and environment renders causes one combined 
   await say();assert.equal(systems[2],systems[1]);
  }finally{await core.close();await model.close();await rm(root,{recursive:true,force:true});}
 });
+
+}

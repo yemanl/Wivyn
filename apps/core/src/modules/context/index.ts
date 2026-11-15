@@ -1,3 +1,4 @@
+import { localDay } from '../../runtime/local-day.js';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import { defineModule, promptFile, section } from '../../runtime/module.js';
@@ -41,7 +42,7 @@ export default defineModule(ctx => {
       section('environment', input => [
         `Working directory: ${input.env?.cwd ?? homedir()}`,
         `Platform: ${platform()}`,
-        `Date: ${new Date(promptNow(input)).toISOString().slice(0, 10)}`,
+        `Date: ${localDay(promptNow(input)).date}`,
       ].join('\n')),
     ],
   };
