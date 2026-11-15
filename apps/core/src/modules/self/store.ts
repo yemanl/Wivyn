@@ -13,6 +13,7 @@ export const selfTables={
   dispositions:config('id kind statement strength status support counter first_seen updated_at'),
   stances:config('id topic position basis confidence status created_at updated_at'),
   stance_events:config('id stance_id conversation_id request_id kind attribution accepted quote at'),
+  expectation_voids:{keys:['expectation_id'],columns:['expectation_id','reason','at']},
   expectations:config('id about claim confidence conversation_id request_id settle_by outcome settled_request settled_at probability brier settled_conversation settlement_evidence'),
   owner_state:config('id energy load mode note conversation_id request_id at'),
   relationship:config('id trust ease resonance summary live_from updated_at'),
@@ -20,7 +21,7 @@ export const selfTables={
 };
 function bounded(text:string,bytes:number){let result='';for(const character of text){if(Buffer.byteLength(result+character)>bytes)break;result+=character;}return result;}
 export async function openSelfStore(directory:string,now:()=>number){
-  const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`]);
+  const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`, `CREATE TABLE expectation_voids(expectation_id TEXT PRIMARY KEY REFERENCES expectations(id), reason TEXT NOT NULL CHECK(reason IN ('expired','rewound')), at INTEGER NOT NULL);`]);
   const rows=await rowParticipant(db,'self',selfTables,now);
   const validate=rows.participant.validate;
   rows.participant.validate=(ops,context)=>{

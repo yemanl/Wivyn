@@ -52,6 +52,16 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
     const conversationId=await core.root();
     const input=(message:string)=>({conversationId,requestId:randomUUID(),message,files:[],cwd:null});
     const emotion=ctx.use('emotion');
+    const owner={energy:0 as const,load:0 as const,mode:'delivering' as const,note:''};
+    const state=async(load:0|1)=>ctx.use('pulse').commit({origin:'owner',summary:'Synthetic owner state',ops:[ctx.use('self').proposeOwnerState({...owner,load},{conversationId,requestId:randomUUID()},now)]});
+    await state(0);
+    assert.match(JSON.stringify(await contribute(input('First owner state'))),/Owner state:/);
+    assert.doesNotMatch(JSON.stringify(await contribute(input('Same owner state'))),/Owner state:/);
+    assert.doesNotMatch(JSON.stringify(await contribute(input('Same owner state again'))),/Owner state:/);
+    await state(1);
+    assert.match(JSON.stringify(await contribute(input('Changed owner state'))),/Owner state:/);
+    assert.doesNotMatch(JSON.stringify(await contribute(input('Same changed state'))),/Owner state:/);
+
     await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic appraisal',ops:emotion.appraise({turn:{conversationId,requestId:randomUUID()},novelty:2,agency:2,relational:0,drives:{competence:2,coherence:2,connection:2,autonomy:2},felt:'A synthetic event',from:emotion.moodAt(now)},now)});
     assert.match(JSON.stringify(await contribute(input('Unrelated zebras'))),/Mood:/);
     assert.equal((await contribute(input('Unrelated zebras'))).length,0);
@@ -69,6 +79,8 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
     for(let i=0;i<12;i++){
       await core.conversations.submit({schemaVersion:1,conversationId,requestId:randomUUID(),message:`orchid ${'synthetic padding '.repeat(200)}`});await settled(core,conversationId);
     }
+    await state(1);
+    await contribute(input('Current owner state before compaction'));
     assert.ok(!JSON.stringify(await contribute(input('orchid'))).includes('<m id='));
     const native=await ctx.use('conversations').resolve(conversationId);
     const before=await ctx.use('conversations').inputState(conversationId);
@@ -76,6 +88,7 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
     await ctx.harness().waitForTask(task,BACKGROUND_CONTEXT);
     const after=await ctx.use('conversations').inputState(conversationId);
     assert.notEqual(after.epoch,before.epoch);
-    assert.ok(JSON.stringify(await contribute(input('orchid'))).includes('<m id='));
+    const refreshed=JSON.stringify(await contribute(input('orchid')));
+    assert.ok(refreshed.includes('<m id='));assert.match(refreshed,/Owner state:/);
   }finally{await core.close();await server.close();await rm(root,{recursive:true,force:true});}
 });

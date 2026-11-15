@@ -6,7 +6,8 @@ import type { Stance } from './types.js';
 export type StanceProposal={op:'assert'|'hold'|'revise';stance?:string|undefined;topic:string;position:string;attribution?:'new_evidence'|'better_argument'|'social_pressure'|undefined;evidence:readonly EvidenceQuote[]};
 export function stanceLedger(db:DatabaseSync){
  const decode=(row:Record<string,unknown>):Stance=>({id:String(row.id),topic:String(row.topic),position:String(row.position),basis:JSON.parse(String(row.basis)),confidence:Number(row.confidence),status:row.status as Stance['status'],createdAt:Number(row.created_at),updatedAt:Number(row.updated_at)});
- const heldStances=()=>db.prepare("SELECT * FROM stances WHERE status='held' ORDER BY updated_at DESC,id LIMIT 32").all().map(decode);
+ const heldStances=(nodeIds:readonly string[]=[])=>db.prepare(`SELECT s.* FROM stances s WHERE s.status='held'
+  ORDER BY EXISTS(SELECT 1 FROM json_each(s.basis) b JOIN json_each(?) n ON b.value=n.value) DESC,s.updated_at DESC,s.id LIMIT 12`).all(JSON.stringify(nodeIds)).map(decode);
  function stancesOn(nodeIds:readonly string[]){return db.prepare('SELECT DISTINCT s.* FROM stances s JOIN json_each(s.basis) b JOIN json_each(?) n ON b.value=n.value ORDER BY s.id').all(JSON.stringify(nodeIds)).map(decode);}
  function proposeStance(proposal:StanceProposal,context:{conversationId:string;turns:readonly EvidenceTurn[];now:number;basis:readonly string[]}):{ops:readonly Op[];rejection:string|null}{
   const before=proposal.stance?db.prepare('SELECT * FROM stances WHERE id=?').get(proposal.stance):undefined;

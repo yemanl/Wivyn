@@ -16,11 +16,12 @@ export type Stance = {
 export interface SelfApi {
   ownerState(now:number):OwnerState|null;
   proposeOwnerState(state:Omit<OwnerState,keyof TurnRef|'at'>,turn:TurnRef,now:number):Op;
-  heldStances():readonly Stance[];
+  heldStances(nodeIds?:readonly string[]):readonly Stance[];
   stancesOn(nodeIds:readonly string[]):readonly Stance[];
   pressureCount(stanceId:string):number;
   proposeStance(proposal:StanceProposal,context:{conversationId:string;turns:readonly EvidenceTurn[];now:number;basis:readonly string[]}):{ops:readonly Op[];rejection:string|null};
   pendingExpectations(now:number): readonly Expectation[];
+  expireExpectations(now:number):readonly Op[];
   expect(proposal:ExpectationProposal,turn:TurnRef,now:number):Op;
   settleExpectation(proposal:{id:string;outcome:boolean;evidence:readonly EvidenceQuote[]},context:{conversationId:string;turns:readonly EvidenceTurn[];now:number}):{op:Op;missed:boolean};
   ground(now: number): { base: string; narrative: string; relationship: string };

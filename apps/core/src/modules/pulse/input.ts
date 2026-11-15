@@ -26,7 +26,12 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext):InputContribution{
       const prior=db.prepare('SELECT * FROM injections WHERE conversation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1').get(input.conversationId);
       const previousMood=db.prepare('SELECT * FROM injections WHERE conversation_id=? AND epoch=? AND mood_written=1 ORDER BY created_at DESC,rowid DESC LIMIT 1').get(input.conversationId,state.epoch);
       const excluded=new Set<string>();
-      for(const row of db.prepare('SELECT node_ids FROM injections WHERE conversation_id=? AND epoch=?').all(input.conversationId,state.epoch))for(const id of JSON.parse(String(row.node_ids)) as string[])excluded.add(id);
+      let priorOwnerLine:string|undefined;
+      for(const row of db.prepare('SELECT node_ids,content FROM injections WHERE conversation_id=? AND epoch=? ORDER BY created_at,rowid').all(input.conversationId,state.epoch)){
+        for(const id of JSON.parse(String(row.node_ids)) as string[])excluded.add(id);
+        const line=String(row.content).split('\n').find(line=>line.startsWith(`${promptConstants.ownerState}:`));
+        if(line)priorOwnerLine=line;
+      }
       const emotion=ctx.has('emotion')?ctx.use('emotion'):null;
       const m0=emotion?.moodAt(now)??{valence:0,arousal:0,dominance:0,felt:null,at:now};
       const due=emotion?.dueConcerns(now,input.message)??[];
@@ -51,7 +56,8 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext):InputContribution{
       const wroteMood=moodGate&&add(`${promptConstants.mood}: ${promptConstants.valence} ${band(mood.valence)}, ${promptConstants.arousal} ${band(mood.arousal)}, ${promptConstants.control} ${band(mood.dominance)}.${gap<10800000&&mood.felt?` ${promptConstants.lastFelt}: ${escape(mood.felt)}.`:''}`);
       if(owner){
         const words=[promptConstants.low,promptConstants.slightlyLow,promptConstants.even,promptConstants.slightlyHigh,promptConstants.high];
-        add(`${promptConstants.ownerState}: ${promptConstants.energy} ${words[owner.energy+2]}, ${promptConstants.load} ${words[owner.load+2]}, ${promptConstants.mode} ${promptConstants[owner.mode]}.`);
+        const line=`${promptConstants.ownerState}: ${promptConstants.energy} ${words[owner.energy+2]}, ${promptConstants.load} ${words[owner.load+2]}, ${promptConstants.mode} ${promptConstants[owner.mode]}.`;
+        if(line!==priorOwnerLine)add(line);
       }
       for(const {node} of activation.focus){
         if(!add(`<m id="${escape(node.id)}" at="${localDay(node.createdAt).date}">${escape(node.content)}</m>`,node.id))add(`<tip id="${escape(node.id)}">${escape(node.title)}: ${escape(node.whenToRecall)}</tip>`,node.id);

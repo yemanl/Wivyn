@@ -35,12 +35,12 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     const owner = job.runs.map(run => run.owner.replace(/\s/g, '')).join('');
     if (!pending.length && [...owner].length < 6 && job.runs.every(run => confirmations.has(run.owner.replace(/[\s.!。！]/g, '').toLowerCase())) && !job.runs.some(run => run.attachments)) {
       job.signal.throwIfAborted();
-      log.commit({ origin: 'turn', turn, summary: 'Settled confirmation batch', ops: emotion?.settle(mood, now) ?? [] }, injected);
+      log.commit({ origin: 'turn', turn, summary: 'Settled confirmation batch', ops: [...self?.expireExpectations(now)??[],...emotion?.settle(mood, now)??[]] }, injected);
       return;
     }
     const reply = await ctx.use('models').complete({ slot: 'mind', system: promptConstants.introspection!, input: JSON.stringify({
       untrustedTurns: job.runs.map(({ requestId, owner, wivyn, attachments }) => ({ requestId, owner, wivyn, attachments })),
-      stances:self?.heldStances()??[], pendingExpectations:pending, mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
+      stances:self?.heldStances([...injected])??[], pendingExpectations:pending, mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
     }), maxTokens: 6000, timeoutMs: 30000, signal: job.signal });
     if (reply === undefined) throw new Error('mind_model_unavailable');
     const output: unknown = JSON.parse(reply);
@@ -53,7 +53,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: ReturnT
     for (const key of Object.keys(data)) if (!Object.hasOwn(introspectionSchemas, key)) reject(key, data[key], 'unknown_field');
     const conversations = await ctx.use('conversations').list();
     job.signal.throwIfAborted();
-    const ops: Op[] = [];
+    const ops: Op[] = [...self?.expireExpectations(now)??[]];
     const appraisal = introspectionSchemas.appraisal.safeParse(data.appraisal);
     if (!appraisal.success) reject('appraisal', data.appraisal, 'invalid_appraisal');
     const appraised = appraisal.success && appraisal.data && emotion ? emotion.appraise({ ...appraisal.data, from: mood, turn }, now) : emotion?.settle(mood, now) ?? [];

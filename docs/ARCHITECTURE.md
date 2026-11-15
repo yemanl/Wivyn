@@ -100,3 +100,5 @@ Forgetting stabilizes affected node IDs across asynchronous context planning, th
 Context shares one prompt-preparation clock snapshot between self ground and the environment date, including a rollover between section renders.
 
 Calendar dates share `runtime/local-day.ts`: local date, local midnight and next midnight use the core machine timezone, including 23/25-hour daylight-saving days. Environment, self ground validation/selection and memory injection dates use this helper. Context keeps its single per-request clock snapshot, so a render crossing local midnight changes date and ground together on the next request (WIVYN-185).
+
+Self bounds introspection reads to eight unresolved/unexpired expectations and twelve held stances, prioritizing opaque IDs from the current injected node set. Early settlements retain exact batch quotes. Expiry decisions produce journaled `expectation_voids` rows before application. Owner-state differential rendering uses existing active-context injection epochs, including compaction resets (WIVYN-186).
