@@ -1,0 +1,117 @@
+{
+  "sourceCommit": "f7507a8",
+  "tier": "deterministic",
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memoryGiB": 16,
+    "os": "27.2.0",
+    "arch": "arm64",
+    "node": "v22.22.3"
+  },
+  "model": "none; deterministic core API fixtures",
+  "embedding": "not configured",
+  "personaHits": 0,
+  "repetitions": 3,
+  "runs": [
+    {
+      "seed": 153,
+      "cueHits": 8,
+      "cueQueries": 8,
+      "associationHits": 8,
+      "associationQueries": 8,
+      "intrusions": 0,
+      "intrusionQueries": 8,
+      "resurrected": 0,
+      "replayedProposals": 16,
+      "soakTurns": 1000,
+      "boundViolations": 0,
+      "variance": {
+        "valence": 0.01569016903260652,
+        "arousal": 0.006396568771223644,
+        "dominance": 0.01961657745051865
+      },
+      "standardDeviation": {
+        "valence": 0.12526040488760412,
+        "arousal": 0.07997855194502863,
+        "dominance": 0.14005919266695296
+      },
+      "decayedMood": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": -4.2441844655072694e-166
+      },
+      "temperament": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 0
+      }
+    },
+    {
+      "seed": 154,
+      "cueHits": 8,
+      "cueQueries": 8,
+      "associationHits": 8,
+      "associationQueries": 8,
+      "intrusions": 0,
+      "intrusionQueries": 8,
+      "resurrected": 0,
+      "replayedProposals": 16,
+      "soakTurns": 1000,
+      "boundViolations": 0,
+      "variance": {
+        "valence": 0.014961437243849367,
+        "arousal": 0.0063877949826240486,
+        "dominance": 0.019897297111882043
+      },
+      "standardDeviation": {
+        "valence": 0.12231695403274792,
+        "arousal": 0.07992368223889618,
+        "dominance": 0.1410577793384046
+      },
+      "decayedMood": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 2.4622094417292185e-166
+      },
+      "temperament": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 0
+      }
+    },
+    {
+      "seed": 155,
+      "cueHits": 8,
+      "cueQueries": 8,
+      "associationHits": 8,
+      "associationQueries": 8,
+      "intrusions": 0,
+      "intrusionQueries": 8,
+      "resurrected": 0,
+      "replayedProposals": 16,
+      "soakTurns": 1000,
+      "boundViolations": 0,
+      "variance": {
+        "valence": 0.01490114040701957,
+        "arousal": 0.006141969204531902,
+        "dominance": 0.018608862261016237
+      },
+      "standardDeviation": {
+        "valence": 0.12207022735712246,
+        "arousal": 0.07837071649877843,
+        "dominance": 0.13641430372587854
+      },
+      "decayedMood": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 1.4559905874517525e-166
+      },
+      "temperament": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 0
+      }
+    }
+  ]
+}

@@ -233,6 +233,8 @@ C1-8b compaction evidence: a ContextEdit completed inside `beforeCompact` remove
 
 ## C1 exit baseline (WIVYN-153, 2026-11-14)
 
+This section is the historical baseline. The [current follow-up](#c1-follow-up-results-wivyn-153-source-f7507a8) records the later fixed-load cache pair and serial coding attempt after the owner changed the default model.
+
 Core measurement revision: `a6f8e39`. The later `b656854` fix rejects schema-invalid used-node IDs before reinforcement; its adversarial replay first failed with `1 !== 0`, then passed without relaxing the assertion. It does not change the valid UUID fixtures or pre-turn code measured here. No coding task, coding scoring rule or latency threshold was changed. [Aggregate evidence](../evals/mind/bench/results/c1-baseline.json) contains counts and measurements, without transcripts, keys or private memories.
 
 Machine: Apple M4, 10 cores, 16 GiB, arm64, macOS 27.2.1 / Darwin 27.2.0, Node v22.22.3. All fixtures use temporary homes/data directories. Embedding is unconfigured for the baseline; optional embedding has separate deterministic coverage. Measurements were taken in an active development session, without flushing filesystem caches.
@@ -314,10 +316,10 @@ The initial `.env` model trial is retained separately: `gemini-3.8-flash` passed
 ### C1 exit decisions
 
 - Blank temperament baseline: **passes**; every measured dimension remains exactly zero.
-- Pre-turn latency and cache-read share measured: **numbers available** (pulse input p95 3.064–3.140 ms; this live model reports 0% cache read). The required true-Anthropic cache measurement is **not run**.
+- Pre-turn latency and cache-read share measured: **numbers available** (pulse input p95 3.064–3.140 ms; this live model reports 0% cache read). The Anthropic sample was not run; current issue notes make it optional when no such protocol model is configured.
 - Coding with mind on/off does not regress: **inconclusive**; both score 13/20 with the same seven failed cases and a post-run HTTP 403.
 
-WIVYN-153 remains In Progress until true-Anthropic cache sampling and a reliable complete coding comparison are available; C2/C3 implementation is not started.
+This historical coding comparison did not close the gate. Current issue notes make true-Anthropic sampling optional; C2-1 through C2-4 have since been implemented. The current follow-up below determines the remaining WIVYN-153 gap.
 
 
 ## Long-dialogue compaction gate (WIVYN-181)
@@ -355,3 +357,55 @@ The `18ab30e` cache pair completed twelve answered turns per arm: mean cache-rea
 The subsequent coding-on exploratory run completed seven first-repetition tasks, all passing, then stopped at a settled task boundary to repair confirmed forgetting concurrency, historical-row replay and mid-render date-rollover cases. Coding off and the remaining repetitions were not run in this exploratory round. Its 464 completed-task requests have 5,423,132 input + 266,595 output tokens reported for tasks with complete telemetry; `project-directory`'s 112-request total is unknown because the old meter lost the per-request attribution needed at stream shutdown. A successful preflight adds one request with unpreserved usage. These are lower-bound known totals, not zero for missing data. [Exploratory aggregates](../evals/mind/bench/results/c1-followup-exploratory.json) retain every completed result. No test or scoring rule changed.
 
 The formal rerun follows the repaired source commit. The shared meter counts upstream attempts by identity, captures usage at SSE DONE, retains known subtotals plus unreported-request counts, and stops forwarding after provider limit errors. Successful model/tool text mentioning quota cannot trigger the stop. This avoids treating missing usage as zero or attributing a late prior response to the next fixture.
+
+
+## C1 follow-up results (WIVYN-153, source f7507a8)
+
+The measured core was **f7507a8**, including C1-13/14/15 and self C2-1 through C2-4. All real-model work used `antigravity/gemini-3.8-flash`, `openai-completions`, matching the owner's newly selected default through the existing endpoint/key. The serial CLI fixture retains its **32,768 context / 4,096 output / reasoning disabled** configuration; it does not reproduce Nightly's saved wide-window configuration. The model differs from the unavailable historical Gemini 4 baseline. Each coding task and each cache arm has a new temporary core home/data directory; Stable home/data was not accessed. Embedding is unconfigured. The later startup-notification repair concerns recovered tasks, and the later embedding-checkpoint repair concerns embedding jobs; neither branch occurs in this fixed fresh-store workload. Those repairs receive deterministic verification, while these real-model measurements retain their actual source hash.
+
+Machine: Apple M4, 10 CPU cores, 16 GiB RAM, arm64, Darwin 27.2.0, Node v22.22.3. [Formal aggregate and all completed cells](../evals/mind/bench/results/c1-followup-formal.json).
+
+### Deterministic baseline and complete input cost
+
+Three unchanged seeds again retained exactly zero temperament in all dimensions, zero persona-check hits, bounded emotion and the fixed memory/barrier results. This is a deterministic core metric, not a new model-quality evaluation. [Current deterministic aggregate](../evals/mind/bench/results/c1-followup-deterministic.json).
+
+The unchanged 10k-node / 79,857-edge / seed-140 contribution benchmark, with current owner state, 100 warmup and 500 timed fresh-injection samples, measured **p50 2.882 ms / p95 3.439 ms**, below the unchanged 15 ms gate. It includes the implemented local admission contribution, SQLite state/expiry/rendering and persistence, excluding IPC, model generation, long-history exclusions and OS-cold startup. [Input aggregate](../evals/mind/bench/results/inner-self-c1-followup.json). No performance improvement is inferred by comparing different process samples.
+
+### Fixed twelve-turn cache pair
+
+`pnpm eval:cache --isolated` and the same command with `--off memory,emotion,self,pulse` ran serially. The four seed files and twelve inputs are byte-identical constant source to `e7c4fef:scripts/cache-gui.ts` after removing export keywords: SHA-256 `2daf8502785f32f1a8886e847f36cfea20829a758ea64da8f814c4c5456edb6b`. The isolated core/protocol route replaces the installed GUI transport for this run; the normal GUI command remains available. The payload and paired model are unchanged within this comparison.
+
+| Profile | Answered turns | Mean cache-read share, turns 2–12 | All requests | Reported input / output tokens |
+| --- | --- | --- | --- | --- |
+| Mind on | 12/12 | 67.8913% | 42 | 287,260 / 7,494 |
+| Mind off | 12/12 | 60.6613% | 37 | 210,726 / 4,375 |
+
+The statistic is the arithmetic mean of the final conversation-model request per turn, excluding the first turn; all upstream usage is counted separately. **Mind did not lower cache-read share in this pair** (+7.230 percentage points). This does not establish a general improvement or lower total cost: the on arm made more requests and reported more tokens. Cache writes were not reported and remain **null**. The optional true-Anthropic experiment was not run.
+
+### Serial coding matrix stopped at HTTP403
+
+Both arms passed their own availability request before starting. Original ten-task fixtures, task ordering, file checks and 20-minute turn limit remain unchanged (`scripts/eval-tasks.ts` is unchanged from `e7c4fef`). Each arm was scheduled for two complete repetitions; on completed both, then off started. The off arm's second-repetition `fit-window-bounds` failed after 20 requests/19 tools when the provider returned HTTP403. The meter stopped subsequent forwarding and the driver stopped with eight fixed tasks unrun. No availability retry or further real-model call was made after that rejection.
+
+| Profile / repetition | File checks | Turn states | Requests / tools | Sum of turn seconds |
+| --- | --- | --- | --- | --- |
+| On / 1 | 10/10 | 9 answered, 1 timeout | 885 / 743 | 5,796.081 |
+| On / 2 | 10/10 | 9 answered, 1 timeout | 983 / 837 | 5,681.623 |
+| Off / 1 | 10/10 | 10 answered | 784 / 682 | 4,584.042 |
+| Off / 2, partial | 1/2 executed; 8 unrun | 1 answered, 1 provider-failed | 92 / 79 | 1,024.842 |
+
+On's two full repetitions have a pass-count population SD of 0, request mean/SD **934 / 49**, tool mean/SD **790 / 47**, and turn-time sum mean/SD **5,738.852 / 57.229 seconds**. Off has only one full repetition, so no two-full-repeat dispersion is reported. The partial repetition is not pooled into an efficiency comparison. Original file grading can pass an already-correct patch when its turn times out: on's first `clean-title` and second `vine-parts` timed out. Those statuses remain separate from file checks. No timeout was silently converted to answered or assigned a new scoring rule.
+
+| Arm | Task requests | Known input / output subtotal | Requests without complete usage | Whole-arm token total |
+| --- | --- | --- | --- | --- |
+| On | 1,868 | 30,523,849 / 1,007,317 | 9 | null |
+| Off, partial | 876 | 14,825,114 / 523,437 | 6 | null |
+
+Availability adds one request per arm: on **10 input / 54 output**, off **10 input / 93 output**. Input counts include provider-reported cached tokens and are not a price calculation. Per-request identity prevents late responses crossing task boundaries; the shared meter captures usage at SSE DONE and treats actual provider errors separately from model text mentioning quota. Known subtotals preserve partial telemetry; missing fields are not zero.
+
+The complete coding non-regression conclusion is **unconfirmed**. On's 20/20 and off's 11/12 observed checks cannot be presented as an improvement: the off profile has a provider failure and eight unrun tasks. **WIVYN-153 remains In Progress**. The deterministic baseline and measured input/cache numbers pass their exits; the requested complete serial coding comparison remains incomplete. Coding compaction event counts were not retained after temporary stores were removed, so the separate WIVYN-181 0/9 degradation result is limited to its archived synthetic workloads. No C2-9, negative-mood floor, sleep, rewind integration or C3 work was run in this batch.
+
+### True-model usage for the nine-issue batch
+
+[Batch usage rollup](../evals/mind/bench/results/batch-model-usage.json) separates formal, exploratory, calibration and availability requests. **3,408 actual requests** have reported lower-bound subtotals of **55,732,097 input + 1,851,116 output = 57,583,213 tokens**. This includes the two long-dialogue cohorts, both cache cohorts, the controlled-pause seven-task coding exploration, the formal coding attempt and probes; it excludes the previously published baseline and fake fixtures. The local URL-type failure sent no request.
+
+Exact totals remain null: three old availability/preflight probes did not retain usage, the 112-request exploratory `project-directory` task has an unknown total (the old meter did not retain how many individual requests were missing), and 15 formal coding requests lack complete usage. The old task's unknown scope does not mean all 112 requests omitted provider usage. No unknown amount is represented as zero, and no cash price is inferred from cached input.

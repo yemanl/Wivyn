@@ -1,0 +1,167 @@
+{
+  "scope": "New true-model requests in this nine-issue batch; previously published a6f8e39 baseline excluded. Fake gateways/unit fixtures and the local URL-type error that sent no request are excluded.",
+  "requests": 3408,
+  "inputTokens": null,
+  "outputTokens": null,
+  "knownInputTokens": 55732097,
+  "knownOutputTokens": 1851116,
+  "knownTotalTokens": 57583213,
+  "unknownScopes": [
+    "Three old probes with unpreserved usage.",
+    "The 112-request project-directory exploratory task has an unknown total; per-request missing count was not retained.",
+    "Fifteen formal coding requests lack complete usage fields (on 9, off 6)."
+  ],
+  "interpretation": "These are reported lower-bound subtotals, not an exact bill or a zero replacement for missing usage. Input includes reported cached tokens.",
+  "stages": [
+    {
+      "stage": "compaction-official.json",
+      "classification": "formal",
+      "usage": {
+        "requests": 18,
+        "inputTokens": 1630048,
+        "outputTokens": 14229,
+        "knownInputTokens": 1630048,
+        "knownOutputTokens": 14229,
+        "unreportedRequests": 0
+      }
+    },
+    {
+      "stage": "compaction-exploratory.json",
+      "classification": "calibration/exploratory",
+      "usage": {
+        "requests": 28,
+        "inputTokens": 2431841,
+        "outputTokens": 19877,
+        "knownInputTokens": 2431841,
+        "knownOutputTokens": 19877,
+        "unreportedRequests": 0
+      }
+    },
+    {
+      "stage": "exploratory cache on",
+      "classification": "exploratory",
+      "usage": {
+        "requests": 36,
+        "inputTokens": 216472,
+        "outputTokens": 3790,
+        "knownInputTokens": 216472,
+        "knownOutputTokens": 3790,
+        "unreportedRequests": 0
+      }
+    },
+    {
+      "stage": "exploratory cache off",
+      "classification": "exploratory",
+      "usage": {
+        "requests": 34,
+        "inputTokens": 183635,
+        "outputTokens": 3855,
+        "knownInputTokens": 183635,
+        "knownOutputTokens": 3855,
+        "unreportedRequests": 0
+      }
+    },
+    {
+      "stage": "controlled-pause exploratory coding on",
+      "classification": "exploratory",
+      "usage": {
+        "requests": 464,
+        "inputTokens": null,
+        "outputTokens": null,
+        "knownInputTokens": 5423132,
+        "knownOutputTokens": 266595,
+        "unreportedRequests": null
+      },
+      "unknownScope": {
+        "task": "project-directory",
+        "requestsInTask": 112,
+        "reason": "Task totals unknown; old meter did not preserve request-level attribution. This is not a claim that all 112 requests omitted usage."
+      }
+    },
+    {
+      "stage": "availability and old preflight probes",
+      "classification": "availability",
+      "usage": {
+        "requests": 3,
+        "inputTokens": null,
+        "outputTokens": null,
+        "knownInputTokens": 0,
+        "knownOutputTokens": 0,
+        "unreportedRequests": 3
+      },
+      "unknownScope": "One old Gemini4 HTTP403 probe, one successful Flash availability probe and the controlled-pause coding preflight; usage was not retained. Zero known subtotal is not zero usage."
+    },
+    {
+      "stage": "formal cache on",
+      "classification": "formal",
+      "usage": {
+        "requests": 42,
+        "inputTokens": 287260,
+        "outputTokens": 7494,
+        "knownInputTokens": 287260,
+        "knownOutputTokens": 7494,
+        "unreportedRequests": 0
+      }
+    },
+    {
+      "stage": "formal coding on",
+      "classification": "formal",
+      "usage": {
+        "requests": 1868,
+        "inputTokens": null,
+        "outputTokens": null,
+        "knownInputTokens": 30523849,
+        "knownOutputTokens": 1007317,
+        "unreportedRequests": 9
+      }
+    },
+    {
+      "stage": "formal coding preflight on",
+      "classification": "availability",
+      "usage": {
+        "requests": 1,
+        "inputTokens": 10,
+        "outputTokens": 54,
+        "knownInputTokens": 10,
+        "knownOutputTokens": 54,
+        "unreportedRequests": 0
+      }
+    },
+    {
+      "stage": "formal cache off",
+      "classification": "formal",
+      "usage": {
+        "requests": 37,
+        "inputTokens": 210726,
+        "outputTokens": 4375,
+        "knownInputTokens": 210726,
+        "knownOutputTokens": 4375,
+        "unreportedRequests": 0
+      }
+    },
+    {
+      "stage": "formal coding off",
+      "classification": "formal, incomplete HTTP403",
+      "usage": {
+        "requests": 876,
+        "inputTokens": null,
+        "outputTokens": null,
+        "knownInputTokens": 14825114,
+        "knownOutputTokens": 523437,
+        "unreportedRequests": 6
+      }
+    },
+    {
+      "stage": "formal coding preflight off",
+      "classification": "availability",
+      "usage": {
+        "requests": 1,
+        "inputTokens": 10,
+        "outputTokens": 93,
+        "knownInputTokens": 10,
+        "knownOutputTokens": 93,
+        "unreportedRequests": 0
+      }
+    }
+  ]
+}

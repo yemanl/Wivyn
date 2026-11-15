@@ -157,3 +157,12 @@ An earlier completed process with the same fixture and batch settings measured i
 Correctness gates pass: SIGKILL after the third committed source resumes at that durable cursor and produces the same final neighbors; switching the model during a rebuild removes obsolete half-results; ordinary cue updates pass only changed source IDs; activate does not call embedding. Merkle persisted roots match full rebuilds after commits, rejected validation, compensation and reopen. [ADR-0023](../../../docs/DECISIONS/0023-bounded-cue-weaving.md) documents the derived digest and checkpoint design.
 
 The [retained 32-dimensional exploratory candidate](results/weave-candidate.json) is historical failure evidence only; it is not included in these 1,536-dimensional numbers.
+
+
+## Current C1 follow-up (WIVYN-153)
+
+The [formal aggregate](results/c1-followup-formal.json) pins true-model measurement to f7507a8 and keeps the unchanged WIVYN-121 cache fixture identity. The paired twelve-turn mean read share is 67.8913% on / 60.6613% off. On coding completed 20/20 original file checks with two turn timeouts; off completed 12/20 planned turns, with 11 checks passing before HTTP403 interrupted the second repetition. The remaining eight were not run; the complete non-regression gate remains unconfirmed. The [controlled exploratory cohort](results/c1-followup-exploratory.json) is separate.
+
+The [current deterministic metric](results/c1-followup-deterministic.json) again retains zero temperament and persona hits across three seeds. The [complete contribution with owner state](results/inner-self-c1-followup.json) measures p50/p95 2.882/3.439 ms on the unchanged 10k/79,857-edge warm fixture (100 warmup/500 samples), passing <15 ms. These f7507a8 samples are not a new cold-start or IPC measurement. [Full method and gate decisions](../../../docs/EVALS.md#c1-follow-up-results-wivyn-153-source-f7507a8).
+
+[Batch model usage](results/batch-model-usage.json) records 3,408 requests and reported lower-bound subtotals of 55,732,097 input / 1,851,116 output tokens. Exact totals remain null because three older probes, one exploratory task total and 15 formal coding requests have missing or unpreserved telemetry. Inputs include cached tokens; the aggregate does not infer a price or replace unknown usage with zero.
