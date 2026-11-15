@@ -28,7 +28,9 @@ export function selfReview(db:DatabaseSync){
   const basisIds=[...new Set([...db.prepare('SELECT support,counter FROM dispositions').all().flatMap(row=>[...jsonIds(row.support),...jsonIds(row.counter)]),...db.prepare('SELECT episodes FROM autobiography').all().flatMap(row=>jsonIds(row.episodes)),...db.prepare('SELECT episode FROM relationship_events').all().flatMap(row=>jsonIds(row.episode))])];
   const narrative=db.prepare('SELECT id,text FROM narrative ORDER BY live_from DESC,id DESC LIMIT 1').get();
   const relationship=db.prepare('SELECT id,summary FROM relationship ORDER BY live_from DESC,id DESC LIMIT 1').get();
-  const needsRebuild=!!(narrative&&Number(narrative.id)>0&&narrative.text===''||relationship&&Number(relationship.id)>0&&relationship.summary==='');
+  const emptyWithoutBasis=(kind:string,row:Record<string,unknown>|undefined,text:unknown)=>!!row&&Number(row.id)>0&&text===''&&!db.prepare('SELECT 1 FROM ground_basis WHERE kind=? AND version=? LIMIT 1').get(kind,Number(row.id));
+  // Deliberate empty summaries retain basis; forgetting invalidations have none.
+  const needsRebuild=emptyWithoutBasis('narrative',narrative,narrative?.text)||emptyWithoutBasis('relationship',relationship,relationship?.summary);
   return {dispositions,autobiography,relationshipEvents,relationship:row,basisIds,needsRebuild};
  }
  const eligible=(basis:readonly EpisodeBasis[])=>{const independent=independentEpisodes(basis.filter(episode=>!episode.rewound));return independent.length>=3&&new Set(independent.map(episode=>localDay(episode.createdAt).date)).size>=3;};
