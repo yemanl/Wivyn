@@ -14,7 +14,7 @@ export type Op = {
 export type Rejection = { op: Op; reason: string };
 export type ChangesetDraft = {
   origin: ChangesetOrigin;
-  sleep?: { id:string; phase:number };
+  sleep?: { id:string; phase:number; data?:MindValue };
   turn?: TurnRef;
   summary: string;
   ops: readonly Op[];
@@ -31,7 +31,7 @@ export type ChangesetRecord = ChangesetDraft & {
 };
 export type ValidationContext = {
   origin: ChangesetOrigin;
-  sleep?: { id:string; phase:number };
+  sleep?: { id:string; phase:number; data?:MindValue };
   turn?: TurnRef;
   now: number;
   injected: ReadonlySet<string>;
@@ -44,6 +44,7 @@ export interface MindParticipant {
   conflicts(changeset: ChangesetRecord): readonly Rejection[];
   appliedThrough(): number;
   digest(): Uint8Array;
+  revertEffects?(record:ChangesetRecord,now:number):readonly Op[];
   onRewind?(turns: readonly TurnRef[], mode: 'remember' | 'erase'): readonly Op[];
 }
 

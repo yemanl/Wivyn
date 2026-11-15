@@ -1,3 +1,4 @@
+import type { EpisodeBasis } from '../../runtime/mind-episodes.js';
 import type { SessionHit } from '@wivyn/protocol';
 import type { Op, Pad, Rejection, MemoryEncodingContext, TurnRef } from '../../runtime/mind.js';
 
@@ -37,6 +38,10 @@ export type Activation = {
 export type ForgetTarget = { nodeId: string } | { turns: readonly TurnRef[] };
 export type Cue = { nodeId: string; text: string; textHash: string; embedded: { model: string; textHash: string } | null };
 export interface MemoryApi {
+  replay(since:number,now:number):{episodes:readonly MemoryNode[];neighbors:readonly (MemoryNode|{id:string;kind:NodeKind;source:string;generation:number})[]};
+  archive(now:number):readonly Op[];
+  reflect(raw:unknown,allowed:readonly string[],now:number):{ops:readonly Op[];rejected:readonly Rejection[]};
+  episodeBasis(ids:readonly string[]):readonly EpisodeBasis[];
   evidenceNodes(turns:readonly TurnRef[]):readonly string[];
   cues(): readonly Cue[];
   hasCueData(): boolean;

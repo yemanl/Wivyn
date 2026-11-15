@@ -1,0 +1,34 @@
+import type { ModuleContext } from '../../runtime/module.js';
+import type { Op, Rejection } from '../../runtime/mind.js';
+import type { SleepPhase } from './sleep.js';
+import { promptConstants } from './prompts.js';
+export const CONSOLIDATION_SCHEMA='ALTER TABLE changesets ADD COLUMN sleep_data TEXT;';
+export const SLEEP_INPUT_TOKEN_LIMIT=16000;
+export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
+ return {phase:1,async plan({since,now,signal}){
+  if(!ctx.has('memory'))return {ops:[],data:{replayed:[]}};
+  const memory=ctx.use('memory'),input=memory.replay(since,now);
+  const episodes=[...input.episodes],neighbors=[...input.neighbors];
+  const serialize=()=>JSON.stringify({episodes,neighbors});
+  while(Buffer.byteLength(promptConstants.consolidation!)+Buffer.byteLength(serialize())>SLEEP_INPUT_TOKEN_LIMIT-1000){
+   if(neighbors.length)neighbors.pop();else if(episodes.length)episodes.pop();else throw new Error('sleep_prompt_exceeds_budget');
+  }
+  const ids=episodes.map(node=>node.id);
+  if(!episodes.length)return {ops:memory.archive(now),data:{replayed:[]}};
+  const result=await ctx.use('models').complete({slot:'mind',system:promptConstants.consolidation!,input:serialize(),maxTokens:6000,timeoutMs:30000,signal});
+  if(result===undefined)throw new Error('mind_model_unavailable');
+  signal.throwIfAborted();
+  const output:unknown=JSON.parse(result),items=(output as {reflections?:unknown})?.reflections;
+  const ops:Op[]=[],rejected:Rejection[]=[];
+  if(!Array.isArray(items))rejected.push({op:{module:'memory',op:'reflection',id:'output',before:null,after:JSON.stringify(output)},reason:'expected_reflections_array'});
+  const targets=new Set<string>();
+  for(const [index,item]of (Array.isArray(items)?items:[]).entries()){
+   const target=(item as {target?:string})?.target;
+   if(index>=8||target&&targets.has(target)){rejected.push({op:{module:'memory',op:'reflection',id:String(index),before:null,after:JSON.stringify(item)},reason:'reflection_limit_or_duplicate_target'});continue;}
+   const prepared=memory.reflect(item,ids,ctx.now());rejected.push(...prepared.rejected);
+   if(!prepared.rejected.length){ops.push(...prepared.ops);if(target)targets.add(target);}
+  }
+  for(const op of memory.archive(ctx.now()))if(!ops.some(prior=>prior.module===op.module&&prior.op===op.op&&prior.id===op.id))ops.push(op);
+  return {ops,rejected,data:{replayed:ids}};
+ }};
+}

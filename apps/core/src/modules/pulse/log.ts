@@ -18,7 +18,7 @@ function decode(row: Record<string, unknown>): ChangesetRecord {
   return {
     id: String(row.id), seq: Number(row.seq), origin: row.origin as ChangesetRecord['origin'],
     ...(row.conversation_id === null ? {} : { turn: { conversationId: String(row.conversation_id), requestId: String(row.request_id) } }),
-    ...(row.sleep_id == null ? {} : { sleep: { id:String(row.sleep_id),phase:Number(row.sleep_phase) } }),
+    ...(row.sleep_id == null ? {} : { sleep: { id:String(row.sleep_id),phase:Number(row.sleep_phase),...row.sleep_data==null?{}:{data:JSON.parse(String(row.sleep_data))} } }),
     summary: String(row.summary), ops: JSON.parse(String(row.ops)), rejected: JSON.parse(String(row.rejected)),
     ...(row.reverts === null ? {} : { reverts: String(row.reverts) }),
     createdAt: Number(row.created_at), prevHash: row.prev_hash as Uint8Array, hash: row.hash as Uint8Array,
@@ -74,6 +74,7 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
         .run(record.seq, record.id, record.origin, record.turn?.conversationId ?? null, record.turn?.requestId ?? null, record.summary, canonical(record.ops), canonical(rejected), record.reverts ?? null, record.createdAt, record.prevHash, record.hash);
       if(record.sleep){
         db.prepare('UPDATE changesets SET sleep_id=?,sleep_phase=? WHERE id=?').run(record.sleep.id,record.sleep.phase,record.id);
+        if(record.sleep.data!==undefined)db.prepare('UPDATE changesets SET sleep_data=? WHERE id=?').run(JSON.stringify(record.sleep.data),record.id);
         db.prepare("UPDATE sleeps SET phase=?,ended_at=?,state=? WHERE id=?").run(record.sleep.phase,record.sleep.phase===4?record.createdAt:null,record.sleep.phase===4?'completed':'sleeping',record.sleep.id);
         db.prepare('UPDATE jobs SET phase=?,checkpoint=? WHERE id=?').run(String(record.sleep.phase),JSON.stringify({sleepId:record.sleep.id,phase:record.sleep.phase}),record.sleep.id);
       }
@@ -122,7 +123,9 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
       }
     }
     const ops: Op[] = [...original.ops].reverse().filter(op => !skipped.some(r => canonical(r.op) === canonical(op))).map(op => ({ ...op, before: op.after, after: op.before }));
-    return { changesetId: append({ origin: 'owner', summary: `Reverted ${id}`, reverts: id, ops }, skipped), skipped };
+    const candidate={...original,ops:original.ops.filter(op=>!skipped.some(r=>canonical(r.op)===canonical(op)))};
+    const effects=available.flatMap(participant=>participant.revertEffects?.(candidate,now())??[]);
+    return { changesetId: append({ origin: 'owner', summary: `Reverted ${id}`, reverts: id, ops:[...ops,...effects] }, skipped), skipped };
   }
   return { commit, revert, replay, verify, records, startVerification() { verification ??= verify(); return verification; }, async close() { stopped = true; await verification; } };
 }
