@@ -10,7 +10,7 @@ import { sleepConsolidation } from '../../../apps/core/src/modules/pulse/consoli
 import { sleepReview } from '../../../apps/core/src/modules/pulse/review.js';
 import { wakingPresence } from '../../../apps/core/src/modules/pulse/presence.js';
 import { MIND_TIMEOUT_MS } from '../../../apps/core/src/modules/pulse/completion.js';
-import { COMPACTION_TIMEOUT_MS, mindCompaction } from '../../../apps/core/src/modules/pulse/compaction.js';
+import { COMPACTION_TIMEOUT_MS, cleanTranscript, mindCompaction } from '../../../apps/core/src/modules/pulse/compaction.js';
 import { BACKGROUND_CONTEXT } from '../../../apps/core/src/runtime/module.js';
 import { promptConstants } from '../../../apps/core/src/modules/pulse/prompts.js';
 const config=JSON.parse(await readFile(join(homedir(),'.wivyn-nightly/config.json'),'utf8'));
@@ -78,8 +78,12 @@ try{
  kind='compaction';await summarize([{role:'user',content:`Synthetic sample ${sample}. Fix /synthetic/queue.ts, unresolved E_SYNTH_ACK; next run node scripts/verify-queue.js.`,timestamp:0}],COMPACTION_TIMEOUT_MS);
  }
  kind='long-compaction';sample=1;
- const natural=process.argv.includes('--natural');const words=natural?'apple river stone cloud garden window notebook bridge forest morning ':'a ';const content=words.repeat(natural?24000:240000);
- console.log(JSON.stringify({longSourceBytes:Buffer.byteLength(content),sourceWords:240000}));
- await summarize([{role:'user',content:'Fix /synthetic/queue.ts; unresolved E_SYNTH_ACK; next node scripts/verify-queue.js. '+content,timestamp:0}],300000);
+ const natural=process.argv.includes('--natural');const words=natural?'apple river stone cloud garden window notebook bridge forest morning ':'a ';
+ const messages=Array.from({length:48},(_,index)=>[
+  {role:'user',content:`Synthetic turn ${index}: continue /synthetic/queue.ts. Unresolved E_SYNTH_ACK; next node scripts/verify-queue.js. `+words.repeat(natural?500:5000),timestamp:index*2},
+  {role:'assistant',content:`Synthetic turn ${index}: the durable acknowledgement still follows the committed write; recovery verification remains open.`,timestamp:index*2+1},
+ ]).flat();
+ console.log(JSON.stringify({longSourceBytes:Buffer.byteLength(cleanTranscript(messages as any)),sourceMessages:messages.length,repeatedWordTokens:240000}));
+ await summarize(messages,300000);
  }finally{db.close();}
 }finally{await core.close();server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));await rm(root,{recursive:true,force:true});}

@@ -575,5 +575,11 @@
     "input": 680445,
     "output": 6024,
     "reasoning": 706
-  }
+  },
+  "status": "In Progress",
+  "coverageLimits": [
+    "Measured long sources each contained one large user message, not a multi-turn dialogue.",
+    "First long source lacks an enclosing hook timer; 88000ms is a preliminary setting.",
+    "Corrected 48-pair fixture is prepared but unrun; another complete sequence exceeds the original long-item 1.5 request stop boundary."
+  ]
 }
