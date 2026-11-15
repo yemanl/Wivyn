@@ -1,0 +1,704 @@
+{
+  "issue": "WIVYN-191",
+  "naturalBaseline": [
+    {
+      "iteration": 1,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2638.8395
+    },
+    {
+      "iteration": 2,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2422.545625
+    },
+    {
+      "iteration": 3,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2534.599958
+    },
+    {
+      "iteration": 4,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2624.3991670000005
+    },
+    {
+      "iteration": 5,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2493.822082999999
+    },
+    {
+      "iteration": 6,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2458.6919579999994
+    },
+    {
+      "iteration": 7,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2522.6818330000024
+    },
+    {
+      "iteration": 8,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2524.051625
+    },
+    {
+      "iteration": 9,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2501.304250000001
+    },
+    {
+      "iteration": 10,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2516.723167
+    },
+    {
+      "iteration": 11,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2581.402083000001
+    },
+    {
+      "iteration": 12,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2620.944166000001
+    },
+    {
+      "iteration": 13,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2553.6462079999983
+    },
+    {
+      "iteration": 14,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2522.686708000001
+    },
+    {
+      "iteration": 15,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2574.096958000002
+    },
+    {
+      "iteration": 16,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2548.0726670000004
+    },
+    {
+      "iteration": 17,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2563.6410410000026
+    },
+    {
+      "iteration": 18,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2593.063583000003
+    },
+    {
+      "iteration": 19,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2540.0690419999955
+    },
+    {
+      "iteration": 20,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2424.9605840000004
+    },
+    {
+      "iteration": 21,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2386.844834000003
+    },
+    {
+      "iteration": 22,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2505.409249999997
+    },
+    {
+      "iteration": 23,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2547.248333000003
+    },
+    {
+      "iteration": 24,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2532.346875000003
+    },
+    {
+      "iteration": 25,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2515.3734170000025
+    },
+    {
+      "iteration": 26,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2516.766500000005
+    },
+    {
+      "iteration": 27,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2548.593458000003
+    },
+    {
+      "iteration": 28,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2513.455249999999
+    },
+    {
+      "iteration": 29,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2580.0155830000003
+    },
+    {
+      "iteration": 30,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2680.476125000001
+    },
+    {
+      "iteration": 31,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2532.036042000007
+    }
+  ],
+  "controlledReproduction": {
+    "exitCode": 1,
+    "signal": null,
+    "error": "database is locked",
+    "sqliteCode": 5,
+    "at": "PRAGMA journal_mode = WAL",
+    "condition": "Held the readiness polling read transaction across WAL initialization; not the missing historical stderr"
+  },
+  "patchedSerial": [
+    {
+      "iteration": 1,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3598.034292
+    },
+    {
+      "iteration": 2,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 5135.894624999999
+    },
+    {
+      "iteration": 3,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4434.814124999999
+    },
+    {
+      "iteration": 4,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3871.5920410000017
+    },
+    {
+      "iteration": 5,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3830.4535829999986
+    },
+    {
+      "iteration": 6,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4423.558250000002
+    },
+    {
+      "iteration": 7,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4542.009167
+    },
+    {
+      "iteration": 8,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4645.275041000001
+    },
+    {
+      "iteration": 9,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3978.5485830000034
+    },
+    {
+      "iteration": 10,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4499.013541
+    },
+    {
+      "iteration": 11,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4649.1601660000015
+    },
+    {
+      "iteration": 12,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3892.541250000002
+    },
+    {
+      "iteration": 13,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3820.475832999997
+    },
+    {
+      "iteration": 14,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4174.554333
+    },
+    {
+      "iteration": 15,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3862.486334000001
+    },
+    {
+      "iteration": 16,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3647.7041249999966
+    },
+    {
+      "iteration": 17,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2587.98599999999
+    },
+    {
+      "iteration": 18,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3115.9076670000068
+    },
+    {
+      "iteration": 19,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2102.9591250000085
+    },
+    {
+      "iteration": 20,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2181.120999999999
+    },
+    {
+      "iteration": 21,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3445.0937919999997
+    },
+    {
+      "iteration": 22,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4024.6824170000036
+    },
+    {
+      "iteration": 23,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4050.5299169999926
+    },
+    {
+      "iteration": 24,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3417.92758399999
+    },
+    {
+      "iteration": 25,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3437.0551660000056
+    },
+    {
+      "iteration": 26,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3555.1498340000107
+    },
+    {
+      "iteration": 27,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3932.5413750000007
+    },
+    {
+      "iteration": 28,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3599.397417
+    },
+    {
+      "iteration": 29,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3414.479707999999
+    },
+    {
+      "iteration": 30,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3963.6337919999933
+    },
+    {
+      "iteration": 31,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4365.258583000003
+    },
+    {
+      "iteration": 32,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4759.369416000001
+    },
+    {
+      "iteration": 33,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 5273.494500000001
+    },
+    {
+      "iteration": 34,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4561.317041000002
+    },
+    {
+      "iteration": 35,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3798.207833000022
+    },
+    {
+      "iteration": 36,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4313.148707999993
+    },
+    {
+      "iteration": 37,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3671.428333000018
+    },
+    {
+      "iteration": 38,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3513.0964579999854
+    },
+    {
+      "iteration": 39,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3057.4237500000163
+    },
+    {
+      "iteration": 40,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 2427.6987090000184
+    },
+    {
+      "iteration": 41,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4270.544709000009
+    },
+    {
+      "iteration": 42,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3585.324292000005
+    },
+    {
+      "iteration": 43,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3869.366249999992
+    },
+    {
+      "iteration": 44,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3864.500667000015
+    },
+    {
+      "iteration": 45,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3678.6079579999787
+    },
+    {
+      "iteration": 46,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3394.101624999981
+    },
+    {
+      "iteration": 47,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3656.5975000000035
+    },
+    {
+      "iteration": 48,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 4599.990458999993
+    },
+    {
+      "iteration": 49,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3785.9793749999953
+    },
+    {
+      "iteration": 50,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3929.8023329999996
+    },
+    {
+      "iteration": 51,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3994.267583000008
+    },
+    {
+      "iteration": 52,
+      "code": 0,
+      "signal": null,
+      "elapsedMs": 3731.134625000006
+    },
+    {
+      "iteration": 53,
+      "code": 1,
+      "signal": null,
+      "elapsedMs": 3628.1814580000064
+    }
+  ],
+  "fullSuitePairs": [
+    {
+      "iteration": 1,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 0,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 0,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 76777.800917
+    },
+    {
+      "iteration": 2,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 0,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 0,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 75610.05112499998
+    },
+    {
+      "iteration": 3,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 0,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 0,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 72684.63541699998
+    },
+    {
+      "iteration": 4,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 0,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 0,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 67257.78987500002
+    },
+    {
+      "iteration": 5,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 1,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 0,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 65408.59212499997
+    },
+    {
+      "iteration": 6,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 0,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 0,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 68529.14587499999
+    },
+    {
+      "iteration": 7,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 1,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 0,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 66994.59416600002
+    },
+    {
+      "iteration": 8,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 0,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 0,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 66782.82404200005
+    },
+    {
+      "iteration": 9,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 0,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 1,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 68494.25112499995
+    },
+    {
+      "iteration": 10,
+      "pair": [
+        {
+          "lane": 1,
+          "code": 0,
+          "signal": null
+        },
+        {
+          "lane": 2,
+          "code": 0,
+          "signal": null
+        }
+      ],
+      "elapsedMs": 72467.09016699996
+    }
+  ],
+  "failures": [
+    {
+      "sample": "serial-53",
+      "test": "sqlite-export",
+      "error": "the writer kept committing: the export does not block it"
+    },
+    {
+      "sample": "pair-5-lane-1",
+      "test": "conversations/prefix",
+      "error": "7 !== 6"
+    },
+    {
+      "sample": "pair-7-lane-1",
+      "test": "pulse/queue",
+      "error": "426000 !== 401000"
+    },
+    {
+      "sample": "pair-9-lane-2",
+      "test": "deterministic/baseline",
+      "error": "Submission did not settle."
+    }
+  ],
+  "realModelRequests": 0
+}

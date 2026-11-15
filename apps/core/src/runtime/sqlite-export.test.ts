@@ -25,6 +25,7 @@ import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 const db = new DatabaseSync(process.argv[1]);
 const stop = process.argv[1] + '.stop';
+const warm = Number(process.argv[2]);
 db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
 db.exec("CREATE TABLE IF NOT EXISTS rows (id INTEGER PRIMARY KEY, batch INTEGER NOT NULL, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS meta (batches INTEGER NOT NULL); INSERT INTO meta SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM meta);");
 const insert = db.prepare('INSERT INTO rows (batch, payload) VALUES (?, ?)');
@@ -36,9 +37,11 @@ for (let batch = 1; Date.now() < end && !existsSync(stop); batch++) {
   for (let row = 0; row < ${ROWS}; row++) insert.run(batch, payload);
   db.exec('UPDATE meta SET batches = batches + 1');
   db.exec('COMMIT');
+  if (batch === warm) process.send?.({ ready: true });
   Atomics.wait(pause, 0, 0, 1);
 }
 db.close();
+process.disconnect?.();
 `;
 
 /** The batches committed so far, read the way an export reads: from its own read-only connection. */
@@ -51,16 +54,20 @@ function committed(path: string) {
 
 /** Starts the writer and resolves once it has committed `warm` batches. */
 async function writer(path: string, warm: number) {
-  const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', WRITER, path], { stdio: ['ignore', 'ignore', 'inherit'] });
-  while (committed(path) < warm) {
-    if (child.exitCode !== null) throw new Error('writer exited');
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
+  const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', WRITER, path, String(warm)], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+  let stderr = '';
+  child.stderr!.on('data', data => { stderr += data; });
+  // Opening a reader before WAL initialization can lock its journal-mode conversion.
+  await new Promise<void>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('message', (message: { ready?: boolean }) => message.ready ? resolve() : reject(new Error('invalid_writer_ready')));
+    child.once('exit', (code, signal) => reject(new Error(`writer exited: code=${code}, signal=${signal}, stderr=${stderr}`)));
+  });
   return {
     latest: () => committed(path),
     /** Ask the writer to finish its batch and close cleanly, as Stable does when it quits. */
     finish: () => writeFileSync(`${path}.stop`, ''),
-    stop: () => new Promise<void>(resolve => { if (child.exitCode !== null) return resolve(); child.once('exit', () => resolve()); child.kill('SIGKILL'); }),
+    stop: () => new Promise<void>(resolve => { if (child.exitCode !== null || child.signalCode !== null) return resolve(); child.once('exit', () => resolve()); child.kill('SIGKILL'); }),
   };
 }
 
@@ -85,8 +92,10 @@ test('VACUUM INTO and a one-step backup() export a database under concurrent WAL
   await mkdir(out);
   const path = join(source, 'mind.sqlite');
   // About ten megabytes first, so an export takes long enough for the writer to commit while it runs.
-  const run = await writer(path, 1_000);
+  let stop = async () => {};
   try {
+    const run = await writer(path, 1_000);
+    stop = run.stop;
     const before = (await readdir(source)).sort();
     const reader = new DatabaseSync(path, { readOnly: true });
     try {
@@ -125,5 +134,5 @@ test('VACUUM INTO and a one-step backup() export a database under concurrent WAL
       assert.ok(check(join(out, 'stepwise.sqlite')).consistent);
       process.stdout.write(`# VACUUM INTO ${vacuum.ms} ms (writer +${vacuum.meanwhile}); one-step backup ${oneStep.ms} ms (writer +${oneStep.meanwhile})\n`);
     } finally { reader.close(); }
-  } finally { await run.stop(); await rm(root, { recursive: true, force: true }); }
+  } finally { await stop(); await rm(root, { recursive: true, force: true }); }
 });
