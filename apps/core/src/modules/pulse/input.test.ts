@@ -120,3 +120,22 @@ test('other owner windows share scenes once per context, exclude archives and ex
   assert.ok(Number(db.prepare('SELECT max(tokens) AS n FROM injections').get()!.n)<=400);db.close();
  }finally{await core.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('a fresh admission has identical rendered thoughts after rebuilding injection state on restart',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-inner-rebuild-'));let ctx!:import('../../runtime/module.js').ModuleContext;
+ const extra=[defineModule(c=>({name:'fixture-input-rebuild',start(){ctx=c;}}))];
+ let core=await openCore(root,{env:{},now:()=>1000,extra});
+ try{
+  const conversationId=await core.root();
+  await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic recall corpus',ops:Array.from({length:32},(_,i)=>memoryOp('nodes',nodeRow(`node-${i}`,{title:'orchid',when_to_recall:'orchid',content:`Synthetic orchid memory ${i}`})))});
+  const input=()=>({conversationId,requestId:randomUUID(),message:'orchid',files:[],cwd:null});
+  const contribute=()=>ctx.contributions('conversations.input').at(-1)!;
+  await contribute()(input());
+  const target=input(),expected=await contribute()(target);
+  assert.match(JSON.stringify(expected),/<m id=/);
+  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+  db.prepare('DELETE FROM injections WHERE request_id=?').run(target.requestId);db.close();
+  await core.close();core=await openCore(root,{env:{},now:()=>1000,extra});
+  assert.deepEqual(await contribute()(input()),expected);
+ }finally{await core.close();await rm(root,{recursive:true,force:true});}
+});

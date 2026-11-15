@@ -6,7 +6,7 @@ export const WORKSPACE_ACTIVITY_SCHEMA=`CREATE TABLE workspace_activity(
 export function workspaceActivity(db:DatabaseSync,ctx:ModuleContext){
  let unsubscribe=()=>{};
  let updates=Promise.resolve();
- const roots=async()=>(await ctx.use('conversations').workspaces()).filter(row=>!row.archived&&row.origin!=='pulse');
+ const roots=async()=>(await ctx.use('conversations').ownerWorkspaces()).filter(row=>!row.archived);
  async function refresh(){
   const windows=await roots();
   const put=db.prepare('INSERT INTO workspace_activity(conversation_id,title,cwd) VALUES (?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET title=excluded.title,cwd=excluded.cwd');

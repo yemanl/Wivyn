@@ -47,16 +47,32 @@ export function nodeFromRow(row: Record<string, unknown>): MemoryNode {
 export async function openMemoryStore(directory: string, now: () => number) {
   const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA, `CREATE TABLE evidence_order(conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY(conversation_id,request_id));`, 'ALTER TABLE tombstones DROP COLUMN simhash;', "CREATE INDEX cue_edges_kind ON edges(kind,src); CREATE INDEX cue_vectors_model ON cue_embeddings(model,node_id);", "CREATE TRIGGER nodes_cue_delete AFTER DELETE ON nodes BEGIN DELETE FROM cue_embeddings WHERE node_id=old.id; END;", MEMORY_VIEW_SCHEMA]);
   const triggers = new TriggerIndex();
+  const nodeTerms=new Map<string,Set<string>>();
+  const nodeMetadata=db.prepare('SELECT created_at,status FROM nodes WHERE id=?');
+  function indexTerm(term:string,id:string,present:boolean){
+    const terms=nodeTerms.get(id)??new Set<string>();
+    if(present){terms.add(term);nodeTerms.set(id,terms);}else{terms.delete(term);if(!terms.size)nodeTerms.delete(id);}
+    const node=present?nodeMetadata.get(id):undefined;
+    triggers.update(term,id,present&&node?.status==='active',Number(node?.created_at??0));
+  }
   const listeners = new Set<(ops: readonly Op[]) => void>();
   function update(ops: readonly Op[]) {
-    for (const op of ops) if (op.op === 'triggers') {
-      const row = (op.after ?? op.before) as Record<string, string>;
-      triggers.update(row.term!, row.node_id!, op.after !== null);
+    let changed=false;
+    for (const op of ops) {
+      if(op.op==='triggers'){
+        const row=(op.after??op.before) as Record<string,string>;
+        indexTerm(row.term!,row.node_id!,op.after!==null);changed=true;
+      }else if(op.op==='nodes'){
+        const before=op.before as Record<string,unknown>|null,after=op.after as Record<string,unknown>|null;
+        if(before?.created_at===after?.created_at&&before?.status===after?.status)continue;
+        const id=String((after??before)!.id);
+        for(const term of nodeTerms.get(id)??[]){triggers.update(term,id,after?.status==='active',Number(after?.created_at??0));changed=true;}
+      }
     }
-    if(ops.some(op=>op.op==='triggers'))triggers.build();
+    if(changed)triggers.build();
     for (const listener of listeners) listener(ops);
   }
-  for (const row of db.prepare('SELECT * FROM triggers').all()) triggers.update(String(row.term), String(row.node_id), true);
+  for (const row of db.prepare('SELECT * FROM triggers').all())indexTerm(String(row.term),String(row.node_id),true);
   triggers.build();
   const base = await rowParticipant(db, 'memory', memoryTables, now, update, true);
   const apply=base.participant.apply,conflicts=base.participant.conflicts;

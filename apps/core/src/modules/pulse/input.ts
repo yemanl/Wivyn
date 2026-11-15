@@ -5,6 +5,7 @@ import type { ModuleContext } from '../../runtime/module.js';
 import type { Pad } from '../../runtime/mind.js';
 import type { InputContribution, InputPart } from '../conversations/input.js';
 import { promptConstants } from './prompts.js';
+import { injectionHistory } from './injection-history.js';
 export const INJECTIONS_SCHEMA=`CREATE TABLE injections (
  conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, node_ids TEXT NOT NULL,
  tokens INTEGER NOT NULL, mood TEXT NOT NULL, created_at INTEGER NOT NULL,
@@ -17,6 +18,7 @@ const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').
 const band=(value:number)=>value<=-0.6?promptConstants.low:value<=-0.15?promptConstants.slightlyLow:value<0.15?promptConstants.even:value<0.6?promptConstants.slightlyHigh:promptConstants.high;
 const dimensions=['valence','arousal','dominance'] as const;
 export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType<typeof workspaceActivity>):InputContribution{
+  const history=injectionHistory(db);
   return async input=>{
     try{
       const state=await ctx.use('conversations').inputState(input.conversationId);
@@ -29,15 +31,7 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
       db.prepare('UPDATE workspace_activity SET last_owner_at=? WHERE conversation_id=?').run(now,input.conversationId);
       const prior=db.prepare('SELECT * FROM injections WHERE conversation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1').get(input.conversationId);
       const previousMood=db.prepare('SELECT * FROM injections WHERE conversation_id=? AND epoch=? AND mood_written=1 ORDER BY created_at DESC,rowid DESC LIMIT 1').get(input.conversationId,state.epoch);
-      const excluded=new Set<string>();
-      let priorOwnerLine:string|undefined;
-      const priorWindows=new Map<string,string>();
-      for(const row of db.prepare('SELECT node_ids,content FROM injections WHERE conversation_id=? AND epoch=? ORDER BY created_at,rowid').all(input.conversationId,state.epoch)){
-        for(const id of JSON.parse(String(row.node_ids)) as string[])excluded.add(id);
-        for(const line of String(row.content).split('\n')){const id=line.match(/^<window id="([^"]+)"/);if(id)priorWindows.set(id[1]!,line);}
-        const line=String(row.content).split('\n').find(line=>line.startsWith(`${promptConstants.ownerState}:`));
-        if(line)priorOwnerLine=line;
-      }
+      const {excluded,windows:priorWindows,ownerLine:priorOwnerLine}=history.read(input.conversationId,state.epoch);
       const emotion=ctx.has('emotion')?ctx.use('emotion'):null;
       const m0=emotion?.moodAt(now)??{valence:0,arousal:0,dominance:0,felt:null,at:now};
       const due=emotion?.dueConcerns(now,input.message)??[];
@@ -83,6 +77,7 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
       for(const concern of due)add(`<concern id="${escape(concern.id)}">${escape(concern.summary)}</concern>`);
       const content=lines.length?wrap():'';
       db.prepare('INSERT INTO injections VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(conversation_id,request_id) DO UPDATE SET node_ids=excluded.node_ids,tokens=excluded.tokens,mood=excluded.mood,created_at=excluded.created_at,epoch=excluded.epoch,mood_written=excluded.mood_written,content=excluded.content').run(input.conversationId,input.requestId,JSON.stringify(ids),content?innerTokens(content):0,JSON.stringify(mood),now,state.epoch,Number(wroteMood),content);
+      history.append(input.conversationId,state.epoch,{node_ids:JSON.stringify(ids),content,created_at:now});
       return content?[{type:'text',text:content} satisfies InputPart]:[];
     }catch(error){
       console.error('pulse input failed',error instanceof Error?error.name:'Error');

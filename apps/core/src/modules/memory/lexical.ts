@@ -9,13 +9,25 @@ export function bigrams(text: string): string {
 
 type State = { next: Map<string, number>; fail: number; out: string[] };
 export class TriggerIndex {
-  private terms = new Map<string, Set<string>>();
+  private terms = new Map<string, {id: string; createdAt: number}[]>();
   private states: State[] = [];
   private dirty = true;
-  update(term: string, id: string, present: boolean) {
+  update(term: string, id: string, present: boolean, createdAt: number) {
     const key = term.toLowerCase();
-    if (present) { const ids = this.terms.get(key) ?? new Set<string>(); ids.add(id); this.terms.set(key, ids); }
-    else { this.terms.get(key)?.delete(id); if (!this.terms.get(key)?.size) this.terms.delete(key); }
+    const ranked = this.terms.get(key) ?? [];
+    const old = ranked.findIndex(row => row.id === id);
+    if (old >= 0) ranked.splice(old, 1);
+    if (present) {
+      let lo = 0, hi = ranked.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1, row = ranked[mid]!;
+        if (row.createdAt > createdAt || row.createdAt === createdAt && row.id.localeCompare(id) < 0) lo = mid + 1;
+        else hi = mid;
+      }
+      ranked.splice(lo, 0, {id, createdAt});
+    }
+    if (ranked.length) this.terms.set(key, ranked);
+    else this.terms.delete(key);
     this.dirty = true;
   }
   build() {
@@ -49,7 +61,7 @@ export class TriggerIndex {
     for (const char of text.toLowerCase()) {
       while (at && !this.states[at]!.next.has(char)) at = this.states[at]!.fail;
       at = this.states[at]!.next.get(char) ?? 0;
-      for (const term of this.states[at]!.out) for (const id of this.terms.get(term)!) hits.add(id);
+      for (const term of this.states[at]!.out) for (const {id} of this.terms.get(term)!.slice(0,64)) hits.add(id);
     }
     return hits;
   }

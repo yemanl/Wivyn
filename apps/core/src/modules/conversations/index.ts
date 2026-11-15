@@ -46,6 +46,7 @@ export type ConversationsApi = {
   appendExploration(input:{conversationId:string;requestId:string;message:string}):ReturnType<Conversation['submit']>;
   projectDirectories():Promise<readonly string[]>;
   workspaces():Promise<(ConversationMetadata&{origin?:'owner'|'pulse'})[]>;
+  ownerWorkspaces():Promise<ConversationMetadata[]>;
   /**
    * The owner's and Wivyn's messages in the entries after `after`, oldest first, and the last entry read, so an index
    * reads only what is new. Tool calls, their output and reasoning are left out.
@@ -140,6 +141,23 @@ export default defineModule(ctx => {
   /** Roots retain pulse sessions for internal recovery and evidence, while owner lists omit them. */
   const roots = async () => (await registry()).conversations.filter(entry => !entry.parent);
   const owned = async () => (await roots()).filter(entry => entry.origin !== 'pulse');
+  let workspaceCursor=0;
+  const ownerWorkspaceIndices:number[]=[];
+  async function ownerWorkspaces(){
+    const index=await harness().snapshot(Registry,context);
+    if(!index)throw new Error('missing_conversation_registry');
+    // Registry entries are append-only; activity changes only the existing row's fields.
+    for(;workspaceCursor<index.conversations.length;workspaceCursor++){
+      const entry=index.conversations[workspaceCursor]!;
+      if(!entry.parent&&entry.origin!=='pulse')ownerWorkspaceIndices.push(workspaceCursor);
+    }
+    return ownerWorkspaceIndices.flatMap(i=>{
+      const entry=index.conversations[i]!;
+      if(entry.parent||entry.origin==='pulse')return [];
+      const {nativeId:_nativeId,parent:_parent,origin:_origin,...metadata}=entry;
+      return [ConversationMetadataSchema.parse(metadata)];
+    });
+  }
 
   /** A conversation by public ID. A child is found only for reading (`children`); the owner never acts on one. */
   async function find(conversationId: string, children = false) {
@@ -511,6 +529,7 @@ export default defineModule(ctx => {
       list: async () => (await owned()).map(publicEntry),
       projectDirectories:async()=>projects.directories((await owned()).map(publicEntry)),
       workspaces: async () => (await roots()).map(entry=>({...publicEntry(entry),...entry.origin?{origin:entry.origin}:{}})),
+      ownerWorkspaces,
       async messages(conversationId, after) {
         const { conversation } = await find(conversationId, true);
         const [entries, admitted] = await Promise.all([entriesOf(conversation, after), requests(conversation)]);

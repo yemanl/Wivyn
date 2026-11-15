@@ -11,6 +11,9 @@ import { gateway, streamed, chunk, toolCalls, type TestCore } from '../../../app
 import { MindClock, ScriptedOwner } from '../owner.js';
 
 const seed=189, output=process.argv[2]??'/tmp/wivyn-soak.json';
+const profile=process.argv.includes('--profile')?await import('./input-profile.js'):null;
+profile?.install();
+const profiles:unknown[]=[];
 const dimensions=['valence','arousal','dominance'] as const;
 const percentile=(values:number[],fraction:number)=>[...values].sort((a,b)=>a-b)[Math.max(0,Math.ceil(values.length*fraction)-1)]??null;
 const textOf=(value:unknown):string=>typeof value==='string'?value:Array.isArray(value)?value.map(block=>textOf(block?.text??block?.content??'')).join('\n'):'';
@@ -27,9 +30,15 @@ const snapshots:any[]=[];
 let dbs:Record<string,DatabaseSync>={};
 const observedFactory=(factory:ModuleFactory):ModuleFactory=>async moduleContext=>{
  const module=await factory(moduleContext),input=module.contributes?.['conversations.input'];
+ if(profile&&module.api){
+  const api=module.api as any;
+  if(module.name==='conversations')for(const method of ['workspaces','ownerWorkspaces']){if(!api[method])continue;const original=api[method].bind(api);api[method]=(...args:any[])=>profile.timedAsync('windows',()=>original(...args));}
+  if(module.name==='memory'){const original=api.activate.bind(api);api.activate=(...args:any[])=>profile.timed('activation',()=>original(...args));}
+  if(module.name==='emotion')for(const method of ['moodAt','dueConcerns','resonate']){const original=api[method].bind(api);api[method]=(...args:any[])=>profile.mood(()=>original(...args));}
+ }
  if(module.name!=='pulse'||!input)return module;
  return {...module,contributes:{...module.contributes,'conversations.input':async args=>{
-  const started=performance.now();const result=await input(args);timings[day]!.push(performance.now()-started);
+  profile?.begin();const started=performance.now();const result=await input(args);timings[day]!.push(performance.now()-started);profile?.end();
   if(args.message.includes('Window B')){
    const source=dbs.pulse?.prepare('SELECT w.scene FROM workspace w JOIN workspace_activity a USING(conversation_id) WHERE w.scene LIKE ? LIMIT 1').get('%Window A%');
    if(source){crossEligible++;if(result.some(block=>block.type==='text'&&block.text.includes('Window A')))crossSeen++;}
@@ -132,7 +141,7 @@ async function drainNight(){
 }
 function tables(){return Object.fromEntries(Object.entries(dbs).map(([module,db])=>[module,Object.fromEntries(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'sqlite_%'").all().map(row=>[String(row.name),Number(db.prepare(`SELECT count(*) AS n FROM "${String(row.name).replaceAll('"','""')}"`).get()!.n)]))]));}
 function stateCounts(){return {nodes:count('memory','SELECT count(*) AS n FROM nodes'),archived:count('memory',"SELECT count(*) AS n FROM nodes WHERE status='archived'"),edges:count('memory','SELECT count(*) AS n FROM edges'),dispositions:Object.fromEntries(['candidate','held','retired'].map(status=>[status,count('self',`SELECT count(*) AS n FROM dispositions WHERE status='${status}'`)])),stances:count('self','SELECT count(*) AS n FROM stances'),expectations:count('self','SELECT count(*) AS n FROM expectations WHERE outcome IS NULL AND id NOT IN (SELECT expectation_id FROM expectation_voids)'),voidExpectations:count('self','SELECT count(*) AS n FROM expectation_voids'),concerns:count('emotion',"SELECT count(*) AS n FROM concerns WHERE status IN ('open','surfaced')"),curiosities:count('pulse',"SELECT count(*) AS n FROM curiosities WHERE status IN ('open','exploring')"),logs:count('pulse','SELECT count(*) AS n FROM changesets')};}
-async function save(extra:Record<string,unknown>={}){await writeFile(output,JSON.stringify({issue:'WIVYN-189',seed,model:'loopback scripted fake model',realModelRequests:0,machine:{cpu:cpus()[0]?.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},scenario:{windows:4,batchesPerWindow:6,turnsPerBatch:3,days:90,plannedOwnerTurns:6480,faultPeriods:{badJson:31,length:43,httpTimeout:97},mindTimeoutMs:13000,compactionTimeoutMs:88000},completedDays:snapshots.at(-1)?.day??0,snapshots,ranges:allRanges,operations,usage,crossWindow:{eligible:crossEligible,seen:crossSeen},emptySourcePresence:{nights:emptySourceNights,silent:emptySourceSilent},...extra},null,2)+'\n');}
+async function save(extra:Record<string,unknown>={}){await writeFile(output,JSON.stringify({issue:'WIVYN-189',seed,model:'loopback scripted fake model',realModelRequests:0,machine:{cpu:cpus()[0]?.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},scenario:{windows:4,batchesPerWindow:6,turnsPerBatch:3,days:90,plannedOwnerTurns:6480,faultPeriods:{badJson:31,length:43,httpTimeout:97},mindTimeoutMs:13000,compactionTimeoutMs:88000},completedDays:snapshots.at(-1)?.day??0,snapshots,profiles,ranges:allRanges,operations,usage,crossWindow:{eligible:crossEligible,seen:crossSeen},emptySourcePresence:{nights:emptySourceNights,silent:emptySourceSilent},...extra},null,2)+'\n');}
 const started=performance.now();let failure:Record<string,unknown>|undefined;
 try{
  core=await openObserved();await core.models.save(settings);await ctx.use('pulse').whenReady();openReaders();owner=new ScriptedOwner(core,clock,[ctx.use('pulse')]);
@@ -169,6 +178,7 @@ try{
    owner=new ScriptedOwner(core,clock,[ctx.use('pulse')]);for(const label of ['A','B','C','D'])await owner.run([{action:'attach',window:label,conversationId:windows[label]!}]);operations.push({day,kind:'core-restart'});
    console.log(JSON.stringify({day,elapsedMs:performance.now()-started,preTurn:record.preTurn,counts}));
   }
+  if(profile)profiles.push({day,stages:profile.report()});
   snapshots.push(record);await save({elapsedMs:performance.now()-started});
  }
  const history=dbs.emotion!.prepare('SELECT at,basis FROM temperament_history ORDER BY at').all();const movement:Record<string,Record<string,number>>={};let maxDaily=0;
