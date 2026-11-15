@@ -2,6 +2,7 @@ import type { ModuleContext } from '../../runtime/module.js';
 import type { Op, Rejection } from '../../runtime/mind.js';
 import type { SleepPhase } from './sleep.js';
 import { promptConstants } from './prompts.js';
+import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
 export const CONSOLIDATION_SCHEMA='ALTER TABLE changesets ADD COLUMN sleep_data TEXT;';
 export const SLEEP_INPUT_TOKEN_LIMIT=16000;
 export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
@@ -17,8 +18,8 @@ export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
   }
   const ids=episodes.map(node=>node.id);
   if(!episodes.length&&modelNeeded!==true)return {ops:memory.archive(now),data:{replayed:[]}};
-  const result=await ctx.use('models').complete({slot:'mind',system:promptConstants.consolidation!,input:serialize(),maxTokens:6000,timeoutMs:30000,signal});
-  if(result===undefined)throw new Error('mind_model_unavailable');
+  const result=await completeMind(ctx,{slot:'mind',system:promptConstants.consolidation!,input:serialize(),maxTokens:6000,timeoutMs:MIND_TIMEOUT_MS,signal});
+  if(typeof result!=='string')return {ops:memory.archive(ctx.now()),rejected:[result],data:{replayed:ids}};
   signal.throwIfAborted();
   let output:unknown;
   try{output=JSON.parse(result);}catch{output=null;}

@@ -5,8 +5,9 @@ import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js'
 import { hash, canonical } from '../../runtime/mind-store.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import { promptConstants } from './prompts.js';
+import { CompletionLengthError } from '../models/completion.js';
 export const SUMMARIES_SCHEMA = `CREATE TABLE summaries(cache_key TEXT PRIMARY KEY, summary TEXT NOT NULL, degraded INTEGER NOT NULL, created_at INTEGER NOT NULL);`;
-export const COMPACTION_TIMEOUT_MS = 73000;
+export const COMPACTION_TIMEOUT_MS = 88000;
 export function cleanTranscript(messages: readonly Message[]): string {
   return stripInner(messages.flatMap(message => {
     if (message.role === 'system') return [];
@@ -84,7 +85,7 @@ export function mindCompaction(db: DatabaseSync, ctx: ModuleContext, timeoutMs =
                   const clean=stripInner(reply??'').trim();
                   if(!clean)throw new Error('empty_summary');
                   return clean;
-                }catch(error){if(controller.signal.aborted||attempt===1)throw error;}
+                }catch(error){if(error instanceof CompletionLengthError||controller.signal.aborted||attempt===1)throw error;}
               }
               throw new Error('summary_failed');
             };

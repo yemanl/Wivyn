@@ -5,6 +5,7 @@ import { BACKGROUND_CONTEXT as context, defineModule, type ModuleFactory } from 
 import { openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
 import { embed } from './embedding.js';
+import { CompletionLengthError } from './completion.js';
 import { ModelProbeError, probeModel } from './probe.js';
 
 type ModelRef = { provider: string; modelId: string };
@@ -121,6 +122,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           const model = (chosen && current.models.getModel(chosen.provider, chosen.modelId)) ?? current.models.getModel(current.model.provider, current.model.modelId);
           if (!model) return undefined;
           const result = await current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0 });
+          if (result.stopReason === 'length') throw new CompletionLengthError();
           if (result.stopReason !== 'stop') throw new Error(result.errorMessage ?? `the model stopped with ${result.stopReason}`);
           return result.content.map(block => block.type === 'text' ? block.text : '').join('');
         },

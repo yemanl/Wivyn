@@ -409,3 +409,46 @@ The complete coding non-regression conclusion is **unconfirmed**. On's 20/20 and
 [Batch usage rollup](../evals/mind/bench/results/batch-model-usage.json) separates formal, exploratory, calibration and availability requests. **3,408 actual requests** have reported lower-bound subtotals of **55,732,097 input + 1,851,116 output = 57,583,213 tokens**. This includes the two long-dialogue cohorts, both cache cohorts, the controlled-pause seven-task coding exploration, the formal coding attempt and probes; it excludes the previously published baseline and fake fixtures. The local URL-type failure sent no request.
 
 Exact totals remain null: three old availability/preflight probes did not retain usage, the 112-request exploratory `project-directory` task has an unknown total (the old meter did not retain how many individual requests were missing), and 15 formal coding requests lack complete usage. The old task's unknown scope does not mean all 112 requests omitted provider usage. No unknown amount is represented as zero, and no cash price is inferred from cached input.
+
+## Luna mind smoke and calibration (WIVYN-192)
+
+Model: Nightly's sole configured `codex/gpt-6-luna`, OpenAI completions through the local loopback gateway, 200,000 context, 16,384 model output limit, reasoning enabled. Read-only Nightly configuration; synthetic inputs and isolated temporary core databases. Apple M4, 10 cores, 16 GiB, Darwin 27.2.0, Node 22.22.3. No Stable reads or seed operations. This measures the mind completion path, not foreground coding quality.
+
+Before changing production code, each invocation used its original prompt, temperature 0.2, caller output limit and timeout once. All returned HTTP 200 and `stop`; no temperature rejection, truncation or timeout was observed. The first smoke checks JSON object syntax; the following five-sample matrix invokes actual introspection, consolidation, self review, waking preparation and compaction handlers, including proposal validators and journal application. Individual unsupported proposals are permitted; malformed whole outputs are not.
+
+| Original invocation | Success | Stop | Elapsed ms | Input | Output | Reasoning (included in output) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Introspection | yes | stop | 7448.761 | 6241 | 236 | 0 |
+| Sleep 1 | yes | stop | 8028.775 | 3939 | 237 | 111 |
+| Sleep 2 | yes | stop | 6111.433 | 4181 | 177 | 97 |
+| Sleep 4 | yes | stop | 2945.260 | 3653 | 18 | 0 |
+| Compaction | yes | stop | 5504.381 | 3665 | 139 | 0 |
+
+| Handler matrix | Valid / attempts | p50 ms | Max ms | Input total | Output total | Reasoning total |
+| --- | --- | --- | --- | --- | --- | --- |
+| Introspection | 5/5 | 7822.499 | 7997.033 | 31317 | 1222 | 0 |
+| Sleep 1 | 5/5 | 4416.234 | 6584.289 | 23153 | 380 | 329 |
+| Sleep 2 | 5/5 | 6247.721 | 7323.422 | 35098 | 624 | 70 |
+| Sleep 4 | 5/5 | 1407.002 | 3167.314 | 18260 | 111 | 19 |
+| Ordinary compaction | 5/5 | 6101.510 | 7122.066 | 18275 | 768 | 0 |
+
+Nearest-rank medians, serial calls, wall-clock `performance.now`; each completion timer includes a 50 ms usage-drain interval. Deterministic repository checks overlapped part of this matrix; these observations do not establish isolated provider latency or a quality distribution. Empty supported proposals are valid. The post-change five-sample matrix retained the original deadlines; every observed call also fits the newly selected deadlines.
+
+Temperature, reasoning selection and caller output limits remain unchanged: the three suspected incompatibilities did not reproduce. The shared mind timeout is **13,000 ms**, the largest observed mind completion (8028.775 ms) times 1.5 rounded up to seconds. Compaction is **88,000 ms**, based on the longest measured segmented sequence's 58,081.250 ms sum of completion durations times 1.5 rounded up to seconds. That first sequence omitted an enclosing hook timer: its 58.081 seconds is explicitly a sum, excluding orchestration. A second fixture has an enclosing timer of **25,839.219 ms**; this instrumentation limitation is retained rather than presenting the first sum as an end-to-end measurement.
+
+Two synthetic long sources exercised real segmented summarization without fallback:
+
+| Source | Source size | Leaf segments + merge | Reported input / output / reasoning | Measured duration |
+| --- | --- | --- | --- | --- |
+| Ten ordinary words repeated 24,000 times | 1,656,000 bytes; 240,000 words | 9 + 1 | 277632 / 1390 / 32 | 58081.250 ms summed completion timers |
+| `a ` repeated 240,000 times | 480,000 bytes; 240,000 word tokens | 3 + 1 | 255031 / 722 / 48 | 25839.219 ms complete hook |
+
+The second source alone exceeds the configured 200k window (240k repetitions of a single space-delimited token); its aggregate input includes repeated system framing and the merge. The first source's reported inputs also exceed 200k. Both produced model checkpoints; no untrusted inner blocks or private material were used. The rerunnable harness is `pnpm exec tsx --conditions=development evals/mind/bench/luna.ts /tmp/luna.json` (`--natural` chooses the first source). It stores only aggregate observations. A future live run still needs its own predeclared Linear budget.
+
+`length` is now a typed completion outcome, consumed as one durable rejection by introspection and sleep model phases, rather than an endlessly backed-off failure. Compaction does not retry a length response and retains its sanitized local fallback. Real loopback response tests verify finished jobs, one rejection per phase, no later retries across restart, and sanitized compaction without a second request. Transient errors continue to use the existing recovery policy.
+
+Predeclared estimate: 70 requests / 1,760,000 tokens across the six items. Actual: **44 requests, 680,445 input, 6,024 output, 706 reasoning** (reasoning is a subset of output, not an extra charge). Long compaction took 14 requests across the two fixtures against an estimate of 10, below the 1.5 stop boundary; every other item stayed below its estimate. All 44 responses were HTTP 200 / stop. Total input plus output **686,469**, below 3,000,000. Aggregate-only evidence: [luna-c3-0.json](../evals/mind/bench/results/luna-c3-0.json).
+
+A typical synthetic introspection batch averaged **6507.8 tokens / 7.385 seconds**. The three model phases of a synthetic night averaged **15525.2 tokens / 12.222 seconds** in total; phase 3 is code only. These are sums of the measured per-phase samples, not idle time, queue delay or total sleep scheduling duration.
+
+Execution deviation: the first fixture harness used `models.save` with the read credential, temporarily persisting it in isolated fixture configuration files. Those temporary trees were deleted on exit; no credential was logged or committed. The retained harness instead persists a placeholder and adds authorization inside its in-memory metering proxy. Installed Nightly configuration was never changed. This deviation is reported explicitly against the owner's stricter no-secret-file instruction.

@@ -4,6 +4,7 @@ import type { ModuleContext } from '../../runtime/module.js';
 import type { ReviewCandidate } from '../self/review.js';
 import type { SleepPhase } from './sleep.js';
 import { promptConstants } from './prompts.js';
+import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
 import { SLEEP_INPUT_TOKEN_LIMIT } from './consolidation.js';
 export const REVIEW_QUEUE_SCHEMA='CREATE TABLE candidate_reviews(id TEXT PRIMARY KEY, at INTEGER NOT NULL);';
 export const reviewTables={candidate_reviews:{keys:['id'],columns:['id','at']}};
@@ -24,8 +25,8 @@ export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
    if(input.state.relationshipEvents.length)input.state.relationshipEvents.pop();else if(input.state.autobiography.length)input.state.autobiography.pop();else if(input.state.dispositions.length)input.state.dispositions.pop();else if(input.candidates.length>1)input.candidates.pop();else if(input.episodes.length)input.episodes.pop();else if(input.candidates.length)input.candidates.pop();else throw new Error('review_prompt_exceeds_budget');
   }
   if(!state.needsRebuild&&!input.candidates.length&&!input.episodes.length&&!input.state.dispositions.length&&!input.state.autobiography.length&&!input.state.relationshipEvents.length)return {ops:[]};
-  const result=await ctx.use('models').complete({slot:'mind',system:promptConstants.review!,input:serialize(),maxTokens:6000,timeoutMs:30000,signal});
-  if(result===undefined)throw new Error('mind_model_unavailable');signal.throwIfAborted();
+  const result=await completeMind(ctx,{slot:'mind',system:promptConstants.review!,input:serialize(),maxTokens:6000,timeoutMs:MIND_TIMEOUT_MS,signal});
+  if(typeof result!=='string')return {ops:[],rejected:[result]};signal.throwIfAborted();
   let raw:unknown;
   try{raw=JSON.parse(result);}catch{raw=null;}
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray((raw as {verdicts?:unknown}).verdicts))return {ops:[],rejected:[{op:{module:'self',op:'review',id:'output',before:null,after:JSON.stringify(raw)},reason:'invalid_review_object'}]};

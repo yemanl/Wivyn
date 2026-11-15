@@ -7,10 +7,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import type { Conversation, Harness, HookApi } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context, defineModule, type ModuleContext } from '../../runtime/module.js';
-import { gateway, openCore, streamed, settled } from '../../testing/core.js';
+import { chunk, gateway, openCore, streamed, settled } from '../../testing/core.js';
 import { cleanTranscript, COMPACTION_TIMEOUT_MS, mindCompaction } from './compaction.js';
 
-for (const mode of ['success','failure','timeout'] as const) test(`compaction ${mode} returns a sanitized summary and never delegates to the built-in summarizer`, async () => {
+for (const mode of ['success','failure','timeout','length'] as const) test(`compaction ${mode} returns a sanitized summary and never delegates to the built-in summarizer`, async () => {
   const root=await mkdtemp(join(tmpdir(),'wivyn-compact-safe-'));
   let now=1000;
   let harness!:Harness,resolve!:(id:string)=>Promise<Conversation>;
@@ -21,6 +21,7 @@ for (const mode of ['success','failure','timeout'] as const) test(`compaction ${
     if(text.includes('context summarization assistant'))builtin++;
     if(text.includes('Summarize a conversation so work can continue')){
       sources.push(text);
+      if(mode==='length'){response.writeHead(200,{'Content-Type':'text/event-stream'});response.end(chunk({role:'assistant',content:'Partial checkpoint'})+chunk({},'length')+'data: [DONE]\n\n');return;}
       if(mode==='failure'){response.writeHead(500);response.end('{}');return;}
       if(mode==='timeout'){now+=COMPACTION_TIMEOUT_MS;return;}
       response.writeHead(200,{'Content-Type':'text/event-stream'});response.end(streamed('OWN_CLEAN_SUMMARY'));return;

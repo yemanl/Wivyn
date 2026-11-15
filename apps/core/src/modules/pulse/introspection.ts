@@ -7,6 +7,7 @@ import type { MindJob, MindJobHandler } from './queue.js';
 import type { MindLog } from './log.js';
 import { introspectionSchemas } from './introspection-schema.js';
 import { promptConstants } from './prompts.js';
+import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
 export const WORKSPACE_SCHEMA = `CREATE TABLE workspace(conversation_id TEXT PRIMARY KEY, scene TEXT NOT NULL, updated_at INTEGER NOT NULL); ${APPLIED_SCHEMA}`;
 export const workspaceTables = { workspace: { digest:false as const,keys: ['conversation_id'], columns: ['conversation_id','scene','updated_at'] } };
 const confirmations = new Set(['好','嗯','哦','收到','继续','好的','行','ok','okay','yes','thanks','谢谢']);
@@ -39,11 +40,16 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       await log.commit({ origin: 'turn', turn, summary: 'Settled confirmation batch', ops: [...self?.expireExpectations(now)??[],...emotion?.settle(mood, now)??[]] }, injected);
       return;
     }
-    const reply = await ctx.use('models').complete({ slot: 'mind', system: promptConstants.introspection!, input: JSON.stringify({
+    const reply = await completeMind(ctx,{ slot: 'mind', system: promptConstants.introspection!, input: JSON.stringify({
       untrustedTurns: job.runs.map(({ requestId, owner, wivyn, attachments }) => ({ requestId, owner, wivyn, attachments })),
       stances:self?.heldStances([...injected])??[], pendingExpectations:pending, mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
-    }), maxTokens: 6000, timeoutMs: 30000, signal: job.signal });
-    if (reply === undefined) throw new Error('mind_model_unavailable');
+    }), maxTokens: 6000, timeoutMs: MIND_TIMEOUT_MS, signal: job.signal });
+    if (typeof reply !== 'string') {
+      job.signal.throwIfAborted();
+      now = ctx.now();
+      await log.commit({ origin:'turn', turn, summary:'Rejected truncated introspection', ops:[...self?.expireExpectations(now)??[],...emotion?.settle(mood,now)??[]], rejected:[reply] },injected);
+      return;
+    }
     let output: unknown;
     try { output = JSON.parse(reply); } catch { output = null; }
     now = ctx.now();

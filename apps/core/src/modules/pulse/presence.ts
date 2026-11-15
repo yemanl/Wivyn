@@ -5,6 +5,7 @@ import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
 import type { SleepPhase } from './sleep.js';
 import type { MindLog } from './log.js';
 import { promptConstants } from './prompts.js';
+import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
 export const PRESENCE_INPUT_TOKEN_LIMIT=8000;
 export const PRESENCE_SCHEMA=`CREATE TABLE presence(id INTEGER PRIMARY KEY CHECK(id=1),text TEXT,source TEXT,composed_at INTEGER NOT NULL,shown_at INTEGER);
 CREATE TABLE curiosities(id TEXT PRIMARY KEY,question TEXT NOT NULL,origin_conversation TEXT,origin_request TEXT,intensity REAL NOT NULL,status TEXT NOT NULL CHECK(status IN ('open','exploring','answered','dropped')),exploration TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);`;
@@ -26,8 +27,9 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Min
   const reject=(value:unknown,reason:string)=>rejected.push({op:{module:'pulse',op:'presence',id:'output',before:null,after:JSON.stringify(value)??null},reason});
   let text:string|null=null,source:string|null=null,selected:string|null=null;
   if(concerns.length||curiosities.length||insights.length){
-   const reply=await ctx.use('models').complete({slot:'mind',system:promptConstants.waking!,input:serialize(),maxTokens:2000,timeoutMs:30000,signal});
-   if(reply===undefined)throw new Error('mind_model_unavailable');signal.throwIfAborted();
+   const reply=await completeMind(ctx,{slot:'mind',system:promptConstants.waking!,input:serialize(),maxTokens:2000,timeoutMs:MIND_TIMEOUT_MS,signal});
+   signal.throwIfAborted();
+   if(typeof reply!=='string')return {ops:[{module:'pulse',op:'presence',id:'[1]',before:(current()??null) as MindValue,after:{id:1,text:null,source:null,composed_at:ctx.now(),shown_at:null}}],rejected:[reply],data:{curiosity:null}};
    let raw:unknown;try{raw=JSON.parse(reply);}catch{raw=null;}
    const parsed=outputSchema.safeParse(raw);
    if(!parsed.success)reject(raw,'invalid_waking_output');
