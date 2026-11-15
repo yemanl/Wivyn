@@ -10,6 +10,7 @@ for(const [zone,instant,date,hours] of [
  ['America/New_York','2026-11-15T02:00:00Z','2026-11-14',24],
  ['America/New_York','2026-03-08T16:00:00Z','2026-03-08',23],
  ['America/New_York','2026-11-01T17:00:00Z','2026-11-01',25],
+ ['America/Santiago','2026-09-06T16:00:00Z','2026-09-06',23],
 ] as const)test(`${zone} ${date}: calendar boundary has ${hours} hours and validates next-day ground`,async t=>{
  const previous=process.env.TZ;process.env.TZ=zone;
  t.after(()=>{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;});

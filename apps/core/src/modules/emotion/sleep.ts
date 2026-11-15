@@ -7,8 +7,8 @@ const dimensions=['valence','arousal','dominance'] as const;
 export function emotionSleep(db:DatabaseSync){
  function plan(now:number,changesetId:string):readonly Op[]{
   if(db.prepare('SELECT 1 FROM temperament_history WHERE at=?').get(now))return [];
-  const day=localDay(now),window=new Date(day.start);window.setDate(window.getDate()-13);
-  const month=new Date(day.start);month.setDate(1);
+  const day=localDay(now),window=new Date(day.start);window.setDate(window.getDate()-13);window.setHours(0,0,0,0);
+  const month=new Date(day.start);month.setDate(1);month.setHours(0,0,0,0);
   const samples=db.prepare('SELECT * FROM mood_samples WHERE at>=? AND at<=? ORDER BY at').all(window.getTime(),now);
   const activeDays=new Set(samples.map(row=>localDay(Number(row.at)).date)).size;
   const means=Object.fromEntries(dimensions.map(dim=>[dim,samples.reduce((sum,row)=>sum+Number(row[dim]),0)/(samples.length||1)])) as Record<typeof dimensions[number],number>;

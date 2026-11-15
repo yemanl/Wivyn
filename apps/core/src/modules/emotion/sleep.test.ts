@@ -78,3 +78,17 @@ test('real sleep phase three journals its basis, decays replayed arousal only an
   assert.equal(journal.prepare('SELECT sleep_phase FROM changesets WHERE id=?').get(String(row.changeset_id))!.sleep_phase,3);db.close();journal.close();
  }finally{await core.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('a skipped local midnight cannot shift the 14-day or monthly budget boundaries',async t=>{
+ const previous=process.env.TZ;process.env.TZ='America/Santiago';t.after(()=>{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;});
+ const root=await mkdtemp(join(tmpdir(),'wivyn-midnight-dst-')),now=new Date(2026,8,6,12).getTime(),store=await openEmotionStore(root,()=>now);
+ try{
+  for(let i=0;i<6;i++)store.db.prepare('INSERT INTO mood_samples VALUES (?,?,?,?)').run(new Date(2026,8,6-i,12).getTime(),1,0,0);
+  store.db.exec('UPDATE temperament SET valence=0.1');
+  store.db.prepare('INSERT INTO temperament_history VALUES (?,?,?,?,?,?,?)').run(new Date(2026,8,1,0,30).getTime(),0.1,0,0,1,'synthetic-previous-step',JSON.stringify({delta:{valence:0.1}}));
+  const ops=emotionSleep(store.db).plan(now,'synthetic-current-step');
+  const basis=JSON.parse(String((ops.find(op=>op.op==='temperament_history')!.after as {basis:string}).basis));
+  assert.equal(basis.windowStart,new Date(2026,7,24,0).getTime());
+  assert.equal((ops.find(op=>op.op==='temperament')!.after as {valence:number}).valence,0.1);
+ }finally{store.close();await rm(root,{recursive:true,force:true});}
+});
